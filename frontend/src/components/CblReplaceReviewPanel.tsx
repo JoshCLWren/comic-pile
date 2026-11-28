@@ -79,6 +79,8 @@ interface Props {
   mode: ReadingListMode
   before: ReplaceEntry[]
   after: ReplaceEntry[]
+  /** Disables all write controls while a commit or Undo is in flight. */
+  pending?: boolean
   onConfirm: (selected: number[], confirmManualRemovals?: boolean) => void
   onCancel: () => void
   onUndo?: () => void
@@ -212,6 +214,7 @@ export function CblReplaceReviewPanel({
   mode,
   before,
   after,
+  pending = false,
   onConfirm,
   onCancel,
   onUndo,
@@ -482,7 +485,7 @@ export function CblReplaceReviewPanel({
             if (droppedManual.length > 0) onConfirm(ids, true)
             else onConfirm(ids)
           }}
-          disabled={selectedCount === 0 || needsRemovalOptOut}
+          disabled={pending || selectedCount === 0 || needsRemovalOptOut}
           className="min-h-10 rounded-lg bg-[var(--theme-continuity-accent)] px-3 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
         >
           Confirm replacement of this list
@@ -491,7 +494,8 @@ export function CblReplaceReviewPanel({
           type="button"
           data-testid="cancel-replace"
           onClick={onCancel}
-          className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)]"
+          disabled={pending}
+          className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
         >
           Cancel
         </button>
@@ -500,7 +504,8 @@ export function CblReplaceReviewPanel({
             type="button"
             data-testid="undo-replace"
             onClick={onUndo}
-            className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)]"
+            disabled={pending}
+            className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
           >
             Undo replacement
           </button>

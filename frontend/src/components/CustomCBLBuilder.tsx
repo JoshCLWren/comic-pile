@@ -1226,6 +1226,7 @@ export default function CustomCBLBuilder({
                           mode={mode}
                           before={replacement.before}
                           after={replacement.after}
+                          pending={isPending}
                           onConfirm={(selectedIssueIds, confirmManualRemovals) =>
                             replaceMutation.mutate({
                               issueIds: selectedIssueIds,
