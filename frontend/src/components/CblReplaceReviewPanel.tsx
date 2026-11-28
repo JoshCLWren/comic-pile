@@ -291,6 +291,14 @@ export function CblReplaceReviewPanel({
               <li key={entry.comicId} data-testid={`before-${entry.comicId}`}>
                 <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                 {entry.title}
+                {entry.comicvineIssueId ? (
+                  <span
+                    data-testid={`before-comicvine-${entry.comicId}`}
+                    className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+                  >
+                    CV {entry.comicvineIssueId}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
