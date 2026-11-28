@@ -1,38 +1,38 @@
-utc: 2026-11-28T22:47:15Z
-uptime: 687.66s load: 1.73 1.73 0.92
+utc: 2026-11-28T22:47:32Z
+uptime: 704.39s load: 1.83 1.75 0.94
 processes: 217
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1973        2252          84       12185       14009
+Mem:           15983        1957        2266          91       12194       14025
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   68G   77G  47% /
 /dev/root       145G   68G   77G  47% /
 --- top rss (KiB, name only)
-319072 opencode.exe
-245356 MainThread
-200232 chrome-headless
-166940 MainThread
-165904 Runner.Worker
-122564 chrome-headless
+318940 opencode.exe
+235572 MainThread
+204376 chrome-headless
+167028 MainThread
+165872 Runner.Worker
+120636 chrome-headless
 119440 dockerd
-117644 provjobd1321847
-114212 Runner.Listener
+116880 provjobd1321847
+114172 Runner.Listener
 101120 MainThread
-95104 opencode
-94504 chrome-headless
-86036 chrome-headless
-62712 containerd
-57596 chrome-headless
+95444 chrome-headless
+93640 opencode
+92828 chrome-headless
+62860 containerd
+57656 chrome-headless
 --- top cpu (name only)
- 100 ps
- 6.0 MainThread
- 5.7 chrome-headless
- 4.9 opencode.exe
- 3.3 comicpile-roll-
- 3.0 containerd
- 2.9 MainThread
- 2.7 chrome-headless
+19.1 MainThread
+18.6 chrome-headless
+ 8.1 chrome-headless
+ 6.9 chrome-headless
+ 5.0 comicpile-roll-
+ 4.7 opencode.exe
+ 2.9 containerd
+ 2.3 dockerd
 --- kernel oom/kill
 --- shutdown/session signals
