@@ -143,7 +143,7 @@ test.describe('Night Shift Roll (#5981)', () => {
   }, testInfo) => {
     const page = authenticatedPage
     await setupPopulatedPhoneRoll(page)
-    for (const [width, height] of [[320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [390, 844]]) {
+    for (const [width, height] of [[320, 480], [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [667, 375], [390, 844]]) {
       await page.setViewportSize({ width, height })
       // The same measurement runs in the CI-matched rendered UI audit so this
       // geometry is observed at the exact head on normal PR checks.

@@ -127,7 +127,7 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   }
 
   for (const [width, height] of [
-    [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [viewport.width, viewport.height],
+    [320, 480], [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [667, 375], [viewport.width, viewport.height],
   ]) {
     await page.setViewportSize({ width, height })
     await assertRollCockpitGeometry(page, { width, height })
