@@ -4049,8 +4049,6 @@ export interface components {
             /** Format: int32 */
             session_id: number;
             session_mode: components["schemas"]["BootstrapSessionMode"];
-            skipped_thread_ids: number[];
-            skipped_threads: components["schemas"]["BootstrapThreadSummary"][];
             /** Format: int64 */
             snoozed_count: number;
             /**
@@ -10020,8 +10018,6 @@ export interface components {
             restored: boolean;
             /** Format: int32 */
             result: number;
-            /** Format: int32 */
-            snoozed_count: number;
             /** Format: int32 */
             thread_id: number;
             title: string;

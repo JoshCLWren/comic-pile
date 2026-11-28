@@ -42,8 +42,9 @@ import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
-import { invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
+import { useCommittedRollWriteAt, useIsRollBootstrapCurrent, useRollCommittedPool } from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -100,12 +101,12 @@ export default function RollPage() {
   // authoritative for the selected die, ladder readout, die size and 3D
   // model. Bootstrap no longer carries die fields; the scoped query is the
   // only die source with a d6 default while it settles or fails.
-  const { data: cachedScopedDieState, isError: isScopedDieStateError } = useRollDieState()
-  // TanStack Query preserves previously successful data after a failed refetch.
-  // A failed scoped refresh must not overrule the reconciled scoped die.
-  const scopedDieState = isScopedDieStateError ? undefined : cachedScopedDieState
+  // Every committed die write seeds this cache with the die it committed, and
+  // TanStack Query keeps that data when a later refetch fails. A failed refresh
+  // therefore shows the last committed die, never a fabricated d6 (#6029).
+  const { data: scopedDieState } = useRollDieState()
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
-  // to d6 while pending or failed.
+  // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
@@ -113,14 +114,16 @@ export default function RollPage() {
   // passed exactly as Roll's offer sends it. Bootstrap remains the source of
   // each face's display metadata and the fallback while this query settles.
   const browserSnoozedThreadIds = readRollSnoozes()
-  const { data: scopedEligibleIssueIds } = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  const scopedEligibleIssueIds = eligibleRead.data
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
   // from one bounded scoped read. Cards are authoritative for the fields they
   // carry; bootstrap remains the fallback while this query settles or fails.
-  const { data: scopedIssueCards } = useRollIssueCards(
+  const cardsRead = useRollIssueCards(
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
+  const scopedIssueCards = cardsRead.data
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
@@ -202,7 +205,38 @@ export default function RollPage() {
 
   const rollPool = useMemo(() => bootstrap?.roll_pool ?? [], [bootstrap?.roll_pool])
 
-  useRollPendingSession({ state, bootstrap, rollPool })
+  // A bootstrap fetched before the latest committed write (a failed refetch
+  // keeps it cached) still names the pre-write pending offer. It must never
+  // re-open that offer over the committed winner, so only a current bootstrap
+  // hydrates the pending roll (#6029).
+  const committedWriteAt = useCommittedRollWriteAt()
+  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
+  // Pending-roll consumers (hydration, the die tap that re-opens a pending
+  // roll, the pending-only snooze guard) read this view: a pre-write
+  // bootstrap keeps its other fields but names no pending offer.
+  const pendingBootstrap = useMemo(
+    () =>
+      bootstrapIsCurrent || !bootstrap
+        ? bootstrap
+        : { ...bootstrap, pending_thread_id: null, active_thread: null, last_rolled_result: null },
+    [bootstrap, bootstrapIsCurrent],
+  )
+  useRollPendingSession({ state, bootstrap: pendingBootstrap, rollPool })
+
+  // A committed cancel whose follow-up refresh failed: the rating view has
+  // closed, so the page reports it with a refresh-only retry.
+  const reportCancelRefreshFailed = useCallback((refreshError: unknown) => {
+    showToast(
+      `Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`,
+      'error',
+      {
+        label: 'Retry refresh',
+        onClick: () => {
+          void invalidateAfterRollDieModeUpdate(queryClient)
+        },
+      },
+    )
+  }, [showToast, queryClient])
 
   const rating = useRollRating({
     state,
@@ -210,6 +244,7 @@ export default function RollPage() {
     rateMutation,
     dismissPendingMutation,
     refetchBootstrap,
+    onRefreshFailed: reportCancelRefreshFailed,
   })
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
@@ -288,7 +323,7 @@ export default function RollPage() {
 
   const actions = useRollActions({
     state,
-    bootstrap,
+    bootstrap: pendingBootstrap,
     rollPool,
     navigate,
     mutations: {
@@ -410,11 +445,28 @@ export default function RollPage() {
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
   const dieSize = effectiveDie || 6
-  const filteredThreads = rollPool.filter(
+  // One projection for the board, gallery, header count and offset badge: the
+  // committed pool from a read fetched after the latest committed die write,
+  // or an explicit updating/unavailable state - never a mix of a fresh and a
+  // stale read (#6029).
+  const committedPool = useRollCommittedPool({
+    bootstrapPool: rollPool,
+    bootstrapIsError: isBootstrapError,
+    bootstrapIsCurrent,
+    committedWriteAt,
+    committedDie: dieSize,
+    eligible: eligibleRead,
+    cards: scopedIssueCards?.items ?? [],
+    cardsPending: cardsRead.isFetching ?? false,
+  })
+  const pool = committedPool.pool.filter(
     (thread) =>
       !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
   )
-  const pool = filteredThreads.slice(0, dieSize)
+  // Refresh-only recovery: refetch the Roll reads, never repeat a write.
+  const retryPoolRefresh = useCallback(() => {
+    void invalidateAfterRollDieModeUpdate(queryClient)
+  }, [queryClient])
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   // Rate artwork comes from the same bounded card projection as the board, so
   // the scrim never triggers another per-cover metadata request (#5981).
@@ -467,7 +519,10 @@ export default function RollPage() {
     )
   }
 
-  if (isBootstrapError || !bootstrap) {
+  // Session Error is for a page with no Roll state at all, or an expired
+  // session. A failed refetch over cached state stays on the page: the
+  // committed pool projection withholds whatever it cannot vouch for (#6029).
+  if (!bootstrap || (isBootstrapError && getApiErrorStatus(bootstrapError) === 401)) {
     const errorDetail = getApiErrorDetail(bootstrapError)
     const status = getApiErrorStatus(bootstrapError)
     return (
@@ -600,7 +655,8 @@ export default function RollPage() {
               snoozedThreads={snoozedThreads}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
               snoozedCovers={snoozedCoverQuery.data}
-              eligibleThreadIds={scopedEligibleIssueIds?.thread_ids ?? null}
+              poolStatus={committedPool.status}
+              onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
               snoozedExpanded={state.snoozedExpanded}
