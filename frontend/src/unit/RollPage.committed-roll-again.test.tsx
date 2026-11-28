@@ -82,6 +82,10 @@ vi.mock('../services/api-reading-orders', () => ({
 vi.mock('../services/api-threads', () => ({
   threadsApi: {
     list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
+<<<<<<< HEAD
+=======
+    setPending: vi.fn(),
+>>>>>>> origin/main
   },
 }))
 vi.mock('../services/api', async (importOriginal) => {
@@ -90,6 +94,10 @@ vi.mock('../services/api', async (importOriginal) => {
     ...actual,
     threadsApi: {
       list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
+<<<<<<< HEAD
+=======
+      setPending: vi.fn(),
+>>>>>>> origin/main
     },
     dependenciesApi: {
       getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),

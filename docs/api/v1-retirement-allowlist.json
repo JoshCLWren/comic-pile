@@ -8,8 +8,13 @@
   "require_runtime": "native-rust",
   "known_unowned_baseline": [],
   "summary": {
+<<<<<<< HEAD
     "total_entries": 134,
     "with_owner": 134,
+=======
+    "total_entries": 135,
+    "with_owner": 135,
+>>>>>>> origin/main
     "baseline_debt": 0,
     "nonconforming_v2": 99
   },
@@ -475,6 +480,25 @@
     },
     {
       "method": "POST",
+<<<<<<< HEAD
+=======
+      "path": "/api/v1/threads/{thread_id}/set-pending",
+      "version": "v1",
+      "owner_issue": 4344,
+      "disposition": "retire-without-replacement",
+      "rollout_status": "owner-issue-open",
+      "needs_owner_issue": false,
+      "runtime": "native-rust",
+      "consumers": [
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/helpers.ts",
+        "frontend/src/test/issue-1885-roll-target-sizes.spec.ts"
+      ]
+    },
+    {
+      "method": "POST",
+>>>>>>> origin/main
       "path": "/api/v1/threads:getBlockingInfo",
       "version": "v1",
       "owner_issue": 5709,
