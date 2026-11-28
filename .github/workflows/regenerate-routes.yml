@@ -64,10 +64,11 @@ jobs:
       - name: Regenerate routing artifacts
         run: |
           set -euo pipefail
-          # Both generators emit the canonical native/static builds and read
-          # only the route fragments plus the previous document, so
-          # regeneration is idempotent and order-independent. The burndown
-          # generator owns the inventory, AGENTS.md block and rewrite artifact.
+          # These generators emit the canonical native/static routing and
+          # census artifacts from primary sources, so regeneration is
+          # idempotent. The burndown generator owns the inventory, AGENTS.md
+          # block and rewrite artifact; the census generator owns the
+          # all-version census report, JSON and retirement allowlist.
           node scripts/generate_route_burndown.mjs
           node scripts/generate_vercel_routes.mjs
           node scripts/generate_route_burndown.mjs
