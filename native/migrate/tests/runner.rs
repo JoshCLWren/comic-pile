@@ -642,6 +642,9 @@ async fn plan_refuses_unknown_applied_version() {
         error.0.contains("missing from this binary"),
         "expected unknown-version error, got: {error}"
     );
+    drop(client);
+    db.drop_database().await;
+}
 
 // ---------------------------------------------------------------------------
 // Schema fixture drift guard (issue #4735)
@@ -703,6 +706,9 @@ fn normalize_schema_dump(raw: &str) -> String {
             continue;
         }
         if trimmed.starts_with("ALTER DEFAULT PRIVILEGES") {
+            continue;
+        }
+        if trimmed.starts_with("\\restrict") || trimmed.starts_with("\\unrestrict") {
             continue;
         }
         if trimmed.starts_with("-- Dumped from database version")
