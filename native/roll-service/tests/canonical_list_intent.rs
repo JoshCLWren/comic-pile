@@ -808,8 +808,8 @@ async fn canonical_reads_preserve_collection_progress_ratings_history_and_subscr
         let conn = state.pool.get().await.unwrap();
         let issues = conn
             .query(
-                "SELECT id, status, read_at::text, position FROM issues i
-                 JOIN threads t ON t.id=i.thread_id WHERE t.user_id=$1 ORDER BY id",
+                "SELECT i.id, i.status, i.read_at::text, i.position FROM issues i
+                 JOIN threads t ON t.id=i.thread_id WHERE t.user_id=$1 ORDER BY i.id",
                 &[&owner],
             )
             .await
@@ -982,7 +982,7 @@ async fn canonical_reads_preserve_collection_progress_ratings_history_and_subscr
     .await;
     assert_eq!(status, StatusCode::OK, "{after_delete}");
     assert_eq!(
-        issue_ids(&after_delete),
+        list_entry_ids(&after_delete),
         vec![issues[0] as i64, issues[1] as i64]
     );
     let conn = state.pool.get().await.unwrap();
