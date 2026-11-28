@@ -392,15 +392,12 @@ fn app() -> Router {
         .route("/api/v1/threads/stale", get(native_dispatch))
         .route("/api/v1/threads/{thread_id}/exclude", post(native_dispatch))
         .route("/api/v1/threads/{thread_id}/restore", post(native_dispatch))
-        .route(
-            "/api/v1/threads/{thread_id}/test-backdate",
-            put(native_dispatch),
-        )
         // #5958: retired method pins matching the inner router. They overlap
         // the still-owned GET /api/v1/threads/{thread_id} alias, so an explicit
         // native_not_found is required for a 404 rather than a 405.
-        // #4344: POST .../set-pending is retired outright, with no method
-        // overlap on this path, so it has no pin and falls through to 404.
+        // #4344: POST .../set-pending and #5958's PUT .../test-backdate are
+        // retired outright, with no method overlap on those paths, so they
+        // have no pins and fall through to 404.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))

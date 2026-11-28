@@ -891,22 +891,15 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v1/threads/{thread_id}/restore",
             post(thread_lifecycle::restore_thread),
         )
-        .route(
-<<<<<<< HEAD
-            "/api/v1/threads/{thread_id}/test-backdate",
-            put(thread_lifecycle::backdate_thread_for_testing),
-=======
-            "/api/v1/threads/{thread_id}/set-pending",
-            post(thread_lifecycle::set_pending_thread),
-        )
         // #5958: retired method pins. These paths overlap the still-owned
         // GET /api/v1/threads/{thread_id} catch-all; without explicit pins
         // axum's method fallback would answer 405 instead of the 404 the
         // retirement contract requires. They dispatch no application logic.
+        // #4344: POST .../set-pending is retired outright and has no method
+        // overlap on its path, so it needs no pin and falls through to 404.
         .route(
             "/api/v1/threads/check-duplicates",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
->>>>>>> origin/main
         )
         .route(
             "/api/v1/threads/groups:batch",

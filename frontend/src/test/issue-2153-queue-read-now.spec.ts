@@ -92,11 +92,7 @@ test.describe('P0 #5525: Queue manual issue reading', () => {
 
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
-<<<<<<< HEAD
-    await page.route(`**/api/v2/threads/${thread.id}/issues*`, async (route) =>
-=======
     await page.route(`**/api/v2/threads/${thread.id}/issues?*`, async (route) =>
->>>>>>> origin/main
       route.fulfill({ status: 503, json: { detail: 'Issue lookup temporarily unavailable' } }),
     )
     const row = page.locator(SELECTORS.threadList.threadItem).filter({ hasText: title })

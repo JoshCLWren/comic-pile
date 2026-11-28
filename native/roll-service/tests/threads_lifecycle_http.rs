@@ -355,16 +355,7 @@ async fn every_lifecycle_route_requires_auth() {
         ("DELETE", "/api/v2/threads/1"),
         ("POST", "/api/v1/threads/1/exclude"),
         ("POST", "/api/v1/threads/1/restore"),
-<<<<<<< HEAD
-        // Same-path Rust replacements must be mounted in the production
-        // router: an anonymous request must hit the auth extractor (401),
-        // never the inner router's JSON 404 fallback.
-        ("PUT", "/api/v1/threads/1/test-backdate"),
-        ("GET", "/api/v1/threads/1/issues/creators"),
-=======
-        ("POST", "/api/v1/threads/1/set-pending"),
         ("GET", "/api/v2/threads/1/creatorCredits"),
->>>>>>> origin/main
     ];
     for (method, path) in routes {
         let (status, body) = send(
