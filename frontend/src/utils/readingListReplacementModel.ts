@@ -32,6 +32,9 @@ export interface AdoptionEntryView {
  * anonymous return type.
  */
 export interface ReplacementModel {
+  /** Exact owned list the server preview targeted, never a display name. */
+  targetListId: number
+  targetListName: string
   before: ReplaceEntry[]
   after: ReplaceEntry[]
   unresolvedCount: number

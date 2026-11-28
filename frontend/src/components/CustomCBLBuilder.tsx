@@ -11,6 +11,7 @@ import { requestSemanticScroll } from '../scroll/scrollCoordinator'
 import {
   customCBLApi, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode,
+  type ReadingListPredecessorChange,
   type ReplacementCommitPayload, type ReplacementEntryIntentPayload, type ReplacementPreviewResponse,
   type ReplacementUndoPayload,
 } from '../services/api-custom-cbl'
