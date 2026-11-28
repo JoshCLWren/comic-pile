@@ -2018,8 +2018,10 @@ mod tests {
             "raw-only stored credits are retained credits, not no credits"
         );
         assert_eq!(
-            read_metadata(&state, identity_id).await["creator_credits"][0]["name"],
-            "Cached Writer"
+            read_metadata(&state, identity_id).await["raw_provider_payload"]["person_credits"][0]
+                ["name"],
+            "Cached Writer",
+            "raw-only stored credits are reused without a rewrite"
         );
         assert!(
             state
