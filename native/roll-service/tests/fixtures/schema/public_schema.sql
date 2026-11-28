@@ -1779,7 +1779,7 @@ ALTER SEQUENCE public.thread_external_series_mappings_id_seq OWNED BY public.thr
 CREATE TABLE public.threads (
     id integer NOT NULL,
     title character varying(200) NOT NULL,
-    format character varying(50) NOT NULL,
+    format character varying(50) DEFAULT 'Comic'::character varying,
     issues_remaining integer NOT NULL,
     queue_position integer NOT NULL,
     status character varying(20) NOT NULL,
