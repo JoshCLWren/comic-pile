@@ -207,6 +207,7 @@ function RollMoveBudgetProbe() {
     },
     refetchBootstrap,
     enterRatingView: budgetEnterRatingView,
+    onManualRead: vi.fn(),
   })
 
   useEffect(() => {

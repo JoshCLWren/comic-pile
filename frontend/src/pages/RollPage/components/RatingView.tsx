@@ -15,7 +15,7 @@ interface RatingViewProps {
 export function RatingView({ data }: RatingViewProps) {
   const {
     activeRatingThread,
-    isManualDirectRead,
+    isManualDirectRead = false,
     currentDie,
     rating,
     predictedDie,

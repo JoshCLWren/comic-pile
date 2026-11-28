@@ -812,13 +812,12 @@ export default function RollPage() {
             void invalidateDirectReadIssueSelection(queryClient, thread.id)
             const source = state.selectedThread
             if (source) {
-              const exactIssueId = thread.next_unread_issue_id ?? thread.issue_id ?? null
+              const exactIssueId = thread.next_unread_issue_id ?? null
               void manualRead.openManualDirectRead(
                 {
                   ...source,
                   issue_id: exactIssueId,
-                  issue_number:
-                    thread.next_unread_issue_number ?? thread.issue_number ?? null,
+                  issue_number: thread.next_unread_issue_number ?? null,
                 },
                 exactIssueId,
               )

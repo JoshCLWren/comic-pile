@@ -15,7 +15,7 @@ interface UseRollModalsParams {
   setRestoreAction: (action: () => void) => void
   clearRestoreAction: () => void
   /** Manual series choices open the full-page rating workspace, not a modal. */
-  onManualRead: (thread: RollBootstrapThread) => void
+  onManualRead: (thread: Pick<RollBootstrapThread, 'id' | 'title' | 'format'>) => void
 }
 
 /**
