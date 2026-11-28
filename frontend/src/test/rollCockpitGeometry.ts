@@ -73,7 +73,7 @@ export async function installSyntheticSafeArea(
     }`,
   })
   return async () => {
-    await style.evaluate((node) => node.remove())
+    await style.evaluate((node) => node.parentNode?.removeChild(node))
   }
 }
 
