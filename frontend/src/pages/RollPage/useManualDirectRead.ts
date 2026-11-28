@@ -40,6 +40,7 @@ export function useManualDirectRead({
   const inFlightRef = useRef(false)
 
   const clearError = useCallback(() => setError(null), [])
+  const reportManualReadError = useCallback((message: string) => setError(message), [])
 
   const openManualDirectRead = useCallback(
     async (thread: RollBootstrapThread | null, explicitIssueId?: number | null) => {
@@ -114,5 +115,11 @@ export function useManualDirectRead({
     if (last) void openManualDirectRead(last.thread, last.issueId)
   }, [openManualDirectRead])
 
-  return { error, clearError, openManualDirectRead, retryManualDirectRead }
+  return {
+    error,
+    clearError,
+    reportManualReadError,
+    openManualDirectRead,
+    retryManualDirectRead,
+  }
 }

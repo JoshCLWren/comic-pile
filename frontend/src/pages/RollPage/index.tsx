@@ -393,6 +393,7 @@ export default function RollPage() {
     },
     refetchBootstrap,
     enterRatingView: enterRatingViewFromRoll,
+    onManualRead: startManualRead,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
   })
 
@@ -401,6 +402,7 @@ export default function RollPage() {
     bootstrap,
     setRestoreAction,
     clearRestoreAction,
+    onManualRead: startManualRead,
   })
 
   // The shuffle confirmation has to name the whole-queue blast radius, and the
@@ -480,7 +482,9 @@ export default function RollPage() {
     rateMutation,
     snoozeMutation,
     rerollMutation: rollMutation,
-    onReroll: snooze.handleReroll,
+    // A manual read has no offer to reroll: that command would fabricate a
+    // roll and disturb an unrelated pending offer (#6030).
+    onReroll: state.manualDirectRead ? undefined : snooze.handleReroll,
     onResetDice: () => state.setIsDieModalOpen(true),
     dismissPendingMutation,
     ratingViewTopRef,
@@ -528,13 +532,22 @@ export default function RollPage() {
   // the scrim never triggers another per-cover metadata request (#5981).
   const ratingIssueId =
     state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
+  // Out-of-pool and blocked manual reads have no card in the die projection.
+  // One bounded card lookup hydrates the same backdrop without eligibility gating.
+  const manualCardRead = useIssueCards(
+    state.manualDirectRead?.issueId != null ? [state.manualDirectRead.issueId] : [],
+    { enabled: state.manualDirectRead?.issueId != null },
+  )
   const ratingArtUrl = useMemo(
     () =>
       ratingIssueId == null
         ? null
         : scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
-            ?.cover_image_url ?? null,
-    [ratingIssueId, scopedIssueCards],
+            ?.cover_image_url ??
+          manualCardRead.data?.find((card) => card.issue_id === ratingIssueId)
+            ?.cover_image_url ??
+          null,
+    [ratingIssueId, scopedIssueCards, manualCardRead.data],
   )
   // Rolled state is derived from the pending roll itself, not tracked
   // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
@@ -660,6 +673,7 @@ export default function RollPage() {
             {state.isRatingView ? (
               <div
                 className={`roll-rate-stage ${coverFlight ? 'roll-rate-stage-entering' : ''}`}
+                data-testid={state.manualDirectRead ? 'manual-rating-stage' : 'rolled-rating-stage'}
               >
                 <RatingView data={ratingViewData} />
               </div>
