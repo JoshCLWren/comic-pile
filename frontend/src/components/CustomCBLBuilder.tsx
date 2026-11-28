@@ -169,6 +169,12 @@ export default function CustomCBLBuilder({
   const [cblSubmittedQuery, setCblSubmittedQuery] = useState('')
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
   const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
+  // Pre-existing generic-save Undo remains separate from the server-owned
+  // replacement snapshot; its payload is never used as a replacement guard.
+  const [genericUndo, setGenericUndo] = useState<{
+    payload: CustomCBLWrite
+    baseline: string
+  } | null>(null)
   const [replaceError, setReplaceError] = useState<string | null>(null)
   // Reused across retries of the same review so a second click or a concurrent
   // submit replays the original commit instead of writing a duplicate list.
@@ -274,13 +280,14 @@ export default function CustomCBLBuilder({
         buildWritePayload(name, description, mode, entries, confirmed, null, persisted?.updated_at ?? null),
       )
     },
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, variables) => {
       await applyUpdatedCustomCBL(queryClient, saved)
       setDraftBaseline(saved)
       setName(saved.name)
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
+      setGenericUndo(variables.undo ? { payload: variables.undo, baseline: saved.updated_at } : null)
       setMessage('Custom CBL saved.')
     },
   })
@@ -450,7 +457,31 @@ export default function CustomCBLBuilder({
       setReplaceError(replacementErrorMessage(error))
     },
   })
-  const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending
+  const genericUndoMutation = useMutation({
+    mutationFn: async () => {
+      if (!genericUndo || !selectedId) throw new Error('No saved list state to restore.')
+      const current = await customCBLApi.get(selectedId)
+      if (current.updated_at !== genericUndo.baseline) {
+        throw new Error('This Reading List changed since you saved it. Nothing was restored.')
+      }
+      return customCBLApi.update(selectedId, {
+        ...genericUndo.payload,
+        expected_updated_at: current.updated_at,
+      })
+    },
+    onSuccess: async (saved) => {
+      await applyUpdatedCustomCBL(queryClient, saved)
+      setDraftBaseline(saved)
+      setName(saved.name)
+      setDescription(saved.description ?? '')
+      setEntries(normalizePositions(saved.entries))
+      setMode(saved.mode ?? DEFAULT_MODE)
+      setGenericUndo(null)
+      setMessage('Restored the previous saved list state. Read history and ratings were not changed.')
+    },
+    onError: () => setGenericUndo(null),
+  })
+  const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending || genericUndoMutation.isPending
   useEffect(() => {
     onPendingChange?.(isPending)
     return () => onPendingChange?.(false)
