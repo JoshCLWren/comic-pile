@@ -37,6 +37,9 @@ export function resolveExactHeadSha(): string {
   const eventPath = process.env.GITHUB_EVENT_PATH
   if (eventPath) {
     try {
+      // SAFETY: JSON.parse returns unknown; this is a deliberately optional
+      // payload shape and every field is read through optional chaining, so a
+      // malformed or unrelated event object falls through to the SHA fallback.
       const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as PullRequestEventPayload
       const head = payload.pull_request?.head?.sha
       if (head) return head
