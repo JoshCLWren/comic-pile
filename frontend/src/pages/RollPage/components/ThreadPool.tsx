@@ -79,7 +79,6 @@ export function ThreadPool({
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
   const cardByIssueId = new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card]))
-  const displayPool = pool
   const underfilled = dieSize != null && pool.length > 0 && pool.length < dieSize
 
   useEffect(() => {

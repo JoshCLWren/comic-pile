@@ -198,7 +198,7 @@ export function MobileGallery({
         >
           ‹
         </button>
-        <span className="roll-gallery-count" aria-live={liveMode}>
+        <span className="roll-gallery-count">
           {wrapCarouselIndex(active, pool.length) + 1} / {pool.length}
         </span>
         <button

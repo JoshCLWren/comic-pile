@@ -225,7 +225,7 @@ test.describe('Night Shift Roll (#5981)', () => {
     await expect(active).toHaveAttribute('data-roll-thread-id', first ?? '')
     await expect(active.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
     await overflow.click()
-    const reset = page.getByRole('button', { name: 'Reset Dice', exact: true })
+    const reset = page.getByRole('menuitem', { name: 'Reset Dice', exact: true })
     await expect(reset).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(reset).not.toBeVisible()
@@ -238,8 +238,11 @@ test.describe('Night Shift Roll (#5981)', () => {
     const eligibleTitles = await gallery.locator('[data-roll-face]').evaluateAll((faces) =>
       faces.map((face) => face.getAttribute('aria-label') ?? ''))
     await die.click()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    // The committed roll is the state that gates the Rate transition: the
+    // page-level announcement is populated only after rolling settles, so
+    // waiting on it keeps the rating assertion deterministic at default timeout.
     await expect(announcement).toHaveText(/^Rolled .+/)
+    await expect(page.locator('#rating-input')).toBeVisible()
     const announced = (await announcement.textContent() ?? '').replace(/^Rolled /, '').split(' #')[0]
     expect(eligibleTitles.some((label) => label.includes(announced))).toBe(true)
   })

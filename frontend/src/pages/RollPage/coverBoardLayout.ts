@@ -180,10 +180,15 @@ export function carouselTransform(offset: number, coverWidth: number): string {
   return `translateX(calc(-50% + ${offset * step}px)) scale(${offset === 0 ? 1 : 0.84})`
 }
 
+/** Legibility floor for the mobile dominant cover; a short track scrolls instead of shrinking it. */
+export const MIN_GALLERY_COVER_WIDTH = 96
+
 /** Mobile dominant-cover width, bounded by the measured 2:3 track and focus clearance. */
 export function galleryCoverWidth(width: number, trackHeight?: number): number {
   const preferred = clamp(Math.round(width * 0.65), 140, 250)
-  return trackHeight == null ? preferred : Math.max(1, Math.min(preferred, Math.floor((trackHeight - 16) / 1.5)))
+  if (trackHeight == null) return preferred
+  const heightBound = Math.floor((trackHeight - 16) / 1.5)
+  return Math.max(MIN_GALLERY_COVER_WIDTH, Math.min(preferred, heightBound))
 }
 
 /** Pointer travel that counts as a swipe rather than a tap on a cover. */

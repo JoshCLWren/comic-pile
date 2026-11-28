@@ -72,30 +72,6 @@ export function RollHeader({
   shuffleDisabled = false,
 }: RollHeaderProps) {
   const { isMobile } = useResponsive()
-  const overflowRef = useRef<HTMLDetailsElement>(null)
-
-  useEffect(() => {
-    if (!isMobile || isRatingView) return
-    const closeOutside = (event: PointerEvent) => {
-      const menu = overflowRef.current
-      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
-        menu.open = false
-      }
-    }
-    const closeOnEscape = (event: KeyboardEvent) => {
-      const menu = overflowRef.current
-      if (event.key !== 'Escape' || !menu?.open) return
-      event.preventDefault()
-      menu.open = false
-      menu.querySelector('summary')?.focus()
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [isMobile, isRatingView])
   const effectiveDie = dieState?.die ?? currentDie
   // Scoped ladder is authoritative when present; the static ladder remains
   // the fallback while the die-state query settles or fails.
@@ -274,17 +250,19 @@ export function RollHeader({
                 Shuffle
               </button>
             )}
-            {isMobile && <details ref={overflowRef} className="roll-header-overflow relative">
-              <summary aria-label="More Roll actions" className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center rounded-lg border border-[var(--theme-border)] text-xl focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">⋯</summary>
-              <button type="button" disabled={setDiePending} aria-haspopup="dialog"
-                onClick={(event) => {
-                  event.currentTarget.closest('details')?.removeAttribute('open')
-                  onOpenDieModal()
-                }}
-                className="absolute right-0 z-20 min-h-11 whitespace-nowrap rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm font-bold">
-                Reset Dice
-              </button>
-            </details>}
+            {isMobile && (
+              <OverflowMenu
+                label="More Roll actions"
+                items={[
+                  {
+                    key: 'reset-dice',
+                    label: 'Reset Dice',
+                    disabled: setDiePending,
+                    onSelect: onOpenDieModal,
+                  },
+                ]}
+              />
+            )}
             <Tooltip content="Pick a specific series for the next result.">
               <button
                 type="button"

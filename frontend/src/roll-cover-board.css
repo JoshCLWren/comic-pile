@@ -392,7 +392,6 @@
   .roll-cockpit .roll-header-layout { display: block; }
   .roll-cockpit .roll-header-controls { justify-content: center; gap: 0.25rem; }
   .roll-cockpit .roll-header-controls [data-testid="reading-mode-control"] { min-width: 0; max-width: 8rem; }
-  .roll-cockpit .roll-header-overflow summary::-webkit-details-marker { display: none; }
   .roll-cockpit .roll-pool-shuffle { display: none; }
   .roll-cockpit .roll-pool-layout { padding-inline: 0; }
   .roll-cockpit .roll-populated-pool { display: flex; flex: 1; flex-direction: column; }
