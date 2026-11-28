@@ -16,7 +16,20 @@ const spies = vi.hoisted(() => ({
   moveBack: vi.fn().mockResolvedValue({}), shuffle: vi.fn().mockResolvedValue({}),
   rate: vi.fn().mockResolvedValue({}),
   setPending: vi.fn().mockResolvedValue({ thread_id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 10, issue_id: 11, issue_number: '2', next_issue_id: 12, next_issue_number: '3', result: 3 }),
+  getIssue: vi.fn(),
+  listIssues: vi.fn(),
+  patchIssue: vi.fn(),
 }))
+
+const exactIssue = {
+  id: 11,
+  thread_id: 1,
+  issue_number: '2',
+  status: 'unread',
+  position: 2,
+  created_at: '2026-11-28T00:00:00Z',
+  read_at: null,
+}
 
 interface HoistedMockValue {
   value: unknown
@@ -102,6 +115,23 @@ vi.mock('../hooks/useReaderContext', async (importOriginal) => {
 vi.mock('../services/api-threads', () => ({ threadsApi: { setPending: spies.setPending, list: vi.fn().mockResolvedValue({ threads: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active' }], next_page_token: null }) } }))
 vi.mock('../services/api-sessions', () => ({ sessionApi: {} }))
 vi.mock('../services/api', () => ({ default: {} }))
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    get: (issueId: number) => spies.getIssue(issueId),
+    list: (threadId: number, params: unknown) => spies.listIssues(threadId, params),
+  },
+}))
+vi.mock('../services/issueCardsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/issueCardsApi')>()
+  return {
+    ...actual,
+    issueCardsApi: {
+      ...actual.issueCardsApi,
+      fetchCards: vi.fn().mockResolvedValue([]),
+      patchIssue: (issueId: number, payload: unknown) => spies.patchIssue(issueId, payload),
+    },
+  }
+})
 vi.mock('../services/api-dependencies', () => ({ dependenciesApi: { getConnectedThreads: relatedApi.connectedThreads, getBlockingInfo: relatedApi.blockingInfo, getBatchBlockingInfo: relatedApi.batchBlockingInfo } }))
 vi.mock('../services/api-reading-orders', () => ({ readingOrdersApi: { getForThread: relatedApi.readingOrders } }))
 vi.mock('../query/cacheEffects', async (importOriginal) => {

@@ -88,7 +88,7 @@ function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}
     setIsSetCurrentIssueOpen: vi.fn(),
     setSelectedThread: vi.fn(),
     setIsActionSheetOpen: vi.fn(),
-    setIsDirectReadOpen: vi.fn(),
+    setManualDirectRead: vi.fn(),
     setActiveRatingThread: vi.fn(),
     setShowMigrationDialog: vi.fn(),
     setThreadToMigrate: vi.fn(),
