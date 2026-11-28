@@ -57,9 +57,9 @@ function wrapper({ children }: { children: ReactNode }) {
   )
 }
 
-function Harness({ submitEdit }: {
-  submitEdit: (input: { id: number; data: EditThreadData }) => Promise<Thread>
-}) {
+type SubmitEdit = (input: { id: number; data: EditThreadData }) => Promise<Thread>
+
+function Harness({ submitEdit }: { submitEdit: SubmitEdit }) {
   const modals = useQueueModals(
     {
       threads: [],
@@ -145,7 +145,7 @@ function Harness({ submitEdit }: {
 }
 
 async function expectVisibleEditFailure(
-  submitEdit: ReturnType<typeof vi.fn>,
+  submitEdit: SubmitEdit,
   expectedDetail: string,
 ): Promise<void> {
   const user = userEvent.setup()
