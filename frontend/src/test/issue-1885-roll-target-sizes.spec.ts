@@ -177,7 +177,7 @@ test.describe('Roll pointer target sizes (#1885)', () => {
     // offer command (excluding its sibling makes the offer deterministic)
     // before seeding the dependency so the edge endpoints render in the
     // rating view.
-    const offeredThreadId = await offerPending(page, [blocking.id])
+    const offeredThreadId = await offerPending(page, [blocking.id], blocked.id)
     expect(offeredThreadId).toBe(blocked.id)
 
     // Reader-context edges are built from issue-level dependencies.
