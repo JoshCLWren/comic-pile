@@ -442,6 +442,7 @@ export function useRollRating({
       dismissPendingMutation,
       manualDirectRead,
       refetchBootstrap,
+      suppressPendingAutoOpenRef,
       onRefreshFailed,
       setManualDirectRead,
       setIsRatingView,
