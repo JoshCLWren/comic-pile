@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { createCustomCBLApi } from '../services/api-custom-cbl'
+import {
+  createCustomCBLApi,
+  type ReplacementCommitPayload,
+  type ReplacementPreviewPayload,
+  type ReplacementUndoPayload,
+} from '../services/api-custom-cbl'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
