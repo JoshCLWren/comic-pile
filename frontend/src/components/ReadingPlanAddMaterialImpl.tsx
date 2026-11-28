@@ -50,7 +50,7 @@ function statusLabel(entry: CBLAdoptionPreviewEntry): string {
 
 function statusClass(entry: CBLAdoptionPreviewEntry): string {
   if (entry.adoption_decision === 'included_existing') return 'text-[var(--theme-success)]'
-  if (entry.adoption_decision === 'would_create_missing') return 'text-[var(--theme-warning)]'
+  if (entry.adoption_decision === 'would_create_missing') return 'text-sky-300'
   if (entry.adoption_decision === 'unresolved') return 'text-[var(--theme-warning)]'
   return 'text-[var(--theme-text-muted)]'
 }
@@ -268,7 +268,7 @@ export default function ReadingPlanAddMaterial({
           type="button"
           onClick={toggleOpen}
           disabled={isCommitting}
-          className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+          className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-white/5 disabled:opacity-50"
           aria-expanded={open}
         >
           {open ? 'Close' : 'Add from CBL'}
@@ -291,13 +291,13 @@ export default function ReadingPlanAddMaterial({
             <button
               type="submit"
               disabled={isSearching || isCommitting}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
+              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-black disabled:opacity-50"
             >
               {isSearching ? 'Searching…' : 'Search'}
             </button>
           </form>
 
-          {error && <p role="alert" className="text-sm text-[var(--theme-error)]">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
 
           {!isSearching && hasSearched && sources.length === 0 && !error && (
             <p className="text-sm text-[var(--theme-text-muted)]">No matching source lists found.</p>
@@ -318,7 +318,7 @@ export default function ReadingPlanAddMaterial({
                       type="button"
                       onClick={() => loadPreview(source)}
                       disabled={isCommitting}
-                      className={`w-full rounded-xl border p-3 text-left disabled:opacity-50 ${selectedSource?.id === source.id ? 'border-[var(--theme-continuity-accent)]' : 'border-[var(--theme-border)]'} hover:bg-[var(--theme-bg-hover)]`}
+                      className={`w-full rounded-xl border p-3 text-left disabled:opacity-50 ${selectedSource?.id === source.id ? 'border-[var(--theme-continuity-accent)]' : 'border-[var(--theme-border)]'} hover:bg-white/5`}
                     >
                       <span className="block text-sm font-bold text-[var(--theme-text-primary)]">{sourceTitle}</span>{' '}
                       {meta.length > 0 && (
@@ -349,7 +349,7 @@ export default function ReadingPlanAddMaterial({
                 setAmbiguousCommit(false)
                 void previewQuery.refetch()
               }}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-white/5 disabled:opacity-50"
             >
               Refresh preview
             </button>
@@ -476,7 +476,7 @@ export default function ReadingPlanAddMaterial({
                 type="button"
                 onClick={commit}
                 disabled={commitBlocked}
-                className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
+                className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-black disabled:opacity-50"
               >
                 {isCommitting ? 'Adding material…' : 'Add selected material'}
               </button>
@@ -484,7 +484,7 @@ export default function ReadingPlanAddMaterial({
           )}
 
           {result && (
-            <p role="status" className="text-sm text-[var(--theme-success)]">
+            <p role="status" className="text-sm text-emerald-300">
               Added material to this Reading Plan · created {result.created_positions.length} · reused {result.reused_positions.length}.
             </p>
           )}

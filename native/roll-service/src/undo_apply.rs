@@ -153,11 +153,8 @@ const ISSUE_STATES_KEY: &str = "issue_states";
 const ISSUE_CHANGES_KEY: &str = "issue_changes";
 const CREATED_ISSUES_KEY: &str = "created_issues";
 const DELETED_ISSUES_KEY: &str = "deleted_issues";
-// The writer (`issue_service::insert_rating_snapshot`) and the original delta
-// format (#712) use underscore-prefixed meta keys, like `_version`. The port
-// read unprefixed names, so undo never restored queue order or blocked flags.
-const QUEUE_CHANGES_KEY: &str = "_queue_changes";
-const BLOCKED_CHANGES_KEY: &str = "_blocked_changes";
+const QUEUE_CHANGES_KEY: &str = "queue_changes";
+const BLOCKED_CHANGES_KEY: &str = "blocked_changes";
 
 fn not_found() -> ApiError {
     ApiError::with_status(StatusCode::NOT_FOUND, "Session not found".to_string())
@@ -412,12 +409,53 @@ async fn apply_full_snapshot(
 
 /// Apply a snapshot's `session_state` to the in-memory session projection.
 ///
-/// Only the session-mode fields (bandwidth and intent) are restored. The die,
-/// pending offer and temporary snoozes are not session state any more (#6026):
-/// the die is event-derived and the undo event records the restored step,
-/// snoozes are browser-owned, and resurrecting an undone rating's pending offer
-/// made the next Roll snooze that series and step the die up.
+/// Shared by the full and delta paths; mirrors Python
+/// `_apply_full_snapshot`/`_apply_delta_snapshot` session restoration
+/// (including the ephemeral bandwidth/intent fields on the delta path).
 fn apply_session_state(session: &mut SessionState, sess_state: &Value) {
+    if let Some(start_die) = sess_state.get("start_die").and_then(|v| v.as_i64()) {
+        session.start_die = start_die as i32;
+    }
+    if let Some(manual_die) = sess_state.get("manual_die").and_then(|v| v.as_i64()) {
+        session.manual_die = Some(manual_die as i32);
+    }
+    if let Some(pending_thread_id) = sess_state.get("pending_thread_id").and_then(|v| v.as_i64()) {
+        session.pending_thread_id = Some(pending_thread_id as i32);
+    }
+    if let Some(pending_issue_id) = sess_state.get("pending_issue_id").and_then(|v| v.as_i64()) {
+        session.pending_issue_id = Some(pending_issue_id as i32);
+    }
+    if sess_state.get("pending_issue_id").is_some() && session.pending_issue_id.is_none() {
+        // The key is present but null: the snapshot records "no pending issue".
+        session.pending_issue_id = None;
+    }
+    if let Some(pending_thread_updated_at) = sess_state
+        .get("pending_thread_updated_at")
+        .and_then(|v| v.as_str())
+    {
+        session.pending_thread_updated_at = Some(pending_thread_updated_at.to_string());
+    }
+    if let Some(ended_at) = sess_state.get("ended_at").and_then(|v| v.as_str()) {
+        session.ended_at = Some(ended_at.to_string());
+    }
+    if let Some(snoozed_thread_ids) = sess_state
+        .get("snoozed_thread_ids")
+        .and_then(|v| v.as_array())
+    {
+        session.snoozed_thread_ids = snoozed_thread_ids
+            .iter()
+            .filter_map(|v| v.as_i64().map(|i| i as i32))
+            .collect();
+    }
+    if let Some(skipped_thread_ids) = sess_state
+        .get("skipped_thread_ids")
+        .and_then(|v| v.as_array())
+    {
+        session.skipped_thread_ids = skipped_thread_ids
+            .iter()
+            .filter_map(|v| v.as_i64().map(|i| i as i32))
+            .collect();
+    }
     // Restore ephemeral bandwidth/intent from session state
     if let Some(predicted_bandwidth) = sess_state
         .get("predicted_bandwidth")
@@ -819,36 +857,6 @@ async fn restore_thread_from_state(
             .await
             .map_err(db::query_error)?;
         }
-        // A rating that read the last issue completes the series. Undo must
-        // reactivate it, or it stays out of the queue and the Roll pool (#6026).
-        if let Some(status) = state.get("status").and_then(|v| v.as_str()) {
-            tx.execute(
-                "UPDATE threads SET status = $1 WHERE id = $2 AND user_id = $3",
-                &[&status, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        if let Some(manual) = state
-            .get("queue_position_is_manual")
-            .and_then(|v| v.as_bool())
-        {
-            tx.execute(
-                "UPDATE threads SET queue_position_is_manual = $1 WHERE id = $2 AND user_id = $3",
-                &[&manual, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        // The writer records the preimage including an explicit null.
-        if let Some(value) = state.get("last_activity_at") {
-            tx.execute(
-                "UPDATE threads SET last_activity_at = $1::text::timestamptz WHERE id = $2 AND user_id = $3",
-                &[&value.as_str(), &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
 
         return Ok(());
     }
@@ -962,36 +970,6 @@ async fn restore_thread_from_state(
             tx.execute(
                 "UPDATE threads SET issues_remaining = $1 WHERE id = $2 AND user_id = $3",
                 &[&(issues_remaining as i32), &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        // A rating that read the last issue completes the series. Undo must
-        // reactivate it, or it stays out of the queue and the Roll pool (#6026).
-        if let Some(status) = state.get("status").and_then(|v| v.as_str()) {
-            tx.execute(
-                "UPDATE threads SET status = $1 WHERE id = $2 AND user_id = $3",
-                &[&status, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        if let Some(manual) = state
-            .get("queue_position_is_manual")
-            .and_then(|v| v.as_bool())
-        {
-            tx.execute(
-                "UPDATE threads SET queue_position_is_manual = $1 WHERE id = $2 AND user_id = $3",
-                &[&manual, &thread_id, &user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
-        // The writer records the preimage including an explicit null.
-        if let Some(value) = state.get("last_activity_at") {
-            tx.execute(
-                "UPDATE threads SET last_activity_at = $1::text::timestamptz WHERE id = $2 AND user_id = $3",
-                &[&value.as_str(), &thread_id, &user_id],
             )
             .await
             .map_err(db::query_error)?;

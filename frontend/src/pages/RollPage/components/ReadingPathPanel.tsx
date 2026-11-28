@@ -49,14 +49,14 @@ function EdgeEndpoint({
 function StepStateMark({ status }: { status: string | null }) {
   if (status === 'read') {
     return (
-      <span className="whitespace-nowrap font-bold text-[var(--theme-success)]" style={readingContextType('metaLabel')}>
+      <span className="whitespace-nowrap font-bold text-emerald-400" style={readingContextType('metaLabel')}>
         Already read
       </span>
     )
   }
   if (status === 'unread') {
     return (
-      <span className="whitespace-nowrap font-bold text-[var(--theme-comic-accent)]" style={readingContextType('metaLabel')}>
+      <span className="whitespace-nowrap font-bold text-amber-300" style={readingContextType('metaLabel')}>
         Not read yet
       </span>
     )
@@ -107,7 +107,8 @@ export function ReadingPathPanel({
   return (
     <section
       aria-labelledby="reading-path-heading"
-      className="rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/10 p-4"
+      className="rounded-2xl p-4"
+      style={{ border: '1px solid rgba(6,182,212,0.3)', backgroundColor: 'rgba(6, 182, 212, 0.09)' }}
     >
       <h3
         id="reading-path-heading"
@@ -148,7 +149,7 @@ export function ReadingPathPanel({
                       aria-hidden="true"
                       className="flex-shrink-0 font-black"
                       style={{
-                        color: step.status === 'read' ? 'var(--theme-success)' : 'var(--theme-comic-accent)',
+                        color: step.status === 'read' ? 'rgb(52, 211, 153)' : 'rgba(250, 204, 21, 0.7)',
                       }}
                     >
                       {step.status === 'read' ? '✓' : '○'}
@@ -190,7 +191,7 @@ export function ReadingPathPanel({
         className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2"
         style={{
           borderLeft: '4px solid var(--theme-continuity-accent)',
-          backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 14%, transparent)',
+          backgroundColor: 'rgba(6,182,212,0.14)',
         }}
         data-testid="reading-path-anchor"
         aria-label={`Current issue: ${anchorLabel}`}
@@ -264,18 +265,14 @@ function EdgeRow({
   subdued?: boolean
 }) {
   const arrow = edge.kind === 'dependency' ? '→' : '↝'
-  const accent = subdued
-    ? 'color-mix(in srgb, var(--theme-continuity-accent) 45%, transparent)'
-    : 'var(--theme-continuity-accent)'
+  const accent = subdued ? 'rgba(165,243,252,0.45)' : 'rgb(165,243,252)'
   const copy = edge.explanation ?? edge.note
   return (
     <div
       className={`flex items-start gap-3 rounded-lg px-3 py-2${subdued ? ' opacity-80' : ''}`}
       style={{
         borderLeft: `3px solid ${accent}`,
-        backgroundColor: subdued
-          ? 'var(--theme-bg-panel)'
-          : 'color-mix(in srgb, var(--theme-continuity-accent) 5%, transparent)',
+        backgroundColor: subdued ? 'rgba(255,255,255,0.02)' : 'rgba(165, 243, 252, 0.05)',
       }}
     >
       <div className="mt-1 h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: accent }}></div>

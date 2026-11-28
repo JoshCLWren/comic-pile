@@ -902,18 +902,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v1/threads/check-duplicates",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
-        // #5958: retired method pins. These paths overlap the still-owned
-        // GET /api/v1/threads/{thread_id} catch-all; without explicit pins
-        // axum's method fallback would answer 405 instead of the 404 the
-        // retirement contract requires. They dispatch no application logic.
         .route(
             "/api/v1/threads/groups:batch",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
-        // #5958: retired method pins. These paths overlap the still-owned
-        // GET /api/v1/threads/{thread_id} catch-all; without explicit pins
-        // axum's method fallback would answer 405 instead of the 404 the
-        // retirement contract requires. They dispatch no application logic.
         .route(
             "/api/v1/threads/{thread_id}",
             put(|| async { ApiError::NotFound("Not Found".to_string()) }),

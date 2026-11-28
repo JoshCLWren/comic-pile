@@ -328,9 +328,9 @@ const clientCases: ClientCase[] = [
   },
   {
     name: 'patches user preferences',
-    invoke: (client) => client.patchUserPreferences({ body: {} }),
+    invoke: (client) => client.patchUserPreferences({ body: { theme: 'ink-gold' } }),
     method: 'patch',
-    expectedArgs: ['/v2/users/me/preferences', {}],
+    expectedArgs: ['/v2/users/me/preferences', { theme: 'ink-gold' }],
   },
   {
     name: 'imports one ComicVine issue on the canonical v2 route',

@@ -42,6 +42,7 @@ use crate::{
     dice_api::Pending,
     option_inputs, queue,
     reading_constraints::ValidatedReadingInputs,
+    reading_session, roll_exclusions,
     thread_validation::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
@@ -2060,19 +2061,41 @@ pub async fn list_stale_threads(
     let available_ids: HashSet<i32> = canonical_available_ids(&canonical)?;
     let available_list: Vec<i32> = available_ids.iter().copied().collect();
     let views = with_tx!(&state, tx, db::tx_error, {
-        // Temporary snoozes are browser-owned and the legacy session snooze
-        // list and Fibonacci backoff carry no authority, so they never hide a
-        // stale series.
+        let session = tx
+            .query_opt(
+                "SELECT snoozed_thread_ids::text FROM sessions
+             WHERE user_id = $1 AND ended_at IS NULL
+             ORDER BY started_at DESC, id DESC LIMIT 1",
+                &[&user_id],
+            )
+            .await
+            .map_err(db::tx_error)?;
+        let current: Vec<i32> = match session {
+            Some(row) => reading_session::decode_thread_ids(row.get::<_, Option<String>>(0))?
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+        let derived = roll_exclusions::durable_snoozed(&tx, user_id).await?;
+        let mut snoozed: Vec<i32> = current.into_iter().chain(derived).collect();
+        snoozed.sort_unstable();
+        snoozed.dedup();
         let ids: Vec<i32> = tx
             .query(
                 "SELECT id FROM threads
              WHERE user_id = $1 AND status = 'active'
-               AND id = ANY($4::int[])
+               AND id = ANY($5::int[])
                AND (last_activity_at < NOW() - make_interval(days => $2::int)
                     OR last_activity_at IS NULL)
+               AND NOT (id = ANY($3::int[]))
              ORDER BY last_activity_at ASC NULLS FIRST, id
-             LIMIT $3",
-                &[&user_id, &(days as i32), &page_size, &available_list],
+             LIMIT $4",
+                &[
+                    &user_id,
+                    &(days as i32),
+                    &snoozed,
+                    &page_size,
+                    &available_list,
+                ],
             )
             .await
             .map_err(db::tx_error)?

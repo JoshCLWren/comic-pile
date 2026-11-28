@@ -13,7 +13,7 @@ function StarRow({ rating }: { rating: number }) {
   for (let i = 0; i < full; i++) stars.push('\u2605')
   if (half) stars.push('\u00BD')
   return (
-    <span className="text-[var(--theme-personal-accent)] text-xs tabular-nums" aria-label={`${rating.toFixed(1)} out of 5 stars`}>
+    <span className="text-amber-400 text-xs tabular-nums" aria-label={`${rating.toFixed(1)} out of 5 stars`}>
       {stars.join('')}
     </span>
   )
@@ -31,15 +31,19 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
     return (
       <section
         aria-labelledby="series-panel-heading"
-        className="rounded-2xl border border-[var(--theme-personal-accent)]/15 bg-[var(--theme-bg-panel)] p-3 space-y-2"
+        className="rounded-2xl p-3 space-y-2"
+        style={{
+          border: '1px solid rgba(168,85,247,0.15)',
+          backgroundColor: 'var(--theme-bg-panel)',
+        }}
       >
         <h4
           id="series-panel-heading"
-          className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]"
+          className="text-[10px] font-black uppercase tracking-[0.15em] text-stone-500"
         >
           Series history
         </h4>
-        <p className="text-[11px] text-[var(--theme-text-dim)] italic">
+        <p className="text-[11px] text-stone-500 italic">
           Canonical series history unavailable
         </p>
       </section>
@@ -51,11 +55,15 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
   return (
     <section
       aria-labelledby="series-panel-heading"
-      className="rounded-2xl border border-[var(--theme-personal-accent)]/15 bg-[var(--theme-bg-panel)] p-3 space-y-3"
+      className="rounded-2xl p-3 space-y-3"
+      style={{
+        border: '1px solid rgba(168,85,247,0.15)',
+        backgroundColor: 'var(--theme-bg-panel)',
+      }}
     >
       <h4
         id="series-panel-heading"
-        className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]"
+        className="text-[10px] font-black uppercase tracking-[0.15em] text-stone-500"
       >
         {series.series_name ? `${series.series_name} history` : 'Series history'}
       </h4>
@@ -68,16 +76,16 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
           >
             {series.average_rating.toFixed(2)}
           </span>
-          <span className="text-[11px] font-bold text-[var(--theme-text-muted)]">
+          <span className="text-[11px] font-bold text-stone-400">
             {series.ratings_count} rated
           </span>
         </div>
       ) : (
-        <p className="text-[11px] text-[var(--theme-text-dim)]">No ratings yet</p>
+        <p className="text-[11px] text-stone-500">No ratings yet</p>
       )}
 
       {series.previous_issue ? (
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--theme-text-muted)]">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-400">
           <span className="font-bold">Previous:</span>{' '}
           <span>#{series.previous_issue.issue_number}</span>
           {series.previous_issue.rating !== null ? (
@@ -101,17 +109,17 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
 
       {series.recent_ratings.length > 0 ? (
         <div className="space-y-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]">
+          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-stone-500">
             Recent ratings
           </p>
           <div className="flex flex-wrap gap-x-3 gap-y-2">
             {series.recent_ratings.map((r: ReaderContextRecentRating) => (
               <div
                 key={r.issue_id}
-                className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--theme-text-primary)]"
+                className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-300"
               >
                 <div className="min-w-0">
-                  <span className="text-[var(--theme-text-dim)]">#{r.issue_number}</span>{' '}
+                  <span className="text-stone-500">#{r.issue_number}</span>{' '}
                   <StarRow rating={r.rating} />
                 </div>
                 <CompactIssueCardTrigger
@@ -129,17 +137,17 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
       ) : null}
 
       {(series.highest_rating !== null || series.lowest_rating !== null) ? (
-        <div className="flex gap-4 text-[11px] text-[var(--theme-text-muted)]">
+        <div className="flex gap-4 text-[11px] text-stone-400">
           {series.highest_rating !== null ? (
             <div>
               <span className="font-bold">High: </span>
-              <span className="tabular-nums text-[var(--theme-personal-accent)]">{series.highest_rating.toFixed(1)}</span>
+              <span className="tabular-nums text-amber-400">{series.highest_rating.toFixed(1)}</span>
             </div>
           ) : null}
           {series.lowest_rating !== null ? (
             <div>
               <span className="font-bold">Low: </span>
-              <span className="tabular-nums text-[var(--theme-text-dim)]">{series.lowest_rating.toFixed(1)}</span>
+              <span className="tabular-nums text-stone-500">{series.lowest_rating.toFixed(1)}</span>
             </div>
           ) : null}
         </div>

@@ -108,6 +108,8 @@ async function mockRustRollReadApi(page: Page): Promise<void> {
       rollable: [],
       snoozed_threads: [],
       snoozed_count: 0,
+      skipped_thread_ids: [],
+      skipped_threads: [],
       last_read: null,
       } })
     }

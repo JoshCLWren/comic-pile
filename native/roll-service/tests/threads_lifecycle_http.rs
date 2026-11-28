@@ -1700,12 +1700,11 @@ async fn reactivate_rejects_issue_count_above_cap_without_side_effects() {
 }
 
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
 // stale
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes() {
+async fn stale_lists_old_unblocked_unsnoozed_threads_oldest_first() {
     let ctx = setup("lcstale").await;
     let (_, _, other_id) = second_user(&ctx).await;
     let never = seed_thread(&ctx, ctx.user_id, "Never Read", "active", 1, 2).await;
@@ -1776,9 +1775,8 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
         .collect();
     assert_eq!(
         ids,
-        vec![never as i64, older as i64, snoozed as i64, old as i64],
-        "NULL activity first, then oldest; blocked/fresh/foreign excluded. The \
-         legacy session snooze list carries no authority (#6029)"
+        vec![never as i64, older as i64, old as i64],
+        "NULL activity first, then oldest; blocked/snoozed/fresh/foreign excluded"
     );
     assert_eq!(body[0]["queue_position"], 1);
     assert!(body[1]["last_activity_at"].as_str().unwrap().ends_with('Z'));

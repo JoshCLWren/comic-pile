@@ -1,26 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { rollApi } from '../services/api-roll'
 import type { RollApi } from '../services/apiTypes'
-import { applyCommittedRollDie, invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
-import { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
-import type { RollResponse } from '../types'
-
-/**
- * Submit one Roll / Roll Again offer, replaying its idempotency key once when
- * the response was lost. The offer client keeps the unanswered key, so the
- * replay returns the stored offer (and its passed series, which the client
- * writes into the browser snooze cookie) instead of rolling again: one snooze,
- * one die step, even when the first response never arrived (#6029).
- */
-async function offerWithLostResponseReplay(submit: () => Promise<RollResponse>): Promise<RollResponse> {
-  try {
-    return await submit()
-  } catch (error: unknown) {
-    if (!isAmbiguousNetworkFailure(error)) throw error
-    return submit()
-  }
-}
 
 function getRollApi(api?: RollApi): RollApi {
   return api ?? rollApi
@@ -29,11 +11,8 @@ function getRollApi(api?: RollApi): RollApi {
 export function useRoll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
-    mutationFn: () => offerWithLostResponseReplay(() => rollApiInstance.roll()),
-    onSuccess: async (response) => {
-      // Roll Again commits the stepped die; publish it before the refetch so a
-      // slow or failed die-state read can never show the pre-roll die (#6029).
-      applyCommittedRollDie(queryClient, response.die_size)
+    mutationFn: () => rollApiInstance.roll(),
+    onSuccess: async () => {
       // The Rust offer moves the event-derived die and pending pointer, so the
       // retained bootstrap projection must refresh instead of showing the
       // pre-roll die until the next navigation.
@@ -65,8 +44,7 @@ export function useSetDie(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
     mutationFn: (die: number) => rollApiInstance.setDie(die),
-    onSuccess: async (_response, die) => {
-      applyCommittedRollDie(queryClient, die)
+    onSuccess: async () => {
       await invalidateAfterRollDieModeUpdate(queryClient)
     },
   })
@@ -87,8 +65,7 @@ export function useUnsnooze(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
     mutationFn: (threadId: number) => rollApiInstance.unsnooze(threadId),
-    onSuccess: async (response) => {
-      applyCommittedRollDie(queryClient, response.die_size)
+    onSuccess: async () => {
       await invalidateAfterRollDieModeUpdate(queryClient)
     },
   })
@@ -104,8 +81,7 @@ export function useResetDice(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
     mutationFn: () => rollApiInstance.reset(),
-    onSuccess: async (response) => {
-      applyCommittedRollDie(queryClient, response.die)
+    onSuccess: async () => {
       await invalidateAfterRollDieModeUpdate(queryClient)
     },
   })
@@ -120,9 +96,8 @@ export function useResetDice(api?: RollApi) {
 export function useReroll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
-    mutationFn: () => offerWithLostResponseReplay(() => rollApiInstance.reroll()),
-    onSuccess: async (response) => {
-      applyCommittedRollDie(queryClient, response.die_size)
+    mutationFn: () => rollApiInstance.reroll(),
+    onSuccess: async () => {
       await invalidateAfterRollDieModeUpdate(queryClient)
     },
   })
