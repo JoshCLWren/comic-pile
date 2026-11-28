@@ -171,6 +171,7 @@ fn conflict_only_latest() -> ApiError {
 }
 
 fn internal() -> ApiError {
+    eprintln!("DEBUG_INTERNAL_BACKTRACE: {:?}", std::backtrace::Backtrace::force_capture());
     ApiError::with_status(
         StatusCode::INTERNAL_SERVER_ERROR,
         "Internal Server Error".to_string(),
