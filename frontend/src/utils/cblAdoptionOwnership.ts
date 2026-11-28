@@ -102,7 +102,7 @@ export interface CblDecisionMap {
  * @returns A named decision contract; unknown representations are omitted.
  */
 export function parseDecisionMap(value: unknown): CblDecisionMap {
-  const decisions = {} satisfies CblDecisionMap
+  const decisions: CblDecisionMap = {}
   if (!isObject(value)) return decisions
   for (const [key, raw] of Object.entries(value)) {
     if (isString(raw) && (raw === 'include' || raw === 'exclude')) {

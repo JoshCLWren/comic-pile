@@ -488,7 +488,7 @@
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts"
       ],
-      "caller_count": 4,
+      "caller_count": 3,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
@@ -517,7 +517,7 @@
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 26,
+      "caller_count": 25,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
@@ -3306,12 +3306,11 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
-        "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 16,
+      "caller_count": 14,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
