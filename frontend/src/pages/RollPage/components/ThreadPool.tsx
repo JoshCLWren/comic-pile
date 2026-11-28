@@ -5,6 +5,7 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import { useResponsive } from '../../../utils/responsive'
+import type { RollPoolStatus } from '../useRollCommittedPool'
 import { CoverBoard } from './CoverBoard'
 import { MobileGallery } from './MobileGallery'
 
@@ -43,6 +44,14 @@ interface ThreadPoolProps {
   resetDiceError?: string
   /** Optional in isolated unit fixtures; the page always supplies it. */
   presentation?: RollPresentationProps
+  /**
+   * Whether `pool` is the committed pool (#6029). While the reads that follow
+   * a committed die write are in flight or failed, the faces are withheld
+   * rather than shown from a stale projection. Defaults to `ready`.
+   */
+  poolStatus?: RollPoolStatus
+  /** Refresh-only recovery for an `unavailable` pool; never repeats a write. */
+  onRetryPool?: () => void
 }
 
 export function ThreadPool({
@@ -67,6 +76,8 @@ export function ThreadPool({
   resetDicePending = false,
   resetDiceError = '',
   presentation,
+  poolStatus = 'ready',
+  onRetryPool,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const { isMobile } = useResponsive()
@@ -100,7 +111,11 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-1 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-          {isMobile && underfilled ? (
+          {poolStatus !== 'ready' ? (
+            <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+              Pool not current
+            </p>
+          ) : isMobile && underfilled ? (
             <details className="text-xs text-[var(--theme-text-muted)]">
               <summary className="cursor-pointer font-bold focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
                 {pool.length} of {dieSize} faces in play
@@ -111,11 +126,11 @@ export function ThreadPool({
             </details>
           ) : (
             <>
-              <p className={isMobile ? 'text-xs font-bold text-[var(--theme-text-muted)]' : 'text-[10px] font-black uppercase tracking-wider text-stone-300'}>
+              <p className={isMobile ? 'text-xs font-bold text-[var(--theme-text-muted)]' : 'text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]'}>
                 {pool.length} in play
               </p>
               {underfilled && (
-                <p className="mt-1 text-[10px] text-stone-500" data-smaller-than-die>
+                <p className="mt-1 text-[10px] text-[var(--theme-text-dim)]" data-smaller-than-die>
                   Only {pool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
                 </p>
               )}
@@ -134,15 +149,34 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-label={`${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}`}>
-        {pool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+      {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
+        {poolStatus === 'updating' ? (
+          <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
+            Updating the pool…
+          </p>
+        ) : poolStatus === 'unavailable' ? (
+          <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
+            <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
+              The Roll pool could not refresh. Your roll and snoozes are saved.
+            </p>
+            {onRetryPool ? (
+              <button
+                type="button"
+                onClick={onRetryPool}
+                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              >
+                Retry refresh
+              </button>
+            ) : null}
+          </div>
+        ) : pool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
-              <p className="text-sm text-stone-300 font-bold uppercase tracking-widest">
+              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 Series are waiting on earlier issues
               </p>
-              <p className="text-xs text-stone-500 mt-1">
+              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
                 Your in-play series are blocked by an earlier issue. Check your queue to see what needs to be read to unlock the dice.
               </p>
             </div>
@@ -157,10 +191,10 @@ export function ThreadPool({
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">📚</div>
             <div>
-              <p className="text-sm text-stone-300 font-bold uppercase tracking-widest">
+              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 Every series is completed
               </p>
-              <p className="text-xs text-stone-500 mt-1">
+              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
                 You&apos;ve read every issue in your queue. Add a new series to keep rolling.
               </p>
             </div>
@@ -175,10 +209,10 @@ export function ThreadPool({
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">📚</div>
             <div>
-              <p className="text-sm text-stone-300 font-bold uppercase tracking-widest">
+              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 No series are in play
               </p>
-              <p className="text-xs text-stone-500 mt-1">
+              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
                 Your unread issues are not in the active queue or are excluded from the pool. Check your queue to put them back in play.
               </p>
             </div>
@@ -193,8 +227,8 @@ export function ThreadPool({
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🎲</div>
             <div>
-              <p className="text-sm text-stone-300 font-bold uppercase tracking-widest">Nothing to roll yet</p>
-              <p className="text-xs text-stone-500 mt-1">Your reading queue is empty — add some comic series to get started.</p>
+              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">Nothing to roll yet</p>
+              <p className="text-xs text-[var(--theme-text-dim)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
@@ -203,8 +237,8 @@ export function ThreadPool({
               + Add a Series
             </button>
             <div className="text-left bg-[var(--theme-bg-panel)] rounded-xl p-4 mt-4">
-              <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">How it works:</p>
-              <ul className="text-xs text-stone-500 space-y-1">
+              <p className="text-[10px] font-bold text-[var(--theme-text-muted)] uppercase tracking-wider mb-2">How it works:</p>
+              <ul className="text-xs text-[var(--theme-text-dim)] space-y-1">
                 <li>• Add the series you&apos;re reading</li>
                 <li>• Roll the dice to pick what to read next</li>
                 <li>• Set dependencies to enforce reading order between series</li>
@@ -221,10 +255,10 @@ export function ThreadPool({
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
-              <p className="text-sm text-stone-300 font-bold uppercase tracking-widest">
+              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 Every series is snoozed
               </p>
-              <p className="text-xs text-stone-500 mt-1">
+              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
                 Add Comics or Reset Dice when resetting would restore candidates.
               </p>
             </div>
@@ -255,7 +289,7 @@ export function ThreadPool({
               ) : null}
               <button
                 onClick={() => navigate('/queue')}
-                className="w-full h-11 min-h-[44px] bg-transparent hover:bg-white/5 border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-stone-300 transition-colors"
+                className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors"
               >
                 Go to Queue
               </button>
@@ -288,14 +322,14 @@ export function ThreadPool({
             type="button"
             onClick={onToggleSnoozed}
             aria-expanded={snoozedExpanded}
-            className="w-full px-4 py-2 bg-stone-500/5 border border-stone-500/10 rounded-xl flex items-center gap-2 hover:bg-stone-500/10 transition-colors"
+            className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
           >
             <span
-              className={`text-stone-400 text-xs transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
+              className={`text-[var(--theme-text-muted)] text-xs transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
             >
               ▶
             </span>
-            <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest cursor-help border-b border-dashed border-stone-600">
+            <span className="text-[10px] font-black text-[var(--theme-text-muted)] uppercase tracking-widest cursor-help border-b border-dashed border-[var(--theme-border)]">
               Snoozed ({snoozedTotal})
             </span>
           </button>
@@ -313,12 +347,12 @@ export function ThreadPool({
                     variant="compact"
                     imageClassName="h-full w-full object-cover"
                   />
-                  <p className="flex-1 text-sm text-stone-400 truncate">{thread.title}</p>
+                  <p className="flex-1 text-sm text-[var(--theme-text-muted)] truncate">{thread.title}</p>
                   <button
                     type="button"
                     onClick={() => onUnsnooze(thread.id)}
                     disabled={unsnoozeIsPending}
-                    className="inline-flex min-h-7 min-w-7 items-center justify-center px-2 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors disabled:opacity-50 focus:ring-2 focus:ring-rose-500"
+                    className="inline-flex min-h-7 min-w-7 items-center justify-center px-2 text-xs text-[var(--theme-error)] hover:text-[var(--theme-error)] hover:bg-[var(--theme-error)]/10 rounded-lg transition-colors disabled:opacity-50 focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
                     title="Unsnooze this comic"
                     aria-label="Unsnooze this comic"
                   >

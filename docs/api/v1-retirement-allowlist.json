@@ -1839,6 +1839,8 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-roll.ts",
+        "frontend/src/unit/RollPage.committed-pool-transitions.test.tsx",
+        "frontend/src/unit/RollPage.committed-roll-again.test.tsx",
         "frontend/src/unit/nativeV2Client.test.ts"
       ]
     },
@@ -1867,7 +1869,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-roll.ts"
+        "frontend/src/services/api-roll.ts",
+        "frontend/src/unit/RollPage.committed-roll-again.test.tsx"
       ]
     },
     {

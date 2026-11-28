@@ -434,32 +434,6 @@ pub async fn offer(
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
-
-        // Persist the snoozed thread in the session so it can be restored on unsnooze.
-        // Read current snoozed_thread_ids, append the new one, and write back.
-        let snoozed_raw: Option<String> = tx
-            .query_one(
-                "SELECT snoozed_thread_ids::text FROM sessions WHERE id = $1 AND user_id = $2",
-                &[&active.session.id, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?
-            .get(0);
-        let mut snoozed_ids: Vec<i32> =
-            reading_session::decode_thread_ids(snoozed_raw)?.unwrap_or_default();
-        if !snoozed_ids.contains(&previous) {
-            snoozed_ids.push(previous);
-            tx.execute(
-                "UPDATE sessions SET snoozed_thread_ids = $1::text::json WHERE id = $2 AND user_id = $3",
-                &[
-                    &serde_json::to_string(&snoozed_ids).map_err(|_| ApiError::Internal("Invalid snooze state".to_string()))?,
-                    &active.session.id,
-                    &user.id(),
-                ],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
     }
 
     let eligible_threads: HashSet<i32> = candidate_ids.iter().copied().collect();
@@ -538,7 +512,6 @@ pub struct UnsnoozeResponse {
     pub die_size: i32,
     pub result: i32,
     pub offset: i32,
-    pub snoozed_count: i32,
     pub issue_id: Option<i32>,
     pub issue_number: Option<String>,
     pub next_issue_id: Option<i32>,
@@ -590,72 +563,45 @@ pub async fn unsnooze(
     .await
     .map_err(db::query_error)?;
 
-    // Read the session's current snoozed_thread_ids and pending thread.
-    let row = tx
-        .query_one(
-            "SELECT pending_thread_id, snoozed_thread_ids::text FROM sessions WHERE id = $1 AND user_id = $2 FOR UPDATE",
-            &[&active.session.id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    let snoozed_raw: Option<String> = row.try_get(1).map_err(db::query_error)?;
-    let mut snoozed_ids: Vec<i32> =
-        reading_session::decode_thread_ids(snoozed_raw)?.unwrap_or_default();
-
-    // Any snooze can be removed. The pending roll and die are restored only
-    // when this is the most recent snooze AND no later event of any kind
-    // (manual pick, die choice, rating, undo, reset) has superseded it, so an
-    // unsnooze never silently erases a newer reader decision.
-    let position = snoozed_ids.iter().position(|id| *id == request.thread_id);
+    // Temporary snoozes are browser-owned (the cookie); the server keeps no
+    // snooze list. Removing the cookie entry is the client's job. The pending
+    // roll and die are restored only when the newest event of any kind is the
+    // snooze of this series, so an unsnooze never erases a newer decision
+    // (manual pick, die choice, rating, undo, reset) and a replay after a lost
+    // response (newest event: the unsnooze itself) changes nothing.
     let mut die_size = crate::dice_state::current_die(&tx, user).await?;
     let mut restored = false;
-    if let Some(position) = position {
-        let was_latest_snooze = position + 1 == snoozed_ids.len();
-        snoozed_ids.remove(position);
-        tx.execute(
-            "UPDATE sessions SET snoozed_thread_ids = $1::text::json WHERE id = $2 AND user_id = $3",
-            &[
-                &serde_json::to_string(&snoozed_ids)
-                    .map_err(|_| ApiError::Internal("Invalid snooze state".to_string()))?,
-                &active.session.id,
-                &user.id(),
-            ],
+    let latest_event = tx
+        .query_opt(
+            "SELECT type, thread_id, die FROM events
+             WHERE user_id = $1
+             ORDER BY timestamp DESC, id DESC LIMIT 1",
+            &[&user.id()],
         )
         .await
         .map_err(db::query_error)?;
-
-        let latest_die_event = tx
-            .query_opt(
-                "SELECT type, thread_id, die FROM events
-                 WHERE user_id = $1
-                 ORDER BY timestamp DESC, id DESC LIMIT 1",
-                &[&user.id()],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if let (true, Some(event)) = (was_latest_snooze, latest_die_event) {
-            let event_type: String = event.try_get(0).map_err(db::query_error)?;
-            let event_thread: Option<i32> = event.try_get(1).map_err(db::query_error)?;
-            // Non-dice events (e.g. queue `reorder`) carry a NULL die; read it
-            // as optional and only use it for a matching snooze event.
-            let event_die: Option<i32> = event.try_get(2).map_err(db::query_error)?;
-            if let ("snooze", Some(thread), Some(die_before)) =
-                (event_type.as_str(), event_thread, event_die)
-            {
-                // The series must still belong in the pool: removing it from the
-                // Queue changes status without recording an event.
-                let still_active: bool = tx
-                    .query_opt(
-                        "SELECT status = 'active' FROM threads WHERE id = $1 AND user_id = $2",
-                        &[&request.thread_id, &user.id()],
-                    )
-                    .await
-                    .map_err(db::query_error)?
-                    .map(|row| row.get(0))
-                    .unwrap_or(false);
-                if thread == request.thread_id && still_active {
-                    let updated = tx
+    if let Some(event) = latest_event {
+        let event_type: String = event.try_get(0).map_err(db::query_error)?;
+        let event_thread: Option<i32> = event.try_get(1).map_err(db::query_error)?;
+        // Non-dice events (e.g. queue `reorder`) carry a NULL die; read it
+        // as optional and only use it for a matching snooze event.
+        let event_die: Option<i32> = event.try_get(2).map_err(db::query_error)?;
+        if let ("snooze", Some(thread), Some(die_before)) =
+            (event_type.as_str(), event_thread, event_die)
+        {
+            // The series must still belong in the pool: removing it from the
+            // Queue changes status without recording an event.
+            let still_active: bool = tx
+                .query_opt(
+                    "SELECT status = 'active' FROM threads WHERE id = $1 AND user_id = $2",
+                    &[&request.thread_id, &user.id()],
+                )
+                .await
+                .map_err(db::query_error)?
+                .map(|row| row.get(0))
+                .unwrap_or(false);
+            if thread == request.thread_id && still_active {
+                let updated = tx
                     .execute(
                         "UPDATE sessions
                          SET pending_thread_id=$1, pending_issue_id=NULL, pending_thread_updated_at=NOW()
@@ -664,33 +610,32 @@ pub async fn unsnooze(
                     )
                     .await
                     .map_err(db::query_error)?;
-                    if updated != 1 {
-                        return Err(ApiError::Conflict(
-                            "Reading session changed; try again".to_string(),
-                        ));
-                    }
-                    let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
-                    let context = json!({
-                        "dice_command_key": unsnooze_key,
-                        "dice_command": { "kind": "unsnooze", "thread_id": request.thread_id },
-                    });
-                    tx.execute(
-                        "INSERT INTO events
+                if updated != 1 {
+                    return Err(ApiError::Conflict(
+                        "Reading session changed; try again".to_string(),
+                    ));
+                }
+                let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
+                let context = json!({
+                    "dice_command_key": unsnooze_key,
+                    "dice_command": { "kind": "unsnooze", "thread_id": request.thread_id },
+                });
+                tx.execute(
+                    "INSERT INTO events
                        (user_id, type, timestamp, die, die_after, thread_id, context)
                      VALUES ($1, 'unsnooze', clock_timestamp(), $2, $3, $4, $5::text::json)",
-                        &[
-                            &user.id(),
-                            &die_before,
-                            &die_before,
-                            &request.thread_id,
-                            &context.to_string(),
-                        ],
-                    )
-                    .await
-                    .map_err(db::query_error)?;
-                    die_size = die_before;
-                    restored = true;
-                }
+                    &[
+                        &user.id(),
+                        &die_before,
+                        &die_before,
+                        &request.thread_id,
+                        &context.to_string(),
+                    ],
+                )
+                .await
+                .map_err(db::query_error)?;
+                die_size = die_before;
+                restored = true;
             }
         }
     }
@@ -718,7 +663,6 @@ pub async fn unsnooze(
         die_size,
         result: 0, // No roll result for unsnooze
         offset: 0,
-        snoozed_count: snoozed_ids.len() as i32,
         issue_id: metadata.next_unread_issue_id,
         issue_number: metadata.next_unread_issue_number.clone(),
         next_issue_id: metadata.next_unread_issue_id,
