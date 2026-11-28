@@ -219,7 +219,7 @@ export default function HistoryPage() {
         {pageHeader}
         {filterPanel}
         <div className="flex items-center justify-center py-20">Loading...</div>
-        <span className="sr-only" aria-live="polite">Loading activity</span>
+        <span className="sr-only" role="status" aria-live="polite">Loading activity</span>
       </div>
     )
   }
@@ -258,7 +258,7 @@ export default function HistoryPage() {
     <div className="space-y-6 md:space-y-8 pb-20">
       {pageHeader}
       {filterPanel}
-      <span className="sr-only" aria-live="polite">
+      <span className="sr-only" role="status" aria-live="polite">
         Showing {activity.length} {activity.length === 1 ? 'activity' : 'activities'}
       </span>
 
