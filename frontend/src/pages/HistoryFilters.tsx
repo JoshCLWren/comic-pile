@@ -1,5 +1,37 @@
-import { type ActivityFilters, hasActiveActivityFilters } from '../utils/activityFilters'
+import type { ReactNode } from 'react'
+import {
+  type ActivityFilters,
+  hasActiveActivityFilters,
+  isInvertedDateRange,
+} from '../utils/activityFilters'
 import { ACTIVITY_TYPE_OPTIONS, activityLabel } from '../utils/activityLabels'
+
+/**
+ * One shared secondary action for History's recovery and reset controls.
+ *
+ * Uses the semantic hover/focus roles and a phone-friendly hit target instead
+ * of a per-call-site button dialect.
+ */
+export function HistorySecondaryButton({
+  onClick,
+  children,
+  disabled = false,
+}: {
+  onClick: () => void
+  children: ReactNode
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
+    >
+      {children}
+    </button>
+  )
+}
 
 interface HistoryFiltersProps {
   /** Currently applied filter draft. */
@@ -21,6 +53,7 @@ interface HistoryFiltersProps {
  */
 export default function HistoryFilters({ filters, onChange, onClear }: HistoryFiltersProps) {
   const active = hasActiveActivityFilters(filters)
+  const invertedRange = isInvertedDateRange(filters)
 
   return (
     <section
@@ -94,6 +127,9 @@ export default function HistoryFilters({ filters, onChange, onClear }: HistoryFi
             id="activity-date-from"
             type="date"
             value={filters.dateFrom}
+            max={filters.dateTo || undefined}
+            aria-invalid={invertedRange}
+            aria-describedby={invertedRange ? 'activity-date-range-error' : undefined}
             onChange={(event) => onChange({ ...filters, dateFrom: event.target.value })}
             className="form-control w-full min-w-0 rounded-xl px-3 py-2.5 text-base md:text-sm"
           />
@@ -109,23 +145,30 @@ export default function HistoryFilters({ filters, onChange, onClear }: HistoryFi
             id="activity-date-to"
             type="date"
             value={filters.dateTo}
+            min={filters.dateFrom || undefined}
+            aria-invalid={invertedRange}
+            aria-describedby={invertedRange ? 'activity-date-range-error' : undefined}
             onChange={(event) => onChange({ ...filters, dateTo: event.target.value })}
             className="form-control w-full min-w-0 rounded-xl px-3 py-2.5 text-base md:text-sm"
           />
         </div>
       </div>
+      {invertedRange && (
+        <p
+          id="activity-date-range-error"
+          role="alert"
+          className="text-xs font-semibold text-[var(--theme-error)]"
+        >
+          From date must not be after To date.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-[var(--theme-text-muted)]">
           Dates use your local calendar day. Filters combine and keep History in chronological order.
         </p>
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={!active}
-          className="h-9 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors disabled:opacity-50"
-        >
+        <HistorySecondaryButton onClick={onClear} disabled={!active}>
           Clear filters
-        </button>
+        </HistorySecondaryButton>
       </div>
     </section>
   )

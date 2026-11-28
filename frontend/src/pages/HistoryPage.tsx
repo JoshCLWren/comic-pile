@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom'
-import { useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useActivity } from '../hooks/useActivity'
 import { useDebounce } from '../hooks/useDebounce'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
-import HistoryFilters from './HistoryFilters'
+import HistoryFilters, { HistorySecondaryButton } from './HistoryFilters'
 import type { ActivityItem } from '../services/api-activity'
 import {
   EMPTY_ACTIVITY_FILTERS,
   hasActiveActivityFilters,
+  isInvertedDateRange,
   normalizeActivityFilters,
   type ActivityFilters,
 } from '../utils/activityFilters'
@@ -19,24 +20,6 @@ import { queryClient } from '../query/queryClient'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { useBulkReadOperations } from '../hooks/useBulkReadOperations'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
-
-/**
- * Shared recovery action for the bounded-loading and load-failure states.
- *
- * Both states offer the same recovery, so they share one button treatment per
- * the visual grammar's button-group rule.
- */
-function RetryHistoryButton({ onRetry }: { onRetry: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onRetry}
-      className="h-9 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
-    >
-      Retry
-    </button>
-  )
-}
 
 /**
  * Resolve a canonical owned issue id from the owner-scoped activity projection.
@@ -103,22 +86,31 @@ function ActivitySubject({ item }: { item: ActivityItem }) {
 const FILTER_DEBOUNCE_MS = 400
 
 export default function HistoryPage() {
-  // Text inputs are locally owned and debounced so typing does not issue a
-  // request per keystroke; select/date changes also settle through the same
-  // short quiet period. The applied filters feed both the query key and the
-  // server request, so chronology and pagination stay resource-owned.
+  // Only the two text inputs are debounced so typing does not issue a request
+  // per keystroke; type/date selects apply immediately. An emptied draft
+  // bypasses the debounce so Clear and backspacing never send a half-cleared
+  // request with stale text. The applied filters feed both the query key and
+  // the server request, so chronology and pagination stay resource-owned.
   const [filterDraft, setFilterDraft] = useState<ActivityFilters>(EMPTY_ACTIVITY_FILTERS)
   const debouncedQuery = useDebounce(filterDraft.q, FILTER_DEBOUNCE_MS)
   const debouncedSeries = useDebounce(filterDraft.series, FILTER_DEBOUNCE_MS)
-  const filters = useMemo(
+  const requestedFilters = useMemo(
     () =>
       normalizeActivityFilters({
         ...filterDraft,
-        q: debouncedQuery,
-        series: debouncedSeries,
+        q: filterDraft.q === '' ? '' : debouncedQuery,
+        series: filterDraft.series === '' ? '' : debouncedSeries,
       }),
     [filterDraft, debouncedQuery, debouncedSeries],
   )
+  // A typed From > To range is never sent: keep the last valid applied filters
+  // so the page shows real results and an inline error instead of an
+  // unrecoverable 400 with a Retry button that can never succeed.
+  const [lastValidFilters, setLastValidFilters] = useState<ActivityFilters>(EMPTY_ACTIVITY_FILTERS)
+  useEffect(() => {
+    if (!isInvertedDateRange(requestedFilters)) setLastValidFilters(requestedFilters)
+  }, [requestedFilters])
+  const filters = isInvertedDateRange(requestedFilters) ? lastValidFilters : requestedFilters
   const hasFilters = hasActiveActivityFilters(filters)
   const clearFilters = useCallback(() => setFilterDraft(EMPTY_ACTIVITY_FILTERS), [])
   const {
