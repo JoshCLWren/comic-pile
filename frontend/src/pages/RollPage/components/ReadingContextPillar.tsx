@@ -215,7 +215,7 @@ export function ReadingContextPillar({
       </section>
 
       {readerContext && seriesName && (
-        <section aria-labelledby="local-series-heading" className="rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/10 p-4">
+        <section aria-labelledby="local-series-heading" className="rounded-2xl p-4" style={{ border: '1px solid rgba(6,182,212,0.3)', backgroundColor: 'rgba(6, 182, 212, 0.09)' }}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3
               id="local-series-heading"
@@ -249,8 +249,8 @@ export function ReadingContextPillar({
                   >
                     <div className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{
                       backgroundColor: isCurrent ? 'var(--theme-continuity-accent)' :
-                                  isPrevious ? 'color-mix(in srgb, var(--theme-continuity-accent) 30%, transparent)' :
-                                  'color-mix(in srgb, var(--theme-continuity-accent) 10%, transparent)'
+                                  isPrevious ? 'rgba(6,182,212,0.3)' :
+                                  'rgba(6,182,212,0.1)'
                     }}></div>
 
                     <div className="min-w-0 flex-1">
@@ -263,7 +263,7 @@ export function ReadingContextPillar({
                         </span>
                         {isPrevious && issue.rating !== null && (
                           <span
-                            className="whitespace-nowrap text-[var(--theme-personal-accent)]"
+                            className="whitespace-nowrap text-[var(--theme-comic-accent)]"
                             style={readingContextType('metaLabel')}
                             aria-label={`Your rating: ${issue.rating} stars`}
                           >
@@ -294,7 +294,7 @@ export function ReadingContextPillar({
                     <div
                       id={detailId}
                       className="mt-1 mb-1 ml-4 space-y-1.5 rounded-xl p-2.5"
-                      style={{ border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 25%, transparent)', backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 7%, transparent)' }}
+                      style={{ border: '1px solid rgba(6,182,212,0.25)', backgroundColor: 'rgba(6, 182, 212, 0.07)' }}
                       aria-label={`Context for ${seriesName} issue ${issue.issue_number}`}
                     >
                       <p
@@ -303,7 +303,7 @@ export function ReadingContextPillar({
                       >
                         {relationLabel(issue.relation, seriesName)}
                       </p>
-                      <p className="text-[10px] text-[var(--theme-text-muted)]">
+                      <p className="text-[10px] text-stone-400">
                         Issue {issue.issue_number} · {issue.status === 'read' ? 'Already read' : 'Not read yet'}
                         {isPrevious && issue.rating !== null ? ` · Your rating: ${ratingToStars(issue.rating)}` : ''}
                       </p>
@@ -313,12 +313,12 @@ export function ReadingContextPillar({
                             <button
                               key={membership.id}
                               type="button"
-                              className="inline-flex min-h-6 items-center rounded-full px-2 font-bold transition focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                              className="inline-flex min-h-6 items-center rounded-full px-2 font-bold transition focus:ring-2 focus:ring-amber-500"
                               style={{
                                 ...readingContextType('chipLabel'),
-                                border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                                backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 12%, transparent)',
-                                color: 'var(--theme-continuity-accent)',
+                                border: '1px solid rgba(212,137,14,0.4)',
+                                backgroundColor: 'rgba(212, 137, 14, 0.12)',
+                                color: 'rgb(250, 204, 139)',
                               }}
                               onClick={() => openCrossover(membership.id)}
                               aria-label={`Open ${membership.name} crossover`}
@@ -334,8 +334,8 @@ export function ReadingContextPillar({
                           className="inline-flex min-h-6 items-center rounded-lg px-2 font-black transition focus:ring-2"
                           style={{
                             ...readingContextType('chipLabel'),
-                            border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                            backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 9%, transparent)',
+                            border: '1px solid rgba(6,182,212,0.4)',
+                            backgroundColor: 'rgba(6, 182, 212, 0.09)',
                             color: 'var(--theme-continuity-accent)',
                           }}
                           onClick={openCurrentThread}
@@ -360,7 +360,7 @@ export function ReadingContextPillar({
       ) : null}
 
       {readerContext && (dependencyEdges.length > 0 || continuityEdges.length > 0) && (
-        <section aria-labelledby="dependency-edges-heading" className="rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/10 p-4">
+        <section aria-labelledby="dependency-edges-heading" className="rounded-2xl p-4" style={{ border: '1px solid rgba(6,182,212,0.3)', backgroundColor: 'rgba(6, 182, 212, 0.09)' }}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3
               id="dependency-edges-heading"
@@ -385,11 +385,11 @@ export function ReadingContextPillar({
                     key={`dependency-${edge.id}`}
                     className="flex items-start gap-3 rounded-lg px-3 py-2"
                     style={{
-                      borderLeft: '3px solid var(--theme-continuity-accent)',
-                      backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 5%, transparent)'
+                      borderLeft: '3px solid rgb(250, 204, 139)',
+                      backgroundColor: 'rgba(250, 204, 139, 0.05)'
                     }}
                   >
-                    <div className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: 'var(--theme-continuity-accent)' }}></div>
+                    <div className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: 'rgb(250, 204, 139)' }}></div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <EdgeEndpoint
@@ -426,11 +426,11 @@ export function ReadingContextPillar({
                     key={`continuity-${edge.id}`}
                     className="flex items-start gap-3 rounded-lg px-3 py-2"
                     style={{
-                      borderLeft: '3px solid var(--theme-continuity-accent)',
-                      backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 5%, transparent)'
+                      borderLeft: '3px solid rgb(165, 243, 252)',
+                      backgroundColor: 'rgba(165, 243, 252, 0.05)'
                     }}
                   >
-                    <div className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: 'var(--theme-continuity-accent)' }}></div>
+                    <div className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: 'rgb(165, 243, 252)' }}></div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <EdgeEndpoint
@@ -474,31 +474,31 @@ export function ReadingContextPillar({
                 ? Math.round((order.completed_items / order.total_items) * 100)
                 : 0
               return (
-                <article key={order.id} className="rounded-xl p-3" style={{ border: '1px solid var(--theme-border)', backgroundColor: 'var(--theme-bg-panel)' }}>
+                <article key={order.id} className="rounded-xl p-3" style={{ border: '1px solid rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.04)' }}>
                   <div className="flex items-center justify-between gap-3">
                     <h4
-                      className="min-w-0 break-words font-black text-[var(--theme-text-primary)]"
+                      className="min-w-0 break-words font-black text-stone-200"
                       style={readingContextType('primaryValue')}
                     >
                       {order.name}
                     </h4>
-                    <span className="shrink-0 font-bold text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
+                    <span className="shrink-0 font-bold text-stone-400" style={readingContextType('metaLabel')}>
                       {order.completed_items}/{order.total_items}
                     </span>
                   </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--theme-border)' }} aria-hidden="true">
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} aria-hidden="true">
                     <div className="h-full rounded-full" style={{ backgroundColor: 'var(--theme-primary-action)', width: `${routeProgress}%` }} />
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-bold text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>{routeProgress}% complete</p>
+                    <p className="font-bold text-stone-400" style={readingContextType('metaLabel')}>{routeProgress}% complete</p>
                     <button
                       type="button"
                       onClick={() => setIsRouteExplanationOpen(true)}
                       className="min-h-11 rounded-lg px-3 font-black text-[var(--theme-comic-accent)] transition focus:ring-2 hover:brightness-125"
                       style={{
                         ...readingContextType('actionLabel'),
-                        border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                        backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 9%, transparent)',
+                        border: '1px solid rgba(212,137,14,0.4)',
+                        backgroundColor: 'rgba(212, 137, 14, 0.09)',
                       }}
                       aria-label={`Explain why ${threadTitle} ${issueNumber != null ? `#${issueNumber}` : ''} is next in ${order.name}`}
                     >
@@ -528,8 +528,8 @@ export function ReadingContextPillar({
               className="min-h-11 rounded-lg px-3 font-black text-[var(--theme-text-primary)] transition hover:brightness-125"
               style={{
                 ...readingContextType('actionLabel'),
-                border: '1px solid color-mix(in srgb, var(--theme-continuity-accent) 40%, transparent)',
-                backgroundColor: 'color-mix(in srgb, var(--theme-continuity-accent) 9%, transparent)',
+                border: '1px solid rgba(6,182,212,0.4)',
+                backgroundColor: 'rgba(6, 182, 212, 0.09)',
               }}
             >
               Correct continuity

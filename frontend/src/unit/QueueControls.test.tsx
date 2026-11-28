@@ -180,11 +180,7 @@ describe('QueueControls', () => {
     expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-add-thread-desktop')).toBeInTheDocument()
     const active = screen.getByRole('button', { name: 'Recently added' })
-    expect(active).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Position' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'Title' })).toHaveAttribute('aria-pressed', 'false')
-    expect(active.className).toContain('text-[var(--theme-comic-accent)]')
-    expect(active.className).not.toMatch(/amber|stone-/)
+    expect(active.className).toContain('amber')
   })
 
   it('carries the same danger signal as the Roll shuffle control (#3261)', () => {

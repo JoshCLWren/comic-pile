@@ -114,11 +114,11 @@ export function normalizeArcName(name: string): string {
 export function getStateColorClass(state: MemberState): string {
   switch (state) {
     case 'read':
-      return 'text-[var(--theme-success)]'
+      return 'text-emerald-400'
     case 'unread':
-      return 'text-[var(--theme-comic-accent)]'
+      return 'text-amber-400'
     case 'missing':
-      return 'text-[var(--theme-error)]'
+      return 'text-rose-400'
   }
 }
 
