@@ -92,6 +92,7 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
+  // SAFETY: the create endpoint just returned 200 with the canonical reading-list envelope; only its validated id is read here.
   const list = (await created.json()) as CustomCBL
   expect(list.id).toBeGreaterThan(0)
 
@@ -110,6 +111,7 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
     })
   })
   await page.route('**/api/v2/issues/cards', async (route) => {
+    // SAFETY: the cards request in this spec is the JSON envelope posted by the reader with an issue_ids array; only that field is read.
     const ids = (route.request().postDataJSON() as { issue_ids?: number[] }).issue_ids ?? []
     await route.fulfill({
       status: 200,

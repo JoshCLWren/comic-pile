@@ -103,8 +103,9 @@ describe('#4657 recovery deep links', () => {
       reasons: ['Strict order in Julix', 'Wait for previous in Julix', 'Something unrelated'],
     })
     const kinds = links.map((item) => item.kind)
+    const undoKind: RecoveryKind = 'undo-bulk-action'
     expect(kinds.filter((kind) => kind === 'review-reading-order')).toHaveLength(1)
-    expect(kinds).not.toContain('undo-bulk-action' as RecoveryKind)
+    expect(kinds).not.toContain(undoKind)
     expect(readingRecoveryLinks({ ...BASE, reasons: ['Something unrelated'] })).toEqual([])
   })
 })
