@@ -319,7 +319,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
         })
         const diceCanvas = page.locator('#main-die-3d canvas')
         const screenshotMask = (await diceCanvas.count()) > 0 ? [diceCanvas] : []
-        await page.screenshot({
+        const screenshot = await page.screenshot({
           path: join(OUTPUT_DIRECTORY, screenshotRelativePath),
           fullPage: true,
           animations: 'disabled',
@@ -327,6 +327,12 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
           mask: screenshotMask,
           maskColor: '#1c1917',
         })
+        if (scenario.name === 'roll' && (viewport.name === 'phone' || viewport.name === 'desktop')) {
+          await testInfo.attach(`roll-cockpit-after-${viewport.name}`, {
+            body: screenshot,
+            contentType: 'image/png',
+          })
+        }
         const result = { ...captured, screenshot: screenshotRelativePath }
         results.push(result)
         viewportResults.push(result)
@@ -402,7 +408,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
     const report: AuditReport = {
       schemaVersion: 1,
       generatedAt: AUDIT_FIXED_NOW,
-      fixture: 'fresh authenticatedWithThreadsPage user per viewport; three deterministic ten-issue threads plus two phone-cockpit threads; volatile username/session timestamps normalized',
+      fixture: 'fresh authenticatedWithThreadsPage user per viewport; three deterministic ten-issue threads plus two populated-roll-cockpit threads at every viewport; volatile username/session timestamps normalized',
       results,
     }
     await writeAuditReport(report, OUTPUT_DIRECTORY)

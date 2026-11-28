@@ -9,7 +9,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
-import { assertRollCockpitGeometry } from './rollCockpitGeometry'
+import { assertRollCockpitGeometry, installSyntheticSafeArea } from './rollCockpitGeometry'
 
 async function setupPopulatedPhoneRoll(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -159,21 +159,18 @@ test.describe('Night Shift Roll (#5981)', () => {
     const active = gallery.locator('.roll-cover-center')
     const identity = gallery.getByTestId('roll-gallery-title')
     const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
-    // Synthetic insets exercise the same variables as the actual iOS safe area.
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty('--mobile-safe-area-top', '24px')
-      document.documentElement.style.setProperty('--mobile-safe-area-bottom', '34px')
-    })
-    await expect.poll(async () => {
-      const [cover, bottom, title] = await Promise.all([active.boundingBox(), nav.boundingBox(), identity.boundingBox()])
-      return !!cover && !!bottom && !!title && bottom.height >= 90 && cover.y >= 24
-        && title.y + title.height <= bottom.y
-        && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
-    }).toBe(true)
-    await page.evaluate(() => {
-      document.documentElement.style.removeProperty('--mobile-safe-area-top')
-      document.documentElement.style.removeProperty('--mobile-safe-area-bottom')
-    })
+    // Synthetic insets are injected by this test; shipped CSS keeps only env().
+    const removeSafeArea = await installSyntheticSafeArea(page, { top: 24, bottom: 34 })
+    try {
+      await expect.poll(async () => {
+        const [cover, bottom, title] = await Promise.all([active.boundingBox(), nav.boundingBox(), identity.boundingBox()])
+        return !!cover && !!bottom && !!title && bottom.height >= 90 && cover.y >= 24
+          && title.y + title.height <= bottom.y
+          && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+      }).toBe(true)
+    } finally {
+      await removeSafeArea()
+    }
   })
 
   test('phone Roll exposes help, keyboard browsing, overflow dismissal and winner (#6027)', async ({ authenticatedPage }) => {

@@ -361,8 +361,7 @@ body {
   z-index: 40;
   background: var(--bg-darker);
   border-top: 1px solid var(--glass-border);
-  /* Playwright may inject an inset; real devices use the browser safe area. */
-  padding-bottom: var(--mobile-safe-area-bottom, env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .nav-item {
