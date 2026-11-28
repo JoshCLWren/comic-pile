@@ -283,3 +283,52 @@ it('renders a safe empty list when a stale reader response omits entries', async
   expect(fetchCards).not.toHaveBeenCalled()
   expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
 })
+
+it('#4657 shows the first actionable comic and exact blocker with recovery deep links when nothing is available', async () => {
+  const blocked = (view.entries ?? [])[1]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [
+      {
+        ...blocked,
+        issue_id: 20,
+        thread_id: 2,
+        series_name: 'King of Fear',
+        issue_number: '1',
+        availability: 'blocked',
+        explanation: {
+          is_blocked: true,
+          blocking_reasons: ['Strict order in Julix: waiting on The Dead Remembered #2'],
+          blocking_dependencies: [
+            { issue_id: 10, thread_id: 1, thread_title: 'The Dead Remembered', issue_number: '2', label: 'Strict order in Julix: waiting on The Dead Remembered #2' },
+          ],
+        },
+      },
+    ],
+  })
+  mount()
+  expect(await screen.findByTestId('reading-list-first-actionable')).toBeVisible()
+  expect(screen.getByTestId('reading-list-first-actionable')).toHaveTextContent('King of Fear #1')
+  expect(screen.getByTestId('reading-list-first-actionable')).toHaveTextContent('Strict order in Julix')
+  expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
+  expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute('href', '/thread/1?prerequisites=1')
+})
+
+it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
+  const first = (view.entries ?? [])[0]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [
+      { ...first, issue_id: 60, issue_number: '109', position: 1 },
+      { ...first, id: 61, issue_id: 61, issue_number: '105', position: 2 },
+    ],
+  })
+  mount()
+  expect(await screen.findByTestId('authored-order-conflict')).toBeVisible()
+  expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
+  expect(screen.getByText(/authored order stays authoritative/i)).toBeVisible()
+  expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
+  const rows = screen.getAllByRole('listitem').filter((item) =>
+    item.textContent?.includes('#109') || item.textContent?.includes('#105'))
+  expect(rows[0].textContent?.indexOf('#109')).toBeLessThan(rows[1].textContent?.indexOf('#105') ?? Infinity)
+})
