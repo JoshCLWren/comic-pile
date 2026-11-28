@@ -37,6 +37,8 @@ export function resolveExactHeadSha(): string {
   const eventPath = process.env.GITHUB_EVENT_PATH
   if (eventPath) {
     try {
+      // SAFETY: GitHub serializes every event payload as a JSON object; only
+      // optional chain reads are used, so any other shape yields no head sha.
       const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as PullRequestEventPayload
       const head = payload.pull_request?.head?.sha
       if (head) return head
