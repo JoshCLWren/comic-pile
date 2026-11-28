@@ -765,7 +765,7 @@ async fn get_reading_boundary_explanations(
     // concurrent reading-list mutation cannot produce an internally
     // inconsistent explanation (#4347).
     let mut pending = crate::dice_api::Pending::new(db::checkout(state).await?);
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(db::remaining_request_timeout(state), async {
         let tx = pending
             .connection()
             .build_transaction()

@@ -48,9 +48,15 @@ fn request_deadline(state: &AppState) -> Instant {
         .unwrap_or_else(|_| Instant::now() + state.request_timeout)
 }
 
-fn remaining_budget(deadline: Instant) -> Option<Duration> {
+pub(crate) fn remaining_budget(deadline: Instant) -> Option<Duration> {
     let now = Instant::now();
     (deadline > now).then(|| deadline - now)
+}
+
+/// Remaining request-scoped database budget, falling back to state timeout.
+pub(crate) fn remaining_request_timeout(state: &AppState) -> Duration {
+    let deadline = request_deadline(state);
+    remaining_budget(deadline).unwrap_or(Duration::from_millis(0))
 }
 
 fn retry_backoff(attempt: usize) -> Duration {
@@ -627,7 +633,7 @@ mod tests {
         let config = Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
             "RUST_ROLL_POOL_TIMEOUT_MS" => Some("200".into()),
             "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
             _ => None,
@@ -641,7 +647,7 @@ mod tests {
             .await
             .expect("pid")
             .get(0);
-        let killer = state.pool.get().await.expect("killer connection");
+        let killer = checkout(&state).await.expect("killer connection");
         let _ = killer
             .execute("SELECT pg_terminate_backend($1)", &[&pid])
             .await;
