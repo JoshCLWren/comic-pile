@@ -64,7 +64,7 @@ function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}
     isSetCurrentIssueOpen: false,
     selectedThread: null,
     isActionSheetOpen: false,
-    isDirectReadOpen: false,
+    manualDirectRead: null,
     activeRatingThread: null,
     showMigrationDialog: false,
     threadToMigrate: null,

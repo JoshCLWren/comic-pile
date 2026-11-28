@@ -645,6 +645,43 @@ export default function RollPage() {
       </div>
 
       <div className="flex-1 flex flex-col min-h-0">
+        {/* Explicit resolution failure for manual Read Now. The reader keeps
+            Roll state and gets a retry instead of a silently substituted comic. */}
+        {manualRead.error && !state.isRatingView && (
+          <div
+            role="alert"
+            data-testid="manual-read-error"
+            className="mx-4 mt-3 surface-panel rounded-xl p-3 text-sm"
+          >
+            <p className="text-[var(--theme-error)]">{manualRead.error}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={manualRead.retryManualDirectRead}
+                className="min-h-9 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+              >
+                Retry
+              </button>
+              {state.selectedThread && (
+                <button
+                  type="button"
+                  onClick={() => openTrackingSetupForManualRead(state.selectedThread!)}
+                  className="min-h-9 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+                >
+                  Set up issue tracking
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={manualRead.clearError}
+                className="min-h-9 rounded-lg px-3 font-bold text-[var(--theme-text-muted)] hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Rating mode is a page-level composition, not one giant generic
             rounded panel: the ambient glow stays as page atmosphere while the
             workspace keeps its own region framing (issue #2712). */}
@@ -773,7 +810,19 @@ export default function RollPage() {
             state.setShowMigrationDialog(false)
             state.setThreadToMigrate(null)
             void invalidateDirectReadIssueSelection(queryClient, thread.id)
-            state.setIsDirectReadOpen(true)
+            const source = state.selectedThread
+            if (source) {
+              const exactIssueId = thread.next_unread_issue_id ?? thread.issue_id ?? null
+              void manualRead.openManualDirectRead(
+                {
+                  ...source,
+                  issue_id: exactIssueId,
+                  issue_number:
+                    thread.next_unread_issue_number ?? thread.issue_number ?? null,
+                },
+                exactIssueId,
+              )
+            }
           }}
           onMigrationSkip={() => {
             if (!directMigrationRef.current) {
@@ -783,7 +832,9 @@ export default function RollPage() {
             directMigrationRef.current = false
             state.setShowMigrationDialog(false)
             state.setThreadToMigrate(null)
-            state.setIsDirectReadOpen(true)
+            manualRead.reportManualReadError(
+              'This series has no individually tracked unread issue. Set up issue tracking to read it directly.',
+            )
           }}
           onMigrationClose={() => {
             if (!directMigrationRef.current) {
@@ -793,7 +844,9 @@ export default function RollPage() {
             directMigrationRef.current = false
             state.setShowMigrationDialog(false)
             state.setThreadToMigrate(null)
-            state.setIsDirectReadOpen(true)
+            manualRead.reportManualReadError(
+              'Issue tracking is required to read this series directly. Nothing was saved.',
+            )
           }}
           showSimpleMigration={state.showSimpleMigration}
           activeRatingThread={state.activeRatingThread}
@@ -816,30 +869,6 @@ export default function RollPage() {
           resetDiceError={resetDiceError}
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
-          isDirectReadOpen={state.isDirectReadOpen}
-          onCloseDirectRead={() => state.setIsDirectReadOpen(false)}
-          onMigrateDirectRead={() => {
-            if (!state.selectedThread) return
-            directMigrationRef.current = true
-            // MigrationDialog reads only id/title. These other RatingThread
-            // fields are placeholders, never handed to the Roll rating flow.
-            state.setThreadToMigrate({
-              id: state.selectedThread.id,
-              title: state.selectedThread.title,
-              format: state.selectedThread.format,
-              issues_remaining: 0,
-              queue_position: 0,
-              total_issues: null,
-              reading_progress: null,
-              issue_id: state.selectedThread.issue_id ?? null,
-              issue_number: state.selectedThread.issue_number ?? null,
-              next_issue_id: null,
-              next_issue_number: null,
-              last_rolled_result: null,
-            })
-            state.setIsDirectReadOpen(false)
-            state.setShowMigrationDialog(true)
-          }}
           selectedThread={state.selectedThread}
           pendingThreadId={bootstrap.pending_thread_id}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
