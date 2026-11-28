@@ -197,15 +197,20 @@ export default function CustomCBLBuilder({
     queryFn: () => cblSourcesApi.discover(cblSubmittedQuery),
     enabled: open && replaceOpen && cblSubmittedQuery.length > 0,
   })
-  const cblPreviewQuery = useQuery({
-    queryKey: cblSource
-      ? queryKeys.cblSources.preview(cblSource.id)
-      : queryKeys.cblSources.preview(0),
+  const cblPreviewQuery = useQuery<ReplacementPreviewResponse>({
+    queryKey: queryKeys.customCBLs.replacementPreview(selectedId ?? 0, cblSource?.id ?? 0),
     queryFn: () => {
-      if (!cblSource) throw new Error('Choose a CBL source first.')
-      return cblSourcesApi.preview(cblSource.id)
+      if (!selectedId || !cblSource) throw new Error('Choose a Reading List and a CBL source first.')
+      const decisions = committedReplacementDecisions(
+        draftBaseline?.id === selectedId ? draftBaseline : null,
+      )
+      return customCBLApi.previewReplacement(selectedId, {
+        source_list_id: cblSource.id,
+        series_decisions: decisions.series_decisions,
+        entry_decisions: decisions.entry_decisions,
+      })
     },
-    enabled: open && replaceOpen && cblSource !== null,
+    enabled: open && replaceOpen && cblSource !== null && selectedId !== null,
   })
   useEffect(() => {
     const list = detailQuery.data
@@ -312,135 +317,136 @@ export default function CustomCBLBuilder({
       setMessage(`Applied to Reading Plan: ${added} added${skipped ? `, ${skipped} already present` : ''}.`)
     },
   })
+  /**
+   * Adopt the authoritative list state after a replacement or an Undo.
+   *
+   * The transactional endpoints return ids and a version token, not a full
+   * list, so the editor re-reads the exact owned list instead of reconstructing
+   * membership from local state.
+   */
+  const adoptCommittedList = useCallback(async (listId: number) => {
+    const fresh = await customCBLApi.get(listId)
+    await applyUpdatedCustomCBL(queryClient, fresh)
+    setDraftBaseline(fresh)
+    setName(fresh.name)
+    setDescription(fresh.description ?? '')
+    setEntries(normalizePositions(fresh.entries))
+    setMode(fresh.mode ?? DEFAULT_MODE)
+    setLoadedListId(fresh.id)
+    setMessage(null)
+    return fresh
+  }, [queryClient])
   const replaceMutation = useMutation({
     mutationFn: async ({
       issueIds: selectedIssueIds,
-      confirmed,
+      confirmManualRemovals,
     }: {
       issueIds: number[]
-      confirmed: ReadingListPredecessorChange[] | null
+      confirmManualRemovals?: boolean
     }) => {
-      if (!selectedId || !persisted || !cblSource) {
+      const preview = cblPreviewQuery.data
+      if (!selectedId || !preview || preview.target_list_id !== selectedId) {
         throw new Error('Choose a Reading List and a CBL source first.')
       }
-      // Reject a stale review against the list the reader actually saw.
-      const current = await customCBLApi.get(selectedId)
-      if (replaceBaseline !== null && current.updated_at !== replaceBaseline) {
-        throw new StaleReadingListReviewError()
+      const selected = new Set(selectedIssueIds)
+      const entryIntents: Record<string, ReplacementEntryIntentPayload> = {}
+      for (const entry of preview.after) {
+        if (!selected.has(entry.issue_id)) continue
+        entryIntents[String(entry.issue_id)] = {
+          gate: entry.gate,
+          skipped: entry.skipped,
+          is_checkpoint: entry.is_checkpoint,
+          checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids,
+        }
       }
-      const savedByIssue = new Map(current.entries.map((entry) => [entry.issue_id, entry]))
-      const entryIntents: Record<number, ReadingListEntryIntent> = {}
-      const checkpointIssueIds: number[] = []
-      for (const issueId of selectedIssueIds) {
-        const saved = savedByIssue.get(issueId)
-        entryIntents[issueId] = { gate: saved?.gate ?? DEFAULT_GATE, skipped: saved?.skipped ?? false }
-        if (saved?.is_checkpoint) checkpointIssueIds.push(issueId)
-      }
-      const undo = buildWritePayload(
-        current.name,
-        current.description ?? '',
-        current.mode ?? DEFAULT_MODE,
-        current.entries,
-        null,
-        checkpointTargetsFor(current.entries),
+      // Carry the source-linked Add/Update choices forward, then apply the
+      // exact per-occurrence outcome of this review by stable cbl_entry_id.
+      const decisions = committedReplacementDecisions(
+        draftBaseline?.id === selectedId ? draftBaseline : null,
       )
-      const payload: CustomCBLWrite = {
-        name: name.trim(),
-        description: description.trim() || null,
-        mode,
+      const entryDecisions: Record<string, boolean> = { ...decisions.entry_decisions }
+      for (const [issueId, adoption] of replacement?.adoptionByIssue ?? []) {
+        entryDecisions[String(adoption.cbl_entry_id)] = selected.has(issueId)
+      }
+      const idempotencyKey = commitKeyRef.current ?? newIdempotencyKey()
+      commitKeyRef.current = idempotencyKey
+      const payload: ReplacementCommitPayload = {
+        source_list_id: preview.source_list_id,
+        content_hash: preview.content_hash,
+        revision_sha: preview.revision_sha,
+        expected_updated_at: preview.expected_updated_at,
         issue_ids: selectedIssueIds,
         entry_intents: entryIntents,
-        checkpoint_issue_ids: checkpointIssueIds,
-        expected_updated_at: current.updated_at,
+        overlap_decisions: preview.overlap_decisions ?? null,
+        confirm_manual_removals: confirmManualRemovals === true,
+        idempotency_key: idempotencyKey,
+        series_decisions: decisions.series_decisions,
+        entry_decisions: entryDecisions,
       }
-      if (confirmed) payload.confirmed_predecessor_changes = confirmed
-      const saved = await customCBLApi.update(selectedId, payload)
-      return { saved, undo, sourceLabel: cblSource.name || cblSource.source_path }
+      const committed = await customCBLApi.commitReplacement(selectedId, payload)
+      return {
+        committed,
+        sourceLabel: cblSource?.name || cblSource?.source_path || 'the chosen CBL',
+      }
     },
-    onSuccess: async ({ saved, undo, sourceLabel }) => {
-      await applyUpdatedCustomCBL(queryClient, saved)
-      setDraftBaseline(saved)
-      setName(saved.name)
-      setDescription(saved.description ?? '')
-      setEntries(normalizePositions(saved.entries))
-      setMode(saved.mode ?? DEFAULT_MODE)
-      setUndoPayload(undo)
-      setUndoBaseline(saved.updated_at)
-      setReplaceConfirmation(null)
+    onSuccess: async ({ committed, sourceLabel }) => {
+      await adoptCommittedList(committed.target_list_id)
+      // The server owns the reversible snapshot; no client write payload is kept.
+      setUndoSnapshot({
+        listId: committed.target_list_id,
+        snapshotId: committed.snapshot_id,
+        expectedUpdatedAt: committed.updated_at,
+      })
+      undoKeyRef.current = null
+      commitKeyRef.current = null
       setReplaceOpen(false)
       setCblSource(null)
       setCblSubmittedQuery('')
       setCblQuery('')
       setReplaceError(null)
+      // Navigate back to the exact owned list, never to a same-named sibling.
+      onListSelected?.(committed.target_list_id)
       setMessage(
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
     },
-    onError: (error, variables) => {
-      const detail = decodeCustomCBLError(error)
-      if (
-        detail.code === 'reading_list_predecessor_confirmation_required' &&
-        detail.predecessorChanges.length > 0
-      ) {
-        setReplaceConfirmation({ issueIds: variables.issueIds, changes: detail.predecessorChanges })
-        setReplaceError(null)
-        return
-      }
-      setReplaceConfirmation(null)
-      setReplaceError(
-        messageFor(error, 'Unable to replace this Reading List from the chosen CBL.'),
-      )
+    onError: (error) => {
+      // A stale/conflicting confirmation changes nothing server-side. Keep the
+      // review open so the reader can reopen it against the current version.
+      setReplaceError(replacementErrorMessage(error))
     },
   })
   const undoReplacementMutation = useMutation({
-    mutationFn: async ({
-      payload,
-      confirmed,
-    }: {
-      payload: CustomCBLWrite
-      confirmed: ReadingListPredecessorChange[] | null
-    }) => {
-      if (!selectedId) throw new Error('Choose a custom CBL first.')
-      const current = await customCBLApi.get(selectedId)
-      if (undoBaseline !== null && current.updated_at !== undoBaseline) {
-        throw new StaleReadingListUndoError()
+    mutationFn: async () => {
+      if (!undoSnapshot) throw new Error('No reversible replacement snapshot is available.')
+      const idempotencyKey = undoKeyRef.current ?? newIdempotencyKey()
+      undoKeyRef.current = idempotencyKey
+      const payload: ReplacementUndoPayload = {
+        expected_updated_at: undoSnapshot.expectedUpdatedAt,
+        snapshot_id: undoSnapshot.snapshotId,
+        idempotency_key: idempotencyKey,
       }
-      // Restoring a snapshot can re-change stored waits (for example, undoing a
-      // confirmed strict reorder), so the same confirmation contract applies.
-      const body: CustomCBLWrite = { ...payload, expected_updated_at: current.updated_at }
-      if (confirmed) body.confirmed_predecessor_changes = confirmed
-      return customCBLApi.update(selectedId, body)
+      return customCBLApi.undoReplacement(undoSnapshot.listId, payload)
     },
-    onSuccess: async (saved) => {
-      await applyUpdatedCustomCBL(queryClient, saved)
-      setDraftBaseline(saved)
-      setName(saved.name)
-      setDescription(saved.description ?? '')
-      setEntries(normalizePositions(saved.entries))
-      setMode(saved.mode ?? DEFAULT_MODE)
-      setUndoPayload(null)
-      setUndoBaseline(null)
-      setUndoConfirmation(null)
+    onSuccess: async (undone) => {
+      await adoptCommittedList(undone.target_list_id)
+      setUndoSnapshot(null)
+      undoKeyRef.current = null
       setReplaceError(null)
-      setMessage('Restored the previous list membership and order. Read history and ratings were not changed.')
+      setMessage(
+        'Restored the previous list membership and order. Read history and ratings were not changed.',
+      )
     },
     onError: (error) => {
       const detail = decodeCustomCBLError(error)
       if (
-        detail.code === 'reading_list_predecessor_confirmation_required' &&
-        detail.predecessorChanges.length > 0
+        detail.code === 'replacement_undo_stale'
+        || detail.code === 'replacement_snapshot_not_found'
       ) {
-        // Keep the Undo snapshot so the reader can confirm this exact restore.
-        setUndoConfirmation(detail.predecessorChanges)
-        setReplaceError(null)
-        return
+        setUndoSnapshot(null)
+        undoKeyRef.current = null
       }
-      if (error instanceof StaleReadingListUndoError) {
-        setUndoPayload(null)
-        setUndoBaseline(null)
-      }
-      setUndoConfirmation(null)
-      setReplaceError(messageFor(error, 'Unable to undo this Reading List replacement.'))
+      setReplaceError(replacementErrorMessage(error))
     },
   })
   const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending
