@@ -1973,6 +1973,124 @@ mod tests {
         );
     }
 
+    /// A fresh raw-only row (credits kept only in `raw_provider_payload`) must
+    /// be reused as `complete`, never misreported as `no_credits`.
+    #[tokio::test]
+    async fn inline_hydration_reuses_fresh_raw_only_cached_credits() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let raw_only = json!({
+            "creator_credits": [],
+            "raw_provider_payload": {
+                "id": 29319,
+                "name": "Going For It",
+                "issue_number": "3",
+                "cover_date": "1988-03-01",
+                "store_date": "1988-03-24",
+                "image": {},
+                "volume": {"id": 4001, "name": "Hellblazer"},
+                "person_credits": [{"id": 9, "name": "Cached Writer", "role": "writer"}],
+                "character_credits": [],
+                "team_credits": [],
+                "story_arc_credits": [],
+                "date_last_updated": "2026-11-01 17:33:53"
+            },
+            "deep_metadata_refreshed_at": chrono::Utc::now().to_rfc3339(),
+        });
+        let identity_id = seed_confirmed_identity(&state, "4000-29319", &raw_only).await;
+
+        let result = hydrate_confirmed_identity_inline(
+            &state,
+            1,
+            1,
+            Duration::from_secs(5),
+            "TESTKEY123",
+            false,
+        )
+        .await;
+
+        assert_eq!(
+            result,
+            MetadataHydration::of(MetadataHydrationOutcome::Complete),
+            "raw-only stored credits are retained credits, not no credits"
+        );
+        assert_eq!(
+            read_metadata(&state, identity_id).await["creator_credits"][0]["name"],
+            "Cached Writer"
+        );
+        assert!(
+            state
+                .recording_fake()
+                .expect("recording provider")
+                .calls()
+                .is_empty(),
+            "fresh cached metadata needs no provider call"
+        );
+    }
+
+    /// A remap completed before hydration's first lookup is rejected against
+    /// the identity named by the request, with no provider call or write. This
+    /// is distinct from the in-flight remap test below: here the mapping is
+    /// already B before the hydrator reads it.
+    #[tokio::test]
+    async fn inline_hydration_rejects_remap_before_initial_lookup() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let identity_id =
+            seed_confirmed_identity(&state, "4000-29319", &json!({"marker": "A"})).await;
+        let connection = db::checkout(&state).await.expect("remap connection");
+        connection
+            .batch_execute(
+                "UPDATE issue_external_identity_mappings \
+                    SET status = 'rejected' WHERE issue_id = 1; \
+                 INSERT INTO external_identities \
+                    (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+                 VALUES ('comicvine', 'issue', '4000-555', '{\"marker\": \"B\"}'::json, now(), now()); \
+                 INSERT INTO issue_external_identity_mappings \
+                    (issue_id, external_identity_id, status, evidence_source, confidence, \
+                     evidence_json, created_at, updated_at) \
+                 SELECT 1, id, 'confirmed', 'user_confirmed', 1.0, '{}'::json, now(), now() \
+                 FROM external_identities WHERE external_id = '4000-555';",
+            )
+            .await
+            .expect("remap to B before lookup");
+        drop(Object::take(connection));
+
+        let result = hydrate_confirmed_identity_inline_for(
+            &state,
+            1,
+            1,
+            Some("29319"),
+            Duration::from_secs(5),
+            "TESTKEY123",
+            true,
+        )
+        .await;
+
+        assert_eq!(
+            result,
+            MetadataHydration::of(MetadataHydrationOutcome::NotConfirmed),
+            "a remap before the initial lookup must not be reported as A's result"
+        );
+        assert!(
+            state
+                .recording_fake()
+                .expect("recording provider")
+                .calls()
+                .is_empty(),
+            "no provider access for a mismatched identity"
+        );
+        assert_eq!(
+            read_metadata(&state, identity_id).await,
+            json!({"marker": "A"}),
+            "A's metadata is untouched"
+        );
+    }
+
     /// Remaps the issue from identity A to identity B while A's provider call is
     /// in flight, then answers with A's deep metadata.
     struct RemapWhileInFlight {
@@ -2146,7 +2264,7 @@ mod tests {
 
         assert_eq!(
             retained,
-            Some(RetainedCredits::Present),
+            MetadataHydration::of(MetadataHydrationOutcome::Complete),
             "valid stored credits must not be reported as no credits"
         );
         let connection = db::checkout(&state).await.expect("assert connection");
@@ -2249,7 +2367,7 @@ mod tests {
 
         assert_eq!(
             retained,
-            Some(RetainedCredits::Present),
+            MetadataHydration::of(MetadataHydrationOutcome::Complete),
             "credits stored during the provider call must be retained at write time"
         );
         let connection = db::checkout(&canonical).await.expect("assert connection");
@@ -2399,28 +2517,16 @@ mod tests {
             retained_creator_credits(&raw_only),
             json!([{"id": 2, "name": "Two"}])
         );
-        assert_eq!(
-            RetainedCredits::from_metadata(&raw_only),
-            RetainedCredits::Present
-        );
         let empty = json!({
             "creator_credits": [],
             "raw_provider_payload": {"person_credits": []}
         });
         assert!(!cached_has_credits(&empty));
-        assert_eq!(
-            RetainedCredits::from_metadata(&empty),
-            RetainedCredits::Empty
-        );
         // A malformed stored roster is not evidence of credits either.
         let malformed_raw = json!({
             "raw_provider_payload": {"person_credits": [{}, {"role": "writer"}]}
         });
         assert!(!cached_has_credits(&malformed_raw));
-        assert_eq!(
-            RetainedCredits::from_metadata(&malformed_raw),
-            RetainedCredits::Empty
-        );
 
         let mut patch = json!({"creator_credits": []});
         let retained = preserve_cached_credits(&mut patch, Some(&raw_only));

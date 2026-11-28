@@ -24,7 +24,7 @@ use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
     comicvine_provider::{
-        hydrate_confirmed_identity_inline, MetadataHydration, MetadataHydrationOutcome,
+        hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
         ProviderFailure,
     },
     comicvine_resolution::SeriesImportStatusResponse,
