@@ -149,7 +149,7 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>}
+      {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
         {poolStatus === 'updating' ? (
           <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
             Updating the pool…
