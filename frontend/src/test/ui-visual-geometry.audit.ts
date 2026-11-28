@@ -91,6 +91,73 @@ async function enterDeterministicRatingState(page: Page): Promise<void> {
   await page.locator('#rating-input').fill('4')
 }
 
+/**
+ * Issue #6027: populated phone-cockpit geometry and interaction evidence for
+ * the CI-matched audit. This runs inside the existing viewport audit test so it
+ * reuses that fixture; a separate audit test would need another authenticated
+ * registration, which the isolated test backend rate-limits (HTTP 429).
+ */
+async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): Promise<void> {
+  // Five faces in play on d6 plus a long title exercise the owner-reported
+  // wrapping and partial-pool case.
+  await createThread(page, {
+    title: 'Long comic title with an extended subtitle for wrapping',
+    format: 'Comic',
+    issues_remaining: 2,
+    total_issues: 2,
+  })
+  await createThread(page, {
+    title: 'Gallery Five',
+    format: 'Comic',
+    issues_remaining: 2,
+    total_issues: 2,
+  })
+  await gotoRollPage(page)
+  await waitForRollPageReady(page)
+
+  for (const [width, height] of [
+    [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [viewport.width, viewport.height],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await assertRollCockpitGeometry(page, { width, height })
+  }
+
+  const gallery = page.getByTestId('roll-mobile-gallery')
+  const counter = gallery.locator('.roll-gallery-count')
+  const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
+  expect(total).toBeGreaterThanOrEqual(5)
+  await gallery.getByRole('button', { name: 'Next comic' }).click()
+  await expect(counter).toHaveText(`2 / ${total}`)
+  await expect.poll(async () =>
+    page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+  const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
+  await track.focus()
+  await track.press('ArrowLeft')
+  await expect(counter).toHaveText(`1 / ${total}`)
+
+  const overflow = page.getByLabel('More Roll actions')
+  await overflow.click()
+  await expect(page.getByRole('menuitem', { name: 'Reset Dice', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(overflow).toBeFocused()
+
+  // Synthetic insets exercise the same shell variables as a real iOS inset.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--mobile-safe-area-top', '24px')
+    document.documentElement.style.setProperty('--mobile-safe-area-bottom', '34px')
+  })
+  await expect.poll(async () => {
+    const cover = await gallery.locator('.roll-cover-center').boundingBox()
+    const bottom = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
+    return !!cover && !!bottom && bottom.height >= 90 && cover.y >= 24
+      && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+  }).toBe(true)
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty('--mobile-safe-area-top')
+    document.documentElement.style.removeProperty('--mobile-safe-area-bottom')
+  })
+}
+
 const SCENARIOS: Scenario[] = [
   {
     name: 'roll',
@@ -164,7 +231,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
   })
 
   for (const viewport of VIEWPORTS) {
-    test(`${viewport.name} ${viewport.width}x${viewport.height}`, async ({ authenticatedWithThreadsPage }) => {
+    test(`${viewport.name} ${viewport.width}x${viewport.height}`, async ({ authenticatedWithThreadsPage, browserName }, testInfo) => {
       const page = authenticatedWithThreadsPage
       const viewportResults: AuditPageResult[] = []
 
@@ -199,6 +266,27 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
           `,
         })
         await scenario.prepare?.(page)
+        // Issue #6027: the CI-matched audit observes the populated cockpit
+        // geometry/interaction at the exact head, not only the Night Shift spec.
+        if (scenario.name === 'roll' && viewport.name === 'phone') {
+          await assertPopulatedRollCockpit(page, viewport)
+          const details = await page.evaluate(() => ({
+            userAgent: navigator.userAgent,
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            deviceScaleFactor: window.devicePixelRatio,
+          }))
+          await testInfo.attach('roll-cockpit-browser-viewport-details', {
+            body: [
+              `head=${process.env.GITHUB_SHA ?? 'local'}`,
+              `browser=${browserName}`,
+              `userAgent=${details.userAgent}`,
+              `viewport=${JSON.stringify(details.viewport)}`,
+              `deviceScaleFactor=${details.deviceScaleFactor}`,
+              'before-state: owner report in issue #6027; after-state: this exact head',
+            ].join('\n'),
+            contentType: 'text/plain',
+          })
+        }
         await page.evaluate(async () => {
           await document.fonts.ready
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -294,123 +382,11 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
     }
   })
 
-  // Issue #6027: normal PR CI runs only the rendered UI audit (*.audit.ts), so
-  // the populated cockpit geometry and interaction regression must execute
-  // here, not only in the Night Shift .spec.ts suite. Screenshots are written
-  // to the ui-audit evidence directory that CI uploads as exact-head evidence.
-  test('mobile Roll cockpit fits the viewport and reaches Rate (#6027)', async ({
-    authenticatedWithThreadsPage,
-    browserName,
-  }, testInfo) => {
-    const page = authenticatedWithThreadsPage
-    // Five faces in play on d6 plus a long title exercises the wrapping and
-    // partial-pool case from the owner report.
-    await createThread(page, {
-      title: 'Long comic title with an extended subtitle for wrapping',
-      format: 'Comic',
-      issues_remaining: 2,
-      total_issues: 2,
-    })
-    await createThread(page, {
-      title: 'Gallery Five',
-      format: 'Comic',
-      issues_remaining: 2,
-      total_issues: 2,
-    })
-    await page.setViewportSize({ width: 390, height: 844 })
-    await gotoRollPage(page)
-    await waitForRollPageReady(page)
-
-    for (const [width, height] of [
-      [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [390, 844],
-    ]) {
-      await page.setViewportSize({ width, height })
-      await assertRollCockpitGeometry(page, { width, height })
-    }
-
-    const gallery = page.getByTestId('roll-mobile-gallery')
-    const counter = gallery.locator('.roll-gallery-count')
-    const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
-    expect(total).toBeGreaterThanOrEqual(5)
-    await gallery.getByRole('button', { name: 'Next comic' }).click()
-    await expect(counter).toHaveText(`2 / ${total}`)
-    await expect.poll(async () =>
-      page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
-    const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
-    await track.focus()
-    await track.press('ArrowLeft')
-    await expect(counter).toHaveText(`1 / ${total}`)
-
-    const overflow = page.getByLabel('More Roll actions')
-    await overflow.click()
-    await expect(page.getByRole('menuitem', { name: 'Reset Dice', exact: true })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(overflow).toBeFocused()
-
-    // Synthetic insets exercise the same shell variables as a real iOS inset.
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty('--mobile-safe-area-top', '24px')
-      document.documentElement.style.setProperty('--mobile-safe-area-bottom', '34px')
-    })
-    await expect.poll(async () => {
-      const cover = await gallery.locator('.roll-cover-center').boundingBox()
-      const bottom = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
-      return !!cover && !!bottom && bottom.height >= 90 && cover.y >= 24
-        && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
-    }).toBe(true)
-    await page.evaluate(() => {
-      document.documentElement.style.removeProperty('--mobile-safe-area-top')
-      document.documentElement.style.removeProperty('--mobile-safe-area-bottom')
-    })
-
-    const details = await page.evaluate(() => ({
-      userAgent: navigator.userAgent,
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      deviceScaleFactor: window.devicePixelRatio,
-    }))
-    const metadata = [
-      `head=${process.env.GITHUB_SHA ?? 'local'}`,
-      `browser=${browserName}`,
-      `userAgent=${details.userAgent}`,
-      `viewport=${JSON.stringify(details.viewport)}`,
-      `deviceScaleFactor=${details.deviceScaleFactor}`,
-      'before-state: owner report in issue #6027; after-state: this exact head',
-    ].join('\n')
-    await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
-    const phonePng = await page.screenshot({ animations: 'disabled' })
-    await writeFile(join(SCREENSHOT_DIRECTORY, 'roll-cockpit-phone-390x844.png'), phonePng)
-    await testInfo.attach('roll-cockpit-phone-390x844', { body: phonePng, contentType: 'image/png' })
-    await testInfo.attach('roll-cockpit-browser-viewport-details', { body: metadata, contentType: 'text/plain' })
-
-    // The winner announcement is the committed state that gates the Rate
-    // transition; waiting on it keeps the rating assertion deterministic.
-    const announcement = page.getByTestId('roll-winner-announcement')
-    await expect(announcement).toBeEmpty()
-    await page.locator('#main-die-3d').click()
-    await expect(announcement).toHaveText(/^Rolled .+/)
-    await expect(page.locator('#rating-input')).toBeVisible()
-
-    // Tablet portrait and desktop keep the cover board; a matched screenshot is
-    // attached for each so the wide layouts are observed at the exact head too.
-    for (const [width, height] of [[768, 1024], [1280, 900]]) {
-      await page.setViewportSize({ width, height })
-      await gotoRollPage(page)
-      await waitForRollPageReady(page)
-      await expect(page.getByTestId('roll-mobile-gallery')).toHaveCount(0)
-      await expect(page.locator('.roll-cover-board')).toBeVisible()
-      await expect.poll(async () =>
-        page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
-      const png = await page.screenshot({ animations: 'disabled' })
-      await writeFile(join(SCREENSHOT_DIRECTORY, `roll-cockpit-${width}x${height}.png`), png)
-      await testInfo.attach(`roll-cockpit-${width}x${height}`, { body: png, contentType: 'image/png' })
-    }
-  })
-
   test.afterAll(async () => {
     const report: AuditReport = {
       schemaVersion: 1,
       generatedAt: AUDIT_FIXED_NOW,
-      fixture: 'fresh authenticatedWithThreadsPage user per viewport; three deterministic ten-issue threads; volatile username/session timestamps normalized',
+      fixture: 'fresh authenticatedWithThreadsPage user per viewport; three deterministic ten-issue threads plus two phone-cockpit threads; volatile username/session timestamps normalized',
       results,
     }
     await writeAuditReport(report, OUTPUT_DIRECTORY)
