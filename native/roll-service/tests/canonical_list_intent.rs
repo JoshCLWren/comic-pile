@@ -51,10 +51,7 @@ async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-async fn send(
-    state: &Arc<AppState>,
-    request: Request<Body>,
-) -> (StatusCode, Value, Vec<String>) {
+async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, Vec<String>) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let cookies = response
@@ -141,12 +138,7 @@ async fn authed(
     (status, value)
 }
 
-async fn get(
-    state: &Arc<AppState>,
-    token: &str,
-    csrf: &str,
-    uri: &str,
-) -> (StatusCode, Value) {
+async fn get(state: &Arc<AppState>, token: &str, csrf: &str, uri: &str) -> (StatusCode, Value) {
     authed(state, "GET", uri, token, csrf, None).await
 }
 
@@ -274,9 +266,9 @@ async fn link_plan(
         conn.execute(
             "INSERT INTO reading_plan_sources
                (plan_id, raw_source_path, repository, source_path, revision_sha,
-                content_hash, cbl_source_list_id, custom_cbl_list_id, adopted_at, recorded_at)
+                content_hash, custom_cbl_list_id, adopted_at, recorded_at)
              VALUES ($1,$2,'JoshCLWren/CBL-ReadingLists','DC/JSA/JSA.cbl',
-                     '4255-revision','4255-content-hash',425501, $3, NOW(), NOW())",
+                     '4255-revision','4255-content-hash',$3, NOW(), NOW())",
             &[&plan_id, &raw, &list_id],
         )
         .await
@@ -315,6 +307,15 @@ fn issue_ids(reader: &Value) -> Vec<i64> {
     reader["lanes"][0]["issues"]
         .as_array()
         .unwrap_or_else(|| panic!("reader has no lanes: {reader}"))
+        .iter()
+        .map(|issue| issue["issue_id"].as_i64().unwrap())
+        .collect()
+}
+
+fn list_entry_ids(reader: &Value) -> Vec<i64> {
+    reader["entries"]
+        .as_array()
+        .unwrap_or_else(|| panic!("reader has no entries: {reader}"))
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect()
@@ -650,17 +651,10 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     .await;
     assert_eq!(status, StatusCode::OK, "{list_reader}");
     assert_eq!(list_reader["mode"], "strict", "{list_reader}");
-    assert_eq!(
-        list_reader["execution_mode"], "option_e",
-        "{list_reader}"
-    );
+    assert_eq!(list_reader["execution_mode"], "option_e", "{list_reader}");
     assert_eq!(
         issue_ids(&list_reader),
-        vec![
-            first[0] as i64,
-            first[1] as i64,
-            crossover[0] as i64
-        ],
+        vec![first[0] as i64, first[1] as i64, crossover[0] as i64],
         "saved List positions are the canonical order: {list_reader}"
     );
     let entries = list_reader["entries"].as_array().unwrap();
@@ -713,8 +707,7 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
         "{plan_reader}"
     );
     assert_eq!(
-        plan_reader["blocked_next"][0]["blockers"][0]["issue_id"],
-        first[1],
+        plan_reader["blocked_next"][0]["blockers"][0]["issue_id"], first[1],
         "{plan_reader}"
     );
 }
@@ -747,61 +740,55 @@ async fn canonical_reads_preserve_collection_progress_ratings_history_and_subscr
 
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(
-        r#"
-        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-          VALUES (425511, 'JoshCLWren/CBL-ReadingLists', '4255-revision', NOW(), NOW(), NOW());
-        INSERT INTO cbl_source_lists
-          (id, source_id, source_path, name, declared_issue_count, content_hash,
-           revision_sha, active, created_at, updated_at)
-          VALUES (425512, 425511, 'DC/JSA/JSA.cbl', 'JSA', 2, '4255-content-hash',
-                  '4255-revision', TRUE, NOW(), NOW());
-        INSERT INTO custom_cbl_source_links
-          (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-           source_content_hash, created_at, updated_at)
-          VALUES (4255001, 425512, 4255000, '4255-revision', '4255-content-hash', NOW(), NOW());
-        INSERT INTO external_identities
-          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-          VALUES (425513, 'comicvine', 'series', '4255-volume', '{}'::json, NOW(), NOW());
-        INSERT INTO thread_external_series_mappings
-          (thread_id, external_identity_id, status, created_at, updated_at)
-          VALUES (4255002, 425513, 'confirmed', NOW(), NOW());
-        INSERT INTO reading_plan_release_sources
-          (plan_id, thread_id, external_identity_id, enabled, last_synced_at,
-           custom_cbl_list_id, created_at, updated_at)
-          VALUES (4255003, 4255002, 425513, FALSE, '2026-11-27T00:00:00Z',
-                  4255000, NOW(), NOW());
-        INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at)
-          VALUES (425514, 4255001, 'comicvine', 'excluded-volume', NOW());
-        INSERT INTO events (id, type, user_id, issue_id, rating, issues_read, timestamp)
-          VALUES (425515, 'rate', 4255001, 4255001, 4, 1, NOW());
-        UPDATE issues SET status='read', read_at=NOW() WHERE id=4255001;
-        "#,
-    )
-    .await
-    .unwrap();
-    // The fixture above uses explicit synthetic ids; retarget rows created by
-    // the registered owner/threads/lists without touching their real ids.
-    conn.execute(
-        "UPDATE custom_cbl_source_links SET custom_cbl_list_id=$1 WHERE user_id=$2",
-        &[&list, &owner],
+        "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+           VALUES (425511, 'JoshCLWren/CBL-ReadingLists', '4255-revision', NOW(), NOW(), NOW());
+         INSERT INTO cbl_source_lists
+           (id, source_id, source_path, name, declared_issue_count, content_hash,
+            revision_sha, active, created_at, updated_at)
+           VALUES (425512, 425511, 'DC/JSA/JSA.cbl', 'JSA', 2, '4255-content-hash',
+                   '4255-revision', TRUE, NOW(), NOW());
+         INSERT INTO external_identities
+           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+           VALUES (425513, 'comicvine', 'series', '4255-volume', '{}'::json, NOW(), NOW());",
     )
     .await
     .unwrap();
     conn.execute(
-        "UPDATE reading_plan_release_sources
-            SET thread_id=$1, custom_cbl_list_id=$2 WHERE plan_id=$3",
-        &[&thread, &list, &plan],
+        "INSERT INTO custom_cbl_source_links
+           (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
+            source_content_hash, created_at, updated_at)
+         VALUES ($1, 425512, $2, '4255-revision', '4255-content-hash', NOW(), NOW())",
+        &[&owner, &list],
     )
     .await
     .unwrap();
     conn.execute(
-        "UPDATE collection_exclusions SET user_id=$1 WHERE id=425514",
+        "INSERT INTO thread_external_series_mappings
+           (thread_id, external_identity_id, status, created_at, updated_at)
+         VALUES ($1, 425513, 'confirmed', NOW(), NOW())",
+        &[&thread],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO reading_plan_release_sources
+           (plan_id, thread_id, external_identity_id, enabled, last_synced_at,
+            custom_cbl_list_id, created_at, updated_at)
+         VALUES ($1, $2, 425513, FALSE, '2026-11-27T00:00:00Z', $3, NOW(), NOW())",
+        &[&plan, &thread, &list],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at)
+         VALUES (425514, $1, 'comicvine', 'excluded-volume', NOW())",
         &[&owner],
     )
     .await
     .unwrap();
     conn.execute(
-        "UPDATE events SET user_id=$1, issue_id=$2 WHERE id=425515",
+        "INSERT INTO events (id, type, user_id, issue_id, rating, issues_read, timestamp)
+         VALUES (425515, 'rate', $1, $2, 4, 1, NOW())",
         &[&owner, &issues[0]],
     )
     .await
@@ -953,8 +940,7 @@ async fn canonical_reads_preserve_collection_progress_ratings_history_and_subscr
         "{plan_reader}"
     );
     assert_eq!(
-        plan_reader["release_sources"][0]["last_synced_at"],
-        "2026-11-27T00:00:00Z",
+        plan_reader["release_sources"][0]["last_synced_at"], "2026-11-27T00:00:00Z",
         "{plan_reader}"
     );
     let (status, list_reader) = get(
@@ -992,7 +978,10 @@ async fn canonical_reads_preserve_collection_progress_ratings_history_and_subscr
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{after_delete}");
-    assert_eq!(issue_ids(&after_delete), vec![issues[0] as i64, issues[1] as i64]);
+    assert_eq!(
+        issue_ids(&after_delete),
+        vec![issues[0] as i64, issues[1] as i64]
+    );
     let conn = state.pool.get().await.unwrap();
     let links: i64 = conn
         .query_one(
