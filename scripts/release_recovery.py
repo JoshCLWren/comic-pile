@@ -116,11 +116,12 @@ def _parse_timestamp(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
-def _read_json(request: urllib.request.Request) -> object:
+def _read_json(request: urllib.request.Request, source: str) -> object:
     """Perform one bounded JSON GET.
 
     Args:
         request: Fully prepared request.
+        source: Safe, human-readable request kind.
 
     Returns:
         The decoded JSON payload.
@@ -132,14 +133,11 @@ def _read_json(request: urllib.request.Request) -> object:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")
-        raise RecoveryError(
-            f"HTTP {exc.code} from release recovery source: {detail[:500]}"
-        ) from exc
+        raise RecoveryError(f"{source} request failed: HTTP {exc.code}") from exc
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise RecoveryError(f"Release recovery request failed: {exc}") from exc
+        raise RecoveryError(f"{source} request failed: {type(exc).__name__}") from exc
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RecoveryError("Release recovery source returned invalid JSON") from exc
+        raise RecoveryError(f"{source} returned invalid JSON") from exc
 
 
 def _read_url_json(url: str) -> object:
@@ -152,15 +150,21 @@ def _read_url_json(url: str) -> object:
         The decoded JSON payload.
     """
     return _read_json(
-        urllib.request.Request(url, headers={"Accept": "application/json"})
+        urllib.request.Request(url, headers={"Accept": "application/json"}),
+        "Production health",
     )
 
 
-def _github_request(path: str) -> object:
-    """Read one GitHub REST path with the workflow token when available.
+def _github_request(
+    url: str,
+    *,
+    read_json: Callable[[urllib.request.Request, str], object] = _read_json,
+) -> object:
+    """Read one absolute GitHub REST URL with the workflow token when available.
 
     Args:
-        path: REST path beginning with ``/``.
+        url: Absolute URL under the GitHub API base.
+        read_json: Injectable loader for the fully constructed HTTP request.
 
     Returns:
         The decoded GitHub response.
@@ -173,9 +177,7 @@ def _github_request(path: str) -> object:
     token = os.getenv("GH_TOKEN", "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return _read_json(
-        urllib.request.Request(f"{GITHUB_API_BASE}{path}", headers=headers)
-    )
+    return read_json(urllib.request.Request(url, headers=headers), "GitHub API")
 
 
 def _repository_parts(repository: str) -> tuple[str, str]:
