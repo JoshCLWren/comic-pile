@@ -190,6 +190,15 @@ export function createCustomCBLApi(client: HttpClient) {
       ),
     exportXml: (listId: number) =>
       client.get<string>(`/v2/reading-lists/${listId}/export`, { responseType: 'text' }),
+    /** Read-only, owner-scoped before/after review for one exact list ID. */
+    previewReplacement: (listId: number, payload: ReplacementPreviewPayload) =>
+      nativeV2.replacementPreview({ path: { list_id: listId }, body: payload }),
+    /** Atomically commit the reviewed replacement and retain its Undo snapshot. */
+    commitReplacement: (listId: number, payload: ReplacementCommitPayload) =>
+      nativeV2.replacementCommit({ path: { list_id: listId }, body: payload }),
+    /** Restore only the list state captured by the replacement snapshot. */
+    undoReplacement: (listId: number, payload: ReplacementUndoPayload) =>
+      nativeV2.replacementUndo({ path: { list_id: listId }, body: payload }),
   }
 }
 

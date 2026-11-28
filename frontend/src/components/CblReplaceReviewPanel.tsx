@@ -37,6 +37,10 @@ export interface ReplaceEntry {
   skipped?: boolean
   /** One-based reading order position in the original list or source. */
   position?: number
+  /** Exact Comic Vine issue identity resolved from the CBL source. */
+  comicvineIssueId?: string | null
+  /** Exact Comic Vine series (volume) identity resolved from the CBL source. */
+  comicvineSeriesId?: string | null
 }
 
 interface SeriesGroup {
@@ -75,7 +79,7 @@ interface Props {
   mode: ReadingListMode
   before: ReplaceEntry[]
   after: ReplaceEntry[]
-  onConfirm: (selected: number[]) => void
+  onConfirm: (selected: number[], confirmManualRemovals?: boolean) => void
   onCancel: () => void
   onUndo?: () => void
 }
@@ -215,6 +219,7 @@ export function CblReplaceReviewPanel({
   const [selected, setSelected] = useState<Set<number>>(
     () => new Set(after.filter((entry) => entry.included).map((entry) => entry.comicId)),
   )
+  const [confirmManualRemovals, setConfirmManualRemovals] = useState(false)
 
   const { groups: seriesGroups, manual: manualEntries } = useMemo(
     () => splitSeriesGroups(after, selected),
@@ -249,6 +254,13 @@ export function CblReplaceReviewPanel({
   )
   const selectedCount = selected.size
   const manualCount = after.filter((entry) => entry.manual).length
+  // A saved manual entry is preserved unless the reader explicitly opts out.
+  // The server also rejects an unapproved removal, but the UI must make the
+  // consequence intentional rather than silently dropping reader additions.
+  const droppedManual = after.filter(
+    (entry) => entry.manual && !selected.has(entry.comicId),
+  )
+  const needsRemovalOptOut = droppedManual.length > 0 && !confirmManualRemovals
 
   return (
     <section
@@ -342,6 +354,14 @@ export function CblReplaceReviewPanel({
                               saved
                             </span>
                           ) : null}
+                          {entry.comicvineIssueId ? (
+                            <span
+                              data-testid={`comicvine-${entry.comicId}`}
+                              className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+                            >
+                              CV {entry.comicvineIssueId}
+                            </span>
+                          ) : null}
                           {entry.manual ? (
                             <span data-testid={`manual-${entry.comicId}`}> (manual)</span>
                           ) : null}
@@ -392,6 +412,14 @@ export function CblReplaceReviewPanel({
                               saved
                             </span>
                           ) : null}
+                          {entry.comicvineIssueId ? (
+                            <span
+                              data-testid={`comicvine-${entry.comicId}`}
+                              className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+                            >
+                              CV {entry.comicvineIssueId}
+                            </span>
+                          ) : null}
                           {entry.manual ? (
                             <span data-testid={`manual-${entry.comicId}`}> (manual)</span>
                           ) : null}
@@ -411,6 +439,26 @@ export function CblReplaceReviewPanel({
           {manualCount} saved {manualCount === 1 ? 'entry is' : 'entries are'} not in this CBL.
           Kept checked so the replacement never silently drops your own additions.
         </p>
+      ) : null}
+
+      {droppedManual.length > 0 ? (
+        <label
+          data-testid="confirm-manual-removals"
+          className="flex items-start gap-2 rounded-lg border border-[var(--theme-warning)] p-2 text-xs text-[var(--theme-text-primary)]"
+        >
+          <input
+            type="checkbox"
+            checked={confirmManualRemovals}
+            onChange={(event) => setConfirmManualRemovals(event.target.checked)}
+            aria-label="Remove saved entries not in this CBL"
+            className="mt-0.5 h-4 w-4"
+          />
+          <span>
+            Remove {droppedManual.length} saved{' '}
+            {droppedManual.length === 1 ? 'entry' : 'entries'} that {droppedManual.length === 1 ? 'is' : 'are'} not
+            in this CBL. Read history, ratings and other lists stay untouched.
+          </span>
+        </label>
       ) : null}
 
       <div

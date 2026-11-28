@@ -401,6 +401,12 @@ export const queryKeys = {
     all: ['customCBLs'] as const,
     list: () => ['customCBLs', 'list'] as const,
     detail: (listId: number) => ['customCBLs', 'detail', listId] as const,
+    /**
+     * Replace review is scoped to the exact owned list and the chosen shared
+     * source; a name never participates in the key or the request.
+     */
+    replacementPreview: (listId: number, sourceId: number) =>
+      ['customCBLs', 'replacementPreview', listId, sourceId] as const,
     issueSearch: (query: string) =>
       ['customCBLs', 'issueSearch', normalizedSearch(query)] as const,
     /**

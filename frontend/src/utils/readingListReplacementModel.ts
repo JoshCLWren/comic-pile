@@ -1,6 +1,29 @@
-import type { CustomCBL } from '../services/api-custom-cbl'
-import type { CBLAdoptionPreview } from '../services/api-cbl-sources'
+import type {
+  ReplacementPreviewResponse,
+} from '../services/api-custom-cbl'
+import type { ReadingListGate } from '../services/api-custom-cbl'
 import type { ReplaceEntry } from '../components/CblReplaceReviewPanel'
+import { isNumber, isObject, isString } from './runtimeChecks'
+
+/**
+ * One canonical evaluator row returned with the replacement preview.
+ *
+ * The server reuses the CBL adoption engine for identity, selection and
+ * collection exclusions. Its per-occurrence rows carry the stable
+ * `cbl_entry_id` and Comic Vine identity needed to show exact before/after
+ * identities and to send the reviewed choices back with the commit.
+ */
+export interface AdoptionEntryView {
+  cbl_position: number
+  cbl_entry_id: number
+  series_name: string
+  issue_number: string
+  series_group_id: string
+  comicvine_issue_id: string | null
+  comicvine_series_id: string | null
+  resolved_issue_id: number | null
+  adopted: boolean
+}
 
 /**
  * Exact before/after review projection for one Reading List replacement.
@@ -8,86 +31,111 @@ import type { ReplaceEntry } from '../components/CblReplaceReviewPanel'
  * Named so the owner contract stays explicit instead of widening through an
  * anonymous return type.
  */
-interface ReplacementModel {
+export interface ReplacementModel {
   before: ReplaceEntry[]
   after: ReplaceEntry[]
   unresolvedCount: number
+  /** Evaluator rows keyed by canonical Issue ID, used to preserve decisions. */
+  adoptionByIssue: Map<number, AdoptionEntryView>
+}
+
+function asGate(value: string): ReadingListGate {
+  return value === 'hold' || value === 'after_previous' ? value : 'none'
+}
+
+function parseAdoptionEntries(value: unknown): AdoptionEntryView[] {
+  if (!Array.isArray(value)) return []
+  const entries: AdoptionEntryView[] = []
+  for (const item of value) {
+    if (!isObject(item)) continue
+    const { cbl_position, cbl_entry_id, series_name, issue_number, series_group_id } = item
+    if (
+      !isNumber(cbl_position) || !isNumber(cbl_entry_id)
+      || !isString(series_name) || !isString(issue_number) || !isString(series_group_id)
+    ) {
+      continue
+    }
+    const comicvineIssueId = item.comicvine_issue_id
+    const comicvineSeriesId = item.comicvine_series_id
+    const resolvedIssueId = item.resolved_issue_id
+    entries.push({
+      cbl_position: Number(cbl_position),
+      cbl_entry_id: Number(cbl_entry_id),
+      series_name,
+      issue_number,
+      series_group_id,
+      comicvine_issue_id: isString(comicvineIssueId) ? comicvineIssueId : null,
+      comicvine_series_id: isString(comicvineSeriesId) ? comicvineSeriesId : null,
+      resolved_issue_id: isNumber(resolvedIssueId) ? Number(resolvedIssueId) : null,
+      adopted: item.adopted === true,
+    })
+  }
+  return entries
 }
 
 /**
- * Project one CBL source preview onto a Reading List replacement review.
+ * Project the server's authoritative replacement preview onto the review panel.
  *
- * Only already-resolved canonical Issues can join a Reading List. Source rows
- * that still need identity resolution are reported separately instead of being
- * guessed. Saved entries that the chosen CBL does not contain stay checked so a
- * replacement never silently discards the reader's own additions.
+ * The preview already resolved identities, applied collection exclusions and
+ * carried saved gating/checkpoint intents, so the browser never re-derives
+ * membership. Saved entries absent from the source are still shown as checked
+ * manual additions; only an explicit reader opt-out may drop them.
  *
- * @param list - The exact owned Reading List being replaced.
- * @param preview - Reconciled global CBL source preview.
- * @returns Exact before/after entries plus the count of unresolvable source rows.
+ * @param preview - Read-only preview for the exact owned list and source.
+ * @returns Exact before/after entries, unresolved count and decision rows.
  */
-export function buildReplacementModel(
-  list: CustomCBL,
-  preview: CBLAdoptionPreview,
-): ReplacementModel {
-  const savedByIssue = new Map(list.entries.map((entry) => [entry.issue_id, entry]))
-  const before: ReplaceEntry[] = list.entries.map((entry) => ({
-    comicId: entry.issue_id,
-    title: `${entry.series_name} #${entry.issue_number}`,
-    included: true,
-    saved: true,
-    gate: entry.gate,
-    skipped: entry.skipped,
-    position: entry.position,
-  }))
-
-  const after: ReplaceEntry[] = []
-  const sourceIssueIds = new Set<number>()
-  let unresolvedCount = 0
-  for (const entry of preview.entries) {
-    const issueId = entry.resolved_issue_id
-    if (issueId === null || entry.adoption_class !== 'existing' || sourceIssueIds.has(issueId)) {
-      if (entry.adoption_class !== 'existing' || issueId === null) unresolvedCount += 1
-      continue
+export function buildReplacementModel(preview: ReplacementPreviewResponse): ReplacementModel {
+  const adoptionEntries = parseAdoptionEntries(preview.adoption_entries as unknown)
+  const adoptionByIssue = new Map<number, AdoptionEntryView>()
+  const adoptionByPosition = new Map<number, AdoptionEntryView>()
+  for (const entry of adoptionEntries) {
+    adoptionByPosition.set(entry.cbl_position, entry)
+    if (entry.resolved_issue_id !== null) {
+      adoptionByIssue.set(entry.resolved_issue_id, entry)
     }
-    const saved = savedByIssue.get(issueId)
-    // Collection exclusions can return an owned Issue with
-    // `adoption_decision: 'excluded'`. Only a source row the server actually
-    // adopted becomes a checked default; an excluded row stays visible only
-    // when the reader already saved it, and then as a saved entry rather than
-    // a default.
-    const sourceIncluded = entry.adopted && entry.adoption_decision !== 'excluded'
-    if (!sourceIncluded && !saved) continue
-    sourceIssueIds.add(issueId)
-    after.push({
-      comicId: issueId,
-      title: `${entry.series_name} #${entry.issue_number}`,
-      series_group_id: entry.series_group_id,
-      series_name: entry.series_name,
-      volume_year: entry.volume_year ?? entry.publication_year ?? null,
-      included: sourceIncluded || saved !== undefined,
-      defaultIncluded: sourceIncluded,
-      saved: saved !== undefined,
-      gate: saved?.gate ?? 'none',
-      skipped: saved?.skipped ?? false,
-      position: entry.cbl_position,
-    })
   }
+  const savedIds = new Set(preview.before.map((entry) => entry.issue_id))
 
-  for (const entry of list.entries) {
-    if (sourceIssueIds.has(entry.issue_id)) continue
-    after.push({
+  const before: ReplaceEntry[] = preview.before.map((entry) => {
+    const adoption = adoptionByIssue.get(entry.issue_id)
+    return {
       comicId: entry.issue_id,
       title: `${entry.series_name} #${entry.issue_number}`,
       included: true,
-      manual: true,
-      defaultIncluded: false,
       saved: true,
-      gate: entry.gate,
+      manual: entry.manual,
+      gate: asGate(entry.gate),
       skipped: entry.skipped,
-    })
-  }
+      position: entry.position,
+      comicvineIssueId: adoption?.comicvine_issue_id ?? null,
+      comicvineSeriesId: adoption?.comicvine_series_id ?? null,
+    }
+  })
 
-  return { before, after, unresolvedCount }
+  const after: ReplaceEntry[] = preview.after.map((entry) => {
+    // `after` rows mark source-adopted entries as `saved` and kept manual
+    // extras as `manual`; both are included by default. The panel's `saved`
+    // flag means "already on this owned list", so it comes from `before`.
+    const adoption = adoptionByIssue.get(entry.issue_id)
+      ?? adoptionByPosition.get(entry.position)
+    const fromSource = entry.saved && !entry.manual
+    return {
+      comicId: entry.issue_id,
+      title: `${entry.series_name} #${entry.issue_number}`,
+      included: true,
+      series_group_id: fromSource ? (adoption?.series_group_id ?? undefined) : undefined,
+      series_name: fromSource ? (adoption?.series_name ?? entry.series_name) : undefined,
+      volume_year: undefined,
+      defaultIncluded: fromSource,
+      saved: savedIds.has(entry.issue_id),
+      manual: entry.manual,
+      gate: asGate(entry.gate),
+      skipped: entry.skipped,
+      position: entry.position,
+      comicvineIssueId: adoption?.comicvine_issue_id ?? null,
+      comicvineSeriesId: adoption?.comicvine_series_id ?? null,
+    }
+  })
+
+  return { before, after, unresolvedCount: preview.unresolved_count, adoptionByIssue }
 }
-
