@@ -104,8 +104,14 @@ export RUST_ROLL_TEST_DATABASE_URL=postgresql://localhost/native_auth_test
 cargo test --locked -p comicpile-roll-service <focused-filter>
 ```
 
-The shared Rust test harness applies every tracked migration automatically and
-truncates/reseeds application tables between cases. Missing test configuration
+The URL names a *base* database. The shared harness (`src/test_support.rs`)
+builds a template database from every tracked migration (rebuilt when they
+change), and each test process clones a private database from it, so
+`cargo nextest run` (what CI uses, one process per test) runs DB tests in
+parallel without sharing rows. Tests in one process still truncate between
+cases. Clones of exited processes are dropped automatically on later runs.
+The login must be allowed to create databases (the default `postgres`
+superuser of a local container is). Missing test configuration
 fails instead of silently skipping integration tests. Never point
 `RUST_ROLL_TEST_DATABASE_URL` at production or a shared reader database.
 
