@@ -21,7 +21,6 @@ import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useQueueBlockingInfo } from '../hooks/useQueueBlockingInfo'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { useSnooze } from '../hooks/useSnooze'
-import { threadsApi } from '../services/api-threads'
 import { issueDependenciesApi } from '../services/api-dependencies'
 import { issuesApi } from '../services/api-issues'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
@@ -71,11 +70,7 @@ vi.mock('../hooks/useReadingBoundaries', () => ({
   useReadingBoundaries: vi.fn(),
 }))
 
-vi.mock('../services/api-threads', () => ({
-  threadsApi: {
-    setPending: vi.fn(),
-  },
-}))
+vi.mock('../services/api-threads', () => ({ threadsApi: {} }))
 
 vi.mock('../services/api-dependencies', () => ({
   dependenciesApi: {
@@ -138,7 +133,6 @@ const mockedIssuesApi = vi.mocked(issuesApi) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedListForThread = vi.mocked(issueDependenciesApi).listForThread as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
-const mockedThreadsApi = vi.mocked(threadsApi) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
 const mockedUseSnooze = vi.mocked(useSnooze) as any
 // SAFETY: vi.mocked returns strict hook types; cast to any so tests can stub partial returns
@@ -240,8 +234,6 @@ beforeEach(() => {
     refetch: vi.fn(),
   })
   mockedListForThread.mockResolvedValue({ issues: [] })
-  // SAFETY: full response shape satisfies RollResponse; cast bypasses strict mock typing
-  mockedThreadsApi.setPending.mockResolvedValue({} as never)
 })
 
 describe('Edit Series loading gate (#3443)', () => {
