@@ -2704,10 +2704,7 @@ fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({"detail": msg})),
         ),
-        CommitErr::Unexpected(message) => {
-            eprintln!("DEBUG_COMMIT_ERR: {message}");
-            adoption_unexpected()
-        }
+        CommitErr::Unexpected(_) => adoption_unexpected(),
         CommitErr::Db(api) => {
             if api.is_database_unavailable() {
                 (
@@ -4592,7 +4589,6 @@ enum MaterializeErr {
 }
 
 fn tx_to_commit_err(error: tokio_postgres::Error, context: &str) -> MaterializeErr {
-    eprintln!("DEBUG_TX_ERR {context}: {:?}", error.as_db_error().map(|e| (e.message(), e.detail(), e.code().code())));
     if crate::db::is_transport_failure(&error) {
         MaterializeErr::DbUnavailable
     } else if context.is_empty() {
