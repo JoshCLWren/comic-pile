@@ -725,7 +725,7 @@ export interface ListActivityRequest {
     page_token?: string
     q?: string
     series?: string
-    type?: "roll" | "snooze" | "unsnooze" | "rate" | "manual_die" | "reset_dice" | "dismiss" | "undo" | "rolled_but_skipped" | "issue_read" | "issue_command" | "issue_unread"
+    type?: string
     date_from?: string
     date_to?: string
     timezone?: string

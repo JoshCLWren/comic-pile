@@ -23314,21 +23314,7 @@
             "name": "type",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "roll",
-                "snooze",
-                "unsnooze",
-                "rate",
-                "manual_die",
-                "reset_dice",
-                "dismiss",
-                "undo",
-                "rolled_but_skipped",
-                "issue_read",
-                "issue_command",
-                "issue_unread"
-              ]
+              "type": "string"
             }
           },
           {

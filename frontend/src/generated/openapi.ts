@@ -12912,7 +12912,7 @@ export interface operations {
                 /** @description Case-insensitive literal series-title filter */
                 series?: string;
                 /** @description Reader-visible activity type filter */
-                type?: "roll" | "snooze" | "unsnooze" | "rate" | "manual_die" | "reset_dice" | "dismiss" | "undo" | "rolled_but_skipped" | "issue_read" | "issue_command" | "issue_unread";
+                type?: string;
                 /** @description Inclusive reader-local start date (YYYY-MM-DD) */
                 date_from?: string;
                 /** @description Inclusive reader-local end date (YYYY-MM-DD) */

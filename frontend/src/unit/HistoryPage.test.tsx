@@ -8,7 +8,7 @@
  * bounded-loading and recovery contracts (#3572, #3429) pointed at the real
  * page and service rather than a stale session mock.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -180,7 +180,6 @@ describe('History page contracts', () => {
   })
 
   it('blocks an inverted date range before sending it to the server (issue #3575)', async () => {
-    const user = userEvent.setup()
     listMock.mockResolvedValue({ items: [rolled, snoozed], next_page_token: null })
 
     renderHistory()
@@ -188,10 +187,8 @@ describe('History page contracts', () => {
     await screen.findByRole('list', { name: 'Activity history' })
     const initialCalls = listMock.mock.calls.length
 
-    await user.clear(screen.getByLabelText('To date'))
-    await user.type(screen.getByLabelText('To date'), '2026-11-08')
-    await user.clear(screen.getByLabelText('From date'))
-    await user.type(screen.getByLabelText('From date'), '2026-11-09')
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-08' } })
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-09' } })
 
     expect(screen.getByText('From date must not be after To date.')).toBeInTheDocument()
     expect(screen.getByLabelText('From date')).toHaveAttribute('aria-invalid', 'true')
@@ -206,8 +203,7 @@ describe('History page contracts', () => {
   })
 
   it('clears debounced text without sending a half-cleared request (issue #3575)', async () => {
-    vi.useFakeTimers()
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const user = userEvent.setup()
     listMock.mockResolvedValue({ items: [rolled, snoozed], next_page_token: null })
 
     renderHistory()
@@ -218,12 +214,12 @@ describe('History page contracts', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search activity' }), 'Saga')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Activity type' }), 'roll')
     // Let the text debounce settle so the typed query is the active filter.
-    await vi.advanceTimersByTimeAsync(500)
+    await new Promise((resolve) => setTimeout(resolve, 500))
     await waitFor(() => expect(listMock).toHaveBeenCalled())
 
     const callsBeforeClear = listMock.mock.calls.length
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
-    await vi.advanceTimersByTimeAsync(500)
+    await new Promise((resolve) => setTimeout(resolve, 500))
     await waitFor(() => expect(listMock.mock.calls.length).toBeGreaterThan(callsBeforeClear))
 
     const callsAfterClear = listMock.mock.calls.slice(callsBeforeClear)
@@ -242,7 +238,5 @@ describe('History page contracts', () => {
       dateTo: string
     }
     expect(last).toEqual({ q: '', series: '', type: '', dateFrom: '', dateTo: '' })
-
-    vi.useRealTimers()
   })
 })
