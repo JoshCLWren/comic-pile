@@ -698,6 +698,77 @@ mod tests {
         assert_eq!(value, 1);
     }
 
+    #[tokio::test]
+    async fn shared_deadline_is_not_reset_between_database_phases() {
+        let url = crate::test_support::database_url().await;
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = AppState::new(config).unwrap();
+        // #6039: every layer must see the same monotonic deadline, not a fresh
+        // full request timeout after a preceding auth or checkout phase.
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let remaining = scope_request_deadline(deadline, async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            remaining_request_timeout(&state)
+        })
+        .await;
+        assert!(
+            remaining < Duration::from_millis(250),
+            "remaining budget must shrink: {remaining:?}"
+        );
+        assert!(
+            remaining > Duration::from_millis(100),
+            "the budget must not be consumed by the sleep alone: {remaining:?}"
+        );
+        let unscoped = remaining_request_timeout(&state);
+        assert!(
+            unscoped >= Duration::from_millis(2900),
+            "without a scope the configured timeout is the fallback: {unscoped:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn scoped_deadline_bounds_a_later_acquisition_without_reset() {
+        let url = crate::test_support::database_url().await;
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("1000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = AppState::new(config).unwrap();
+        let _held = state.pool.get().await.expect("hold sole connection");
+        let started = Instant::now();
+        let error = scope_request_deadline(Instant::now() + Duration::from_millis(250), checkout(&state))
+            .await
+            .expect_err("a later checkout must fail when the shared budget is gone");
+        let elapsed = started.elapsed();
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            elapsed < Duration::from_millis(700),
+            "the second phase must reuse the first phase's budget: {elapsed:?}"
+        );
+        drop(_held);
+        let connection =
+            scope_request_deadline(Instant::now() + Duration::from_secs(2), checkout(&state))
+                .await
+                .expect("a fresh request recovers automatically");
+        let row = connection
+            .query_one("SELECT 1", &[])
+            .await
+            .expect("recovered connection is usable");
+        assert_eq!(row.get::<_, i32>(0), 1);
+    }
+
     #[test]
     fn acquire_error_classification_distinguishes_transient_from_closed() {
         assert!(is_transient_acquire_error(

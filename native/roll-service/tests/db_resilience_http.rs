@@ -496,7 +496,7 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
     ] {
         let name = format!("{case:?}");
         let key = format!("6039-boundary-{name}");
-        let mut ctx = setup(&format!("db-boundary-{name}"), 1, 150).await;
+        let mut ctx = setup(case.prefix(), 1, 150).await;
         let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
         let token = ctx.token.clone();
         let csrf = ctx.csrf.clone();
