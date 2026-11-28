@@ -712,19 +712,6 @@
           "session_mode": {
             "$ref": "#/components/schemas/BootstrapSessionMode"
           },
-          "skipped_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "skipped_threads": {
-            "items": {
-              "$ref": "#/components/schemas/BootstrapThreadSummary"
-            },
-            "type": "array"
-          },
           "snoozed_count": {
             "format": "int64",
             "type": "integer"
@@ -764,9 +751,7 @@
           "pool_reason",
           "snoozed_threads",
           "snoozed_count",
-          "snoozed_thread_ids",
-          "skipped_thread_ids",
-          "skipped_threads"
+          "snoozed_thread_ids"
         ],
         "type": "object"
       },
@@ -19482,10 +19467,6 @@
             "format": "int32",
             "type": "integer"
           },
-          "snoozed_count": {
-            "format": "int32",
-            "type": "integer"
-          },
           "thread_id": {
             "format": "int32",
             "type": "integer"
@@ -19517,7 +19498,6 @@
           "die_size",
           "result",
           "offset",
-          "snoozed_count",
           "restored"
         ],
         "type": "object"

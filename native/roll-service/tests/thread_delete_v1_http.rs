@@ -82,8 +82,8 @@ async fn setup_user(
 /// The DML-only role cannot issue DDL, and deliberately changing the canonical
 /// schema is exactly how the #5461 production drift is simulated here.
 async fn admin_connection() -> Conn {
-    let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required for schema-drift regressions");
+    // This process's private database: the drift edit cannot leak elsewhere.
+    let url = comicpile_roll_service::test_support::process_admin_url();
     let state = AppState::new(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),

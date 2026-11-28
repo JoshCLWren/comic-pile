@@ -61,8 +61,7 @@ test('account switching isolates inbox data and stops signed-out inbox requests'
       bandwidth: { predicted_bandwidth: 'balanced', active_bandwidth: 'balanced',
         confidence: null, source: 'manual', mode_version: null },
       rollable: [], last_read: null,
-      snoozed_threads: [], snoozed_count: 0, skipped_thread_ids: [],
-      skipped_threads: [], pool_reason: 'ready',
+      snoozed_threads: [], snoozed_count: 0, pool_reason: 'ready',
     })
     if (path.endsWith('/threads/')) return respond({ threads: [], next_page_token: null })
     return respond({})

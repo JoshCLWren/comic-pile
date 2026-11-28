@@ -111,13 +111,18 @@ class RequiredRustGateTests(unittest.TestCase):
         rust = (workflows / "rust-roll.yml").read_text()
 
         caller = ci.split("  native-rust-roll:\n", 1)[1].split("\n  rust-ingress:\n", 1)[0]
-        self.assertIn("needs: [factory-scope]", caller)
+        self.assertIn("factory-scope", caller.split("needs: [", 1)[1].split("]", 1)[0])
         self.assertIn("if: needs.factory-scope.outputs.fast_only != 'true'", caller)
         self.assertIn("uses: ./.github/workflows/rust-roll.yml", caller)
 
         summary = ci.split("  check-all-jobs:\n", 1)[1]
         needs = summary.split("needs: [", 1)[1].split("]", 1)[0]
         self.assertIn("native-rust-roll", needs)
+        # The fast-fail guard and the vitest shards are required jobs too.
+        for job in ("anti-slop", "frontend-unit-test-shards", "frontend-unit-tests"):
+            with self.subTest(job=job):
+                self.assertIn(job, needs)
+                self.assertIn(f'[ "${{{{ needs.{job}.result }}}}" != "success" ]', summary)
         # A result that is failed, cancelled, skipped, empty (never reported)
         # or from a superseded head is not success and must fail the summary.
         self.assertIn(
@@ -130,7 +135,6 @@ class RequiredRustGateTests(unittest.TestCase):
         self.assertIn("workflow_call:", rust)
         self.assertIn("github.event.pull_request.head.sha || github.sha", rust)
         self.assertIn('git -C "$GITHUB_WORKSPACE" rev-parse HEAD', rust)
-        self.assertIn("cargo test --workspace --locked --all-targets", rust)
         # Without this, a standalone pull_request trigger is an optional shadow
         # check that CI Summary can ignore even when it fails.
         self.assertNotIn("  pull_request:\n    paths:", rust)

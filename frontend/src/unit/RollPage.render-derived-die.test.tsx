@@ -142,8 +142,6 @@ const bootstrap = {
   ],
   snoozed_threads: [],
   snoozed_count: 0,
-  skipped_thread_ids: [],
-  skipped_threads: [],
 }
 
 const SCOPED_DIE_20 = {
@@ -242,16 +240,16 @@ describe('Roll die is render-derived from scoped die-state (#4768)', () => {
     expect(screen.getByRole('button', { name: 'd6' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('falls back to d6 on the first render when the scoped query errored (#4768)', () => {
-    // RollPage maps a failed scoped refresh to `undefined` (stale-data guard),
-    // so the derivation default applies immediately, not after an effect.
+  it('keeps the last committed die on the first render when a scoped refetch errored (#6029)', () => {
+    // A failed refetch keeps the cached committed die; showing d6 instead would
+    // present a fabricated die as if it were committed.
     mockedUseRollDieState.mockReturnValue({ data: SCOPED_DIE_20, isError: true })
 
     renderRollPage()
 
     expect(headerCurrentDieProps.length).toBeGreaterThan(0)
     for (const die of headerCurrentDieProps) {
-      expect(die).toBe(6)
+      expect(die).toBe(20)
     }
   })
 })

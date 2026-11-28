@@ -1629,7 +1629,9 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
         "unsnooze must restore the pending roll"
     );
 
-    let snoozed_ids: String = pool
+    // Temporary snoozes are browser-owned (#6029): neither the offer nor the
+    // unsnooze writes a server-side session snooze list.
+    let snoozed_ids: Option<String> = pool
         .query_one(
             "SELECT snoozed_thread_ids::text FROM sessions WHERE user_id = $1",
             &[&user_id],
@@ -1637,11 +1639,7 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
         .await
         .unwrap()
         .get(0);
-    let decoded: Vec<i32> = serde_json::from_str(&snoozed_ids).unwrap_or_default();
-    assert!(
-        !decoded.contains(&snoozed),
-        "unsnooze must remove the thread from snoozed_thread_ids"
-    );
+    assert_eq!(snoozed_ids, None, "no server-side snooze list");
 
     let unsnoozes: i64 = pool
         .query_one(
@@ -1979,7 +1977,8 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
     let second_snoozed = second["snoozed_thread_id"].as_i64().unwrap() as i32;
     let final_pending = second["thread_id"].as_i64().unwrap() as i32;
     let (_, before_ids, before_die) = session_state(&state, user_id).await;
-    assert_eq!(before_ids, vec![first_snoozed, second_snoozed]);
+    assert!(before_ids.is_empty(), "no server-side snooze list (#6029)");
+    let _ = second_snoozed;
 
     // The older snooze (not the latest) is removed without disturbing the
     // newer pending roll or the die.
@@ -1998,7 +1997,7 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
         assert_eq!(body["restored"], json!(false), "{body:?}");
         let (pending, snoozed, die) = session_state(&state, user_id).await;
         assert_eq!(pending, Some(final_pending), "attempt {attempt}");
-        assert_eq!(snoozed, vec![second_snoozed], "attempt {attempt}");
+        assert!(snoozed.is_empty(), "attempt {attempt}");
         assert_eq!(die, before_die, "attempt {attempt}");
     }
 }
@@ -2058,7 +2057,7 @@ async fn roll_unsnooze_after_a_later_die_choice_keeps_the_explicit_die() {
 }
 
 #[tokio::test]
-async fn roll_reset_dice_clears_saved_temporary_snoozes() {
+async fn roll_reset_dice_returns_d6_and_clears_the_pending_roll() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-reset").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 3).await;
     state
@@ -2080,7 +2079,11 @@ async fn roll_reset_dice_clears_saved_temporary_snoozes() {
         Some(ids[0]),
     )
     .await;
-    assert_eq!(session_state(&state, user_id).await.1.len(), 1);
+    assert_eq!(
+        session_state(&state, user_id).await.2,
+        8,
+        "the reroll stepped the die"
+    );
     let (status, body) = send(
         &state,
         post(
