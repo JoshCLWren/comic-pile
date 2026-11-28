@@ -488,7 +488,7 @@ pub async fn initialize_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        db::remaining_request_timeout(state),
         retry_deadlock(|| initialize_once(state, user, timezone, policy, now)),
     )
     .await
