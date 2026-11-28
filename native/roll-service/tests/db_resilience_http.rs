@@ -393,8 +393,9 @@ async fn assert_roll_rating(ctx: &Ctx, thread_id: i32, issue_id: i32, key: &str)
 
 #[tokio::test]
 async fn rating_recovers_from_transient_acquire_timeout_in_original_request() {
-    let ctx = setup("db-resilience-rating", 1, 150).await;
+    let mut ctx = setup("db-resilience-rating", 1, CI_SAFE_POOL_TIMEOUT_MS).await;
     let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
+    fault_budget(&mut ctx, 500);
     let key = "6039-transient-acquire";
 
     let (status, body) = recover_after_hold(
@@ -427,9 +428,10 @@ async fn rating_recovers_from_transient_acquire_timeout_in_original_request() {
 
 #[tokio::test]
 async fn roll_completion_recovers_and_keeps_exactly_once_effects() {
-    let ctx = setup("db-resilience-roll", 1, 150).await;
+    let mut ctx = setup("db-resilience-roll", 1, CI_SAFE_POOL_TIMEOUT_MS).await;
     let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
     seed_active_session(&ctx, thread_id, issue_id).await;
+    fault_budget(&mut ctx, 500);
     let key = "6039-roll-acquire";
 
     let (status, body) = recover_after_hold(
