@@ -2839,7 +2839,7 @@
             "description": "Reader-visible activity type filter",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ActivityTypeFilter"
             }
           },
           {
@@ -11180,6 +11180,24 @@
             ]
           }
         }
+      },
+      "ActivityTypeFilter": {
+        "type": "string",
+        "description": "Wire values of the reader-visible activity type filter.\n\nPublished as an OpenAPI enum so the generated TypeScript client gets a\nliteral union; a drift test keeps it in lockstep with `ACTIVITY_TYPES`.",
+        "enum": [
+          "roll",
+          "snooze",
+          "unsnooze",
+          "rate",
+          "manual_die",
+          "reset_dice",
+          "dismiss",
+          "undo",
+          "rolled_but_skipped",
+          "issue_read",
+          "issue_command",
+          "issue_unread"
+        ]
       },
       "AssignTagRequest": {
         "type": "object",
