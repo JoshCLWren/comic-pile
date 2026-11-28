@@ -1953,6 +1953,260 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
     );
 }
 
+/// #5921: a missing credential and a malformed provider answer are distinct,
+/// truthful failure outcomes. Neither claims a stored metadata state, and
+/// neither changes the confirmed mapping.
+#[tokio::test]
+async fn metadata_refresh_reports_unconfigured_and_invalid_response_outcomes() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-refresh-other-failures").await;
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    let base = format!("/api/v2/comicvine/issues/{i}");
+    let refresh = || call("POST", &format!("{base}/metadata:refresh"), &token, &csrf, None);
+
+    // No credential: confirming still commits the identity, but no provider
+    // attempt was made, so the frozen response must omit metadata_hydration.
+    set_key(false);
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("{base}/identity:confirm"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 1111})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["has_confirmed_identity"], true);
+    assert!(body.get("metadata_hydration").is_none());
+
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "provider_not_configured");
+    assert_eq!(body["refreshed"], false);
+    assert!(
+        fake(&state).calls().is_empty(),
+        "no credential means no provider call"
+    );
+
+    // A payload for a different identity is invalid_response, not a refresh.
+    set_key(true);
+    provider_ok(
+        &state,
+        json!({"results": {"id": 9999, "name": "Not the confirmed issue"}}),
+    );
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "invalid_response");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(fake(&state).calls().len(), 1);
+
+    let metadata: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '1111'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(metadata, json!({}), "a bad answer changes no metadata");
+    let mappings: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings \
+             WHERE issue_id = $1 AND status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mappings, 1, "a failure never changes the confirmed mapping");
+}
+
+/// Remaps A to B while A's provider answer is in flight, then returns A's
+/// deep metadata. This is the HTTP-level twin of the provider unit regression:
+/// the late answer must be discarded after the issue is confirmed to B.
+struct RemapDuringHttpHydration {
+    pool: deadpool_postgres::Pool,
+    issue_id: i32,
+    body: Bytes,
+    calls: AtomicUsize,
+}
+
+impl OutboundHttp for RemapDuringHttpHydration {
+    fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let pool = self.pool.clone();
+        let issue_id = self.issue_id;
+        let body = self.body.clone();
+        Box::pin(async move {
+            let connection = pool.get().await.expect("remap connection");
+            connection
+                .execute(
+                    "UPDATE issue_external_identity_mappings \
+                     SET status = 'rejected' WHERE issue_id = $1 AND status = 'confirmed'",
+                    &[&issue_id],
+                )
+                .await
+                .expect("reject identity A");
+            let b_id: i32 = connection
+                .query_one(
+                    "INSERT INTO external_identities \
+                        (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+                     VALUES ('comicvine', 'issue', '7777', '{\"marker\": \"B\"}'::json, now(), now()) \
+                     RETURNING id",
+                    &[],
+                )
+                .await
+                .expect("identity B")
+                .get(0);
+            connection
+                .execute(
+                    "INSERT INTO issue_external_identity_mappings \
+                        (issue_id, external_identity_id, status, evidence_source, \
+                         evidence_json, confidence, created_at, updated_at) \
+                     VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+                    &[&issue_id, &b_id],
+                )
+                .await
+                .expect("confirm identity B");
+            Ok::<_, OutboundError>(OutboundResponse {
+                status: StatusCode::OK,
+                headers: header::HeaderMap::new(),
+                body: Body::from(body),
+            })
+        })
+    }
+
+    fn is_fake(&self) -> bool {
+        true
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// #5921 HTTP regression for a concurrent A -> B remap: `metadata:refresh`
+/// binds to identity A, but a late answer for A must not be stored after the
+/// issue was remapped to B while the provider request was in flight.
+#[tokio::test]
+async fn metadata_refresh_discards_late_result_after_remap_to_b() {
+    let body = json!({
+        "status_code": 1,
+        "error": "OK",
+        "results": {
+            "id": 1111,
+            "name": "Going For It",
+            "issue_number": "1",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 4001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [],
+            "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53",
+        }
+    })
+    .to_string();
+    let (state, token, csrf, user_id, guard) = setup_user("cvv2-refresh-remap").await;
+    let outbound = Arc::new(RemapDuringHttpHydration {
+        pool: state.pool.clone(),
+        issue_id: 1,
+        body: Bytes::from(body),
+        calls: AtomicUsize::new(0),
+    });
+    drop(guard);
+    let (state, token, csrf, user_id, _guard) =
+        setup_user_with("cvv2-refresh-remap-run", 2, Some(outbound.clone())).await;
+    set_key(true);
+
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    outbound.issue_id = i;
+    let a_id: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'issue', '1111', '{}'::json, now(), now()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+             confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+        &[&i, &a_id],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["comicvine_issue_id"], "1111");
+    assert_eq!(body["outcome"], "not_confirmed");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(outbound.calls.load(Ordering::SeqCst), 1);
+
+    let a_metadata: String = conn
+        .query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE id = $1",
+            &[&a_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&a_metadata).unwrap(),
+        json!({}),
+        "late A result must not be persisted"
+    );
+    let b_metadata: String = conn
+        .query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '7777'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&b_metadata).unwrap(),
+        json!({"marker": "B"}),
+        "identity B metadata must be untouched"
+    );
+    let confirmed: String = conn
+        .query_one(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(confirmed, "7777", "the remap stands");
+}
+
 #[tokio::test]
 async fn identity_mutations_are_owner_scoped() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-owner").await;
