@@ -769,6 +769,44 @@ fn normalize_schema_dump(raw: &str) -> String {
     out
 }
 
+#[test]
+fn normalize_schema_dump_canonicalizes_pg18_named_not_null_constraints() {
+    // pg_dump 18 emits named NOT NULL constraints inline using the SQL-standard
+    // `col type CONSTRAINT name NOT NULL` form. The fixture uses the plain form.
+    let pg18_dump = "\
+-- Name: not_null_probe; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.not_null_probe (
+    id integer CONSTRAINT not_null_probe_id_not_null NOT NULL,
+    label text CONSTRAINT not_null_probe_label_not_null NOT NULL,
+    CONSTRAINT ck_not_null_probe_shape CHECK ((id > 0))
+);
+";
+    let normalized = normalize_schema_dump(pg18_dump);
+
+    assert!(
+        !normalized.contains("CONSTRAINT not_null_probe_id_not_null NOT NULL"),
+        "named NOT NULL constraint must be canonicalized: {normalized}"
+    );
+    assert!(
+        !normalized.contains("CONSTRAINT not_null_probe_label_not_null NOT NULL"),
+        "named NOT NULL constraint must be canonicalized: {normalized}"
+    );
+    assert!(
+        normalized.contains("id integer NOT NULL"),
+        "plain NOT NULL column form expected: {normalized}"
+    );
+    assert!(
+        normalized.contains("label text NOT NULL"),
+        "plain NOT NULL column form expected: {normalized}"
+    );
+    assert!(
+        normalized.contains("CONSTRAINT ck_not_null_probe_shape CHECK"),
+        "named CHECK constraints must be preserved: {normalized}"
+    );
+}
+
 fn is_ignored_schema_unit(unit: &str) -> bool {
     // Ignore migration-history tables and their owned objects deliberately.
     // Match SQL identifiers, not arbitrary substrings.
@@ -942,9 +980,7 @@ fn first_diff_context(expected: &str, actual: &str) -> String {
 }
 
 fn assert_schema_dump_rejects_mutation(mutated_dump: &str) {
-    let path = fixture_path();
-    let expected = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("read schema fixture {}: {error}", path.display()));
+    let expected = read_expected_fixture();
     let actual = normalize_schema_dump(mutated_dump);
     assert_ne!(
         actual, expected,

@@ -27,6 +27,14 @@ migrated schema against this fixture and fails on drift (tables, columns, types,
 defaults, constraints, indexes, functions, triggers; owner/grants/ordering and
 `refinery_schema_history`/`alembic_version` are ignored).
 
+Supported `pg_dump` clients: CI and the committed fixture use the PostgreSQL 16
+client from the `postgres:16` service image. Newer clients are also supported:
+pg_dump 18+ emits named `NOT NULL` constraints inline as
+`col type CONSTRAINT name NOT NULL`, and the normalizer rewrites them to the
+plain `col type NOT NULL` form before comparison, so a PG18 client produces the
+same normalized fixture as PG16. Do not hand-edit the fixture with version-specific
+constraint names.
+
 Regenerate the fixture after adding a migration:
 
 ```sh
