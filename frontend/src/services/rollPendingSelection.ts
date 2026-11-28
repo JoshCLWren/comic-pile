@@ -27,6 +27,7 @@ export interface RollPendingSelection {
 }
 
 import {
+  isFunction,
   isNumber,
   isObject,
   isString,
@@ -51,8 +52,6 @@ const listeners = new Map<string, Set<Listener>>()
 /** Channel-only values keep a selection when browser storage is blocked. */
 const remoteValues = new Map<string, string>()
 
-type ChannelMessage = { key?: unknown; selection?: unknown }
-
 function channel(): BroadcastChannel | null {
   try {
     return globalThis.BroadcastChannel != null
@@ -65,7 +64,7 @@ function channel(): BroadcastChannel | null {
 
 let broadcast: BroadcastChannel | null = null
 let storageHandler: ((event: StorageEvent) => void) | null = null
-let channelHandler: ((event: MessageEvent<ChannelMessage>) => void) | null = null
+let channelHandler: ((event: MessageEvent) => void) | null = null
 let transportChannel: BroadcastChannel | null = null
 let transportInitialized = false
 
@@ -241,7 +240,7 @@ function ensureTransport(): void {
     applySnapshot(key, raw ?? null, parsePendingSelection(raw), false)
   }
   try {
-    if (isWindowDefined() && typeof window.addEventListener === 'function') {
+    if (isWindowDefined() && isFunction(window.addEventListener)) {
       window.addEventListener('storage', onStorage)
       storageHandler = onStorage
     }
@@ -249,8 +248,8 @@ function ensureTransport(): void {
     storageHandler = null
   }
 
-  const onMessage = (event: MessageEvent<ChannelMessage>): void => {
-    const data = event.data
+  const onMessage = (event: MessageEvent): void => {
+    const data: unknown = event.data
     if (!isObject(data) || !isString(data.key)) return
     const key = data.key
     if (!key.startsWith(STORAGE_KEY_PREFIX)) return
@@ -277,7 +276,7 @@ function ensureTransport(): void {
   const opened = channel()
   if (opened != null) {
     try {
-      opened.addEventListener('message', onMessage as (event: MessageEvent) => void)
+      opened.addEventListener('message', onMessage)
       transportChannel = opened
       channelHandler = onMessage
     } catch {
@@ -315,7 +314,7 @@ export function resetRollPendingSelectionMemory(): void {
   snapshots.clear()
   listeners.clear()
   remoteValues.clear()
-  if (storageHandler && isWindowDefined() && typeof window.removeEventListener === 'function') {
+  if (storageHandler && isWindowDefined() && isFunction(window.removeEventListener)) {
     try {
       window.removeEventListener('storage', storageHandler)
     } catch {
@@ -324,10 +323,7 @@ export function resetRollPendingSelectionMemory(): void {
   }
   if (channelHandler && transportChannel) {
     try {
-      transportChannel.removeEventListener(
-        'message',
-        channelHandler as (event: MessageEvent) => void,
-      )
+      transportChannel.removeEventListener('message', channelHandler)
     } catch {
       // Ignore a channel already closed by the host.
     }
