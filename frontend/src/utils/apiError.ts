@@ -22,7 +22,7 @@ function readableDetail(value: unknown, depth = 0): string | null {
   if (depth > 2) return null
   if (isString(value)) return value.length > 0 ? value : null
   if (Array.isArray(value)) {
-    const messages = (value as unknown[])
+    const messages = value
       .map((item) => {
         if (isString(item)) return item
         if (isObject(item)) {
