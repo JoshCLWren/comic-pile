@@ -65,6 +65,30 @@ function activityBody(items: ActivityRow[]) {
   })
 }
 
+/** Stub rows that actually honor the filters, so row assertions can fail. */
+function matchingRows(url: URL): ActivityRow[] {
+  const params = url.searchParams
+  const type = params.get('type')
+  const series = params.get('series')?.trim().toLowerCase()
+  const q = params.get('q')?.trim().toLowerCase()
+  const from = params.get('date_from')
+  const to = params.get('date_to')
+  return [rolled, rated].filter((row) => {
+    if (type && row.type !== type) return false
+    if (series && !(row.thread_title ?? '').toLowerCase().includes(series)) return false
+    if (q) {
+      const haystack = [row.thread_title, row.issue_number, row.type]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      if (!haystack.includes(q)) return false
+    }
+    if (from && row.timestamp.slice(0, 10) < from) return false
+    if (to && row.timestamp.slice(0, 10) > to) return false
+    return true
+  })
+}
+
 async function registerRealUser(page: Page, request: APIRequestContext): Promise<void> {
   const user = generateTestUser()
   const registered = await request.post('/api/v2/auth/register', {
@@ -95,11 +119,12 @@ test.describe('History search and filters (issue #3575)', () => {
     await page.route(
       (url) => url.pathname === ACTIVITY_PATH,
       async (route) => {
-        requests.push(new URL(route.request().url()))
+        const url = new URL(route.request().url())
+        requests.push(url)
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: activityBody([rolled, rated]),
+          body: activityBody(matchingRows(url)),
         })
       },
     )
@@ -111,7 +136,7 @@ test.describe('History search and filters (issue #3575)', () => {
     await expect(list.getByRole('listitem').first()).toContainText('Rolled · Saga #4')
 
     await page.getByRole('searchbox', { name: 'Search activity' }).fill('Saga')
-    await page.getByRole('searchbox', { name: 'Series' }).fill('Paper Girls')
+    await page.getByRole('searchbox', { name: 'Series' }).fill('Saga')
     await page.getByRole('combobox', { name: 'Activity type' }).selectOption('roll')
     await page.getByLabel('From date').fill('2026-11-08')
     await page.getByLabel('To date').fill('2026-11-09')
@@ -130,16 +155,18 @@ test.describe('History search and filters (issue #3575)', () => {
           params.get('date_to'),
         ].join('|')
       })
-      .toBe('Saga|Paper Girls|roll|2026-11-08|2026-11-09')
+      .toBe('Saga|Saga|roll|2026-11-08|2026-11-09')
     const latest = requests.at(-1)!
-    expect(latest.searchParams.get('series')).toBe('Paper Girls')
+    expect(latest.searchParams.get('series')).toBe('Saga')
     expect(latest.searchParams.get('type')).toBe('roll')
     expect(latest.searchParams.get('date_from')).toBe('2026-11-08')
     expect(latest.searchParams.get('date_to')).toBe('2026-11-09')
     expect(latest.searchParams.get('timezone')).toBeTruthy()
     expect(latest.searchParams.get('limit')).toBe('50')
 
-    // Filtering replaces the stream in place; it never reorders cached rows.
+    // The stub now honors the filters: only the rolled Saga row survives, and
+    // its chronology is unchanged.
+    await expect(list.getByRole('listitem')).toHaveCount(1)
     await expect(list.getByRole('listitem').first()).toContainText('Rolled · Saga #4')
 
     await page.getByRole('button', { name: 'Clear filters' }).click()
@@ -173,5 +200,43 @@ test.describe('History search and filters (issue #3575)', () => {
 
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await expect(page.getByText('No activity yet')).toBeVisible()
+  })
+
+  test('an inverted date range is blocked before it reaches the server', async ({
+    page,
+    request,
+  }) => {
+    const requests: URL[] = []
+    await page.route(
+      (url) => url.pathname === ACTIVITY_PATH,
+      async (route) => {
+        const url = new URL(route.request().url())
+        requests.push(url)
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: activityBody(matchingRows(url)),
+        })
+      },
+    )
+    await registerRealUser(page, request)
+    await page.goto('/history')
+
+    const list = page.getByRole('list', { name: 'Activity history' })
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+
+    await page.getByLabel('From date').fill('2026-11-09')
+    await page.getByLabel('To date').fill('2026-11-08')
+
+    await expect(page.getByText('From date must not be after To date.')).toBeVisible()
+    await expect(page.getByLabel('From date')).toHaveAttribute('aria-invalid', 'true')
+    // The last valid filters remain applied, so the reader still sees rows.
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    const inverted = requests.filter((url) => {
+      const from = url.searchParams.get('date_from')
+      const to = url.searchParams.get('date_to')
+      return !!from && !!to && from > to
+    })
+    expect(inverted).toEqual([])
   })
 })
