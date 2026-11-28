@@ -39,9 +39,11 @@ async fn mutate(
     // the Python handler's behavior of skipping the event when nothing is pending.
     if session.pending_thread_id.is_some() {
         tx.execute(
-            "INSERT INTO events (type, timestamp, session_id, selected_thread_id)
-             VALUES ('dismiss', to_timestamp($1), $2, $3)",
-            &[&now, &session.id, &session.pending_thread_id],
+            // Owner-scoped like every Roll decision, so Unsnooze sees that a
+            // dismissal superseded the snooze it would otherwise restore.
+            "INSERT INTO events (type, timestamp, session_id, selected_thread_id, user_id)
+             VALUES ('dismiss', to_timestamp($1), $2, $3, $4)",
+            &[&now, &session.id, &session.pending_thread_id, &user.id()],
         )
         .await
         .map_err(db::query_error)?;

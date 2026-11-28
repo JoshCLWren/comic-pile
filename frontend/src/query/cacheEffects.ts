@@ -7,6 +7,8 @@ import type { CustomCBL, CustomCBLListItem } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { DieStateResponse } from '../generated/nativeV2Client'
+import { DICE_LADDER } from '../components/diceLadder'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
@@ -239,14 +241,49 @@ export async function invalidateAfterIssueEdit(
   ])
 }
 
-export async function invalidateCurrentSessionAfterSnooze(
-  _client: QueryClient,
+/**
+ * Publish the committed logical die a successful Roll write returned.
+ *
+ * The die-state read is refetched after every die-changing write, but a slow
+ * or failed refetch must never leave the header on the pre-write die or on a
+ * fabricated d6 (#6029). The write's own response is authoritative for the die
+ * it committed, so it seeds the cache first; the refetch then only confirms it.
+ * It also stamps the write time, so the Roll pool never shows a projection
+ * fetched before the write as if it were current.
+ */
+export function applyCommittedRollDie(client: QueryClient, die: number): void {
+  // Every pool projection fetched before this moment is pre-write state. An
+  // in-flight read started before the write could still land afterwards and
+  // look current, so it is cancelled; only reads started from here count.
+  void client.cancelQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true })
+  void client.cancelQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+  client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
+  if (!DICE_LADDER.includes(die)) return
+  client.setQueryData<DieStateResponse>(queryKeys.roll.dieState(), (current) =>
+    current
+      ? { ...current, die }
+      : { die, ladder: [...DICE_LADDER], default_die: 6, last_roll: null },
+  )
+}
+
+/**
+ * Refresh the scoped Roll resources a committed snooze (Roll Again) changes.
+ *
+ * A committed snooze is the same native offer as Roll Again: it steps the
+ * event-derived die, records the passed series in the browser cookie and moves
+ * the pending pointer. The snooze hook publishes bootstrap itself, so only the
+ * scoped die, eligible ids and visible cards refresh here. A failed refetch
+ * rejects, so the caller reports the stale state with a refresh-only retry
+ * instead of presenting it as fresh (#6029).
+ */
+export async function invalidateRollResourcesAfterSnooze(
+  client: QueryClient,
 ): Promise<void> {
-  // The legacy session.current read was retired under #4343; its last dead
-  // cache-key residue is removed here as Part of #4839. This PR does not
-  // close #4839: owner-gated authenticated production Rust evidence and
-  // #4343 retirement verification are still required before closure.
-  // Snooze callers refresh authoritative state via roll bootstrap reconciliation.
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }, { throwOnError: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }, { throwOnError: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+  ])
 }
 
 /**
@@ -451,6 +488,10 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
  * call `refetch()` for a key this helper already refreshes.
  */
 export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
+  // The Last read strip renders the committed rate response from a cache-only
+  // entry (#2720). Undo reverts that rating, so the entry is dropped rather
+  // than left to show "Saved rating" for a rating that no longer exists (#6026).
+  client.setQueryData(queryKeys.roll.lastRead(), null)
   await Promise.all([
     invalidateAfterQueueMovement(client),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
@@ -1042,16 +1083,6 @@ export async function applyMigratedThreadCache(
   client.setQueryData(queryKeys.thread.detail(thread.id), thread)
   client.setQueryData(queryKeys.thread.summary(thread.id), thread)
   await client.invalidateQueries({ queryKey: queryKeys.thread.list() })
-}
-
-/**
- * Apply updated preferences to the cache after a successful mutation.
- */
-export function applyUpdatedPreferencesCache(
-  client: QueryClient,
-  preferences: { theme: 'classic' | 'ink-gold' | 'command-center'; user_id: number },
-): void {
-  client.setQueryData(queryKeys.preferences.detail(), preferences)
 }
 
 /**

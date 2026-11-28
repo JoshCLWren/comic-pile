@@ -17,6 +17,11 @@ interface UseRollRatingParams {
   rateMutation: { mutate: (payload: RatePayload) => Promise<RateMutationOutcome>; isPending: boolean }
   dismissPendingMutation: { mutate: () => Promise<void>; isPending: boolean }
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
+  /**
+   * Reports that a committed cancel could not refresh Roll state. The rating
+   * view has closed by then, so the page owns the visible recovery.
+   */
+  onRefreshFailed?: (refreshError: unknown) => void
 }
 
 /**
@@ -31,6 +36,7 @@ export function useRollRating({
   rateMutation,
   dismissPendingMutation,
   refetchBootstrap,
+  onRefreshFailed,
 }: UseRollRatingParams) {
   const {
     activeRatingThread,
@@ -364,20 +370,31 @@ export function useRollRating({
     async () => {
       try {
         await dismissPendingMutation.mutate()
-        await refetchBootstrap()
       } catch (error) {
         setErrorMessage(getApiErrorDetail(error))
         return
       }
+      // The dismissal is committed: leave the rating view even when the
+      // follow-up refresh fails, and say the refresh failed instead of
+      // presenting a committed cancel as a failed one (#6029).
+      const refreshError = await refetchBootstrap().then(
+        () => null,
+        (error: unknown) => error ?? new Error('Roll did not refresh'),
+      )
       setIsRatingView(false)
       setRolledResult(null)
       setSelectedThreadId(null)
       setActiveRatingThread(null)
       setErrorMessage('')
+      if (refreshError != null) {
+        if (onRefreshFailed) onRefreshFailed(refreshError)
+        else setErrorMessage(`Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`)
+      }
     },
     [
       dismissPendingMutation,
       refetchBootstrap,
+      onRefreshFailed,
       setIsRatingView,
       setRolledResult,
       setSelectedThreadId,

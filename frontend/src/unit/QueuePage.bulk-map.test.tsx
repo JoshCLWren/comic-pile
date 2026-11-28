@@ -166,9 +166,9 @@ describe('QueuePage bulk mapping wiring', () => {
     mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
     // SAFETY: QueuePage only reads mutate and isPending from these hooks; the full return type is irrelevant.
     mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-    // SAFETY: QueuePage only reads data.snoozed_threads, data.skipped_thread_ids, data.skipped_threads, and refetch; the full return type is irrelevant.
+    // SAFETY: QueuePage only reads data.snoozed_threads and refetch; the full return type is irrelevant.
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], skipped_thread_ids: [], skipped_threads: [] },
+      data: { snoozed_threads: [] },
       refetch: vi.fn(),
     } as never)
   })

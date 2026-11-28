@@ -116,6 +116,17 @@ export function createThreadsApi(client: HttpClient) {
     reactivate: (data: ReactivateThreadPayload) =>
       client.post<Thread, ReactivateThreadPayload>('/v1/threads/reactivate', data),
     listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
+<<<<<<< HEAD
+=======
+    // A manual pick is legal for a snoozed series but never an implicit
+    // Unsnooze: the browser-owned exclusion stays until explicit Unsnooze,
+    // Reset Dice or midnight (#6029).
+    setPending: (id: number, expectedIssueId?: number) =>
+      client.post<RollResponse, { expected_issue_id: number }>(
+        `/v1/threads/${id}/set-pending`,
+        expectedIssueId === undefined ? undefined : { expected_issue_id: expectedIssueId },
+      ),
+>>>>>>> origin/main
     setCurrentIssue: (id: number, issueNumber: string) =>
       client.post<SetCurrentIssueResponse, { issue_number: string }>(`/v1/threads/${id}:setCurrentIssue`, { issue_number: issueNumber }),
     /**

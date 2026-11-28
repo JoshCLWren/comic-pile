@@ -1363,13 +1363,18 @@ async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
         (Some(thread), Some(ids[1]))
     );
 
-    // Rejected selection: the thread is skipped in the active session, so the
-    // enabled branch refuses it and the transaction rolls back every issue
-    // and pending-session change the request had already staged.
+    // Rejected selection: a reader prerequisite in another series holds issue
+    // 4, so the enabled branch refuses the corrected frontier and the
+    // transaction rolls back every issue and pending-session change the
+    // request had already staged. (Legacy session skips carry no authority
+    // since #6029, so they are no longer the rejection fixture.)
+    let holder = plain_thread(&conn, user_id, "Holder", 1, 2).await;
+    let holder_issues = seed_issues(&conn, holder, &["1"], "unread").await;
     conn.execute(
-        "UPDATE sessions SET skipped_thread_ids = $1 \
-         WHERE user_id = $2 AND ended_at IS NULL",
-        &[&json!([thread]), &user_id],
+        "INSERT INTO dependencies
+            (source_issue_id, target_issue_id, origin, classification, provenance, created_at)
+         VALUES ($1, $2, 'reader', 'A', 'Reader-authored through Dependency Builder', NOW())",
+        &[&holder_issues[0], &ids[3]],
     )
     .await
     .unwrap();
@@ -1381,7 +1386,7 @@ async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(
         body["detail"],
-        format!("Thread {thread} is excluded from this reading session")
+        format!("Thread {thread} has no available issue")
     );
     let rows = positions(&conn, thread).await;
     assert_eq!(
@@ -1403,9 +1408,11 @@ async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
         .get(0);
     assert_eq!(event_count, 1);
 
-    // Unsnooze tail: a session-snoozed thread is unsnoozed by the accepted pick.
+    // Legacy tail: a session snooze list is inert. The accepted pick neither
+    // reads nor rewrites it and records no unsnooze; the browser drops its own
+    // cookie entry (#6029).
     conn.execute(
-        "UPDATE sessions SET skipped_thread_ids = NULL, snoozed_thread_ids = $1 \
+        "UPDATE sessions SET snoozed_thread_ids = $1 \
          WHERE user_id = $2 AND ended_at IS NULL",
         &[&json!([thread]), &user_id],
     )
@@ -1426,7 +1433,7 @@ async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unsnoozes, 1);
+    assert_eq!(unsnoozes, 0);
     let snoozed: Option<String> = conn
         .query_one(
             "SELECT snoozed_thread_ids::text FROM sessions \
@@ -1436,7 +1443,7 @@ async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(snoozed.as_deref(), Some("[]"));
+    assert_eq!(snoozed.as_deref(), Some(format!("[{thread}]").as_str()));
     assert_eq!(
         pending_pair(&conn, user_id).await,
         (Some(thread), Some(ids[2]))

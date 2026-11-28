@@ -13,6 +13,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Coverage summary
 
+<<<<<<< HEAD
 - Live API routes: 215 (v1 32, v2 180, unversioned 3).
 - v1 routes with a named retirement owner: 32.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
@@ -20,6 +21,15 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 - Scanned first-party call sites: 918.
 - Stale AIP baseline entries (no live route): 4.
 - Allowlist entries: 134 (owner 134, baseline debt 0, nonconforming v2 99).
+=======
+- Live API routes: 216 (v1 33, v2 180, unversioned 3).
+- v1 routes with a named retirement owner: 33.
+- v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
+- Routes with unresolved production ingress: 0.
+- Scanned first-party call sites: 898.
+- Stale AIP baseline entries (no live route): 4.
+- Allowlist entries: 135 (owner 135, baseline debt 0, nonconforming v2 99).
+>>>>>>> origin/main
 
 ## Ownership matrix
 
@@ -57,6 +67,10 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v1/threads/{thread_id}/exclude` | `thread_lifecycle::exclude_thread` | v1 | frontend/src/services/api-threads.ts, frontend/src/unit/api.test.ts | /api/native_roll.rs | #5704 | POST /api/v2/queue-exclusions \| DELETE /api/v2/queue-exclusions/{exclusion_id} | slice-open |
 | GET | `/api/v1/threads/{thread_id}/issue-dependencies` | `issue_read::get_thread_issue_dependencies` | v1 | frontend/src/services/api-dependencies.ts | /api/native_roll.rs | #5709 | GET /api/v2/dependencies/blocked | slice-open |
 | POST | `/api/v1/threads/{thread_id}/restore` | `thread_lifecycle::restore_thread` | v1 | frontend/src/services/api-threads.ts, frontend/src/unit/api.test.ts | /api/native_roll.rs | #5704 | POST /api/v2/queue-exclusions/restore | slice-open |
+<<<<<<< HEAD
+=======
+| POST | `/api/v1/threads/{thread_id}/set-pending` | `thread_lifecycle::set_pending_thread` | v1 | frontend/src/services/api-threads.ts, frontend/src/test/cbl-replace-review.spec.ts, frontend/src/test/helpers.ts, frontend/src/test/issue-1885-roll-target-sizes.spec.ts | /api/native_roll.rs | #4344 | retire-without-replacement | owner-issue-open |
+>>>>>>> origin/main
 | POST | `/api/v1/threads:getBlockingInfo` | `thread_ordering::get_threads_blocking_info` | v1 | frontend/src/services/api-dependencies.ts, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/useReadingBoundaries.request-budget.test.tsx | /api/native_roll.rs | #5709 | GET /api/v2/dependencies/blocked | slice-open |
 | GET | `/api/v1/users/me/taste-signals` | `preferences::list_taste_signals` | v1 | none | /api/native_roll.rs | #5717 | PATCH /api/v2/users/me/tasteSignals/{signal_id} | slice-open |
 | PUT | `/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict` | `preferences::set_taste_signal_verdict` | v1 | frontend/src/services/api-taste.ts, frontend/src/unit/api-taste.test.ts | /api/native_roll.rs | #5717 | PATCH /api/v2/users/me/tasteSignals/{signal_id} | slice-open |
@@ -65,7 +79,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v2/auth/forgot-password` | `auth::handlers::forgot_password` | v2 | frontend/src/services/api-auth.ts, frontend/src/services/api.ts, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/login` | `auth::handlers::login` | v2 | frontend/src/pages/LoginPage.tsx, frontend/src/services/api.ts, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/auth-fixtures.ts, frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts, frontend/src/test/fixtures.ts, frontend/src/test/helpers.ts, frontend/src/test/issue-3429-bootstrap-recovery.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api-proxy.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/login-email-validation.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/password-reset-pages.test.tsx, frontend/src/unit/uncovered-pages.test.tsx | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/logout` | `auth::handlers::logout` | v2 | frontend/src/components/Navigation.tsx, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/fixtures.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
-| GET | `/api/v2/auth/me` | `auth::handlers::me` | v2 | frontend/src/App.tsx, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/auth-fixtures.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-4527-roll-snoozes.spec.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/test/shared-issue-reader.spec.ts, frontend/src/test/ui-audit/stabilize.ts, frontend/src/unit/App.test.tsx, frontend/src/unit/AuthHardRefresh.test.tsx, frontend/src/unit/Navigation.test.tsx, frontend/src/unit/api-auth-recovery.test.ts, frontend/src/unit/api-session-persistence.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/auth-bootstrap-retry-budget.test.tsx, frontend/src/unit/auth-provider-recovery.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/theme-runtime.test.tsx, frontend/src/unit/ui-audit-stabilize.test.ts | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
+| GET | `/api/v2/auth/me` | `auth::handlers::me` | v2 | frontend/src/App.tsx, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/auth-fixtures.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-4527-roll-snoozes.spec.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/test/shared-issue-reader.spec.ts, frontend/src/test/ui-audit/stabilize.ts, frontend/src/unit/App.test.tsx, frontend/src/unit/AuthHardRefresh.test.tsx, frontend/src/unit/Navigation.test.tsx, frontend/src/unit/api-auth-recovery.test.ts, frontend/src/unit/api-session-persistence.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/auth-bootstrap-retry-budget.test.tsx, frontend/src/unit/auth-provider-recovery.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/ui-audit-stabilize.test.ts | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/refresh` | `auth::handlers::refresh` | v2 | frontend/src/services/api.ts, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/auth-fixtures.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-4527-roll-snoozes.spec.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/api-auth-recovery.test.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api-creators.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/register` | `auth::handlers::register` | v2 | frontend/src/pages/RegisterPage.tsx, frontend/src/services/api.ts, frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-3429-bootstrap-recovery.spec.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/uncovered-pages.test.tsx | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/reset-password` | `auth::handlers::reset_password` | v2 | frontend/src/services/api-auth.ts, frontend/src/services/api.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4459 | canonical-v2 | live-target |
@@ -202,11 +216,15 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | GET | `/api/v2/readingSessions/{session_id}/snapshots` | `session_history::list_session_snapshots` | v2 | frontend/src/unit/api.test.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx | /api/native_roll.rs | baseline debt | canonical-v2 | live-target |
 | GET | `/api/v2/releases` | `releases::list` | v2 | frontend/src/services/api-releases.ts, frontend/src/test/network-budget/authTransitions.network.test.tsx, frontend/src/test/network-budget/auxiliaryRoutes.network.test.tsx, frontend/src/test/whats-new-wiring.test.ts, frontend/src/unit/api-releases.test.ts | /api/native_roll.rs | #4849 | canonical-v2 | live-target |
 | GET | `/api/v2/roll/bootstrap` | `bootstrap::bootstrap_v2` | v2 | frontend/src/services/protectedRollMutationApi.ts, frontend/src/services/rollBootstrapApi.ts, frontend/src/test/core-views-request-budget.spec.ts, frontend/src/test/issue-3429-bootstrap-recovery.spec.ts, frontend/src/test/issue-4140-http-request-count.spec.ts, frontend/src/test/issue-4140-roll-navigation-optimization.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/test/p0-dependencies-reading-order.spec.ts, frontend/src/test/p0-roll-selection.spec.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/test/reading-mode-acceptance.spec.ts, frontend/src/test/roll-back-to-queue.spec.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/rollBootstrapTimezone.test.ts | /api/native_roll.rs | #4299 | retire-without-replacement | awaiting-caller-migration-4350 |
-| POST | `/api/v2/roll/dice-command` | `dice_api::manual_die` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+| POST | `/api/v2/roll/dice-command` | `dice_api::manual_die` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/RollPage.committed-pool-transitions.test.tsx, frontend/src/unit/RollPage.committed-roll-again.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | GET | `/api/v2/roll/die-state` | `roll_resources::die_state` | v2 | frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/rollResourcesApi.test.ts | /api/native_roll.rs | #4595 | canonical-v2 | live-target |
-| POST | `/api/v2/roll/dismiss-pending` | `dismiss_pending::dismiss_pending` | v2 | frontend/src/services/api-roll.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
+| POST | `/api/v2/roll/dismiss-pending` | `dismiss_pending::dismiss_pending` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/RollPage.committed-roll-again.test.tsx | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
 | GET | `/api/v2/roll/eligible-issue-ids` | `roll_resources::eligible_issue_ids` | v2 | frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/rollResourcesApi.test.ts | /api/native_roll.rs | #4595 | canonical-v2 | live-target |
+<<<<<<< HEAD
 | POST | `/api/v2/roll/offer` | `roll_offer::offer` | v2 | frontend/src/services/api-roll.ts, frontend/src/test/helpers.ts, frontend/src/test/issue-5525-roll-manual-read.spec.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+=======
+| POST | `/api/v2/roll/offer` | `roll_offer::offer` | v2 | frontend/src/services/api-roll.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/unit/RollPage.committed-pool-transitions.test.tsx, frontend/src/unit/RollPage.committed-roll-again.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+>>>>>>> origin/main
 | POST | `/api/v2/roll/reset` | `roll_reset::reset` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/RollPage.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/switch-prerequisite` | `roll_switch_prerequisite::switch_prerequisite` | v2 | frontend/src/services/rollBootstrapApi.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/unsnooze` | `roll_offer::unsnooze` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
@@ -226,7 +244,11 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | DELETE | `/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}` | `tags::unassign_tag` | v2 | frontend/src/services/api-tags.ts, frontend/src/unit/api-tags.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/tags/{tag_id}/unassignment-batches` | `tags::bulk_unassign_tag` | v2 | frontend/src/services/api-tags.ts, frontend/src/unit/api-tags.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | GET | `/api/v2/tags/{tag_id}/usage` | `tags::get_tag_usage` | v2 | frontend/src/services/api-tags.ts, frontend/src/unit/api-tags.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+<<<<<<< HEAD
 | GET | `/api/v2/threads` | `threads::list_threads` | v2 | frontend/src/services/api-threads.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-2725-queue-virtualization-blank-region.spec.ts, frontend/src/test/issue-4503-request-budget.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/test/reading-mode-acceptance.spec.ts, frontend/src/unit/api-threads.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/continuityIdentityRequestBudget.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4342 | canonical-v2 | live-target |
+=======
+| GET | `/api/v2/threads` | `threads::list_threads` | v2 | frontend/src/services/api-threads.ts, frontend/src/test/fixtures.ts, frontend/src/test/helpers.ts, frontend/src/test/issue-2725-queue-virtualization-blank-region.spec.ts, frontend/src/test/issue-4503-request-budget.spec.ts, frontend/src/test/night-shift-visual-identity.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/test/reading-mode-acceptance.spec.ts, frontend/src/unit/api-threads.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/continuityIdentityRequestBudget.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4342 | canonical-v2 | live-target |
+>>>>>>> origin/main
 | PATCH | `/api/v2/threads/{thread_id}` | `thread_lifecycle::patch_thread` | v2 | frontend/src/services/api-threads.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api-threads.test.ts | /api/native_roll.rs | baseline debt | canonical-v2 | live-target |
 | GET | `/api/v2/threads/{thread_id}/creatorCredits` | `thread_issues::list_thread_creator_credits` | v2 | frontend/src/services/api-issues.ts, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/api-issues-coverage.test.ts | /api/native_roll.rs | baseline debt | canonical-v2 | live-target |
 | PUT | `/api/v2/threads/{thread_id}/issue-order` | `issue_mutation::reorder_issues` | v2 | frontend/src/services/api-issues.ts, frontend/src/unit/api-issues-coverage.test.ts | /api/native_roll.rs | #4684 | canonical-v2 | live-target |
@@ -238,12 +260,16 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v2/threads:checkDuplicates` | `thread_lifecycle::check_potential_duplicates_v2` | v2 | frontend/src/services/api-threads.ts, frontend/src/unit/api-threads.test.ts | /api/native_roll.rs | baseline debt | canonical-v2 | live-target |
 | GET | `/api/v2/undo/{session_id}/snapshots` | `undo_snapshots::list_undo_snapshots` | v2 | frontend/src/services/api-undo.ts, frontend/src/unit/api.test.ts, frontend/src/unit/retired-session-callers.test.ts | /api/native_roll.rs | #4839 | canonical-v2 | live-target |
 | POST | `/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore` | `undo_apply::undo_to_snapshot` | v2 | frontend/src/services/api-undo.ts, frontend/src/unit/api.test.ts, frontend/src/unit/retired-session-callers.test.ts | /api/native_roll.rs | #4839 | canonical-v2 | live-target |
-| GET | `/api/v2/users/me/preferences` | `preferences::get_user_preferences` | v2 | frontend/src/services/api-preferences.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/Navigation.sidebar-polish.test.tsx, frontend/src/unit/Navigation.theme-picker.test.tsx, frontend/src/unit/api.test.ts, frontend/src/unit/auth-provider-query-outage.test.tsx, frontend/src/unit/auth-provider-recovery.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/theme-runtime.test.tsx | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
-| PATCH | `/api/v2/users/me/preferences` | `preferences::patch_user_preferences` | v2 | frontend/src/services/api-preferences.ts, frontend/src/unit/Navigation.sidebar-polish.test.tsx, frontend/src/unit/Navigation.theme-picker.test.tsx, frontend/src/unit/api.test.ts, frontend/src/unit/auth-provider-query-outage.test.tsx, frontend/src/unit/auth-provider-recovery.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/theme-runtime.test.tsx | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+| GET | `/api/v2/users/me/preferences` | `preferences::get_user_preferences` | v2 | frontend/src/services/api-preferences.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/api.test.ts, frontend/src/unit/auth-provider-recovery.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+| PATCH | `/api/v2/users/me/preferences` | `preferences::patch_user_preferences` | v2 | frontend/src/services/api-preferences.ts, frontend/src/unit/api.test.ts, frontend/src/unit/auth-provider-recovery.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 
 ## Owner issue cross-reference
 
+<<<<<<< HEAD
 Existing owner/disposition issues resolved for this census: #4299, #4335, #4342, #4443, #4459, #4595, #4623, #4653, #4684, #4822, #4835, #4836, #4838, #4839, #4841, #4844, #4849, #4850, #4851, #4855, #5435, #5701, #5704, #5707, #5709, #5712, #5713, #5714, #5717, #5718, #5958.
+=======
+Existing owner/disposition issues resolved for this census: #4299, #4335, #4342, #4344, #4443, #4459, #4595, #4623, #4653, #4684, #4822, #4835, #4836, #4838, #4839, #4841, #4844, #4849, #4850, #4851, #4855, #5435, #5701, #5704, #5707, #5709, #5712, #5713, #5714, #5717, #5718, #5958.
+>>>>>>> origin/main
 No new backlog issue is created by this tooling task: every current live v1 method resolves to an existing owner issue and an AIP destination or an explicit retire-without-replacement decision.
 
 Non-browser / helper / infrastructure surface included in the census:
@@ -310,6 +336,10 @@ Non-browser / helper / infrastructure surface included in the census:
 - #5706: `POST /api/v1/threads/{thread_id}/issues:reorder` — not-live; PUT /api/v2/threads/{thread_id}/issue-order.
 - #5958: `GET /api/v1/threads/{thread_id}/issues:validateOrder` — not-live; retire-without-replacement.
 - #5715: `GET /api/v1/threads/{thread_id}/reading-orders` — not-live; GET /api/v2/threads/{thread_id}/readingOrders.
+<<<<<<< HEAD
+=======
+- #5525: `POST /api/v1/threads/{thread_id}/set-pending` — live-p0-evidence; retire-without-replacement.
+>>>>>>> origin/main
 - #4335: `PUT /api/v1/threads/{thread_id}/test-backdate` — not-live; retire-without-replacement.
 
 ## Baseline debt requiring an owner issue
