@@ -676,14 +676,8 @@ export async function offerPending(
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the offered thread id from the response
   const body = (await response.json()) as { thread_id: number }
-  expect(body.thread_id, 'roll/offer must return a pending thread id').toBeGreaterThan(0)
+  expect(body.thread_id, 'roll/offer must return the expected pending thread').toBe(expectedThreadId)
   return body.thread_id
-}
-
-export async function navigateToRatePage(page: Page): Promise<void> {
-  await offerPending(page)
-  await page.reload()
-  await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
 }
 
 export async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
