@@ -553,6 +553,19 @@ describe('targeted cache effects', () => {
     expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 10 })
   })
 
+  it('stamps the write and cancels pool reads started before it (#6029)', () => {
+    const { client, cancelQueries } = createSpiedClient()
+    const before = Date.now()
+
+    applyCommittedRollDie(client, 8)
+
+    // A pool read in flight before the write could land afterwards and look
+    // current; it is cancelled, so only reads started after the write count.
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBeGreaterThanOrEqual(before)
+  })
+
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {
     const { client, invalidateQueries, resetQueries } = createSpiedClient()
 

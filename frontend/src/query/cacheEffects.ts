@@ -252,7 +252,11 @@ export async function invalidateAfterIssueEdit(
  * fetched before the write as if it were current.
  */
 export function applyCommittedRollDie(client: QueryClient, die: number): void {
-  // Every pool projection fetched before this moment is pre-write state.
+  // Every pool projection fetched before this moment is pre-write state. An
+  // in-flight read started before the write could still land afterwards and
+  // look current, so it is cancelled; only reads started from here count.
+  void client.cancelQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true })
+  void client.cancelQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
   client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
   if (!DICE_LADDER.includes(die)) return
   client.setQueryData<DieStateResponse>(queryKeys.roll.dieState(), (current) =>

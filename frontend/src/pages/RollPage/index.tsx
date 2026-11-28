@@ -44,7 +44,7 @@ import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
-import { useRollCommittedPool } from './useRollCommittedPool'
+import { useCommittedRollWriteAt, useIsRollBootstrapCurrent, useRollCommittedPool } from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -205,7 +205,38 @@ export default function RollPage() {
 
   const rollPool = useMemo(() => bootstrap?.roll_pool ?? [], [bootstrap?.roll_pool])
 
-  useRollPendingSession({ state, bootstrap, rollPool })
+  // A bootstrap fetched before the latest committed write (a failed refetch
+  // keeps it cached) still names the pre-write pending offer. It must never
+  // re-open that offer over the committed winner, so only a current bootstrap
+  // hydrates the pending roll (#6029).
+  const committedWriteAt = useCommittedRollWriteAt()
+  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
+  // Pending-roll consumers (hydration, the die tap that re-opens a pending
+  // roll, the pending-only snooze guard) read this view: a pre-write
+  // bootstrap keeps its other fields but names no pending offer.
+  const pendingBootstrap = useMemo(
+    () =>
+      bootstrapIsCurrent || !bootstrap
+        ? bootstrap
+        : { ...bootstrap, pending_thread_id: null, active_thread: null, last_rolled_result: null },
+    [bootstrap, bootstrapIsCurrent],
+  )
+  useRollPendingSession({ state, bootstrap: pendingBootstrap, rollPool })
+
+  // A committed cancel whose follow-up refresh failed: the rating view has
+  // closed, so the page reports it with a refresh-only retry.
+  const reportCancelRefreshFailed = useCallback((refreshError: unknown) => {
+    showToast(
+      `Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`,
+      'error',
+      {
+        label: 'Retry refresh',
+        onClick: () => {
+          void invalidateAfterRollDieModeUpdate(queryClient)
+        },
+      },
+    )
+  }, [showToast, queryClient])
 
   const rating = useRollRating({
     state,
@@ -213,6 +244,7 @@ export default function RollPage() {
     rateMutation,
     dismissPendingMutation,
     refetchBootstrap,
+    onRefreshFailed: reportCancelRefreshFailed,
   })
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
@@ -291,7 +323,7 @@ export default function RollPage() {
 
   const actions = useRollActions({
     state,
-    bootstrap,
+    bootstrap: pendingBootstrap,
     rollPool,
     navigate,
     mutations: {
@@ -420,6 +452,8 @@ export default function RollPage() {
   const committedPool = useRollCommittedPool({
     bootstrapPool: rollPool,
     bootstrapIsError: isBootstrapError,
+    bootstrapIsCurrent,
+    committedWriteAt,
     committedDie: dieSize,
     eligible: eligibleRead,
     cards: scopedIssueCards?.items ?? [],
@@ -485,7 +519,10 @@ export default function RollPage() {
     )
   }
 
-  if (isBootstrapError || !bootstrap) {
+  // Session Error is for a page with no Roll state at all, or an expired
+  // session. A failed refetch over cached state stays on the page: the
+  // committed pool projection withholds whatever it cannot vouch for (#6029).
+  if (!bootstrap || (isBootstrapError && getApiErrorStatus(bootstrapError) === 401)) {
     const errorDetail = getApiErrorDetail(bootstrapError)
     const status = getApiErrorStatus(bootstrapError)
     return (

@@ -109,9 +109,10 @@ const bootstrap = {
   pending_thread_id: null,
   last_rolled_result: null,
   active_thread: null,
+  // Bootstrap faces carry their frontier issue, as the v2 adapter maps them.
   roll_pool: [
-    { id: 1, title: 'Saga', format: 'Comic' },
-    { id: 2, title: 'X-Men', format: 'Comic' },
+    { id: 1, title: 'Saga', format: 'Comic', issue_id: 101 },
+    { id: 2, title: 'X-Men', format: 'Comic', issue_id: 201 },
   ],
   snoozed_threads: [],
   snoozed_count: 0,
@@ -490,7 +491,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
     data: {
       ...bootstrap,
       current_die: 20,
-      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic' }],
+      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic', issue_id: 101 }],
       snoozed_threads: [],
       snoozed_count: 0,
     },

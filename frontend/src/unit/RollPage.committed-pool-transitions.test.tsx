@@ -20,7 +20,11 @@ import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useRollDieState, useRollEligibleIssueIds, useRollIssueCards } from '../hooks/useRollResources'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import { resolveRollSelectedDie } from '../pages/RollPage/selectedDie'
-import { useRollCommittedPool } from '../pages/RollPage/useRollCommittedPool'
+import {
+  useCommittedRollWriteAt,
+  useIsRollBootstrapCurrent,
+  useRollCommittedPool,
+} from '../pages/RollPage/useRollCommittedPool'
 import { invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
@@ -111,7 +115,7 @@ function fakeServer() {
         pending_thread_id: state.pending,
         last_rolled_result: null,
         active_thread: null,
-        roll_pool: ids.map((id) => ({ id, title: title(id), format: 'Comic', issue_number: '1' })),
+        roll_pool: ids.map((id) => ({ id, title: title(id), format: 'Comic', issue_id: id * 100, issue_number: '1' })),
         snoozed_threads: [],
         snoozed_count: 0,
         pool_reason: 'ready',
@@ -128,9 +132,13 @@ function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
   const eligible = useRollEligibleIssueIds(readRollSnoozes(), server.resources)
   const cards = useRollIssueCards(eligible.data?.issue_ids ?? [], server.resources)
   const committedDie = resolveRollSelectedDie(dieState.data)
+  const committedWriteAt = useCommittedRollWriteAt()
+  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
   const committed = useRollCommittedPool({
     bootstrapPool: bootstrap.data?.roll_pool ?? [],
     bootstrapIsError: bootstrap.isError,
+    bootstrapIsCurrent,
+    committedWriteAt,
     committedDie,
     eligible,
     cards: cards.data?.items ?? [],

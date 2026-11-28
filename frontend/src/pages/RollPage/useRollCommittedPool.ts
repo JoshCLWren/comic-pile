@@ -7,6 +7,24 @@ import type { RollBootstrapThread } from '../../types/rollBootstrap'
 /** Whether the rendered pool is the committed pool, or why it is withheld. */
 export type RollPoolStatus = 'ready' | 'updating' | 'unavailable'
 
+/**
+ * When the latest committed die write happened (0 before any write this page
+ * lifetime). Reads fetched before it describe pre-write state.
+ */
+export function useCommittedRollWriteAt(): number {
+  const { data } = useQuery<number>({
+    queryKey: queryKeys.roll.committedWriteAt(),
+    queryFn: skipToken,
+  })
+  return data ?? 0
+}
+
+/** Whether the cached bootstrap was fetched after the latest committed write. */
+export function useIsRollBootstrapCurrent(committedWriteAt: number): boolean {
+  const queryClient = useQueryClient()
+  return (queryClient.getQueryState(queryKeys.roll.bootstrap())?.dataUpdatedAt ?? 0) >= committedWriteAt
+}
+
 export interface RollCommittedPool {
   status: RollPoolStatus
   /** The committed pool in queue order; empty unless `status` is `ready`. */
@@ -24,6 +42,10 @@ interface UseRollCommittedPoolParams {
   /** Bootstrap `roll_pool`: server-built from the committed die and the cookie at fetch time. */
   bootstrapPool: RollBootstrapThread[]
   bootstrapIsError: boolean
+  /** From `useIsRollBootstrapCurrent`: the bootstrap postdates the latest write. */
+  bootstrapIsCurrent: boolean
+  /** From `useCommittedRollWriteAt`. */
+  committedWriteAt: number
   /** The committed logical die (seeded by every committed die write). */
   committedDie: number
   eligible: EligibleRead
@@ -46,21 +68,15 @@ interface UseRollCommittedPoolParams {
 export function useRollCommittedPool({
   bootstrapPool,
   bootstrapIsError,
+  bootstrapIsCurrent,
+  committedWriteAt,
   committedDie,
   eligible,
   cards,
   cardsPending,
 }: UseRollCommittedPoolParams): RollCommittedPool {
-  const queryClient = useQueryClient()
-  const { data: committedWriteAt } = useQuery<number>({
-    queryKey: queryKeys.roll.committedWriteAt(),
-    queryFn: skipToken,
-  })
-  const writtenAt = committedWriteAt ?? 0
-  const bootstrapUpdatedAt = queryClient.getQueryState(queryKeys.roll.bootstrap())?.dataUpdatedAt ?? 0
-
   const eligibleIsCurrent = eligible.data != null
-    && (eligible.dataUpdatedAt ?? 0) >= writtenAt
+    && (eligible.dataUpdatedAt ?? 0) >= committedWriteAt
     && eligible.data.die === committedDie
   if (eligibleIsCurrent && eligible.data) {
     const rows = new Map(bootstrapPool.map((thread) => [thread.id, thread]))
@@ -69,27 +85,41 @@ export function useRollCommittedPool({
     for (const [index, threadId] of eligible.data.thread_ids.entries()) {
       const issueId = eligible.data.issue_ids[index]
       const row = rows.get(threadId)
-      if (row) {
+      // The face is the (series, issue) pair. A bootstrap row is reused only
+      // for the same issue: after a rating, undo or issue correction the same
+      // series can be on a different frontier, and the stale row's issue would
+      // drive the cover lookup and the action sheet.
+      if (row && issueId != null && row.issue_id === issueId) {
         pool.push(row)
         continue
       }
-      // The bootstrap window predates this pool: name the face from its card.
       const card = issueId == null ? undefined : cardByIssueId.get(issueId)
       if (!card) {
         return { status: cardsPending ? 'updating' : 'unavailable', pool: [] }
       }
-      pool.push({
-        id: threadId,
-        title: card.thread_title,
-        format: '',
-        issue_id: card.issue_id,
-        issue_number: card.issue_number,
-      })
+      pool.push(row
+        ? {
+            // Series-level metadata stays; issue-level identity and routes do not.
+            id: threadId,
+            title: row.title,
+            format: row.format,
+            tags: row.tags,
+            last_activity_at: row.last_activity_at,
+            issue_id: card.issue_id,
+            issue_number: card.issue_number,
+          }
+        : {
+            id: threadId,
+            title: card.thread_title,
+            format: '',
+            issue_id: card.issue_id,
+            issue_number: card.issue_number,
+          })
     }
     return { status: 'ready', pool }
   }
 
-  if (bootstrapUpdatedAt >= writtenAt) {
+  if (bootstrapIsCurrent) {
     // The server built this window from the committed die and the snooze
     // cookie it was sent. A snooze recorded since is a committed write, which
     // makes this read older than `writtenAt` and lands in the branch below.

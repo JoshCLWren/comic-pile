@@ -113,6 +113,7 @@ const SERIES = Array.from({ length: 12 }, (_, index) => ({
   id: index + 1,
   title: `Series ${index + 1}`,
   format: 'Comic',
+  issue_id: (index + 1) * 100,
   issue_number: '1',
 }))
 
