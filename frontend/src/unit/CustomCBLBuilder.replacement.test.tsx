@@ -334,6 +334,54 @@ describe('CustomCBLBuilder transactional replacement', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
+  it('explains the manual-removal guard and the idempotency conflict without a second write', async () => {
+    const user = userEvent.setup()
+    mocks.commitReplacement
+      .mockRejectedValueOnce(structuredError(
+        'manual_entry_removal_requires_confirmation',
+        'Saved manual entries require an explicit opt-out',
+      ))
+      .mockRejectedValueOnce(structuredError(
+        'replacement_idempotency_conflict',
+        'This replacement was already submitted',
+      ))
+    renderBuilder()
+    await openReview()
+
+    await user.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Saved entries would be dropped')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.update).not.toHaveBeenCalled()
+
+    await user.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already submitted')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports a missing replacement target and clears a missing Undo snapshot', async () => {
+    mocks.commitReplacement.mockRejectedValueOnce(
+      structuredError('reading_list_replacement_not_found', 'No target list for this review'),
+    )
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No reversible replacement snapshot')
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('clears the Undo affordance when the retained snapshot no longer exists', async () => {
+    mocks.undoReplacement.mockRejectedValueOnce(
+      structuredError('replacement_snapshot_not_found', 'Snapshot already restored'),
+    )
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    fireEvent.click(screen.getByTestId('undo-replacement'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No reversible replacement snapshot')
+    await waitFor(() => expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument())
+  })
+
   it('preserves manual extras by default and requires an explicit opt-out to drop them', async () => {
     const user = userEvent.setup()
     renderBuilder()
