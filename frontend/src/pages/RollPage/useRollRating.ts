@@ -264,6 +264,31 @@ export function useRollRating({
   // session.
   async function handleSubmitRating(_finishSession = false) {
     navigator.vibrate?.(20)
+
+    // Manual Read Now uses the exact issue's direct command. It never calls the
+    // roll rate mutation, dismisses an offer, steps the die or moves the queue.
+    if (manualDirectRead) {
+      if (manualSaveGuardRef.current) return
+      manualSaveGuardRef.current = true
+      try {
+        if (!saveManualDirectRead) throw new Error('Manual Read Now is unavailable.')
+        await saveManualDirectRead(rating)
+        setIsRatingView(false)
+        setSelectedThreadId(null)
+        setActiveRatingThread(null)
+        setManualDirectRead(null)
+        setErrorMessage('')
+        // An unrelated pending offer stays server-side; it must not rehydrate
+        // over the issue the reader just finished (#6030).
+        suppressPendingAutoOpenRef.current = true
+      } catch (error: unknown) {
+        setErrorMessage(getApiErrorDetail(error))
+      } finally {
+        manualSaveGuardRef.current = false
+      }
+      return
+    }
+
     if (rating >= RATING_THRESHOLD) createExplosion()
 
     suppressPendingAutoOpenRef.current = true
@@ -377,6 +402,19 @@ export function useRollRating({
    */
   const handleCancelRating = useCallback(
     async () => {
+      // Manual entry has no pending offer to dismiss: a cancel must be a pure
+      // local exit so an unrelated offer, die and queue stay exactly as they
+      // were (#6030).
+      if (manualDirectRead) {
+        setIsRatingView(false)
+        setSelectedThreadId(null)
+        setActiveRatingThread(null)
+        setManualDirectRead(null)
+        setErrorMessage('')
+        suppressPendingAutoOpenRef.current = true
+        return
+      }
+
       try {
         await dismissPendingMutation.mutate()
       } catch (error) {
@@ -402,8 +440,10 @@ export function useRollRating({
     },
     [
       dismissPendingMutation,
+      manualDirectRead,
       refetchBootstrap,
       onRefreshFailed,
+      setManualDirectRead,
       setIsRatingView,
       setRolledResult,
       setSelectedThreadId,

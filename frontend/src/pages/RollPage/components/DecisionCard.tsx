@@ -12,6 +12,8 @@ import type { RatingThread } from '../types'
 
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
+  /** Manual Read Now keeps the shared controls but no offer lifecycle. */
+  isManualDirectRead?: boolean
   currentDie: number
   rating: number
   predictedDie: number

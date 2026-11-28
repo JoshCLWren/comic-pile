@@ -40,6 +40,8 @@ interface UseRatingViewParams {
 
 export interface RatingViewData {
   activeRatingThread: RatingThread | null
+  /** Manual Read Now reuses this workspace but has no roll offer lifecycle. */
+  isManualDirectRead: boolean
   currentDie: number
   rolledResult: number | null
   rating: number
@@ -139,6 +141,7 @@ export function useRatingView({
 
   return {
     activeRatingThread,
+    isManualDirectRead: state.manualDirectRead != null,
     currentDie,
     rolledResult,
     rating: ratingValue,

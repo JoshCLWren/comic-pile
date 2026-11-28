@@ -15,6 +15,7 @@ interface RatingViewProps {
 export function RatingView({ data }: RatingViewProps) {
   const {
     activeRatingThread,
+    isManualDirectRead,
     currentDie,
     rating,
     predictedDie,
@@ -39,6 +40,7 @@ export function RatingView({ data }: RatingViewProps) {
       <div
         ref={ratingViewTopRef}
         data-testid="rating-view-top"
+        data-rating-mode={isManualDirectRead ? 'manual-read' : 'rolled-offer'}
         tabIndex={-1}
         className="relative z-10 space-y-4 p-3 md:p-4 focus:outline-none"
       >
@@ -57,6 +59,7 @@ export function RatingView({ data }: RatingViewProps) {
         <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
           <DecisionCard
             activeRatingThread={activeRatingThread}
+            isManualDirectRead={isManualDirectRead}
             currentDie={currentDie}
             rating={rating}
             predictedDie={predictedDie}
