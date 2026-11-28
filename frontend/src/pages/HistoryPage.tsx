@@ -147,10 +147,10 @@ export default function HistoryPage() {
     <header className="flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
         <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-        <p className="mt-2 text-base font-semibold text-stone-500">Your reading activity</p>
-        {restoreMessage && <p className="mt-2 text-sm text-stone-400">{restoreMessage}</p>}
+        <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
+        {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
         {bulkUndoMessage && (
-          <p className="mt-2 text-sm text-stone-400" role="status">{bulkUndoMessage}</p>
+          <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
         )}
       </div>
     </header>
@@ -204,7 +204,7 @@ export default function HistoryPage() {
           {pageHeader}
           {filterPanel}
           <div className="flex flex-col items-center justify-center gap-4 py-20">
-            <p role="status" className="text-sm font-bold text-stone-400">
+            <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
               Still loading your history… your library is safe.
             </p>
             <HistorySecondaryButton onClick={() => void refetch()}>
@@ -247,7 +247,7 @@ export default function HistoryPage() {
       <div className="space-y-6 md:space-y-8 pb-20">
         {pageHeader}
         {filterPanel}
-        <div className="text-center text-stone-500" role="status">
+        <div className="text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
         </div>
       </div>
