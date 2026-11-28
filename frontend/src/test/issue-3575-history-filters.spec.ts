@@ -225,8 +225,11 @@ test.describe('History search and filters (issue #3575)', () => {
     const list = page.getByRole('list', { name: 'Activity history' })
     await expect(list.getByRole('listitem')).toHaveCount(2)
 
-    await page.getByLabel('From date').fill('2026-11-09')
-    await page.getByLabel('To date').fill('2026-11-08')
+    // Set To first: the last valid range still matches both rows, so the
+    // inverted draft must leave real rows on screen instead of a dead 400.
+    await page.getByLabel('To date').fill('2026-11-09')
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await page.getByLabel('From date').fill('2026-11-10')
 
     await expect(page.getByText('From date must not be after To date.')).toBeVisible()
     await expect(page.getByLabel('From date')).toHaveAttribute('aria-invalid', 'true')
