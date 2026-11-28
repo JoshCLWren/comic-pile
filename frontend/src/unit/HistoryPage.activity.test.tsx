@@ -280,6 +280,7 @@ describe('History activity timeline (#4822)', () => {
 
     const list = await screen.findByRole('list', { name: 'Activity history' })
     expect(within(list).getByRole('listitem')).toHaveTextContent('Marked read')
+    // SAFETY: getByRole('option') only matches an <option>, which has a value.
     const option = screen.getByRole('option', { name: 'Marked read' }) as HTMLOptionElement
     expect(option.value).toBe('issue_read')
 
@@ -288,6 +289,8 @@ describe('History activity timeline (#4822)', () => {
       'issue_read',
     )
     await waitFor(() => {
+      // SAFETY: activityApi.list is only called with a full ActivityFilters
+      // second argument (defaulting to EMPTY_ACTIVITY_FILTERS), never a partial.
       const sent = listMock.mock.calls.at(-1)?.[1] as typeof EMPTY_ACTIVITY_FILTERS
       expect(sent.type).toBe('issue_read')
     })
