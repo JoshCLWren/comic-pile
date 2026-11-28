@@ -177,7 +177,9 @@ pub enum MetadataHydrationOutcome {
     /// The provider answered with a payload that failed identity or shape
     /// validation. Nothing is stored.
     InvalidResponse,
-    /// The provider answered but the metadata could not be written.
+    /// Local state could not be read or written: a pooled connection was
+    /// unavailable, the identity lookup failed, or the fetched metadata could
+    /// not be persisted. This outcome never claims the provider answered.
     PersistFailed,
 }
 
@@ -846,29 +848,6 @@ fn retained_creator_credits(metadata: &Value) -> Value {
         .unwrap_or_else(|| Value::Array(Vec::new()))
 }
 
-/// Credit state of metadata that was actually persisted by an inline write.
-/// Callers use this to report `no credits` only when nothing was retained.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RetainedCredits {
-    /// At least one identifiable creator credit is stored.
-    Present,
-    /// The provider answered with a genuinely empty roster and no credit was kept.
-    Empty,
-}
-
-impl RetainedCredits {
-    fn from_metadata(metadata: &Value) -> Self {
-        if retained_creator_credits(metadata)
-            .as_array()
-            .is_some_and(|credits| !credits.is_empty())
-        {
-            Self::Present
-        } else {
-            Self::Empty
-        }
-    }
-}
-
 fn provider_newer_than_deep_fetch(metadata: &Value) -> bool {
     let deep = metadata
         .get("deep_metadata_refreshed_at")
@@ -1096,6 +1075,24 @@ pub(crate) async fn hydrate_confirmed_identity_inline(
     api_key: &str,
     force: bool,
 ) -> MetadataHydration {
+    hydrate_confirmed_identity_inline_for(state, user_id, issue_id, None, budget, api_key, force)
+        .await
+}
+
+/// Same bounded attempt as [`hydrate_confirmed_identity_inline`], but also
+/// checks that the mapping found at hydration time is the identity the HTTP
+/// response is about. A remap between the handler's commit and this lookup is
+/// rejected as `not_confirmed` before any cache reuse or provider call, so a
+/// response naming A can never report B's result.
+pub(crate) async fn hydrate_confirmed_identity_inline_for(
+    state: &AppState,
+    user_id: i32,
+    issue_id: i32,
+    expected_external_id: Option<&str>,
+    budget: Duration,
+    api_key: &str,
+    force: bool,
+) -> MetadataHydration {
     use MetadataHydrationOutcome as Outcome;
     if api_key.trim().is_empty() {
         return MetadataHydration::of(Outcome::ProviderNotConfigured);
@@ -1106,7 +1103,14 @@ pub(crate) async fn hydrate_confirmed_identity_inline(
     let run = async {
         let conn = match db::checkout(state).await {
             Ok(c) => c,
-            Err(_) => return MetadataHydration::of(Outcome::PersistFailed),
+            Err(err) => {
+                log_provider_failure("inline_identity_checkout", ProviderFailure::PersistFailed);
+                tracing::debug!(
+                    error_kind = crate::error_kind(&err),
+                    "inline identity pool checkout failed before any provider call"
+                );
+                return MetadataHydration::of(Outcome::PersistFailed);
+            }
         };
         let (identity_id, external_id, cached) =
             match classify_lookup(confirmed_identity_for_issue(&conn, user_id, issue_id).await) {
@@ -1117,14 +1121,23 @@ pub(crate) async fn hydrate_confirmed_identity_inline(
                     return MetadataHydration::from(&failure);
                 }
             };
+        // The response is about the identity the mutation committed. If the
+        // issue was remapped before this lookup, nothing here may be reported
+        // or written as that identity's result.
+        if let Some(expected) = expected_external_id {
+            if issue_id_from_external(&external_id) != issue_id_from_external(expected) {
+                tracing::info!(
+                    "inline hydration found a different confirmed identity than the request"
+                );
+                return MetadataHydration::of(Outcome::NotConfirmed);
+            }
+        }
         // A confirm/remap can reuse already-complete same-identity metadata;
         // an explicit Retry (`force`) always performs a fresh bounded attempt.
         if !force {
             if let Some(metadata) = &cached {
                 if !needs_provider_fetch(metadata, chrono::Utc::now()) {
-                    let has_credits = metadata["creator_credits"]
-                        .as_array()
-                        .is_some_and(|credits| !credits.is_empty());
+                    let has_credits = cached_has_credits(metadata);
                     return MetadataHydration::of(if has_credits {
                         Outcome::Complete
                     } else {
@@ -1213,9 +1226,9 @@ pub(crate) async fn hydrate_confirmed_identity_inline(
         if !has {
             preserve_cached_credits(&mut patch, current_metadata.as_ref());
         }
-        let no_credits = !patch["creator_credits"]
-            .as_array()
-            .is_some_and(|credits| !credits.is_empty());
+        // Derive the outcome from the same predicate used for cache reuse and
+        // freshness, so raw-only legacy credits count as retained credits.
+        let no_credits = !cached_has_credits(&patch);
         let Ok(json_patch) = serde_json::to_string(&patch) else {
             log_provider_failure(
                 "inline_identity_hydration_serialize",
