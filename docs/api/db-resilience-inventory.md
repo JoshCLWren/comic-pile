@@ -87,7 +87,7 @@ canonical db helpers for database access. Representative families:
   measurement for the probe (medians printed by
   `checkout_probe_overhead_is_measured_and_bounded`); the new HTTP latency test
   prints `auth/me` medians with and without the canonical checkout contract.
-  Local disposable-database run: recovery 4.57 ms vs raw 4.12 ms median over
+  Local disposable-database run: recovery 4.45 ms vs raw 4.09 ms median over
   9 samples each (observation, not a cross-environment performance claim).
 - CI guard `scripts/check_db_pool_bypass.mjs` prevents direct pool bypasses;
   `node scripts/generate_live_route_census.mjs --check` keeps generated router
