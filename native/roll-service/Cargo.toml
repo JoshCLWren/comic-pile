@@ -23,7 +23,6 @@ bcrypt = "0.19"
 axum = "0.8"
 base64 = "0.23"
 chrono = "0.4"
-chrono-tz = "0.10"
 deadpool-postgres = "0.14"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 native-tls = "0.2"
@@ -41,7 +40,12 @@ unicode-casefold = "0.2"
 utoipa = "6"
 html-escape = "0.3"
 miniz_oxide = "0.9"
+quick-xml = "0.42"
 url = "2"
+
+[[bin]]
+name = "cbl_ingest"
+path = "src/bin/cbl_ingest.rs"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

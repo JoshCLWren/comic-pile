@@ -497,8 +497,8 @@ async fn compare_cbl_sources_ranks_and_validates() {
 async fn reading_list_candidates_reports_gaps_and_ranks() {
     let (state, token, _csrf, _guard) = setup().await;
 
-    // Resolve the authenticated user's id from /api/v1/auth/me.
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    // Resolve the authenticated user's id from /api/v2/auth/me.
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
 
@@ -777,7 +777,7 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
 #[tokio::test]
 async fn targeted_adoption_commit_uses_plan_lane_and_reconciles_exclusions_issue_5523() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
@@ -1024,7 +1024,7 @@ fn assert_one_selected_adoption(body: &Value, plan_id: i64) {
 #[tokio::test]
 async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
     seed_crossover_sentinel(&state, user_id).await;
@@ -1057,7 +1057,7 @@ async fn adoption_commit_does_not_create_crossover_event_label_issue_3517() {
 #[tokio::test]
 async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_3517() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
     seed_crossover_sentinel(&state, user_id).await;
@@ -1103,7 +1103,7 @@ async fn targeted_adoption_commit_does_not_create_crossover_event_label_issue_35
 async fn adoption_plan_reports_title_number_ambiguity_statuses() {
     let (state, token, csrf, _guard) = setup().await;
 
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
 
@@ -1655,7 +1655,7 @@ async fn register_user(
 #[tokio::test]
 async fn reading_list_candidates_other_user_returns_404() {
     let (state, token, _csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
@@ -1703,7 +1703,7 @@ async fn adoption_commit_other_users_thread_not_reused() {
         NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
     )
     .await;
-    let (status, me2) = get(&state, &token2, "/api/v1/auth/me").await;
+    let (status, me2) = get(&state, &token2, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me2}");
     let user2 = me2["id"].as_i64().unwrap() as i32;
 
@@ -1972,7 +1972,7 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
 #[tokio::test]
 async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
 
@@ -2037,7 +2037,7 @@ async fn adoption_commit_dedupes_existing_plan_name_instead_of_replacing_it() {
 #[tokio::test]
 async fn adoption_commit_uses_next_suffix_when_dedupe_variants_exist() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
 
@@ -2133,7 +2133,7 @@ async fn assert_plan_nodes(state: &Arc<AppState>, plan_id: i32) -> Value {
 #[tokio::test]
 async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
     let original_nodes = seed_orphaned_adopted_plan(&state, user_id, 960).await;
@@ -2169,7 +2169,7 @@ async fn adoption_commit_creates_fresh_plan_instead_of_reusing_orphan() {
 #[tokio::test]
 async fn targeted_adoption_commit_creates_fresh_plan_instead_of_updating_orphan() {
     let (state, token, csrf, _guard) = setup().await;
-    let (status, me) = get(&state, &token, "/api/v1/auth/me").await;
+    let (status, me) = get(&state, &token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     let user_id = me["id"].as_i64().unwrap() as i32;
     let original_nodes = seed_orphaned_adopted_plan(&state, user_id, 961).await;
@@ -2410,7 +2410,7 @@ async fn adoption_commit_rechecks_exclusions_added_after_preview() {
 // ---------------------------------------------------------------------------
 
 async fn me_id(state: &Arc<AppState>, token: &str) -> i32 {
-    let (status, me) = get(state, token, "/api/v1/auth/me").await;
+    let (status, me) = get(state, token, "/api/v2/auth/me").await;
     assert_eq!(status, StatusCode::OK, "{me}");
     me["id"].as_i64().unwrap() as i32
 }
@@ -2932,6 +2932,582 @@ async fn series_mapping_preview_validation_auth_and_unavailable_scope() {
     assert_eq!(mappings, 2, "preview must not write mappings");
 }
 
+/// #5716: the canonical v2 custom method has the same read-only wire contract
+/// as the retained v1 alias. Exercise the mounted HTTP route, not the handler
+/// directly, so an ingress or path regression is caught here too.
+#[tokio::test]
+async fn series_mappings_preview_v2_http_auth_validation_and_read_only_scope() {
+    let (state, token, csrf, _guard) = setup().await;
+    let user_id = me_id(&state, &token).await;
+    seed_overlap_scenario(&state, user_id).await;
+    let uri = "/api/v2/seriesMappings:preview";
+
+    let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    for bad in [
+        json!({"origin_issue_id": 0, "provider": "comicvine", "provider_series_external_id": "4050-1"}),
+        json!({"origin_issue_id": 1, "provider": "nope", "provider_series_external_id": "4050-1"}),
+        json!({"origin_issue_id": 1, "provider": "comicvine", "provider_series_external_id": ""}),
+        json!({"origin_issue_id": 1, "provider": "comicvine", "provider_series_external_id": "x", "scope_mode": "bad"}),
+        json!({"provider": "comicvine", "provider_series_external_id": "x"}),
+    ] {
+        let (status, body) = post_json(&state, &token, &csrf, uri, bad.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        assert_eq!(body, validation_failed(), "{bad}");
+    }
+
+    // Cross-reader preview stays unavailable and never reveals other rows.
+    let (other_token, other_csrf) = create_test_user(&state, "v2-preview-other-reader").await;
+    let (status, body) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        uri,
+        json!({"origin_issue_id": 9401, "provider": "comicvine", "provider_series_external_id": "4050-1000"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["scope"]["status"], "unavailable", "{body}");
+    assert!(body["preview_token"].is_null(), "{body}");
+    assert_eq!(body["rows"], json!([]));
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        uri,
+        json!({"origin_issue_id": 9401, "provider": "comicvine", "provider_series_external_id": "4050-1000"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["scope"]["origin_issue_id"], 9401);
+    assert!(body["issued_at"].is_number());
+
+    let conn = state.pool.get().await.unwrap();
+    let mappings: i64 = conn
+        .query_one("SELECT count(*) FROM thread_external_series_mappings", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mappings, 2, "v2 preview must not write mappings");
+    let receipts: i64 = conn
+        .query_one("SELECT count(*) FROM catalog_commit_receipts", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(receipts, 0, "v2 preview must not write commit receipts");
+}
+
+// ---------------------------------------------------------------------------
+// #5170: safe exact-match preview -> v2 commit round trip on the all-Rust path.
+//
+// The earlier Python-minted token vectors in `catalog_commit::tests` prove the
+// historical digest fix (#5340). These tests exercise the *current* contract:
+// a stateless v2 preview mints the token and the same v2 commit endpoint
+// revalidates it. The provider roster is an installed fixture, so no test ever
+// reaches ComicVine and the whole plan is deterministic.
+// ---------------------------------------------------------------------------
+
+const NTT_SERIES_TITLE: &str = "New Teen Titans (1980)";
+
+struct SafeSeriesFixture {
+    volume_id: &'static str,
+    thread_id: i32,
+    first_issue_id: i32,
+}
+
+impl SafeSeriesFixture {
+    fn new(volume_id: &'static str, thread_id: i32, first_issue_id: i32) -> Self {
+        Self {
+            volume_id,
+            thread_id,
+            first_issue_id,
+        }
+    }
+
+    fn safe_issue_ids(&self) -> Vec<i32> {
+        (self.first_issue_id..self.first_issue_id + 33).collect()
+    }
+
+    fn safe_row_ids(&self) -> Vec<String> {
+        self.safe_issue_ids()
+            .into_iter()
+            .map(|id| format!("issue:{id}"))
+            .collect()
+    }
+
+    fn unsafe_issue_id(&self) -> i32 {
+        self.first_issue_id + 33
+    }
+
+    fn origin_issue_id(&self) -> i32 {
+        self.first_issue_id
+    }
+
+    fn series_info(&self) -> Value {
+        json!({
+            "id": self.volume_id,
+            "name": NTT_SERIES_TITLE,
+            "publisher": "DC Comics",
+            "start_year": 1980,
+            "count_of_issues": 35,
+            "site_detail_url": format!("https://comicvine.gamespot.com/volume/{}", self.volume_id),
+            "image": null,
+        })
+    }
+
+    /// The 33 exact provider matches plus two inventory-only issues (#34/#35).
+    /// Both classes must remain unmapped when only the safe rows are approved.
+    fn roster(&self) -> Vec<Value> {
+        let mut roster = Vec::new();
+        for number in 1..=33_i32 {
+            let provider_id = 600_000 + number;
+            roster.push(json!({
+                "issue_id": provider_id,
+                "issue_number": number.to_string(),
+                "title": format!("Teen Titans #{number}"),
+                "thread_id": null,
+                "thread_title": null,
+                "current_mapping_status": "unresolved",
+                "provider": "comicvine",
+                "external_id": provider_id.to_string(),
+                "classification": "unresolved",
+                "_roster_only": true,
+                "_provider_metadata": {
+                    "name": format!("Teen Titans #{number}"),
+                    "issue_number": number.to_string(),
+                    "volume": {"name": NTT_SERIES_TITLE},
+                },
+            }));
+        }
+        for (number, provider_id) in [(34, 600_034_i32), (35, 600_035_i32)] {
+            roster.push(json!({
+                "issue_id": provider_id,
+                "issue_number": number.to_string(),
+                "title": format!("Teen Titans #{number}"),
+                "thread_id": null,
+                "thread_title": null,
+                "current_mapping_status": "unresolved",
+                "provider": "comicvine",
+                "external_id": provider_id.to_string(),
+                "classification": "unresolved",
+                "_roster_only": true,
+                "_provider_metadata": {
+                    "name": format!("Teen Titans #{number}"),
+                    "issue_number": number.to_string(),
+                    "volume": {"name": NTT_SERIES_TITLE},
+                },
+            }));
+        }
+        roster
+    }
+
+    fn install(&self) {
+        test_support::install_test_volume_roster(self.volume_id, self.series_info(), self.roster());
+    }
+
+    fn clear(&self) {
+        test_support::clear_test_volume_roster(self.volume_id);
+    }
+
+    async fn seed(&self, state: &Arc<AppState>, user_id: i32) {
+        let conn = state.pool.get().await.unwrap();
+        conn.execute(
+            "INSERT INTO threads
+             (id, user_id, title, format, issues_remaining, queue_position, status,
+              total_issues, reading_progress, created_at)
+             VALUES ($1, $2, $3, 'comic', 0, 1, 'active', 34, 'unread', NOW())",
+            &[&self.thread_id, &user_id, &NTT_SERIES_TITLE],
+        )
+        .await
+        .unwrap();
+        for offset in 0..33_i32 {
+            conn.execute(
+                "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+                 VALUES ($1, $2, $3, $4, 'unread', NOW())",
+                &[
+                    &(self.first_issue_id + offset),
+                    &self.thread_id,
+                    &(offset + 1).to_string(),
+                    &(offset + 1),
+                ],
+            )
+            .await
+            .unwrap();
+        }
+        // An owned "Annual 1" classifies excluded_special: it must never be
+        // bulk-approved, even when the reader sends its row id in the commit.
+        conn.execute(
+            "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+             VALUES ($1, $2, 'Annual 1', 34, 'unread', NOW())",
+            &[&self.unsafe_issue_id(), &self.thread_id],
+        )
+        .await
+        .unwrap();
+        // `setup()` seeds catalog identities with explicit ids and resets every
+        // sequence to 1, so advance the identity sequence the way real inserts
+        // would have. Otherwise the commit's first default-id insert collides
+        // with the seeded row and fails with an unrelated 23505.
+        conn.execute(
+            "SELECT setval(pg_get_serial_sequence('external_identities', 'id'),
+                           GREATEST((SELECT COALESCE(MAX(id), 1) FROM external_identities), 1))",
+            &[],
+        )
+        .await
+        .unwrap();
+    }
+
+    fn preview_request(&self) -> Value {
+        json!({
+            "origin_issue_id": self.origin_issue_id(),
+            "provider": "comicvine",
+            "provider_series_external_id": self.volume_id,
+            "scope_mode": "queue_thread_bootstrap",
+        })
+    }
+
+    fn commit_request(&self, token: &str, key: &str, approved_row_ids: Vec<String>) -> Value {
+        json!({
+            "preview_token": token,
+            "idempotency_key": key,
+            "approved_row_ids": approved_row_ids,
+        })
+    }
+
+    async fn mapping_count(&self, state: &Arc<AppState>) -> i64 {
+        let conn = state.pool.get().await.unwrap();
+        conn.query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1",
+            &[&self.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+    }
+
+    async fn receipt_count(&self, state: &Arc<AppState>) -> i64 {
+        let conn = state.pool.get().await.unwrap();
+        conn.query_one("SELECT count(*) FROM catalog_commit_receipts", &[])
+            .await
+            .unwrap()
+            .get(0)
+    }
+}
+
+const PREVIEW_URI: &str = "/api/v2/seriesMappings:preview";
+const COMMIT_URI: &str = "/api/v2/series-mapping-commits";
+
+#[tokio::test]
+async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
+    let (state, token, csrf, _guard) = setup().await;
+    let user_id = me_id(&state, &token).await;
+    let fixture = SafeSeriesFixture::new("4050-5170", 51700, 517001);
+    fixture.install();
+    fixture.seed(&state, user_id).await;
+
+    // Real v2 preview: stateless, all 33 safe rows selected by default.
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["scope"]["status"], "available", "{preview}");
+    assert_eq!(preview["counts"]["safe_exact_match"], 33, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+    let approved = fixture.safe_row_ids();
+    let previewed_safe_rows: Vec<&Value> = preview["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["classification"] == "safe_exact_match")
+        .collect();
+    assert_eq!(previewed_safe_rows.len(), 33, "{preview}");
+    for row in previewed_safe_rows {
+        assert!(approved.contains(&row["row_id"].as_str().unwrap().to_string()));
+    }
+    assert_eq!(
+        fixture.mapping_count(&state).await,
+        0,
+        "preview must not write"
+    );
+    assert_eq!(
+        fixture.receipt_count(&state).await,
+        0,
+        "preview must not write"
+    );
+
+    // Real v2 commit with every safe row approved.
+    let key = "qa-5170-safe-ntt";
+    let (status, committed) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, key, approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["confirmed_issue_ids"],
+        json!(fixture.safe_issue_ids()),
+        "{committed}"
+    );
+    assert_eq!(
+        committed["needs_review_issue_ids"],
+        json!([fixture.unsafe_issue_id()]),
+        "the excluded special issue stays for review: {committed}"
+    );
+    assert_eq!(
+        committed["series_mapping"]["status"], "confirmed",
+        "{committed}"
+    );
+    assert_eq!(
+        committed["series_mapping"]["evidence_source"], "user_series_confirmation",
+        "{committed}"
+    );
+    assert_eq!(fixture.mapping_count(&state).await, 33);
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+
+    // Reload: a fresh preview request and direct reads both see 33 confirmations,
+    // while the unsafe row is still unmapped and the series link survives.
+    let (status, reloaded) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reloaded}");
+    assert_eq!(reloaded["counts"]["already_confirmed"], 33, "{reloaded}");
+    assert_eq!(reloaded["counts"]["safe_exact_match"], 0, "{reloaded}");
+    let conn = state.pool.get().await.unwrap();
+    let confirmed: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1 AND m.status = 'confirmed'",
+            &[&fixture.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(confirmed, 33);
+    let unsafe_mapped: bool = conn
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = $1)",
+            &[&fixture.unsafe_issue_id()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!unsafe_mapped, "ambiguous/special rows stay unmapped");
+    let series_link: bool = conn
+        .query_one(
+            "SELECT EXISTS (
+               SELECT 1 FROM thread_external_series_mappings tsm
+               JOIN external_identities e ON e.id = tsm.external_identity_id
+               WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
+                 AND e.entity_type = 'series' AND e.external_id = $2
+             )",
+            &[&fixture.thread_id, &fixture.volume_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        series_link,
+        "the confirmed thread-series link survives reload"
+    );
+
+    // Same key and same selection replays the receipt: no extra rows.
+    let (status, replay) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, key, approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay, committed, "replay returns the same logical result");
+    assert_eq!(fixture.mapping_count(&state).await, 33);
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+
+    // Same key with a changed material selection conflicts and keeps the receipt.
+    let mut shortened = approved.clone();
+    shortened.pop();
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, key, shortened),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"], "idempotency_conflict", "{body}");
+
+    // A previously valid token is stale once the plan has been committed: a
+    // fresh key cannot bypass revalidation, and no partial mutation occurs.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(
+            &preview_token,
+            "qa-5170-stale-after-commit",
+            approved.clone(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"], "preview_stale", "{body}");
+    assert_eq!(fixture.mapping_count(&state).await, 33);
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+
+    fixture.clear();
+}
+
+#[tokio::test]
+async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes() {
+    let (state, token, csrf, _guard) = setup().await;
+    let user_id = me_id(&state, &token).await;
+    let fixture = SafeSeriesFixture::new("4050-5171", 51710, 517101);
+    fixture.install();
+    fixture.seed(&state, user_id).await;
+
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+    let approved = fixture.safe_row_ids();
+
+    // Approving the excluded_special row alongside the safe rows is refused
+    // before any write. Unsafe rows are never bulk-confirmed.
+    let mut unsafe_selection = approved.clone();
+    unsafe_selection.push(format!("issue:{}", fixture.unsafe_issue_id()));
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5170-unsafe", unsafe_selection),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["detail"], "invalid_approved_row", "{body}");
+
+    // Provider inventory rows are not owned issues and cannot be approved.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(
+            &preview_token,
+            "qa-5170-inventory",
+            vec!["roster:600034".to_string()],
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["detail"], "invalid_approved_row", "{body}");
+
+    // A tampered token fails signature verification.
+    let tampered = preview_token.replace("4050-5171", "4050-5172");
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&tampered, "qa-5170-tampered", approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["detail"], "invalid_preview_token", "{body}");
+
+    // Cross-owner commit: the token is bound to the reader who previewed.
+    let (other_token, other_csrf) = create_test_user(&state, "ntt-other-owner").await;
+    let (status, body) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5170-cross-owner", approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["detail"], "invalid_preview_token", "{body}");
+    let (status, other_preview) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_preview}");
+    assert_eq!(
+        other_preview["scope"]["status"], "unavailable",
+        "{other_preview}"
+    );
+    assert!(other_preview["preview_token"].is_null(), "{other_preview}");
+
+    // Changing the underlying plan after preview makes the token stale. The
+    // commit is rejected with zero partial mutations, even with a fresh key.
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+         VALUES (517199, 51710, '36', 35, 'unread', NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5170-stale-empty", approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"], "preview_stale", "{body}");
+
+    assert_eq!(
+        fixture.mapping_count(&state).await,
+        0,
+        "no partial mutation"
+    );
+    assert_eq!(
+        fixture.receipt_count(&state).await,
+        0,
+        "no receipt on refusal"
+    );
+    fixture.clear();
+}
+
 #[tokio::test]
 async fn project_preview_projects_plan_and_enforces_ownership() {
     let (state, token, csrf, _guard) = setup().await;
@@ -3048,4 +3624,729 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body, validation_failed());
+}
+
+/// #5715: the canonical AIP-136 resource custom method has the same read-only
+/// wire contract as the retained v1 preview. It must not write a plan, reading
+/// order or item; the durable v2 commit remains the only writer and revalidates
+/// the current plan with conflict/idempotency semantics.
+#[tokio::test]
+async fn v2_reading_order_projection_preview_is_read_only_and_commit_is_idempotent() {
+    let (state, token, csrf, _guard) = setup().await;
+    let user_id = me_id(&state, &token).await;
+    seed_overlap_scenario(&state, user_id).await;
+    {
+        let conn = state.pool.get().await.unwrap();
+        conn.batch_execute(&format!(
+            r#"
+            INSERT INTO continuity_plans (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+            VALUES
+              (710, {user_id}, 'Event plan', 'informational',
+               '[{{"id":"n1","node_type":"thread","ref_id":941,"lane_id":"main","position":0}},
+                 {{"id":"n2","node_type":"thread","ref_id":940,"lane_id":"main","position":1}}]'::json,
+               '[{{"id":"main","order":0}}]'::json, NOW(), NOW()),
+              (711, {user_id}, 'Bad plan', 'informational',
+               '[{{"id":"n1","node_type":"thread","ref_id":941,"lane_id":"main","position":0}},
+                 {{"id":"n2","node_type":"thread","ref_id":941,"lane_id":"main","position":1}},
+                 {{"id":"n3","node_type":"series","ref_id":5,"lane_id":"main","position":2}}]'::json,
+               '[{{"id":"main","order":0}}]'::json, NOW(), NOW());
+            INSERT INTO reading_orders (id, name, user_id) VALUES (810, 'My order', {user_id});
+            INSERT INTO reading_order_items (reading_order_id, thread_id, "position") VALUES (810, 940, 1);
+            "#
+        ))
+        .await
+        .unwrap();
+    }
+    let preview_uri = "/api/v2/continuityPlans/710:previewReadingOrderProjection";
+    let commit_uri = "/api/v2/continuity-plans/710/reading-orders/project";
+
+    let (status, _) = raw_request(&state, "POST", preview_uri, None, &csrf, "{}").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    for bad in [
+        json!({}),
+        json!({"reading_order_id": 0}),
+        json!({"reading_order_id": "x"}),
+    ] {
+        let (status, body) = post_json(&state, &token, &csrf, preview_uri, bad.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        assert_eq!(body, validation_failed(), "{bad}");
+    }
+
+    let (other_token, other_csrf) = create_test_user(&state, "v2-projection-other-reader").await;
+    let (status, _) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        preview_uri,
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = post_json(
+        &state,
+        &token,
+        &csrf,
+        preview_uri,
+        json!({"reading_order_id": 9999}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/continuityPlans/abc:previewReadingOrderProjection",
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body, validation_failed());
+    // A different custom-method suffix is never silently treated as a preview.
+    let (status, _) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/continuityPlans/710:someOtherMethod",
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        preview_uri,
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["plan_name"], "Event plan");
+    assert_eq!(body["reading_order_name"], "My order");
+    assert_eq!(body["conflicts"], json!([]));
+    let entries = body["entries"].as_array().unwrap();
+    assert_eq!(entries[0]["thread_id"], 941);
+    assert_eq!(entries[0]["source"], "added");
+    assert_eq!(entries[1]["thread_id"], 940);
+    assert_eq!(entries[1]["source"], "updated");
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/continuityPlans/711:previewReadingOrderProjection",
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let codes: Vec<&str> = body["conflicts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, vec!["duplicate_thread", "non_thread_node"]);
+    assert_eq!(body["entries"], json!([]));
+
+    // Preview never writes, including when the plan has conflicts.
+    {
+        let conn = state.pool.get().await.unwrap();
+        let rows: Vec<(i32, i32)> = conn
+            .query(
+                "SELECT thread_id, position FROM reading_order_items
+                 WHERE reading_order_id = 810 ORDER BY position",
+                &[],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| (row.get(0), row.get(1)))
+            .collect();
+        assert_eq!(rows, vec![(940, 1)], "preview must not write items");
+    }
+
+    // The durable confirmation is the only writer. Replaying it with the same
+    // plan keeps every position, proving the commit is idempotent.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        commit_uri,
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["added_count"], 1);
+    assert_eq!(body["updated_count"], 1);
+    assert_eq!(body["kept_count"], 0);
+    assert_eq!(body["total_positions"], 2);
+    let (status, replay) = post_json(
+        &state,
+        &token,
+        &csrf,
+        commit_uri,
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["added_count"], 0);
+    assert_eq!(replay["updated_count"], 0);
+    assert_eq!(replay["kept_count"], 2);
+
+    // A conflicting plan cannot confirm: 409 projection_conflicts and no write.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/continuity-plans/711/reading-orders/project",
+        json!({"reading_order_id": 810}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"]["code"], "projection_conflicts");
+    {
+        let conn = state.pool.get().await.unwrap();
+        let rows: Vec<(i32, i32)> = conn
+            .query(
+                "SELECT thread_id, position FROM reading_order_items
+                 WHERE reading_order_id = 810 ORDER BY position",
+                &[],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| (row.get(0), row.get(1)))
+            .collect();
+        assert_eq!(rows, vec![(941, 1), (940, 2)]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// #4022: source-linked, owner-scoped canonical Reading List adoption.
+// Every assertion below runs against real PostgreSQL through the mounted
+// router; the legacy continuity Plan is never the adoption identity.
+// ---------------------------------------------------------------------------
+
+async fn second_reader(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
+    let (token, csrf) = create_test_user(state, label).await;
+    let (status, me) = get(state, &token, "/api/v2/auth/me").await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    (token, csrf, me["id"].as_i64().unwrap() as i32)
+}
+
+fn adoption_body(
+    include_positions: &[i32],
+    exclude_positions: &[i32],
+    revision_sha: &str,
+    content_hash: &str,
+) -> Value {
+    let mut overrides = Vec::new();
+    for position in include_positions {
+        overrides.push(json!({"cbl_position": position, "decision": "include"}));
+    }
+    for position in exclude_positions {
+        overrides.push(json!({"cbl_position": position, "decision": "exclude"}));
+    }
+    json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": overrides,
+        "content_hash": content_hash,
+        "revision_sha": revision_sha,
+    })
+}
+
+#[tokio::test]
+async fn adoption_commit_source_link_is_the_canonical_identity_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let body = adoption_body(&[0], &[1], "rev-1", "h-mm");
+
+    let (status, first) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert!(
+        list_id > 0,
+        "commit must return the canonical list ID: {first}"
+    );
+    assert_eq!(first["list_version"], 1, "{first}");
+
+    let conn = state.pool.get().await.unwrap();
+    let link = conn
+        .query_one(
+            "SELECT custom_cbl_list_id, list_version, source_revision_sha, source_content_hash
+             FROM custom_cbl_source_links WHERE cbl_source_list_id = 1",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(link.get::<_, i32>(0), list_id);
+    assert_eq!(link.get::<_, i32>(1), 1);
+    assert_eq!(link.get::<_, String>(2), "rev-1");
+    assert_eq!(link.get::<_, String>(3), "h-mm");
+
+    // An exact retry replays the receipt: same list, same version, no new rows.
+    let (status2, retry) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        body,
+    )
+    .await;
+    assert!(
+        status2 == StatusCode::CREATED || status2 == StatusCode::OK,
+        "{retry}"
+    );
+    assert_eq!(retry["custom_cbl_list_id"], list_id, "{retry}");
+    assert_eq!(retry["list_version"], 1, "{retry}");
+    let entry_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(entry_count, 1, "retry must not duplicate issues: {retry}");
+}
+
+#[tokio::test]
+async fn adoption_commit_revision_and_list_version_guards_are_atomic_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, first) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+
+    // Source revision changed after the preview: reject before any write.
+    conn.execute(
+        "UPDATE cbl_source_lists SET revision_sha = 'rev-2' WHERE id = 1",
+        &[],
+    )
+    .await
+    .unwrap();
+    let (stale_status, stale) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        adoption_body(&[], &[0, 1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert_eq!(stale_status, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["detail"]["code"], "stale_preview", "{stale}");
+    let version: i32 = conn
+        .query_one(
+            "SELECT list_version FROM custom_cbl_source_links WHERE cbl_source_list_id = 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(version, 1, "stale source must not bump the list version");
+    let entry_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(entry_count, 1, "stale source must not create partial rows");
+
+    // Restore the source, then send a stale owned-list version.
+    conn.execute(
+        "UPDATE cbl_source_lists SET revision_sha = 'rev-1' WHERE id = 1",
+        &[],
+    )
+    .await
+    .unwrap();
+    let mut changed = adoption_body(&[], &[0, 1], "rev-1", "h-mm");
+    changed["list_version"] = json!(0);
+    let (version_status, version_body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        changed,
+    )
+    .await;
+    assert_eq!(version_status, StatusCode::CONFLICT, "{version_body}");
+    assert_eq!(
+        version_body["detail"]["code"], "stale_preview",
+        "{version_body}"
+    );
+    let entry_count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(entry_count, 1, "stale list must not create partial rows");
+}
+
+#[tokio::test]
+async fn adoption_commit_isolates_readers_and_same_name_sources_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, first) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let list_a = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
+
+    // A second reader adopting the same source gets a distinct owner-scoped list.
+    let (token_b, csrf_b, user_b) = second_reader(&state, "issue-identity-b").await;
+    let (status_b, second) = post_json(
+        &state,
+        &token_b,
+        &csrf_b,
+        "/api/v2/reading-lists/1/adoption-commits",
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert_eq!(status_b, StatusCode::CREATED, "{second}");
+    let list_b = second["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert_ne!(
+        list_a, list_b,
+        "readers must not share a source-linked list"
+    );
+
+    // Same display name, different source identity: still distinct lists.
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(
+        r#"
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES (4, 1, 'DC/Duplicate/Mister Miracle.cbl', 'Mister Miracle 1989',
+                1, 'h-dup', 'rev-1', TRUE, NOW(), NOW());
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES (990004, 4, 0, 'Mister Miracle', '3', 1989, 1989, 1, 2, NOW());
+        "#,
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let (status_dup, duplicate) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/4/adoption-commits",
+        adoption_body(&[0], &[], "rev-1", "h-dup"),
+    )
+    .await;
+    assert_eq!(status_dup, StatusCode::CREATED, "{duplicate}");
+    let list_dup = duplicate["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    assert_ne!(list_a, list_dup, "display name is not adoption identity");
+    assert_ne!(list_b, list_dup, "display name is not adoption identity");
+
+    let conn = state.pool.get().await.unwrap();
+    let owners: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT user_id, custom_cbl_list_id FROM custom_cbl_source_links
+             WHERE cbl_source_list_id IN (1, 4) ORDER BY cbl_source_list_id, user_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(owners.len(), 3, "one link per reader+source: {owners:?}");
+    assert!(owners
+        .iter()
+        .any(|(uid, lid)| *uid == user_b && *lid == list_b));
+}
+
+#[tokio::test]
+async fn adoption_commit_rejects_cross_owner_plan_and_leaves_no_rows_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (_, _, user_b) = second_reader(&state, "issue-identity-owner").await;
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO continuity_plans
+           (id, user_id, name, ordering_mode, lanes_json, nodes_json, created_at, updated_at)
+         VALUES (40220, $1, 'Other reader plan', 'informational',
+                 '[{\"id\":\"default\",\"name\":\"Default\",\"order\":0}]'::jsonb,
+                 '[]'::jsonb, NOW(), NOW())",
+        &[&user_b],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/reading-plans/40220/adoption-commits",
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert!(
+        status == StatusCode::NOT_FOUND || status == StatusCode::UNPROCESSABLE_ENTITY,
+        "{status} {body}"
+    );
+    let conn = state.pool.get().await.unwrap();
+    let links: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_source_links WHERE cbl_source_list_id = 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        links, 0,
+        "cross-owner adoption must not create a source link"
+    );
+}
+
+#[tokio::test]
+async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let mut body = adoption_body(&[0], &[1], "rev-1", "h-mm");
+    body["series_decisions"] = json!([
+        {"series_name": "provider-series:comicvine:4050-9", "decision": "exclude"}
+    ]);
+    body["overlap_decisions"] = json!([
+        {"continuing_volume_id": "4050-9", "waiting_volume_id": "4050-10"}
+    ]);
+
+    let (status, committed) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{committed}");
+    assert_eq!(
+        committed["overlap_decisions"],
+        json!([{"continuing_volume_id": "4050-9", "waiting_volume_id": "4050-10"}]),
+        "{committed}"
+    );
+    let list_id = committed["custom_cbl_list_id"].as_i64().unwrap() as i32;
+
+    let (open_status, reopened) =
+        get(&state, &token, &format!("/api/v2/reading-lists/{list_id}")).await;
+    assert_eq!(open_status, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["list_version"], 1, "{reopened}");
+    assert_eq!(reopened["source_revision_sha"], "rev-1", "{reopened}");
+    assert_eq!(reopened["source_content_hash"], "h-mm", "{reopened}");
+    let selections = &reopened["selections"];
+    assert_eq!(
+        selections["series_decisions"]["provider-series:comicvine:4050-9"], "exclude",
+        "{reopened}"
+    );
+    assert_eq!(selections["series_overrides"]["0"], "include", "{reopened}");
+    assert_eq!(
+        reopened["overlap_decisions"][0]["waiting_volume_id"], "4050-10",
+        "{reopened}"
+    );
+}
+
+#[tokio::test]
+async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (status, first) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        adoption_body(&[0], &[1], "rev-1", "h-mm"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    let (_, me) = get(&state, &token, "/api/v2/auth/me").await;
+    let real_user = me["id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+
+    // A manually added issue and the adopted issue's read history must survive
+    // a revised source selection on the same source-linked list.
+    conn.execute(
+        "INSERT INTO threads
+           (id, title, format, issues_remaining, queue_position, status, created_at, user_id)
+         VALUES (40221, 'Manual extra', 'issues', 1, 0, 'active', NOW(), $1)",
+        &[&real_user],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES (40221, 40221, '99', 'unread', NOW(), 0)",
+        &[],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO custom_cbl_entries
+           (list_id, issue_id, position, created_at, is_checkpoint,
+            checkpoint_target_issue_ids, gate, skipped)
+         VALUES ($1, 40221, 99, NOW(), false, '[]'::json, 'none', false)",
+        &[&list_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE issues SET status = 'read', read_at = NOW()
+         WHERE id IN (
+           SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 AND issue_id <> 40221
+         )",
+        &[&list_id],
+    )
+    .await
+    .unwrap();
+
+    // Both source positions resolve to one physical issue: the revised commit
+    // must update the same list in place and not duplicate it.
+    let mut revised = adoption_body(&[0, 1], &[], "rev-1", "h-mm");
+    revised["list_version"] = json!(1);
+    let (status2, second) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/1/adoption-commits",
+        revised,
+    )
+    .await;
+    assert!(
+        status2 == StatusCode::CREATED || status2 == StatusCode::OK,
+        "{second}"
+    );
+    assert_eq!(second["custom_cbl_list_id"], list_id, "{second}");
+    assert_eq!(second["list_version"], 2, "{second}");
+
+    let entries: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT issue_id, position FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        entries.len(),
+        2,
+        "one adopted issue plus the manual extra: {entries:?}"
+    );
+    assert!(
+        entries.iter().any(|(issue_id, _)| *issue_id == 40221),
+        "{entries:?}"
+    );
+    let manual_status: String = conn
+        .query_one("SELECT status FROM issues WHERE id = 40221", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        manual_status, "unread",
+        "manual issue must not be marked read"
+    );
+    let adopted_read: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM issues
+             WHERE id IN (
+               SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 AND issue_id <> 40221
+             ) AND status = 'read'",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(adopted_read, 1, "adopted issue read history must survive");
+}
+
+#[tokio::test]
+async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
+    let (state, token, csrf, _guard) = setup().await;
+    let (_, me) = get(&state, &token, "/api/v2/auth/me").await;
+    let real_user = me["id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES (5, 1, 'DC/Big/Big.cbl', 'Big Source', 1001, 'h-big', 'rev-1', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        SELECT 500000 + g, 'comicvine', 'issue', 'CV-BIG-' || g, '{{}}'::json, NOW(), NOW()
+        FROM generate_series(0, 1000) g;
+        INSERT INTO threads
+          (id, title, format, issues_remaining, queue_position, status, created_at, user_id)
+        SELECT 500000 + g, 'Big ' || g, 'issues', 1, g::int, 'active', NOW(), {real_user}
+        FROM generate_series(0, 1000) g;
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+        SELECT 500000 + g, 500000 + g, (g + 1)::text, 'unread', NOW(), 0
+        FROM generate_series(0, 1000) g;
+        INSERT INTO issue_external_identity_mappings
+          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+        SELECT 500000 + g, 500000 + g, 'confirmed', 'cbl_adoption_commit', '{{}}'::json, NOW(), NOW()
+        FROM generate_series(0, 1000) g;
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        SELECT 600000 + g, 5, g::int, 'Big Series', (g + 1)::text, 2000, 2000,
+               500000 + g, NULL, NOW()
+        FROM generate_series(0, 1000) g;
+        "#
+    ))
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        "/api/v2/reading-lists/5/adoption-commits",
+        adoption_body(&[], &[], "rev-1", "h-big"),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&serde_json::to_vec(&body).unwrap_or_default())
+    );
+    let list_id = body["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    let conn = state.pool.get().await.unwrap();
+    let count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 1001, "all 1001 adopted issues must be persisted");
 }

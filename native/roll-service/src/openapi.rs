@@ -36,6 +36,14 @@ use utoipa::OpenApi;
         crate::auth::dto::forgot_password_documentation,
         crate::auth::dto::reset_password_documentation,
         crate::catalog_commit::commit_documentation,
+        // #5716: stateless AIP-136 preview, deliberately separate from the
+        // durable commit operation registered above.
+        crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
+        // #5715: canonical AIP-136 projection preview and AIP-122 thread
+        // reading-order collection. The retained v1 aliases stay in the
+        // same-path contract only and must not be published here.
+        crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
+        crate::thread_ordering::thread_reading_orders_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
@@ -45,11 +53,12 @@ use utoipa::OpenApi;
         crate::roll_offer::offer_documentation,
         crate::roll_offer::unsnooze_documentation,
         crate::roll_reset::reset_documentation,
-        crate::roll_override::override_roll_documentation,
         crate::roll_switch_prerequisite::switch_prerequisite_documentation,
         crate::dismiss_pending::dismiss_pending_documentation,
         crate::session_history::list_session_snapshots_documentation,
         crate::session_details::get_session_details_documentation,
+        crate::session_list::list_reading_sessions_documentation,
+        crate::session_list::get_reading_session_documentation,
         crate::roll_resources::die_state_documentation,
         crate::roll_resources::eligible_issue_ids_documentation,
         crate::reading_boundary::reading_boundary_batch_documentation,
@@ -72,6 +81,8 @@ use utoipa::OpenApi;
         crate::issue_read::get_issue_dependencies_documentation,
         crate::issue_read::get_thread_issue_dependencies_documentation,
         crate::issue_read::list_thread_issues_documentation,
+        crate::issue_read::list_thread_issues_v2_documentation,
+        crate::thread_issues::creator_credits_documentation,
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,
         crate::tags::effective_issue_documentation,
@@ -165,6 +176,8 @@ use utoipa::OpenApi;
         crate::creators_v2::rating_distribution_documentation,
         crate::creators_v2::role_documentation,
         crate::creators_v2::series_documentation,
+        // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
+        crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
         crate::auth::dto::RegisterRequest,
@@ -254,6 +267,9 @@ use utoipa::OpenApi;
         crate::issue_read::ThreadIssueDependenciesResponse,
         crate::issue_read::ThreadIssueListResponse,
         crate::issue_read::IssueDetailResponse,
+        crate::thread_issues::CreatorCredit,
+        crate::thread_issues::IssueCreatorsEntry,
+        crate::thread_issues::ThreadCreatorCreditsResponse,
         crate::identity_inbox::IdentityInboxSearchResult,
         crate::continuity_rules::ContinuityRuleRequest,
         crate::continuity_rules::ContinuityRuleResponse,
@@ -269,6 +285,15 @@ use utoipa::OpenApi;
         crate::continuity_plans::ReadingOrderProjectionPreview,
         crate::continuity_plans::ReadingOrderProjectionResult,
         crate::continuity_plans::ReadingOrderAdoptRequest,
+        // #5715: preview DTOs are shared with the retained v1 alias, while the
+        // thread reading-order collection keeps its frozen wire shape.
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewRequest,
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewResponse,
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewEntry,
+        crate::continuity_plans_project_preview::ReadingOrderProjectPreviewConflict,
+        crate::thread_ordering::ThreadReadingOrdersResponse,
+        crate::thread_ordering::ReadingOrderResponse,
+        crate::thread_ordering::ReadingOrderItemResponse,
         crate::continuity_plans::ReleaseSourceCreate,
         crate::continuity_plans::ReleaseSourceUpdate,
         crate::continuity_plans::ReleaseSourceResponse,
@@ -283,6 +308,14 @@ use utoipa::OpenApi;
         crate::catalog_commit::CommitRequest,
         crate::catalog_commit::CommitResponse,
         crate::catalog_commit::CommitSeriesMapping,
+        // #5716: the preview DTOs are shared by the retained v1 alias, but the
+        // canonical v2 custom method must publish them in the v2 contract too.
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewRequest,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewResponse,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewRow,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewScope,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewCounts,
+        crate::catalog_series_mapping_preview::SeriesMappingPreviewProviderSeries,
         crate::issue_identity::CommitSeriesDecision,
         crate::issue_identity::CommitEntryOverride,
         crate::issue_identity::CblAdoptionCommitRequest,
@@ -322,6 +355,8 @@ use utoipa::OpenApi;
         crate::creators_v2::CreatorIssueRow,
         crate::creators_v2::CreatorRatingBucket,
         crate::creators_v2::CreatorRatingDistribution,
+        crate::creators_v2::CreatorSeriesPopulationScope,
+        crate::creators_v2::CreatorRatedPopulationScope,
         crate::creators_v2::CreatorSeriesGroup,
         crate::creators_v2::CreatorSeriesIssueListResponse,
         crate::creators_v2::CreatorIssueInsight,
@@ -349,6 +384,10 @@ use utoipa::OpenApi;
         crate::creators_v2::CreatorMetricIssue,
         crate::creators_v2::CreatorMetricPagination,
         crate::creators_v2::CreatorMetricDrilldown,
+        // Advisory duplicate-check DTOs shared with the retained v1 path (#5705).
+        crate::thread_lifecycle::CheckDuplicatesRequest,
+        crate::thread_lifecycle::CheckDuplicatesResponse,
+        crate::thread_lifecycle::PotentialDuplicateMatch,
     )),
     modifiers(&NativeSecurityAddon)
 )]
@@ -384,6 +423,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
+        // #4026: explicit-target CBL replacement contract (preview/commit/undo).
+        .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
@@ -391,7 +432,10 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5711: the six crossover-membership operations are v2-only after the
         // retired `/api/v1` aliases were unmounted. Publish them here so the
         // generated frontend client stays aligned with the live ingress.
-        .merge_from(crate::dependency_groups::dependency_groups_v2_openapi());
+        .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
+        // #5710: canonical v2 reading-order-group collection CRUD; the retired
+        // v1 paths are no longer part of the deployed contract.
+        .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
     // The aggregate artifact is the deployed v2 runtime contract. The
     // completed-threads v1 operation has its own same-path contract and must
     // not expand the v2 inventory.
@@ -409,6 +453,145 @@ mod tests {
 
     fn document() -> Value {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
+    }
+
+    /// The advisory duplicate check is a v2 AIP-136 collection custom method
+    /// (#5705). It must be published with its own operation identity and DTOs,
+    /// separate from both the `GET /api/v2/threads` list/filter contract
+    /// (AIP-132) and the standard AIP-133 Create on the same collection (#5702).
+    #[test]
+    fn check_duplicates_custom_method_is_in_v2_contract() {
+        let doc = document();
+        let operation = &doc["paths"]["/api/v2/threads:checkDuplicates"]["post"];
+        assert_eq!(operation["operationId"], "check_duplicates");
+        assert_eq!(
+            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/CheckDuplicatesRequest"
+        );
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/CheckDuplicatesResponse"
+        );
+        for schema in ["CheckDuplicatesRequest", "CheckDuplicatesResponse"] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        // The collection read keeps its AIP-132 search/filter parameters, and
+        // the collection POST remains the standard Create — neither is
+        // overloaded with the advisory custom method.
+        let collection = &doc["paths"]["/api/v2/threads"];
+        assert!(collection["get"].is_object());
+        assert!(collection["get"]["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["name"] == "search" && p["in"] == "query"));
+        assert_eq!(
+            collection["post"]["operationId"],
+            "create_thread_v2_documentation"
+        );
+        assert_eq!(
+            collection["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadCreateRequest"
+        );
+    }
+
+    /// #5716: the canonical preview is an AIP-136 stateless collection custom
+    /// method on the lowerCamelCase `seriesMappings` collection. It must not be
+    /// published as a v1 same-path operation in the v2 contract, and it must
+    /// share its DTOs with the retained commit so the idempotency token stays
+    /// intelligible end to end.
+    #[test]
+    fn series_mappings_preview_custom_method_is_in_v2_contract() {
+        let doc = document();
+        let operation = &doc["paths"]["/api/v2/seriesMappings:preview"]["post"];
+        assert_eq!(operation["operationId"], "preview_series_mappings");
+        assert_eq!(
+            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/SeriesMappingPreviewRequest"
+        );
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/SeriesMappingPreviewResponse"
+        );
+        for schema in [
+            "SeriesMappingPreviewRequest",
+            "SeriesMappingPreviewResponse",
+            "SeriesMappingPreviewRow",
+            "SeriesMappingPreviewScope",
+            "SeriesMappingPreviewCounts",
+            "SeriesMappingPreviewProviderSeries",
+        ] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        assert!(
+            doc["paths"]["/api/v1/catalog/series-mappings/preview"].is_null(),
+            "v1 preview must not be published in the canonical v2 contract"
+        );
+        assert!(
+            doc["paths"]["/api/v2/series-mapping-commits"]["post"].is_object(),
+            "durable v2 commit must stay registered"
+        );
+    }
+
+    /// #5715: the canonical projection preview is an AIP-136 custom method on
+    /// the lowerCamelCase `continuityPlans` resource, and the thread collection
+    /// read is an AIP-122 nested collection. Both publish the frozen wire DTOs;
+    /// neither v1 alias leaks into the v2 contract, while the durable v2 commit
+    /// stays registered for the confirmation step.
+    #[test]
+    fn reading_order_v2_operations_are_in_v2_contract() {
+        let doc = document();
+        let preview = &doc["paths"]
+            ["/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection"]["post"];
+        assert_eq!(preview["operationId"], "preview_reading_order_projection");
+        assert_eq!(
+            preview["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ReadingOrderProjectPreviewRequest"
+        );
+        assert_eq!(
+            preview["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ReadingOrderProjectPreviewResponse"
+        );
+        let thread_orders = &doc["paths"]["/api/v2/threads/{thread_id}/readingOrders"]["get"];
+        assert_eq!(thread_orders["operationId"], "list_thread_reading_orders");
+        assert_eq!(
+            thread_orders["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadReadingOrdersResponse"
+        );
+        for schema in [
+            "ReadingOrderProjectPreviewRequest",
+            "ReadingOrderProjectPreviewResponse",
+            "ReadingOrderProjectPreviewEntry",
+            "ReadingOrderProjectPreviewConflict",
+            "ThreadReadingOrdersResponse",
+            "ReadingOrderResponse",
+            "ReadingOrderItemResponse",
+        ] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        assert!(
+            doc["paths"]["/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview"]
+                .is_null(),
+            "v1 preview must not be published in the canonical v2 contract"
+        );
+        assert!(
+            doc["paths"]["/api/v1/threads/{thread_id}/reading-orders"].is_null(),
+            "v1 thread read must not be published in the canonical v2 contract"
+        );
+        assert!(
+            doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]["post"]
+                .is_object(),
+            "durable v2 projection commit must stay registered"
+        );
     }
 
     /// The issue read-state and reader-context operations moved from their
@@ -628,6 +811,67 @@ mod tests {
         );
     }
 
+    /// The v2 collection CRUD (#5710) must be published with stable operation
+    /// ids and no `/detail` action path.
+    #[test]
+    fn reading_order_groups_v2_operations_are_in_runtime_contract() {
+        let document = document();
+        for (path, method, operation_id, success) in [
+            (
+                "/api/v2/readingOrderGroups",
+                "get",
+                "reading_order_groups_list",
+                "200",
+            ),
+            (
+                "/api/v2/readingOrderGroups",
+                "post",
+                "reading_order_groups_create",
+                "201",
+            ),
+            (
+                "/api/v2/readingOrderGroups/{group_id}",
+                "get",
+                "reading_order_groups_get",
+                "200",
+            ),
+            (
+                "/api/v2/readingOrderGroups/{group_id}",
+                "patch",
+                "reading_order_groups_update",
+                "200",
+            ),
+            (
+                "/api/v2/readingOrderGroups/{group_id}",
+                "delete",
+                "reading_order_groups_delete",
+                "204",
+            ),
+        ] {
+            let operation = &document["paths"][path][method];
+            assert!(
+                operation.is_object(),
+                "missing {method} {path} in v2 contract"
+            );
+            assert_eq!(operation["operationId"], operation_id, "{method} {path}");
+            assert!(
+                operation["responses"][success].is_object(),
+                "{method} {path} missing {success}"
+            );
+        }
+        assert!(
+            document["paths"]
+                .get("/api/v2/readingOrderGroups/{group_id}/detail")
+                .is_none(),
+            "v2 must not publish a /detail action path"
+        );
+        assert_fields(
+            &document,
+            "DependencyGroupDetailResponse",
+            &["id", "name", "created_at", "memberships", "linked_plans"],
+        );
+    }
+
     #[test]
     fn checked_in_runtime_contract_is_current() {
         let checked_in = include_str!("../../../native/contracts/v2-runtime.openapi.json");
@@ -666,7 +910,7 @@ mod tests {
             Some("#/components/schemas/BootstrapResponseV2")
         );
         assert_eq!(
-            document["paths"]["/api/v2/reading-sessions"]["post"]["responses"]["200"]["content"]
+            document["paths"]["/api/v2/readingSessions"]["post"]["responses"]["200"]["content"]
                 ["application/json"]["schema"]["$ref"]
                 .as_str(),
             Some("#/components/schemas/ReadingSessionCreatedResponse")

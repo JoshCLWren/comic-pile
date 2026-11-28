@@ -63,9 +63,9 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 150 (150 native-rust + 0 python-fastapi).
+- Live v2 operations: 157 (157 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_roll.rs` (via `vercel.json`).
-- Full Python-handler surface: 27 operations (v1 27 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
+- Full Python-handler surface: 22 operations (v1 22 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_roll.rs` (Rust JSON 404).
 - Full-surface inventory (v2 + v1 + unversioned + catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
 - Full caller lists and ingress destinations: see `docs/api/v2-route-inventory.json` (authoritative).
@@ -85,12 +85,14 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #4836 (11): `GET /api/v2/creators -> native-rust`; `GET /api/v2/creators/compare -> native-rust`; `GET /api/v2/creators/discoveries -> native-rust`; `GET /api/v2/creators/summaries -> native-rust`; `GET /api/v2/creators/team-chemistry -> native-rust`; `GET /api/v2/creators/{creator_key} -> native-rust`; `GET /api/v2/creators/{creator_key}/metrics/rating-distribution/{rating_value} -> native-rust`; `GET /api/v2/creators/{creator_key}/metrics/role-stats/{role} -> native-rust`; `GET /api/v2/creators/{creator_key}/metrics/series-stats/{series_key} -> native-rust`; `GET /api/v2/creators/{creator_key}/metrics/{metric_type} -> native-rust`; `GET /api/v2/creators/{creator_key}/series/{series_key}/issues -> native-rust`
 - #4838 (18): `GET /api/v2/continuity-plans/ -> native-rust`; `POST /api/v2/continuity-plans/ -> native-rust`; `POST /api/v2/continuity-plans/from-reading-order -> native-rust`; `POST /api/v2/continuity-plans/release-sources/ -> native-rust`; `DELETE /api/v2/continuity-plans/release-sources/{source_id} -> native-rust`; `PATCH /api/v2/continuity-plans/release-sources/{source_id} -> native-rust`; `DELETE /api/v2/continuity-plans/{plan_id} -> native-rust`; `GET /api/v2/continuity-plans/{plan_id} -> native-rust`; `PUT /api/v2/continuity-plans/{plan_id} -> native-rust`; `DELETE /api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id} -> native-rust`; `POST /api/v2/continuity-plans/{plan_id}/dependencies/{dependency_id} -> native-rust`; `GET /api/v2/continuity-plans/{plan_id}/membership -> native-rust`; `POST /api/v2/continuity-plans/{plan_id}/reading-orders/project -> native-rust`; `GET /api/v2/continuity-plans/{plan_id}/release-sources/ -> native-rust`; `GET /api/v2/continuity-plans/{plan_id}/release-sources/reader -> native-rust`; `GET /api/v2/dependencies/blocked -> native-rust`; `GET /api/v2/dependencies/{dependency_id} -> native-rust`; `PATCH /api/v2/dependencies/{dependency_id} -> native-rust`
 - #4839 (4): `GET /api/v2/reading-sessions/{session_id}/details -> native-rust`; `GET /api/v2/reading-sessions/{session_id}/snapshots -> native-rust`; `GET /api/v2/undo/{session_id}/snapshots -> native-rust`; `POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore -> native-rust`
+- #4841 (6): `POST /api/v2/reading-order-groups/{group_id}/issue-ranges -> native-rust`; `POST /api/v2/reading-order-groups/{group_id}/members -> native-rust`; `DELETE /api/v2/reading-order-groups/{group_id}/members/{member_id} -> native-rust`; `GET /api/v2/reading-order-groups/{group_id}/reading-plans -> native-rust`; `POST /api/v2/reading-order-groups:resolveMemberships -> native-rust`; `GET /api/v2/threads/{thread_id}/reading-order-group-memberships -> native-rust`
 - #4844 (9): `GET /api/v2/reading-lists/issue-candidates -> native-rust`; `POST /api/v2/reading-lists/{list_id}/adoption-commits -> native-rust`; `GET /api/v2/reading-lists/{list_id}/export -> native-rust`; `GET /api/v2/reading-lists/{list_id}/overlap-decisions -> native-rust`; `PUT /api/v2/reading-lists/{list_id}/overlap-decisions -> native-rust`; `DELETE /api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id} -> native-rust`; `POST /api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits -> native-rust`; `POST /api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/applications -> native-rust`; `POST /api/v2/series-mapping-commits -> native-rust`
 - #4849 (1): `GET /api/v2/releases -> native-rust`
 - #4850 (4): `POST /api/v2/roll/dismiss-pending -> native-rust`; `POST /api/v2/roll/override -> native-rust`; `POST /api/v2/roll/switch-prerequisite -> native-rust`; `POST /api/v2/roll/unsnooze -> native-rust`
 - #4851 (4): `GET /api/v2/reading-orders/ -> native-rust`; `POST /api/v2/reading-orders/{reading_order_id}/items -> native-rust`; `POST /api/v2/reading-plan-sync/runs -> native-rust`; `GET /api/v2/reading-plan-sync/status -> native-rust`
 - #4855 (1): `GET /api/v2/demo-roll -> native-rust`
 - #5435 (5): `POST /api/v2/queue-exclusion-groups/{group_id}/restore -> native-rust`; `POST /api/v2/queue-exclusions -> native-rust`; `POST /api/v2/queue-exclusions/restore -> native-rust`; `POST /api/v2/queue-exclusions/status:check -> native-rust`; `POST /api/v2/reading-lists/memberships:check -> native-rust`
+- #5702 (1): `POST /api/v2/threads -> native-rust`
 <!-- route-burndown:end -->
 
 ### Route generation ownership (bot-owned)
@@ -155,6 +157,7 @@ ty check --error-on-warning
 **Required:**
 1. Before the first Python commit of a session, run `bash scripts/install-git-hooks.sh` so Cursor's remapped `core.hooksPath` can still chain to `.git/hooks/pre-commit`.
 2. After the last Python edit, run `ruff check .` and `ty check --error-on-warning` against the whole repo, plus `bash scripts/lint.sh` for the other repository checks.
+   After the last Rust edit, run `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh` (format check, Clippy with `-D warnings`, and `cargo check`). The pre-commit hook formats staged Rust files and the pre-push hook checks Rust, but a remapped `core.hooksPath` can skip both.
 3. Re-run after every later edit. A green run is invalid the moment sources change.
 4. Fix every Ruff, ty, lint, test, and build finding locally. Do not use CI to discover them.
 
@@ -177,7 +180,7 @@ Run only targeted tests locally: select the test files or cases covering the cha
 including focused regression tests for bugs and focused Chromium tests for browser behavior.
 Leave full backend/frontend suites to CI. There is no Python application code to test;
 repository tooling tests under `tests/` are run per affected file. The pre-push hook runs lint,
-frontend unit tests, and the UI audit only. Python coverage thresholds are retired; frontend and
+Rust format and Clippy, frontend unit tests, and the UI audit only. Python coverage thresholds are retired; frontend and
 Rust gates remain authoritative. Do not run bare `pytest`, `pnpm test`, `cargo test --workspace`,
 or `pnpm run test:coverage` locally unless Josh explicitly requests a full local run. A CI failure calls for targeted local reproduction and repair, not a
 full local suite rerun.

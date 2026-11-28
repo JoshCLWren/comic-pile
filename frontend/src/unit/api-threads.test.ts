@@ -16,6 +16,41 @@ describe('threadsApi.create', () => {
   })
 })
 
+describe('threadsApi.update', () => {
+  it('patches the canonical v2 thread resource and derives update_mask (#5703)', async () => {
+    const client = createHttpClientStub()
+    client.patch.mockResolvedValueOnce({ id: 5, title: 'Renamed' })
+
+    const api = createThreadsApi(client)
+    await api.update(5, {
+      title: 'Renamed',
+      notes: 'kept',
+      expected: { title: 'Old', format: 'Comic', notes: null, manual_creator_credits: [] },
+    })
+
+    expect(client.patch).toHaveBeenCalledTimes(1)
+    expect(client.patch).toHaveBeenCalledWith('/v2/threads/5', {
+      title: 'Renamed',
+      notes: 'kept',
+      update_mask: ['title', 'notes'],
+      expected: { title: 'Old', format: 'Comic', notes: null, manual_creator_credits: [] },
+    })
+  })
+})
+
+describe('threadsApi.delete', () => {
+  it('deletes the canonical v2 thread resource (#5703)', async () => {
+    const client = createHttpClientStub()
+    client.delete.mockResolvedValueOnce(undefined)
+
+    const api = createThreadsApi(client)
+    await api.delete(9)
+
+    expect(client.delete).toHaveBeenCalledTimes(1)
+    expect(client.delete).toHaveBeenCalledWith('/v2/threads/9')
+  })
+})
+
 describe('threadsApi.checkExcludedStatus', () => {
   it('aggregates excluded and active ids across chunks', async () => {
     const client = createHttpClientStub()
@@ -52,5 +87,38 @@ describe('threadsApi.checkExcludedStatus', () => {
     const result = await api.checkExcludedStatus([7, 8])
 
     expect(result).toEqual({ excluded_thread_ids: [7], active_thread_ids: [] })
+  })
+})
+
+describe('threadsApi.checkPotentialDuplicates', () => {
+  it('posts the advisory lookup to the v2 collection custom method (#5705)', async () => {
+    const client = createHttpClientStub()
+    const request = {
+      title: 'Amazing Spider-Man',
+      format: 'Comic',
+      comicvine_volume_id: 4050,
+      exclude_thread_id: 12,
+    }
+    client.post.mockResolvedValueOnce({ matches: [] })
+
+    const api = createThreadsApi(client)
+    const result = await api.checkPotentialDuplicates(request)
+
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenCalledWith('/v2/threads:checkDuplicates', request)
+    expect(result).toEqual({ matches: [] })
+  })
+
+  it('sends only the fields the caller supplied', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ matches: [] })
+
+    const api = createThreadsApi(client)
+    await api.checkPotentialDuplicates({ title: 'Saga', format: 'Comic' })
+
+    expect(client.post).toHaveBeenCalledWith('/v2/threads:checkDuplicates', {
+      title: 'Saga',
+      format: 'Comic',
+    })
   })
 })

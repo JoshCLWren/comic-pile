@@ -8,6 +8,7 @@ pub mod bug_reports;
 pub mod catalog_commit;
 pub mod catalog_series_mapping_preview;
 pub mod cbl_catalog;
+pub mod cbl_ingest;
 pub mod comicvine_issue;
 pub mod comicvine_limits;
 pub mod comicvine_matching;
@@ -64,6 +65,7 @@ pub mod reading_eligibility;
 pub mod reading_graph;
 pub mod reading_inputs;
 pub mod reading_list;
+pub mod reading_list_replacement;
 pub mod reading_mode;
 pub mod reading_orders;
 pub mod reading_plan_reader;
@@ -75,7 +77,6 @@ pub mod recommendation_explanation;
 pub mod releases;
 pub mod roll_exclusions;
 pub mod roll_offer;
-pub mod roll_override;
 pub mod roll_pool;
 pub mod roll_reset;
 pub mod roll_resources;
@@ -85,6 +86,7 @@ pub mod same_path_openapi;
 mod session_bandwidth;
 pub mod session_details;
 pub mod session_history;
+pub mod session_list;
 pub mod tags;
 pub mod taste_discoveries;
 pub mod thread_issues;
@@ -119,7 +121,6 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-
 /// Runtime dependencies. Never log this state or its credentials.
 pub struct AppState {
     pub pool: Pool,
@@ -610,6 +611,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         apply_custom_cbl, delete_overlap_decision, export_custom_cbl, get_overlap_decisions,
         save_overlap_decision, search_custom_cbl_issues,
     };
+    use reading_list_replacement::{commit_replacement, preview_replacement, undo_replacement};
     Router::new()
         .route(
             "/health",
@@ -653,23 +655,19 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/auth/reset-password",
             post(auth::handlers::reset_password),
         )
-        .route("/api/v1/auth/register", post(auth::handlers::register))
-        .route("/api/v1/auth/login", post(auth::handlers::login))
-        .route("/api/v1/auth/refresh", post(auth::handlers::refresh))
-        .route("/api/v1/auth/logout", post(auth::handlers::logout))
-        .route("/api/v1/auth/csrf", get(auth::handlers::csrf))
-        .route("/api/v1/auth/me", get(auth::handlers::me))
-        .route(
-            "/api/v1/auth/forgot-password",
-            post(auth::handlers::forgot_password),
-        )
-        .route(
-            "/api/v1/auth/reset-password",
-            post(auth::handlers::reset_password),
-        )
+        // #4549: the former /api/v1/auth/* and /api/auth/* aliases are retired.
+        // Canonical /api/v2/auth/* is the only live auth surface; both routers
+        // and the CSRF exemption list must stay in sync with this decision.
         .route(
             "/api/v2/series-mapping-commits",
             post(catalog_commit::commit_series_mapping_handler),
+        )
+        // #5716: AIP-136 stateless collection custom method. The v1 preview
+        // alias stays mounted only until production proof retires it; no new
+        // caller may use it.
+        .route(
+            "/api/v2/seriesMappings:preview",
+            post(catalog_series_mapping_preview::preview_series_mappings_v2),
         )
         .route(
             "/api/v1/catalog/series-mappings/preview",
@@ -679,6 +677,16 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v1/continuity-plans/{plan_id}/reading-orders/project-preview",
             post(continuity_plans_project_preview::preview_plan_projection_handler),
         )
+        // #5715: canonical AIP-136 stateless resource custom method. The v1
+        // preview alias stays mounted only until production proof retires it;
+        // no new caller may use it. matchit (axum 0.8) requires a capture to own
+        // its whole segment, so the mounted pattern captures the final segment
+        // and the handler dispatches on the exact `:previewReadingOrderProjection`
+        // suffix. The wire URL and published contract stay canonical.
+        .route(
+            "/api/v2/continuityPlans/{*custom_method}",
+            post(continuity_plans_project_preview::preview_reading_order_projection_v2),
+        )
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
             get(issue_identity_adoption_preview::api_cbl_adoption_preview_handler),
@@ -686,20 +694,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
             post(issue_identity_cbl_reading_graph_preview::preview_cbl_reading_graph_handler),
-        )
-        .route("/api/auth/register", post(auth::handlers::register))
-        .route("/api/auth/login", post(auth::handlers::login))
-        .route("/api/auth/refresh", post(auth::handlers::refresh))
-        .route("/api/auth/logout", post(auth::handlers::logout))
-        .route("/api/auth/csrf", get(auth::handlers::csrf))
-        .route("/api/auth/me", get(auth::handlers::me))
-        .route(
-            "/api/auth/forgot-password",
-            post(auth::handlers::forgot_password),
-        )
-        .route(
-            "/api/auth/reset-password",
-            post(auth::handlers::reset_password),
         )
         .route("/api/v2/roll/bootstrap", get(bootstrap::bootstrap_v2))
         .route("/api/v2/demo-roll", get(demo::read_demo_roll))
@@ -709,7 +703,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/roll/eligible-issue-ids",
             get(roll_resources::eligible_issue_ids),
         )
-        .route("/api/v2/roll/override", post(roll_override::override_roll))
         .route(
             "/api/v1/roll/events/{event_id}/recommendation-explanation",
             get(recommendation_explanation::get_recommendation_explanation),
@@ -722,19 +715,27 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/roll/switch-prerequisite",
             post(roll_switch_prerequisite::switch_prerequisite),
         )
+        // Canonical AIP-122 reading-session collection (#5708). All verbs live
+        // under the one lowerCamelCase resource name; no hyphenated v2 alias
+        // and no Rust-served v1 session route is published.
         .route(
-            "/api/v2/reading-sessions",
+            "/api/v2/readingSessions",
+            get(session_list::list_reading_sessions),
+        )
+        .route(
+            "/api/v2/readingSessions",
             post(bootstrap::initialize_session),
         )
-        // Session reads moved to the resource-shaped v2 surface (#4335).
-        // The v1 single-session/list reads and the unversioned aliases are
-        // retired (#4343); only the snapshot and details reads remain.
         .route(
-            "/api/v2/reading-sessions/{session_id}/snapshots",
+            "/api/v2/readingSessions/{session_id}",
+            get(session_list::get_reading_session),
+        )
+        .route(
+            "/api/v2/readingSessions/{session_id}/snapshots",
             get(session_history::list_session_snapshots),
         )
         .route(
-            "/api/v2/reading-sessions/{session_id}/details",
+            "/api/v2/readingSessions/{session_id}/details",
             get(session_details::get_session_details),
         )
         // Undo snapshots list and restore (issues #4839, #4838/#4335)
@@ -802,6 +803,17 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v2/threads",
             get(threads::list_threads).post(thread_lifecycle::create_thread_v2),
+        )
+        // #5705: AIP-136 advisory collection custom method. It is registered
+        // separately from `GET /v2/threads` so the list/filter contract stays
+        // untouched, and the Vercel entry has a matching outer route.
+        .route(
+            "/api/v2/threads:checkDuplicates",
+            post(thread_lifecycle::check_potential_duplicates_v2),
+        )
+        .route(
+            "/api/v2/threads/{thread_id}",
+            patch(thread_lifecycle::patch_thread).delete(thread_lifecycle::delete_thread_v2),
         )
         .route(
             "/api/v1/threads/{thread_id}",
@@ -878,6 +890,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/threads/{thread_id}/reading-orders",
             get(thread_ordering::get_thread_reading_orders),
+        )
+        // #5715: canonical AIP-122 collection spelling for the same
+        // owner-scoped read. The v1 alias remains only for legacy callers.
+        .route(
+            "/api/v2/threads/{thread_id}/readingOrders",
+            get(thread_ordering::get_thread_reading_orders_v2),
         )
         .route(
             "/api/v1/threads/completed/threads",
@@ -986,6 +1004,21 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
             delete(delete_overlap_decision),
+        )
+        // #4026: explicit-target, source-aware replacement with a reversible
+        // list-only snapshot. Custom-method spellings follow AIP-136; the
+        // existing `reading-lists` collection spelling is retained for callers.
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements:preview",
+            post(preview_replacement),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements",
+            post(commit_replacement),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements:undo",
+            post(undo_replacement),
         )
         .route(
             "/api/v2/continuity-plans/{plan_id}/reader",
@@ -1217,7 +1250,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/v2/threads/{thread_id}/issues",
-            post(issue_mutation::create_issues),
+            post(issue_mutation::create_issues).get(issue_read::list_thread_issues),
+        )
+        .route(
+            "/api/v2/threads/{thread_id}/creatorCredits",
+            get(thread_issues::list_thread_creator_credits),
         )
         .route(
             "/api/v2/threads/{thread_id}/issues/preview",
@@ -1406,29 +1443,28 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/reading-mode/suggestions",
             post(reading_mode::suggest_reading_mode),
         )
+        // #5710: the v2 collection is the single reading-order-group CRUD
+        // authority. The retired v1 list/Get/PATCH/DELETE/detail paths are no
+        // longer mounted and terminate at the Rust JSON 404 fallback.
         .route(
-            "/api/v1/reading-order-groups/",
-            get(dependency_groups::list_groups),
+            "/api/v2/readingOrderGroups",
+            get(dependency_groups::list_groups_v2),
         )
         .route(
-            "/api/v1/reading-order-groups/",
-            post(dependency_groups::create_group),
+            "/api/v2/readingOrderGroups",
+            post(dependency_groups::create_group_v2),
         )
         .route(
-            "/api/v1/reading-order-groups/{group_id}",
-            get(dependency_groups::get_group),
+            "/api/v2/readingOrderGroups/{group_id}",
+            get(dependency_groups::get_group_v2),
         )
         .route(
-            "/api/v1/reading-order-groups/{group_id}",
-            patch(dependency_groups::update_group),
+            "/api/v2/readingOrderGroups/{group_id}",
+            patch(dependency_groups::update_group_v2),
         )
         .route(
-            "/api/v1/reading-order-groups/{group_id}",
-            delete(dependency_groups::delete_group),
-        )
-        .route(
-            "/api/v1/reading-order-groups/{group_id}/detail",
-            get(dependency_groups::get_group_detail),
+            "/api/v2/readingOrderGroups/{group_id}",
+            delete(dependency_groups::delete_group_v2),
         )
         .route(
             "/api/v1/reading-order-groups/{group_id}/order",
@@ -1557,6 +1593,63 @@ mod tests {
             ("POST", "/api/v1/reading-order-groups/7/members"),
             ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
             ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
+        ] {
+            let response = router(Arc::clone(&state))
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&bytes),
+                r#"{"detail":"Not Found"}"#,
+                "{method} {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn v2_group_crud_is_mounted_and_retired_v1_crud_returns_404_in_inner_router() {
+        let config = Config::from_lookup(|name| match name {
+            "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-secret".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = Arc::new(AppState::new(config).unwrap());
+        for (method, uri) in [
+            ("GET", "/api/v2/readingOrderGroups"),
+            ("POST", "/api/v2/readingOrderGroups"),
+            ("GET", "/api/v2/readingOrderGroups/7"),
+            ("PATCH", "/api/v2/readingOrderGroups/7"),
+            ("DELETE", "/api/v2/readingOrderGroups/7"),
+        ] {
+            let response = router(Arc::clone(&state))
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_ne!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+        }
+        for (method, uri) in [
+            ("GET", "/api/v1/reading-order-groups/"),
+            ("POST", "/api/v1/reading-order-groups/"),
+            ("GET", "/api/v1/reading-order-groups/7"),
+            ("PATCH", "/api/v1/reading-order-groups/7"),
+            ("DELETE", "/api/v1/reading-order-groups/7"),
+            ("GET", "/api/v1/reading-order-groups/7/detail"),
+            ("GET", "/api/v2/readingOrderGroups/7/detail"),
         ] {
             let response = router(Arc::clone(&state))
                 .oneshot(

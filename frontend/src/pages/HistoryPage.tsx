@@ -9,6 +9,7 @@ import { issuesApi } from '../services/api-issues'
 import { queryClient } from '../query/queryClient'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { useBulkReadOperations } from '../hooks/useBulkReadOperations'
+import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 
 /**
  * Shared recovery action for the bounded-loading and load-failure states.
@@ -52,6 +53,18 @@ function activityLabel(type: string): string {
     default:
       return type.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
   }
+}
+
+/**
+ * Resolve a canonical owned issue id from the owner-scoped activity projection.
+ *
+ * Sessionless history can contain legacy events that only carry a thread title
+ * and issue number. Those hints are never an owned issue identity, so they must
+ * not be promoted into a card, cover, or mapping target. A non-positive or
+ * non-integer placeholder is rejected for the same reason.
+ */
+function canonicalActivityIssueId(id: number | null | undefined): number | null {
+  return id != null && Number.isInteger(id) && id > 0 ? id : null
 }
 
 function formatDie(value: number | null | undefined): string | null {
@@ -125,7 +138,9 @@ export default function HistoryPage() {
   // One bounded batch projection for the visible page of exact owned issues;
   // never one request per rendered row.
   const visibleIssueIds = useMemo(
-    () => (activity ?? []).map((item) => item.issue_id).filter((id): id is number => id != null),
+    () => (activity ?? [])
+      .map((item) => canonicalActivityIssueId(item.issue_id))
+      .filter((id): id is number => id != null),
     [activity],
   )
   const cardsQuery = useIssueCards(visibleIssueIds)
@@ -135,13 +150,18 @@ export default function HistoryPage() {
     setRestoringThreadId(threadId)
     setRestoreMessage(null)
     try {
-      const ids: number[] = []
-      let pageToken: string | undefined
-      do {
-        const page = await issuesApi.list(threadId, { status: 'read', page_size: 100, page_token: pageToken })
-        ids.push(...page.issues.map((i) => i.id))
-        pageToken = page.next_page_token ?? undefined
-      } while (pageToken)
+      const collected = await collectAllPages({
+        fetchPage: (token) => issuesApi.list(threadId, {
+          status: 'read', page_size: 100, page_token: token ?? undefined,
+        }),
+        selectItems: (page) => page.issues.map((issue) => issue.id),
+        selectNextToken: (page) => page.next_page_token || null,
+        maxPages: MAX_ISSUE_COLLECTION_PAGES,
+      })
+      if (collected.stopReason === 'max-pages') {
+        throw new Error('Unable to load every read issue for this series.')
+      }
+      const ids = collected.items
       if (ids.length === 0) {
         setRestoreMessage('No read issues to restore.')
         return
@@ -251,6 +271,7 @@ export default function HistoryPage() {
       >
         {activity.map((item) => {
           const progression = dieProgression(item)
+          const canonicalIssueId = canonicalActivityIssueId(item.issue_id)
           return (
             <div key={item.event_id} role="listitem" className="flex gap-3 md:gap-4 py-4 px-2 md:px-3">
               <div className="w-16 md:w-20 shrink-0">
@@ -282,14 +303,14 @@ export default function HistoryPage() {
                   </p>
                 )}
 
-                {item.issue_id != null && (
-                  <div className="pt-1">
+                {canonicalIssueId != null && (
+                  <div className="pt-1" data-testid="history-issue-actions">
                     <CompactIssueCardTrigger
-                      issueId={item.issue_id}
+                      issueId={canonicalIssueId}
                       threadTitle={item.thread_title ?? 'Deleted series'}
-                      issueNumber={item.issue_number ?? cardsByIssue.get(item.issue_id)?.issue_number ?? '?'}
-                      status={cardsByIssue.get(item.issue_id)?.status === 'read' ? 'read' : 'unread'}
-                      card={cardsByIssue.get(item.issue_id) ?? null}
+                      issueNumber={item.issue_number ?? cardsByIssue.get(canonicalIssueId)?.issue_number ?? '?'}
+                      status={cardsByIssue.get(canonicalIssueId)?.status === 'read' ? 'read' : 'unread'}
+                      card={cardsByIssue.get(canonicalIssueId) ?? null}
                       hideTitle
                     />
                   </div>

@@ -13,7 +13,7 @@ import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
 import { queryClient } from '../../query/queryClient'
 import { PositionMenuProvider } from '../../contexts/PositionMenuProvider'
-import type { ThreadListItem, ThreadCreatePayload, ThreadUpdatePayload } from '../../types'
+import type { ThreadListItem, ThreadCreatePayload, ThreadPatchPayload } from '../../types'
 import CompletedThreadsSection from './CompletedThreadsSection'
 import ExcludedThreadsSection from './ExcludedThreadsSection'
 import { QueueControls } from './QueueControls'
@@ -59,8 +59,7 @@ export default function QueuePage() {
   } = queueLoader
 
   // Series that show the per-row `Map series` repair action (everything except
-  // fully mapped or non-issue-tracked rows) are the bulk action's scope, and an
-  // open run keeps reading the cursor so the batch covers the whole queue.
+  // fully mapped or non-issue-tracked rows) are the bulk action's scope; an open run keeps reading the cursor.
   const bulkMapping = useQueueBulkMapping(queueLoader)
   const { data: rollBootstrap } = useRollBootstrap()
   const createMutation = useCreateThread()
@@ -95,7 +94,7 @@ export default function QueuePage() {
     [createMutation],
   )
   const submitEdit = useCallback(
-    (input: { id: number; data: ThreadUpdatePayload }) => updateMutation.mutate(input),
+    (input: { id: number; data: ThreadPatchPayload }) => updateMutation.mutate(input),
     [updateMutation],
   )
   const submitReactivate = useCallback(
@@ -270,6 +269,7 @@ export default function QueuePage() {
           createForm={modals.createForm}
           editForm={modals.editForm}
           createError={modals.createError}
+          editError={modals.editError}
           setCreateForm={modals.setCreateForm}
           setEditForm={modals.setEditForm}
           issuePreview={modals.issuePreview}

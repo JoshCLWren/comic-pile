@@ -60,145 +60,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/csrf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Documentation-only operation for the mounted v2 CSRF handler. */
-        get: operations["csrf_documentation___api_v1_auth_csrf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/forgot-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Documentation-only operation for the mounted v2 forgot-password handler. */
-        post: operations["forgot_password_documentation___api_v1_auth_forgot_password"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Documentation-only operation for the mounted v2 login handler. */
-        post: operations["login_documentation___api_v1_auth_login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Documentation-only operation for the mounted v2 logout handler. */
-        post: operations["logout_documentation___api_v1_auth_logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Documentation-only operation for the mounted v2 current-user handler. */
-        get: operations["me_documentation___api_v1_auth_me"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Documentation-only operation for the mounted v2 refresh handler.
-         * @description The refresh cookie is an alternative to the optional JSON body token.
-         */
-        post: operations["refresh_documentation___api_v1_auth_refresh"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Documentation-only operation for the mounted v2 registration handler. */
-        post: operations["register_documentation___api_v1_auth_register"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/reset-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Documentation-only operation for the mounted v2 reset-password handler. */
-        post: operations["reset_password_documentation___api_v1_auth_reset_password"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/bug-reports/": {
         parameters: {
             query?: never;
@@ -542,11 +403,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Documentation-only operation for listing reading-order groups. */
-        get: operations["dependency_groups_list"];
+        /**
+         * List Groups
+         * @description List the current user's groups and memberships.
+         */
+        get: operations["list_groups_api_v1_reading_order_groups__get"];
         put?: never;
-        /** Documentation-only operation for creating a reading-order group. */
-        post: operations["dependency_groups_create"];
+        /**
+         * Create Group
+         * @description Create a user-owned named group.
+         */
+        post: operations["create_group_api_v1_reading_order_groups__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -560,16 +427,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Documentation-only operation for fetching one group. */
-        get: operations["dependency_groups_get"];
+        /**
+         * Get Group
+         * @description Return one owned group.
+         */
+        get: operations["get_group_api_v1_reading_order_groups__group_id__get"];
         put?: never;
         post?: never;
-        /** Documentation-only operation for deleting one group. */
-        delete: operations["dependency_groups_delete"];
+        /**
+         * Delete Group
+         * @description Delete one owned group and its memberships.
+         */
+        delete: operations["delete_group_api_v1_reading_order_groups__group_id__delete"];
         options?: never;
         head?: never;
-        /** Documentation-only operation for renaming one group. */
-        patch: operations["dependency_groups_update"];
+        /**
+         * Update Group
+         * @description Rename one owned group.
+         */
+        patch: operations["update_group_api_v1_reading_order_groups__group_id__patch"];
         trace?: never;
     };
     "/api/v1/reading-order-groups/{group_id}/detail": {
@@ -579,8 +455,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Documentation-only operation for fetching enriched group detail. */
-        get: operations["dependency_groups_get_detail"];
+        /**
+         * Get Group Detail
+         * @description Return one owned group with enriched member, plan, and project data.
+         */
+        get: operations["get_group_detail_api_v1_reading_order_groups__group_id__detail_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1843,6 +1722,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stateless AIP-136 custom method: deterministically preview how a continuity plan would project into a reading order. No plan, reading order or item is written; confirmation is a separate durable v2 operation that revalidates the plan. */
+        post: operations["preview_reading_order_projection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/creators": {
         parameters: {
             query?: never;
@@ -2734,6 +2630,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/reading-lists/{list_id}/replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /api/v2/reading-lists/{list_id}/replacements`
+         * @description Commits one owner-scoped transaction. A stale list version, stale source
+         *     hash/revision, or an unapproved removal of a saved manual entry fails before
+         *     any row is touched. On success a list-only snapshot is retained for Undo.
+         */
+        post: operations["replacement_commit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/reading-lists/{list_id}/replacements:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /api/v2/reading-lists/{list_id}/replacements:preview`
+         * @description Read-only. Shows the exact owned list, the source-evaluated after state,
+         *     manual extras that would be dropped, and overlap choices. No rows are
+         *     written, so canceling the review cannot change the list.
+         */
+        post: operations["replacement_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/reading-lists/{list_id}/replacements:undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /api/v2/reading-lists/{list_id}/replacements:undo`
+         * @description Restores only list membership, ordering, gating intents and overlap choices
+         *     from the retained snapshot. Read events, ratings, collections, other lists
+         *     and all physical Issues are untouched. A changed list version fails closed.
+         */
+        post: operations["replacement_undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/reading-mode": {
         parameters: {
             query?: never;
@@ -2936,14 +2898,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/reading-sessions": {
+    "/api/v2/readingOrderGroups": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Documentation-only operation for listing v2 reading-order groups. */
+        get: operations["reading_order_groups_list"];
+        put?: never;
+        /** Documentation-only operation for creating a v2 reading-order group. */
+        post: operations["reading_order_groups_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/readingOrderGroups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documentation-only operation for the canonical v2 group Get.
+         * @description The enriched detail view is folded into this resource read; v2 publishes no
+         *     separate `/detail` action path (#5710).
+         */
+        get: operations["reading_order_groups_get"];
+        put?: never;
+        post?: never;
+        /** Documentation-only operation for deleting a v2 reading-order group. */
+        delete: operations["reading_order_groups_delete"];
+        options?: never;
+        head?: never;
+        /** Documentation-only operation for renaming a v2 reading-order group. */
+        patch: operations["reading_order_groups_update"];
+        trace?: never;
+    };
+    "/api/v2/readingSessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Documentation-only List operation for the canonical collection. */
+        get: operations["list_reading_sessions_documentation"];
         put?: never;
         /** Documentation-only operation for the mounted v2 reading-session initializer. */
         post: operations["initialize_session_documentation"];
@@ -2953,7 +2957,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/reading-sessions/{session_id}/details": {
+    "/api/v2/readingSessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Documentation-only Get operation for the canonical collection. */
+        get: operations["get_reading_session_documentation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/readingSessions/{session_id}/details": {
         parameters: {
             query?: never;
             header?: never;
@@ -2970,7 +2991,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/reading-sessions/{session_id}/snapshots": {
+    "/api/v2/readingSessions/{session_id}/snapshots": {
         parameters: {
             query?: never;
             header?: never;
@@ -3117,23 +3138,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/roll/override": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Documentation-only operation for the mounted v2 manual pick. */
-        post: operations["override_roll_documentation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/roll/reset": {
         parameters: {
             query?: never;
@@ -3196,6 +3200,23 @@ export interface paths {
         put?: never;
         /** OpenAPI path documentation for the series-mapping commit endpoint. */
         post: operations["commit_documentation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/seriesMappings:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stateless AIP-136 collection custom method: build a read-only series-mapping preview and a signed idempotency token for the durable commit. No mappings, receipts, history or provider state are written. */
+        post: operations["preview_series_mappings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3402,6 +3423,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/threads/{thread_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete an owned Thread (AIP-135). A second delete, or a delete of a foreign or already deleted Thread, returns 404. Never 403. */
+        delete: operations["delete_thread_v2_documentation"];
+        options?: never;
+        head?: never;
+        /** @description Partially update an owned Thread (AIP-134). Omitted fields are preserved. When `update_mask` is supplied only its fields are applied; a masked field missing from the body is cleared. An `expected` precondition that no longer matches the committed row returns 409 with `detail.code = thread_edit_conflict` and the current values. Foreign or deleted Threads return 404, never 403. */
+        patch: operations["patch_thread_documentation"];
+        trace?: never;
+    };
+    "/api/v2/threads/{thread_id}/creatorCredits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documentation-only operation for the canonical v2 thread-scoped credit
+         *     projection (#5706). The v1 bulk creator URL stays on the legacy response;
+         *     this v2 operation adds bounded pagination around the same stored credits.
+         */
+        get: operations["thread_creator_credits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/threads/{thread_id}/issue-order": {
         parameters: {
             query?: never;
@@ -3429,7 +3489,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Documentation-only operation for the canonical v2 thread issue collection
+         *     (#5706). The v2 path is mounted to the same owner-scoped, paginated handler
+         *     as the retained v1 same-path read, so both URLs share one wire contract.
+         */
+        get: operations["list_thread_issues_v2"];
         put?: never;
         /**
          * Documentation-only operation for the mounted issue-create resource.
@@ -3493,6 +3558,40 @@ export interface paths {
         get: operations["dependency_groups_v2_list_thread_group_memberships"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/threads/{thread_id}/readingOrders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the authenticated reader's reading orders that contain the given thread. A foreign or unknown thread is an empty collection. */
+        get: operations["list_thread_reading_orders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/threads:checkDuplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Advisory AIP-136 collection custom method: report existing volumes that may be the proposed series. Does not create a Thread. Results are owner-scoped, exclude a named thread, and are capped at five matches. */
+        post: operations["check_duplicates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4198,6 +4297,15 @@ export interface components {
                 [key: string]: string;
             };
             idempotency_key?: string | null;
+            /**
+             * Format: int32
+             * @description Expected version of the owner-scoped canonical Reading List. When the
+             *     source has already been adopted, a mismatch fails the whole commit with
+             *     409 before any row is written, so a stale preview cannot overwrite a
+             *     list the reader edited after the preview was produced.
+             */
+            list_version?: number | null;
+            overlap_decisions?: components["schemas"]["Value"] | null;
             revision_sha: string;
             series_decisions?: components["schemas"]["CommitSeriesDecision"][];
             series_overrides?: components["schemas"]["CommitEntryOverride"][];
@@ -4205,14 +4313,29 @@ export interface components {
         CblAdoptionCommitResponseWire: {
             created_at: string;
             created_positions: number[];
+            /**
+             * Format: int32
+             * @description Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is
+             *     the identity a caller must use to reopen or update the adopted list;
+             *     the legacy Plan `id` above is kept only for the compatibility projection.
+             */
+            custom_cbl_list_id?: number;
             excluded_positions: number[];
             /** Format: int32 */
             id: number;
             lanes: Record<string, never>;
+            /**
+             * Format: int32
+             * @description Version of the canonical list after this commit. Pass it back as
+             *     `list_version` to guard a later commit against a stale list.
+             */
+            list_version?: number;
             name: string;
             nodes: Record<string, never>;
             ordering_mode: string;
+            overlap_decisions?: components["schemas"]["Value"] | null;
             reused_positions: number[];
+            selections?: components["schemas"]["Value"] | null;
             unresolved_positions: number[];
             updated_at: string;
             /** Format: int32 */
@@ -4451,6 +4574,19 @@ export interface components {
              */
             source_path: string;
             source_repository: string;
+        };
+        /** @description Body of `POST /api/v1/threads/check-duplicates`. */
+        CheckDuplicatesRequest: {
+            /** Format: int32 */
+            comicvine_volume_id?: number | null;
+            /** Format: int32 */
+            exclude_thread_id?: number | null;
+            format: string;
+            title: string;
+        };
+        /** @description Response of `POST /api/v1/threads/check-duplicates`. */
+        CheckDuplicatesResponse: {
+            matches: components["schemas"]["NativePotentialDuplicateMatch"][];
         };
         /**
          * CheckPotentialDuplicatesRequest
@@ -4939,11 +5075,11 @@ export interface components {
         CreatorDetailResponse: {
             coverage: components["schemas"]["CreatorSummaryCoverage"];
             headline_roles: string[];
-            insights?: components["schemas"]["CreatorInsights"] | null;
-            next_cursor?: string | null;
+            insights: components["schemas"]["CreatorInsights"] | null;
+            next_cursor: string | null;
             rated_issues: components["schemas"]["CreatorIssueRow"][];
-            rated_population_scope: string;
-            rating_distribution?: components["schemas"]["CreatorRatingDistribution"] | null;
+            rated_population_scope: components["schemas"]["CreatorRatedPopulationScope"];
+            rating_distribution: components["schemas"]["CreatorRatingDistribution"] | null;
             read_unrated_issues: components["schemas"]["CreatorIssueRow"][];
             role_stats: components["schemas"]["CreatorRoleStat"][];
             series_groups: components["schemas"]["CreatorSeriesGroup"][];
@@ -5037,11 +5173,11 @@ export interface components {
             lowest_rated_issues: components["schemas"]["CreatorIssueInsight"][];
             /** Format: int64 */
             min_series_sample: number;
-            most_rated_series?: components["schemas"]["CreatorSeriesInsight"] | null;
-            series_message?: string | null;
+            most_rated_series: components["schemas"]["CreatorSeriesInsight"] | null;
+            series_message: string | null;
             series_sample_met: boolean;
-            strongest_series?: components["schemas"]["CreatorSeriesInsight"] | null;
-            weakest_series?: components["schemas"]["CreatorSeriesInsight"] | null;
+            strongest_series: components["schemas"]["CreatorSeriesInsight"] | null;
+            weakest_series: components["schemas"]["CreatorSeriesInsight"] | null;
         };
         CreatorIssueInsight: {
             /** Format: double */
@@ -5057,11 +5193,11 @@ export interface components {
         };
         CreatorIssueRow: {
             /** Format: double */
-            effective_rating?: number | null;
+            effective_rating: number | null;
             /** Format: int64 */
             issue_id: number;
             issue_number: string;
-            rating_timestamp?: string | null;
+            rating_timestamp: string | null;
             roles: string[];
             sort_key: string;
             status: string;
@@ -5071,7 +5207,7 @@ export interface components {
         };
         CreatorListItem: {
             /** Format: double */
-            average_rating?: number | null;
+            average_rating: number | null;
             canonical_creator_key: string;
             display_name: string;
             normalized_roles: string[];
@@ -5151,6 +5287,11 @@ export interface components {
             /** Format: int64 */
             total_pages: number;
         };
+        /**
+         * @description Only headline roles contribute to the headline rated list.
+         * @enum {string}
+         */
+        CreatorRatedPopulationScope: "headline_roles_only";
         CreatorRatingBucket: {
             /** Format: int64 */
             count: number;
@@ -5172,7 +5313,7 @@ export interface components {
         };
         CreatorRoleStat: {
             /** Format: double */
-            average_rating?: number | null;
+            average_rating: number | null;
             /** Format: int64 */
             issue_count: number;
             /** Format: int64 */
@@ -5181,13 +5322,13 @@ export interface components {
         };
         CreatorSeriesGroup: {
             /** Format: double */
-            average_rating?: number | null;
+            average_rating: number | null;
             /** Format: double */
-            highest_rating?: number | null;
+            highest_rating: number | null;
             /** Format: double */
-            lowest_rating?: number | null;
+            lowest_rating: number | null;
             metadata_complete: boolean;
-            population_scope: string;
+            population_scope: components["schemas"]["CreatorSeriesPopulationScope"];
             /** Format: int64 */
             rated_issue_count: number;
             /** Format: int64 */
@@ -5220,19 +5361,19 @@ export interface components {
         };
         CreatorSeriesIssueListResponse: {
             /** Format: double */
-            average_rating?: number | null;
+            average_rating: number | null;
             /** Format: double */
-            highest_rating?: number | null;
+            highest_rating: number | null;
             issues: components["schemas"]["CreatorIssueRow"][];
             /** Format: int64 */
             limit: number;
             /** Format: double */
-            lowest_rating?: number | null;
+            lowest_rating: number | null;
             metadata_complete: boolean;
-            next_cursor?: string | null;
+            next_cursor: string | null;
             /** Format: int64 */
             offset: number;
-            population_scope: string;
+            population_scope: components["schemas"]["CreatorSeriesPopulationScope"];
             /** Format: int64 */
             rated_issue_count: number;
             roles: string[];
@@ -5243,6 +5384,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /**
+         * @description Every verified credited role contributes to the series aggregate.
+         * @enum {string}
+         */
+        CreatorSeriesPopulationScope: "all_verified_credits";
         CreatorSummariesResponse: {
             coverage: components["schemas"]["CreatorSummaryCoverage"];
             summaries: {
@@ -5268,7 +5414,7 @@ export interface components {
         };
         CreatorSummaryItem: {
             /** Format: double */
-            average_rating?: number | null;
+            average_rating: number | null;
             canonical_creator_key: string;
             display_name: string;
             normalized_roles: string[];
@@ -5386,6 +5532,8 @@ export interface components {
             thread_id: number;
         };
         CustomCBLIssueSearchResult: {
+            /** @description Exact provider-supplied CDN URL. Null when unmapped; never image bytes. */
+            cover_image_url?: string | null;
             /** Format: int32 */
             issue_id: number;
             issue_number: string;
@@ -6457,6 +6605,11 @@ export interface components {
             /** Thread Id */
             thread_id: number;
         };
+        /** @description One bounded page of the canonical reading-session collection. */
+        ListReadingSessionsResponse: {
+            next_page_token?: string | null;
+            reading_sessions: components["schemas"]["ReadingSessionResource"][];
+        };
         /**
          * @description Request body for username/password login.
          *
@@ -6687,6 +6840,23 @@ export interface components {
         NativeMigrateToIssuesSimpleRequest: {
             issue_number: string;
         };
+        /** @description One possible existing volume. */
+        NativePotentialDuplicateMatch: {
+            /** Format: int64 */
+            comicvine_volume_id?: number | null;
+            format: string;
+            /** Format: int32 */
+            issues_remaining: number;
+            match_type: string;
+            /** Format: int32 */
+            start_year?: number | null;
+            status: string;
+            /** Format: int32 */
+            thread_id: number;
+            title: string;
+            /** Format: int32 */
+            total_issues?: number | null;
+        };
         /** @description Confirmed provider series metadata for one queue row. */
         NativeQueueSeriesMetadata: {
             publisher?: string | null;
@@ -6808,35 +6978,6 @@ export interface components {
         NativeReadingOrderProjectionRequest: {
             /** Format: int32 */
             reading_order_id: number;
-        };
-        /** @description Response body: the Python `RollResponse` projection for a manual pick. */
-        NativeRollResponse: {
-            /** Format: int32 */
-            die_size: number;
-            explanation?: string | null;
-            format: string;
-            /** Format: int32 */
-            issue_id?: number | null;
-            issue_number?: string | null;
-            /** Format: int32 */
-            issues_remaining: number;
-            /** Format: int32 */
-            next_issue_id?: number | null;
-            next_issue_number?: string | null;
-            /** Format: int32 */
-            offset: number;
-            /** Format: int32 */
-            queue_position: number;
-            reading_progress?: string | null;
-            /** Format: int32 */
-            result: number;
-            /** Format: int32 */
-            snoozed_count: number;
-            /** Format: int32 */
-            thread_id: number;
-            title: string;
-            /** Format: int32 */
-            total_issues?: number | null;
         };
         NativeSeriesMappingPreviewCounts: {
             /** Format: int64 */
@@ -7878,8 +8019,20 @@ export interface components {
             id: number;
             /** Format: int32 */
             issue_count: number;
+            /**
+             * Format: int32
+             * @description Monotonic version of this owner-scoped list. A later CBL adoption must
+             *     echo it as `list_version` or be rejected as stale (#4022).
+             */
+            list_version?: number;
             mode: string;
             name: string;
+            /** @description Overlap decisions approved with the last commit. */
+            overlap_decisions?: unknown;
+            /** @description Committed checkbox decisions restored when the CBL editor reopens. */
+            selections?: unknown;
+            source_content_hash?: string | null;
+            source_revision_sha?: string | null;
             updated_at: string;
             /** Format: int32 */
             user_id: number;
@@ -8254,6 +8407,29 @@ export interface components {
             /** Format: int32 */
             session_id: number;
         };
+        /** @description One durable, event-derived reading session in the canonical collection. */
+        ReadingSessionResource: {
+            /**
+             * Format: int32
+             * @description Event-derived die, with the legacy `manual_die` column as fallback only.
+             */
+            current_die: number;
+            ended_at?: string | null;
+            /** Format: int32 */
+            event_count: number;
+            /** @description `start_die` followed by the session's recorded `die_after` values. */
+            ladder_path: string;
+            /** @description Stable AIP-122 resource name: `readingSessions/{session_id}`. */
+            name: string;
+            /** Format: int32 */
+            session_id: number;
+            /** Format: int32 */
+            snapshot_count: number;
+            /** Format: int32 */
+            start_die: number;
+            started_at: string;
+            timezone?: string | null;
+        };
         ReconcileApplyRequest: {
             /** Format: int32 */
             canonical_issue_id: number;
@@ -8429,6 +8605,150 @@ export interface components {
             reason?: string | null;
         };
         /**
+         * @description Transactional replacement commit. The target is the URL path list ID; this
+         *     body carries only source provenance and the reader's reviewed choices.
+         */
+        ReplacementCommitRequest: {
+            /**
+             * @description Reader-approved removal of saved manual entries. Without this, omitting
+             *     a saved manual entry is rejected so nothing is silently discarded.
+             */
+            confirm_manual_removals?: boolean;
+            content_hash: string;
+            entry_decisions?: {
+                [key: string]: boolean;
+            };
+            /**
+             * @description Per-entry gating intents. Retained entries keep their current intent when
+             *     an intent is not supplied.
+             */
+            entry_intents?: {
+                [key: string]: components["schemas"]["ReplacementEntryIntent"];
+            } | null;
+            /** @description Version token read from the preview; a changed list is a 409 with no writes. */
+            expected_updated_at: string;
+            /** @description Replaying an identical request returns its original snapshot. */
+            idempotency_key?: string | null;
+            /** @description Exact reviewed membership in the intended final order. */
+            issue_ids: number[];
+            overlap_decisions?: components["schemas"]["Value"] | null;
+            revision_sha: string;
+            series_decisions?: {
+                [key: string]: boolean;
+            };
+            /** Format: int32 */
+            source_list_id: number;
+        };
+        ReplacementCommitResponse: {
+            applied_issue_ids: number[];
+            preserved_manual_issue_ids: number[];
+            replayed?: boolean;
+            /**
+             * Format: int32
+             * @description Snapshot ID to pass to Undo (the latest un-undone snapshot is used when
+             *     no snapshot ID is supplied).
+             */
+            snapshot_id: number;
+            /** Format: int32 */
+            target_list_id: number;
+            updated_at: string;
+        };
+        ReplacementEntryIntent: {
+            checkpoint_target_issue_ids?: number[];
+            gate?: string;
+            is_checkpoint?: boolean;
+            skipped?: boolean;
+        };
+        /**
+         * @description One projected list entry. `gate`/`skipped`/checkpoint intents are carried so
+         *     an Undo restores the exact stored list rather than just issue membership.
+         */
+        ReplacementEntryView: {
+            checkpoint_target_issue_ids?: number[];
+            gate: string;
+            is_checkpoint: boolean;
+            /** Format: int32 */
+            issue_id: number;
+            issue_number: string;
+            /** @description True when the entry is a reader-added comic absent from the source CBL. */
+            manual?: boolean;
+            /** Format: int32 */
+            position: number;
+            /** @description True when the entry was on the list before the reviewed replacement. */
+            saved?: boolean;
+            series_name: string;
+            skipped: boolean;
+        };
+        /** @description Read-only, explicit-target preview request. */
+        ReplacementPreviewRequest: {
+            /** @description Per-occurrence include/exclude overrides keyed by `cbl_entry_id`. */
+            entry_decisions?: {
+                [key: string]: boolean;
+            };
+            /** @description Series-level include/exclude overrides keyed by series group ID. */
+            series_decisions?: {
+                [key: string]: boolean;
+            };
+            /**
+             * Format: int32
+             * @description Stable `cbl_source_lists` ID of the globally shared CBL.
+             */
+            source_list_id: number;
+        };
+        ReplacementPreviewResponse: {
+            /** @description Exact source/overlap choices projected from the canonical evaluator. */
+            adoption_entries: Record<string, never>;
+            after: components["schemas"]["ReplacementEntryView"][];
+            before: components["schemas"]["ReplacementEntryView"][];
+            content_hash: string;
+            /** @description Send this exact token back as `expected_updated_at` on commit. */
+            expected_updated_at: string;
+            /**
+             * @description Saved entries absent from the source that would be dropped unless the
+             *     reader explicitly approves their removal on commit.
+             */
+            omitted_manual_issue_ids: number[];
+            /** @description Overlap choices already saved for this list; restored on Undo. */
+            overlap_decisions: Record<string, never>;
+            revision_sha: string;
+            /** Format: int32 */
+            source_list_id: number;
+            /**
+             * Format: int32
+             * @description The exact owned list this preview targets (never inferred by name).
+             */
+            target_list_id: number;
+            target_list_name: string;
+            /**
+             * Format: int32
+             * @description Source rows that could not be resolved to a canonical owned Issue.
+             */
+            unresolved_count: number;
+        };
+        ReplacementUndoRequest: {
+            /**
+             * @description Version token from the replacement commit; a later edit makes Undo a
+             *     409 so a snapshot can never overwrite newer reader work.
+             */
+            expected_updated_at: string;
+            idempotency_key?: string | null;
+            /**
+             * Format: int32
+             * @description Optional exact snapshot; defaults to the latest un-undone snapshot.
+             */
+            snapshot_id?: number | null;
+        };
+        ReplacementUndoResponse: {
+            /** @description True when an exact retry returned the original Undo response. */
+            replayed?: boolean;
+            restored_issue_ids: number[];
+            /** Format: int32 */
+            snapshot_id: number;
+            /** Format: int32 */
+            target_list_id: number;
+            updated_at: string;
+        };
+        /**
          * @description Report kind, mirroring Python `ReportType = Literal["bug", "feature"]`.
          * @enum {string}
          */
@@ -8558,14 +8878,6 @@ export interface components {
             title: string;
             /** Format: int32 */
             total_issues?: number | null;
-        };
-        /** @description Request body for the manual override. */
-        RollOverrideRequest: {
-            /**
-             * Format: int32
-             * @description Reader-selected thread identifier.
-             */
-            thread_id: number;
         };
         /** @description Request body for accepting one current recovery recommendation. */
         RollPrerequisiteSwitchRequest: {
@@ -9302,6 +9614,24 @@ export interface components {
             total_issues?: number | null;
         };
         /**
+         * @description Bounded, paginated thread-scoped issue-credit projection for #5706.
+         *
+         *     Keeps the frozen per-issue `issue_id`/`creators` wire shape of the legacy
+         *     bulk creator read and adds standard page fields. The `issues` array omits
+         *     unmapped issues and issues without stored credits, exactly like the legacy
+         *     response, while `total_count` counts matching confirmed-mapping issue rows.
+         */
+        ThreadCreatorCreditsResponse: {
+            issues: components["schemas"]["NativeIssueCreatorsEntry"][];
+            next_page_token?: string | null;
+            /** Format: int64 */
+            page_size: number;
+            /** Format: int32 */
+            thread_id: number;
+            /** Format: int64 */
+            total_count: number;
+        };
+        /**
          * @description Wire parity with Python `ThreadDependenciesResponse`
          *     (`app/schemas/dependency.py`): the `blocking` list holds edges where this
          *     thread's issues block others, `blocked_by` holds edges where this thread's
@@ -9428,6 +9758,48 @@ export interface components {
             filtered_count?: number | null;
             next_page_token?: string | null;
             threads: components["schemas"]["ThreadListItem"][];
+        };
+        /** @description Committed values a stale client read before issuing a Thread patch. */
+        ThreadPatchPrecondition: {
+            /** @description Format observed by the client. */
+            format?: string | null;
+            /** @description Manual creator credits observed by the client. */
+            manual_creator_credits?: unknown[] | null;
+            /** @description Notes observed by the client; `null` means it observed no notes. */
+            notes?: string | null;
+            /** @description Title observed by the client. */
+            title?: string | null;
+        };
+        /**
+         * @description Body of `PATCH /api/v2/threads/{thread_id}`.
+         *
+         *     `update_mask` follows AIP-134: when supplied, only the named fields are
+         *     applied; a named field missing from the body is explicitly cleared. When it
+         *     is omitted or empty, every field present in the body is applied and every
+         *     omitted field is preserved (the legacy partial-update behavior).
+         */
+        ThreadPatchRequest: {
+            expected?: components["schemas"]["ThreadPatchPrecondition"] | null;
+            /** @description New format; normalized to the reader's canonical vocabulary. */
+            format?: string | null;
+            /** @description Test-series flag. Omit to preserve it. */
+            is_test?: boolean | null;
+            /**
+             * Format: int32
+             * @description Manual issue counter for untracked series (legacy queue transition).
+             */
+            issues_remaining?: number | null;
+            /** @description Manual creator credits. `null` clears them; names and roles are bounded. */
+            manual_creator_credits?: unknown[] | null;
+            /** @description Notes. `null` or a blank string clears the stored value; omit to keep it. */
+            notes?: string | null;
+            /** @description New series title. Omitted fields are preserved. */
+            title?: string | null;
+            /**
+             * @description Explicit field mask (AIP-134). Either an array of field names or one
+             *     comma-separated string. Omit for presence-based partial update.
+             */
+            update_mask?: string[] | null;
         };
         ThreadProgress: {
             /** Format: int32 */
@@ -9690,6 +10062,7 @@ export interface components {
         ValidationErrorResponse: {
             detail: components["schemas"]["ValidationErrorItem"][];
         };
+        Value: unknown;
     };
     responses: never;
     parameters: never;
@@ -9753,340 +10126,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StartupMetricsResponse"];
                 };
-            };
-        };
-    };
-    csrf_documentation___api_v1_auth_csrf: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Double-submit CSRF token */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CsrfResponse"];
-                };
-            };
-        };
-    };
-    forgot_password_documentation___api_v1_auth_forgot_password: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ForgotPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description Enumeration-safe acknowledgement */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordResetResponse"];
-                };
-            };
-            /** @description Request payload failed validation */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Password-recovery rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    login_documentation___api_v1_auth_login: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Credentials accepted and bearer tokens issued */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenResponse"];
-                };
-            };
-            /** @description Username field contained an email address */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Incorrect username or password */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request payload failed validation */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Login rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    logout_documentation___api_v1_auth_logout: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Bearer token revoked and refresh cookie cleared */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    me_documentation___api_v1_auth_me: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Authenticated account profile */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserResponse"];
-                };
-            };
-            /** @description Not authenticated or token invalid */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    refresh_documentation___api_v1_auth_refresh: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Refreshed bearer tokens issued */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenResponse"];
-                };
-            };
-            /** @description Missing, invalid, revoked or stale refresh token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Refresh rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    register_documentation___api_v1_auth_register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterRequest"];
-            };
-        };
-        responses: {
-            /** @description Account created and bearer tokens issued */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenResponse"];
-                };
-            };
-            /** @description Username or email is already registered */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request payload failed validation */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Registration rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    reset_password_documentation___api_v1_auth_reset_password: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description Password reset completed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordResetResponse"];
-                };
-            };
-            /** @description Invalid or expired reset request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request payload failed validation */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Password-recovery rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -10987,7 +11026,7 @@ export interface operations {
             };
         };
     };
-    dependency_groups_list: {
+    list_groups_api_v1_reading_order_groups__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -10996,32 +11035,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Owned groups with memberships */
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NativeDependencyGroupResponse"][];
+                    "application/json": components["schemas"]["DependencyGroupResponse"][];
                 };
-            };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
-    dependency_groups_create: {
+    create_group_api_v1_reading_order_groups__post: {
         parameters: {
             query?: never;
             header?: never;
@@ -11030,259 +11055,153 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DependencyGroupCreateRequest"];
+                "application/json": components["schemas"]["DependencyGroupCreate"];
             };
         };
         responses: {
-            /** @description Created group */
+            /** @description Successful Response */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NativeDependencyGroupResponse"];
+                    "application/json": components["schemas"]["DependencyGroupResponse"];
                 };
             };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A group with this name already exists */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request validation failed */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
-                content?: never;
             };
         };
     };
-    dependency_groups_get: {
+    get_group_api_v1_reading_order_groups__group_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Owned group identifier */
                 group_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Owned group */
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NativeDependencyGroupResponse"];
+                    "application/json": components["schemas"]["DependencyGroupResponse"];
                 };
             };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Group not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request validation failed */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
-                content?: never;
             };
         };
     };
-    dependency_groups_delete: {
+    delete_group_api_v1_reading_order_groups__group_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Owned group identifier */
                 group_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Group deleted */
+            /** @description Successful Response */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Group not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request validation failed */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
-                content?: never;
             };
         };
     };
-    dependency_groups_update: {
+    update_group_api_v1_reading_order_groups__group_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Owned group identifier */
                 group_id: number;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DependencyGroupUpdateRequest"];
+                "application/json": components["schemas"]["DependencyGroupUpdate"];
             };
         };
         responses: {
-            /** @description Renamed group */
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NativeDependencyGroupResponse"];
+                    "application/json": components["schemas"]["DependencyGroupResponse"];
                 };
             };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Group not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A group with this name already exists */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request validation failed */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
-                content?: never;
             };
         };
     };
-    dependency_groups_get_detail: {
+    get_group_detail_api_v1_reading_order_groups__group_id__detail_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Owned group identifier */
                 group_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Owned group detail */
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NativeDependencyGroupDetailResponse"];
+                    "application/json": components["schemas"]["DependencyGroupDetailResponse"];
                 };
             };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Group not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request validation failed */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
-                content?: never;
             };
         };
     };
@@ -14553,6 +14472,61 @@ export interface operations {
             };
         };
     };
+    preview_reading_order_projection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Continuity plan id */
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingOrderProjectPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Deterministic projection preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOrderProjectPreviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan or reading order not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed plan */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     creators_list: {
         parameters: {
             query?: {
@@ -17258,6 +17232,143 @@ export interface operations {
             };
         };
     };
+    replacement_commit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Explicit owned Reading List id */
+                list_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementCommitRequest"];
+            };
+        };
+        responses: {
+            /** @description Replacement committed with a reversible snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementCommitResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reading List or CBL source not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale source/list version or unapproved manual removal; nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replacement_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Explicit owned Reading List id */
+                list_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Read-only before/after replacement review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementPreviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reading List or CBL source not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replacement_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Explicit owned Reading List id */
+                list_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description List-only snapshot restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementUndoResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reading List or snapshot not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description List changed after replacement; nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_reading_mode_documentation: {
         parameters: {
             query?: never;
@@ -17838,6 +17949,300 @@ export interface operations {
             };
         };
     };
+    reading_order_groups_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned groups with memberships */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDependencyGroupResponse"][];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reading_order_groups_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyGroupCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDependencyGroupResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A group with this name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reading_order_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owned reading-order group identifier */
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned group detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDependencyGroupDetailResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reading_order_groups_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owned reading-order group identifier */
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reading_order_groups_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owned reading-order group identifier */
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyGroupUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDependencyGroupResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Group not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A group with this name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_reading_sessions_documentation: {
+        parameters: {
+            query?: {
+                /** @description Bounded page size (1-100, default 50) */
+                page_size?: number;
+                /** @description Opaque continuation token */
+                page_token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of event-derived reading sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListReadingSessionsResponse"];
+                };
+            };
+            /** @description Invalid page size or token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     initialize_session_documentation: {
         parameters: {
             query?: never;
@@ -17862,6 +18267,50 @@ export interface operations {
             };
             /** @description Not authenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_reading_session_documentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owned reading session */
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event-derived reading session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingSessionResource"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18253,58 +18702,6 @@ export interface operations {
             };
         };
     };
-    override_roll_documentation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RollOverrideRequest"];
-            };
-        };
-        responses: {
-            /** @description Manually selected thread */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NativeRollResponse"];
-                };
-            };
-            /** @description Thread is skipped or on snooze backoff */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Thread was not found for this reader */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Thread is blocked or not active */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     reset_documentation: {
         parameters: {
             query?: never;
@@ -18505,6 +18902,44 @@ export interface operations {
                 content?: never;
             };
             /** @description invalid_approved_row */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preview_series_mappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeSeriesMappingPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Read-only series mapping preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeSeriesMappingPreviewResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -18941,6 +19376,173 @@ export interface operations {
             };
         };
     };
+    delete_thread_v2_documentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owned thread identifier */
+                thread_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The database refused the deletion */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Thread not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    patch_thread_documentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Owned thread identifier */
+                thread_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeThreadResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Thread not found (including another reader's thread) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale `expected` precondition; reload before retrying */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    thread_creator_credits: {
+        parameters: {
+            query?: {
+                /** @description 1-100 credited issues (default 100) */
+                page_size?: number;
+                /** @description issue_id continuation cursor */
+                page_token?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Owned Thread identifier */
+                thread_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated stored creator credits per mapped issue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadCreatorCreditsResponse"];
+                };
+            };
+            /** @description Invalid page token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Thread not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     issue_order_documentation: {
         parameters: {
             query?: never;
@@ -18987,6 +19589,71 @@ export interface operations {
             };
             /** @description Projected reading graph would cycle; nothing was changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_thread_issues_v2: {
+        parameters: {
+            query?: {
+                /** @description Optional read or unread filter */
+                status?: string;
+                /** @description 1-100 issues (default 50) */
+                page_size?: number;
+                /** @description position,id continuation cursor */
+                page_token?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Owned thread ID */
+                thread_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-scoped, paginated issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadIssueListResponse"];
+                };
+            };
+            /** @description Invalid page token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Thread not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19224,6 +19891,88 @@ export interface operations {
             };
             /** @description Database temporarily unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_thread_reading_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Thread identifier */
+                thread_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned reading orders containing the thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadReadingOrdersResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckDuplicatesRequest"];
+            };
+        };
+        responses: {
+            /** @description Possible existing volumes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDuplicatesResponse"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

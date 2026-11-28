@@ -20,300 +20,6 @@
         }
       }
     },
-    "/api/auth/csrf": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 CSRF handler.",
-        "operationId": "csrf_documentation___api_auth_csrf",
-        "responses": {
-          "200": {
-            "description": "Double-submit CSRF token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CsrfResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/forgot-password": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 forgot-password handler.",
-        "operationId": "forgot_password_documentation___api_auth_forgot_password",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ForgotPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Enumeration-safe acknowledgement",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordResetResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Password-recovery rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/auth/login": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 login handler.",
-        "operationId": "login_documentation___api_auth_login",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Credentials accepted and bearer tokens issued",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Username field contained an email address"
-          },
-          "401": {
-            "description": "Incorrect username or password"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Login rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/auth/logout": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 logout handler.",
-        "operationId": "logout_documentation___api_auth_logout",
-        "responses": {
-          "200": {
-            "description": "Bearer token revoked and refresh cookie cleared",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/auth/me": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 current-user handler.",
-        "operationId": "me_documentation___api_auth_me",
-        "responses": {
-          "200": {
-            "description": "Authenticated account profile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated or token invalid"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/api/auth/refresh": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 refresh handler.",
-        "description": "The refresh cookie is an alternative to the optional JSON body token.",
-        "operationId": "refresh_documentation___api_auth_refresh",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/RefreshTokenRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Refreshed bearer tokens issued",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, revoked or stale refresh token"
-          },
-          "429": {
-            "description": "Refresh rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/auth/register": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 registration handler.",
-        "operationId": "register_documentation___api_auth_register",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Account created and bearer tokens issued",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Username or email is already registered"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Registration rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/auth/reset-password": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 reset-password handler.",
-        "operationId": "reset_password_documentation___api_auth_reset_password",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Password reset completed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordResetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid or expired reset request"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Password-recovery rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
     "/api/bug-reports/": {
       "post": {
         "tags": [
@@ -427,300 +133,6 @@
             "HTTPBearer": []
           }
         ]
-      }
-    },
-    "/api/v1/auth/csrf": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 CSRF handler.",
-        "operationId": "csrf_documentation___api_v1_auth_csrf",
-        "responses": {
-          "200": {
-            "description": "Double-submit CSRF token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CsrfResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/auth/forgot-password": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 forgot-password handler.",
-        "operationId": "forgot_password_documentation___api_v1_auth_forgot_password",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ForgotPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Enumeration-safe acknowledgement",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordResetResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Password-recovery rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/login": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 login handler.",
-        "operationId": "login_documentation___api_v1_auth_login",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Credentials accepted and bearer tokens issued",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Username field contained an email address"
-          },
-          "401": {
-            "description": "Incorrect username or password"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Login rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/logout": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 logout handler.",
-        "operationId": "logout_documentation___api_v1_auth_logout",
-        "responses": {
-          "200": {
-            "description": "Bearer token revoked and refresh cookie cleared",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/me": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 current-user handler.",
-        "operationId": "me_documentation___api_v1_auth_me",
-        "responses": {
-          "200": {
-            "description": "Authenticated account profile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated or token invalid"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/auth/refresh": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 refresh handler.",
-        "description": "The refresh cookie is an alternative to the optional JSON body token.",
-        "operationId": "refresh_documentation___api_v1_auth_refresh",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/RefreshTokenRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Refreshed bearer tokens issued",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid, revoked or stale refresh token"
-          },
-          "429": {
-            "description": "Refresh rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/register": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 registration handler.",
-        "operationId": "register_documentation___api_v1_auth_register",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Account created and bearer tokens issued",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Username or email is already registered"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Registration rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/reset-password": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 reset-password handler.",
-        "operationId": "reset_password_documentation___api_v1_auth_reset_password",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Password reset completed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordResetResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid or expired reset request"
-          },
-          "422": {
-            "description": "Request payload failed validation"
-          },
-          "429": {
-            "description": "Password-recovery rate limit exceeded"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        }
       }
     },
     "/api/v1/bug-reports/": {
@@ -1957,289 +1369,6 @@
           },
           "404": {
             "description": "Issue not found"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/reading-order-groups/": {
-      "get": {
-        "tags": [
-          "reading-order-groups"
-        ],
-        "summary": "Documentation-only operation for listing reading-order groups.",
-        "operationId": "dependency_groups_list",
-        "responses": {
-          "200": {
-            "description": "Owned groups with memberships",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DependencyGroupResponse"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "reading-order-groups"
-        ],
-        "summary": "Documentation-only operation for creating a reading-order group.",
-        "operationId": "dependency_groups_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DependencyGroupCreateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created group",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DependencyGroupResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "409": {
-            "description": "A group with this name already exists"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/reading-order-groups/{group_id}": {
-      "get": {
-        "tags": [
-          "reading-order-groups"
-        ],
-        "summary": "Documentation-only operation for fetching one group.",
-        "operationId": "dependency_groups_get",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "description": "Owned group identifier",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Owned group",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DependencyGroupResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Group not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "reading-order-groups"
-        ],
-        "summary": "Documentation-only operation for deleting one group.",
-        "operationId": "dependency_groups_delete",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "description": "Owned group identifier",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Group deleted"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Group not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "patch": {
-        "tags": [
-          "reading-order-groups"
-        ],
-        "summary": "Documentation-only operation for renaming one group.",
-        "operationId": "dependency_groups_update",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "description": "Owned group identifier",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DependencyGroupUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Renamed group",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DependencyGroupResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Group not found"
-          },
-          "409": {
-            "description": "A group with this name already exists"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/reading-order-groups/{group_id}/detail": {
-      "get": {
-        "tags": [
-          "reading-order-groups"
-        ],
-        "summary": "Documentation-only operation for fetching enriched group detail.",
-        "operationId": "dependency_groups_get_detail",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "description": "Owned group identifier",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Owned group detail",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DependencyGroupDetailResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Group not found"
-          },
-          "422": {
-            "description": "Request validation failed"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -5453,6 +4582,66 @@
         ]
       }
     },
+    "/api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection": {
+      "post": {
+        "tags": [
+          "reading-orders"
+        ],
+        "description": "Stateless AIP-136 custom method: deterministically preview how a continuity plan would project into a reading order. No plan, reading order or item is written; confirmation is a separate durable v2 operation that revalidates the plan.",
+        "operationId": "preview_reading_order_projection",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "description": "Continuity plan id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingOrderProjectPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Deterministic projection preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingOrderProjectPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Plan or reading order not found"
+          },
+          "409": {
+            "description": "Malformed plan"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/creators": {
       "get": {
         "tags": [
@@ -8549,6 +7738,177 @@
         ]
       }
     },
+    "/api/v2/reading-lists/{list_id}/replacements": {
+      "post": {
+        "tags": [
+          "reading-lists"
+        ],
+        "summary": "`POST /api/v2/reading-lists/{list_id}/replacements`",
+        "description": "Commits one owner-scoped transaction. A stale list version, stale source\nhash/revision, or an unapproved removal of a saved manual entry fails before\nany row is touched. On success a list-only snapshot is retained for Undo.",
+        "operationId": "replacement_commit",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "description": "Explicit owned Reading List id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplacementCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replacement committed with a reversible snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementCommitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Reading List or CBL source not found"
+          },
+          "409": {
+            "description": "Stale source/list version or unapproved manual removal; nothing changed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/replacements:preview": {
+      "post": {
+        "tags": [
+          "reading-lists"
+        ],
+        "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:preview`",
+        "description": "Read-only. Shows the exact owned list, the source-evaluated after state,\nmanual extras that would be dropped, and overlap choices. No rows are\nwritten, so canceling the review cannot change the list.",
+        "operationId": "replacement_preview",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "description": "Explicit owned Reading List id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplacementPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only before/after replacement review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Reading List or CBL source not found"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/replacements:undo": {
+      "post": {
+        "tags": [
+          "reading-lists"
+        ],
+        "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:undo`",
+        "description": "Restores only list membership, ordering, gating intents and overlap choices\nfrom the retained snapshot. Read events, ratings, collections, other lists\nand all physical Issues are untouched. A changed list version fails closed.",
+        "operationId": "replacement_undo",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "description": "Explicit owned Reading List id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplacementUndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "List-only snapshot restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementUndoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Reading List or snapshot not found"
+          },
+          "409": {
+            "description": "List changed after replacement; nothing changed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/reading-mode": {
       "get": {
         "tags": [
@@ -9134,10 +8494,298 @@
         ]
       }
     },
-    "/api/v2/reading-sessions": {
+    "/api/v2/readingOrderGroups": {
+      "get": {
+        "tags": [
+          "reading-order-groups"
+        ],
+        "summary": "Documentation-only operation for listing v2 reading-order groups.",
+        "operationId": "reading_order_groups_list",
+        "responses": {
+          "200": {
+            "description": "Owned groups with memberships",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DependencyGroupResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "post": {
         "tags": [
-          "reading-sessions"
+          "reading-order-groups"
+        ],
+        "summary": "Documentation-only operation for creating a v2 reading-order group.",
+        "operationId": "reading_order_groups_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyGroupCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyGroupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "409": {
+            "description": "A group with this name already exists"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/readingOrderGroups/{group_id}": {
+      "get": {
+        "tags": [
+          "reading-order-groups"
+        ],
+        "summary": "Documentation-only operation for the canonical v2 group Get.",
+        "description": "The enriched detail view is folded into this resource read; v2 publishes no\nseparate `/detail` action path (#5710).",
+        "operationId": "reading_order_groups_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "description": "Owned reading-order group identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned group detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyGroupDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "reading-order-groups"
+        ],
+        "summary": "Documentation-only operation for deleting a v2 reading-order group.",
+        "operationId": "reading_order_groups_delete",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "description": "Owned reading-order group identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Group deleted"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "reading-order-groups"
+        ],
+        "summary": "Documentation-only operation for renaming a v2 reading-order group.",
+        "operationId": "reading_order_groups_update",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "description": "Owned reading-order group identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyGroupUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyGroupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "409": {
+            "description": "A group with this name already exists"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/readingSessions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Documentation-only List operation for the canonical collection.",
+        "operationId": "list_reading_sessions_documentation",
+        "parameters": [
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Bounded page size (1-100, default 50)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "description": "Opaque continuation token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of event-derived reading sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListReadingSessionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page size or token"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "readingSessions"
         ],
         "summary": "Documentation-only operation for the mounted v2 reading-session initializer.",
         "operationId": "initialize_session_documentation",
@@ -9176,7 +8824,54 @@
         ]
       }
     },
-    "/api/v2/reading-sessions/{session_id}/details": {
+    "/api/v2/readingSessions/{session_id}": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Documentation-only Get operation for the canonical collection.",
+        "operationId": "get_reading_session_documentation",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Owned reading session",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event-derived reading session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingSessionResource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Session not found"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/readingSessions/{session_id}/details": {
       "get": {
         "tags": [
           "sessions"
@@ -9223,7 +8918,7 @@
         ]
       }
     },
-    "/api/v2/reading-sessions/{session_id}/snapshots": {
+    "/api/v2/readingSessions/{session_id}/snapshots": {
       "get": {
         "tags": [
           "sessions"
@@ -9562,54 +9257,6 @@
         ]
       }
     },
-    "/api/v2/roll/override": {
-      "post": {
-        "tags": [
-          "roll"
-        ],
-        "summary": "Documentation-only operation for the mounted v2 manual pick.",
-        "operationId": "override_roll_documentation",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RollOverrideRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Manually selected thread",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RollResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Thread is skipped or on snooze backoff"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread was not found for this reader"
-          },
-          "422": {
-            "description": "Thread is blocked or not active"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
     "/api/v2/roll/reset": {
       "post": {
         "tags": [
@@ -9793,6 +9440,48 @@
           },
           "422": {
             "description": "invalid_approved_row"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/seriesMappings:preview": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "description": "Stateless AIP-136 collection custom method: build a read-only series-mapping preview and a signed idempotency token for the durable commit. No mappings, receipts, history or provider state are written.",
+        "operationId": "preview_series_mappings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesMappingPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only series mapping preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesMappingPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "422": {
+            "description": "Validation failed"
           }
         },
         "security": [
@@ -10474,6 +10163,179 @@
         ]
       }
     },
+    "/api/v2/threads/{thread_id}": {
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "description": "Delete an owned Thread (AIP-135). A second delete, or a delete of a foreign or already deleted Thread, returns 404. Never 403.",
+        "operationId": "delete_thread_v2_documentation",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Owned thread identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "The database refused the deletion"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "threads"
+        ],
+        "description": "Partially update an owned Thread (AIP-134). Omitted fields are preserved. When `update_mask` is supplied only its fields are applied; a masked field missing from the body is cleared. An `expected` precondition that no longer matches the committed row returns 409 with `detail.code = thread_edit_conflict` and the current values. Foreign or deleted Threads return 404, never 403.",
+        "operationId": "patch_thread_documentation",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Owned thread identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found (including another reader's thread)"
+          },
+          "409": {
+            "description": "Stale `expected` precondition; reload before retrying"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/threads/{thread_id}/creatorCredits": {
+      "get": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Documentation-only operation for the canonical v2 thread-scoped credit\nprojection (#5706). The v1 bulk creator URL stays on the legacy response;\nthis v2 operation adds bounded pagination around the same stored credits.",
+        "operationId": "thread_creator_credits",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Owned Thread identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "1-100 credited issues (default 100)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "description": "issue_id continuation cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated stored creator credits per mapped issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadCreatorCreditsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page token"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/threads/{thread_id}/issue-order": {
       "put": {
         "tags": [
@@ -10532,6 +10394,85 @@
       }
     },
     "/api/v2/threads/{thread_id}/issues": {
+      "get": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Documentation-only operation for the canonical v2 thread issue collection\n(#5706). The v2 path is mounted to the same owner-scoped, paginated handler\nas the retained v1 same-path read, so both URLs share one wire contract.",
+        "operationId": "list_thread_issues_v2",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Owned thread ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Optional read or unread filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "1-100 issues (default 50)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "description": "position,id continuation cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-scoped, paginated issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadIssueListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page token"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "issues"
@@ -10764,6 +10705,95 @@
           },
           "503": {
             "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/threads/{thread_id}/readingOrders": {
+      "get": {
+        "tags": [
+          "reading-orders"
+        ],
+        "description": "List the authenticated reader's reading orders that contain the given thread. A foreign or unknown thread is an empty collection.",
+        "operationId": "list_thread_reading_orders",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Thread identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned reading orders containing the thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadReadingOrdersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/threads:checkDuplicates": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "description": "Advisory AIP-136 collection custom method: report existing volumes that may be the proposed series. Does not create a Thread. Results are owner-scoped, exclude a named thread, and are capped at five matches.",
+        "operationId": "check_duplicates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckDuplicatesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Possible existing volumes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDuplicatesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "422": {
+            "description": "Validation failed"
           }
         },
         "security": [
@@ -12546,6 +12576,25 @@
               "null"
             ]
           },
+          "list_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Expected version of the owner-scoped canonical Reading List. When the\nsource has already been adopted, a mismatch fails the whole commit with\n409 before any row is written, so a stale preview cannot overwrite a\nlist the reader edited after the preview was produced."
+          },
+          "overlap_decisions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value",
+                "description": "Overlap decisions the reader approved for this commit. Persisted with\nthe selections so a reopened list restores them instead of silently\ndropping the reader's choices."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision_sha": {
             "type": "string"
           },
@@ -12590,6 +12639,11 @@
               "format": "int32"
             }
           },
+          "custom_cbl_list_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stable ID of the canonical owner-scoped `custom_cbl_lists` row. This is\nthe identity a caller must use to reopen or update the adopted list;\nthe legacy Plan `id` above is kept only for the compatibility projection."
+          },
           "excluded_positions": {
             "type": "array",
             "items": {
@@ -12604,6 +12658,11 @@
           "lanes": {
             "type": "object"
           },
+          "list_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Version of the canonical list after this commit. Pass it back as\n`list_version` to guard a later commit against a stale list."
+          },
           "name": {
             "type": "string"
           },
@@ -12613,12 +12672,34 @@
           "ordering_mode": {
             "type": "string"
           },
+          "overlap_decisions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value",
+                "description": "Committed overlap decisions, restored on reopen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reused_positions": {
             "type": "array",
             "items": {
               "type": "integer",
               "format": "int32"
             }
+          },
+          "selections": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value",
+                "description": "Committed checkbox decisions, restored on reopen."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "unresolved_positions": {
             "type": "array",
@@ -13456,6 +13537,51 @@
           },
           "source_repository": {
             "type": "string"
+          }
+        }
+      },
+      "CheckDuplicatesRequest": {
+        "type": "object",
+        "description": "Body of `POST /api/v1/threads/check-duplicates`.",
+        "required": [
+          "title",
+          "format"
+        ],
+        "properties": {
+          "comicvine_volume_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "exclude_thread_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "format": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckDuplicatesResponse": {
+        "type": "object",
+        "description": "Response of `POST /api/v1/threads/check-duplicates`.",
+        "required": [
+          "matches"
+        ],
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PotentialDuplicateMatch"
+            }
           }
         }
       },
@@ -14938,7 +15064,10 @@
           "rated_population_scope",
           "headline_roles",
           "read_unrated_issues",
-          "upcoming_issues"
+          "upcoming_issues",
+          "next_cursor",
+          "rating_distribution",
+          "insights"
         ],
         "properties": {
           "coverage": {
@@ -14973,7 +15102,7 @@
             }
           },
           "rated_population_scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/CreatorRatedPopulationScope"
           },
           "rating_distribution": {
             "oneOf": [
@@ -15279,9 +15408,13 @@
         "required": [
           "min_series_sample",
           "series_sample_met",
+          "series_message",
           "excluded_incomplete_series_count",
           "individual_issue_limit",
           "individual_issues_combined",
+          "strongest_series",
+          "weakest_series",
+          "most_rated_series",
           "highest_rated_issues",
           "lowest_rated_issues"
         ],
@@ -15404,6 +15537,8 @@
           "thread_title",
           "status",
           "roles",
+          "effective_rating",
+          "rating_timestamp",
           "sort_key"
         ],
         "properties": {
@@ -15454,6 +15589,7 @@
           "canonical_creator_key",
           "display_name",
           "normalized_roles",
+          "average_rating",
           "ratings_count"
         ],
         "properties": {
@@ -15761,6 +15897,13 @@
           }
         }
       },
+      "CreatorRatedPopulationScope": {
+        "type": "string",
+        "description": "Only headline roles contribute to the headline rated list.",
+        "enum": [
+          "headline_roles_only"
+        ]
+      },
       "CreatorRatingBucket": {
         "type": "object",
         "required": [
@@ -15822,7 +15965,8 @@
         "required": [
           "role",
           "issue_count",
-          "rated_issue_count"
+          "rated_issue_count",
+          "average_rating"
         ],
         "properties": {
           "average_rating": {
@@ -15852,6 +15996,9 @@
           "thread_id",
           "thread_title",
           "rated_issue_count",
+          "average_rating",
+          "lowest_rating",
+          "highest_rating",
           "roles",
           "unread_issue_count",
           "read_unrated_issue_count",
@@ -15885,7 +16032,7 @@
             "type": "boolean"
           },
           "population_scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/CreatorSeriesPopulationScope"
           },
           "rated_issue_count": {
             "type": "integer",
@@ -15983,12 +16130,16 @@
           "thread_title",
           "roles",
           "rated_issue_count",
+          "average_rating",
+          "lowest_rating",
+          "highest_rating",
           "metadata_complete",
           "population_scope",
           "issues",
           "total",
           "limit",
-          "offset"
+          "offset",
+          "next_cursor"
         ],
         "properties": {
           "average_rating": {
@@ -16036,7 +16187,7 @@
             "format": "int64"
           },
           "population_scope": {
-            "type": "string"
+            "$ref": "#/components/schemas/CreatorSeriesPopulationScope"
           },
           "rated_issue_count": {
             "type": "integer",
@@ -16063,6 +16214,13 @@
             "format": "int64"
           }
         }
+      },
+      "CreatorSeriesPopulationScope": {
+        "type": "string",
+        "description": "Every verified credited role contributes to the series aggregate.",
+        "enum": [
+          "all_verified_credits"
+        ]
       },
       "CreatorSummariesResponse": {
         "type": "object",
@@ -16140,6 +16298,7 @@
           "canonical_creator_key",
           "display_name",
           "normalized_roles",
+          "average_rating",
           "ratings_count",
           "read_unrated_count",
           "upcoming_count"
@@ -16568,6 +16727,13 @@
           "status"
         ],
         "properties": {
+          "cover_image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exact provider-supplied CDN URL. Null when unmapped; never image bytes."
+          },
           "issue_id": {
             "type": "integer",
             "format": "int32"
@@ -19662,6 +19828,27 @@
           }
         }
       },
+      "ListReadingSessionsResponse": {
+        "type": "object",
+        "description": "One bounded page of the canonical reading-session collection.",
+        "required": [
+          "reading_sessions"
+        ],
+        "properties": {
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading_sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadingSessionResource"
+            }
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "description": "Request body for username/password login.\n\nLogin deliberately does not impose the registration minimum length: accounts\ncreated before the current policy must still be able to sign in. An empty\npassword is rejected by bcrypt verification with the same non-enumerating\n401 as any other incorrect credential, matching Python.",
@@ -20590,6 +20777,61 @@
           "all_completed",
           "all_out_of_pool"
         ]
+      },
+      "PotentialDuplicateMatch": {
+        "type": "object",
+        "description": "One possible existing volume.",
+        "required": [
+          "thread_id",
+          "title",
+          "format",
+          "status",
+          "issues_remaining",
+          "match_type"
+        ],
+        "properties": {
+          "comicvine_volume_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "format": {
+            "type": "string"
+          },
+          "issues_remaining": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "match_type": {
+            "type": "string"
+          },
+          "start_year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total_issues": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "PreviewIssueItem": {
         "type": "object",
@@ -22135,11 +22377,34 @@
             "type": "integer",
             "format": "int32"
           },
+          "list_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Monotonic version of this owner-scoped list. A later CBL adoption must\necho it as `list_version` or be rejected as stale (#4022)."
+          },
           "mode": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "overlap_decisions": {
+            "description": "Overlap decisions approved with the last commit."
+          },
+          "selections": {
+            "description": "Committed checkbox decisions restored when the CBL editor reopens."
+          },
+          "source_content_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_revision_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "type": "string"
@@ -23383,6 +23648,66 @@
           }
         }
       },
+      "ReadingSessionResource": {
+        "type": "object",
+        "description": "One durable, event-derived reading session in the canonical collection.",
+        "required": [
+          "name",
+          "session_id",
+          "started_at",
+          "start_die",
+          "current_die",
+          "ladder_path",
+          "event_count",
+          "snapshot_count"
+        ],
+        "properties": {
+          "current_die": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Event-derived die, with the legacy `manual_die` column as fallback only."
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ladder_path": {
+            "type": "string",
+            "description": "`start_die` followed by the session's recorded `die_after` values."
+          },
+          "name": {
+            "type": "string",
+            "description": "Stable AIP-122 resource name: `readingSessions/{session_id}`."
+          },
+          "session_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "snapshot_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "start_die": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ReconcileApplyRequest": {
         "type": "object",
         "required": [
@@ -24034,6 +24359,377 @@
           }
         }
       },
+      "ReplacementCommitRequest": {
+        "type": "object",
+        "description": "Transactional replacement commit. The target is the URL path list ID; this\nbody carries only source provenance and the reader's reviewed choices.",
+        "required": [
+          "source_list_id",
+          "content_hash",
+          "revision_sha",
+          "expected_updated_at",
+          "issue_ids"
+        ],
+        "properties": {
+          "confirm_manual_removals": {
+            "type": "boolean",
+            "description": "Reader-approved removal of saved manual entries. Without this, omitting\na saved manual entry is rejected so nothing is silently discarded."
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "entry_decisions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "entry_intents": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Per-entry gating intents. Retained entries keep their current intent when\nan intent is not supplied.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReplacementEntryIntent"
+            },
+            "propertyNames": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "Version token read from the preview; a changed list is a 409 with no writes."
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Replaying an identical request returns its original snapshot."
+          },
+          "issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Exact reviewed membership in the intended final order."
+          },
+          "overlap_decisions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value",
+                "description": "Approved overlap decisions (same shape as the overlap-decisions API)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision_sha": {
+            "type": "string"
+          },
+          "series_decisions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "source_list_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReplacementCommitResponse": {
+        "type": "object",
+        "required": [
+          "target_list_id",
+          "snapshot_id",
+          "updated_at",
+          "applied_issue_ids",
+          "preserved_manual_issue_ids"
+        ],
+        "properties": {
+          "applied_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "preserved_manual_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Snapshot ID to pass to Undo (the latest un-undone snapshot is used when\nno snapshot ID is supplied)."
+          },
+          "target_list_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "ReplacementEntryIntent": {
+        "type": "object",
+        "properties": {
+          "checkpoint_target_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "gate": {
+            "type": "string"
+          },
+          "is_checkpoint": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReplacementEntryView": {
+        "type": "object",
+        "description": "One projected list entry. `gate`/`skipped`/checkpoint intents are carried so\nan Undo restores the exact stored list rather than just issue membership.",
+        "required": [
+          "issue_id",
+          "position",
+          "series_name",
+          "issue_number",
+          "is_checkpoint",
+          "gate",
+          "skipped"
+        ],
+        "properties": {
+          "checkpoint_target_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "gate": {
+            "type": "string"
+          },
+          "is_checkpoint": {
+            "type": "boolean"
+          },
+          "issue_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issue_number": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "True when the entry is a reader-added comic absent from the source CBL."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "True when the entry was on the list before the reviewed replacement."
+          },
+          "series_name": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReplacementPreviewRequest": {
+        "type": "object",
+        "description": "Read-only, explicit-target preview request.",
+        "required": [
+          "source_list_id"
+        ],
+        "properties": {
+          "entry_decisions": {
+            "type": "object",
+            "description": "Per-occurrence include/exclude overrides keyed by `cbl_entry_id`.",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "series_decisions": {
+            "type": "object",
+            "description": "Series-level include/exclude overrides keyed by series group ID.",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "source_list_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stable `cbl_source_lists` ID of the globally shared CBL."
+          }
+        }
+      },
+      "ReplacementPreviewResponse": {
+        "type": "object",
+        "required": [
+          "target_list_id",
+          "target_list_name",
+          "source_list_id",
+          "content_hash",
+          "revision_sha",
+          "expected_updated_at",
+          "before",
+          "after",
+          "omitted_manual_issue_ids",
+          "unresolved_count",
+          "adoption_entries",
+          "overlap_decisions"
+        ],
+        "properties": {
+          "adoption_entries": {
+            "type": "object",
+            "description": "Exact source/overlap choices projected from the canonical evaluator."
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementEntryView"
+            }
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementEntryView"
+            }
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "Send this exact token back as `expected_updated_at` on commit."
+          },
+          "omitted_manual_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Saved entries absent from the source that would be dropped unless the\nreader explicitly approves their removal on commit."
+          },
+          "overlap_decisions": {
+            "type": "object",
+            "description": "Overlap choices already saved for this list; restored on Undo."
+          },
+          "revision_sha": {
+            "type": "string"
+          },
+          "source_list_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target_list_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The exact owned list this preview targets (never inferred by name)."
+          },
+          "target_list_name": {
+            "type": "string"
+          },
+          "unresolved_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Source rows that could not be resolved to a canonical owned Issue."
+          }
+        }
+      },
+      "ReplacementUndoRequest": {
+        "type": "object",
+        "required": [
+          "expected_updated_at"
+        ],
+        "properties": {
+          "expected_updated_at": {
+            "type": "string",
+            "description": "Version token from the replacement commit; a later edit makes Undo a\n409 so a snapshot can never overwrite newer reader work."
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snapshot_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional exact snapshot; defaults to the latest un-undone snapshot."
+          }
+        }
+      },
+      "ReplacementUndoResponse": {
+        "type": "object",
+        "required": [
+          "target_list_id",
+          "snapshot_id",
+          "updated_at",
+          "restored_issue_ids"
+        ],
+        "properties": {
+          "replayed": {
+            "type": "boolean",
+            "description": "True when an exact retry returned the original Undo response."
+          },
+          "restored_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target_list_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
       "ReportType": {
         "type": "string",
         "description": "Report kind, mirroring Python `ReportType = Literal[\"bug\", \"feature\"]`.",
@@ -24361,20 +25057,6 @@
           }
         }
       },
-      "RollOverrideRequest": {
-        "type": "object",
-        "description": "Request body for the manual override.",
-        "required": [
-          "thread_id"
-        ],
-        "properties": {
-          "thread_id": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Reader-selected thread identifier."
-          }
-        }
-      },
       "RollPrerequisiteSwitchRequest": {
         "type": "object",
         "description": "Request body for accepting one current recovery recommendation.",
@@ -24427,102 +25109,6 @@
           },
           "target_thread_title": {
             "type": "string"
-          }
-        }
-      },
-      "RollResponse": {
-        "type": "object",
-        "description": "Response body: the Python `RollResponse` projection for a manual pick.",
-        "required": [
-          "thread_id",
-          "title",
-          "format",
-          "issues_remaining",
-          "queue_position",
-          "die_size",
-          "result",
-          "offset",
-          "snoozed_count"
-        ],
-        "properties": {
-          "die_size": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "explanation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "format": {
-            "type": "string"
-          },
-          "issue_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issues_remaining": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "next_issue_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "next_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "queue_position": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "reading_progress": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "result": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "snoozed_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "thread_id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "title": {
-            "type": "string"
-          },
-          "total_issues": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
           }
         }
       },
@@ -26017,6 +26603,42 @@
           }
         }
       },
+      "ThreadCreatorCreditsResponse": {
+        "type": "object",
+        "description": "Bounded, paginated thread-scoped issue-credit projection for #5706.\n\nKeeps the frozen per-issue `issue_id`/`creators` wire shape of the legacy\nbulk creator read and adds standard page fields. The `issues` array omits\nunmapped issues and issues without stored credits, exactly like the legacy\nresponse, while `total_count` counts matching confirmed-mapping issue rows.",
+        "required": [
+          "thread_id",
+          "issues",
+          "total_count",
+          "page_size"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueCreatorsEntry"
+            }
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "thread_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ThreadDependenciesResponse": {
         "type": "object",
         "description": "Wire parity with Python `ThreadDependenciesResponse`\n(`app/schemas/dependency.py`): the `blocking` list holds edges where this\nthread's issues block others, `blocked_by` holds edges where this thread's\nissues are blocked. Each entry is the enriched `DependencyResponse`.",
@@ -26433,6 +27055,112 @@
             "items": {
               "$ref": "#/components/schemas/ThreadListItem"
             }
+          }
+        }
+      },
+      "ThreadPatchPrecondition": {
+        "type": "object",
+        "description": "Committed values a stale client read before issuing a Thread patch.",
+        "properties": {
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Format observed by the client."
+          },
+          "manual_creator_credits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {},
+            "description": "Manual creator credits observed by the client."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes observed by the client; `null` means it observed no notes."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title observed by the client."
+          }
+        }
+      },
+      "ThreadPatchRequest": {
+        "type": "object",
+        "description": "Body of `PATCH /api/v2/threads/{thread_id}`.\n\n`update_mask` follows AIP-134: when supplied, only the named fields are\napplied; a named field missing from the body is explicitly cleared. When it\nis omitted or empty, every field present in the body is applied and every\nomitted field is preserved (the legacy partial-update behavior).",
+        "properties": {
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThreadPatchPrecondition",
+                "description": "Optional stale-client precondition. Every supplied value must still\nmatch the committed row; otherwise the patch returns HTTP 409."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New format; normalized to the reader's canonical vocabulary."
+          },
+          "is_test": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Test-series flag. Omit to preserve it."
+          },
+          "issues_remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Manual issue counter for untracked series (legacy queue transition)."
+          },
+          "manual_creator_credits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {},
+            "description": "Manual creator credits. `null` clears them; names and roles are bounded."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes. `null` or a blank string clears the stored value; omit to keep it."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New series title. Omitted fields are preserved."
+          },
+          "update_mask": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Explicit field mask (AIP-134). Either an array of field names or one\ncomma-separated string. Omit for presence-based partial update."
           }
         }
       },
@@ -27114,7 +27842,8 @@
             }
           }
         }
-      }
+      },
+      "Value": {}
     },
     "securitySchemes": {
       "HTTPBearer": {

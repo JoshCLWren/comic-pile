@@ -192,7 +192,7 @@ test('real creator source retains all eleven native v2 browser routes', () => {
   for (const op of routes) {
     assert.equal(op.bucket, 'operations', op.path);
     assert.equal(op.method, 'GET', op.path);
-    assert.equal(op.dest, '/api/native_roll.rs', op.path);
+    assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
     assert.equal(op.status, 'target', op.path);
     assert.equal(op.owning_issue, 4836, op.path);
@@ -204,7 +204,7 @@ test('real creator source retains all eleven native v2 browser routes', () => {
   ]) {
     liveOperation(fragment, 'GET', route);
   }
-  assert.equal(liveOperation(fragment, 'GET', '/api/v1/threads/{thread_id}/issues/creators').dest, '/api/native_roll.rs');
+  assert.equal(liveOperation(fragment, 'GET', '/api/v1/threads/{thread_id}/issues/creators').dest, '/api/native_api.rs');
 });
 
 test('real custom CBL source retains native reading-list route ownership', () => {
@@ -213,7 +213,7 @@ test('real custom CBL source retains native reading-list route ownership', () =>
   assert.deepEqual(new Set(fragment.operations.map(op => op.bucket)), new Set(['operations']));
   assert.ok(!fragment.operations.some(op => op.method === 'OPTIONS'));
   for (const op of fragment.operations) {
-    assert.equal(op.dest, '/api/native_roll.rs', op.path);
+    assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.runtime, 'native-rust', op.path);
     assert.ok([4684, 4844, 5435].includes(op.owning_issue), op.path + ' owning_issue=' + op.owning_issue);
   }
@@ -251,7 +251,7 @@ test('real taste and bug-report fragments cannot regress to Python ingress', () 
   liveOperation(taste, 'POST', '/api/v1/taste/discoveries/{signal_id}/dismiss');
   assert.ok(!taste.operations.some(op => op.method === 'OPTIONS'));
   assert.equal(taste.defaults.runtime, 'native-rust');
-  for (const op of taste.operations) assert.equal(op.dest, '/api/native_roll.rs', op.path);
+  for (const op of taste.operations) assert.equal(op.dest, '/api/native_api.rs', op.path);
 
   const bugs = liveFragment('bug-reports');
   assert.deepEqual(
@@ -259,7 +259,7 @@ test('real taste and bug-report fragments cannot regress to Python ingress', () 
     new Set(['POST /api/bug-reports/', 'POST /api/v1/bug-reports/']),
   );
   for (const op of bugs.operations) {
-    assert.equal(op.dest, '/api/native_roll.rs', op.path);
+    assert.equal(op.dest, '/api/native_api.rs', op.path);
     assert.equal(op.exclude_from_inventory, true, op.path);
     assert.equal(op.owning_issue, 4852, op.path);
   }
@@ -269,12 +269,16 @@ test('real session and undo fragments retain native-only supported operations', 
   const sessions = liveFragment('sessions');
   const undo = liveFragment('undo');
 
-  // Session details/snapshots moved to the resource-shaped v2 surface; the
-  // legacy v1/unversioned single-session and list reads are retired (#4343,
-  // #4839). Undo snapshots/restore are served on the native v2 surface.
+  // The whole session family is the canonical AIP-122 lowerCamelCase
+  // collection (#5708): List/Get/Create plus the details and snapshots reads.
+  // Legacy v1/unversioned session reads remain retired (#4343, #4839). Undo
+  // snapshots/restore are served on the native v2 surface.
   const expectedSessions = [
-    ['GET', '/api/v2/reading-sessions/{session_id}/details'],
-    ['GET', '/api/v2/reading-sessions/{session_id}/snapshots'],
+    ['GET', '/api/v2/readingSessions'],
+    ['POST', '/api/v2/readingSessions'],
+    ['GET', '/api/v2/readingSessions/{session_id}'],
+    ['GET', '/api/v2/readingSessions/{session_id}/details'],
+    ['GET', '/api/v2/readingSessions/{session_id}/snapshots'],
   ];
   const undoExpected = [
     ['GET', '/api/v2/undo/{session_id}/snapshots'],
@@ -284,16 +288,19 @@ test('real session and undo fragments retain native-only supported operations', 
   assert.equal(sessions.operations.length, expectedSessions.length);
   for (const [method, route] of expectedSessions) {
     const op = liveOperation(sessions, method, route);
-    assert.equal(op.dest, '/api/native_roll.rs', route);
+    assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.bucket, 'operations', route);
-    assert.ok(op.consumers.includes('frontend/src/services/api-sessions.ts'), route);
+    const expectedConsumer = method === 'POST'
+      ? 'frontend/src/services/rollBootstrapApi.ts'
+      : 'frontend/src/services/api-sessions.ts';
+    assert.ok(op.consumers.includes(expectedConsumer), route);
   }
 
   assert.equal(undo.operations.length, undoExpected.length);
   for (const [method, route] of undoExpected) {
     const op = liveOperation(undo, method, route);
     assert.equal(op.bucket, 'operations', route);
-    assert.equal(op.dest, '/api/native_roll.rs', route);
+    assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.runtime, 'native-rust', route);
     assert.equal(op.owning_issue, 4839, route);
   }
@@ -318,7 +325,7 @@ test('real releases and dependency fragments retain declared browser routes', ()
   assert.equal(releases.operations.length, expectedReleases.length);
   for (const [method, route] of expectedReleases) {
     const op = liveOperation(releases, method, route);
-    assert.equal(op.dest, '/api/native_roll.rs', route);
+    assert.equal(op.dest, '/api/native_api.rs', route);
     if (route === '/api/v2/releases') {
       assert.equal(op.bucket, 'operations', route);
       assert.ok(op.consumers.includes('frontend/src/services/api-releases.ts'), route);
@@ -333,7 +340,7 @@ test('real releases and dependency fragments retain declared browser routes', ()
     ['DELETE', '/api/v2/dependencies/{dependency_id}'],
   ]) {
     const op = liveOperation(dependencies, method, route);
-    assert.equal(op.dest, '/api/native_roll.rs', route);
+    assert.equal(op.dest, '/api/native_api.rs', route);
     assert.equal(op.runtime, 'native-rust', route);
   }
 });
@@ -356,6 +363,52 @@ test('identity-inbox v2 resources retain all seven native contracts and Rust ing
     const op = native.paths[route]?.[method.toLowerCase()];
     assert.ok(op?.operationId, 'missing native operationId for ' + method + ' ' + route);
     assert.ok(Object.keys(op.responses).some(code => code.startsWith('2')), route);
-    assert.equal(liveOperation(fragment, method, route).dest, '/api/native_roll.rs', route);
+    assert.equal(liveOperation(fragment, method, route).dest, '/api/native_api.rs', route);
+  }
+});
+
+test('retired roll override is a tombstone that regeneration drops from the inventory', (t) => {
+  // A retired operation is removed from the fragment's operations array, but its
+  // owned_path_patterns entry must stay: _mergeRouteFragments filters prior
+  // inventory rows solely by those patterns (#4341 factory review finding F1).
+  // Fragment-only PRs leave the bot-owned inventory stale until post-merge
+  // regeneration, so stage the live inputs in a temp dir and regenerate there.
+  const roll = liveFragment('roll');
+  assert.ok(
+    roll.owned_path_patterns.includes('^/api/v2/roll/override$'),
+    'roll fragment must retain the retired override tombstone pattern',
+  );
+  assert.ok(
+    !roll.operations.some(op => op.path === '/api/v2/roll/override'),
+    'roll fragment must not re-declare the retired override operation',
+  );
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-retired-override-'));
+  t.after(() => rmSync(tmp, {recursive: true, force: true}));
+  mkdirSync(path.join(tmp, 'docs', 'api'), {recursive: true});
+  cpSync(path.join(repoRoot, 'docs/api/route-fragments'), path.join(tmp, 'fragments'), {recursive: true});
+  for (const [source, target] of [
+    ['docs/api/v2-route-inventory.json', 'inventory.json'],
+    ['docs/api/route-fragments/vercel-rewrites.json', 'vercel-rewrites.json'],
+    ['vercel.json', 'vercel.json'],
+    ['AGENTS.md', 'AGENTS.md'],
+    ['docs/api/sql-budget-sources.json', 'docs/api/sql-budget-sources.json'],
+  ]) {
+    copyFileSync(path.join(repoRoot, source), path.join(tmp, target));
+  }
+  const files = {
+    inventory: path.join(tmp, 'inventory.json'),
+    vercel: path.join(tmp, 'vercel.json'),
+    agents: path.join(tmp, 'AGENTS.md'),
+    rewrite: path.join(tmp, 'vercel-rewrites.json'),
+    fragments: path.join(tmp, 'fragments'),
+  };
+  run([process.execPath, nodeScript], generatorArgs(files), tmp);
+
+  const regenerated = JSON.parse(readFileSync(files.inventory, 'utf8'));
+  const retired = op => op.method === 'POST' && op.path === '/api/v2/roll/override';
+  assert.ok(!regenerated.operations.some(retired), 'regenerated inventory still lists POST /api/v2/roll/override');
+  for (const bucket of ['v1_operations', 'unversioned_operations']) {
+    assert.ok(!(regenerated.full_surface?.[bucket] ?? []).some(retired), bucket + ' still lists the retired route');
   }
 });

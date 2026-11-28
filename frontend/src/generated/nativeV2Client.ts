@@ -96,6 +96,12 @@ export interface CblTargetedAdoptionCommitRequest {
 
 export type CblTargetedAdoptionCommitResponse = components['schemas']['CblAdoptionCommitResponseWire']
 
+export interface CheckDuplicatesRequest {
+  body: components['schemas']['CheckDuplicatesRequest']
+}
+
+export type CheckDuplicatesResponse = components['schemas']['CheckDuplicatesResponse']
+
 export interface ComicvineSeriesIssuesRequest {
   path: {
     comicvine_volume_id: number
@@ -352,6 +358,14 @@ export interface DeleteTagRequest {
 
 export type DeleteTagResponse = components['schemas']['TagDeleteResponse']
 
+export interface DeleteThreadV2Request {
+  path: {
+    thread_id: number
+  }
+}
+
+export type DeleteThreadV2Response = void
+
 export interface DependencyGroupsV2AddIssueRangeRequest {
   path: {
     group_id: number
@@ -543,6 +557,14 @@ export type GetReadingListResponse = components['schemas']['ReadingList']
 
 export type GetReadingModeResponse = components['schemas']['ReadingModeResponse']
 
+export interface GetReadingSessionRequest {
+  path: {
+    session_id: number
+  }
+}
+
+export type GetReadingSessionResponse = components['schemas']['ReadingSessionResource']
+
 export interface GetSessionDetailsRequest {
   path: {
     session_id: number
@@ -718,6 +740,15 @@ export type ListCorrectionsResponse = components['schemas']['MetadataCorrections
 
 export type ListReadingListsResponse = Array<components['schemas']['ReadingListSummary']>
 
+export interface ListReadingSessionsRequest {
+  query?: {
+    page_size?: number
+    page_token?: string
+  }
+}
+
+export type ListReadingSessionsResponse = components['schemas']['ListReadingSessionsResponse']
+
 export interface ListSessionSnapshotsRequest {
   path: {
     session_id: number
@@ -740,6 +771,27 @@ export interface ListThreadIssuesRequest {
 }
 
 export type ListThreadIssuesResponse = components['schemas']['ThreadIssueListResponse']
+
+export interface ListThreadIssuesV2Request {
+  path: {
+    thread_id: number
+  }
+  query?: {
+    status?: string
+    page_size?: number
+    page_token?: string
+  }
+}
+
+export type ListThreadIssuesV2Response = components['schemas']['ThreadIssueListResponse']
+
+export interface ListThreadReadingOrdersRequest {
+  path: {
+    thread_id: number
+  }
+}
+
+export type ListThreadReadingOrdersResponse = components['schemas']['ThreadReadingOrdersResponse']
 
 export interface ListThreadsRequest {
   query?: {
@@ -798,11 +850,14 @@ export interface OfferRequest {
 
 export type OfferResponse = components['schemas']['RollOfferResponse']
 
-export interface OverrideRollRequest {
-  body: components['schemas']['RollOverrideRequest']
+export interface PatchThreadRequest {
+  path: {
+    thread_id: number
+  }
+  body: components['schemas']['ThreadPatchRequest']
 }
 
-export type OverrideRollResponse = components['schemas']['NativeRollResponse']
+export type PatchThreadResponse = components['schemas']['NativeThreadResponse']
 
 export interface PatchUserPreferencesRequest {
   body: components['schemas']['UserPreferencesPatchRequest']
@@ -835,6 +890,21 @@ export interface PreviewIssueStructureRequest {
 }
 
 export type PreviewIssueStructureResponse = components['schemas']['IssueEditPreviewResponse']
+
+export interface PreviewReadingOrderProjectionRequest {
+  path: {
+    plan_id: number
+  }
+  body: components['schemas']['ReadingOrderProjectPreviewRequest']
+}
+
+export type PreviewReadingOrderProjectionResponse = components['schemas']['ReadingOrderProjectPreviewResponse']
+
+export interface PreviewSeriesMappingsRequest {
+  body: components['schemas']['NativeSeriesMappingPreviewRequest']
+}
+
+export type PreviewSeriesMappingsResponse = components['schemas']['NativeSeriesMappingPreviewResponse']
 
 export interface RatingDistributionRequest {
   path: {
@@ -874,6 +944,39 @@ export interface ReadingBoundaryBatchRequest {
 export type ReadingBoundaryBatchResponse = components['schemas']['ReadingBoundaryBatchResponseV2']
 
 export type ReadingGraphResponse = components['schemas']['ReadingGraphResponse']
+
+export interface ReadingOrderGroupsCreateRequest {
+  body: components['schemas']['DependencyGroupCreateRequest']
+}
+
+export type ReadingOrderGroupsCreateResponse = components['schemas']['NativeDependencyGroupResponse']
+
+export interface ReadingOrderGroupsDeleteRequest {
+  path: {
+    group_id: number
+  }
+}
+
+export type ReadingOrderGroupsDeleteResponse = void
+
+export interface ReadingOrderGroupsGetRequest {
+  path: {
+    group_id: number
+  }
+}
+
+export type ReadingOrderGroupsGetResponse = components['schemas']['NativeDependencyGroupDetailResponse']
+
+export type ReadingOrderGroupsListResponse = Array<components['schemas']['NativeDependencyGroupResponse']>
+
+export interface ReadingOrderGroupsUpdateRequest {
+  path: {
+    group_id: number
+  }
+  body: components['schemas']['DependencyGroupUpdateRequest']
+}
+
+export type ReadingOrderGroupsUpdateResponse = components['schemas']['NativeDependencyGroupResponse']
 
 export interface ReadingOrdersInsertItemRequest {
   path: {
@@ -1044,6 +1147,33 @@ export interface ReplaceIdentityRequest {
 
 export type ReplaceIdentityResponse = components['schemas']['IssueIdentityResponse']
 
+export interface ReplacementCommitRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementCommitRequest']
+}
+
+export type ReplacementCommitResponse = components['schemas']['ReplacementCommitResponse']
+
+export interface ReplacementPreviewRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementPreviewRequest']
+}
+
+export type ReplacementPreviewResponse = components['schemas']['ReplacementPreviewResponse']
+
+export interface ReplacementUndoRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementUndoRequest']
+}
+
+export type ReplacementUndoResponse = components['schemas']['ReplacementUndoResponse']
+
 export interface ResetRequest {
   body: components['schemas']['ResetDiceRequest']
 }
@@ -1198,6 +1328,18 @@ export type SwitchPrerequisiteResponse = components['schemas']['RollPrerequisite
 
 export type TeamChemistryResponse = components['schemas']['CreatorTeamChemistryResponse']
 
+export interface ThreadCreatorCreditsRequest {
+  path: {
+    thread_id: number
+  }
+  query?: {
+    page_size?: number
+    page_token?: string
+  }
+}
+
+export type ThreadCreatorCreditsResponse = components['schemas']['ThreadCreatorCreditsResponse']
+
 export interface UnassignTagRequest {
   path: {
     tag_id: number
@@ -1276,6 +1418,7 @@ export interface NativeV2Client {
   bulkUnassignTag(args: BulkUnassignTagRequest): Promise<BulkUnassignTagResponse>
   cblAdoptionCommit(args: CblAdoptionCommitRequest): Promise<CblAdoptionCommitResponse>
   cblTargetedAdoptionCommit(args: CblTargetedAdoptionCommitRequest): Promise<CblTargetedAdoptionCommitResponse>
+  checkDuplicates(args: CheckDuplicatesRequest): Promise<CheckDuplicatesResponse>
   comicvineSeriesIssues(args: ComicvineSeriesIssuesRequest): Promise<ComicvineSeriesIssuesResponse>
   commit(args: CommitRequest): Promise<CommitResponse>
   compare(args?: CompareRequest): Promise<CompareResponse>
@@ -1310,6 +1453,7 @@ export interface NativeV2Client {
   deleteOverlapDecision(args: DeleteOverlapDecisionRequest): Promise<DeleteOverlapDecisionResponse>
   deleteReadingList(args: DeleteReadingListRequest): Promise<DeleteReadingListResponse>
   deleteTag(args: DeleteTagRequest): Promise<DeleteTagResponse>
+  deleteThreadV2(args: DeleteThreadV2Request): Promise<DeleteThreadV2Response>
   dependencyGroupsV2AddIssueRange(args: DependencyGroupsV2AddIssueRangeRequest): Promise<DependencyGroupsV2AddIssueRangeResponse>
   dependencyGroupsV2AddMember(args: DependencyGroupsV2AddMemberRequest): Promise<DependencyGroupsV2AddMemberResponse>
   dependencyGroupsV2ListReadingPlans(args: DependencyGroupsV2ListReadingPlansRequest): Promise<DependencyGroupsV2ListReadingPlansResponse>
@@ -1338,6 +1482,7 @@ export interface NativeV2Client {
   getQueueEntry(args: GetQueueEntryRequest): Promise<GetQueueEntryResponse>
   getReadingList(args: GetReadingListRequest): Promise<GetReadingListResponse>
   getReadingMode(): Promise<GetReadingModeResponse>
+  getReadingSession(args: GetReadingSessionRequest): Promise<GetReadingSessionResponse>
   getSessionDetails(args: GetSessionDetailsRequest): Promise<GetSessionDetailsResponse>
   getTag(args: GetTagRequest): Promise<GetTagResponse>
   getThreadDependencies(args: GetThreadDependenciesRequest): Promise<GetThreadDependenciesResponse>
@@ -1363,9 +1508,12 @@ export interface NativeV2Client {
   listBlockedLegacyDependencies(): Promise<ListBlockedLegacyDependenciesResponse>
   listCorrections(args: ListCorrectionsRequest): Promise<ListCorrectionsResponse>
   listReadingLists(): Promise<ListReadingListsResponse>
+  listReadingSessions(args?: ListReadingSessionsRequest): Promise<ListReadingSessionsResponse>
   listSessionSnapshots(args: ListSessionSnapshotsRequest): Promise<ListSessionSnapshotsResponse>
   listTags(): Promise<ListTagsResponse>
   listThreadIssues(args: ListThreadIssuesRequest): Promise<ListThreadIssuesResponse>
+  listThreadIssuesV2(args: ListThreadIssuesV2Request): Promise<ListThreadIssuesV2Response>
+  listThreadReadingOrders(args: ListThreadReadingOrdersRequest): Promise<ListThreadReadingOrdersResponse>
   listThreads(args?: ListThreadsRequest): Promise<ListThreadsResponse>
   listUndoSnapshots(args: ListUndoSnapshotsRequest): Promise<ListUndoSnapshotsResponse>
   login(args: LoginRequest): Promise<LoginResponse>
@@ -1374,17 +1522,24 @@ export interface NativeV2Client {
   me(): Promise<MeResponse>
   metric(args: MetricRequest): Promise<MetricResponse>
   offer(args: OfferRequest): Promise<OfferResponse>
-  overrideRoll(args: OverrideRollRequest): Promise<OverrideRollResponse>
+  patchThread(args: PatchThreadRequest): Promise<PatchThreadResponse>
   patchUserPreferences(args: PatchUserPreferencesRequest): Promise<PatchUserPreferencesResponse>
   preview(args: PreviewRequest): Promise<PreviewResponse>
   previewIssueCreate(args: PreviewIssueCreateRequest): Promise<PreviewIssueCreateResponse>
   previewIssueStructure(args: PreviewIssueStructureRequest): Promise<PreviewIssueStructureResponse>
+  previewReadingOrderProjection(args: PreviewReadingOrderProjectionRequest): Promise<PreviewReadingOrderProjectionResponse>
+  previewSeriesMappings(args: PreviewSeriesMappingsRequest): Promise<PreviewSeriesMappingsResponse>
   ratingDistribution(args: RatingDistributionRequest): Promise<RatingDistributionResponse>
   read(args: ReadRequest): Promise<ReadResponse>
   readDemoRoll(): Promise<ReadDemoRollResponse>
   readReadingList(args: ReadReadingListRequest): Promise<ReadReadingListResponse>
   readingBoundaryBatch(args: ReadingBoundaryBatchRequest): Promise<ReadingBoundaryBatchResponse>
   readingGraph(): Promise<ReadingGraphResponse>
+  readingOrderGroupsCreate(args: ReadingOrderGroupsCreateRequest): Promise<ReadingOrderGroupsCreateResponse>
+  readingOrderGroupsDelete(args: ReadingOrderGroupsDeleteRequest): Promise<ReadingOrderGroupsDeleteResponse>
+  readingOrderGroupsGet(args: ReadingOrderGroupsGetRequest): Promise<ReadingOrderGroupsGetResponse>
+  readingOrderGroupsList(): Promise<ReadingOrderGroupsListResponse>
+  readingOrderGroupsUpdate(args: ReadingOrderGroupsUpdateRequest): Promise<ReadingOrderGroupsUpdateResponse>
   readingOrdersInsertItem(args: ReadingOrdersInsertItemRequest): Promise<ReadingOrdersInsertItemResponse>
   readingOrdersList(): Promise<ReadingOrdersListResponse>
   readingPlanSync(args: ReadingPlanSyncRequest): Promise<ReadingPlanSyncResponse>
@@ -1407,6 +1562,9 @@ export interface NativeV2Client {
   removeIdentity(args: RemoveIdentityRequest): Promise<RemoveIdentityResponse>
   repair(args: RepairRequest): Promise<RepairResponse>
   replaceIdentity(args: ReplaceIdentityRequest): Promise<ReplaceIdentityResponse>
+  replacementCommit(args: ReplacementCommitRequest): Promise<ReplacementCommitResponse>
+  replacementPreview(args: ReplacementPreviewRequest): Promise<ReplacementPreviewResponse>
+  replacementUndo(args: ReplacementUndoRequest): Promise<ReplacementUndoResponse>
   reset(args: ResetRequest): Promise<ResetResponse>
   resetPassword(args: ResetPasswordRequest): Promise<ResetPasswordResponse>
   resolveInput(args: ResolveInputRequest): Promise<ResolveInputResponse>
@@ -1426,6 +1584,7 @@ export interface NativeV2Client {
   summaries(args?: SummariesRequest): Promise<SummariesResponse>
   switchPrerequisite(args: SwitchPrerequisiteRequest): Promise<SwitchPrerequisiteResponse>
   teamChemistry(): Promise<TeamChemistryResponse>
+  threadCreatorCredits(args: ThreadCreatorCreditsRequest): Promise<ThreadCreatorCreditsResponse>
   unassignTag(args: UnassignTagRequest): Promise<UnassignTagResponse>
   undoToSnapshot(args: UndoToSnapshotRequest): Promise<UndoToSnapshotResponse>
   unsnooze(args: UnsnoozeRequest): Promise<UnsnoozeResponse>
@@ -1483,6 +1642,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     cblTargetedAdoptionCommit(args: CblTargetedAdoptionCommitRequest) {
       return client.post<CblTargetedAdoptionCommitResponse, CblTargetedAdoptionCommitRequest['body']>(
         `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/reading-plans/${encodeURIComponent(String(args.path.plan_id))}/adoption-commits`,
+        args.body,
+      )
+    },
+    checkDuplicates(args: CheckDuplicatesRequest) {
+      return client.post<CheckDuplicatesResponse, CheckDuplicatesRequest['body']>(
+        "/v2/threads:checkDuplicates",
         args.body,
       )
     },
@@ -1668,6 +1833,11 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         `/v2/tags/${encodeURIComponent(String(args.path.tag_id))}`,
       )
     },
+    deleteThreadV2(args: DeleteThreadV2Request) {
+      return client.delete<DeleteThreadV2Response>(
+        `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}`,
+      )
+    },
     dependencyGroupsV2AddIssueRange(args: DependencyGroupsV2AddIssueRangeRequest) {
       return client.post<DependencyGroupsV2AddIssueRangeResponse, DependencyGroupsV2AddIssueRangeRequest['body']>(
         `/v2/reading-order-groups/${encodeURIComponent(String(args.path.group_id))}/issue-ranges`,
@@ -1802,9 +1972,14 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     getReadingMode() {
       return client.get<GetReadingModeResponse>("/v2/reading-mode")
     },
+    getReadingSession(args: GetReadingSessionRequest) {
+      return client.get<GetReadingSessionResponse>(
+        `/v2/readingSessions/${encodeURIComponent(String(args.path.session_id))}`,
+      )
+    },
     getSessionDetails(args: GetSessionDetailsRequest) {
       return client.get<GetSessionDetailsResponse>(
-        `/v2/reading-sessions/${encodeURIComponent(String(args.path.session_id))}/details`,
+        `/v2/readingSessions/${encodeURIComponent(String(args.path.session_id))}/details`,
       )
     },
     getTag(args: GetTagRequest) {
@@ -1839,7 +2014,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     initializeSession(args: InitializeSessionRequest) {
       return client.post<InitializeSessionResponse, InitializeSessionRequest['body']>(
-        "/v2/reading-sessions",
+        "/v2/readingSessions",
         args.body,
       )
     },
@@ -1928,9 +2103,15 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     listReadingLists() {
       return client.get<ListReadingListsResponse>("/v2/reading-lists")
     },
+    listReadingSessions(args: ListReadingSessionsRequest = {}) {
+      return client.get<ListReadingSessionsResponse>(
+        "/v2/readingSessions",
+        { params: compactQuery(args.query) },
+      )
+    },
     listSessionSnapshots(args: ListSessionSnapshotsRequest) {
       return client.get<ListSessionSnapshotsResponse>(
-        `/v2/reading-sessions/${encodeURIComponent(String(args.path.session_id))}/snapshots`,
+        `/v2/readingSessions/${encodeURIComponent(String(args.path.session_id))}/snapshots`,
       )
     },
     listTags() {
@@ -1940,6 +2121,17 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
       return client.get<ListThreadIssuesResponse>(
         `/v1/threads/${encodeURIComponent(String(args.path.thread_id))}/issues`,
         { params: compactQuery(args.query) },
+      )
+    },
+    listThreadIssuesV2(args: ListThreadIssuesV2Request) {
+      return client.get<ListThreadIssuesV2Response>(
+        `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}/issues`,
+        { params: compactQuery(args.query) },
+      )
+    },
+    listThreadReadingOrders(args: ListThreadReadingOrdersRequest) {
+      return client.get<ListThreadReadingOrdersResponse>(
+        `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}/readingOrders`,
       )
     },
     listThreads(args: ListThreadsRequest = {}) {
@@ -1983,9 +2175,9 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         args.body,
       )
     },
-    overrideRoll(args: OverrideRollRequest) {
-      return client.post<OverrideRollResponse, OverrideRollRequest['body']>(
-        "/v2/roll/override",
+    patchThread(args: PatchThreadRequest) {
+      return client.patch<PatchThreadResponse, PatchThreadRequest['body']>(
+        `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}`,
         args.body,
       )
     },
@@ -2009,6 +2201,18 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     previewIssueStructure(args: PreviewIssueStructureRequest) {
       return client.post<PreviewIssueStructureResponse, PreviewIssueStructureRequest['body']>(
         `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}/issues/structure-preview`,
+        args.body,
+      )
+    },
+    previewReadingOrderProjection(args: PreviewReadingOrderProjectionRequest) {
+      return client.post<PreviewReadingOrderProjectionResponse, PreviewReadingOrderProjectionRequest['body']>(
+        `/v2/continuityPlans/${encodeURIComponent(String(args.path.plan_id))}:previewReadingOrderProjection`,
+        args.body,
+      )
+    },
+    previewSeriesMappings(args: PreviewSeriesMappingsRequest) {
+      return client.post<PreviewSeriesMappingsResponse, PreviewSeriesMappingsRequest['body']>(
+        "/v2/seriesMappings:preview",
         args.body,
       )
     },
@@ -2039,6 +2243,31 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     readingGraph() {
       return client.get<ReadingGraphResponse>("/v2/reading-graph")
+    },
+    readingOrderGroupsCreate(args: ReadingOrderGroupsCreateRequest) {
+      return client.post<ReadingOrderGroupsCreateResponse, ReadingOrderGroupsCreateRequest['body']>(
+        "/v2/readingOrderGroups",
+        args.body,
+      )
+    },
+    readingOrderGroupsDelete(args: ReadingOrderGroupsDeleteRequest) {
+      return client.delete<ReadingOrderGroupsDeleteResponse>(
+        `/v2/readingOrderGroups/${encodeURIComponent(String(args.path.group_id))}`,
+      )
+    },
+    readingOrderGroupsGet(args: ReadingOrderGroupsGetRequest) {
+      return client.get<ReadingOrderGroupsGetResponse>(
+        `/v2/readingOrderGroups/${encodeURIComponent(String(args.path.group_id))}`,
+      )
+    },
+    readingOrderGroupsList() {
+      return client.get<ReadingOrderGroupsListResponse>("/v2/readingOrderGroups")
+    },
+    readingOrderGroupsUpdate(args: ReadingOrderGroupsUpdateRequest) {
+      return client.patch<ReadingOrderGroupsUpdateResponse, ReadingOrderGroupsUpdateRequest['body']>(
+        `/v2/readingOrderGroups/${encodeURIComponent(String(args.path.group_id))}`,
+        args.body,
+      )
     },
     readingOrdersInsertItem(args: ReadingOrdersInsertItemRequest) {
       return client.post<ReadingOrdersInsertItemResponse, ReadingOrdersInsertItemRequest['body']>(
@@ -2160,6 +2389,24 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         args.body,
       )
     },
+    replacementCommit(args: ReplacementCommitRequest) {
+      return client.post<ReplacementCommitResponse, ReplacementCommitRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements`,
+        args.body,
+      )
+    },
+    replacementPreview(args: ReplacementPreviewRequest) {
+      return client.post<ReplacementPreviewResponse, ReplacementPreviewRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements:preview`,
+        args.body,
+      )
+    },
+    replacementUndo(args: ReplacementUndoRequest) {
+      return client.post<ReplacementUndoResponse, ReplacementUndoRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements:undo`,
+        args.body,
+      )
+    },
     reset(args: ResetRequest) {
       return client.post<ResetResponse, ResetRequest['body']>(
         "/v2/roll/reset",
@@ -2262,6 +2509,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     teamChemistry() {
       return client.get<TeamChemistryResponse>("/v2/creators/team-chemistry")
+    },
+    threadCreatorCredits(args: ThreadCreatorCreditsRequest) {
+      return client.get<ThreadCreatorCreditsResponse>(
+        `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}/creatorCredits`,
+        { params: compactQuery(args.query) },
+      )
     },
     unassignTag(args: UnassignTagRequest) {
       return client.delete<UnassignTagResponse>(
