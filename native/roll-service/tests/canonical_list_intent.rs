@@ -379,7 +379,7 @@ async fn same_name_lists_with_identical_membership_are_ambiguous() {
         .await;
         assert_eq!(status, StatusCode::OK, "{reader}");
         assert_eq!(
-            issue_ids(&reader),
+            list_entry_ids(&reader),
             vec![issues[0] as i64, issues[1] as i64],
             "{reader}"
         );
@@ -528,10 +528,13 @@ async fn explicit_owned_list_link_is_authority_and_plan_only_issue_is_not_copied
     ];
     let list = seed_list(&state, owner, "Authoritative JSA", "strict", &entries).await;
     let mut nodes = plan_nodes(&authority);
-    nodes
-        .as_array_mut()
-        .unwrap()
-        .extend(plan_nodes(&[plan_only[0]]).as_array().unwrap().clone());
+    nodes.as_array_mut().unwrap().push(json!({
+        "id": "plan-only-26360",
+        "node_type": "issue",
+        "ref_id": plan_only[0],
+        "lane_id": "main",
+        "position": authority.len() as i32,
+    }));
     let plan = create_plan(
         &state,
         &token,
@@ -653,7 +656,7 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     assert_eq!(list_reader["mode"], "strict", "{list_reader}");
     assert_eq!(list_reader["execution_mode"], "option_e", "{list_reader}");
     assert_eq!(
-        issue_ids(&list_reader),
+        list_entry_ids(&list_reader),
         vec![first[0] as i64, first[1] as i64, crossover[0] as i64],
         "saved List positions are the canonical order: {list_reader}"
     );
@@ -691,7 +694,7 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     assert_eq!(plan_reader["execution_mode"], "option_e", "{plan_reader}");
     assert_eq!(
         issue_ids(&plan_reader),
-        issue_ids(&list_reader),
+        list_entry_ids(&list_reader),
         "Plan must delegate order to the List, not its saved nodes: {plan_reader}"
     );
     let plan_entries = plan_reader["lanes"][0]["issues"].as_array().unwrap();
