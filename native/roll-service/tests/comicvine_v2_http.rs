@@ -1958,7 +1958,7 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
 /// neither changes the confirmed mapping.
 #[tokio::test]
 async fn metadata_refresh_reports_unconfigured_and_invalid_response_outcomes() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-refresh-other-failures").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-refresh-other").await;
     let conn = state.pool.get().await.unwrap();
     let t = thread(&conn, user_id, "Saga").await;
     let i = issue(&conn, t, "1", 1).await;
