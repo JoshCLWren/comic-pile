@@ -20,12 +20,15 @@ import {
 import { useSnooze } from '../../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue, useActiveSeriesCount } from '../../hooks/useQueue'
 import { useTasteDiscoveries } from '../../hooks/useTasteDiscoveries'
+import { useComicIssueActions } from '../../hooks/useComicIssueActions'
+import { useIssueCards } from '../../hooks/useIssueCards'
 import { useRate } from '../../hooks'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isDiceSide } from '../../components/diceTypes'
 import { threadsApi } from '../../services/api-threads'
 import { readRollSnoozes } from '../../services/api-roll'
 import type { Thread } from '../../types'
+import type { RollBootstrapThread } from '../../types/rollBootstrap'
 import type { ThreadMetadata } from './types'
 import { useRollPageState } from './useRollPageState'
 import { useRollBootstrapSync } from './useRollBootstrapSync'
@@ -33,6 +36,7 @@ import { useRollPendingSession } from './useRollPendingSession'
 import { useRollRating } from './useRollRating'
 import { useRollSnooze } from './useRollSnooze'
 import { useRollActions } from './useRollActions'
+import { useManualDirectRead } from './useManualDirectRead'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
 import { useRatingView } from './useRatingView'
@@ -238,14 +242,66 @@ export default function RollPage() {
     )
   }, [showToast, queryClient])
 
+  // The manual rating session writes through the exact issue's direct command,
+  // never through the roll offer mutation. The hook owns one retry key per
+  // intent; the rating hook adds the in-flight guard for repeated clicks.
+  const manualIssueId = state.manualDirectRead?.issueId ?? null
+  const directReadActions = useComicIssueActions(manualIssueId ?? 0)
+  const saveManualDirectRead = useCallback(
+    async (ratingValue: number) => {
+      if (manualIssueId == null) throw new Error('Unable to determine issue ID for rating')
+      if (directReadActions.isPending) return
+      await directReadActions.markReadAndRate(ratingValue)
+    },
+    [directReadActions, manualIssueId],
+  )
+
   const rating = useRollRating({
     state,
     bootstrap,
     rateMutation,
     dismissPendingMutation,
     refetchBootstrap,
+    saveManualDirectRead,
     onRefreshFailed: reportCancelRefreshFailed,
   })
+
+  // Manual Read Now: resolve the exact owned issue (never a different frontier
+  // comic), then enter the same page-level rating workspace a roll uses.
+  const openTrackingSetupForManualRead = useCallback(
+    (thread: RollBootstrapThread) => {
+      directMigrationRef.current = true
+      state.setSelectedThread(thread)
+      state.setThreadToMigrate({
+        id: thread.id,
+        title: thread.title,
+        format: thread.format,
+        issues_remaining: 0,
+        queue_position: 0,
+        total_issues: null,
+        reading_progress: null,
+        issue_id: thread.issue_id ?? null,
+        issue_number: thread.issue_number ?? null,
+        next_issue_id: null,
+        next_issue_number: null,
+        last_rolled_result: null,
+      })
+      state.setShowMigrationDialog(true)
+    },
+    [state],
+  )
+  const manualRead = useManualDirectRead({
+    state,
+    bootstrap,
+    enterRatingView: rating.enterRatingView,
+    onTrackingRequired: openTrackingSetupForManualRead,
+  })
+  const startManualRead = useCallback(
+    (thread: RollBootstrapThread) => {
+      void manualRead.openManualDirectRead(thread)
+    },
+    [manualRead],
+  )
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
   // newest one while nothing else has been rated since (#3194). The list stays

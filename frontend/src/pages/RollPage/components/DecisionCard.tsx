@@ -38,6 +38,7 @@ interface DecisionCardProps {
  */
 export function DecisionCard({
   activeRatingThread,
+  isManualDirectRead = false,
   currentDie,
   rating,
   predictedDie,
@@ -125,8 +126,12 @@ export function DecisionCard({
           <p id="rating-value" className={`text-5xl font-black ${getRatingColorClass(rating)}`}>
             {rating.toFixed(1)}
           </p>
-          <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
-            <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>
+          <p className="text-[11px] font-bold text-[var(--theme-text-muted)]" data-testid="rating-die-readout">
+            {isManualDirectRead ? (
+              <span>Direct read · d{currentDie} unchanged</span>
+            ) : (
+              <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>
+            )}
           </p>
         </div>
       </div>
@@ -141,9 +146,11 @@ export function DecisionCard({
       />
 
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
-        {rating >= RATING_THRESHOLD
-          ? 'Moves this series to the front of the queue.'
-          : 'Moves this series beyond the next roll range.'}
+        {isManualDirectRead
+          ? 'Direct read: the die, queue and any pending offer stay unchanged.'
+          : rating >= RATING_THRESHOLD
+            ? 'Moves this series to the front of the queue.'
+            : 'Moves this series beyond the next roll range.'}
       </p>
 
       {isLastIssue && (
@@ -198,10 +205,10 @@ export function DecisionCard({
             type="button"
             onClick={onCancel}
             disabled={dismissIsPending}
-            data-testid="cancel-roll"
+            data-testid={isManualDirectRead ? 'cancel-manual-read' : 'cancel-roll'}
             className={rollSecondaryActionClass}
           >
-            Cancel roll
+            {isManualDirectRead ? 'Cancel' : 'Cancel roll'}
           </button>
         </div>
       </div>
