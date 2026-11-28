@@ -1,14 +1,14 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { RecoveryActionLinks } from '../components/RecoveryActionLinks'
 import {
   RECOVERY_LABELS,
-  RecoveryActionLinks,
   readingRecoveryLinks,
   recoveryActionForReason,
   type RecoveryContext,
   type RecoveryKind,
-} from '../components/RecoveryActionLinks'
+} from '../utils/recoveryActions'
 
 const BASE: RecoveryContext = {
   listId: 12,

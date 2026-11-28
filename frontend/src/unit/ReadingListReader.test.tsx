@@ -329,7 +329,7 @@ it('#4657 explains an authored-order vs numbering conflict without reordering th
   expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
   expect(screen.getByText(/authored order stays authoritative/i)).toBeVisible()
   expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
-  const rows = screen.getAllByTestId('reading-list-entry')
+  const rows = screen.getAllByTestId('reading-list-reader-entry')
   expect(rows[0]).toHaveTextContent('#109')
   expect(rows[1]).toHaveTextContent('#105')
 })

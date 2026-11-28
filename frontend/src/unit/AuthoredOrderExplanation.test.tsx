@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { AuthoredOrderExplanation } from '../components/AuthoredOrderExplanation'
 import {
-  AuthoredOrderExplanation,
   findAuthoredOrderConflicts,
   numericIssueNumber,
   type AuthoredOrderEntry,
-} from '../components/AuthoredOrderExplanation'
+} from '../utils/authoredOrder'
 
 const entry = (issueId: number, issueNumber: string, position: number): AuthoredOrderEntry => ({
   issue_id: issueId,
