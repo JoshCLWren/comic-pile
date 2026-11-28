@@ -31,6 +31,9 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-reroll-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Production runs Option E; setCurrentIssue's manual pick needs it.
+            "OPTION_E_ENABLED" => Some("true".into()),
+            "OPTION_E_APPROVED_PREVIEW" => Some("injected-by-test".into()),
             _ => None,
         })
         .unwrap(),
@@ -187,6 +190,51 @@ impl Reader {
         body
     }
 
+    async fn offer_with_key(&self, snoozes: &[i32], idempotency_key: &str) -> (StatusCode, Value) {
+        self.send(
+            "POST",
+            "/api/v2/roll/offer",
+            Some(json!({
+                "timezone": "America/Chicago",
+                "snoozed_thread_ids": snoozes,
+                "idempotency_key": idempotency_key,
+            })),
+            snoozes,
+        )
+        .await
+    }
+
+    async fn unsnooze(&self, thread_id: i32) -> Value {
+        let (status, body) = self
+            .send(
+                "POST",
+                "/api/v2/roll/unsnooze",
+                Some(json!({"thread_id": thread_id})),
+                &[],
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "unsnooze: {body}");
+        body
+    }
+
+    async fn pending(&self) -> Option<i32> {
+        self.bootstrap(&[]).await["pending_thread_id"]
+            .as_i64()
+            .map(|id| id as i32)
+    }
+
+    async fn snooze_events(&self) -> i64 {
+        self.state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one("SELECT count(*) FROM events WHERE type = 'snooze'", &[])
+            .await
+            .unwrap()
+            .get(0)
+    }
+
     async fn die(&self) -> i64 {
         let (status, body) = self.send("GET", "/api/v2/roll/die-state", None, &[]).await;
         assert_eq!(status, StatusCode::OK, "die-state: {body}");
@@ -217,6 +265,18 @@ impl Reader {
             )
             .await;
         assert!(status.is_success(), "manual {die}: {status} {body}");
+    }
+
+    async fn reset_dice(&self) {
+        let (status, body) = self
+            .send(
+                "POST",
+                "/api/v2/roll/reset",
+                Some(json!({"idempotency_key": key("roll-")})),
+                &[],
+            )
+            .await;
+        assert!(status.is_success(), "reset: {status} {body}");
     }
 
     async fn bootstrap(&self, snoozes: &[i32]) -> Value {
@@ -485,5 +545,168 @@ async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
         reader.die().await,
         10,
         "undo restores the die the reader saw, not a legacy session value"
+    );
+}
+
+/// Roll, then Roll Again; returns (passed series, new pending series).
+async fn roll_then_roll_again(reader: &Reader) -> (i32, i32) {
+    let first = reader.offer(&[]).await;
+    let second = reader.offer(&[]).await;
+    let passed = second["snoozed_thread_id"].as_i64().unwrap() as i32;
+    assert_eq!(passed, first["thread_id"].as_i64().unwrap() as i32);
+    (passed, second["thread_id"].as_i64().unwrap() as i32)
+}
+
+#[tokio::test]
+async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
+    let (reader, threads) = reader_with_series(12).await;
+    reader.bootstrap(&[]).await;
+
+    // Unsnooze right after Roll Again undoes it: pending and die come back.
+    let (a, _b) = roll_then_roll_again(&reader).await;
+    assert_eq!(reader.die().await, 8);
+    let undone = reader.unsnooze(a).await;
+    assert_eq!(undone["restored"], true);
+    assert_eq!(undone["die_size"], 6);
+    assert!(
+        undone.get("snoozed_count").is_none(),
+        "the server owns no snooze list"
+    );
+    assert_eq!(reader.die().await, 6);
+    assert_eq!(reader.pending().await, Some(a));
+
+    // A replay after a lost response changes nothing.
+    let replay = reader.unsnooze(a).await;
+    assert_eq!(replay["restored"], false);
+    assert_eq!(reader.die().await, 6);
+    assert_eq!(reader.pending().await, Some(a));
+
+    // Every newer reader decision supersedes the restore.
+    let other = |pending: i32, passed: i32| -> i32 {
+        *threads
+            .iter()
+            .take(6)
+            .find(|id| **id != pending && **id != passed)
+            .unwrap()
+    };
+    let supersede: [&str; 4] = ["manual die", "set-pending", "setCurrentIssue", "dismiss"];
+    for decision in supersede {
+        reader.reset_dice().await;
+        let (passed, pending) = roll_then_roll_again(&reader).await;
+        let die_before = reader.die().await;
+        let picked = other(pending, passed);
+        let expected_pending = match decision {
+            "manual die" => {
+                reader.manual(12).await;
+                Some(pending)
+            }
+            "set-pending" => {
+                let (status, body) = reader
+                    .send(
+                        "POST",
+                        &format!("/api/v1/threads/{picked}/set-pending"),
+                        None,
+                        &[],
+                    )
+                    .await;
+                assert_eq!(status, StatusCode::OK, "set-pending: {body}");
+                Some(picked)
+            }
+            "setCurrentIssue" => {
+                let (status, body) = reader
+                    .send(
+                        "POST",
+                        &format!("/api/v1/threads/{picked}:setCurrentIssue"),
+                        Some(json!({"issue_number": "1"})),
+                        &[],
+                    )
+                    .await;
+                assert_eq!(status, StatusCode::OK, "setCurrentIssue: {body}");
+                Some(picked)
+            }
+            _ => {
+                let (status, body) = reader
+                    .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
+                    .await;
+                assert!(status.is_success(), "dismiss: {status} {body}");
+                None
+            }
+        };
+        let die_after_decision = reader.die().await;
+        let response = reader.unsnooze(passed).await;
+        assert_eq!(
+            response["restored"], false,
+            "{decision} supersedes the snooze"
+        );
+        assert_eq!(
+            reader.die().await,
+            die_after_decision,
+            "{decision}: die untouched"
+        );
+        assert_eq!(
+            reader.pending().await,
+            expected_pending,
+            "{decision}: pending untouched"
+        );
+        let _ = die_before;
+    }
+}
+
+#[tokio::test]
+async fn a_replayed_roll_again_records_one_snooze_and_steps_the_die_once() {
+    let (reader, _threads) = reader_with_series(12).await;
+    reader.bootstrap(&[]).await;
+    let (status, first) = reader.offer_with_key(&[], &key("roll-offer-")).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let again = key("roll-offer-");
+    let (status, rerolled) = reader.offer_with_key(&[], &again).await;
+    assert_eq!(status, StatusCode::OK, "{rerolled}");
+    // The browser lost the response and retries with the same key.
+    let (status, replayed) = reader.offer_with_key(&[], &again).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["thread_id"], rerolled["thread_id"]);
+    assert_eq!(replayed["snoozed_thread_id"], first["thread_id"]);
+    assert_eq!(replayed["die_size"], 8);
+    assert_eq!(reader.die().await, 8, "the die advanced once");
+    assert_eq!(reader.snooze_events().await, 1, "one snooze event");
+}
+
+#[tokio::test]
+async fn an_exhausted_window_asks_for_reset_and_reset_restores_d6() {
+    let (reader, threads) = reader_with_series(7).await;
+    reader.bootstrap(&[]).await;
+    reader.manual(2).await;
+    // d2 holds series 1 and 2. Roll, then pass on each until the window is empty.
+    let first = reader.offer(&[]).await;
+    let mut snoozed: Vec<i32> = Vec::new();
+    let mut pending = first["thread_id"].as_i64().unwrap() as i32;
+    let mut die = 2;
+    loop {
+        let (status, body) = reader.offer_with_key(&snoozed, &key("roll-offer-")).await;
+        if status != StatusCode::OK {
+            assert!(
+                body["detail"].as_str().unwrap().contains("Reset Dice"),
+                "exhaustion explains the recovery: {body}"
+            );
+            break;
+        }
+        snoozed.push(pending);
+        assert_eq!(body["snoozed_thread_id"], pending);
+        pending = body["thread_id"].as_i64().unwrap() as i32;
+        die = body["die_size"].as_i64().unwrap();
+        assert!(snoozed.len() < threads.len(), "the window must exhaust");
+    }
+    // A failed offer records nothing: the die stays where the last commit left it.
+    assert_eq!(reader.die().await, die);
+    assert!(ints(&reader.eligible(&snoozed).await, "thread_ids")
+        .iter()
+        .all(|id| *id == pending));
+
+    reader.reset_dice().await;
+    assert_eq!(reader.die().await, 6);
+    // Reset clears the browser snoozes by definition (the client drops the cookie).
+    assert_eq!(
+        ints(&reader.eligible(&[]).await, "thread_ids"),
+        window(&threads, 6, &[])
     );
 }

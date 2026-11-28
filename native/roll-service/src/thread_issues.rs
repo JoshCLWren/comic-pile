@@ -1801,10 +1801,19 @@ async fn select_manual_pick(
     }
 
     tx.execute(
-        "INSERT INTO events (type, session_id, selected_thread_id, die, result, selection_method, \
-                             issue_id, issue_number, timestamp) \
-         VALUES ('roll', $1, $2, $3, 0, 'manual', $4, $5, NOW())",
-        &[&session_id, &thread_id, &die, &target_id, &target_number],
+        // Owner-scoped like every Roll decision, so Unsnooze sees that this
+        // manual pick superseded the snooze it would otherwise restore.
+        "INSERT INTO events (type, user_id, session_id, selected_thread_id, die, result, \
+                             selection_method, issue_id, issue_number, timestamp) \
+         VALUES ('roll', $1, $2, $3, $4, 0, 'manual', $5, $6, NOW())",
+        &[
+            &user.id(),
+            &session_id,
+            &thread_id,
+            &die,
+            &target_id,
+            &target_number,
+        ],
     )
     .await
     .map_err(db::query_error)?;
