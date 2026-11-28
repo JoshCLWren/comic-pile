@@ -1371,9 +1371,7 @@ async fn hydrate_confirmed_identity_if_configured(
     started: Instant,
     force: bool,
 ) -> Option<MetadataHydration> {
-    let Some(api_key) = crate::comicvine_provider::provider_api_key() else {
-        return None;
-    };
+    let api_key = crate::comicvine_provider::provider_api_key()?;
     Some(
         hydrate_confirmed_identity_inline_for(
             state,

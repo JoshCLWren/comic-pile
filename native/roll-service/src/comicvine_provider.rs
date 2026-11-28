@@ -1067,6 +1067,7 @@ fn classify_lookup<T, E>(result: Result<Option<T>, E>) -> Result<Option<T>, Prov
 /// persisted and the stored metadata stays usable; the issue remains eligible
 /// for another explicit Retry. The whole operation is enclosed in a single
 /// `timeout(budget, ...)` that covers the DB and provider calls.
+#[cfg(test)]
 pub(crate) async fn hydrate_confirmed_identity_inline(
     state: &AppState,
     user_id: i32,
