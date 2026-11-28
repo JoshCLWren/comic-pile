@@ -87,6 +87,29 @@ pub struct ActivityQuery {
     timezone: Option<String>,
 }
 
+/// Wire values of the reader-visible activity type filter.
+///
+/// Utoipa publishes this enum for the `type` query parameter, so the generated
+/// TypeScript client gets a literal union instead of a bare `string`. The
+/// `activity_type_query_enum_matches_the_server_allowlist` test keeps it in
+/// lockstep with the runtime allowlist below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityTypeFilter {
+    Roll,
+    Snooze,
+    Unsnooze,
+    Rate,
+    ManualDie,
+    ResetDice,
+    Dismiss,
+    Undo,
+    RolledButSkipped,
+    IssueRead,
+    IssueCommand,
+    IssueUnread,
+}
+
 /// Reader-visible action types the History filter may select.
 ///
 /// Unknown values are rejected rather than silently returning an empty stream,
@@ -589,7 +612,7 @@ pub async fn list_activity(
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
         ("q" = Option<String>, Query, description = "Case-insensitive literal text search over series, issue number and action type"),
         ("series" = Option<String>, Query, description = "Case-insensitive literal series-title filter"),
-        ("type" = Option<String>, Query, description = "Reader-visible activity type filter"),
+        ("type" = Option<ActivityTypeFilter>, Query, description = "Reader-visible activity type filter"),
         ("date_from" = Option<String>, Query, description = "Inclusive reader-local start date (YYYY-MM-DD)"),
         ("date_to" = Option<String>, Query, description = "Inclusive reader-local end date (YYYY-MM-DD)"),
         ("timezone" = Option<String>, Query, description = "IANA time zone used to resolve reader-local date bounds")
@@ -799,6 +822,38 @@ mod tests {
             }),
             Err(ApiError::BadRequest(_))
         ));
+    }
+
+    /// The generated client's `type` union must be exactly the server's
+    /// allowlist, so the frontend select and the API can never drift silently.
+    #[test]
+    fn activity_type_query_enum_matches_the_server_allowlist() {
+        let schema = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
+        let parameter = schema["paths"]["/api/v2/activity"]["get"]["parameters"]
+            .as_array()
+            .expect("activity parameters")
+            .iter()
+            .find(|param| param["name"] == "type")
+            .expect("type filter parameter")
+            .clone();
+        let declared = &parameter["schema"];
+        let declared_values = if let Some(values) = declared["enum"].as_array() {
+            values.clone()
+        } else {
+            let reference = declared["$ref"]
+                .as_str()
+                .expect("type filter must be an enum or a schema reference");
+            let name = reference.rsplit('/').next().unwrap();
+            schema["components"]["schemas"][name]["enum"]
+                .as_array()
+                .expect("referenced type filter must be an enum")
+                .clone()
+        };
+        let values: Vec<&str> = declared_values
+            .iter()
+            .map(|value| value.as_str().expect("string enum value"))
+            .collect();
+        assert_eq!(values, ACTIVITY_TYPES);
     }
 
     fn defaults_query() -> ActivityQuery {
