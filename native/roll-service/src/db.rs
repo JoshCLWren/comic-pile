@@ -310,8 +310,8 @@ async fn probe(
         return Err(ApiError::database_unavailable());
     };
     let mut pending = Pending(Some(connection));
-    #[allow(clippy::expect_used)]
     let probe_timeout = remaining.min(state.request_timeout).min(MAX_PROBE_TIMEOUT);
+    #[allow(clippy::expect_used)]
     let result = tokio::time::timeout(
         probe_timeout,
         pending
