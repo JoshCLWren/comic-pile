@@ -81,7 +81,7 @@ pub async fn dismiss_pending(
     let mut pending = PendingConn(Some(db::checkout(&state).await?));
     #[allow(clippy::unwrap_used)]
     let result = tokio::time::timeout(
-        state.request_timeout,
+        db::remaining_request_timeout(&state),
         mutate(user, &session, now, pending.0.as_mut().unwrap()),
     )
     .await;

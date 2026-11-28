@@ -319,7 +319,7 @@ pub async fn bootstrap_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        db::remaining_request_timeout(state),
         retry_deadlock(|| bootstrap_once(state, user, timezone, policy, now)),
     )
     .await
