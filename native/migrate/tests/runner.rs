@@ -682,6 +682,19 @@ fn pg_dump_schema(database_url: &str) -> String {
     String::from_utf8(output.stdout).expect("pg_dump output is utf-8")
 }
 
+/// Canonicalize the inline named `NOT NULL` form emitted by pg_dump 18+
+/// (`col type CONSTRAINT name NOT NULL`) to the plain form used by older
+/// clients and by the committed fixture (`col type NOT NULL`). PostgreSQL 18
+/// added named NOT NULL constraints, so without this pass the same migrations
+/// produce different normalized dumps depending on the pg_dump client version.
+/// CHECK / FK / PK constraints are untouched because their name is not
+/// immediately followed by `NOT NULL`.
+fn strip_named_not_null_constraints(text: &str) -> String {
+    let named_not_null_re =
+        regex::Regex::new(r"(?i)\bCONSTRAINT\s+[A-Za-z_][A-Za-z0-9_]*\s+NOT\s+NULL\b").unwrap();
+    named_not_null_re.replace_all(text, "NOT NULL").into_owned()
+}
+
 fn normalize_schema_dump(raw: &str) -> String {
     let set_re = regex::Regex::new(r"^SET\s+").unwrap();
     let set_config_re = regex::Regex::new(r"^SELECT pg_catalog\.set_config\(").unwrap();
@@ -723,6 +736,7 @@ fn normalize_schema_dump(raw: &str) -> String {
                 .replace(&owned, replacement.as_str())
                 .into_owned();
         }
+        owned = strip_named_not_null_constraints(&owned);
         filtered.push(owned);
     }
 
@@ -867,6 +881,19 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
     normalize_schema_dump(&pg_dump_schema(&db.url))
 }
 
+fn read_expected_fixture() -> String {
+    let path = fixture_path();
+    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+        panic!(
+            "read schema fixture {}: {error}\n\
+             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
+             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
+            path.display()
+        )
+    });
+    strip_named_not_null_constraints(&raw)
+}
+
 fn assert_schema_matches_fixture(actual: &str) {
     let path = fixture_path();
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
@@ -877,14 +904,7 @@ fn assert_schema_matches_fixture(actual: &str) {
         eprintln!("updated schema fixture at {}", path.display());
         return;
     }
-    let expected = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    });
+    let expected = read_expected_fixture();
     if actual == expected {
         return;
     }
