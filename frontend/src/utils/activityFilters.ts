@@ -45,6 +45,18 @@ export function normalizeActivityFilters(filters?: ActivityFilters): ActivityFil
 }
 
 /**
+ * Whether a date range is inverted and would be rejected by the server.
+ *
+ * @param filters - Filter state to inspect.
+ * @returns True when both dates are present and From is after To.
+ */
+export function isInvertedDateRange(filters: ActivityFilters): boolean {
+  const from = filters.dateFrom.trim()
+  const to = filters.dateTo.trim()
+  return from !== '' && to !== '' && from > to
+}
+
+/**
  * Whether any filter is currently narrowing the activity stream.
  *
  * @param filters - Filter state to inspect.
