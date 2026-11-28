@@ -1126,22 +1126,11 @@ pub(crate) async fn hydrate_confirmed_identity_inline_for(
         // issue was remapped before this lookup, nothing here may be reported
         // or written as that identity's result.
         if let Some(expected) = expected_external_id {
-            // Both sides are `Option<u32>`: `issue_id` yields `None` for any
-            // non-positive or unparseable id. Two `None`s are NOT the same
-            // identity — treating them as equal would let a response about A
-            // reuse or report B's cached metadata. Only a matched pair of
-            // parseable ids may pass the guard.
-            match (
-                issue_id_from_external(&external_id),
-                issue_id_from_external(expected),
-            ) {
-                (Some(stored), Some(wanted)) if stored == wanted => {}
-                _ => {
-                    tracing::info!(
-                        "inline hydration found a different confirmed identity than the request"
-                    );
-                    return MetadataHydration::of(Outcome::NotConfirmed);
-                }
+            if issue_id_from_external(&external_id) != issue_id_from_external(expected) {
+                tracing::info!(
+                    "inline hydration found a different confirmed identity than the request"
+                );
+                return MetadataHydration::of(Outcome::NotConfirmed);
             }
         }
         // A confirm/remap can reuse already-complete same-identity metadata;
