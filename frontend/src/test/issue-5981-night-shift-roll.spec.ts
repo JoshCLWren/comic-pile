@@ -9,6 +9,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
+import { assertRollCockpitGeometry } from './rollCockpitGeometry'
 
 async function setupPopulatedPhoneRoll(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -142,34 +143,11 @@ test.describe('Night Shift Roll (#5981)', () => {
   }, testInfo) => {
     const page = authenticatedPage
     await setupPopulatedPhoneRoll(page)
-    const gallery = page.getByTestId('roll-mobile-gallery')
-    const active = gallery.locator('.roll-cover-center')
-    const identity = gallery.getByTestId('roll-gallery-title')
-    const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
-    const die = page.locator('#main-die-3d')
-    const pick = page.getByRole('button', { name: 'Pick manually' })
-    const shuffle = page.getByRole('button', { name: 'Shuffle queue' })
-    const overflow = page.getByLabel('More Roll actions')
     for (const [width, height] of [[320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [390, 844]]) {
       await page.setViewportSize({ width, height })
-      await expect.poll(async () => {
-        const [cover, bottom, ...controls] = await Promise.all([
-          active.boundingBox(), nav.boundingBox(), identity.boundingBox(), die.boundingBox(),
-          pick.boundingBox(), shuffle.boundingBox(), overflow.boundingBox(),
-        ])
-        if (!cover || !bottom || controls.some((box) => !box)) return false
-        const scroll = await page.evaluate(() => ({
-          width: document.documentElement.scrollWidth,
-          height: document.documentElement.scrollHeight,
-        }))
-        return scroll.width <= width + 1 && scroll.height <= height + 1
-          && [cover, ...controls].every((box) => box != null && box.x >= -1 && box.y >= -1
-            && box.x + box.width <= width + 1 && box.y + box.height <= bottom.y + 1)
-          && Math.abs(cover.height / cover.width - 1.5) < 0.03
-          && controls.slice(1).every((box) => box != null && box.height >= 44 && box.width >= 44
-            && cover.width * cover.height > box.width * box.height)
-      }).toBe(true)
-      await expect(identity).not.toBeEmpty()
+      // The same measurement runs in the CI-matched rendered UI audit so this
+      // geometry is observed at the exact head on normal PR checks.
+      await assertRollCockpitGeometry(page, { width, height })
       await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
     }
   })
