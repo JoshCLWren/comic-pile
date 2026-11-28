@@ -35,7 +35,7 @@ async function authHeaders(page: Page): Promise<JsonRequestHeaders> {
 }
 
 async function firstIssueId(page: Page, headers: JsonRequestHeaders, threadId: number): Promise<number> {
-  const response = await page.request.get(`/api/v1/threads/${threadId}/issues`, { headers })
+  const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the issue ids listed here
   const data = await response.json() as { issues: Array<{ id: number }> }
@@ -183,9 +183,7 @@ test('Option E explains strict Julix blockers consistently and supports direct l
       await expect(listReader.getByRole('button', { name: 'Mark read', exact: true })).toHaveCount(0)
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    const theme = width === 390 ? 'classic' : width === 768 ? 'ink-gold' : 'command-center'
-    await page.evaluate((name) => document.documentElement.setAttribute('data-theme', name), theme)
-    await listReader.screenshot({ path: `test-results/option-e-reader-${width}-${theme}.png` })
+    await listReader.screenshot({ path: `test-results/option-e-reader-${width}-night-shift.png` })
   }
   if (!enabled) {
     const marked = await page.request.post(`/api/v2/issues/${firstIssue}/read-markers`, { headers })

@@ -5357,6 +5357,31 @@
         ]
       }
     },
+    "/api/v2/cron/release-sync": {
+      "get": {
+        "tags": [
+          "reading-plan-sync"
+        ],
+        "summary": "Documentation-only operation for the secret-gated scheduled cron moved to\ncanonical v2 by #5958. The handler and `CRON_SECRET` gate are unchanged.",
+        "operationId": "scheduled_release_sync_cron",
+        "responses": {
+          "200": {
+            "description": "Multi-owner release sync report"
+          },
+          "401": {
+            "description": "Missing or invalid CRON_SECRET bearer"
+          },
+          "503": {
+            "description": "Cron secret not configured or database unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/demo-roll": {
       "get": {
         "tags": [
@@ -11026,7 +11051,7 @@
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Unknown theme id"
+            "description": "Invalid request body"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -18644,6 +18669,17 @@
             "type": "integer",
             "format": "int32"
           },
+          "metadata_hydration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataHydration",
+                "description": "Truthful result of the synchronous metadata hydration attempted for the\nexact imported issue after it commits (#5840). Omitted when no attempt was\nmade, which keeps the response contract unchanged for callers without it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "position": {
             "type": [
               "integer",
@@ -19403,6 +19439,17 @@
             "type": "integer",
             "format": "int32"
           },
+          "metadata_hydration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataHydration",
+                "description": "Truthful result of the synchronous metadata hydration that `identity:confirm`\nand `identity:replace` attempt after the mapping commits (#5840). Always\nomitted on reads and on operations that never hydrate, so the frozen\nread wire contract is unchanged."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "thread_id": {
             "type": "integer",
             "format": "int32"
@@ -19978,11 +20025,47 @@
           }
         }
       },
+      "MetadataHydration": {
+        "type": "object",
+        "description": "Outcome plus the provider-requested delay before another explicit Retry.",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/MetadataHydrationOutcome"
+          },
+          "retry_after_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MetadataHydrationOutcome": {
+        "type": "string",
+        "description": "Terminal, user-visible result of one synchronous ComicVine metadata\nhydration attempt (#5840). The vocabulary is the one the frontend Retry\nflow already renders; `persist_failed` is the only addition and falls\nthrough to its generic failure copy.",
+        "enum": [
+          "complete",
+          "no_credits",
+          "not_confirmed",
+          "provider_not_configured",
+          "provider_unavailable",
+          "rate_limited",
+          "timeout",
+          "invalid_response",
+          "persist_failed"
+        ]
+      },
       "MetadataRefreshResponse": {
         "type": "object",
         "required": [
           "issue_id",
-          "refreshed"
+          "refreshed",
+          "outcome"
         ],
         "properties": {
           "comicvine_issue_id": {
@@ -19995,8 +20078,21 @@
             "type": "integer",
             "format": "int32"
           },
+          "outcome": {
+            "$ref": "#/components/schemas/MetadataHydrationOutcome"
+          },
           "refreshed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "`true` only when this attempt stored a truthful metadata state\n(`outcome` is `complete` or `no_credits`)."
+          },
+          "retry_after_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Provider-requested delay before another explicit Retry, when throttled.",
+            "minimum": 0
           }
         }
       },
@@ -27732,27 +27828,15 @@
       },
       "UserPreferencesPatchRequest": {
         "type": "object",
-        "description": "Partial update of the authenticated user's preferences.\n\n`theme` is optional: when omitted or explicit JSON null the current\npreference is left unchanged and a missing row is seeded with the\ndefault, exactly like the Python `UserPreferencesPatchRequest`.",
-        "properties": {
-          "theme": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
+        "description": "Partial update of the authenticated user's preferences.\n\nThe request is intentionally empty. Serde ignores legacy unknown fields, so\nan older client that still sends `theme` cannot restore or persist a retired\nappearance preference."
       },
       "UserPreferencesResponse": {
         "type": "object",
-        "description": "Current preference values for the authenticated user.",
+        "description": "Current preference values for the authenticated user.\n\nNight Shift is fixed, so no appearance field is exposed. The user id keeps\nthe existing endpoint shape available for unrelated preference fields.",
         "required": [
-          "theme",
           "user_id"
         ],
         "properties": {
-          "theme": {
-            "type": "string"
-          },
           "user_id": {
             "type": "integer",
             "format": "int32"
