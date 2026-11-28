@@ -81,6 +81,10 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
           threadId: firstActionable.thread_id,
           issueId: firstActionable.issue_id,
           authoredIssueNumber: firstActionable.issue_number,
+          mappingState: cardsByIssue.get(firstActionable.issue_id)?.mapping_state,
+          hasConfirmedIdentity: cardsByIssue.get(firstActionable.issue_id)?.has_confirmed_identity,
+          issueNumberAlias: cardsByIssue.get(firstActionable.issue_id)?.issue_number_alias,
+          providerIssueNumber: cardsByIssue.get(firstActionable.issue_id)?.provider_issue_number,
           reasons: firstActionable.explanation?.blocking_reasons,
           blockers: firstActionable.explanation?.blocking_dependencies?.map((dependency) => ({
             label: dependency.label,
