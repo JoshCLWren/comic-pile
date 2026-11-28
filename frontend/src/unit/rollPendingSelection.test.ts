@@ -278,6 +278,8 @@ describe('browser-owned roll pending selection', () => {
     }))
     expect(readPendingSelection(53)?.issue_id).toBe(42)
 
+    // A real remote clear removes the stored record before the event fires.
+    localStorage.removeItem(pendingSelectionStorageKey(53))
     window.dispatchEvent(new StorageEvent('storage', {
       key: pendingSelectionStorageKey(53),
       newValue: null,
