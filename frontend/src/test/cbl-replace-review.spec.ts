@@ -629,15 +629,14 @@ test.describe('CBL replacement review', () => {
     expect(commits).toHaveLength(0)
 
     // A stale version token is rejected atomically by the transactional endpoint.
-    await installReplacementRoutes(page, state, commits, undos, {
-      commitError: 'reading_list_replacement_stale',
-    })
+    state.expectedUpdatedAt = '2000-01-01T00:00:00Z'
+    await installReplacementRoutes(page, state, commits, undos)
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Stale Source/ }).click()
     await page.getByTestId('confirm-replace').click()
-    await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
+    await expect(builder.getByRole('alert')).toContainText('changed since you reviewed it')
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
       secondIssueId,
@@ -667,12 +666,22 @@ test.describe('CBL replacement review', () => {
     const listId = await createReadingList(page, `Rated List ${suffix}`, 'undo keeps rating', [ratedIssueId, manualIssueId], 'loose')
     const created = await getReadingList(page, listId)
     const source: SourceIdentity = {
-      id: 9301,
+      id: 930000 + Math.floor(Math.random() * 100000),
       name: 'Rated Source',
       source_path: `rated-${suffix}.cbl`,
-      content_hash: 'rated-hash',
-      revision_sha: 'rated-revision',
+      content_hash: `rated-hash-${suffix}`,
+      revision_sha: `rated-revision-${suffix}`,
     }
+    seedCblSourceFixture({
+      source,
+      issues: [{
+        issueId: ratedIssueId,
+        seriesName: ratedTitle,
+        issueNumber: '1',
+        comicvineIssueId: `4054-1-${suffix}`,
+        comicvineSeriesId: `4054-${suffix}`,
+      }],
+    })
     const commits: CommitCapture[] = []
     const undos: UndoCapture[] = []
     await installReplacementRoutes(page, {
@@ -687,8 +696,8 @@ test.describe('CBL replacement review', () => {
         series_name: ratedTitle,
         issue_number: '1',
         series_group_id: `rated-keep-${suffix}`,
-        comicvine_issue_id: '4054-1',
-        comicvine_series_id: '4054',
+        comicvine_issue_id: `4054-1-${suffix}`,
+        comicvine_series_id: `4054-${suffix}`,
         resolved_issue_id: ratedIssueId,
         adopted: true,
       }],
