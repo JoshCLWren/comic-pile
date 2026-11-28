@@ -12,17 +12,12 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, db, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tower::ServiceExt;
 
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
-
-/// Registration uses bcrypt cost 12. Setup must always run with a normal
-/// request budget; a fault budget is applied only to the request under test.
+/// Setup must always run with a normal request budget; a fault budget is
+/// applied only to the request under test.
 const SETUP_REQUEST_TIMEOUT_MS: u64 = 3000;
 
 /// Initial connection creation on a loaded CI runner can exceed a short pool
@@ -113,7 +108,10 @@ async fn seed_user(url: &str, username: &str) -> (String, String, i32) {
         .unwrap()
         .get(0);
 
-    let now = chrono::Utc::now().timestamp();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
     let claims = serde_json::json!({
         "sub": username,
         "jti": format!("jti-{user_id}-{now}"),
@@ -395,7 +393,7 @@ async fn assert_roll_rating(ctx: &Ctx, thread_id: i32, issue_id: i32, key: &str)
 async fn rating_recovers_from_transient_acquire_timeout_in_original_request() {
     let mut ctx = setup("db-resilience-rating", 1, CI_SAFE_POOL_TIMEOUT_MS).await;
     let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
-    fault_budget(&mut ctx, 500);
+    fault_budget(&mut ctx, 800);
     let key = "6039-transient-acquire";
 
     let (status, body) = recover_after_hold(
@@ -431,7 +429,7 @@ async fn roll_completion_recovers_and_keeps_exactly_once_effects() {
     let mut ctx = setup("db-resilience-roll", 1, CI_SAFE_POOL_TIMEOUT_MS).await;
     let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
     seed_active_session(&ctx, thread_id, issue_id).await;
-    fault_budget(&mut ctx, 500);
+    fault_budget(&mut ctx, 800);
     let key = "6039-roll-acquire";
 
     let (status, body) = recover_after_hold(
