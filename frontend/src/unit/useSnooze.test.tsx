@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSnooze } from '../hooks/useSnooze'
 import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from '../hooks/rollMutationReconciliation'
+import { queryKeys } from '../query/queryKeys'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 let client: QueryClient
@@ -67,12 +68,20 @@ const bootstrapState = (
   snoozed_count: pendingThreadId === null ? 1 : 0,
 })
 
+/** The committed Roll Again: d6 -> d8 with series 9 as the new offer. */
+const committedSnooze = {
+  current_die: 8,
+  pending_thread_id: 9,
+  reading_mode_suggested: false,
+  correction: null,
+}
+
 describe('snooze hooks', () => {
   beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     vi.clearAllMocks()
     invalidateRollResourcesAfterSnooze.mockReset()
-    protectedRollMutationApi.snooze.mockResolvedValue(undefined)
+    protectedRollMutationApi.snooze.mockResolvedValue(committedSnooze)
     rollBootstrapApi.get.mockResolvedValue(bootstrapState(null))
   })
 
@@ -97,7 +106,7 @@ describe('snooze hooks', () => {
   it('shares one in-flight snooze request across repeated submissions', async () => {
     let resolveRequest: (() => void) | undefined
     protectedRollMutationApi.snooze.mockReturnValue(new Promise((resolve) => {
-      resolveRequest = () => resolve(undefined)
+      resolveRequest = () => resolve(committedSnooze)
     }))
 
     const snooze = renderSnooze()
@@ -200,68 +209,74 @@ describe('snooze hooks', () => {
     expect(snooze.result.current.hasRefreshError).toBe(false)
   })
 
-  it('reconciles a committed snooze after the delayed response crosses the client timeout', async () => {
-    vi.useFakeTimers()
+  it('replays the same offer key once when the committed response was lost (#6029)', async () => {
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',
     })
-    protectedRollMutationApi.snooze.mockImplementation(() => new Promise((_, reject) => {
-      setTimeout(() => reject(timeout), 10_000)
-    }))
-    rollBootstrapApi.get.mockResolvedValue(bootstrapState(null, 20))
+    // The server committed the snooze; only the response was lost. The offer
+    // client keeps the unanswered key, so the replay returns the stored offer.
+    protectedRollMutationApi.snooze
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(committedSnooze)
+    rollBootstrapApi.get.mockResolvedValue(bootstrapState(9, 20))
 
-    try {
-      const snooze = renderSnooze()
-      let request: Promise<unknown> | undefined
+    const snooze = renderSnooze()
+    let outcome: Awaited<ReturnType<typeof snooze.result.current.mutate>> | undefined
+    await act(async () => {
+      outcome = await snooze.result.current.mutate(7)
+    })
 
-      act(() => {
-        request = snooze.result.current.mutate(7)
-      })
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(10_000)
-        await request
-      })
-
-      expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
-      expect(rollBootstrapApi.get).toHaveBeenCalledTimes(1)
-      expect(snooze.result.current.isError).toBe(false)
-      expect(snooze.result.current.isPending).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
+    expect(outcome?.response).toEqual(committedSnooze)
+    expect(outcome?.refreshed).toBe(true)
+    expect(rollBootstrapApi.get).toHaveBeenCalledTimes(1)
+    expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 8 })
+    expect(snooze.result.current.isError).toBe(false)
   })
 
-  it('surfaces a delayed timeout when the same thread is still pending', async () => {
-    vi.useFakeTimers()
+  it('surfaces the original failure when the replay is also lost (#6029)', async () => {
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',
     })
-    protectedRollMutationApi.snooze.mockImplementation(() => new Promise((_, reject) => {
-      setTimeout(() => reject(timeout), 10_000)
-    }))
-    rollBootstrapApi.get.mockResolvedValue(bootstrapState(7, 10))
+    protectedRollMutationApi.snooze.mockRejectedValue(timeout)
 
-    try {
-      const snooze = renderSnooze()
-      let request!: Promise<unknown>
+    const snooze = renderSnooze()
+    await act(async () => {
+      await expect(snooze.result.current.mutate(7)).rejects.toBe(timeout)
+    })
 
-      act(() => {
-        request = snooze.result.current.mutate(7)
-      })
+    expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
+    // Nothing is published as if it were fresh.
+    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
+    expect(invalidateRollResourcesAfterSnooze).not.toHaveBeenCalled()
+    expect(snooze.result.current.isError).toBe(true)
+  })
 
-      const rejection = expect(request).rejects.toBe(timeout)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(10_000)
-        await rejection
-      })
+  it('reports a failed scoped refresh instead of a fresh die and pool (#6029)', async () => {
+    const scopedFailure = new Error('die-state unavailable')
+    invalidateRollResourcesAfterSnooze.mockRejectedValue(scopedFailure)
 
-      expect(rollBootstrapApi.get).toHaveBeenCalledTimes(1)
-      expect(snooze.result.current.isError).toBe(true)
-      expect(snooze.result.current.isPending).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
+    const snooze = renderSnooze()
+    let outcome: Awaited<ReturnType<typeof snooze.result.current.mutate>> | undefined
+    await act(async () => {
+      outcome = await snooze.result.current.mutate(7)
+    })
+
+    expect(outcome?.refreshed).toBe(false)
+    expect(outcome?.refreshError).toBe(scopedFailure)
+    expect(snooze.result.current.hasRefreshError).toBe(true)
+    // The committed die is still shown, never a fabricated d6.
+    expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 8 })
+
+    // The refresh-only retry refetches the scoped reads, not the snooze.
+    invalidateRollResourcesAfterSnooze.mockResolvedValue(undefined)
+    await act(async () => {
+      await expect(snooze.result.current.retryRefresh()).resolves.toBe(true)
+    })
+    expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
+    expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledTimes(3)
+    expect(snooze.result.current.hasRefreshError).toBe(false)
   })
 
   it('tracks and rethrows ordinary failures', async () => {

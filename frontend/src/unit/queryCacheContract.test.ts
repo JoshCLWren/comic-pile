@@ -13,6 +13,7 @@ import {
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
   invalidateRollResourcesAfterSnooze,
+  applyCommittedRollDie,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -509,11 +510,47 @@ describe('targeted cache effects', () => {
 
     await invalidateRollResourcesAfterSnooze(client)
 
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    // The die and pool reads reject on a failed refetch so the snooze hook
+    // reports a failed refresh instead of a stale "success".
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      { queryKey: queryKeys.roll.dieState(), exact: true },
+      { throwOnError: true },
+    )
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      { queryKey: queryKeys.roll.eligibleIssueIdsAll() },
+      { throwOnError: true },
+    )
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
     expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
     expect(resetQueries).not.toHaveBeenCalled()
+  })
+
+  it('seeds the committed die so a failed die-state refetch keeps it (#6029)', () => {
+    const client = new QueryClient()
+
+    applyCommittedRollDie(client, 8)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toEqual({
+      die: 8,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: null,
+    })
+
+    client.setQueryData(queryKeys.roll.dieState(), {
+      die: 8,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: { thread_id: 3 },
+    })
+    applyCommittedRollDie(client, 10)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({
+      die: 10,
+      last_roll: { thread_id: 3 },
+    })
+
+    // An off-ladder value is never published as the committed die.
+    applyCommittedRollDie(client, 7)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 10 })
   })
 
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {

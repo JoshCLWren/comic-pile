@@ -1,7 +1,7 @@
 /**
  * #6029 / #6026: a committed Roll Again must refresh the committed die and the
- * committed pool the board renders, and a manual pick must clear that series'
- * browser-owned snooze.
+ * committed pool the board renders, and a manual pick must never clear a
+ * series' browser-owned snooze.
  *
  * The hooks run against a real QueryClient with injected transports, so the
  * assertions cover the actual cache wiring: before the fix the action-sheet
@@ -14,7 +14,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSnooze } from '../hooks/useSnooze'
 import { useRollDieState, useRollEligibleIssueIds } from '../hooks/useRollResources'
-import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
+import { createRollApi, readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { createThreadsApi } from '../services/api-threads'
 import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
 import type { HttpClient } from '../services/httpClient'
@@ -141,29 +141,55 @@ describe('Roll Again refreshes the committed die and pool (#6029)', () => {
   })
 })
 
-describe('A manual pick clears the browser-owned snooze (#6029)', () => {
+describe('A manual pick never silently unsnoozes (#6029)', () => {
   function fakeHttp(): HttpClient {
     // SAFETY: only `post` is exercised by setPending/setCurrentIssue.
     return cast<HttpClient>({ post: vi.fn(async () => ({ thread_id: 4 })) })
   }
 
-  it('drops the picked series from the snooze cookie after set-pending commits', async () => {
+  // Reading a snoozed series directly is legal, but the temporary exclusion
+  // stays until explicit Unsnooze, Reset Dice or midnight.
+  it('keeps the snooze cookie after set-pending commits', async () => {
     writeRollSnoozes([3, 4, 9])
     await createThreadsApi(fakeHttp()).setPending(4)
-    expect(readRollSnoozes()).toEqual([3, 9])
+    expect(readRollSnoozes()).toEqual([3, 4, 9])
   })
 
-  it('drops the picked series from the snooze cookie after setCurrentIssue commits', async () => {
+  it('keeps the snooze cookie after setCurrentIssue commits', async () => {
     writeRollSnoozes([4, 9])
     await createThreadsApi(fakeHttp()).setCurrentIssue(4, '2')
-    expect(readRollSnoozes()).toEqual([9])
+    expect(readRollSnoozes()).toEqual([4, 9])
   })
+})
 
-  it('keeps the snooze when the pick fails', async () => {
-    writeRollSnoozes([4])
-    // SAFETY: only `post` is exercised by setPending.
-    const failing = cast<HttpClient>({ post: vi.fn(async () => Promise.reject(new Error('409'))) })
-    await expect(createThreadsApi(failing).setPending(4)).rejects.toThrow('409')
-    expect(readRollSnoozes()).toEqual([4])
+describe('A lost Roll Again response is recovered by replaying its key (#6029)', () => {
+  it('replays the same idempotency key and records the passed series once', async () => {
+    writeRollSnoozes([5])
+    globalThis.sessionStorage.clear()
+    const lost = Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })
+    const committed = { thread_id: 2, die_size: 8, snoozed_thread_id: 1 }
+    const post = vi.fn()
+      // The server committed the offer, but the response never arrived.
+      .mockRejectedValueOnce(lost)
+      // Same key: the server returns the stored offer instead of rolling again.
+      .mockResolvedValueOnce(committed)
+    // SAFETY: only `post` is exercised by the offer command.
+    const api = createRollApi(cast<HttpClient>({ post }))
+
+    await expect(api.reroll()).rejects.toBe(lost)
+    // Until a response arrives the passed series is unknown: nothing invented.
+    expect(readRollSnoozes()).toEqual([5])
+
+    await expect(api.reroll()).resolves.toMatchObject({ snoozed_thread_id: 1, die_size: 8 })
+    const keys = post.mock.calls.map((call) => (call[1] as { idempotency_key: string }).idempotency_key)
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBe(keys[1])
+    expect(readRollSnoozes()).toEqual([5, 1])
+
+    // The intent is consumed: the next Roll Again is a new key.
+    post.mockResolvedValueOnce({ thread_id: 3, die_size: 10, snoozed_thread_id: 2 })
+    await api.reroll()
+    expect((post.mock.calls[2]?.[1] as { idempotency_key: string }).idempotency_key).not.toBe(keys[0])
+    expect(readRollSnoozes()).toEqual([5, 1, 2])
   })
 })

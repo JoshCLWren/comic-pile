@@ -10,9 +10,12 @@ import {
 } from '../hooks/useRoll'
 import { rollApi } from '../services/api-roll'
 import { cast } from '../utils/cast'
-import { invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
+import { applyCommittedRollDie, invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
 
-vi.mock('../query/cacheEffects', () => ({ invalidateAfterRollDieModeUpdate: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../query/cacheEffects', () => ({
+  invalidateAfterRollDieModeUpdate: vi.fn().mockResolvedValue(undefined),
+  applyCommittedRollDie: vi.fn(),
+}))
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -80,4 +83,40 @@ it('refreshes the die and eligible pool after reroll has updated browser snoozes
   await setupMutation(useReroll, undefined)
   expect(mockedRollApi.reroll).toHaveBeenCalled()
   expect(invalidateAfterRollDieModeUpdate).toHaveBeenCalledTimes(1)
+})
+
+it('seeds the committed die from the write before the refetch (#6029)', async () => {
+  vi.mocked(applyCommittedRollDie).mockClear()
+  // SAFETY: only die_size is read from the reroll response here.
+  mockedRollApi.reroll.mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.reroll>>>({ die_size: 8 }))
+  await setupMutation(useReroll, undefined)
+  expect(applyCommittedRollDie).toHaveBeenCalledWith(expect.anything(), 8)
+
+  vi.mocked(applyCommittedRollDie).mockClear()
+  await setupMutation(useSetDie, 12)
+  expect(applyCommittedRollDie).toHaveBeenCalledWith(expect.anything(), 12)
+})
+
+it('replays a Roll Again whose committed response was lost, once (#6029)', async () => {
+  const lost = Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })
+  mockedRollApi.roll.mockReset()
+  mockedRollApi.roll
+    .mockRejectedValueOnce(lost)
+    // SAFETY: only die_size is read from the replayed offer.
+    .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({ die_size: 8 }))
+  await setupMutation(useRoll, undefined)
+  // The offer client reuses the unanswered key, so the second call is a replay
+  // of the committed offer, not a second roll.
+  expect(mockedRollApi.roll).toHaveBeenCalledTimes(2)
+})
+
+it('does not replay a Roll Again the server rejected (#6029)', async () => {
+  const rejected = Object.assign(new Error('Request failed with status code 409'), { response: { status: 409 } })
+  mockedRollApi.roll.mockReset()
+  mockedRollApi.roll.mockRejectedValueOnce(rejected)
+  const { result } = renderHook(() => useRoll(), { wrapper })
+  await act(async () => {
+    await expect(result.current.mutate()).rejects.toBe(rejected)
+  })
+  expect(mockedRollApi.roll).toHaveBeenCalledTimes(1)
 })

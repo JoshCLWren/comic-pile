@@ -7,6 +7,8 @@ import type { CustomCBL, CustomCBLListItem } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import type { DieStateResponse } from '../generated/nativeV2Client'
+import { DICE_LADDER } from '../components/diceLadder'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
@@ -240,19 +242,38 @@ export async function invalidateAfterIssueEdit(
 }
 
 /**
+ * Publish the committed logical die a successful Roll write returned.
+ *
+ * The die-state read is refetched after every die-changing write, but a slow
+ * or failed refetch must never leave the header on the pre-write die or on a
+ * fabricated d6 (#6029). The write's own response is authoritative for the die
+ * it committed, so it seeds the cache first; the refetch then only confirms it.
+ */
+export function applyCommittedRollDie(client: QueryClient, die: number): void {
+  if (!DICE_LADDER.includes(die)) return
+  client.setQueryData<DieStateResponse>(queryKeys.roll.dieState(), (current) =>
+    current
+      ? { ...current, die }
+      : { die, ladder: [...DICE_LADDER], default_die: 6, last_roll: null },
+  )
+}
+
+/**
  * Refresh the scoped Roll resources a committed snooze (Roll Again) changes.
+ *
+ * A committed snooze is the same native offer as Roll Again: it steps the
+ * event-derived die, records the passed series in the browser cookie and moves
+ * the pending pointer. The snooze hook publishes bootstrap itself, so only the
+ * scoped die, eligible ids and visible cards refresh here. A failed refetch
+ * rejects, so the caller reports the stale state with a refresh-only retry
+ * instead of presenting it as fresh (#6029).
  */
 export async function invalidateRollResourcesAfterSnooze(
   client: QueryClient,
 ): Promise<void> {
-  // A committed snooze is the same native offer as Roll Again: it steps the
-  // event-derived die, records the passed series in the browser cookie and
-  // moves the pending pointer. The snooze hook publishes bootstrap itself, so
-  // only the scoped die, eligible ids and visible cards refresh here. Without
-  // this the header kept the pre-snooze die and the board a stale pool (#6029).
   await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }, { throwOnError: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }, { throwOnError: true }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }

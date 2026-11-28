@@ -100,12 +100,12 @@ export default function RollPage() {
   // authoritative for the selected die, ladder readout, die size and 3D
   // model. Bootstrap no longer carries die fields; the scoped query is the
   // only die source with a d6 default while it settles or fails.
-  const { data: cachedScopedDieState, isError: isScopedDieStateError } = useRollDieState()
-  // TanStack Query preserves previously successful data after a failed refetch.
-  // A failed scoped refresh must not overrule the reconciled scoped die.
-  const scopedDieState = isScopedDieStateError ? undefined : cachedScopedDieState
+  // Every committed die write seeds this cache with the die it committed, and
+  // TanStack Query keeps that data when a later refetch fails. A failed refresh
+  // therefore shows the last committed die, never a fabricated d6 (#6029).
+  const { data: scopedDieState } = useRollDieState()
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
-  // to d6 while pending or failed.
+  // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
