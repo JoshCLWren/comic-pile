@@ -422,6 +422,66 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
 }
 
 #[tokio::test]
+async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
+    let (reader, threads) = reader_with_series(26).await;
+    // An unread prerequisite holds rank 4. A cached blocked flag alone
+    // would not exercise the authoritative Reading List evaluator.
+    let client = reader.state.pool.get().await.unwrap();
+    client
+        .execute(
+            "INSERT INTO dependencies
+                (created_at, source_issue_id, target_issue_id, origin, provenance)
+             SELECT NOW(), source.next_unread_issue_id, target.next_unread_issue_id,
+                    'reader', 'reader approved'
+             FROM threads source CROSS JOIN threads target
+             WHERE source.id = $1 AND target.id = $2",
+            &[&threads[25], &threads[3]],
+        )
+        .await
+        .unwrap();
+    drop(client);
+
+    reader.bootstrap(&[]).await;
+    let snoozed = [threads[0], threads[1], threads[24]];
+    let expected: Vec<i32> = threads
+        .iter()
+        .copied()
+        .filter(|id| *id != threads[3] && !snoozed.contains(id))
+        .collect();
+    for die in [2, 4, 6, 8, 10, 12, 20] {
+        reader.manual(die).await;
+        let ids = &expected[..die as usize];
+        let eligible = reader.eligible(&snoozed).await;
+        assert_eq!(eligible["die"], die);
+        assert_eq!(ints(&eligible, "thread_ids"), ids);
+        assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), ids);
+    }
+    let first = reader.offer(&snoozed).await;
+    let winner = first["thread_id"].as_i64().unwrap() as i32;
+    assert!(expected[..20].contains(&winner));
+
+    // Reducing the manual die does not erase the pending winner or snoozes.
+    // A reroll excludes that winner even when it lies outside the d2 window.
+    reader.manual(2).await;
+    let second = reader.offer(&snoozed).await;
+    assert_eq!(second["die_size"], 4);
+    assert_eq!(second["snoozed_thread_id"], winner);
+    let mut after = snoozed.to_vec();
+    after.push(winner);
+    let expected_after: Vec<i32> = expected
+        .iter()
+        .copied()
+        .filter(|id| *id != winner)
+        .take(4)
+        .collect();
+    assert_eq!(
+        ints(&reader.eligible(&after).await, "thread_ids"),
+        expected_after
+    );
+    assert!(expected_after.contains(&(second["thread_id"].as_i64().unwrap() as i32)));
+}
+
+#[tokio::test]
 async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_nothing() {
     let (reader, threads) = reader_with_series(12).await;
     reader.bootstrap(&[]).await;
