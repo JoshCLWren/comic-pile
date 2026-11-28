@@ -725,7 +725,7 @@ export interface ListActivityRequest {
     page_token?: string
     q?: string
     series?: string
-    type?: string
+    type?: components['schemas']['ActivityTypeFilter']
     date_from?: string
     date_to?: string
     timezone?: string

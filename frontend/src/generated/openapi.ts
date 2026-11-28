@@ -3876,6 +3876,14 @@ export interface components {
             next_cursor?: string | null;
             next_page_token?: string | null;
         };
+        /**
+         * @description Wire values of the reader-visible activity type filter.
+         *
+         *     Published as an OpenAPI enum so the generated TypeScript client gets a
+         *     literal union; a drift test keeps it in lockstep with `ACTIVITY_TYPES`.
+         * @enum {string}
+         */
+        ActivityTypeFilter: "roll" | "snooze" | "unsnooze" | "rate" | "manual_die" | "reset_dice" | "dismiss" | "undo" | "rolled_but_skipped" | "issue_read" | "issue_command" | "issue_unread";
         AssignTagRequest: {
             /** Format: int32 */
             target_id: number;
@@ -12912,7 +12920,7 @@ export interface operations {
                 /** @description Case-insensitive literal series-title filter */
                 series?: string;
                 /** @description Reader-visible activity type filter */
-                type?: string;
+                type?: components["schemas"]["ActivityTypeFilter"];
                 /** @description Inclusive reader-local start date (YYYY-MM-DD) */
                 date_from?: string;
                 /** @description Inclusive reader-local end date (YYYY-MM-DD) */
