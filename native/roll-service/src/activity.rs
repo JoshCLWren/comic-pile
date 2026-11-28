@@ -91,6 +91,8 @@ pub struct ActivityQuery {
 ///
 /// Unknown values are rejected rather than silently returning an empty stream,
 /// so a typo is distinguishable from a reader who genuinely has no such rows.
+/// Keep this list and [`ActivityTypeFilter`] in lockstep with the labels in
+/// `frontend/src/utils/activityLabels.ts`.
 const ACTIVITY_TYPES: [&str; 12] = [
     "roll",
     "snooze",
@@ -105,6 +107,25 @@ const ACTIVITY_TYPES: [&str; 12] = [
     "issue_command",
     "issue_unread",
 ];
+
+/// OpenAPI-visible activity type filter. Runtime validation stays in
+/// [`ActivityFilters::parse`] so malformed values keep the explicit 400.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityTypeFilter {
+    Roll,
+    Snooze,
+    Unsnooze,
+    Rate,
+    ManualDie,
+    ResetDice,
+    Dismiss,
+    Undo,
+    RolledButSkipped,
+    IssueRead,
+    IssueCommand,
+    IssueUnread,
+}
 
 const MAX_FILTER_LENGTH: usize = 200;
 
@@ -589,7 +610,7 @@ pub async fn list_activity(
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
         ("q" = Option<String>, Query, description = "Case-insensitive literal text search over series, issue number and action type"),
         ("series" = Option<String>, Query, description = "Case-insensitive literal series-title filter"),
-        ("type" = Option<String>, Query, description = "Reader-visible activity type filter"),
+        ("type" = Option<ActivityTypeFilter>, Query, description = "Reader-visible activity type filter"),
         ("date_from" = Option<String>, Query, description = "Inclusive reader-local start date (YYYY-MM-DD)"),
         ("date_to" = Option<String>, Query, description = "Inclusive reader-local end date (YYYY-MM-DD)"),
         ("timezone" = Option<String>, Query, description = "IANA time zone used to resolve reader-local date bounds")
