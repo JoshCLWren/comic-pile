@@ -684,8 +684,7 @@ fn pg_dump_schema(database_url: &str) -> String {
 
 fn normalize_schema_dump(raw: &str) -> String {
     let set_re = regex::Regex::new(r"^SET\s+").unwrap();
-    let set_config_re =
-        regex::Regex::new(r"^SELECT pg_catalog\.set_config\(").unwrap();
+    let set_config_re = regex::Regex::new(r"^SELECT pg_catalog\.set_config\(").unwrap();
     let ext_version_re = regex::Regex::new(
         r"(?i)(CREATE\s+EXTENSION\s+IF\s+NOT\s+EXISTS\s+\w+\s+WITH\s+SCHEMA\s+\w+)(?:\s+VERSION\s+[^;]+)?;",
     )
@@ -720,7 +719,9 @@ fn normalize_schema_dump(raw: &str) -> String {
         let mut owned = owner_comment_re.replace_all(line, "Owner: -").into_owned();
         if let Some(caps) = ext_version_re.captures(&owned) {
             let replacement = format!("{};", &caps[1]);
-            owned = ext_version_re.replace(&owned, replacement.as_str()).into_owned();
+            owned = ext_version_re
+                .replace(&owned, replacement.as_str())
+                .into_owned();
         }
         filtered.push(owned);
     }
@@ -735,13 +736,10 @@ fn normalize_schema_dump(raw: &str) -> String {
         if is_ignored_schema_unit(trimmed) {
             continue;
         }
-        if trimmed
-            .lines()
-            .all(|line| {
-                let t = line.trim();
-                t.is_empty() || t.starts_with("--")
-            })
-        {
+        if trimmed.lines().all(|line| {
+            let t = line.trim();
+            t.is_empty() || t.starts_with("--")
+        }) {
             continue;
         }
         let (kind, name) = name_type_key(trimmed, &name_type_re);
@@ -925,9 +923,8 @@ fn first_diff_context(expected: &str, actual: &str) -> String {
 
 fn assert_schema_dump_rejects_mutation(mutated_dump: &str) {
     let path = fixture_path();
-    let expected = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!("read schema fixture {}: {error}", path.display())
-    });
+    let expected = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read schema fixture {}: {error}", path.display()));
     let actual = normalize_schema_dump(mutated_dump);
     assert_ne!(
         actual, expected,
@@ -954,9 +951,7 @@ async fn schema_drift_check_detects_added_column_index_and_constraint() {
 
     // Added column
     client
-        .batch_execute(
-            "ALTER TABLE public.threads ADD COLUMN drift_probe_column text;",
-        )
+        .batch_execute("ALTER TABLE public.threads ADD COLUMN drift_probe_column text;")
         .await
         .unwrap();
     let with_column = pg_dump_schema(&db.url);
@@ -974,9 +969,7 @@ async fn schema_drift_check_detects_added_column_index_and_constraint() {
     let missing_index = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&missing_index);
     client
-        .batch_execute(
-            "CREATE INDEX ix_thread_status ON public.threads USING btree (status);",
-        )
+        .batch_execute("CREATE INDEX ix_thread_status ON public.threads USING btree (status);")
         .await
         .unwrap();
 
