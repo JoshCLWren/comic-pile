@@ -97,6 +97,7 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   const links: RecoveryLink[] = []
   const reasons = ctx.reasons ?? []
   const blockers = ctx.blockers ?? []
+  const reasonKinds = new Set(reasons.map(recoveryActionForReason))
 
   // The exact named prerequisite from the engine is the first actionable
   // target; a prerequisite blocker takes precedence over generic order help.
@@ -133,7 +134,11 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   }
 
   const mappingState = (ctx.mappingState ?? '').trim().toLowerCase()
-  if (mappingState !== '' && !ctx.hasConfirmedIdentity && UNMAPPED_STATES.has(mappingState)) {
+  const unconfirmedMapping = reasonKinds.has('map-exact-issue')
+  if (
+    unconfirmedMapping ||
+    (mappingState !== '' && !ctx.hasConfirmedIdentity && UNMAPPED_STATES.has(mappingState))
+  ) {
     links.push(link('map-exact-issue', issueTarget(ctx)))
   }
 
@@ -143,15 +148,15 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   const hasNumberConflict =
     (alias !== '' && authored !== '' && alias.toLowerCase() !== authored.toLowerCase()) ||
     (provider !== '' && authored !== '' && provider.toLowerCase() !== authored.toLowerCase())
-  if (hasNumberConflict) {
+  if (hasNumberConflict || reasonKinds.has('fix-number-alias')) {
     links.push(link('fix-number-alias', issueTarget(ctx)))
   }
 
-  if (ctx.duplicateAdvisory) {
+  if (ctx.duplicateAdvisory || reasonKinds.has('resolve-duplicate')) {
     links.push(link('resolve-duplicate', '/duplicate-reconciliation'))
   }
 
-  if (ctx.undoAvailable) {
+  if (ctx.undoAvailable || reasonKinds.has('undo-bulk-action')) {
     links.push(link('undo-bulk-action', '/history'))
   }
 
