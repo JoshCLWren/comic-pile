@@ -14,6 +14,58 @@ describe('getApiErrorDetail', () => {
     expect(getApiErrorDetail(error)).toBe('Thread not found')
   })
 
+  it('extracts the message from a structured 409 conflict detail (#5951)', () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'thread_edit_conflict',
+            message: 'Thread changed since it was loaded; reload before retrying',
+            current: { title: 'Nova (2007)' },
+          },
+        },
+      },
+      message: 'Request failed with status code 409',
+    }
+    expect(getApiErrorDetail(error)).toBe(
+      'Thread changed since it was loaded; reload before retrying',
+    )
+  })
+
+  it('extracts a structured detail from a plain response object (#5951)', () => {
+    const error = {
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'thread_edit_conflict',
+            message: 'Thread changed since it was loaded; reload before retrying',
+          },
+        },
+      },
+    }
+    expect(getApiErrorDetail(error)).toBe(
+      'Thread changed since it was loaded; reload before retrying',
+    )
+  })
+
+  it('joins FastAPI validation messages in an array detail (#5951)', () => {
+    const error = {
+      response: {
+        status: 422,
+        data: {
+          detail: [
+            { loc: ['body', 'title'], msg: 'Title is required' },
+            { loc: ['body', 'format'], msg: 'Format is required' },
+          ],
+        },
+      },
+    }
+    expect(getApiErrorDetail(error)).toBe('Title is required; Format is required')
+  })
+
   it('returns message for Axios error without detail', () => {
     const error = {
       isAxiosError: true,
