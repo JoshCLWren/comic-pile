@@ -654,12 +654,13 @@ export function extractThreadsFromResponse(response: unknown): Thread[] {
  *
  * `roll/offer` reads the already-resolved session, so wait for the Roll
  * client's cold-load bootstrap before offering instead of adding a new caller
- * of the retired session-initialization route. Snoozed siblings are excluded
- * so the offered thread is deterministic for the caller.
+ * of the retired session-initialization route. Callers exclude siblings and
+ * declare the expected thread so Roll selection stays deterministic.
  */
 export async function offerPending(
   page: Page,
-  excludedThreadIds: number[] = [],
+  excludedThreadIds: number[],
+  expectedThreadId: number,
 ): Promise<number> {
   if (!(await page.locator('#die-selector').isVisible())) {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
