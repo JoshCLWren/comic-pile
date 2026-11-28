@@ -120,15 +120,10 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-<<<<<<< HEAD
-          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">{displayPool.length} in play</p>
-          {dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-=======
           <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
             {poolStatus === 'ready' ? `${displayPool.length} in play` : 'Pool not current'}
           </p>
           {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
->>>>>>> origin/main
             <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
               Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
             </p>
