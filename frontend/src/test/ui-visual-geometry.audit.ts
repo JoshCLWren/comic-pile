@@ -137,13 +137,34 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   const counter = gallery.locator('.roll-gallery-count')
   const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
   expect(total).toBeGreaterThanOrEqual(5)
-  await gallery.getByRole('button', { name: 'Next comic' }).click()
-  await expect(counter).toHaveText(`2 / ${total}`)
-  await expect.poll(async () =>
-    page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+  const active = gallery.locator('.roll-cover-center')
   const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
+  const expectedThreadIds = await gallery.locator('[data-roll-face]').evaluateAll((faces) =>
+    faces.map((face) => face.getAttribute('data-roll-thread-id') ?? ''))
+  const visitedThreadIds = new Set([await active.getAttribute('data-roll-thread-id') ?? ''])
+  const swipeToNext = async () => {
+    const bounds = await track.boundingBox()
+    if (!bounds) throw new Error('The mobile gallery track must be visible before swiping')
+    const y = bounds.y + bounds.height / 2
+    await page.mouse.move(bounds.x + bounds.width * 0.75, y)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width * 0.25, y, { steps: 6 })
+    await page.mouse.up()
+  }
+  // Use the actual pointer gesture to visit every mapped face and wrap to the
+  // first one. Browsing must never turn into vertical document scrolling.
+  for (let position = 2; position <= total + 1; position += 1) {
+    await swipeToNext()
+    await expect(counter).toHaveText(`${position > total ? 1 : position} / ${total}`)
+    visitedThreadIds.add(await active.getAttribute('data-roll-thread-id') ?? '')
+    await expect.poll(async () =>
+      page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+  }
+  expect(visitedThreadIds).toEqual(new Set(expectedThreadIds))
   await track.focus()
   await track.press('ArrowLeft')
+  await expect(counter).toHaveText(`${total} / ${total}`)
+  await track.press('ArrowRight')
   await expect(counter).toHaveText(`1 / ${total}`)
 
   const overflow = page.getByLabel('More Roll actions')
