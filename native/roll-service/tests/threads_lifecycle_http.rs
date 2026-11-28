@@ -451,7 +451,10 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
             "total_issues"
         ]
     );
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 2);
     assert_eq!(body["issues_remaining"], 4);
@@ -628,7 +631,10 @@ async fn create_v2_returns_201_with_location_and_owner_scoped_thread() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 1);
     assert_eq!(body["notes"], "  keep ");
@@ -836,7 +842,10 @@ async fn update_applies_partial_fields_and_explicit_null_notes() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["title"], "After");
-    assert_eq!(body["format"], "Digital");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
     assert_eq!(body["is_test"], true);
     assert_eq!(body["notes"], "old", "omitted notes stay untouched");
     assert_eq!(
@@ -966,7 +975,10 @@ async fn update_partial_put_preserves_untouched_fields_under_concurrency() {
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 1);
     assert_eq!(body["issues_remaining"], 5);
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
 }
 
 #[tokio::test]
@@ -3135,7 +3147,10 @@ async fn test_backdate_thread_for_testing_updates_activity_and_returns_thread() 
     );
     assert_eq!(body["id"], thread);
     assert_eq!(body["title"], "Test");
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 1);
     assert_eq!(body["issues_remaining"], 2);
