@@ -2266,14 +2266,19 @@ async fn load_collection_guard_state<E: DbExec>(
             thread_ids.push(tid);
         }
         let rows = tx.run_query(
-            "SELECT i.id, ei.provider, ei.metadata_json::text FROM issue_external_identity_mappings ieim JOIN issues i ON i.id = ieim.issue_id JOIN threads t ON t.id = i.thread_id JOIN external_identities ei ON ei.id = ieim.external_identity_id WHERE i.id = ANY($1) AND t.user_id=$2 AND ieim.status='confirmed'",
+            "SELECT i.id, ei.provider, ei.entity_type, ei.external_id, ei.metadata_json::text FROM issue_external_identity_mappings ieim JOIN issues i ON i.id = ieim.issue_id JOIN threads t ON t.id = i.thread_id JOIN external_identities ei ON ei.id = ieim.external_identity_id WHERE i.id = ANY($1) AND t.user_id=$2 AND ieim.status='confirmed'",
             &[&all_issue_ids, &user_id]
         ).await.map_err(|e| tx_db_error(e, ""))?;
         for row in rows {
             let issue_id: i32 = row.get(0);
             let provider: String = row.get(1);
-            let metadata_text: Option<String> = row.get(2);
+            let entity_type: String = row.get(2);
+            let external_id: String = row.get(3);
+            let metadata_text: Option<String> = row.get(4);
             let mut vals = std::collections::HashSet::new();
+            if entity_type == "series" {
+                vals.insert(normalize_volume(&provider, &external_id));
+            }
             add_metadata_volumes(&provider, metadata_text.as_deref(), &mut vals);
             if !vals.is_empty() {
                 state
@@ -2283,6 +2288,9 @@ async fn load_collection_guard_state<E: DbExec>(
                     .extend(vals);
             }
         }
+        // Read-only catalog fallback: preserve canonical issue-level volume
+        // evidence for catalog-only links until the #3221/#3231 census proves
+        // no such reader rows remain. Bounded by all_issue_ids and owner-scoped.
         let rows = tx.run_query(
             "SELECT i.id, ei.provider, ei.external_id FROM issues i JOIN threads t ON t.id = i.thread_id JOIN catalog_issues ci ON ci.id = i.catalog_issue_id JOIN catalog_series cs ON cs.id = ci.catalog_series_id JOIN external_identities ei ON ei.id = cs.canonical_external_identity_id WHERE i.id = ANY($1) AND t.user_id=$2",
             &[&all_issue_ids, &user_id]
@@ -2316,6 +2324,8 @@ async fn load_collection_guard_state<E: DbExec>(
                 .or_default()
                 .insert(normalize_volume(&p, &e));
         }
+        // Read-only catalog fallback for catalog-only thread identities; kept
+        // until the #3221/#3231 census/rehearsal proves no such rows remain.
         let rows = tx.run_query(
             "SELECT t.id, ei.provider, ei.external_id FROM threads t JOIN catalog_series cs ON cs.id = t.catalog_series_id JOIN external_identities ei ON ei.id = cs.canonical_external_identity_id WHERE t.id = ANY($1) AND t.user_id=$2",
             &[&thread_ids, &user_id]
@@ -5391,5 +5401,330 @@ impl utoipa::Modify for IssueIdentitySecurityAddon {
                 ),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod guard_db_tests {
+    use super::*;
+    use crate::{db, test_support};
+    use serde_json::json;
+
+    /// Synthetic two-reader fixture: reader A owns one catalog-only issue and
+    /// one confirmed-mapping issue; reader B owns a catalog-only issue reusing
+    /// the same catalog identity. Only reader A has a volume exclusion.
+    async fn fixture() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+        let state = test_support::test_state(2)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let guard = test_support::reset_for_test(&state).await;
+        let conn = db::checkout(&state).await.expect("fixture connection");
+        conn.batch_execute(
+            r#"
+            INSERT INTO users (id, username, created_at) VALUES
+                (9101, 'guard-a', NOW()), (9102, 'guard-b', NOW());
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES
+                (8001, 'comicvine', 'series', '4050-1000', '{}'::json, NOW(), NOW()),
+                (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW());
+            INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
+            VALUES (1001, 8001, NOW(), NOW());
+            INSERT INTO catalog_issues
+                (id, canonical_external_identity_id, catalog_series_id, created_at, updated_at)
+            VALUES (9001, 8101, 1001, NOW(), NOW());
+            INSERT INTO threads
+                (id, user_id, title, format, issues_remaining, queue_position, status,
+                 created_at, catalog_series_id)
+            VALUES
+                (9201, 9101, 'A catalog thread', 'comic', 1, 1, 'active', NOW(), 1001),
+                (9202, 9101, 'A confirmed thread', 'comic', 1, 2, 'active', NOW(), NULL),
+                (9401, 9102, 'B catalog thread', 'comic', 1, 1, 'active', NOW(), 1001);
+            INSERT INTO issues
+                (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)
+            VALUES
+                (9301, 9201, '1', 'unread', NOW(), 1, 9001),
+                (9302, 9202, '1', 'unread', NOW(), 1, NULL),
+                (9501, 9401, '1', 'unread', NOW(), 1, 9001);
+            INSERT INTO thread_external_series_mappings
+                (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            VALUES (9601, 9202, 8001, 'confirmed', 'test', NOW(), NOW());
+            INSERT INTO issue_external_identity_mappings
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+                 created_at, updated_at)
+            VALUES (9602, 9302, 8001, 'confirmed', 'test', '{}'::json, NOW(), NOW());
+            INSERT INTO collection_exclusions
+                (id, user_id, provider, external_volume_id, created_at)
+            VALUES (9701, 9101, 'comicvine', '4050-1000', NOW());
+            "#,
+        )
+        .await
+        .expect("seed guard fixture");
+        drop(conn);
+        (state, guard)
+    }
+
+    fn fact(issue_id: Option<i32>, thread_id: Option<i32>) -> serde_json::Map<String, JsonValue> {
+        let mut fact = serde_json::Map::new();
+        if let Some(id) = issue_id {
+            fact.insert("resolved_issue_id".into(), json!(id));
+        }
+        if let Some(id) = thread_id {
+            fact.insert("thread_id".into(), json!(id));
+        }
+        fact
+    }
+
+    #[tokio::test]
+    async fn guard_state_preserves_confirmed_catalog_and_cross_reader_evidence() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("guard connection");
+        let tx = conn
+            .build_transaction()
+            .read_only(true)
+            .start()
+            .await
+            .expect("guard transaction");
+
+        // Confirmed issue mapping: series entity_type yields a volume key.
+        let confirmed = vec![fact(Some(9302), None)];
+        let confirmed_state = load_collection_guard_state(&tx, 9101, &confirmed)
+            .await
+            .expect("confirmed guard state");
+        assert!(confirmed_state
+            .issue_volumes
+            .get(&9302)
+            .is_some_and(|v| v.contains(&("comicvine".to_string(), "1000".to_string()))));
+        assert_eq!(
+            guard_check(&confirmed_state, &confirmed[0]).map(|(reason, _)| reason),
+            Some("collection_volume_excluded".to_string())
+        );
+
+        // Catalog-only issue: no confirmed mapping, canonical identity survives.
+        let catalog_only = vec![fact(Some(9301), None)];
+        let catalog_state = load_collection_guard_state(&tx, 9101, &catalog_only)
+            .await
+            .expect("catalog guard state");
+        assert!(catalog_state
+            .issue_volumes
+            .get(&9301)
+            .is_some_and(|v| v.contains(&("comicvine".to_string(), "1000".to_string()))));
+        assert_eq!(
+            guard_check(&catalog_state, &catalog_only[0]).map(|(reason, _)| reason),
+            Some("collection_volume_excluded".to_string())
+        );
+
+        // Missing mapping fails closed for review instead of silently allowing.
+        let missing = vec![fact(Some(9999), None)];
+        let missing_state = load_collection_guard_state(&tx, 9101, &missing)
+            .await
+            .expect("missing guard state");
+        assert!(missing_state.issue_volumes.is_empty());
+        assert_eq!(
+            guard_check(&missing_state, &missing[0]).map(|(reason, _)| reason),
+            Some("collection_identity_requires_review".to_string())
+        );
+
+        // Catalog-only thread identity (not an issue-level fact).
+        let thread = vec![fact(None, Some(9201))];
+        let thread_state = load_collection_guard_state(&tx, 9101, &thread)
+            .await
+            .expect("thread guard state");
+        assert!(thread_state
+            .thread_identities
+            .get(&9201)
+            .is_some_and(|v| v.contains(&("comicvine".to_string(), "1000".to_string()))));
+        assert_eq!(
+            guard_check(&thread_state, &thread[0]).map(|(reason, _)| reason),
+            Some("collection_volume_excluded".to_string())
+        );
+
+        // Cross-reader isolation: reader B uses the same catalog issue but A's
+        // volume exclusion must not apply to B's fact.
+        let other = vec![fact(Some(9501), Some(9401))];
+        let other_state = load_collection_guard_state(&tx, 9102, &other)
+            .await
+            .expect("other reader guard state");
+        assert!(
+            guard_check(&other_state, &other[0]).is_none(),
+            "foreign exclusion leaked"
+        );
+
+        tx.rollback().await.expect("rollback guard transaction");
+    }
+
+    /// Counts `DbExec` statements so the rehearsal can prove the guard loader
+    /// is bounded: more facts must not mean more round trips.
+    struct CountingExec<'a> {
+        inner: &'a tokio_postgres::Transaction<'a>,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl<'a> CountingExec<'a> {
+        fn new(inner: &'a tokio_postgres::Transaction<'a>) -> Self {
+            Self {
+                inner,
+                calls: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+
+        fn count(&self) -> usize {
+            self.calls.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl DbExec for CountingExec<'_> {
+        async fn run_query(
+            &self,
+            sql: &str,
+            params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+        ) -> Result<Vec<tokio_postgres::Row>, tokio_postgres::Error> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.query(sql, params).await
+        }
+
+        async fn run_query_opt(
+            &self,
+            sql: &str,
+            params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+        ) -> Result<Option<tokio_postgres::Row>, tokio_postgres::Error> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.query_opt(sql, params).await
+        }
+
+        async fn run_query_one(
+            &self,
+            sql: &str,
+            params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+        ) -> Result<tokio_postgres::Row, tokio_postgres::Error> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.query_one(sql, params).await
+        }
+
+        async fn run_execute(
+            &self,
+            sql: &str,
+            params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+        ) -> Result<u64, tokio_postgres::Error> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.execute(sql, params).await
+        }
+    }
+
+    #[tokio::test]
+    async fn rehearsal_unknown_identity_fails_closed_and_queries_stay_bounded() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("rehearsal connection");
+        let tx = conn
+            .build_transaction()
+            .read_only(true)
+            .start()
+            .await
+            .expect("rehearsal transaction");
+
+        // Safe unknown identity: an issue with no row, no mapping and no
+        // catalog link yields a review reason and no invented volume evidence.
+        let unknown = vec![fact(Some(9999), None)];
+        let unknown_state = load_collection_guard_state(&tx, 9101, &unknown)
+            .await
+            .expect("unknown guard state");
+        assert!(unknown_state.issue_volumes.is_empty());
+        assert_eq!(
+            guard_check(&unknown_state, &unknown[0]).map(|(reason, _)| reason),
+            Some("collection_identity_requires_review".to_string())
+        );
+
+        // Cross-owner shared reference: reader B uses the same catalog issue
+        // as reader A, but A's volume exclusion must never apply to B.
+        let other = vec![fact(Some(9501), Some(9401))];
+        let other_state = load_collection_guard_state(&tx, 9102, &other)
+            .await
+            .expect("other reader guard state");
+        assert_eq!(
+            guard_check(&other_state, &other[0]).map(|(reason, _)| reason),
+            None,
+            "foreign exclusion leaked across readers"
+        );
+
+        // Bounded queries: ten facts must cost the same statements as one.
+        let single = CountingExec::new(&tx);
+        let one = vec![fact(Some(9301), None)];
+        let _ = load_collection_guard_state(&single, 9101, &one)
+            .await
+            .expect("single fact guard state");
+        let repeated = (0..10).map(|_| fact(Some(9301), None)).collect::<Vec<_>>();
+        let many = CountingExec::new(&tx);
+        let _ = load_collection_guard_state(&many, 9101, &repeated)
+            .await
+            .expect("repeated facts guard state");
+        assert!(single.count() > 0, "the loader must execute real SQL");
+        assert!(
+            single.count() <= 8,
+            "guard loader used {} statements for one fact",
+            single.count()
+        );
+        assert_eq!(
+            many.count(),
+            single.count(),
+            "guard loader grew with the number of facts"
+        );
+
+        tx.rollback().await.expect("rollback rehearsal transaction");
+    }
+
+    #[tokio::test]
+    async fn rehearsal_rollback_restores_exclusion_state() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("rollback connection");
+        let tx = conn
+            .build_transaction()
+            .start()
+            .await
+            .expect("rollback transaction");
+        let fact = vec![fact(Some(9501), Some(9401))];
+
+        let before = load_collection_guard_state(&tx, 9102, &fact)
+            .await
+            .expect("before rollback state");
+        assert!(
+            guard_check(&before, &fact[0]).is_none(),
+            "reader B starts unexcluded"
+        );
+
+        tx.execute(
+            "INSERT INTO collection_exclusions \
+             (id, user_id, provider, external_volume_id, created_at) \
+             VALUES (9801, 9102, 'comicvine', '4050-1000', NOW())",
+            &[],
+        )
+        .await
+        .expect("insert rehearsal exclusion");
+        let during = load_collection_guard_state(&tx, 9102, &fact)
+            .await
+            .expect("during rollback state");
+        assert_eq!(
+            guard_check(&during, &fact[0]).map(|(reason, _)| reason),
+            Some("collection_volume_excluded".to_string())
+        );
+
+        tx.rollback().await.expect("rollback exclusion");
+
+        let check = conn
+            .build_transaction()
+            .read_only(true)
+            .start()
+            .await
+            .expect("post-rollback transaction");
+        let after = load_collection_guard_state(&check, 9102, &fact)
+            .await
+            .expect("after rollback state");
+        assert!(
+            guard_check(&after, &fact[0]).is_none(),
+            "rollback must restore the original guard state"
+        );
+        check
+            .rollback()
+            .await
+            .expect("rollback post-rollback transaction");
     }
 }

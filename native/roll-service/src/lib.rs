@@ -8,6 +8,7 @@ pub mod bug_reports;
 pub mod catalog_commit;
 pub mod catalog_series_mapping_preview;
 pub mod cbl_catalog;
+pub mod cbl_ingest;
 pub mod comicvine_issue;
 pub mod comicvine_limits;
 pub mod comicvine_matching;
@@ -64,6 +65,7 @@ pub mod reading_eligibility;
 pub mod reading_graph;
 pub mod reading_inputs;
 pub mod reading_list;
+pub mod reading_list_replacement;
 pub mod reading_mode;
 pub mod reading_orders;
 pub mod reading_plan_reader;
@@ -75,7 +77,6 @@ pub mod recommendation_explanation;
 pub mod releases;
 pub mod roll_exclusions;
 pub mod roll_offer;
-pub mod roll_override;
 pub mod roll_pool;
 pub mod roll_reset;
 pub mod roll_resources;
@@ -120,7 +121,6 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-
 /// Runtime dependencies. Never log this state or its credentials.
 pub struct AppState {
     pub pool: Pool,
@@ -611,6 +611,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         apply_custom_cbl, delete_overlap_decision, export_custom_cbl, get_overlap_decisions,
         save_overlap_decision, search_custom_cbl_issues,
     };
+    use reading_list_replacement::{commit_replacement, preview_replacement, undo_replacement};
     Router::new()
         .route(
             "/health",
@@ -654,20 +655,9 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/auth/reset-password",
             post(auth::handlers::reset_password),
         )
-        .route("/api/v1/auth/register", post(auth::handlers::register))
-        .route("/api/v1/auth/login", post(auth::handlers::login))
-        .route("/api/v1/auth/refresh", post(auth::handlers::refresh))
-        .route("/api/v1/auth/logout", post(auth::handlers::logout))
-        .route("/api/v1/auth/csrf", get(auth::handlers::csrf))
-        .route("/api/v1/auth/me", get(auth::handlers::me))
-        .route(
-            "/api/v1/auth/forgot-password",
-            post(auth::handlers::forgot_password),
-        )
-        .route(
-            "/api/v1/auth/reset-password",
-            post(auth::handlers::reset_password),
-        )
+        // #4549: the former /api/v1/auth/* and /api/auth/* aliases are retired.
+        // Canonical /api/v2/auth/* is the only live auth surface; both routers
+        // and the CSRF exemption list must stay in sync with this decision.
         .route(
             "/api/v2/series-mapping-commits",
             post(catalog_commit::commit_series_mapping_handler),
@@ -705,20 +695,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
             post(issue_identity_cbl_reading_graph_preview::preview_cbl_reading_graph_handler),
         )
-        .route("/api/auth/register", post(auth::handlers::register))
-        .route("/api/auth/login", post(auth::handlers::login))
-        .route("/api/auth/refresh", post(auth::handlers::refresh))
-        .route("/api/auth/logout", post(auth::handlers::logout))
-        .route("/api/auth/csrf", get(auth::handlers::csrf))
-        .route("/api/auth/me", get(auth::handlers::me))
-        .route(
-            "/api/auth/forgot-password",
-            post(auth::handlers::forgot_password),
-        )
-        .route(
-            "/api/auth/reset-password",
-            post(auth::handlers::reset_password),
-        )
         .route("/api/v2/roll/bootstrap", get(bootstrap::bootstrap_v2))
         .route("/api/v2/demo-roll", get(demo::read_demo_roll))
         .route("/api/metrics", get(metrics::get_metrics))
@@ -727,7 +703,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/roll/eligible-issue-ids",
             get(roll_resources::eligible_issue_ids),
         )
-        .route("/api/v2/roll/override", post(roll_override::override_roll))
         .route(
             "/api/v1/roll/events/{event_id}/recommendation-explanation",
             get(recommendation_explanation::get_recommendation_explanation),
@@ -1029,6 +1004,21 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v2/reading-lists/{list_id}/overlap-decisions/{decision_id}",
             delete(delete_overlap_decision),
+        )
+        // #4026: explicit-target, source-aware replacement with a reversible
+        // list-only snapshot. Custom-method spellings follow AIP-136; the
+        // existing `reading-lists` collection spelling is retained for callers.
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements:preview",
+            post(preview_replacement),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements",
+            post(commit_replacement),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements:undo",
+            post(undo_replacement),
         )
         .route(
             "/api/v2/continuity-plans/{plan_id}/reader",

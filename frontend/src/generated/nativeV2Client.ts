@@ -850,12 +850,6 @@ export interface OfferRequest {
 
 export type OfferResponse = components['schemas']['RollOfferResponse']
 
-export interface OverrideRollRequest {
-  body: components['schemas']['RollOverrideRequest']
-}
-
-export type OverrideRollResponse = components['schemas']['NativeRollResponse']
-
 export interface PatchThreadRequest {
   path: {
     thread_id: number
@@ -1152,6 +1146,33 @@ export interface ReplaceIdentityRequest {
 }
 
 export type ReplaceIdentityResponse = components['schemas']['IssueIdentityResponse']
+
+export interface ReplacementCommitRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementCommitRequest']
+}
+
+export type ReplacementCommitResponse = components['schemas']['ReplacementCommitResponse']
+
+export interface ReplacementPreviewRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementPreviewRequest']
+}
+
+export type ReplacementPreviewResponse = components['schemas']['ReplacementPreviewResponse']
+
+export interface ReplacementUndoRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementUndoRequest']
+}
+
+export type ReplacementUndoResponse = components['schemas']['ReplacementUndoResponse']
 
 export interface ResetRequest {
   body: components['schemas']['ResetDiceRequest']
@@ -1501,7 +1522,6 @@ export interface NativeV2Client {
   me(): Promise<MeResponse>
   metric(args: MetricRequest): Promise<MetricResponse>
   offer(args: OfferRequest): Promise<OfferResponse>
-  overrideRoll(args: OverrideRollRequest): Promise<OverrideRollResponse>
   patchThread(args: PatchThreadRequest): Promise<PatchThreadResponse>
   patchUserPreferences(args: PatchUserPreferencesRequest): Promise<PatchUserPreferencesResponse>
   preview(args: PreviewRequest): Promise<PreviewResponse>
@@ -1542,6 +1562,9 @@ export interface NativeV2Client {
   removeIdentity(args: RemoveIdentityRequest): Promise<RemoveIdentityResponse>
   repair(args: RepairRequest): Promise<RepairResponse>
   replaceIdentity(args: ReplaceIdentityRequest): Promise<ReplaceIdentityResponse>
+  replacementCommit(args: ReplacementCommitRequest): Promise<ReplacementCommitResponse>
+  replacementPreview(args: ReplacementPreviewRequest): Promise<ReplacementPreviewResponse>
+  replacementUndo(args: ReplacementUndoRequest): Promise<ReplacementUndoResponse>
   reset(args: ResetRequest): Promise<ResetResponse>
   resetPassword(args: ResetPasswordRequest): Promise<ResetPasswordResponse>
   resolveInput(args: ResolveInputRequest): Promise<ResolveInputResponse>
@@ -2152,12 +2175,6 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         args.body,
       )
     },
-    overrideRoll(args: OverrideRollRequest) {
-      return client.post<OverrideRollResponse, OverrideRollRequest['body']>(
-        "/v2/roll/override",
-        args.body,
-      )
-    },
     patchThread(args: PatchThreadRequest) {
       return client.patch<PatchThreadResponse, PatchThreadRequest['body']>(
         `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}`,
@@ -2369,6 +2386,24 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     replaceIdentity(args: ReplaceIdentityRequest) {
       return client.post<ReplaceIdentityResponse, ReplaceIdentityRequest['body']>(
         `/v2/comicvine/issues/${encodeURIComponent(String(args.path.issue_id))}/identity:replace`,
+        args.body,
+      )
+    },
+    replacementCommit(args: ReplacementCommitRequest) {
+      return client.post<ReplacementCommitResponse, ReplacementCommitRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements`,
+        args.body,
+      )
+    },
+    replacementPreview(args: ReplacementPreviewRequest) {
+      return client.post<ReplacementPreviewResponse, ReplacementPreviewRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements:preview`,
+        args.body,
+      )
+    },
+    replacementUndo(args: ReplacementUndoRequest) {
+      return client.post<ReplacementUndoResponse, ReplacementUndoRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements:undo`,
         args.body,
       )
     },
