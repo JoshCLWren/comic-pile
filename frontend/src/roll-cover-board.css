@@ -221,10 +221,9 @@
 }
 
 .roll-gallery-track {
-  position: absolute;
+  /* Keep the measured track in flow so the clipping gallery reserves its height. */
+  position: relative;
   top: 9px;
-  right: 0;
-  left: 0;
 }
 
 .roll-gallery-cover {

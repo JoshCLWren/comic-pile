@@ -85,6 +85,36 @@ test.describe('Night Shift Roll (#5981)', () => {
     const counter = gallery.locator('.roll-gallery-count')
     await expect(counter).toHaveText(/^1 \/ \d+$/)
 
+    // A visible wrapper/counter does not prove the absolutely positioned
+    // covers are painted inside the overflow-clipped gallery (#6024).
+    const viewport = gallery.locator('.roll-gallery')
+    const active = gallery.locator('.roll-cover-center')
+    const neighbor = gallery.locator('.roll-gallery-cover:not(.roll-cover-center):not(.roll-cover-far)').first()
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect.poll(async () => {
+        const clip = await viewport.boundingBox()
+        const cover = await active.boundingBox()
+        const adjacent = await neighbor.boundingBox()
+        if (!clip || !cover || !adjacent) return false
+        const intersectionWidth = Math.min(clip.x + clip.width, adjacent.x + adjacent.width) - Math.max(clip.x, adjacent.x)
+        const intersectionHeight = Math.min(clip.y + clip.height, adjacent.y + adjacent.height) - Math.max(clip.y, adjacent.y)
+        return (
+          clip.height >= cover.height &&
+          cover.height > 0 &&
+          cover.width > 0 &&
+          cover.y >= clip.y &&
+          cover.y + cover.height <= clip.y + clip.height &&
+          Math.abs(cover.x + cover.width / 2 - (clip.x + clip.width / 2)) < 2 &&
+          intersectionWidth > 0 &&
+          intersectionWidth < adjacent.width &&
+          intersectionHeight > 0
+        )
+      }).toBe(true)
+      await expect(active.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
+      await active.click({ trial: true })
+    }
+
     const next = gallery.getByRole('button', { name: 'Next comic' })
     const previous = gallery.getByRole('button', { name: 'Previous comic' })
     const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
