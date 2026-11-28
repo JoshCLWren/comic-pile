@@ -1538,7 +1538,10 @@ mod tests {
             event_type: Some("issue_read".into()),
             ..ActivityFilters::default()
         };
-        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, by_type).await), vec![1]);
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, by_type).await),
+            vec![1]
+        );
 
         for term in ["issue_read", "Marked read"] {
             let filters = ActivityFilters {
