@@ -479,7 +479,8 @@ export function CblReplaceReviewPanel({
           data-testid="confirm-replace"
           onClick={() => {
             const ids = after.filter((entry) => selected.has(entry.comicId)).map((entry) => entry.comicId)
-            onConfirm(ids, droppedManual.length > 0 ? true : undefined)
+            if (droppedManual.length > 0) onConfirm(ids, true)
+            else onConfirm(ids)
           }}
           disabled={selectedCount === 0 || needsRemovalOptOut}
           className="min-h-10 rounded-lg bg-[var(--theme-continuity-accent)] px-3 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"

@@ -279,15 +279,13 @@ describe('CustomCBLBuilder transactional replacement', () => {
       { id: 10, name: sibling.name, description: null, mode: 'loose', issue_count: 2, updated_at: sibling.updated_at },
     ])
     mocks.get.mockImplementation(async (id: number) => (id === 10 ? sibling : existingList))
-    renderBuilder(vi.fn(), { onListSelected })
+    renderBuilder(vi.fn(), { initialListId: 10, onListSelected })
     cblMocks.discover.mockResolvedValue([globalSource])
     mocks.previewReplacement.mockResolvedValue(
       replacementPreview({ targetListId: 10, expectedUpdatedAt: sibling.updated_at }),
     )
     mocks.commitReplacement.mockResolvedValue({ ...committed, target_list_id: 10 })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '10' } })
     await screen.findByText('Starman #55')
     fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
     fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
@@ -354,14 +352,15 @@ describe('CustomCBLBuilder transactional replacement', () => {
   })
 
   it('reuses one idempotency key across retries so a retry cannot duplicate the replacement', async () => {
+    mocks.commitReplacement
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce(committed)
     renderBuilder()
     await openReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
-    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
-    mocks.commitReplacement.mockRejectedValueOnce(new Error('Connection lost'))
-    fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByRole('alert')
-    expect(mocks.commitReplacement).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(2))
     const firstKey = mocks.commitReplacement.mock.calls[0][1].idempotency_key
     const secondKey = mocks.commitReplacement.mock.calls[1][1].idempotency_key
     expect(firstKey).toBeTruthy()
