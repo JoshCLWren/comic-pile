@@ -2,8 +2,25 @@
 use crate::{auth::AuthenticatedUser, ApiError, AppState};
 use axum::http::StatusCode;
 use deadpool_postgres::Object;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
+
+tokio::task_local! {
+    /// Per-request monotonic deadline shared across all database phases.
+    ///
+    /// `bound_request` installs this so checkout, probe, and query timeouts do
+    /// not reset the budget at each layer. When absent (direct test calls), db
+    /// helpers fall back to `state.request_timeout`.
+    static REQUEST_DEADLINE: Instant;
+}
+
+/// Run `future` with a shared database deadline for the current request.
+pub async fn scope_request_deadline<F>(deadline: Instant, future: F) -> F::Output
+where
+    F: std::future::Future,
+{
+    REQUEST_DEADLINE.scope(deadline, future).await
+}
 
 /// Physical connections one checkout may try before reporting unavailability.
 ///
@@ -18,6 +35,68 @@ const CHECKOUT_ATTEMPTS: usize = 3;
 /// deadline instead of letting the outer middleware turn it into a generic
 /// request timeout.
 const MAX_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Small bounded backoff between transient acquisition/probe failures.
+/// Keeps retry storms from hammering a recovering dependency while staying
+/// within a request budget.
+const RETRY_BACKOFF_BASE_MS: u64 = 25;
+const RETRY_BACKOFF_MAX_MS: u64 = 100;
+
+fn request_deadline(state: &AppState) -> Instant {
+    REQUEST_DEADLINE
+        .try_with(|d| *d)
+        .unwrap_or_else(|_| Instant::now() + state.request_timeout)
+}
+
+fn remaining_budget(deadline: Instant) -> Option<Duration> {
+    let now = Instant::now();
+    (deadline > now).then(|| deadline - now)
+}
+
+fn retry_backoff(attempt: usize) -> Duration {
+    let shift = attempt.saturating_sub(1).min(4) as u32;
+    let ms = (RETRY_BACKOFF_BASE_MS.saturating_mul(1_u64 << shift)).min(RETRY_BACKOFF_MAX_MS);
+    // Deterministic jitter from monotonic time avoids synchronized retry storms
+    // without adding a randomness dependency in the hot db path.
+    let jitter = (Instant::now().elapsed().subsec_millis() as u64) % 20;
+    Duration::from_millis(ms.saturating_add(jitter))
+}
+
+fn classify_acquire_error(error: &deadpool_postgres::PoolError) -> &'static str {
+    match error {
+        deadpool_postgres::PoolError::Timeout(_) => "acquire_timeout",
+        deadpool_postgres::PoolError::Backend(_) => "acquire_backend",
+        deadpool_postgres::PoolError::Closed => "acquire_closed",
+        _ => "acquire_error",
+    }
+}
+
+fn is_transient_acquire_error(error: &deadpool_postgres::PoolError) -> bool {
+    !matches!(error, deadpool_postgres::PoolError::Closed)
+}
+
+fn log_exhausted_recovery(
+    stage: &'static str,
+    class: &'static str,
+    attempt: usize,
+    started: Instant,
+    deadline: Instant,
+) {
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let remaining_ms = remaining_budget(deadline)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    tracing::warn!(
+        operation = "database.checkout",
+        stage,
+        class,
+        attempt,
+        max_attempts = CHECKOUT_ATTEMPTS,
+        elapsed_ms,
+        remaining_ms,
+        "database recovery exhausted"
+    );
+}
 
 /// Pool wait/create deadlines are configured at startup; no unbounded retry loop.
 ///
@@ -34,59 +113,125 @@ const MAX_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 /// one, and handler statements keep their existing classification in
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
+    let deadline = request_deadline(state);
+    let started = Instant::now();
     if !state.connection_recovery {
-        return acquire(state).await;
+        return acquire_once(state, deadline, started, 1).await;
     }
-    tokio::time::timeout(state.request_timeout, recover(state))
-        .await
-        .unwrap_or_else(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            Err(ApiError::database_unavailable())
-        })
+    recover(state, deadline, started).await
 }
 
 /// Replace pooled sockets that cannot carry a statement, bounded to
-/// [`CHECKOUT_ATTEMPTS`].
-async fn recover(state: &AppState) -> Result<Object, ApiError> {
+/// [`CHECKOUT_ATTEMPTS`]. Transient acquisition failures are also recovered
+/// before any handler statement can run.
+async fn recover(state: &AppState, deadline: Instant, started: Instant) -> Result<Object, ApiError> {
     let mut attempt = 1;
     loop {
-        let connection = acquire(state).await?;
-        match probe(state, connection).await {
-            Ok(connection) => return Ok(connection),
-            Err(error) if error.is_database_unavailable() && attempt < CHECKOUT_ATTEMPTS => {
+        let remaining = remaining_budget(deadline).ok_or_else(|| {
+            log_exhausted_recovery("acquire", "request_budget_exhausted", attempt, started, deadline);
+            ApiError::database_unavailable()
+        })?;
+        match tokio::time::timeout(remaining, state.pool.get()).await {
+            Ok(Ok(connection)) => match probe(state, connection, deadline).await {
+                Ok(connection) => return Ok(connection),
+                Err(error) if error.is_database_unavailable() && attempt < CHECKOUT_ATTEMPTS => {
+                    tracing::warn!(
+                        operation = "database.checkout",
+                        stage = "probe",
+                        class = "probe_unavailable",
+                        attempt,
+                        max_attempts = CHECKOUT_ATTEMPTS,
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        remaining_ms = remaining_budget(deadline).map(|d| d.as_millis() as u64).unwrap_or(0),
+                        "discarding a pooled connection that could not carry its first statement"
+                    );
+                    attempt += 1;
+                    maybe_backoff(attempt - 1, deadline).await?;
+                }
+                Err(error) => {
+                    if error.is_database_unavailable() {
+                        log_exhausted_recovery("probe", "probe_unavailable", attempt, started, deadline);
+                    }
+                    return Err(error);
+                }
+            },
+            Ok(Err(error)) => {
+                let class = classify_acquire_error(&error);
+                tracing::debug!(
+                    operation = "database.checkout",
+                    stage = "acquire",
+                    class,
+                    error_kind = crate::error_kind(&error),
+                    attempt,
+                    "database acquire failed"
+                );
+                if !is_transient_acquire_error(&error) || attempt >= CHECKOUT_ATTEMPTS {
+                    log_exhausted_recovery("acquire", class, attempt, started, deadline);
+                    return Err(ApiError::database_unavailable());
+                }
                 tracing::warn!(
+                    operation = "database.checkout",
+                    stage = "acquire",
+                    class,
                     attempt,
                     max_attempts = CHECKOUT_ATTEMPTS,
-                    "discarding a pooled connection that could not carry its first statement"
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    remaining_ms = remaining_budget(deadline).map(|d| d.as_millis() as u64).unwrap_or(0),
+                    "transient database acquire failure; retrying before handler execution"
                 );
                 attempt += 1;
+                maybe_backoff(attempt - 1, deadline).await?;
             }
-            Err(error) => return Err(error),
+            Err(_) => {
+                log_exhausted_recovery("acquire", "acquire_timeout", attempt, started, deadline);
+                return Err(ApiError::database_unavailable());
+            }
         }
     }
 }
 
-/// Bounded pool acquisition; no unbounded retry loop.
-async fn acquire(state: &AppState) -> Result<Object, ApiError> {
-    tokio::time::timeout(state.request_timeout, state.pool.get())
-        .await
-        .map_err(|e| {
+async fn maybe_backoff(failed_attempt: usize, deadline: Instant) -> Result<(), ApiError> {
+    let Some(remaining) = remaining_budget(deadline) else {
+        return Err(ApiError::database_unavailable());
+    };
+    let backoff = retry_backoff(failed_attempt).min(remaining);
+    if !backoff.is_zero() {
+        tokio::time::sleep(backoff).await;
+    }
+    Ok(())
+}
+
+/// Bounded pool acquisition when recovery is disabled.
+async fn acquire_once(
+    state: &AppState,
+    deadline: Instant,
+    started: Instant,
+    attempt: usize,
+) -> Result<Object, ApiError> {
+    let remaining = remaining_budget(deadline).ok_or_else(|| {
+        log_exhausted_recovery("acquire", "request_budget_exhausted", attempt, started, deadline);
+        ApiError::database_unavailable()
+    })?;
+    match tokio::time::timeout(remaining, state.pool.get()).await {
+        Ok(Ok(connection)) => Ok(connection),
+        Ok(Err(error)) => {
+            let class = classify_acquire_error(&error);
             tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
+                operation = "database.checkout",
+                stage = "acquire",
+                class,
+                error_kind = crate::error_kind(&error),
+                attempt,
+                "database acquire failed"
             );
-            ApiError::database_unavailable()
-        })?
-        .map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::database_unavailable()
-        })
+            log_exhausted_recovery("acquire", class, attempt, started, deadline);
+            Err(ApiError::database_unavailable())
+        }
+        Err(_) => {
+            log_exhausted_recovery("acquire", "acquire_timeout", attempt, started, deadline);
+            Err(ApiError::database_unavailable())
+        }
+    }
 }
 
 /// Prove a checked-out connection can carry a statement.
@@ -94,7 +239,7 @@ async fn acquire(state: &AppState) -> Result<Object, ApiError> {
 /// Dropping the probe future (timeout or outer request cancellation) discards
 /// the physical connection, because PostgreSQL may still be executing work on
 /// it. A failed or cancelled probe is never returned to the pool.
-async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError> {
+async fn probe(state: &AppState, connection: Object, deadline: Instant) -> Result<Object, ApiError> {
     struct Pending(Option<Object>);
     impl Drop for Pending {
         fn drop(&mut self) {
@@ -103,10 +248,15 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError>
             }
         }
     }
+    let Some(remaining) = remaining_budget(deadline) else {
+        drop(Object::take(connection));
+        return Err(ApiError::database_unavailable());
+    };
     let mut pending = Pending(Some(connection));
     #[allow(clippy::expect_used)]
+    let probe_timeout = remaining.min(state.request_timeout).min(MAX_PROBE_TIMEOUT);
     let result = tokio::time::timeout(
-        state.request_timeout.min(MAX_PROBE_TIMEOUT),
+        probe_timeout,
         pending
             .0
             .as_ref()
@@ -117,6 +267,7 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError>
     match result {
         Err(e) => {
             tracing::debug!(
+                operation = "database.checkout_probe",
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
@@ -145,13 +296,20 @@ pub(crate) async fn query_one_optional(
             }
         }
     }
+    let deadline = request_deadline(state);
+    let Some(remaining) = remaining_budget(deadline) else {
+        drop(Object::take(connection));
+        return Err(ApiError::database_unavailable());
+    };
     let mut pending = Pending(Some(connection));
     #[allow(clippy::unwrap_used)]
     let deref = pending.0.as_ref().unwrap();
-    let result = tokio::time::timeout(state.request_timeout, deref.query_opt(sql, params)).await;
+    let query_timeout = remaining.min(state.request_timeout);
+    let result = tokio::time::timeout(query_timeout, deref.query_opt(sql, params)).await;
     match result {
         Err(e) => {
             tracing::debug!(
+                operation = "database.query",
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
