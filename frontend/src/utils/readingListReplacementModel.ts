@@ -19,6 +19,8 @@ export interface AdoptionEntryView {
   series_name: string
   issue_number: string
   series_group_id: string
+  volume_year: number | null
+  publication_year: number | null
   comicvine_issue_id: string | null
   comicvine_series_id: string | null
   resolved_issue_id: number | null
@@ -61,12 +63,16 @@ function parseAdoptionEntries(value: unknown): AdoptionEntryView[] {
     const comicvineIssueId = item.comicvine_issue_id
     const comicvineSeriesId = item.comicvine_series_id
     const resolvedIssueId = item.resolved_issue_id
+    const volumeYear = item.volume_year
+    const publicationYear = item.publication_year
     entries.push({
       cbl_position: Number(cbl_position),
       cbl_entry_id: Number(cbl_entry_id),
       series_name,
       issue_number,
       series_group_id,
+      volume_year: isNumber(volumeYear) ? Number(volumeYear) : null,
+      publication_year: isNumber(publicationYear) ? Number(publicationYear) : null,
       comicvine_issue_id: isString(comicvineIssueId) ? comicvineIssueId : null,
       comicvine_series_id: isString(comicvineSeriesId) ? comicvineSeriesId : null,
       resolved_issue_id: isNumber(resolvedIssueId) ? Number(resolvedIssueId) : null,
@@ -128,7 +134,7 @@ export function buildReplacementModel(preview: ReplacementPreviewResponse): Repl
       included: true,
       series_group_id: fromSource ? (adoption?.series_group_id ?? undefined) : undefined,
       series_name: fromSource ? (adoption?.series_name ?? entry.series_name) : undefined,
-      volume_year: undefined,
+      volume_year: adoption?.volume_year ?? adoption?.publication_year ?? null,
       defaultIncluded: fromSource,
       saved: savedIds.has(entry.issue_id),
       manual: entry.manual,
