@@ -1126,11 +1126,22 @@ pub(crate) async fn hydrate_confirmed_identity_inline_for(
         // issue was remapped before this lookup, nothing here may be reported
         // or written as that identity's result.
         if let Some(expected) = expected_external_id {
-            if issue_id_from_external(&external_id) != issue_id_from_external(expected) {
-                tracing::info!(
-                    "inline hydration found a different confirmed identity than the request"
-                );
-                return MetadataHydration::of(Outcome::NotConfirmed);
+            // Both sides are `Option<u32>`: `issue_id` yields `None` for any
+            // non-positive or unparseable id. Two `None`s are NOT the same
+            // identity — treating them as equal would let a response about A
+            // reuse or report B's cached metadata. Only a matched pair of
+            // parseable ids may pass the guard.
+            match (
+                issue_id_from_external(&external_id),
+                issue_id_from_external(expected),
+            ) {
+                (Some(stored), Some(wanted)) if stored == wanted => {}
+                _ => {
+                    tracing::info!(
+                        "inline hydration found a different confirmed identity than the request"
+                    );
+                    return MetadataHydration::of(Outcome::NotConfirmed);
+                }
             }
         }
         // A confirm/remap can reuse already-complete same-identity metadata;
@@ -2091,6 +2102,57 @@ mod tests {
             read_metadata(&state, identity_id).await,
             json!({"marker": "A"}),
             "A's metadata is untouched"
+        );
+    }
+
+    /// `issue_id` returns `None` for non-numeric and non-positive ids. When the
+    /// stored external_id is a legacy non-numeric value and the expected id is
+    /// also unparseable (e.g. a negative `comicvine_issue_id` remap), both sides
+    /// of the remap guard are `None`. That must be a mismatch, never an
+    /// identity match: otherwise fresh cached metadata for one identity is
+    /// reported as another identity's hydration result without any provider
+    /// call or write.
+    #[tokio::test]
+    async fn inline_hydration_rejects_when_both_ids_are_unparseable() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let fresh = json!({
+            "creator_credits": [{"id": 9, "name": "Cached Writer", "role": "writer"}],
+            "raw_provider_payload": deep_provider_result(29319, "2026-11-01 17:33:53"),
+            "deep_metadata_refreshed_at": chrono::Utc::now().to_rfc3339(),
+        });
+        let identity_id = seed_confirmed_identity(&state, "legacy-nonnumeric-A", &fresh).await;
+
+        let result = hydrate_confirmed_identity_inline_for(
+            &state,
+            1,
+            1,
+            Some("-7"), // non-positive -> issue_id() == None
+            Duration::from_secs(5),
+            "TESTKEY123",
+            false,
+        )
+        .await;
+
+        assert_eq!(
+            result,
+            MetadataHydration::of(MetadataHydrationOutcome::NotConfirmed),
+            "two unparseable ids must not be treated as the same identity"
+        );
+        assert!(
+            state
+                .recording_fake()
+                .expect("recording provider")
+                .calls()
+                .is_empty(),
+            "no provider access for a mismatched identity"
+        );
+        assert_eq!(
+            read_metadata(&state, identity_id).await,
+            fresh,
+            "stored metadata is untouched"
         );
     }
 
