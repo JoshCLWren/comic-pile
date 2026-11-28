@@ -238,7 +238,7 @@ describe.each([
     renderRollPage()
 
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
-    expect(screen.getByText('7 in play')).toBeInTheDocument()
+    expect(screen.getByText(isMobile ? '7 of 8 faces in play' : '7 in play')).toBeInTheDocument()
     expect(renderedFaces()).toEqual(pool.map((thread) => thread.title))
   })
 })
