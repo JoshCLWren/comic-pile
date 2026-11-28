@@ -59,5 +59,5 @@ export const ACTIVITY_TYPE_OPTIONS = [
 
 /** Narrow a free-form filter string to a published reader-visible type. */
 export function isActivityType(value: string): value is ActivityType {
-  return (ACTIVITY_TYPE_OPTIONS as readonly string[]).includes(value)
+  return ACTIVITY_TYPE_OPTIONS.some((option) => option === value)
 }
