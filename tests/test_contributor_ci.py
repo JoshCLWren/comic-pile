@@ -17,6 +17,7 @@ BUILD_DEPENDENT_JOBS = (
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
+    "frontend-unit-test-shards",
     "frontend-unit-tests",
     "ui-audit",
 )
@@ -24,6 +25,7 @@ CONTAINER_BUILD_DEPENDENT_JOBS = (
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
+    "frontend-unit-test-shards",
     "frontend-unit-tests",
 )
 FULL_PATH_REQUIRED_JOBS = (
@@ -36,12 +38,14 @@ FULL_PATH_REQUIRED_JOBS = (
     "dependency-integrity",
     "docs-code-paths",
     "script-checks",
+    "anti-slop",
     "factory-actionlint",
     "factory-shellcheck",
     "native-route-db-test-guard",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
+    "frontend-unit-test-shards",
     "frontend-unit-tests",
     "ui-audit",
     "production-runtime-migrations",
@@ -191,20 +195,22 @@ def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
     assert "pull_request" not in triggers
     assert "pull_request_target" not in triggers
     assert workflow["permissions"] == {"contents": "read"}
-    job = workflow["jobs"]["rust-roll"]
-    assert "head.repo.full_name" not in str(job.get("if", ""))
-    assert "secrets." not in str(job)
-    assert "cargo test --workspace --locked --all-targets" in _run_commands(job)
-    checkouts = [
-        step
-        for step in _steps(job)
-        if "actions/checkout" in str(step.get("uses", ""))
-    ]
-    assert checkouts
-    assert any(
-        "github.event.pull_request.head.sha || github.sha" in str(step.get("with", {}))
-        for step in checkouts
-    )
+    # Every Rust job (lint, test shards, release build) is part of the one
+    # required result, so each must hold the same fork-safety guarantees.
+    assert workflow["jobs"]
+    for name, job in workflow["jobs"].items():
+        assert "head.repo.full_name" not in str(job.get("if", "")), name
+        assert "secrets." not in str(job), name
+        checkouts = [
+            step
+            for step in _steps(job)
+            if "actions/checkout" in str(step.get("uses", ""))
+        ]
+        assert checkouts, name
+        assert all(
+            "github.event.pull_request.head.sha || github.sha" in str(step.get("with", {}))
+            for step in checkouts
+        ), name
 
     caller = _workflow(CI_WORKFLOW)["jobs"]["native-rust-roll"]
     assert caller["uses"] == "./.github/workflows/rust-roll.yml"

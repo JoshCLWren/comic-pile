@@ -2404,7 +2404,7 @@ mod tests {
         };
         let _guard = crate::test_support::reset_for_test(&canonical).await;
         let identity_id = seed_confirmed_identity(&canonical, "4000-29319", &json!({})).await;
-        let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL").expect("test database URL");
+        let url = crate::test_support::process_admin_url();
         let config = crate::config::Config::from_lookup(|name| match name {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some(crate::test_support::TEST_JWT_SECRET.to_owned()),
