@@ -9,6 +9,7 @@ import {
   normalizeActivityFilters,
   type ActivityFilters,
 } from '../utils/activityFilters'
+import { ACTIVITY_TYPE_OPTIONS } from '../utils/activityLabels'
 
 /**
  * One reader-visible logical action from `GET /api/v2/activity`.
@@ -65,7 +66,9 @@ export function createActivityApi(client: HttpClient) {
       const active = normalizeActivityFilters(filters)
       if (active.q) query.q = active.q
       if (active.series) query.series = active.series
-      if (active.type) query.type = active.type
+      if (active.type && (ACTIVITY_TYPE_OPTIONS as readonly string[]).includes(active.type)) {
+        query.type = active.type as NonNullable<ListActivityRequest['query']>['type']
+      }
       if (active.dateFrom || active.dateTo) {
         if (active.dateFrom) query.date_from = active.dateFrom
         if (active.dateTo) query.date_to = active.dateTo

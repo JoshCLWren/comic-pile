@@ -110,7 +110,9 @@ const ACTIVITY_TYPES: [&str; 12] = [
 
 /// OpenAPI-visible activity type filter. Runtime validation stays in
 /// [`ActivityFilters::parse`] so malformed values keep the explicit 400.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ActivityTypeFilter {
     Roll,
