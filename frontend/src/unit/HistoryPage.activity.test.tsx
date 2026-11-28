@@ -430,7 +430,11 @@ describe('History activity timeline (#4822)', () => {
       'aria-describedby',
       'activity-date-range-error',
     )
-    const sent = listMock.mock.calls.map(([, filters]) => filters as typeof EMPTY_ACTIVITY_FILTERS)
+    // SAFETY: activityApi.list is only ever called with a full ActivityFilters
+    // second argument (defaulting to EMPTY_ACTIVITY_FILTERS), never a partial.
+    const sent = listMock.mock.calls.map(
+      ([, filters]) => filters as typeof EMPTY_ACTIVITY_FILTERS,
+    )
     expect(sent.length).toBeGreaterThan(0)
     for (const filters of sent) {
       expect(

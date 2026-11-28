@@ -219,7 +219,7 @@ export default function HistoryPage() {
         {pageHeader}
         {filterPanel}
         <div className="flex items-center justify-center py-20">Loading...</div>
-        <span className="sr-only" role="status">Loading activity</span>
+        <span className="sr-only" aria-live="polite">Loading activity</span>
       </div>
     )
   }
@@ -233,7 +233,7 @@ export default function HistoryPage() {
           <p role="alert" className="error-message">
             Failed to load activity
           </p>
-          <span className="sr-only" role="status">Activity failed to load</span>
+          <span className="sr-only" aria-live="polite">Activity failed to load</span>
           <HistorySecondaryButton onClick={() => void refetch()}>
             Retry
           </HistorySecondaryButton>
