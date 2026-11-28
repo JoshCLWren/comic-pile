@@ -24,7 +24,7 @@
     "v1_with_owner": 32,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 897,
+    "first_party_call_sites": 896,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -4251,6 +4251,7 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-roll.ts",
+        "frontend/src/test/helpers.ts",
         "frontend/src/test/p0-snooze-unsnooze.spec.ts",
         "frontend/src/unit/RollPage.committed-pool-transitions.test.tsx",
         "frontend/src/unit/RollPage.committed-roll-again.test.tsx",
@@ -4258,7 +4259,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollApi.queueSnooze.test.ts"
       ],
-      "caller_count": 11,
+      "caller_count": 12,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
@@ -4738,7 +4739,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx",
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
-      "caller_count": 27,
+      "caller_count": 28,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4342,

@@ -17,7 +17,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 - v1 routes with a named retirement owner: 32.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
-- Scanned first-party call sites: 897.
+- Scanned first-party call sites: 896.
 - Stale AIP baseline entries (no live route): 4.
 - Allowlist entries: 134 (owner 134, baseline debt 0, nonconforming v2 99).
 
@@ -206,7 +206,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | GET | `/api/v2/roll/die-state` | `roll_resources::die_state` | v2 | frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/rollResourcesApi.test.ts | /api/native_roll.rs | #4595 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/dismiss-pending` | `dismiss_pending::dismiss_pending` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/RollPage.committed-roll-again.test.tsx | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
 | GET | `/api/v2/roll/eligible-issue-ids` | `roll_resources::eligible_issue_ids` | v2 | frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/rollResourcesApi.test.ts | /api/native_roll.rs | #4595 | canonical-v2 | live-target |
-| POST | `/api/v2/roll/offer` | `roll_offer::offer` | v2 | frontend/src/services/api-roll.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/unit/RollPage.committed-pool-transitions.test.tsx, frontend/src/unit/RollPage.committed-roll-again.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
+| POST | `/api/v2/roll/offer` | `roll_offer::offer` | v2 | frontend/src/services/api-roll.ts, frontend/src/test/helpers.ts, frontend/src/test/p0-snooze-unsnooze.spec.ts, frontend/src/unit/RollPage.committed-pool-transitions.test.tsx, frontend/src/unit/RollPage.committed-roll-again.test.tsx, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/reset` | `roll_reset::reset` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/RollPage.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/switch-prerequisite` | `roll_switch_prerequisite::switch_prerequisite` | v2 | frontend/src/services/rollBootstrapApi.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/unsnooze` | `roll_offer::unsnooze` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
