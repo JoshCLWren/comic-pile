@@ -1610,9 +1610,7 @@ pub async fn refresh_metadata(
             true,
         )
         .await
-        .unwrap_or_else(|| {
-            MetadataHydration::of(MetadataHydrationOutcome::ProviderNotConfigured)
-        }),
+        .unwrap_or_else(|| MetadataHydration::of(MetadataHydrationOutcome::ProviderNotConfigured)),
         None => MetadataHydration::of(MetadataHydrationOutcome::NotConfirmed),
     };
     Ok(Json(MetadataRefreshResponse {

@@ -1173,10 +1173,10 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it.each([
-    ['timeout', 'did not answer in time'],
-    ['invalid_response', 'invalid response'],
-    ['persist_failed', 'Creator credits could not be loaded'],
-  ] as const)('reports %s as a truthful retryable outcome', async (outcome, expected) => {
+    ['timeout', 'timeout', 'did not answer in time'],
+    ['invalid_response', 'invalid_response', 'invalid response'],
+    ['persist_failed', 'failed', 'Creator credits could not be loaded'],
+  ] as const)('reports %s as a truthful retryable outcome', async (outcome, presentation, expected) => {
     getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
     refreshMetadata.mockResolvedValue(refreshResult(outcome))
 
@@ -1184,7 +1184,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await waitForLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
 
-    await waitFor(() => expect(screen.getByTestId(`creator-status-${outcome}`)).toHaveTextContent(expected))
+    await waitFor(() => expect(screen.getByTestId(`creator-status-${presentation}`)).toHaveTextContent(expected))
     expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeEnabled()
   })
 
