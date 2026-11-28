@@ -71,7 +71,7 @@ async fn setup(prefix: &str, pool_size: usize, pool_timeout_ms: u64) -> Ctx {
     let state = fault_state(&url, pool_size, pool_timeout_ms, SETUP_REQUEST_TIMEOUT_MS);
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username, &url).await;
+    let (token, csrf, user_id) = seed_user(&url, &username).await;
     Ctx {
         state,
         url,
@@ -89,46 +89,10 @@ fn fault_budget(ctx: &mut Ctx, request_timeout_ms: u64) {
         .request_timeout = Duration::from_millis(request_timeout_ms);
 }
 
-async fn register_user(state: &Arc<AppState>, username: &str, url: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"))
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
+/// Seed a user directly via an admin connection so fixture setup never depends
+/// on the fault-injected pool or the HTTP register path. The constrained budget
+/// is applied only to the request under test.
+async fn seed_user(url: &str, username: &str) -> (String, String, i32) {
     let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
         .await
         .unwrap();
@@ -136,10 +100,35 @@ async fn register_user(state: &Arc<AppState>, username: &str, url: &str) -> (Str
         let _ = connection.await;
     });
     let user_id: i32 = client
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .query_one(
+            "INSERT INTO users (username, email, password_hash, is_admin, created_at)
+             VALUES ($1, $2, $3, false, NOW()) RETURNING id",
+            &[
+                &username,
+                &format!("{username}@example.com"),
+                &"synthetic-test-hash",
+            ],
+        )
         .await
         .unwrap()
         .get(0);
+
+    let now = chrono::Utc::now().timestamp();
+    let claims = serde_json::json!({
+        "sub": username,
+        "jti": format!("jti-{user_id}-{now}"),
+        "exp": now + 3600,
+        "iat": now,
+        "type": "access",
+        "pc": 0_i64,
+    });
+    let token = jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
+        &claims,
+        &jsonwebtoken::EncodingKey::from_secret(b"synthetic-db-resilience-secret"),
+    )
+    .unwrap();
+    let csrf = format!("csrf-{user_id}-{now}");
     (token, csrf, user_id)
 }
 
