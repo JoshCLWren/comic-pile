@@ -620,4 +620,42 @@ mod tests {
             "exhausted recovery should be bounded, elapsed={elapsed:?}"
         );
     }
+
+    #[tokio::test]
+    async fn checkout_recovers_from_stale_server_terminated_connection() {
+        let url = crate::test_support::database_url().await;
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("200".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = std::sync::Arc::new(AppState::new(config).unwrap());
+
+        let stale = checkout(&state).await.expect("initial checkout");
+        let pid: i32 = stale
+            .query_one("SELECT pg_backend_pid()", &[])
+            .await
+            .expect("pid")
+            .get(0);
+        let killer = state.pool.get().await.expect("killer connection");
+        let _ = killer
+            .execute("SELECT pg_terminate_backend($1)", &[&pid])
+            .await;
+        drop(killer);
+        drop(stale);
+
+        let recovered = checkout(&state)
+            .await
+            .expect("checkout should recover from stale terminated connection");
+        let row = recovered
+            .query_one("SELECT 1", &[])
+            .await
+            .expect("recovered connection usable");
+        let value: i32 = row.get(0);
+        assert_eq!(value, 1);
+    }
 }
