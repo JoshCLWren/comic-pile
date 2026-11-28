@@ -951,6 +951,10 @@ async fn hydrate_catalog_commit_with_key(
             Ok(rows) => rows,
             Err(_) => return,
         };
+        // Release the pooled connection before any awaited provider request.
+        // Holding it across the network wait would starve a small pool and
+        // block the fresh checkout the persist step needs below.
+        drop(conn);
         for row in rows {
             let id: i32 = row.get(0);
             let external_id: String = row.get(1);
@@ -979,18 +983,41 @@ async fn hydrate_catalog_commit_with_key(
                 );
                 continue;
             };
+            // Fresh checkout at persist time; never reuse the lookup connection
+            // that was released before the provider call. A pool outage here is
+            // a local persistence failure, never a claim about the provider.
+            let write_conn = match db::checkout(state).await {
+                Ok(c) => c,
+                Err(_) => {
+                    log_provider_failure("catalog_commit_persist", ProviderFailure::PersistFailed);
+                    continue;
+                }
+            };
             // The identity transaction has committed; a failed metadata
-            // refresh is best-effort and must not cause a client retry.
-            if let Err(err) = conn
+            // refresh is best-effort and must not cause a client retry. The
+            // set-based EXISTS guard keeps a late answer for identity A from
+            // overwriting metadata after the committed issues remapped to B.
+            if let Err(err) = write_conn
                 .execute(
-                    "UPDATE external_identities
-                 SET metadata_json = (COALESCE(metadata_json::jsonb, '{}'::jsonb)
+                    "UPDATE external_identities e
+                 SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
                                       || ($2::text)::jsonb)::json,
-                     external_url = COALESCE($3, external_url),
-                     provider_updated_at = COALESCE(($4::text)::timestamptz, provider_updated_at),
+                     external_url = COALESCE($3, e.external_url),
+                     provider_updated_at = COALESCE(($4::text)::timestamptz, e.provider_updated_at),
                      updated_at = now()
-                 WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'issue'",
-                    &[&id, &json_patch, &external_url, &provider_updated_at],
+                 WHERE e.id = $1 AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+                   AND EXISTS (
+                       SELECT 1 FROM issue_external_identity_mappings m
+                       WHERE m.external_identity_id = e.id
+                         AND m.issue_id = ANY($5::integer[])
+                         AND m.status = 'confirmed')",
+                    &[
+                        &id,
+                        &json_patch,
+                        &external_url,
+                        &provider_updated_at,
+                        &committed_issue_ids,
+                    ],
                 )
                 .await
             {
