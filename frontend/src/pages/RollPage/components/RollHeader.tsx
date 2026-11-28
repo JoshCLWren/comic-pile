@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
 import { useResponsive } from '../../../utils/responsive'
 import LazyDice3D from '../../../components/LazyDice3D'
+import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
