@@ -164,6 +164,63 @@ describe('getApiErrorDetail', () => {
   })
 })
 
+// Focused branch coverage for readableDetail(), added after the structured
+// 409 conflict support lowered apiError.ts branch coverage below the global
+// 90% gate (#5951). Each case below exercises a distinct fallback path.
+describe('getApiErrorDetail structured detail fallbacks (#5951)', () => {
+  it('uses msg when message is absent', () => {
+    const error = { response: { data: { detail: { msg: 'Validation failed' } } } }
+    expect(getApiErrorDetail(error)).toBe('Validation failed')
+  })
+
+  it('uses a nested detail value', () => {
+    const error = { response: { data: { detail: { detail: 'Nested detail' } } } }
+    expect(getApiErrorDetail(error)).toBe('Nested detail')
+  })
+
+  it('falls back to code when no message, msg or nested detail is present', () => {
+    const error = { response: { data: { detail: { code: 'conflict_code' } } } }
+    expect(getApiErrorDetail(error)).toBe('conflict_code')
+  })
+
+  it('ignores an empty string detail', () => {
+    const error = { response: { data: { detail: '' } } }
+    expect(getApiErrorDetail(error)).toBe('Unknown error')
+  })
+
+  it('joins string items in an array detail', () => {
+    const error = { response: { data: { detail: ['First problem', 'Second problem'] } } }
+    expect(getApiErrorDetail(error)).toBe('First problem; Second problem')
+  })
+
+  it('reads the detail property of an object array item', () => {
+    const error = { response: { data: { detail: [{ detail: 'From detail key' }] } } }
+    expect(getApiErrorDetail(error)).toBe('From detail key')
+  })
+
+  it('ignores non-string, non-object array items', () => {
+    const error = { response: { data: { detail: [42, null, true] } } }
+    expect(getApiErrorDetail(error)).toBe('Unknown error')
+  })
+
+  it('ignores array items whose message is not a string', () => {
+    const error = { response: { data: { detail: [{ msg: 42 }] } } }
+    expect(getApiErrorDetail(error)).toBe('Unknown error')
+  })
+
+  it('stops recursing when the depth guard is reached', () => {
+    const error = {
+      response: { data: { detail: { detail: { detail: { detail: 'Too deep' } } } } },
+    }
+    expect(getApiErrorDetail(error)).toBe('Unknown error')
+  })
+
+  it('falls through an empty nested detail to the code fallback', () => {
+    const error = { response: { data: { detail: { detail: {}, code: 'fallback_code' } } } }
+    expect(getApiErrorDetail(error)).toBe('fallback_code')
+  })
+})
+
 describe('getApiErrorStatus', () => {
   it('extracts status from Axios error', () => {
     const error = {
