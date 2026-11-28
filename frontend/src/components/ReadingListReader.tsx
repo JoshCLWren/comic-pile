@@ -7,7 +7,8 @@ import { EligibilityExplanation } from './EligibilityExplanation'
 import { ReaderIssueActions } from './ReaderIssueActions'
 import { CblReadingListFinder } from './CblSourceFinder'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
-import { RecoveryActionLinks, readingRecoveryLinks } from './RecoveryActionLinks'
+import { RecoveryActionLinks } from './RecoveryActionLinks'
+import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 
 const AVAILABILITY = {
