@@ -180,7 +180,7 @@ export default function SiblingSeriesMappingOffer({
           exact matches.
         </p>
         <div className="flex justify-center py-6">
-          <div className="w-5 h-5 border-2 border-[var(--theme-comic-accent)]/30 border-t-amber-500 rounded-full animate-spin" />
+          <div className="w-5 h-5 border-2 border-[var(--theme-comic-accent)]/30 border-t-[var(--theme-comic-accent)] rounded-full animate-spin" />
         </div>
       </div>
     )

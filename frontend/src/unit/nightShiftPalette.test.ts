@@ -88,6 +88,10 @@ function collectConsumedThemeTokens(): Set<string> {
 const styles = readFrontendFile('src/styles.css')
 const tokens = tokenMap(rootBlock(styles))
 
+// Directional border sides (border-t-*, border-r-*, border-b-*, border-l-*, plus x/y)
+// must be covered too: `border-t-amber-500` does not match a plain `border-<palette>` guard.
+const retiredUtility = /(?:bg|text|border(?:-[trblxy])?|ring|from|to|via|placeholder|divide|outline|shadow|accent|caret|fill|stroke|ring-offset)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/
+
 describe('Night Shift single-palette contract (#5980)', () => {
   it('uses the approved prototype colors for the canonical roles', () => {
     const expected = {
@@ -316,6 +320,20 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     expect(shell).not.toMatch(/data-theme|localStorage/)
   })
 
+  it('matches directional retired border utilities in the palette guard', () => {
+    for (const utility of [
+      'border-amber-500',
+      'border-t-amber-500',
+      'border-r-rose-400',
+      'border-b-blue-600',
+      'border-l-stone-200',
+      'border-x-red-500',
+      'border-y-emerald-500',
+    ]) {
+      expect(retiredUtility.test(utility), `${utility} must match the guard`).toBe(true)
+    }
+  })
+
   it('keeps every runtime surface off retired Tailwind palettes and raw theme literals', () => {
     const files: string[] = []
     const visit = (directory: string): void => {
@@ -332,7 +350,6 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     }
     visit(sourceRoot)
 
-    const retiredUtility = /(?:bg|text|border|ring|from|to|via|placeholder|divide|outline|shadow|accent|caret|fill|stroke|ring-offset)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/
     const retiredWhiteUtility = /(?:bg|text|border|ring|from|to|via)-(?:white)(?:\/|\[)/
     const retiredLiterals = [
       '#1a1410', '#d4890e', '#110e0a', '#2b2118', '#d4a35f', '#e8d5b0', '#a0937e', '#c0392b',
