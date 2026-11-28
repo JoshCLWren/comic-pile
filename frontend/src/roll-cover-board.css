@@ -193,19 +193,30 @@
 .roll-mobile-gallery-wrap {
   display: flex;
   min-width: 0;
+  flex: 1;
   flex-direction: column;
   align-items: center;
 }
 
 .roll-mobile-gallery-wrap .roll-dice-zone {
-  width: 88px;
-  margin-bottom: 12px;
+  width: auto;
+  flex-direction: row;
+  margin-bottom: 4px;
+}
+
+.roll-mobile-gallery-wrap .roll-dice-button {
+  width: 56px;
+  min-height: 44px;
 }
 
 .roll-gallery {
   position: relative;
   width: 100%;
   min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 150px;
   overflow: hidden;
   touch-action: pan-y;
   cursor: grab;
@@ -221,16 +232,18 @@
 }
 
 .roll-gallery-track {
-  /* Keep the measured track in flow so the clipping gallery reserves its height. */
+  /* Flex allocates the remaining height; the measured cover fits inside it. */
   position: relative;
-  top: 9px;
+  flex: 1;
+  min-height: 150px;
 }
 
 .roll-gallery-cover {
   position: absolute;
-  top: 0;
+  top: 50%;
+  margin-top: calc(var(--gallery-cover-w, 100px) * -0.75);
   left: 50%;
-  width: var(--gallery-cover-w, 210px);
+  width: var(--gallery-cover-w, 100px);
   transition:
     transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
     opacity 300ms ease;
@@ -245,8 +258,8 @@
 
 .roll-gallery-arrow {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   border: 1px solid var(--theme-border);
   border-radius: 50%;
@@ -269,7 +282,7 @@
 }
 
 .roll-gallery-caption {
-  margin: 8px 0 0;
+  margin: 0;
   color: var(--theme-text-muted);
   font-size: 11px;
   text-align: center;
@@ -362,4 +375,27 @@
   .roll-cover-actions {
     transition-duration: 0.001ms;
   }
+}
+
+.roll-gallery-title {
+  max-width: 100%;
+  margin: 0;
+  color: var(--theme-text-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .roll-cockpit { flex: 1; min-width: 0; }
+  .roll-cockpit .roll-graph-notice:empty { display: none; }
+  .roll-cockpit .roll-header-layout { display: block; }
+  .roll-cockpit .roll-header-controls { justify-content: center; gap: 0.25rem; }
+  .roll-cockpit .roll-header-controls [data-testid="reading-mode-control"] { min-width: 0; max-width: 8rem; }
+  .roll-cockpit .roll-header-overflow summary::-webkit-details-marker { display: none; }
+  .roll-cockpit .roll-pool-shuffle { display: none; }
+  .roll-cockpit .roll-pool-layout { padding-inline: 0; }
+  .roll-cockpit .roll-populated-pool { display: flex; flex: 1; flex-direction: column; }
+  .roll-cockpit .roll-gallery-caption { font-size: 0.6875rem; }
 }

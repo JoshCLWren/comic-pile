@@ -497,7 +497,7 @@ export default function RollPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={`flex flex-col ${state.isRatingView ? 'min-h-screen' : 'roll-cockpit md:min-h-screen'}`}>
       <RollHeader
         bootstrap={bootstrap}
         currentDie={selectedDie}
@@ -512,11 +512,15 @@ export default function RollPage() {
         onOpenDieModal={() => state.setIsDieModalOpen(true)}
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
+        onShuffle={actions.handleShufflePool}
+        shuffleDisabled={shuffleQueueMutation.isPending || (scopedEligibleIssueIds?.thread_ids != null
+          ? pool.filter((thread) => scopedEligibleIssueIds.thread_ids.includes(thread.id)).length
+          : pool.length) < 2}
       />
 
       <ReadingModeLauncher />
 
-      <div className="px-4 md:px-6 pt-4">
+      <div className="roll-graph-notice px-4 md:px-6 md:pt-4">
         <ReadingGraphProblemCard />
       </div>
 
@@ -526,7 +530,7 @@ export default function RollPage() {
             workspace keeps its own region framing (issue #2712). */}
         <div
           data-testid="roll-workspace"
-          className={`flex-1 flex flex-col relative ${state.isRatingView ? '' : 'md:surface-panel md:rounded-xl'}`}
+          className={`flex-1 flex flex-col relative roll-workspace-layout ${state.isRatingView ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-amber-900/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
           {state.isRatingView && ratingArtUrl ? (

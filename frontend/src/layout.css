@@ -9,3 +9,19 @@
     );
   }
 }
+
+/* The Roll cockpit fills the shell's usable dynamic viewport, not a second
+   viewport inside it. The shell remains the sole owner of nav clearance. */
+@media (max-width: 767px) {
+  [data-authenticated-shell]:has(.roll-cockpit) {
+    min-height: 100dvh;
+  }
+
+  [data-authenticated-shell] > main:has(.roll-cockpit) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-bottom: calc(var(--mobile-nav-height) + 0.5rem + env(safe-area-inset-bottom));
+  }
+}

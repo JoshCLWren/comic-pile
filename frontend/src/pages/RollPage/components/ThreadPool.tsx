@@ -104,14 +104,19 @@ export function ThreadPool({
 
   return (
     <div
-      className={`px-3 md:px-4 pb-20 md:pb-28 flex flex-col ${!isRatingView ? 'flex-1 min-h-[300px]' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
+      className={`px-3 md:px-4 flex flex-col ${!isRatingView ? 'roll-pool-layout flex-1 md:min-h-[300px] md:pb-28' : 'pb-20 md:pb-28 border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
-      {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
+      {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-1 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-          <p className="text-[10px] font-black uppercase tracking-wider text-stone-300">{displayPool.length} in play</p>
+          <p className="hidden md:block text-[10px] font-black uppercase tracking-wider text-stone-300">{displayPool.length} in play</p>
+          <p className="md:hidden text-xs font-bold text-[var(--theme-text-muted)]">
+            {displayPool.length > 0 && dieSize && displayPool.length < dieSize
+              ? `${displayPool.length} of ${dieSize} faces in play`
+              : `${displayPool.length} in play`}
+          </p>
           {dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <p className="text-[10px] text-stone-500 mt-1" data-smaller-than-die>
+            <p className="sr-only md:not-sr-only md:text-[10px] md:text-stone-500 md:mt-1" data-smaller-than-die>
               Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
             </p>
           )}
@@ -121,14 +126,14 @@ export function ThreadPool({
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
           aria-describedby="shuffle-queue-description"
-          className="h-8 px-3 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] font-black uppercase tracking-widest text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
+          className="roll-pool-shuffle min-h-11 md:min-h-8 px-3 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] font-black uppercase tracking-widest text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
         >
           Shuffle queue
         </button>
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className="space-y-2" data-roll-pool aria-label={`${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+      {!isRatingView && <div className={`space-y-2 ${displayPool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-label={`${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
         {displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>

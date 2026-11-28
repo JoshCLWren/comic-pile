@@ -128,6 +128,59 @@ test.describe('Night Shift Roll (#5981)', () => {
     await expect(counter).toHaveText(`${total} / ${total}`)
   })
 
+
+  test('phone Roll keeps the active cover and controls above navigation through viewport changes (#6027)', async ({
+    authenticatedPage,
+  }, testInfo) => {
+    const page = authenticatedPage
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const title of ['Long comic title with an extended subtitle for wrapping', 'Gallery Beta', 'Gallery Gamma', 'Gallery Delta', 'Gallery Epsilon']) {
+      await createThread(page, { title, format: 'Comic', issues_remaining: 2, total_issues: 2 })
+    }
+    await gotoRollPage(page)
+    await waitForRollPageReady(page)
+    const gallery = page.getByTestId('roll-mobile-gallery')
+    const active = gallery.locator('.roll-cover-center')
+    const identity = gallery.getByTestId('roll-gallery-title')
+    const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
+    const die = page.locator('#main-die-3d')
+    const pick = page.getByRole('button', { name: 'Pick manually' })
+    const shuffle = page.getByRole('button', { name: 'Shuffle queue' })
+    const overflow = page.getByLabel('More Roll actions')
+    for (const [width, height] of [[320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [390, 844]]) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(async () => {
+        const [cover, bottom, ...controls] = await Promise.all([
+          active.boundingBox(), nav.boundingBox(), identity.boundingBox(), die.boundingBox(),
+          pick.boundingBox(), shuffle.boundingBox(), overflow.boundingBox(),
+        ])
+        if (!cover || !bottom || controls.some((box) => !box)) return false
+        const scroll = await page.evaluate(() => ({
+          width: document.documentElement.scrollWidth,
+          height: document.documentElement.scrollHeight,
+        }))
+        return scroll.width <= width + 1 && scroll.height <= height + 1
+          && [cover, ...controls].every((box) => box != null && box.x >= -1 && box.y >= -1
+            && box.x + box.width <= width + 1 && box.y + box.height <= bottom.y + 1)
+          && Math.abs(cover.height / cover.width - 1.5) < 0.03
+          && controls.slice(1).every((box) => box != null && box.height >= 44 && box.width >= 44
+            && cover.width * cover.height > box.width * box.height)
+      }).toBe(true)
+      await expect(identity).not.toBeEmpty()
+      await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
+    }
+    const first = await active.getAttribute('data-roll-thread-id')
+    await gallery.getByRole('button', { name: 'Next comic' }).click()
+    await expect(active).not.toHaveAttribute('data-roll-thread-id', first ?? '')
+    await gallery.getByRole('button', { name: 'Previous comic' }).click()
+    await expect(active).toHaveAttribute('data-roll-thread-id', first ?? '')
+    await overflow.click()
+    await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
+    await overflow.click()
+    await die.click()
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+  })
+
   test('reduced motion skips the decorative cover flight but still reaches Rate', async ({
     authenticatedPage,
   }) => {

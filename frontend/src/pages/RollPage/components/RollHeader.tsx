@@ -26,6 +26,8 @@ interface RollHeaderProps {
   onOpenDieModal: () => void
   onBackToQueue?: () => void
   dieState?: DieStateResponse | null
+  onShuffle?: () => void
+  shuffleDisabled?: boolean
 }
 
 /**
@@ -64,6 +66,8 @@ export function RollHeader({
   onOpenDieModal,
   onBackToQueue,
   dieState,
+  onShuffle,
+  shuffleDisabled = false,
 }: RollHeaderProps) {
   const effectiveDie = dieState?.die ?? currentDie
   // Scoped ladder is authoritative when present; the static ladder remains
@@ -87,7 +91,7 @@ export function RollHeader({
   // anchor the accent rule to the same edges as the workspace.
   const identityBlock = (
     <div className="min-w-0">
-      <h1 className="text-xl font-black uppercase tracking-tighter text-glow md:text-2xl">
+      <h1 className={`text-xl font-black uppercase tracking-tighter text-glow md:text-2xl ${isRatingView ? '' : 'sr-only md:not-sr-only'}`}>
         Roll
       </h1>
       {isRatingView ? (
@@ -127,7 +131,7 @@ export function RollHeader({
 
   return (
     <header
-      className={`shrink-0 z-10 py-3 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-2 md:px-3'}`}
+      className={`shrink-0 z-10 py-3 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-0 py-1 md:px-3'}`}
     >
       {isRatingView ? (
         // The same tracks and shell as `RatingView`: the title/subtitle sit on
@@ -162,9 +166,9 @@ export function RollHeader({
           )}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="roll-header-layout flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {identityBlock}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-2 w-full lg:w-auto">
+          <div className="roll-header-controls flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-2 w-full lg:w-auto">
             <div id="die-selector" data-roll-die-selector="primary" className="flex min-w-0 flex-wrap items-center gap-2">
               <div
                 className="hidden min-w-0 flex-wrap items-center gap-x-0 gap-y-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-0.5 md:flex"
@@ -195,7 +199,7 @@ export function RollHeader({
                   onClick={onOpenDieModal}
                   aria-haspopup="dialog"
                   aria-label={`Current die d${effectiveDie}`}
-                  className="min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-stone-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                  className="min-h-11 min-w-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-stone-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 >
                   <span className="block text-[11px] font-black">d{effectiveDie}</span>
                 </button>
@@ -231,18 +235,36 @@ export function RollHeader({
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="hidden md:inline-flex items-center min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
             </button>
             <ReadingModeControl mode={sessionMode} />
+            {onShuffle && (
+              <button type="button" onClick={onShuffle} disabled={shuffleDisabled}
+                aria-label="Shuffle queue" aria-describedby="shuffle-queue-description"
+                className="md:hidden min-h-11 rounded-lg border border-[var(--theme-border)] px-2 text-xs font-bold disabled:opacity-50">
+                Shuffle
+              </button>
+            )}
+            <details className="roll-header-overflow relative md:hidden">
+              <summary aria-label="More Roll actions" className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center rounded-lg border border-[var(--theme-border)] text-xl focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">⋯</summary>
+              <button type="button" disabled={setDiePending} aria-haspopup="dialog"
+                onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open')
+                  onOpenDieModal()
+                }}
+                className="absolute right-0 z-20 min-h-11 whitespace-nowrap rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm font-bold">
+                Reset Dice
+              </button>
+            </details>
             <Tooltip content="Pick a specific series for the next result.">
               <button
                 type="button"
                 onClick={onOpenOverride}
                 data-roll-primary-action="pick-manually"
                 aria-haspopup="dialog"
-                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
+                className="roll-manual-pick min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
               >
                 Pick manually
               </button>

@@ -57,18 +57,18 @@ export function MobileGallery({
   dieSlot,
   onThreadClick,
 }: MobileGalleryProps) {
-  const wrapRef = useRef<HTMLDivElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
   const pointerStart = useRef<number | null>(null)
   const suppressClick = useRef(false)
-  const [width, setWidth] = useState(390)
+  const [trackSize, setTrackSize] = useState({ width: 390, height: 150 })
   const [active, setActive] = useState(0)
 
   useEffect(() => {
-    const node = wrapRef.current
+    const node = trackRef.current
     /* v8 ignore start */
     if (node == null) return
     /* v8 ignore stop */
-    const measure = () => setWidth(node.clientWidth || 390)
+    const measure = () => setTrackSize({ width: node.clientWidth, height: node.clientHeight })
     measure()
     /* v8 ignore next 2 */
     if (typeof ResizeObserver === 'undefined') return
@@ -120,16 +120,16 @@ export function MobileGallery({
     move(event.key === 'ArrowRight' ? 1 : -1)
   }
 
-  const coverWidth = galleryCoverWidth(width)
-  // SAFETY: `--gallery-cover-w` is a custom CSS property accepted by the
-  // CSSProperties index signature; height is a px string.
+  const coverWidth = Math.max(1, Math.min(galleryCoverWidth(trackSize.width), Math.floor((trackSize.height - 16) / 1.5)))
+  const activeThread = pool[wrapCarouselIndex(active, pool.length)]
+  const activeCard = activeThread?.issue_id != null ? cardByIssueId.get(activeThread.issue_id) : undefined
+  // SAFETY: custom CSS property carries the measured, aspect-ratio-bounded width.
   const trackStyle = {
-    height: `${Math.ceil(coverWidth * 1.5 + 19)}px`,
     '--gallery-cover-w': `${coverWidth}px`,
   } as CSSProperties
 
   return (
-    <div ref={wrapRef} className="roll-mobile-gallery-wrap" data-testid="roll-mobile-gallery">
+    <div className="roll-mobile-gallery-wrap" data-testid="roll-mobile-gallery">
       {dieSlot}
       <div
         className="roll-gallery"
@@ -143,7 +143,7 @@ export function MobileGallery({
           pointerStart.current = null
         }}
       >
-        <div className="roll-gallery-track" style={trackStyle}>
+        <div ref={trackRef} className="roll-gallery-track" style={trackStyle}>
           {pool.map((thread, index) => {
             const offset = carouselOffset(index, active, pool.length)
             // SAFETY: transform/opacity/visibility/zIndex are standard
@@ -178,6 +178,9 @@ export function MobileGallery({
           })}
         </div>
       </div>
+      <p className="roll-gallery-title" data-testid="roll-gallery-title" aria-live="polite">
+        {activeCard?.thread_title ?? activeThread?.title}{(activeCard?.issue_number ?? activeThread?.issue_number) ? ` #${activeCard?.issue_number ?? activeThread?.issue_number}` : ''}
+      </p>
       <div className="roll-gallery-nav">
         <button
           type="button"
@@ -189,7 +192,7 @@ export function MobileGallery({
           ‹
         </button>
         <span className="roll-gallery-count" aria-live="polite">
-          {active + 1} / {pool.length}
+          {wrapCarouselIndex(active, pool.length) + 1} / {pool.length}
         </span>
         <button
           type="button"
