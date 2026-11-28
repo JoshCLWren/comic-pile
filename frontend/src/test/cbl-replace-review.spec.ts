@@ -387,20 +387,30 @@ test.describe('CBL replacement review', () => {
     const listId = await createReadingList(page, `Replace Review List ${suffix}`, 'replace target', [firstIssueId, removedIssueId])
     const created = await getReadingList(page, listId)
     const source: SourceIdentity = {
-      id: 9001,
+      id: 900000 + Math.floor(Math.random() * 100000),
       name: 'Replace Review Source',
       source_path: `review-${suffix}.cbl`,
-      content_hash: 'review-hash',
-      revision_sha: 'review-revision',
+      content_hash: `review-hash-${suffix}`,
+      revision_sha: `review-revision-${suffix}`,
     }
+    seedCblSourceFixture({
+      source,
+      issues: [{
+        issueId: firstIssueId,
+        seriesName: firstTitle,
+        issueNumber: '1',
+        comicvineIssueId: `4050-1-${suffix}`,
+        comicvineSeriesId: `4050-${suffix}`,
+      }],
+    })
     const adoptionRows: AdoptionRow[] = [{
       cbl_position: 0,
       cbl_entry_id: 1,
       series_name: firstTitle,
       issue_number: '1',
       series_group_id: `first-${suffix}`,
-      comicvine_issue_id: '4050-1',
-      comicvine_series_id: '4050',
+      comicvine_issue_id: `4050-1-${suffix}`,
+      comicvine_series_id: `4050-${suffix}`,
       resolved_issue_id: firstIssueId,
       adopted: true,
     }]
@@ -434,7 +444,7 @@ test.describe('CBL replacement review', () => {
     await expect(review).toContainText(`Reading List #${listId}`)
     await expect(review.getByTestId(`before-${firstIssueId}`)).toContainText(`${firstIssueId}`)
     await expect(review.getByTestId(`after-${removedIssueId}`)).toContainText(`${removedIssueId}`)
-    await expect(review.getByTestId(`comicvine-${firstIssueId}`)).toContainText('CV 4050-1')
+    await expect(review.getByTestId(`comicvine-${firstIssueId}`)).toContainText(`CV 4050-1-${suffix}`)
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
     // Dropping a saved manual entry requires an explicit opt-out.
@@ -458,6 +468,11 @@ test.describe('CBL replacement review', () => {
       confirm_manual_removals: true,
     })
     expect(isString(commits[0]!.body.idempotency_key)).toBe(true)
+    expect(commits[0]!.response.applied_issue_ids).toEqual([firstIssueId])
+    expect(commits[0]!.response.snapshot_id).toBeGreaterThan(0)
+
+    const afterCommit = await getReadingList(page, listId)
+    expect(afterCommit.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId])
 
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
@@ -466,10 +481,13 @@ test.describe('CBL replacement review', () => {
     expect(undos[0]!.method).toBe('POST')
     expect(undos[0]!.url).toMatch(/\/api\/v2\/reading-lists\/\d+\/replacements:undo(?:\?|$)/)
     expect(undos[0]!.body).toMatchObject({
-      snapshot_id: 78,
-      expected_updated_at: '2026-11-28T01:00:00Z',
+      snapshot_id: commits[0]!.response.snapshot_id,
+      expected_updated_at: commits[0]!.response.updated_at,
     })
     expect(isString(undos[0]!.body.idempotency_key)).toBe(true)
+
+    const afterUndo = await getReadingList(page, listId)
+    expect(afterUndo.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, removedIssueId])
   })
 
   test('replaces one of two identically named Reading Lists by exact ID', async ({
