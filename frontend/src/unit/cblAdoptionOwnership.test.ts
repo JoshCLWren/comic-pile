@@ -4,6 +4,7 @@ import {
   canonicalListId,
   forgetOwnedCblList,
   parseCommittedOverlapDecisions,
+  parseDecisionMap,
   readOwnedCblList,
   restoreCommittedChoices,
   restoreOverlapChoices,
@@ -132,6 +133,24 @@ describe('cblAdoptionOwnership', () => {
       series: {},
       entries: { '101': false },
     })
+  })
+
+  it('decodes boolean and legacy string decisions and ignores unknown values', () => {
+    expect(parseDecisionMap({
+      included: true,
+      excluded: false,
+      legacyInclude: 'include',
+      legacyExclude: 'exclude',
+      unknownString: 'maybe',
+      number: 1,
+      nil: null,
+    })).toEqual({
+      included: true,
+      excluded: false,
+      legacyInclude: true,
+      legacyExclude: false,
+    })
+    expect(parseDecisionMap(null)).toEqual({})
   })
 
   it('records a uniform volume decision as a series choice', () => {

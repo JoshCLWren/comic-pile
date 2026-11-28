@@ -117,4 +117,84 @@ describe('customCBLApi', () => {
       responseType: 'text',
     })
   })
+
+  it('previews, commits and undoes a replacement on the exact owned list', async () => {
+    const previewPayload: ReplacementPreviewPayload = {
+      source_list_id: 101,
+      series_decisions: { starman: true },
+      entry_decisions: { '1': false },
+    }
+    const commitPayload: ReplacementCommitPayload = {
+      source_list_id: 101,
+      content_hash: 'hash-101',
+      revision_sha: 'revision-101',
+      expected_updated_at: '2026-09-14T03:00:00Z',
+      issue_ids: [26360, 30001],
+      entry_intents: {
+        '26360': {
+          gate: 'hold',
+          skipped: false,
+          is_checkpoint: true,
+          checkpoint_target_issue_ids: [30001],
+        },
+      },
+      overlap_decisions: [{ overlap_id: 'pair-1', choice: 'keep_both' }],
+      confirm_manual_removals: true,
+      idempotency_key: 'commit-key',
+      series_decisions: { starman: true },
+      entry_decisions: { '1': false },
+    }
+    const undoPayload: ReplacementUndoPayload = {
+      expected_updated_at: '2026-09-14T03:10:00Z',
+      snapshot_id: 42,
+      idempotency_key: 'undo-key',
+    }
+    const previewResponse = { target_list_id: 9, target_list_name: 'Starman into JSA' }
+    const commitResponse = { target_list_id: 9, snapshot_id: 42, applied_issue_ids: [26360, 30001] }
+    const undoResponse = { target_list_id: 9, snapshot_id: 42, restored_issue_ids: [26360, 30001] }
+    client.post
+      .mockResolvedValueOnce(previewResponse)
+      .mockResolvedValueOnce(commitResponse)
+      .mockResolvedValueOnce(undoResponse)
+
+    await expect(customCBLApi.previewReplacement(9, previewPayload)).resolves.toEqual(previewResponse)
+    await expect(customCBLApi.commitReplacement(9, commitPayload)).resolves.toEqual(commitResponse)
+    await expect(customCBLApi.undoReplacement(9, undoPayload)).resolves.toEqual(undoResponse)
+
+    expect(client.post).toHaveBeenNthCalledWith(
+      1,
+      '/v2/reading-lists/9/replacements:preview',
+      previewPayload,
+    )
+    expect(client.post).toHaveBeenNthCalledWith(
+      2,
+      '/v2/reading-lists/9/replacements',
+      commitPayload,
+    )
+    expect(client.post).toHaveBeenNthCalledWith(
+      3,
+      '/v2/reading-lists/9/replacements:undo',
+      undoPayload,
+    )
+  })
+
+  it('scopes membership checks with or without an excluded list', async () => {
+    client.post
+      .mockResolvedValueOnce({ thread_ids: [2] })
+      .mockResolvedValueOnce({ thread_ids: [] })
+
+    await expect(customCBLApi.checkThreadMemberships([1, 2])).resolves.toEqual({ thread_ids: [2] })
+    await expect(customCBLApi.checkThreadMemberships([1, 2], 9)).resolves.toEqual({ thread_ids: [] })
+
+    expect(client.post).toHaveBeenNthCalledWith(
+      1,
+      '/v2/reading-lists/memberships:check',
+      { thread_ids: [1, 2] },
+    )
+    expect(client.post).toHaveBeenNthCalledWith(
+      2,
+      '/v2/reading-lists/memberships:check',
+      { thread_ids: [1, 2], exclude_list_id: 9 },
+    )
+  })
 })
