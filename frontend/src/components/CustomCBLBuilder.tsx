@@ -299,6 +299,7 @@ export default function CustomCBLBuilder({
       deleteReturnFocusRef.current = customCBLHeadingRef.current
       if (selectedId) await applyDeletedCustomCBL(queryClient, selectedId)
       saveMutation.reset()
+      setGenericUndo(null)
       setConfirmDeleteOpen(false)
       setSelectedId(null)
       setLoadedListId(null)
@@ -804,6 +805,7 @@ export default function CustomCBLBuilder({
     undoKeyRef.current = null
     setReplaceError(null)
     setUndoSnapshot(null)
+    setGenericUndo(null)
     setSelectedId(next)
     setEntrySearch('')
     setEntryPage(0)
@@ -1252,6 +1254,21 @@ export default function CustomCBLBuilder({
                       className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
                     >
                       {undoReplacementMutation.isPending ? 'Undoing…' : 'Undo last replacement'}
+                    </button>
+                    <span className="text-xs text-[var(--theme-text-muted)]">
+                      Restores the previous saved list state; read history and ratings stay.
+                    </span>
+                  </div>
+                )}
+                {genericUndo && !replaceOpen && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => genericUndoMutation.mutate()}
+                      disabled={disabled || isPending || dirty}
+                      className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
+                    >
+                      {genericUndoMutation.isPending ? 'Undoing…' : 'Undo last save'}
                     </button>
                     <span className="text-xs text-[var(--theme-text-muted)]">
                       Restores the previous saved list state; read history and ratings stay.
