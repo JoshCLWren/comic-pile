@@ -89,9 +89,21 @@ export function canonicalListId(result: CBLAdoptionCommitResult): number | null 
   return isNumber(value) && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-function decisionMap(value: unknown) {
-  if (!isObject(value)) return {}
-  const decisions: Record<string, boolean> = {}
+export interface CblDecisionMap {
+  [key: string]: boolean
+}
+
+/**
+ * Decode a stored include/exclude document at the boundary where the persisted
+ * JSON crosses into application code. Both the boolean and the `include`/
+ * `exclude` spellings are accepted because earlier CBL revisions used strings.
+ *
+ * @param value - Stored selection document from the owned Reading List.
+ * @returns A named decision contract; unknown representations are omitted.
+ */
+export function parseDecisionMap(value: unknown): CblDecisionMap {
+  const decisions = {} satisfies CblDecisionMap
+  if (!isObject(value)) return decisions
   for (const [key, raw] of Object.entries(value)) {
     if (isString(raw) && (raw === 'include' || raw === 'exclude')) {
       decisions[key] = raw === 'include'
@@ -100,10 +112,6 @@ function decisionMap(value: unknown) {
     }
   }
   return decisions
-}
-
-export interface CblDecisionMap {
-  [key: string]: boolean
 }
 
 export interface RestoredCblChoices {
@@ -157,9 +165,9 @@ export function restoreCommittedChoices(
   selections: CommittedCblSelections | null | undefined,
 ): RestoredCblChoices {
   if (!selections) return { series: {}, entries: {} }
-  const entryOverrides = decisionMap(selections.entry_decisions)
-  const positionOverrides = decisionMap(selections.series_overrides)
-  const nameDecisions = decisionMap(selections.series_decisions)
+  const entryOverrides = parseDecisionMap(selections.entry_decisions)
+  const positionOverrides = parseDecisionMap(selections.series_overrides)
+  const nameDecisions = parseDecisionMap(selections.series_decisions)
 
   const series: CblDecisionMap = {}
   const entries: CblDecisionMap = {}

@@ -25,7 +25,11 @@ import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseCommittedSelections } from '../utils/cblAdoptionOwnership'
+import {
+  parseCommittedSelections,
+  parseDecisionMap,
+  type CblDecisionMap,
+} from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -70,31 +74,24 @@ function newIdempotencyKey(): string {
   return random ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-/** Decode a stored include/exclude document into the preview's decision shape. */
-function decisionMap(value: unknown): Record<string, boolean> {
-  const result: Record<string, boolean> = {}
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return result
-  for (const [key, raw] of Object.entries(value)) {
-    if (typeof raw === 'boolean') result[key] = raw
-    else if (raw === 'include') result[key] = true
-    else if (raw === 'exclude') result[key] = false
-  }
-  return result
+/** Named owner contract for the reviewed checklist choices sent with a commit. */
+interface CommittedReplacementDecisions {
+  series_decisions: CblDecisionMap
+  entry_decisions: CblDecisionMap
 }
 
 /**
  * Reuse the exact checklist choices already committed by the source-linked
- * Add/Update flow so a replacement does not silently reset them.
+ * Add/Update flow so a replacement does not silently reset them. The stored
+ * document is decoded at its I/O boundary; no caller sees raw JSON values.
  */
-function committedReplacementDecisions(list: CustomCBL | null): {
-  series_decisions: Record<string, boolean>
-  entry_decisions: Record<string, boolean>
-} {
+function committedReplacementDecisions(list: CustomCBL | null) {
   const selections = parseCommittedSelections(list?.selections)
-  return {
-    series_decisions: decisionMap(selections?.series_decisions),
-    entry_decisions: decisionMap(selections?.entry_decisions),
-  }
+  const decisions = {
+    series_decisions: parseDecisionMap(selections?.series_decisions),
+    entry_decisions: parseDecisionMap(selections?.entry_decisions),
+  } satisfies CommittedReplacementDecisions
+  return decisions
 }
 
 /** Explicit reader-facing text for a structured replacement failure. */
@@ -373,7 +370,7 @@ export default function CustomCBLBuilder({
       const decisions = committedReplacementDecisions(
         draftBaseline?.id === selectedId ? draftBaseline : null,
       )
-      const entryDecisions: Record<string, boolean> = { ...decisions.entry_decisions }
+      const entryDecisions = { ...decisions.entry_decisions } satisfies CblDecisionMap
       for (const [issueId, adoption] of replacement?.adoptionByIssue ?? []) {
         entryDecisions[String(adoption.cbl_entry_id)] = selected.has(issueId)
       }

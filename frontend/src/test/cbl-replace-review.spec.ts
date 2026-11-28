@@ -2,12 +2,14 @@
 import { test, expect } from './fixtures'
 import type { Page, Route } from '@playwright/test'
 import { createThread, getAuthToken } from './helpers'
+import { isString } from '../utils/runtimeChecks'
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
   expect(response.ok()).toBeTruthy()
+  // SAFETY: the CSRF endpoint returns the token contract asserted immediately below.
   const data = await response.json() as { csrf_token?: string }
   expect(data.csrf_token).toBeDefined()
   return data.csrf_token!
@@ -28,6 +30,7 @@ async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the thread issues endpoint returns the list contract asserted below.
   const data = await response.json() as { issues: Array<{ id: number }> }
   expect(data.issues.length).toBeGreaterThan(0)
   return data.issues[0].id
@@ -75,6 +78,7 @@ async function createReadingList(
     },
   })
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the native v2 create response carries the exact owned list id used below.
   const created = (await response.json()) as { id: number }
   return created.id
 }
@@ -83,6 +87,7 @@ async function getReadingList(page: Page, listId: number): Promise<ReadingListRe
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/reading-lists/${listId}`, { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the native v2 detail response is the owned ReadingListResponse contract.
   return (await response.json()) as ReadingListResponse
 }
 
@@ -102,6 +107,7 @@ async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
     { headers },
   )
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the blocking-info response carries the boolean asserted by callers.
   const payload = await response.json() as { is_blocked: boolean }
   return payload.is_blocked
 }
@@ -149,14 +155,36 @@ interface ReplacementState {
   overlapDecisions?: unknown
 }
 
+/** Wire fields of the native v2 transactional replacement commit this spec asserts. */
+interface ReplacementCommitBody {
+  source_list_id: number
+  content_hash: string
+  revision_sha: string
+  expected_updated_at: string
+  issue_ids: number[]
+  confirm_manual_removals: boolean
+  idempotency_key: string
+}
+
+/** Wire fields of the native v2 list-only snapshot restore this spec asserts. */
+interface ReplacementUndoBody {
+  snapshot_id: number
+  expected_updated_at: string
+  idempotency_key: string
+}
+
 interface CommitCapture {
   listId: number
-  body: Record<string, unknown>
+  method: string
+  url: string
+  body: ReplacementCommitBody
 }
 
 interface UndoCapture {
   listId: number
-  body: Record<string, unknown>
+  method: string
+  url: string
+  body: ReplacementUndoBody
 }
 
 function view(
@@ -233,8 +261,10 @@ async function installReplacementRoutes(
     new RegExp(`/api/v2/reading-lists/(\\d+)/replacements(?:\\?|$)`),
     async (route: Route) => {
       const listId = Number(route.request().url().match(/reading-lists\/(\d+)/)?.[1])
-      const body = route.request().postDataJSON() as Record<string, unknown>
-      commits.push({ listId, body })
+      // SAFETY: postDataJSON() returns the JSON object the browser submitted to
+      // POST /api/v2/reading-lists/{list_id}/replacements; these are its wire fields.
+      const body = route.request().postDataJSON() as ReplacementCommitBody
+      commits.push({ listId, method: route.request().method(), url: route.request().url(), body })
       if (options.commitError) {
         await route.fulfill({
           status: 409,
@@ -260,8 +290,10 @@ async function installReplacementRoutes(
     new RegExp(`/api/v2/reading-lists/(\\d+)/replacements:undo(?:\\?|$)`),
     async (route: Route) => {
       const listId = Number(route.request().url().match(/reading-lists\/(\d+)/)?.[1])
-      const body = route.request().postDataJSON() as Record<string, unknown>
-      undos.push({ listId, body })
+      // SAFETY: postDataJSON() returns the JSON object the browser submitted to
+      // POST /api/v2/reading-lists/{list_id}/replacements:undo; these are its wire fields.
+      const body = route.request().postDataJSON() as ReplacementUndoBody
+      undos.push({ listId, method: route.request().method(), url: route.request().url(), body })
       await route.fulfill({
         json: {
           target_list_id: listId,

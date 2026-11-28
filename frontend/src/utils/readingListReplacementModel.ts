@@ -94,7 +94,7 @@ function parseAdoptionEntries(value: unknown): AdoptionEntryView[] {
  * @returns Exact before/after entries, unresolved count and decision rows.
  */
 export function buildReplacementModel(preview: ReplacementPreviewResponse): ReplacementModel {
-  const adoptionEntries = parseAdoptionEntries(preview.adoption_entries as unknown)
+  const adoptionEntries = parseAdoptionEntries(preview.adoption_entries)
   const adoptionByIssue = new Map<number, AdoptionEntryView>()
   const adoptionByPosition = new Map<number, AdoptionEntryView>()
   for (const entry of adoptionEntries) {
