@@ -612,7 +612,7 @@ pub async fn list_activity(
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
         ("q" = Option<String>, Query, description = "Case-insensitive literal text search over series, issue number and action type"),
         ("series" = Option<String>, Query, description = "Case-insensitive literal series-title filter"),
-        ("type" = Option<ActivityTypeFilter>, Query, description = "Reader-visible activity type filter"),
+        ("type" = Option<ActivityTypeFilter>, Query, description = "Reader-visible activity type filter", schema(value_type = Option<crate::activity::ActivityTypeFilter>)),
         ("date_from" = Option<String>, Query, description = "Inclusive reader-local start date (YYYY-MM-DD)"),
         ("date_to" = Option<String>, Query, description = "Inclusive reader-local end date (YYYY-MM-DD)"),
         ("timezone" = Option<String>, Query, description = "IANA time zone used to resolve reader-local date bounds")
