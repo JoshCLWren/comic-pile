@@ -207,7 +207,9 @@ export default function HistoryPage() {
             <p role="status" className="text-sm font-bold text-stone-400">
               Still loading your history… your library is safe.
             </p>
-            <RetryHistoryButton onRetry={() => void refetch()} />
+            <HistorySecondaryButton onClick={() => void refetch()}>
+              Retry
+            </HistorySecondaryButton>
           </div>
         </div>
       )
@@ -217,6 +219,7 @@ export default function HistoryPage() {
         {pageHeader}
         {filterPanel}
         <div className="flex items-center justify-center py-20">Loading...</div>
+        <span className="sr-only" role="status">Loading activity</span>
       </div>
     )
   }
@@ -230,7 +233,10 @@ export default function HistoryPage() {
           <p role="alert" className="error-message">
             Failed to load activity
           </p>
-          <RetryHistoryButton onRetry={() => void refetch()} />
+          <span className="sr-only" role="status">Activity failed to load</span>
+          <HistorySecondaryButton onClick={() => void refetch()}>
+            Retry
+          </HistorySecondaryButton>
         </div>
       </div>
     )
@@ -252,6 +258,9 @@ export default function HistoryPage() {
     <div className="space-y-6 md:space-y-8 pb-20">
       {pageHeader}
       {filterPanel}
+      <span className="sr-only" role="status">
+        Showing {activity.length} {activity.length === 1 ? 'activity' : 'activities'}
+      </span>
 
       {bulkReadOperations.length > 0 && (
         <section
