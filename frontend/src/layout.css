@@ -21,7 +21,7 @@
     min-height: 100dvh;
   }
 
-  [data-roll-shell] > main {
+  [data-app-shell-ready][data-roll-shell] > main {
     display: flex;
     flex-direction: column;
     min-height: 100vh;

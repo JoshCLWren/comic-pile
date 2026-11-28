@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   GALLERY_SWIPE_THRESHOLD,
+  MIN_GALLERY_COVER_WIDTH,
   PRODUCTION_DICE_SIDES,
   allocateCoverFaces,
   carouselOffset,
@@ -126,5 +127,13 @@ describe('Night Shift mobile gallery geometry (#5981)', () => {
     expect(galleryCoverWidth(320)).toBe(208)
     expect(galleryCoverWidth(160)).toBe(140)
     expect(GALLERY_SWIPE_THRESHOLD).toBe(35)
+  })
+
+  it('keeps a legible cover floor on very short tracks so the page scrolls instead', () => {
+    expect(MIN_GALLERY_COVER_WIDTH).toBe(96)
+    expect(galleryCoverWidth(390, 150)).toBe(96)
+    expect(galleryCoverWidth(390, 17)).toBe(96)
+    expect(galleryCoverWidth(390, 0)).toBe(96)
+    expect(galleryCoverWidth(390, 400)).toBe(250)
   })
 })

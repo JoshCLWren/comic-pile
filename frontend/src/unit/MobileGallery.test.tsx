@@ -27,7 +27,7 @@ function renderGallery(onThreadClick = vi.fn()) {
 
 describe('Night Shift mobile gallery (#5981)', () => {
   it('bounds the cover by the available track height and keeps the width cap', () => {
-    expect(galleryCoverWidth(390, 150)).toBe(89)
+    expect(galleryCoverWidth(390, 150)).toBe(96)
     expect(galleryCoverWidth(390, 400)).toBe(250)
     expect(galleryCoverWidth(320, 400)).toBe(208)
   })

@@ -103,39 +103,39 @@ export function ThreadPool({
           {isMobile && underfilled ? (
             <details className="text-xs text-[var(--theme-text-muted)]">
               <summary className="cursor-pointer font-bold focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
-                {displayPool.length} of {dieSize} faces in play
+                {pool.length} of {dieSize} faces in play
               </summary>
               <p className="mt-1" data-smaller-than-die>
-                Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
+                Only {pool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
               </p>
             </details>
           ) : (
             <>
               <p className={isMobile ? 'text-xs font-bold text-[var(--theme-text-muted)]' : 'text-[10px] font-black uppercase tracking-wider text-stone-300'}>
-                {displayPool.length} in play
+                {pool.length} in play
               </p>
               {underfilled && (
                 <p className="mt-1 text-[10px] text-stone-500" data-smaller-than-die>
-                  Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
+                  Only {pool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
                 </p>
               )}
             </>
           )}
         </div>
-        {!isMobile && <button
+        <button
           type="button"
           onClick={onShuffle}
-          disabled={shuffleIsPending || displayPool.length < 2}
+          disabled={shuffleIsPending || pool.length < 2}
           aria-describedby="shuffle-queue-description"
           className="roll-pool-shuffle min-h-11 md:min-h-8 px-3 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] font-black uppercase tracking-widest text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
         >
           Shuffle queue
-        </button>}
+        </button>
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className={`space-y-2 ${displayPool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-label={`${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
-        {displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+      {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-label={`${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}`}>
+        {pool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
@@ -153,7 +153,7 @@ export function ThreadPool({
               Go to Queue
             </button>
           </div>
-        ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
+        ) : pool.length === 0 && emptyPoolReason === 'all_completed' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">📚</div>
             <div>
@@ -171,7 +171,7 @@ export function ThreadPool({
               + Add a Series
             </button>
           </div>
-        ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
+        ) : pool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">📚</div>
             <div>
@@ -189,7 +189,7 @@ export function ThreadPool({
               Go to Queue
             </button>
           </div>
-        ) : displayPool.length === 0 && !hasSnoozes ? (
+        ) : pool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🎲</div>
             <div>
@@ -211,7 +211,7 @@ export function ThreadPool({
               </ul>
             </div>
           </div>
-        ) : displayPool.length === 0 && hasSnoozes ? (
+        ) : pool.length === 0 && hasSnoozes ? (
           // Only snooze-backed emptiness reaches here: authoritative blockers
           // (all_blocked / all_out_of_pool / all_completed) resolve in
           // the branches above and never promise that a reset clears them. A
@@ -263,7 +263,7 @@ export function ThreadPool({
           </div>
         ) : isMobile ? (
           <MobileGallery
-            pool={displayPool}
+            pool={pool}
             cardByIssueId={cardByIssueId}
             dieSlot={view.dieSlot}
             isRolling={view.isRolling ?? false}
@@ -272,10 +272,10 @@ export function ThreadPool({
           />
         ) : (
           <CoverBoard
-            pool={displayPool}
+            pool={pool}
             cardByIssueId={cardByIssueId}
             dieSlot={view.dieSlot}
-            dieSize={dieSize ?? displayPool.length}
+            dieSize={dieSize ?? pool.length}
             selectedThreadId={selectedThreadId}
             onThreadClick={onThreadClick}
           />
