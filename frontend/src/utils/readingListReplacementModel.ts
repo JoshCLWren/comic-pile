@@ -140,5 +140,12 @@ export function buildReplacementModel(preview: ReplacementPreviewResponse): Repl
     }
   })
 
-  return { before, after, unresolvedCount: preview.unresolved_count, adoptionByIssue }
+  return {
+    targetListId: preview.target_list_id,
+    targetListName: preview.target_list_name,
+    before,
+    after,
+    unresolvedCount: preview.unresolved_count,
+    adoptionByIssue,
+  }
 }

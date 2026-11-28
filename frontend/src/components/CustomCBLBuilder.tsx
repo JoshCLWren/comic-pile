@@ -1188,8 +1188,8 @@ export default function CustomCBLBuilder({
                         )}
                         <CblReplaceReviewPanel
                           key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
-                          listName={cblPreviewQuery.data.target_list_name}
-                          listId={cblPreviewQuery.data.target_list_id}
+                          listName={replacement.targetListName}
+                          listId={replacement.targetListId}
                           mode={mode}
                           before={replacement.before}
                           after={replacement.after}
