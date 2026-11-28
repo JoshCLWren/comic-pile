@@ -89,7 +89,13 @@ vi.mock('../services/api-issues', () => ({
       id: 11, thread_id: 1, issue_number: '2', status: 'unread',
       position: 2, created_at: '2026-11-28T00:00:00Z', read_at: null,
     }),
-    list: vi.fn().mockResolvedValue({ issues: [], next_page_token: null }),
+    list: vi.fn().mockImplementation(async (threadId: number) => ({
+      issues: [{
+        id: 11, thread_id: threadId, issue_number: '2', status: 'unread',
+        position: 2, created_at: '2026-11-28T00:00:00Z', read_at: null,
+      }],
+      next_page_token: null,
+    })),
   },
 }))
 vi.mock('../services/issueCardsApi', async (importOriginal) => {
