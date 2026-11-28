@@ -1575,10 +1575,10 @@ mod pool_parity_tests {
                 r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, status, queue_position, last_activity_at)
-                 SELECT id, 1, 'Thread ' || id, 'Comic', 1, 'active', id, NULL
+                 SELECT id, 1, 'Thread ' || id, 1, 'active', id, NULL
                  FROM generate_series(1, 12) AS id;
                  INSERT INTO sessions (id, user_id, started_at, start_die)
-                 VALUES (1, 1, now() - interval '1 day');
+                 VALUES (1, 1, now() - interval '1 day', 6);
                  INSERT INTO events (thread_id, type, timestamp)
                  VALUES (2, 'snooze', now());"#,
             )
