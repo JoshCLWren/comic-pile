@@ -97,6 +97,28 @@ describe('#4657 recovery deep links', () => {
     expect(link).toHaveAttribute('href', '/history')
   })
 
+  it('links every remaining named blocker reason to its existing control', () => {
+    renderLinks({
+      ...BASE,
+      reasons: [
+        'Identity mapping is not confirmed',
+        'Fix number alias for this issue',
+        'Potential duplicate issue detected',
+        'Undo last bulk action',
+      ],
+    })
+    expect(screen.getByTestId('recovery-map-exact-issue')).toHaveAttribute(
+      'href', '/thread/34?issue=56#issue-56',
+    )
+    expect(screen.getByTestId('recovery-fix-number-alias')).toHaveAttribute(
+      'href', '/thread/34?issue=56#issue-56',
+    )
+    expect(screen.getByTestId('recovery-resolve-duplicate')).toHaveAttribute(
+      'href', '/duplicate-reconciliation',
+    )
+    expect(screen.getByTestId('recovery-undo-bulk-action')).toHaveAttribute('href', '/history')
+  })
+
   it('emits each kind at most once and never invents a link for an unknown reason', () => {
     const links = readingRecoveryLinks({
       ...BASE,
