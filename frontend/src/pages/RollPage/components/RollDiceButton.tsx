@@ -1,6 +1,7 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
+import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 
 interface RollDiceButtonProps {
   /** Production die size (2/4/6/8/10/12/20). */
@@ -68,7 +69,7 @@ export function RollDiceButton({
             value={boundedValue}
             isRolling={isRolling}
             showValue={false}
-            color={0xffffff}
+            color={NIGHT_SHIFT_DIE_COLOR}
           />
         </span>
       </button>

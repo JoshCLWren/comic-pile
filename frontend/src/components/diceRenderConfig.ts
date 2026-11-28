@@ -6,6 +6,9 @@ import type {
 } from './diceTypes'
 import { isBoolean, isString } from '../utils/runtimeChecks'
 
+/** Numeric form of the canonical `--die-light` role for Three.js materials. */
+export const NIGHT_SHIFT_DIE_COLOR = 0xc2e9f1
+
 const DEFAULT_GLOBAL_CONFIG = {
   tileSize: 256,
   uvInset: 0.045,
@@ -21,9 +24,9 @@ const DEFAULT_GLOBAL_CONFIG = {
   d10TopOffsetY: 0,
   d10BottomOffsetX: 0,
   d10BottomOffsetY: 0,
-  textColor: '#1a1a2e',
-  borderColor: '#cccccc',
-  backgroundColor: '#ffffff',
+  textColor: '#111111',
+  borderColor: '#658e97',
+  backgroundColor: '#c2e9f1',
   fontFamily: 'Arial',
   fontWeight: 'bold',
 } satisfies DiceRenderGlobalConfig
