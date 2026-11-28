@@ -768,12 +768,10 @@ export default function CustomCBLBuilder({
     setCblSource(null)
     setCblSubmittedQuery('')
     setCblQuery('')
-    setReplaceBaseline(null)
+    commitKeyRef.current = null
+    undoKeyRef.current = null
     setReplaceError(null)
-    setReplaceConfirmation(null)
-    setUndoConfirmation(null)
-    setUndoPayload(null)
-    setUndoBaseline(null)
+    setUndoSnapshot(null)
     setSelectedId(next)
     setEntrySearch('')
     setEntryPage(0)
@@ -815,11 +813,8 @@ export default function CustomCBLBuilder({
   const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
-    () =>
-      persisted && cblPreviewQuery.data
-        ? buildReplacementModel(persisted, cblPreviewQuery.data)
-        : null,
-    [persisted, cblPreviewQuery.data],
+    () => (cblPreviewQuery.data ? buildReplacementModel(cblPreviewQuery.data) : null),
+    [cblPreviewQuery.data],
   )
 
   const searchCblSources = (event: FormEvent) => {
@@ -827,16 +822,14 @@ export default function CustomCBLBuilder({
     if (disabled || isPending) return
     setCblSubmittedQuery(cblQuery.trim())
     setCblSource(null)
-    setReplaceBaseline(null)
-    setReplaceConfirmation(null)
+    commitKeyRef.current = null
     setReplaceError(null)
   }
   const chooseCblSource = (source: CBLSourceListDiscoveryItem) => {
     if (disabled || isPending) return
     const reload = cblSource?.id === source.id
     setCblSource(source)
-    setReplaceBaseline(persisted?.updated_at ?? null)
-    setReplaceConfirmation(null)
+    commitKeyRef.current = null
     setReplaceError(null)
     if (reload) void cblPreviewQuery.refetch()
   }
@@ -846,19 +839,12 @@ export default function CustomCBLBuilder({
     setCblSource(null)
     setCblSubmittedQuery('')
     setCblQuery('')
-    setReplaceBaseline(null)
-    setReplaceConfirmation(null)
+    commitKeyRef.current = null
     setReplaceError(null)
   }
   const undoReplacement = () => {
-    if (!undoPayload || isPending) return
-    undoReplacementMutation.mutate({ payload: undoPayload, confirmed: null })
-  }
-  const confirmUndoReplacement = () => {
-    const changes = undoConfirmation
-    if (!undoPayload || !changes || undoReplacementMutation.isPending) return
-    setUndoConfirmation(null)
-    undoReplacementMutation.mutate({ payload: undoPayload, confirmed: changes })
+    if (!undoSnapshot || isPending) return
+    undoReplacementMutation.mutate()
   }
 
   return (
@@ -1201,16 +1187,19 @@ export default function CustomCBLBuilder({
                         )}
                         <CblReplaceReviewPanel
                           key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
-                          listName={persisted.name}
-                          listId={persisted.id}
+                          listName={cblPreviewQuery.data.target_list_name}
+                          listId={cblPreviewQuery.data.target_list_id}
                           mode={mode}
                           before={replacement.before}
                           after={replacement.after}
-                          onConfirm={(selectedIssueIds) =>
-                            replaceMutation.mutate({ issueIds: selectedIssueIds, confirmed: null })
+                          onConfirm={(selectedIssueIds, confirmManualRemovals) =>
+                            replaceMutation.mutate({
+                              issueIds: selectedIssueIds,
+                              confirmManualRemovals,
+                            })
                           }
                           onCancel={closeReplaceReview}
-                          onUndo={undoPayload ? undoReplacement : undefined}
+                          onUndo={undoSnapshot ? undoReplacement : undefined}
                         />
                       </>
                     )}
@@ -1221,15 +1210,16 @@ export default function CustomCBLBuilder({
                   </div>
                 )}
 
-                {undoPayload && !replaceOpen && (
+                {undoSnapshot && !replaceOpen && (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={undoReplacement}
+                      data-testid="undo-replacement"
                       disabled={disabled || isPending || dirty}
                       className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
                     >
-                      {undoReplacementMutation.isPending ? 'Undoing…' : 'Undo last save'}
+                      {undoReplacementMutation.isPending ? 'Undoing…' : 'Undo last replacement'}
                     </button>
                     <span className="text-xs text-[var(--theme-text-muted)]">
                       Restores the previous saved list state; read history and ratings stay.
@@ -1314,61 +1304,6 @@ export default function CustomCBLBuilder({
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => saveMutation.reset()} disabled={saveMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
             <button type="button" onClick={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })} disabled={saveMutation.isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Confirm and save'}</button>
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        isOpen={replaceConfirmation !== null}
-        title="Confirm replacement waiting changes"
-        onClose={() => setReplaceConfirmation(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">Replacing this Reading List changes which issues wait on which. Review the new waits, then confirm the same replacement review. Cancel leaves the saved list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Replacement waiting changes">
-            {(replaceConfirmation?.changes ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => setReplaceConfirmation(null)} disabled={replaceMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button
-              type="button"
-              onClick={() => {
-                const pending = replaceConfirmation
-                if (!pending) return
-                setReplaceConfirmation(null)
-                replaceMutation.mutate({ issueIds: pending.issueIds, confirmed: pending.changes })
-              }}
-              disabled={replaceMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            >
-              {replaceMutation.isPending ? 'Replacing…' : 'Confirm and replace'}
-            </button>
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        isOpen={undoConfirmation !== null}
-        title="Confirm undo waiting changes"
-        onClose={() => setUndoConfirmation(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">Restoring the previous list changes which issues wait on which. Review the restored waits, then confirm. Cancel keeps the replaced list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Undo waiting changes">
-            {(undoConfirmation ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => setUndoConfirmation(null)} disabled={undoReplacementMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button
-              type="button"
-              onClick={confirmUndoReplacement}
-              disabled={undoReplacementMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            >
-              {undoReplacementMutation.isPending ? 'Restoring…' : 'Confirm and restore'}
-            </button>
           </div>
         </div>
       </Modal>
