@@ -83,6 +83,7 @@ function renderActionSheet(options: HarnessOptions = {}) {
       },
       refetchBootstrap,
       enterRatingView: vi.fn(() => Promise.resolve()),
+      onManualRead: vi.fn(),
       onSnoozeRefreshFailed,
     })
 

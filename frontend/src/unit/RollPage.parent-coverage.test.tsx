@@ -45,7 +45,7 @@ interface SessionData {
 interface BootstrapData {
   current_die: number
   snoozed_threads: Array<{ id: number; title: string; format: string }>
-  roll_pool: Array<{ id: number; title: string; format: string }>
+  roll_pool: Array<{ id: number; title: string; format: string; issue_id?: number | null; issue_number?: string | null }>
   manual_die?: number | null
   last_rolled_result?: number | null
   pending_thread_id?: number | null
@@ -753,7 +753,7 @@ describe('RollPage parent handlers', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /Read Now/ }))
     await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga:2')
-    expect(screen.getByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(spies.setPending).not.toHaveBeenCalled()
     expect(spies.rate).not.toHaveBeenCalled()
     expect(spies.dismissPending).not.toHaveBeenCalled()

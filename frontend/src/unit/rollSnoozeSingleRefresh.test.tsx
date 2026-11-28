@@ -141,6 +141,7 @@ function renderSnoozeFlow(apis: Apis) {
       },
       refetchBootstrap: bootstrap.refetch,
       enterRatingView: vi.fn().mockResolvedValue(undefined),
+      onManualRead: vi.fn(),
       onSnoozeRefreshFailed,
     })
 

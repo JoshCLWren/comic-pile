@@ -172,6 +172,7 @@ function renderActionSheet(bootstrap: RollBootstrapResponse): Harness {
       },
       refetchBootstrap,
       enterRatingView: vi.fn(() => Promise.resolve()),
+      onManualRead: vi.fn(),
     })
     return { state, actions }
   }, {
