@@ -275,15 +275,18 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
             viewport: { width: window.innerWidth, height: window.innerHeight },
             deviceScaleFactor: window.devicePixelRatio,
           }))
+          const metadata = [
+            `head=${process.env.GITHUB_SHA ?? 'local'}`,
+            `browser=${browserName}`,
+            `userAgent=${details.userAgent}`,
+            `viewport=${JSON.stringify(details.viewport)}`,
+            `deviceScaleFactor=${details.deviceScaleFactor}`,
+            'before-state: owner report in issue #6027; after-state: this exact head',
+          ].join('\n')
+          await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
+          await writeFile(join(SCREENSHOT_DIRECTORY, 'roll-cockpit-browser-viewport-details.txt'), metadata)
           await testInfo.attach('roll-cockpit-browser-viewport-details', {
-            body: [
-              `head=${process.env.GITHUB_SHA ?? 'local'}`,
-              `browser=${browserName}`,
-              `userAgent=${details.userAgent}`,
-              `viewport=${JSON.stringify(details.viewport)}`,
-              `deviceScaleFactor=${details.deviceScaleFactor}`,
-              'before-state: owner report in issue #6027; after-state: this exact head',
-            ].join('\n'),
+            body: metadata,
             contentType: 'text/plain',
           })
         }
