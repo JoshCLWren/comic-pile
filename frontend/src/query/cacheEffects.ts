@@ -248,8 +248,12 @@ export async function invalidateAfterIssueEdit(
  * or failed refetch must never leave the header on the pre-write die or on a
  * fabricated d6 (#6029). The write's own response is authoritative for the die
  * it committed, so it seeds the cache first; the refetch then only confirms it.
+ * It also stamps the write time, so the Roll pool never shows a projection
+ * fetched before the write as if it were current.
  */
 export function applyCommittedRollDie(client: QueryClient, die: number): void {
+  // Every pool projection fetched before this moment is pre-write state.
+  client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
   if (!DICE_LADDER.includes(die)) return
   client.setQueryData<DieStateResponse>(queryKeys.roll.dieState(), (current) =>
     current

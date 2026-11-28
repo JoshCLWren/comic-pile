@@ -42,8 +42,9 @@ import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
-import { invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
+import { useRollCommittedPool } from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -113,14 +114,16 @@ export default function RollPage() {
   // passed exactly as Roll's offer sends it. Bootstrap remains the source of
   // each face's display metadata and the fallback while this query settles.
   const browserSnoozedThreadIds = readRollSnoozes()
-  const { data: scopedEligibleIssueIds } = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  const scopedEligibleIssueIds = eligibleRead.data
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
   // from one bounded scoped read. Cards are authoritative for the fields they
   // carry; bootstrap remains the fallback while this query settles or fails.
-  const { data: scopedIssueCards } = useRollIssueCards(
+  const cardsRead = useRollIssueCards(
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
+  const scopedIssueCards = cardsRead.data
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
@@ -410,11 +413,26 @@ export default function RollPage() {
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
   const dieSize = effectiveDie || 6
-  const filteredThreads = rollPool.filter(
+  // One projection for the board, gallery, header count and offset badge: the
+  // committed pool from a read fetched after the latest committed die write,
+  // or an explicit updating/unavailable state - never a mix of a fresh and a
+  // stale read (#6029).
+  const committedPool = useRollCommittedPool({
+    bootstrapPool: rollPool,
+    bootstrapIsError: isBootstrapError,
+    committedDie: dieSize,
+    eligible: eligibleRead,
+    cards: scopedIssueCards?.items ?? [],
+    cardsPending: cardsRead.isFetching ?? false,
+  })
+  const pool = committedPool.pool.filter(
     (thread) =>
       !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
   )
-  const pool = filteredThreads.slice(0, dieSize)
+  // Refresh-only recovery: refetch the Roll reads, never repeat a write.
+  const retryPoolRefresh = useCallback(() => {
+    void invalidateAfterRollDieModeUpdate(queryClient)
+  }, [queryClient])
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   // Rate artwork comes from the same bounded card projection as the board, so
   // the scrim never triggers another per-cover metadata request (#5981).
@@ -600,7 +618,8 @@ export default function RollPage() {
               snoozedThreads={snoozedThreads}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
               snoozedCovers={snoozedCoverQuery.data}
-              eligibleThreadIds={scopedEligibleIssueIds?.thread_ids ?? null}
+              poolStatus={committedPool.status}
+              onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
               snoozedExpanded={state.snoozedExpanded}
