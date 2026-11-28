@@ -141,8 +141,9 @@ describe('RollPage bootstrap modal coverage', () => {
 
     await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    expect(screen.getByText('Direct issue card for Saga')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('opens the manual picker without a pending-offer mutation and retains die selection', async () => {
