@@ -11,8 +11,15 @@ for code or tests.
   acquire/probe failures before handler execution.
 - **Shared deadline**: `bound_request` installs a per-request task-local
   deadline (`db::scope_request_deadline`); `db::checkout`,
-  `db::query_one_optional`, and updated timeout sites use remaining budget
-  instead of resetting full request timeout.
+  `db::query_one_optional`, and every production timeout site use remaining
+  budget instead of resetting the full request timeout. The migrated sites are
+  `reading_session::bootstrap_at`, `reading_session::initialize_at`,
+  `dismiss_pending`, `reading_inputs::load_core_inputs`,
+  `reading_boundary::get_reading_boundary_explanations`,
+  `option_inputs::{load_option_diagnostics,load_frontier_diagnostics}` and
+  `recommendation_explanation::get_recommendation_explanation`. `config.rs` and
+  the fallback in `db.rs` are the only remaining sources of the configured
+  timeout value; no production handler resets it per phase.
 - **Classification**: transport/availability SQLSTATEs (`08*`, `53*`,
   `57P01/02/03`) and pre-execution transport failures map to
   `503 database_unavailable`; permanent SQL/data/constraint defects remain
@@ -43,17 +50,42 @@ canonical db helpers for database access. Representative families:
 
 ## Verification
 
-- Focused regression tests in `native/roll-service/src/db.rs` cover transient
-  acquire timeout recovery, stale terminated connection recovery, and bounded
-  sustained failure.
-- HTTP regression `native/roll-service/tests/db_resilience_http.rs` covers the
-  reported rating PATCH recovering in the original request and sustained 503.
-- CI guard `scripts/check_db_pool_bypass.mjs` prevents direct pool bypasses.
+- `native/roll-service/src/db.rs` unit tests cover transient acquire recovery,
+  stale terminated-connection recovery, bounded sustained failure, transient
+  vs permanent acquire classification, and a task-local deadline that shrinks
+  across phases (`shared_deadline_is_not_reset_between_database_phases`,
+  `scoped_deadline_bounds_a_later_acquisition_without_reset`).
+- `native/roll-service/tests/db_resilience_http.rs` covers the reported rating
+  PATCH recovering in the original request with durable assertion of rating
+  value, one keyed event, read state, thread progress and no direct dice
+  effect; a Roll-offer completion asserts the dice command, undo delta,
+  pending-offer clearing and current die; a table-driven boundary test covers
+  pre-write acquisition failure, a confirmed rollback under lock contention,
+  and a lost-response idempotency replay. A multi-family table drives the same
+  transient acquire fault through auth read, issue read, tag read and rating
+  write. Sustained acquisition failure returns a bounded 503 with no event and
+  no pool leak.
+- `native/roll-service/tests/pool_recovery.rs` supplies the before/after
+  measurement for the probe (medians printed by
+  `checkout_probe_overhead_is_measured_and_bounded`); the new HTTP latency test
+  prints `auth/me` medians with and without the canonical checkout contract.
+  Local disposable-database run: recovery 4.57 ms vs raw 4.12 ms median over
+  9 samples each (observation, not a cross-environment performance claim).
+- CI guard `scripts/check_db_pool_bypass.mjs` prevents direct pool bypasses;
+  `node scripts/generate_live_route_census.mjs --check` keeps generated router
+  line evidence aligned with the changed handler registration.
 
 ## Known limitations
 
-- Production fault injection is unsafe; failure-path evidence is deterministic
-  integration/unit coverage plus authenticated production smoke evidence.
-- Some module-local timeout wrappers still exist; highest-traffic paths were
-  updated to `db::remaining_request_timeout`. Complete removal of per-module
-  timeout resets requires follow-up refactors where safe.
+- Production fault injection is unsafe. Failure-path evidence is deterministic
+  integration/unit coverage against the canonical disposable schema; no
+  production database was contacted by these tests.
+- Backend-specific scenarios (Neon-side restart/failover, provider throttling,
+  DNS/TCP/TLS interruption) are not injectable in the disposable test topology.
+  Equivalent tested behavior is the bounded acquire timeout, stale socket
+  probe failure, sustained exhaustion, transaction lock timeout and
+  idempotent replay coverage above.
+- Deployed authenticated read/write smoke evidence with request IDs, exact
+  deployment SHA and latency (issue #6039 A23/A30) is post-merge work. This
+  document does not claim deployed acceptance before those checks run; the
+  issue stays open until API-wide deployed evidence is recorded.
