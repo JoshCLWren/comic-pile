@@ -171,7 +171,6 @@ fn conflict_only_latest() -> ApiError {
 }
 
 fn internal() -> ApiError {
-    eprintln!("DEBUG_INTERNAL_BACKTRACE: {:?}", std::backtrace::Backtrace::force_capture());
     ApiError::with_status(
         StatusCode::INTERNAL_SERVER_ERROR,
         "Internal Server Error".to_string(),
@@ -1524,7 +1523,7 @@ pub async fn undo_to_snapshot(
                         match thread_row {
                             None => None,
                             Some(thread_row) => {
-                                let thread_owner: i32 = thread_row.try_get(7).map_err(|e| {
+                                let thread_owner: i32 = thread_row.try_get(6).map_err(|e| {
                                     tracing::debug!(
                                         error_kind = crate::error_kind(&e),
                                         "preserved underlying error before mapping"
