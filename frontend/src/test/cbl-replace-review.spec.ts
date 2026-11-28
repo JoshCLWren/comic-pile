@@ -1,8 +1,86 @@
 // Run with the local fixture backend's Option E execution enabled.
+import { execFileSync } from 'node:child_process'
 import { test, expect } from './fixtures'
 import type { Page, Route } from '@playwright/test'
 import { createThread, getAuthToken } from './helpers'
 import { isString } from '../utils/runtimeChecks'
+
+function databaseUrl(): string {
+  const url =
+    process.env.RUST_ROLL_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    process.env.MIGRATE_DATABASE_URL
+  if (!url) {
+    throw new Error(
+      'RUST_ROLL_DATABASE_URL, DATABASE_URL, or MIGRATE_DATABASE_URL is required to seed CBL fixtures for replacement e2e tests',
+    )
+  }
+  return url
+}
+
+function seedCblSourceFixture(input: {
+  source: SourceIdentity
+  issues: Array<{
+    issueId: number
+    seriesName: string
+    issueNumber: string
+    comicvineIssueId: string
+    comicvineSeriesId: string
+  }>
+}): void {
+  const base = 800000000 + Math.floor(Math.random() * 100000000)
+  const sourceId = base
+  const sourceListId = input.source.id
+  const values = input.issues
+    .map((issue, index) => {
+      const issueIdentityId = base + 1000 + index * 10
+      const seriesIdentityId = base + 2000 + index * 10
+      const entryId = base + 3000 + index
+      const mappingId = base + 4000 + index
+      const cvIssue = issue.comicvineIssueId.replace(/'/g, "''")
+      const cvSeries = issue.comicvineSeriesId.replace(/'/g, "''")
+      const series = issue.seriesName.replace(/'/g, "''")
+      const number = issue.issueNumber.replace(/'/g, "''")
+      return `
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (${issueIdentityId}, 'comicvine', 'issue', '${cvIssue}', '{}'::json, NOW(), NOW()),
+          (${seriesIdentityId}, 'comicvine', 'series', '${cvSeries}', '{}'::json, NOW(), NOW())
+        ON CONFLICT DO NOTHING;
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year, publication_year,
+           external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (${entryId}, ${sourceListId}, ${index}, '${series}', '${number}', NULL, NULL,
+           ${issueIdentityId}, ${seriesIdentityId}, NOW())
+        ON CONFLICT DO NOTHING;
+        INSERT INTO issue_external_identity_mappings
+          (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, rejection_reason, evidence_json)
+        VALUES
+          (${mappingId}, ${issue.issueId}, ${issueIdentityId}, 'confirmed', 'e2e', 1.0, NOW(), NOW(), NULL, '{}'::json)
+        ON CONFLICT DO NOTHING;`
+    })
+    .join('\n')
+
+  const sourceName = input.source.name.replace(/'/g, "''")
+  const sourcePath = input.source.source_path.replace(/'/g, "''")
+  const hash = input.source.content_hash.replace(/'/g, "''")
+  const revision = input.source.revision_sha.replace(/'/g, "''")
+  const sql = `
+    INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+    VALUES (${sourceId}, 'e2e/test', '${revision}', NOW(), NOW(), NOW())
+    ON CONFLICT DO NOTHING;
+    INSERT INTO cbl_source_lists
+      (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+    VALUES (${sourceListId}, ${sourceId}, '${sourcePath}', '${sourceName}', ${input.issues.length}, '${hash}', '${revision}', TRUE, NOW(), NOW())
+    ON CONFLICT DO NOTHING;
+    ${values}
+  `
+  execFileSync('psql', [databaseUrl(), '-v', 'ON_ERROR_STOP=1', '-c', sql], {
+    stdio: 'pipe',
+  })
+}
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
@@ -207,19 +285,15 @@ function view(
 }
 
 /**
- * Install the read-only preview plus the real transactional commit/Undo paths.
- *
- * Discovery and the read-only preview are fixture data because no shared CBL
- * rows exist in the local test database. The commit/Undo routes are the actual
- * endpoints the screen calls; their request bodies are captured and asserted so
- * a regression to the generic reading-list update is visible in the browser.
+ * Install only the discovery/preview fixtures. Commit and Undo hit the real
+ * native v2 endpoints so the browser test exercises the actual transactional
+ * replacement service (#4027 A11). Requests are captured for wire assertions.
  */
 async function installReplacementRoutes(
   page: Page,
   state: ReplacementState,
   commits: CommitCapture[],
   undos: UndoCapture[],
-  options: { commitError?: string } = {},
 ): Promise<void> {
   await page.route(/\/api\/v1\/issue-identity\/cbl-sources(?:\?|$)/, (route) =>
     route.fulfill({
@@ -260,84 +334,28 @@ async function installReplacementRoutes(
   await page.route(
     new RegExp(`/api/v2/reading-lists/(\\d+)/replacements(?:\\?|$)`),
     async (route: Route) => {
-      const listId = Number(route.request().url().match(/reading-lists\/(\d+)/)?.[1])
+      const request = route.request()
+      if (request.method() !== 'POST') return route.continue()
+      const listId = Number(request.url().match(/reading-lists\/(\d+)/)?.[1])
       // SAFETY: postDataJSON() returns the JSON object the browser submitted to
       // POST /api/v2/reading-lists/{list_id}/replacements; these are its wire fields.
-      const body = route.request().postDataJSON() as ReplacementCommitBody
-      commits.push({ listId, method: route.request().method(), url: route.request().url(), body })
-      if (options.commitError) {
-        await route.fulfill({
-          status: 409,
-          json: { detail: { code: options.commitError, message: 'stale review' } },
-        })
-        return
-      }
-      const updatedAt = `2026-11-28T${String(commits.length).padStart(2, '0')}:00:00Z`
-      await route.fulfill({
-        json: {
-          target_list_id: listId,
-          snapshot_id: 77 + commits.length,
-          updated_at: updatedAt,
-          applied_issue_ids: body.issue_ids,
-          preserved_manual_issue_ids: [],
-          replayed: false,
-        },
-      })
+      const body = request.postDataJSON() as ReplacementCommitBody
+      commits.push({ listId, method: request.method(), url: request.url(), body })
+      await route.fulfill({ response: await route.fetch() })
     },
   )
 
   await page.route(
     new RegExp(`/api/v2/reading-lists/(\\d+)/replacements:undo(?:\\?|$)`),
     async (route: Route) => {
-      const listId = Number(route.request().url().match(/reading-lists\/(\d+)/)?.[1])
+      const request = route.request()
+      if (request.method() !== 'POST') return route.continue()
+      const listId = Number(request.url().match(/reading-lists\/(\d+)/)?.[1])
       // SAFETY: postDataJSON() returns the JSON object the browser submitted to
       // POST /api/v2/reading-lists/{list_id}/replacements:undo; these are its wire fields.
-      const body = route.request().postDataJSON() as ReplacementUndoBody
-      undos.push({ listId, method: route.request().method(), url: route.request().url(), body })
-      await route.fulfill({
-        json: {
-          target_list_id: listId,
-          snapshot_id: body.snapshot_id,
-          updated_at: '2026-11-28T23:00:00Z',
-          restored_issue_ids: state.before.map((entry) => entry.issue_id),
-          replayed: false,
-        },
-      })
-    },
-  )
-
-  // The editor re-reads the exact owned list after each write. Reflect the
-  // committed/restored membership so the review and the list stay consistent.
-  await page.route(
-    /\/api\/v2\/reading-lists\/(\d+)(?:\?|$)/,
-    async (route: Route) => {
-      if (route.request().method() !== 'GET') return route.continue()
-      const listId = Number(route.request().url().match(/reading-lists\/(\d+)/)?.[1])
-      if (listId !== state.targetListId) return route.continue()
-      const issueIds = undos.length > 0
-        ? state.before.map((entry) => entry.issue_id)
-        : commits.length > 0
-          ? commits[commits.length - 1]!.body.issue_ids
-          : state.before.map((entry) => entry.issue_id)
-      await route.fulfill({
-        json: {
-          id: listId,
-          name: state.targetListName,
-          description: null,
-          mode: 'loose',
-          updated_at: '2026-11-28T22:00:00Z',
-          entries: issueIds.map((issueId, position) => ({
-            id: position + 1,
-            issue_id: issueId,
-            position,
-            series_name: 'Review series',
-            issue_number: '1',
-            status: 'unread',
-            gate: 'none',
-            skipped: false,
-          })),
-        },
-      })
+      const body = request.postDataJSON() as ReplacementUndoBody
+      undos.push({ listId, method: request.method(), url: request.url(), body })
+      await route.fulfill({ response: await route.fetch() })
     },
   )
 }
