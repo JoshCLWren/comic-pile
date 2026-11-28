@@ -48,6 +48,7 @@ name = "cbl_ingest"
 path = "src/bin/cbl_ingest.rs"
 
 [dev-dependencies]
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 tower = { version = "0.5", features = ["util"] }
 
 # Forbid panicking accessors in production code (#4742). Test code and the
