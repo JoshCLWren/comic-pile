@@ -123,7 +123,7 @@ async fn seed_user(url: &str, username: &str) -> (String, String, i32) {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(b"synthetic-db-resilience-secret"),
+        &jsonwebtoken::EncodingKey::from_secret(b"synthetic-db-resilience-secret").unwrap(),
     )
     .unwrap();
     let csrf = format!("csrf-{user_id}-{now}");
