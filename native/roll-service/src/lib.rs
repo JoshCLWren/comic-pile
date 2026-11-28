@@ -907,21 +907,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         // axum's method fallback would answer 405 instead of the 404 the
         // retirement contract requires. They dispatch no application logic.
         .route(
-<<<<<<< HEAD
             "/api/v1/threads/groups:batch",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
         .route(
-=======
-            "/api/v1/threads/check-duplicates",
-            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
-        )
-        .route(
-            "/api/v1/threads/groups:batch",
-            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
-        )
-        .route(
->>>>>>> origin/main
             "/api/v1/threads/{thread_id}",
             put(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
