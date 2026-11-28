@@ -47,7 +47,7 @@ New frontend, background and recovery callers use the canonical v2 resources
 (AIP-121/122/131–136/185): `GET /api/v2/threads` and
 `GET /api/v2/threads/{thread_id}` for Thread reads, the
 `/api/v2/readingOrderGroups…` family for reading-order groups, the stateless v2
-preview operations for the three preview paths above, and the per-family v2
+preview operations for the two preview paths above, and the per-family v2
 resources listed in [API.md](API.md). Do not add a caller to a retained
 `/api/v1` path, do not re-add a retired v1 path as an alias, and do not mirror a
 v2 resource back onto v1 "for symmetry".
