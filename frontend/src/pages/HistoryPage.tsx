@@ -258,7 +258,7 @@ export default function HistoryPage() {
     <div className="space-y-6 md:space-y-8 pb-20">
       {pageHeader}
       {filterPanel}
-      <span className="sr-only" role="status">
+      <span className="sr-only" aria-live="polite">
         Showing {activity.length} {activity.length === 1 ? 'activity' : 'activities'}
       </span>
 
