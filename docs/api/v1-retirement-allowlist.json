@@ -8,13 +8,8 @@
   "require_runtime": "native-rust",
   "known_unowned_baseline": [],
   "summary": {
-<<<<<<< HEAD
     "total_entries": 134,
     "with_owner": 134,
-=======
-    "total_entries": 135,
-    "with_owner": 135,
->>>>>>> origin/main
     "baseline_debt": 0,
     "nonconforming_v2": 99
   },
