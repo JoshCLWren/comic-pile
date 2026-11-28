@@ -697,4 +697,20 @@ mod tests {
         let value: i32 = row.get(0);
         assert_eq!(value, 1);
     }
+
+    #[test]
+    fn acquire_error_classification_distinguishes_transient_from_closed() {
+        assert!(is_transient_acquire_error(
+            &deadpool_postgres::PoolError::Timeout(deadpool_postgres::TimeoutType::Wait)
+        ));
+        assert!(is_transient_acquire_error(
+            &deadpool_postgres::PoolError::Timeout(deadpool_postgres::TimeoutType::Create)
+        ));
+        assert!(is_transient_acquire_error(
+            &deadpool_postgres::PoolError::Timeout(deadpool_postgres::TimeoutType::Recycle)
+        ));
+        assert!(!is_transient_acquire_error(
+            &deadpool_postgres::PoolError::Closed
+        ));
+    }
 }
