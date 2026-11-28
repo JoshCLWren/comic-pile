@@ -743,12 +743,31 @@ test.describe('CBL replacement review', () => {
 
     const created = await getReadingList(page, listId)
     const source: SourceIdentity = {
-      id: 9401,
+      id: 940000 + Math.floor(Math.random() * 100000),
       name: 'Overlap Source',
       source_path: `overlap-${suffix}.cbl`,
-      content_hash: 'overlap-hash',
-      revision_sha: 'overlap-revision',
+      content_hash: `overlap-hash-${suffix}`,
+      revision_sha: `overlap-revision-${suffix}`,
     }
+    seedCblSourceFixture({
+      source,
+      issues: [
+        {
+          issueId: secondIssueId,
+          seriesName: secondTitle,
+          issueNumber: '1',
+          comicvineIssueId: `4055-1-${suffix}`,
+          comicvineSeriesId: `4055-${suffix}`,
+        },
+        {
+          issueId: firstIssueId,
+          seriesName: firstTitle,
+          issueNumber: '1',
+          comicvineIssueId: `4056-1-${suffix}`,
+          comicvineSeriesId: `4056-${suffix}`,
+        },
+      ],
+    })
     const rows: AdoptionRow[] = [
       {
         cbl_position: 0,
@@ -756,8 +775,8 @@ test.describe('CBL replacement review', () => {
         series_name: secondTitle,
         issue_number: '1',
         series_group_id: `overlap-second-${suffix}`,
-        comicvine_issue_id: '4055-1',
-        comicvine_series_id: '4055',
+        comicvine_issue_id: `4055-1-${suffix}`,
+        comicvine_series_id: `4055-${suffix}`,
         resolved_issue_id: secondIssueId,
         adopted: true,
       },
@@ -767,8 +786,8 @@ test.describe('CBL replacement review', () => {
         series_name: firstTitle,
         issue_number: '1',
         series_group_id: `overlap-first-${suffix}`,
-        comicvine_issue_id: '4056-1',
-        comicvine_series_id: '4056',
+        comicvine_issue_id: `4056-1-${suffix}`,
+        comicvine_series_id: `4056-${suffix}`,
         resolved_issue_id: firstIssueId,
         adopted: true,
       },
