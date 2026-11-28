@@ -137,14 +137,17 @@ export function pendingSelectionStorageKey(userId: number | string | null | unde
  * keep the last in-tab snapshot. A channel-only value is used only when the
  * browser has no stored record for this key.
  */
-function readRaw(key: string): string | null | undefined {
-  let raw: string | null
+function readStoredRaw(key: string): string | null | undefined {
   try {
-    raw = globalThis.localStorage?.getItem(key) ?? null
+    return globalThis.localStorage?.getItem(key) ?? null
   } catch {
     return undefined
   }
-  return raw ?? remoteValues.get(key) ?? null
+}
+
+function readRaw(key: string): string | null | undefined {
+  const stored = readStoredRaw(key)
+  return stored === undefined ? undefined : stored ?? remoteValues.get(key) ?? null
 }
 
 /**
@@ -189,9 +192,7 @@ export function writePendingSelection(
   } catch {
     // The in-memory snapshot still serves this tab when storage is blocked.
   }
-  const at = Date.now()
-  lastMessageAt.set(key, at)
-  applySnapshot(key, raw, stored, at, true)
+  applySnapshot(key, raw, stored, true)
 }
 
 /**
@@ -213,9 +214,7 @@ export function clearPendingSelection(
   } catch {
     // The in-memory snapshot is still cleared below.
   }
-  const at = Date.now()
-  lastMessageAt.set(key, at)
-  applySnapshot(key, null, null, at, true)
+  applySnapshot(key, null, null, true)
 }
 
 /** Clear every browser-owned selection for this reader (logout / Reset). */
@@ -239,9 +238,7 @@ function ensureTransport(): void {
     if (!key || !key.startsWith(STORAGE_KEY_PREFIX)) return
     remoteValues.delete(key)
     const raw = event.newValue
-    const at = Date.now()
-    lastMessageAt.set(key, at)
-    applySnapshot(key, raw ?? null, parsePendingSelection(raw), at, false)
+    applySnapshot(key, raw ?? null, parsePendingSelection(raw), false)
   }
   try {
     if (isWindowDefined() && typeof window.addEventListener === 'function') {
@@ -257,19 +254,24 @@ function ensureTransport(): void {
     if (!isObject(data) || !isString(data.key)) return
     const key = data.key
     if (!key.startsWith(STORAGE_KEY_PREFIX)) return
-    const at = isNumber(data.at) ? data.at : Date.now()
-    if (at < (lastMessageAt.get(key) ?? 0)) return
-    lastMessageAt.set(key, at)
+    // Stored state is authoritative: a stale channel message must never
+    // overwrite a newer write that the `storage` event already delivered.
+    const stored = readStoredRaw(key)
+    if (stored != null) {
+      remoteValues.delete(key)
+      applySnapshot(key, stored, parsePendingSelection(stored), false)
+      return
+    }
     const selection = isObject(data.selection)
       ? parsePendingSelection(JSON.stringify(data.selection))
       : null
     if (selection) {
       const raw = JSON.stringify(selection)
       remoteValues.set(key, raw)
-      applySnapshot(key, raw, selection, at, false)
+      applySnapshot(key, raw, selection, false)
     } else {
       remoteValues.delete(key)
-      applySnapshot(key, null, null, at, false)
+      applySnapshot(key, null, null, false)
     }
   }
   const opened = channel()
@@ -313,7 +315,6 @@ export function resetRollPendingSelectionMemory(): void {
   snapshots.clear()
   listeners.clear()
   remoteValues.clear()
-  lastMessageAt.clear()
   if (storageHandler && isWindowDefined() && typeof window.removeEventListener === 'function') {
     try {
       window.removeEventListener('storage', storageHandler)
