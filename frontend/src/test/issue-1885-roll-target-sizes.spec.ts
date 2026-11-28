@@ -22,7 +22,7 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, getAuthToken } from './helpers'
+import { createThread, getAuthToken, offerPending } from './helpers'
 
 const WCAG_MIN_TARGET = 24
 const PRIMARY_TARGET_MIN_HEIGHT = 42
@@ -84,27 +84,6 @@ async function authHeaders(page: Page): Promise<Record<string, string>> {
     'Content-Type': 'application/json',
     'X-CSRF-Token': csrf,
   }
-}
-
-/** Seed a pending Roll offer, excluding threads with cookie-owned snoozes. */
-async function offerPending(page: Page, excludedThreadIds: number[] = []): Promise<number> {
-  // Initialize the durable reading session that roll/offer requires; the
-  // retired direct thread-selection route used to do this implicitly.
-  await page.request.post('/api/v2/readingSessions', {
-    headers: await authHeaders(page),
-    data: {},
-  })
-  const response = await page.request.post('/api/v2/roll/offer', {
-    headers: await authHeaders(page),
-    data: {
-      idempotency_key: `seed-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      snoozed_thread_ids: excludedThreadIds,
-    },
-  })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the offered thread id from the response
-  const body = (await response.json()) as { thread_id: number }
-  return body.thread_id
 }
 
 test.describe('Roll pointer target sizes (#1885)', () => {

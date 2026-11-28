@@ -649,23 +649,39 @@ export function extractThreadsFromResponse(response: unknown): Thread[] {
   return [];
 }
 
-export async function navigateToRatePage(page: Page): Promise<void> {
-  // Seed a pending offer through the supported Roll command. The direct
-  // thread-selection route is retired; the browser hydrates the rating view
-  // from the pending offer in bootstrap.
-  await page.request.post('/api/v2/readingSessions', {
-    headers: await authHeaders(page),
-    data: {},
-  })
-  const offer = await page.request.post('/api/v2/roll/offer', {
+/**
+ * Seed a pending Roll offer through the supported scoped command.
+ *
+ * `roll/offer` reads the already-resolved session, so wait for the Roll
+ * client's cold-load bootstrap before offering instead of adding a new caller
+ * of the retired session-initialization route. Snoozed siblings are excluded
+ * so the offered thread is deterministic for the caller.
+ */
+export async function offerPending(
+  page: Page,
+  excludedThreadIds: number[] = [],
+): Promise<number> {
+  if (!(await page.locator('#die-selector').isVisible())) {
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+  }
+  await expect(page.locator('#die-selector')).toBeVisible()
+  const response = await page.request.post('/api/v2/roll/offer', {
     headers: await authHeaders(page),
     data: {
       idempotency_key: `seed-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+      snoozed_thread_ids: excludedThreadIds,
     },
   })
-  expect(offer.ok(), await offer.text()).toBeTruthy()
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only the offered thread id from the response
+  const body = (await response.json()) as { thread_id: number }
+  expect(body.thread_id, 'roll/offer must return a pending thread id').toBeGreaterThan(0)
+  return body.thread_id
+}
 
-  await page.goto('/')
+export async function navigateToRatePage(page: Page): Promise<void> {
+  await offerPending(page)
+  await page.reload()
   await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
 }
 
