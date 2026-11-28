@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
@@ -17,6 +17,8 @@ interface UseRollRatingParams {
   rateMutation: { mutate: (payload: RatePayload) => Promise<RateMutationOutcome>; isPending: boolean }
   dismissPendingMutation: { mutate: () => Promise<void>; isPending: boolean }
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
+  /** Direct issue command used only by manual Read Now saves (#6030). */
+  saveManualDirectRead?: (rating: number) => Promise<void>
   /**
    * Reports that a committed cancel could not refresh Roll state. The rating
    * view has closed by then, so the page owns the visible recovery.
@@ -36,14 +38,17 @@ export function useRollRating({
   rateMutation,
   dismissPendingMutation,
   refetchBootstrap,
+  saveManualDirectRead,
   onRefreshFailed,
 }: UseRollRatingParams) {
   const {
     activeRatingThread,
+    manualDirectRead,
     threadToMigrate,
     suppressPendingAutoOpenRef,
     rating,
     setActiveRatingThread,
+    setManualDirectRead,
     setErrorMessage,
     setIsActionSheetOpen,
     setIsDieModalOpen,
@@ -61,6 +66,10 @@ export function useRollRating({
   const [lastRated, setLastRated] = useState<PostRateReference | null>(null)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
+  // A native button disables after the first click re-renders, but two taps in
+  // the same tick would otherwise issue two direct issue writes. The idempotency
+  // key protects the server; this guard protects the UI from a second intent.
+  const manualSaveGuardRef = useRef(false)
 
   const readerContextRequested = readingContextRequested
 
