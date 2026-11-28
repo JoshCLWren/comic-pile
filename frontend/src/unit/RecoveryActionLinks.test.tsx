@@ -105,7 +105,6 @@ describe('#4657 recovery deep links', () => {
     const kinds = links.map((item) => item.kind)
     expect(kinds.filter((kind) => kind === 'review-reading-order')).toHaveLength(1)
     expect(kinds).not.toContain('undo-bulk-action' as RecoveryKind)
-    expect(renderLinks({ ...BASE, reasons: ['Something unrelated'] }).container).toBeTruthy()
-    expect(screen.queryByRole('list', { name: 'Recovery actions' })).toBeNull()
+    expect(readingRecoveryLinks({ ...BASE, reasons: ['Something unrelated'] })).toEqual([])
   })
 })

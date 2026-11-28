@@ -55,7 +55,7 @@ export interface RecoveryContext {
 
 const ORDER_REASON_PATTERN = /strict order|wait for previous|reading constraint cycle|no available unread issue/i
 const PREREQUISITE_REASON_PATTERN = /prerequisite/i
-const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional', ''])
+const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional'])
 
 /** Human-readable name for each existing control, keyed by recovery kind. */
 export const RECOVERY_LABELS: Readonly<Record<RecoveryKind, string>> = {
@@ -138,8 +138,8 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
     links.push(link('review-reading-order', editorTarget ?? issueTarget(ctx)))
   }
 
-  const mappingState = (ctx.mappingState ?? '').toLowerCase()
-  if (!ctx.hasConfirmedIdentity && UNMAPPED_STATES.has(mappingState)) {
+  const mappingState = (ctx.mappingState ?? '').trim().toLowerCase()
+  if (mappingState !== '' && !ctx.hasConfirmedIdentity && UNMAPPED_STATES.has(mappingState)) {
     links.push(link('map-exact-issue', issueTarget(ctx)))
   }
 
