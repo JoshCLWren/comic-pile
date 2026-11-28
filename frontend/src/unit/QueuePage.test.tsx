@@ -193,6 +193,7 @@ beforeEach(() => {
     clearRestoreAction: vi.fn(),
     restoreLastView: vi.fn(),
   })
+})
 
   it('renders queue items and opens create modal', async () => {
   const user = userEvent.setup()
