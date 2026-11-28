@@ -71,8 +71,26 @@ fn classify_acquire_error(error: &deadpool_postgres::PoolError) -> &'static str 
     }
 }
 
+fn is_permanent_acquire_backend(error: &tokio_postgres::Error) -> bool {
+    let Some(db_error) = error.as_db_error() else {
+        return false;
+    };
+    let code = db_error.code().code();
+    code.starts_with("28") // invalid auth
+        || code.starts_with("3D") // invalid catalog
+        || code.starts_with("3F") // invalid schema
+        || code.starts_with("42") // syntax/access rule
+        || code.starts_with("22") // data exception
+        || code.starts_with("23") // integrity constraint
+}
+
 fn is_transient_acquire_error(error: &deadpool_postgres::PoolError) -> bool {
-    !matches!(error, deadpool_postgres::PoolError::Closed)
+    match error {
+        deadpool_postgres::PoolError::Timeout(_) => true,
+        deadpool_postgres::PoolError::Backend(backend) => !is_permanent_acquire_backend(backend),
+        deadpool_postgres::PoolError::Closed => false,
+        _ => false,
+    }
 }
 
 fn log_exhausted_recovery(

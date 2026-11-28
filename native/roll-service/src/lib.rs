@@ -530,15 +530,19 @@ async fn bound_request(
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
     let timeout = request_timeout_for(request.uri().path(), state.request_timeout);
-    let response = tokio::time::timeout(timeout, next.run(request))
-        .await
-        .unwrap_or_else(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::RequestTimeout.into_response()
-        });
+    let deadline = started + timeout;
+    let response = tokio::time::timeout(
+        timeout,
+        crate::db::scope_request_deadline(deadline, next.run(request)),
+    )
+    .await
+    .unwrap_or_else(|e| {
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
+        ApiError::RequestTimeout.into_response()
+    });
     // No URI, query, headers, credentials, SQL or upstream error strings in request logs.
     tracing::info!(method = %method, status = response.status().as_u16(), elapsed_ms = started.elapsed().as_millis() as u64, "request completed");
     response
