@@ -1963,7 +1963,15 @@ async fn metadata_refresh_reports_unconfigured_and_invalid_response_outcomes() {
     let t = thread(&conn, user_id, "Saga").await;
     let i = issue(&conn, t, "1", 1).await;
     let base = format!("/api/v2/comicvine/issues/{i}");
-    let refresh = || call("POST", &format!("{base}/metadata:refresh"), &token, &csrf, None);
+    let refresh = || {
+        call(
+            "POST",
+            &format!("{base}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        )
+    };
 
     // No credential: confirming still commits the identity, but no provider
     // attempt was made, so the frozen response must omit metadata_hydration.
@@ -2031,8 +2039,10 @@ async fn metadata_refresh_reports_unconfigured_and_invalid_response_outcomes() {
 /// deep metadata. This is the HTTP-level twin of the provider unit regression:
 /// the late answer must be discarded after the issue is confirmed to B.
 struct RemapDuringHttpHydration {
-    pool: deadpool_postgres::Pool,
-    issue_id: i32,
+    // Filled from the test state after setup, because the state owns the pool
+    // and seeds the issue id that the fake must remap mid-flight.
+    pool: std::sync::Mutex<Option<deadpool_postgres::Pool>>,
+    issue_id: std::sync::Mutex<Option<i32>>,
     body: Bytes,
     calls: AtomicUsize,
 }
@@ -2040,8 +2050,8 @@ struct RemapDuringHttpHydration {
 impl OutboundHttp for RemapDuringHttpHydration {
     fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        let pool = self.pool.clone();
-        let issue_id = self.issue_id;
+        let pool = self.pool.lock().unwrap().clone().expect("pool configured");
+        let issue_id = self.issue_id.lock().unwrap().expect("issue id configured");
         let body = self.body.clone();
         Box::pin(async move {
             let connection = pool.get().await.expect("remap connection");
@@ -2115,22 +2125,25 @@ async fn metadata_refresh_discards_late_result_after_remap_to_b() {
         }
     })
     .to_string();
-    let (state, token, csrf, user_id, guard) = setup_user("cvv2-refresh-remap").await;
     let outbound = Arc::new(RemapDuringHttpHydration {
-        pool: state.pool.clone(),
-        issue_id: 1,
+        pool: std::sync::Mutex::new(None),
+        issue_id: std::sync::Mutex::new(None),
         body: Bytes::from(body),
         calls: AtomicUsize::new(0),
     });
-    drop(guard);
-    let (state, token, csrf, user_id, _guard) =
-        setup_user_with("cvv2-refresh-remap-run", 2, Some(outbound.clone())).await;
+    let (state, token, csrf, user_id, _guard) = setup_user_with(
+        "cvv2-refresh-remap",
+        2,
+        Some(outbound.clone() as Arc<dyn OutboundHttp>),
+    )
+    .await;
     set_key(true);
 
     let conn = state.pool.get().await.unwrap();
     let t = thread(&conn, user_id, "Saga").await;
     let i = issue(&conn, t, "1", 1).await;
-    outbound.issue_id = i;
+    *outbound.pool.lock().unwrap() = Some(state.pool.clone());
+    *outbound.issue_id.lock().unwrap() = Some(i);
     let a_id: i32 = conn
         .query_one(
             "INSERT INTO external_identities \
