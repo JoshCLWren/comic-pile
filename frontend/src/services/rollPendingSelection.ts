@@ -50,10 +50,8 @@ const snapshots = new Map<string, Snapshot>()
 const listeners = new Map<string, Set<Listener>>()
 /** Channel-only values keep a selection when browser storage is blocked. */
 const remoteValues = new Map<string, string>()
-/** Reject an older cross-tab message that arrives after a newer local write. */
-const lastMessageAt = new Map<string, number>()
 
-type ChannelMessage = { key?: unknown; selection?: unknown; at?: unknown }
+type ChannelMessage = { key?: unknown; selection?: unknown }
 
 function channel(): BroadcastChannel | null {
   try {
@@ -81,7 +79,6 @@ function applySnapshot(
   key: string,
   raw: string | null,
   selection: RollPendingSelection | null,
-  at: number,
   broadcastLocally: boolean,
 ): void {
   const previous = snapshots.get(key)
@@ -91,7 +88,7 @@ function applySnapshot(
   if (broadcastLocally) {
     broadcast ??= channel()
     try {
-      broadcast?.postMessage({ key, selection, at })
+      broadcast?.postMessage({ key, selection })
     } catch {
       // Storage events still mirror the change when a channel is unavailable.
     }
