@@ -53,7 +53,6 @@ use utoipa::OpenApi;
         crate::roll_offer::offer_documentation,
         crate::roll_offer::unsnooze_documentation,
         crate::roll_reset::reset_documentation,
-        crate::roll_override::override_roll_documentation,
         crate::roll_switch_prerequisite::switch_prerequisite_documentation,
         crate::dismiss_pending::dismiss_pending_documentation,
         crate::session_history::list_session_snapshots_documentation,
@@ -354,6 +353,8 @@ use utoipa::OpenApi;
         crate::creators_v2::CreatorIssueRow,
         crate::creators_v2::CreatorRatingBucket,
         crate::creators_v2::CreatorRatingDistribution,
+        crate::creators_v2::CreatorSeriesPopulationScope,
+        crate::creators_v2::CreatorRatedPopulationScope,
         crate::creators_v2::CreatorSeriesGroup,
         crate::creators_v2::CreatorSeriesIssueListResponse,
         crate::creators_v2::CreatorIssueInsight,
@@ -420,6 +421,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
+        // #4026: explicit-target CBL replacement contract (preview/commit/undo).
+        .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())

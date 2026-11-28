@@ -16,6 +16,12 @@
 /** Default upper bound on the number of pages `collectAllPages` will fetch. */
 export const COLLECT_ALL_DEFAULT_MAX_PAGES = 50
 
+/**
+ * Bound for complete issue collections: the native thread issue cap is 10,000
+ * issues, which is 100 pages at the canonical 100-issue page size.
+ */
+export const MAX_ISSUE_COLLECTION_PAGES = 100
+
 /** Why an all-pages walk stopped. */
 export type CollectAllStopReason = 'exhausted' | 'max-pages' | 'repeat-token'
 
@@ -49,8 +55,8 @@ export async function collectAllPages<TPage, TItem, TToken = string>(
   options: CollectAllPagesOptions<TPage, TItem, TToken>,
 ): Promise<CollectAllPagesResult<TItem, TPage, TToken>> {
   const maxPages = options.maxPages ?? COLLECT_ALL_DEFAULT_MAX_PAGES
-  if (maxPages < 1) {
-    throw new RangeError('collectAllPages maxPages must be at least 1')
+  if (!Number.isInteger(maxPages) || maxPages < 1) {
+    throw new RangeError('collectAllPages maxPages must be a positive integer')
   }
 
   const pages: TPage[] = []

@@ -191,7 +191,9 @@ jobs:
         run: node scripts/check_v2_aip_shapes.mjs
       - name: Verify the all-version live route census and retirement allowlist
         run: node scripts/generate_live_route_census.mjs --check
-      - run: node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs
+      - name: Final legacy route guard (inner router, ingress, fragments and redirects)
+        run: node scripts/check_final_legacy_route_guard.mjs
+      - run: node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs
 
   build:
     needs: [factory-scope]
@@ -299,6 +301,12 @@ jobs:
 
       - name: Check for unused frontend modules
         run: pnpm --filter frontend run check:unused
+
+      # Exclude test entry points so tests cannot hide unreachable production exports.
+      # Report existing findings without weakening the required unused-file gate above.
+      # Knip config/parser failures remain nonzero, even with --no-exit-code.
+      - name: Report unused production frontend files and exports
+        run: pnpm --filter frontend exec knip --production --include files,exports --no-exit-code
 
       - name: Verify generated API contract freshness
         run: pnpm --filter frontend run check:api-types
