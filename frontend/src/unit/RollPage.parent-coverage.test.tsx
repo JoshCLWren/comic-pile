@@ -760,6 +760,26 @@ describe('RollPage parent handlers', () => {
     expect(spies.roll).not.toHaveBeenCalled()
   })
 
+  it('shows a visible loading state while the exact manual issue resolves', async () => {
+    let resolveIssue: ((issue: typeof exactIssue) => void) | null = null
+    spies.getIssue.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveIssue = resolve
+    }))
+    bootstrapData.roll_pool = [{ id: 1, title: 'Saga', format: 'Comic', issue_id: 11, issue_number: '2' }]
+    const user = userEvent.setup()
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    expect(await screen.findByTestId('manual-read-loading')).toBeInTheDocument()
+    expect(screen.queryByTestId('manual-rating-stage')).not.toBeInTheDocument()
+    await act(async () => {
+      resolveIssue?.({ ...exactIssue })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.queryByTestId('manual-read-loading')).not.toBeInTheDocument()
+  })
+
   it('saves manual Read Now once through the direct command and leaves an unrelated offer intact', async () => {
     bootstrapData.pending_thread_id = 1
     bootstrapData.active_thread = {

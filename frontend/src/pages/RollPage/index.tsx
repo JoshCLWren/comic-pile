@@ -645,6 +645,15 @@ export default function RollPage() {
       </div>
 
       <div className="flex-1 flex flex-col min-h-0">
+        {manualRead.isResolving && !state.isRatingView && (
+          <p
+            role="status"
+            data-testid="manual-read-loading"
+            className="mx-4 mt-3 text-sm text-[var(--theme-text-muted)]"
+          >
+            Loading exact issue…
+          </p>
+        )}
         {/* Explicit resolution failure for manual Read Now. The reader keeps
             Roll state and gets a retry instead of a silently substituted comic. */}
         {manualRead.error && !state.isRatingView && (

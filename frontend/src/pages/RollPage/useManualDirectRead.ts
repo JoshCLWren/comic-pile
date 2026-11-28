@@ -14,6 +14,7 @@ interface UseManualDirectReadParams {
     threadId: number | null,
     result?: number | null,
     metadata?: ThreadMetadata | null,
+    keepPendingSuppressed?: boolean,
   ) => Promise<void>
   /** Counter-only series need the existing tracking setup flow before a read. */
   onTrackingRequired: (thread: RollBootstrapThread) => void
@@ -94,11 +95,10 @@ export function useManualDirectRead({
           next_issue_number: null,
           last_rolled_result: null,
         }
-        await enterRatingView(thread.id, null, metadata)
-        // `enterRatingView` clears pending auto-open for rolled sessions. A
-        // manual session must keep an unrelated pending offer suppressed: it
-        // stays server-side but cannot replace the exact issue on screen.
-        state.suppressPendingAutoOpenRef.current = true
+        // Keep an unrelated pending offer suppressed from the first render of
+        // the manual workspace; it stays server-side but cannot replace the
+        // exact issue on screen.
+        await enterRatingView(thread.id, null, metadata, true)
         state.setManualDirectRead({ threadId: thread.id, issueId: issue.id })
         // Direct reads keep the shared card's default rather than the rolled
         // workspace's lower starting point (#5756 / MQA-ROLL-017).

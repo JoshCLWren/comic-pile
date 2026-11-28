@@ -113,6 +113,7 @@ export function useRollRating({
       threadId: number | null,
       result: number | null = null,
       threadMetadata: ThreadMetadata | null = null,
+      keepPendingSuppressed = false,
     ) => {
       const ratingThread = buildRatingThread(threadId, result, threadMetadata, bootstrap?.active_thread)
       if (!ratingThread) {
@@ -142,7 +143,9 @@ export function useRollRating({
       setRating(3.0)
       setErrorMessage('')
       setIsRatingView(true)
-      suppressPendingAutoOpenRef.current = false
+      // Manual sessions keep an unrelated pending offer suppressed so it
+      // cannot replace the exact issue on screen (#6030).
+      suppressPendingAutoOpenRef.current = keepPendingSuppressed
     },
     [
       bootstrap,
