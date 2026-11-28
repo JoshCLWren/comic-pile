@@ -6,7 +6,7 @@
  *
  * The server builds bootstrap `roll_pool` and the scoped eligible ids from the
  * same committed die and cookie; the page must render exactly that window,
- * never a refill from beyond the die, a preview of the next reroll, or a d6
+ * including replenished faces, never a preview of the next reroll or a d6
  * fallback when a scoped read fails after a successful write.
  */
 import { render, screen } from '@testing-library/react'
@@ -109,7 +109,7 @@ const mockedUseBugReportRestore = cast<ReturnType<typeof vi.fn>>(vi.mocked(useBu
 
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
-const SERIES = Array.from({ length: 12 }, (_, index) => ({
+const SERIES = Array.from({ length: 24 }, (_, index) => ({
   id: index + 1,
   title: `Series ${index + 1}`,
   format: 'Comic',
@@ -117,9 +117,9 @@ const SERIES = Array.from({ length: 12 }, (_, index) => ({
   issue_number: '1',
 }))
 
-/** The committed pool for `die` with series 1 snoozed: top `die`, then snoozes removed. */
+/** The committed pool for `die` with series 1 snoozed: exclude snoozes, then take `die`. */
 function committedPool(die: number) {
-  return SERIES.slice(0, die).filter((thread) => thread.id !== 1)
+  return SERIES.filter((thread) => thread.id !== 1).slice(0, die)
 }
 
 function serve(die: number, eligible: { data?: unknown; isError?: boolean }) {
@@ -214,10 +214,13 @@ describe.each([
 
   it.each([
     // [committed die, in play]: the issue's table after Roll Again passed series 1.
-    [8, 7],
-    [6, 5],
-    [10, 9],
-    [20, 11],
+    [2, 2],
+    [4, 4],
+    [6, 6],
+    [8, 8],
+    [10, 10],
+    [12, 12],
+    [20, 20],
   ])('d%i shows the committed window without the snoozed series (%i in play)', (die, inPlay) => {
     const pool = serve(die, committedIds(die))
 
@@ -228,8 +231,8 @@ describe.each([
     const faces = renderedFaces()
     expect(faces).toEqual(pool.map((thread) => thread.title))
     expect(faces).not.toContain('Series 1')
-    // Never a refill from beyond the die window.
-    expect(faces.every((title) => Number(title.split(' ')[1]) <= die)).toBe(true)
+    // The next eligible rank replenishes the final face.
+    expect(faces[die - 1]).toBe(`Series ${die + 1}`)
   })
 
   it('keeps the committed die and pool when the scoped eligible read fails after a write', () => {
@@ -238,7 +241,7 @@ describe.each([
     renderRollPage()
 
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
-    expect(screen.getByText('7 in play')).toBeInTheDocument()
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
     expect(renderedFaces()).toEqual(pool.map((thread) => thread.title))
   })
 })

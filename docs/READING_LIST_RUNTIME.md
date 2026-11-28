@@ -33,9 +33,8 @@ their frontiers, while cyclic Threads report a `reading_cycle` blocker with the
 exact Issues needed for repair.
 
 The canonical surfaces consume this authority; per-surface activation is
-described below. The Roll pool first takes the top-`die` eligible window, then
-removes this browser's temporary snoozes. It never backfills from below the die,
-so the effective pool can only shrink. Collection exclusions use stable
+described below. The Roll pool removes this browser's temporary snoozes before taking the first
+`die` eligible series in queue order. Only genuine scarcity reduces its size (#6029). Collection exclusions use stable
 Issue/Thread identities and normalized volume IDs, including ComicVine numeric and
 `4050-` spellings; titles never infer identity.
 
@@ -178,7 +177,7 @@ Database-backed Rust tests cover the runtime and fail with setup instructions wh
   behavior.
 - Unit tests in `native/roll-service/src/roll_pool.rs`,
   `native/roll-service/src/queue.rs`, and
-  `native/roll-service/src/reading_constraints.rs` cover no-backfill snoozes,
+  `native/roll-service/src/reading_constraints.rs` cover replenishing snoozes,
   activation combinations, frontier derivation, and concurrency.
 
 Every native route module also requires a DB-backed HTTP test, enforced by

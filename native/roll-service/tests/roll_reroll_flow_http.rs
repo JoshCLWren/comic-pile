@@ -312,13 +312,13 @@ fn ints(body: &Value, field: &str) -> Vec<i32> {
         .collect()
 }
 
-/// The committed pool: the top `die` series in queue order, then snoozes removed.
+/// The committed pool: the first `die` non-snoozed series in queue order.
 fn window(threads: &[i32], die: usize, snoozed: &[i32]) -> Vec<i32> {
     threads
         .iter()
-        .take(die)
         .copied()
         .filter(|id| !snoozed.contains(id))
+        .take(die)
         .collect()
 }
 
@@ -367,7 +367,7 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     let d8 = reader.eligible(&snoozed).await;
     assert_eq!(d8["die"], 8);
     assert_eq!(ints(&d8, "thread_ids"), window(&threads, 8, &snoozed));
-    assert_eq!(ints(&d8, "thread_ids").len(), 7);
+    assert_eq!(ints(&d8, "thread_ids").len(), 8);
     let boot = reader.bootstrap(&snoozed).await;
     assert_eq!(
         rollable_threads(&boot),
@@ -376,8 +376,8 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     );
     assert_eq!(boot["pending_thread_id"], b);
 
-    // Manual dice keep the snooze in every window and never backfill it.
-    for (die, expected) in [(6, 5), (8, 7), (10, 9), (20, 19)] {
+    // Every manual die keeps the snooze and replenishes from the queue.
+    for (die, expected) in [(2, 2), (4, 4), (6, 6), (8, 8), (10, 10), (12, 12), (20, 20)] {
         reader.manual(die).await;
         assert_eq!(reader.die().await, i64::from(die));
         let eligible = reader.eligible(&snoozed).await;
@@ -392,8 +392,8 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         let boot = reader.bootstrap(&snoozed).await;
         assert_eq!(rollable_threads(&boot), ids, "d{die} bootstrap agrees");
     }
-    // Rank 21 never backfills the snoozed series at d20.
-    assert!(!ints(&reader.eligible(&snoozed).await, "thread_ids").contains(&threads[20]));
+    // Rank 21 fills the vacant face at d20.
+    assert!(ints(&reader.eligible(&snoozed).await, "thread_ids").contains(&threads[20]));
 
     // Manual selection is not a pin: consecutive rerolls advance one step each,
     // keep every earlier snooze and saturate at d20.
@@ -410,6 +410,10 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         );
         assert_eq!(reader.die().await, i64::from(expected_die));
         let eligible = reader.eligible(&snoozed).await;
+        let expected = window(&threads, expected_die as usize, &snoozed);
+        assert!(expected.contains(&winner));
+        assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), expected);
+        assert_eq!(expected.len(), expected_die as usize);
         assert_eq!(
             ints(&eligible, "thread_ids"),
             window(&threads, expected_die as usize, &snoozed)
@@ -685,11 +689,11 @@ async fn a_replayed_roll_again_records_one_snooze_and_steps_the_die_once() {
 }
 
 #[tokio::test]
-async fn an_exhausted_window_asks_for_reset_and_reset_restores_d6() {
+async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
     let (reader, threads) = reader_with_series(7).await;
     reader.bootstrap(&[]).await;
     reader.manual(2).await;
-    // d2 holds series 1 and 2. Roll, then pass on each until the window is empty.
+    // Roll, then pass on each until every remaining series has been tried.
     let first = reader.offer(&[]).await;
     let mut snoozed: Vec<i32> = Vec::new();
     let mut pending = first["thread_id"].as_i64().unwrap() as i32;
@@ -707,9 +711,10 @@ async fn an_exhausted_window_asks_for_reset_and_reset_restores_d6() {
         assert_eq!(body["snoozed_thread_id"], pending);
         pending = body["thread_id"].as_i64().unwrap() as i32;
         die = body["die_size"].as_i64().unwrap();
-        assert!(snoozed.len() < threads.len(), "the window must exhaust");
+        assert!(snoozed.len() < threads.len(), "the library must exhaust");
     }
     // A failed offer records nothing: the die stays where the last commit left it.
+    assert_eq!(snoozed.len(), threads.len() - 1);
     assert_eq!(reader.die().await, die);
     assert!(ints(&reader.eligible(&snoozed).await, "thread_ids")
         .iter()

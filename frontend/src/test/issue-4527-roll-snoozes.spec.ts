@@ -80,6 +80,7 @@ for (const count of [1, 25]) {
       await page.reload()
       await expect(page.locator('[data-roll-pool]')).toBeVisible()
       await expect(page.locator('[data-roll-pool]').getByText('Daily Comic 1', { exact: true })).toHaveCount(0)
+      await expect(page.locator('[data-roll-pool]').getByText('Daily Comic 21', { exact: true })).toBeAttached()
     }
   })
 }

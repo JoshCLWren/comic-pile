@@ -316,10 +316,9 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
 
 /// Select the committed die's eligible identifiers.
 ///
-/// The committed die bounds the pool and the browser's temporary snoozes leave
-/// that window afterwards, exactly as [`crate::roll_pool::offer_frontiers`]
-/// does for `POST /api/v2/roll/offer`, so a snoozed face is never backfilled
-/// from beyond the die. An unacted-on offer is part of the committed pool: the
+/// Browser snoozes are excluded before the committed die limit, exactly as
+/// [`crate::roll_pool::offer_frontiers`] does for `POST /api/v2/roll/offer`.
+/// An unacted-on offer remains in the pool when eligible and in range: the
 /// die step and exclusion a later Roll Again records are not previewed here.
 fn select_eligible(
     inputs: option_inputs::OptionInputs,
@@ -618,18 +617,17 @@ mod tests {
         let snoozed = HashSet::from([2, 3]);
         let offer = offer_frontiers(&candidates, &snoozed, 4);
         let offer_ids: Vec<i32> = offer.iter().map(|item| item.issue_id).collect();
-        // The d4 window is chosen first; snoozed faces are not backfilled
-        // from deeper ranks.
-        assert_eq!(offer_ids, vec![100, 400]);
+        // The next eligible ranks fill the two vacant faces.
+        assert_eq!(offer_ids, vec![100, 400, 500, 600]);
         assert_eq!(
             offer_ids,
             candidates
                 .iter()
-                .take(4)
                 .filter(|item| !snoozed.contains(&item.thread_id))
+                .take(4)
                 .map(|item| item.issue_id)
                 .collect::<Vec<_>>(),
-            "the die bound is applied before the snoozes"
+            "the die bound is applied after the snoozes"
         );
     }
 
@@ -722,9 +720,9 @@ mod tests {
             "the reported pool is the offer pool for the same browser snoozes"
         );
         assert_eq!(ints(&snoozed_eligible, "thread_ids"), expected_threads);
-        // Snoozed faces are not backfilled: the d4 window still holds thread 40.
-        assert_eq!(ints(&snoozed_eligible, "issue_ids"), vec![100, 400]);
-        assert_eq!(ints(&snoozed_eligible, "thread_ids"), vec![10, 40]);
+        // The next two eligible series replace the snoozed faces.
+        assert_eq!(ints(&snoozed_eligible, "issue_ids"), vec![100, 400, 500, 600]);
+        assert_eq!(ints(&snoozed_eligible, "thread_ids"), vec![10, 40, 50, 60]);
 
         // A pool that is empty only because every eligible thread was
         // browser-snoozed still reports `ready`, from the candidates before
@@ -761,12 +759,12 @@ mod tests {
         assert_eq!(ints(&eligible, "thread_ids"), vec![10, 20, 30, 40]);
         assert_eq!(ints(&eligible, "issue_ids"), vec![100, 200, 300, 400]);
 
-        // Browser snoozes leave the committed window without a backfill.
+        // Browser snoozes replenish the committed window.
         let (status, snoozed) = fixture
             .get("/api/v2/roll/eligible-issue-ids?snoozed=20", Some(&token))
             .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(ints(&snoozed, "thread_ids"), vec![10, 30, 40]);
+        assert_eq!(ints(&snoozed, "thread_ids"), vec![10, 30, 40, 50]);
 
         // Both resources agree on the committed die.
         let (status, die) = fixture.get("/api/v2/roll/die-state", Some(&token)).await;

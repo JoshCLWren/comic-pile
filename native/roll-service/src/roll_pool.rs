@@ -1,12 +1,9 @@
 //! Shared bounding for the Option E Roll pool.
 //!
-//! Bootstrap and the Roll offer must rank the same validated frontiers and
-//! apply the same top-`die` bound **before** this browser's temporary snoozes
-//! are removed, so a snoozed face is never backfilled from a rank below the
-//! die (owner decision #4405, MQA-ROLL-014). The pool shrinks as snoozes
-//! accumulate; when the whole top-`die` window is snoozed the offer reports
-//! exhaustion instead of refilling from deeper ranks. Legacy session skips
-//! and durable backoff remain outside this pool.
+//! Bootstrap, scoped resources and Roll offers rank the same validated frontiers.
+//! Exclude browser snoozes before taking the first die-sized window (#6029).
+//! Only genuine eligible non-snoozed scarcity leaves faces empty.
+//! Legacy session skips and durable backoff remain outside this pool.
 use crate::reading_constraints::EligibleFrontier;
 use std::collections::HashSet;
 
@@ -14,9 +11,7 @@ use std::collections::HashSet;
 /// accepts, whether they arrive in a request body or in a query parameter.
 pub(crate) const MAX_TEMPORARY_SNOOZES: usize = 200;
 
-/// Take the highest-ranked `die` candidates, then drop the excluded ones, so
-/// the effective pool can only shrink below the die. A candidate ranked
-/// beyond the die never enters because an earlier face was snoozed.
+/// Exclude snoozed candidates before bounding the ranked pool.
 pub(crate) fn bounded_pool<T>(
     candidates: impl IntoIterator<Item = T>,
     is_excluded: impl Fn(&T) -> bool,
@@ -24,8 +19,8 @@ pub(crate) fn bounded_pool<T>(
 ) -> Vec<T> {
     candidates
         .into_iter()
-        .take(die.max(0) as usize)
         .filter(|candidate| !is_excluded(candidate))
+        .take(die.max(0) as usize)
         .collect()
 }
 
@@ -38,8 +33,7 @@ pub(crate) fn in_play_frontiers(
     bounded_pool(candidates.iter().copied(), |_| false, die)
 }
 
-/// The offer pool: the top-`die` frontiers minus this browser's temporary
-/// snoozes. Backfill from below the die never happens; the pool only shrinks.
+/// The offer pool: the first `die` eligible frontiers not temporarily snoozed.
 pub(crate) fn offer_frontiers(
     candidates: &[EligibleFrontier],
     excluded: &HashSet<i32>,
@@ -94,14 +88,14 @@ mod tests {
     }
 
     #[test]
-    fn snoozed_faces_never_backfill_from_beyond_the_die() {
+    fn snoozed_faces_replenish_in_queue_order() {
         let candidates: Vec<_> = (1..=12).map(frontier).collect();
         let excluded = HashSet::from([2, 3]);
 
-        // The d10 window is chosen first; snoozes only remove faces from it.
+        // Snoozes are removed first, so ranks 11 and 12 fill the vacant faces.
         let offer = offer_frontiers(&candidates, &excluded, 10);
         let ids: Vec<_> = offer.iter().map(|candidate| candidate.thread_id).collect();
-        assert_eq!(ids, vec![1, 4, 5, 6, 7, 8, 9, 10]);
+        assert_eq!(ids, vec![1, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
         let in_play = in_play_frontiers(&candidates, 10);
         assert_eq!(
@@ -120,37 +114,34 @@ mod tests {
     }
 
     #[test]
-    fn the_pool_shrinks_one_face_per_snooze_without_backfill() {
-        // The reported MQA-ROLL-014 regression: consecutive rerolls left
-        // 19-20 of d20 in play while pulling series ranked beyond the top 20
-        // into the pool. Snoozes can only remove faces from the top-die
-        // window, so the in-play count drops one per snooze.
+    fn every_die_replenishes_until_genuine_scarcity() {
         let candidates: Vec<_> = (1..=45).map(frontier).collect();
-        let mut snoozed: HashSet<i32> = HashSet::new();
-        let mut remaining = 20_usize;
-        for _ in 0..6 {
-            snoozed.insert(snoozed.len() as i32 + 1);
-            let pool = offer_frontiers(&candidates, &snoozed, 20);
-            remaining -= 1;
-            assert_eq!(pool.len(), remaining);
-            assert!(
-                pool.iter().all(|candidate| candidate.thread_id <= 20),
-                "no face may enter from a rank below the die"
-            );
+        let mut snoozed = HashSet::from([30, 44]);
+        for passed in 1..=6 {
+            snoozed.insert(passed);
+            for die in [2, 4, 6, 8, 10, 12, 20] {
+                let ids: Vec<_> = offer_frontiers(&candidates, &snoozed, die)
+                    .iter()
+                    .map(|candidate| candidate.thread_id)
+                    .collect();
+                assert_eq!(ids, (passed + 1..=passed + die).collect::<Vec<_>>());
+            }
         }
-        assert_eq!(remaining, 14);
     }
 
     #[test]
-    fn snoozing_every_face_of_the_die_exhausts_the_pool() {
+    fn snoozing_the_initial_window_replenishes_then_exhausts_only_at_scarcity() {
         let candidates: Vec<_> = (1..=45).map(frontier).collect();
-        let excluded = (1..=20).collect();
-        let pool = offer_frontiers(&candidates, &excluded, 20);
-        assert!(
-            pool.is_empty(),
-            "the snoozed top-die window is not refilled from ranks 21+"
-        );
-        // Clearing the temporary snoozes restores the full logical pool.
+        for (excluded_count, expected_count) in [(20, 20), (26, 19), (44, 1), (45, 0)] {
+            let excluded = (1..=excluded_count).collect();
+            let pool = offer_frontiers(&candidates, &excluded, 20);
+            assert_eq!(pool.len(), expected_count);
+            let ids: Vec<_> = pool.iter().map(|candidate| candidate.thread_id).collect();
+            assert_eq!(
+                ids,
+                (excluded_count + 1..=45).take(expected_count).collect::<Vec<_>>()
+            );
+        }
         assert_eq!(offer_frontiers(&candidates, &HashSet::new(), 20).len(), 20);
     }
 
