@@ -12,7 +12,8 @@ import {
   invalidateAfterResumeRecovery,
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
-  invalidateCurrentSessionAfterSnooze,
+  invalidateRollResourcesAfterSnooze,
+  applyCommittedRollDie,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -504,13 +505,65 @@ describe('targeted cache effects', () => {
     expect(resetQueries).not.toHaveBeenCalled()
   })
 
-  it('treats snooze session reconciliation as a no-op after session.current retirement (#4839)', async () => {
+  it('refreshes the scoped die, eligible pool and cards after a committed snooze (#6029)', async () => {
     const { client, invalidateQueries, resetQueries } = createSpiedClient()
 
-    await invalidateCurrentSessionAfterSnooze(client)
+    await invalidateRollResourcesAfterSnooze(client)
 
-    expect(invalidateQueries).not.toHaveBeenCalled()
+    // The die and pool reads reject on a failed refetch so the snooze hook
+    // reports a failed refresh instead of a stale "success".
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      { queryKey: queryKeys.roll.dieState(), exact: true },
+      { throwOnError: true },
+    )
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      { queryKey: queryKeys.roll.eligibleIssueIdsAll() },
+      { throwOnError: true },
+    )
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
+    expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
     expect(resetQueries).not.toHaveBeenCalled()
+  })
+
+  it('seeds the committed die so a failed die-state refetch keeps it (#6029)', () => {
+    const client = new QueryClient()
+
+    applyCommittedRollDie(client, 8)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toEqual({
+      die: 8,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: null,
+    })
+
+    client.setQueryData(queryKeys.roll.dieState(), {
+      die: 8,
+      ladder: [2, 4, 6, 8, 10, 12, 20],
+      default_die: 6,
+      last_roll: { thread_id: 3 },
+    })
+    applyCommittedRollDie(client, 10)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({
+      die: 10,
+      last_roll: { thread_id: 3 },
+    })
+
+    // An off-ladder value is never published as the committed die.
+    applyCommittedRollDie(client, 7)
+    expect(client.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 10 })
+  })
+
+  it('stamps the write and cancels pool reads started before it (#6029)', () => {
+    const { client, cancelQueries } = createSpiedClient()
+    const before = Date.now()
+
+    applyCommittedRollDie(client, 8)
+
+    // A pool read in flight before the write could land afterwards and look
+    // current; it is cancelled, so only reads started after the write count.
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBeGreaterThanOrEqual(before)
   })
 
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {
@@ -688,7 +741,9 @@ describe('targeted cache effects', () => {
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'detail')).toBe(false)
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'snapshots')).toBe(true)
     expect(invalidatedKeys).not.toContainEqual([...queryKeys.session.all])
-    expect(setQueryData).not.toHaveBeenCalled()
+    // Regression (#6026): the cache-only Last read entry holds the undone rate.
+    expect(setQueryData).toHaveBeenCalledTimes(1)
+    expect(setQueryData).toHaveBeenCalledWith(queryKeys.roll.lastRead(), null)
   })
 
   it('reconciles retained and reader-progress surfaces on resume recovery', async () => {

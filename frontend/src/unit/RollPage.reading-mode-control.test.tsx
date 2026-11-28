@@ -49,8 +49,6 @@ function bootstrapWithMode(mode: SessionModeState | null | undefined): RollBoots
     roll_pool: [],
     snoozed_threads: [],
     snoozed_count: 0,
-    skipped_thread_ids: [],
-    skipped_threads: [],
     session_mode: toSessionMode(mode),
   }
 }
