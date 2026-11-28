@@ -666,10 +666,10 @@ describe('QueueThreadCard', () => {
     unmount()
   })
 
-  it('renders format label', () => {
+  it('does not render the retired format label', () => {
     const thread = createMockThread({})
     renderCard(thread)
-    expect(screen.getByText('Trade Paperback')).toBeInTheDocument()
+    expect(screen.queryByText('Trade Paperback')).not.toBeInTheDocument()
   })
 
   it('renders series metadata for a fully mapped series with year, volume, and publisher', () => {
