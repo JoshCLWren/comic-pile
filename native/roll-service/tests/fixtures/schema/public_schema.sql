@@ -2379,7 +2379,6 @@ CREATE UNIQUE INDEX uq_tags_private_names ON public.tags USING btree (owner_user
 --
 --
 
-\restrict izSvldyWu0xKdmaEURZ9m7AD1V0TS1HN3EEOESg6nMDzcQF2omDDJDZfyDbIDOu
 
 
 
@@ -4196,9 +4195,3 @@ CREATE TABLE public.users (
 --
 
 CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, session_id, thread_id, issue_id, selected_thread_id, source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.assign_event_owner();
-
---
--- PostgreSQL database dump complete
---
-
-\unrestrict izSvldyWu0xKdmaEURZ9m7AD1V0TS1HN3EEOESg6nMDzcQF2omDDJDZfyDbIDOu

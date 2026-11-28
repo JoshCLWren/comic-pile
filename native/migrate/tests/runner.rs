@@ -966,16 +966,16 @@ async fn schema_drift_check_detects_added_column_index_and_constraint() {
         .await
         .unwrap();
 
-    // Dropped index (drop an existing index from baseline schema)
+    // Dropped index (drop an existing index from the migrated schema)
     client
-        .batch_execute("DROP INDEX public.ix_threads_user_id;")
+        .batch_execute("DROP INDEX public.ix_thread_status;")
         .await
         .unwrap();
     let missing_index = pg_dump_schema(&db.url);
     assert_schema_dump_rejects_mutation(&missing_index);
     client
         .batch_execute(
-            "CREATE INDEX ix_threads_user_id ON public.threads USING btree (user_id);",
+            "CREATE INDEX ix_thread_status ON public.threads USING btree (status);",
         )
         .await
         .unwrap();
