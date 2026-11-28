@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.error import URLError
 from urllib.parse import parse_qs, urlparse
+from urllib.request import Request
 
 import pytest
 
@@ -55,6 +57,53 @@ def _pull_pages(pulls: list[dict[str, object]]) -> recovery.FetchJson:
         return pulls if page == 1 else []
 
     return fetch
+
+
+def test_github_requests_use_single_absolute_api_base() -> None:
+    """Exercise all three callers through the real GitHub request constructor."""
+    seen: list[str] = []
+    expected = [
+        "https://api.github.com/repos/JoshCLWren/comic-pile/pulls/9",
+        "https://api.github.com/repos/JoshCLWren/comic-pile/pulls"
+        "?state=closed&base=main&sort=updated&direction=desc&per_page=100&page=1",
+        "https://api.github.com/repos/JoshCLWren/comic-pile/pulls/9/files?per_page=100&page=1",
+    ]
+
+    def load(request: Request, source: str) -> object:
+        assert source == "GitHub API"
+        seen.append(request.full_url)
+        assert request.full_url == expected[len(seen) - 1]
+        if len(seen) == 1:
+            return _pull(9, DEPLOYED_SHA)
+        if len(seen) == 2:
+            return [_pull(9, DEPLOYED_SHA)]
+        return [{"filename": "tests/test_roll.py"}]
+
+    def fetch(url: str) -> object:
+        return recovery._github_request(url, read_json=load)
+
+    repository = "JoshCLWren/comic-pile"
+    assert recovery._fetch_one(repository, 9, fetch).number == 9
+    discovered = recovery._discover(repository, since_hours=72, request_json=fetch)
+    assert [source.number for source in discovered] == [9]
+    assert recovery._changed_files(repository, 9, fetch) == (
+        [{"filename": "tests/test_roll.py"}],
+        True,
+    )
+    assert seen == expected
+
+
+def test_github_request_failure_does_not_expose_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Transport errors identify the source without echoing sensitive details."""
+
+    def fail(request: Request, timeout: int) -> None:
+        raise URLError("private diagnostic and credentials")
+
+    monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
+    with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: URLError$"):
+        recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
 
 def test_production_revision_accepts_only_healthy_native_identity() -> None:
@@ -159,6 +208,7 @@ def test_select_sources_rejects_a_lookback_beyond_its_bound() -> None:
         recovery.select_sources(
             "JoshCLWren/comic-pile",
             since_hours=recovery.MAX_LOOKBACK_HOURS + 1,
+            fetch_revision=lambda: DEPLOYED_SHA,
         )
 
 
