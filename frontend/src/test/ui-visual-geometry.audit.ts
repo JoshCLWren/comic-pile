@@ -141,6 +141,8 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
   const expectedThreadIds = await gallery.locator('[data-roll-face]').evaluateAll((faces) =>
     faces.map((face) => face.getAttribute('data-roll-thread-id') ?? ''))
+  expect(expectedThreadIds).not.toContain('')
+  expect(new Set(expectedThreadIds).size).toBe(total)
   const visitedThreadIds = new Set([await active.getAttribute('data-roll-thread-id') ?? ''])
   const swipeToNext = async () => {
     const bounds = await track.boundingBox()
