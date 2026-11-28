@@ -1,40 +1,39 @@
-utc: 2026-11-28T22:43:21Z
-uptime: 453.99s load: 0.50 0.62 0.36
-processes: 179
+utc: 2026-11-28T22:43:38Z
+uptime: 470.63s load: 1.75 0.89 0.46
+processes: 190
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1313       10700          51        4365       14669
+Mem:           15983        1748        8489          51        6141       14234
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   61G   84G  42% /
-/dev/root       145G   61G   84G  42% /
+/dev/root       145G   62G   83G  43% /
+/dev/root       145G   62G   83G  43% /
 --- top rss (KiB, name only)
-344392 opencode.exe
-165344 Runner.Worker
-122952 provjobd1321847
-108348 Runner.Listener
-90036 opencode
-82920 dockerd
+356416 opencode.exe
+165264 Runner.Worker
+151248 dockerd
+116176 provjobd1321847
+108352 Runner.Listener
+89688 opencode
+64540 docker-buildx
+58988 apt-get
+56308 containerd
 56020 php-fpm8.5
-45616 containerd
-43920 ExtHandler
+43972 ExtHandler
+37820 opencode-pty
 36808 Daemon
-35892 opencode-pty
-29848 networkd-dispat
-21400 php-fpm8.5
-21400 php-fpm8.5
-17748 systemd-journal
+30396 docker-compose
+29856 networkd-dispat
 --- top cpu (name only)
- 5.8 opencode.exe
- 2.8 Runner.Worker
- 1.9 provjobd1321847
- 1.4 hv_kvp_daemon
- 0.7 systemd
- 0.4 Runner.Listener
- 0.3 opencode
- 0.2 ExtHandler
+80.0 unpigz
+77.3 apt-get
+25.0 dpkg
+ 5.7 opencode.exe
+ 3.2 docker-buildx
+ 2.7 Runner.Worker
+ 2.3 containerd
+ 2.0 provjobd1321847
 --- kernel oom/kill
 --- shutdown/session signals
-2026-11-28T22:36:00+00:00 runnervm3lb7s python3[1488]: 2026-11-28T22:36:00.474247Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=8820300b-52af-4a2e-b08a-74901513e63c, current=cda149c9-6bc7-4dab-9d5c-9ee0dcb7581b). Resetting timestamp watermark due to reboot.
 2026-11-28T22:36:01+00:00 runnervm3lb7s hosted-compute-agent[2150]: {"level":"INFO","ts":1795905361.5607781,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
