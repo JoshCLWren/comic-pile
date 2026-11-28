@@ -474,6 +474,17 @@ enum Boundary {
     LostResponseReplay,
 }
 
+impl Boundary {
+    /// Keep the seeded username under the auth DTO's 50-character bound.
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::AcquireBeforeWrite => "b-acquire",
+            Self::TransactionLockBeforeWrite => "b-lock",
+            Self::LostResponseReplay => "b-replay",
+        }
+    }
+}
+
 /// Table-driven recovery boundaries for the same rating mutation. Every case
 /// must end with one committed event and no duplicate history or side effects.
 #[tokio::test]
@@ -487,12 +498,15 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
         let key = format!("6039-boundary-{name}");
         let mut ctx = setup(&format!("db-boundary-{name}"), 1, 150).await;
         let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
+        let token = ctx.token.clone();
+        let csrf = ctx.csrf.clone();
+        let uri = format!("/api/v2/issues/{issue_id}");
         let request = || {
             authed(
                 "PATCH",
-                &format!("/api/v2/issues/{issue_id}"),
-                &ctx.token,
-                &ctx.csrf,
+                &uri,
+                &token,
+                &csrf,
                 Some(json!({
                     "status": "read",
                     "rating": 4.0,
