@@ -39,9 +39,21 @@ const ANONYMOUS_KEY = 'anonymous'
 
 type Listener = () => void
 
+interface Snapshot {
+  /** Effective serialized value; identical raw values share one snapshot. */
+  raw: string | null
+  selection: RollPendingSelection | null
+}
+
 /** Cached snapshots keep `getSnapshot` referentially stable per user key. */
-const snapshots = new Map<string, RollPendingSelection | null>()
+const snapshots = new Map<string, Snapshot>()
 const listeners = new Map<string, Set<Listener>>()
+/** Channel-only values keep a selection when browser storage is blocked. */
+const remoteValues = new Map<string, string>()
+/** Reject an older cross-tab message that arrives after a newer local write. */
+const lastMessageAt = new Map<string, number>()
+
+type ChannelMessage = { key?: unknown; selection?: unknown; at?: unknown }
 
 function channel(): BroadcastChannel | null {
   try {
@@ -54,14 +66,32 @@ function channel(): BroadcastChannel | null {
 }
 
 let broadcast: BroadcastChannel | null = null
+let storageHandler: ((event: StorageEvent) => void) | null = null
+let channelHandler: ((event: MessageEvent<ChannelMessage>) => void) | null = null
+let transportChannel: BroadcastChannel | null = null
+let transportInitialized = false
 
-function publish(key: string, selection: RollPendingSelection | null, origin: 'local' | 'remote'): void {
-  snapshots.set(key, selection)
+/**
+ * Apply one change to the cache, then notify every subscribed reader once.
+ *
+ * An unchanged raw value is a no-op: it prevents the `storage` event and the
+ * BroadcastChannel from double-notifying mounted components for one change.
+ */
+function applySnapshot(
+  key: string,
+  raw: string | null,
+  selection: RollPendingSelection | null,
+  at: number,
+  broadcastLocally: boolean,
+): void {
+  const previous = snapshots.get(key)
+  if (previous?.raw === raw) return
+  snapshots.set(key, { raw, selection })
   for (const listener of listeners.get(key) ?? []) listener()
-  if (origin === 'local') {
+  if (broadcastLocally) {
     broadcast ??= channel()
     try {
-      broadcast?.postMessage({ key, selection })
+      broadcast?.postMessage({ key, selection, at })
     } catch {
       // Storage events still mirror the change when a channel is unavailable.
     }
@@ -103,18 +133,39 @@ export function pendingSelectionStorageKey(userId: number | string | null | unde
   return `${STORAGE_KEY_PREFIX}${encodeURIComponent(id)}`
 }
 
-/** Read the current browser-owned selection for one reader. */
-export function readPendingSelection(userId: number | string | null | undefined): RollPendingSelection | null {
-  const key = pendingSelectionStorageKey(userId)
-  if (snapshots.has(key)) return snapshots.get(key) ?? null
-  let raw: string | null = null
+/**
+ * Read the effective raw record for one key.
+ *
+ * `undefined` means storage could not be read (private browsing); callers then
+ * keep the last in-tab snapshot. A channel-only value is used only when the
+ * browser has no stored record for this key.
+ */
+function readRaw(key: string): string | null | undefined {
+  let raw: string | null
   try {
     raw = globalThis.localStorage?.getItem(key) ?? null
   } catch {
-    // Private browsing must still allow a pending selection for this tab.
+    return undefined
   }
+  return raw ?? remoteValues.get(key) ?? null
+}
+
+/**
+ * Read the current browser-owned selection for one reader.
+ *
+ * Storage is read on every call: a tab with no mounted subscriber (for example
+ * one sitting on the Queue page) still sees another tab's clear when it returns
+ * to Roll. The parsed value is cached by its raw record so React's
+ * `useSyncExternalStore` remains referentially stable while nothing changes.
+ */
+export function readPendingSelection(userId: number | string | null | undefined): RollPendingSelection | null {
+  const key = pendingSelectionStorageKey(userId)
+  const stored = readRaw(key)
+  const cached = snapshots.get(key)
+  const raw = stored === undefined ? cached?.raw ?? null : stored
+  if (cached?.raw === raw) return cached.selection
   const selection = parsePendingSelection(raw)
-  snapshots.set(key, selection)
+  snapshots.set(key, { raw, selection })
   return selection
 }
 
@@ -134,12 +185,16 @@ export function writePendingSelection(
   }
   if (selection.issue_number != null) stored.issue_number = selection.issue_number
   if (selection.result != null) stored.result = selection.result
+  const raw = JSON.stringify(stored)
+  remoteValues.delete(key)
   try {
-    globalThis.localStorage?.setItem(key, JSON.stringify(stored))
+    globalThis.localStorage?.setItem(key, raw)
   } catch {
     // The in-memory snapshot still serves this tab when storage is blocked.
   }
-  publish(key, stored, 'local')
+  const at = Date.now()
+  lastMessageAt.set(key, at)
+  applySnapshot(key, raw, stored, at, true)
 }
 
 /**
@@ -155,12 +210,15 @@ export function clearPendingSelection(
   const key = pendingSelectionStorageKey(userId)
   const current = readPendingSelection(userId)
   if (issueId !== undefined && (current == null || current.issue_id !== issueId)) return
+  remoteValues.delete(key)
   try {
     globalThis.localStorage?.removeItem(key)
   } catch {
     // The in-memory snapshot is still cleared below.
   }
-  publish(key, null, 'local')
+  const at = Date.now()
+  lastMessageAt.set(key, at)
+  applySnapshot(key, null, null, at, true)
 }
 
 /** Clear every browser-owned selection for this reader (logout / Reset). */
@@ -169,9 +227,70 @@ export function clearAllPendingSelections(userId: number | string | null | undef
 }
 
 /**
- * Subscribe one reader's selection. Storage events cover cross-browser-process
- * changes; the BroadcastChannel covers same-process tabs even when storage is
- * blocked. Returns an unsubscribe function suitable for `useSyncExternalStore`.
+ * Install the cross-tab transports once per module, not once per subscriber.
+ *
+ * A tab that is not showing Roll has no subscriber, but its cache must still
+ * follow other tabs; a tab with N mounted subscribers must not apply the same
+ * remote change N times.
+ */
+function ensureTransport(): void {
+  if (transportInitialized) return
+  transportInitialized = true
+
+  const onStorage = (event: StorageEvent): void => {
+    const key = event.key
+    if (!key || !key.startsWith(STORAGE_KEY_PREFIX)) return
+    remoteValues.delete(key)
+    const raw = event.newValue
+    const at = Date.now()
+    lastMessageAt.set(key, at)
+    applySnapshot(key, raw ?? null, parsePendingSelection(raw), at, false)
+  }
+  try {
+    if (isWindowDefined() && typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', onStorage)
+      storageHandler = onStorage
+    }
+  } catch {
+    storageHandler = null
+  }
+
+  const onMessage = (event: MessageEvent<ChannelMessage>): void => {
+    const data = event.data
+    if (!isObject(data) || !isString(data.key)) return
+    const key = data.key
+    if (!key.startsWith(STORAGE_KEY_PREFIX)) return
+    const at = isNumber(data.at) ? data.at : Date.now()
+    if (at < (lastMessageAt.get(key) ?? 0)) return
+    lastMessageAt.set(key, at)
+    const selection = isObject(data.selection)
+      ? parsePendingSelection(JSON.stringify(data.selection))
+      : null
+    if (selection) {
+      const raw = JSON.stringify(selection)
+      remoteValues.set(key, raw)
+      applySnapshot(key, raw, selection, at, false)
+    } else {
+      remoteValues.delete(key)
+      applySnapshot(key, null, null, at, false)
+    }
+  }
+  const opened = channel()
+  if (opened != null) {
+    try {
+      opened.addEventListener('message', onMessage as (event: MessageEvent) => void)
+      transportChannel = opened
+      channelHandler = onMessage
+    } catch {
+      // A blocked channel still has the storage event as a cross-tab path.
+    }
+  }
+}
+
+/**
+ * Subscribe one reader's selection. The cross-tab transports are module-owned;
+ * this only registers a listener and returns an unsubscribe function suitable
+ * for `useSyncExternalStore`.
  */
 export function subscribePendingSelection(
   userId: number | string | null | undefined,
@@ -184,36 +303,11 @@ export function subscribePendingSelection(
     listeners.set(key, set)
   }
   set.add(listener)
-
-  const handleStorage = (event: StorageEvent): void => {
-    if (event.key !== key) return
-    publish(key, parsePendingSelection(event.newValue), 'remote')
-  }
-  const handleMessage = (event: MessageEvent<{ key?: unknown; selection?: unknown }>): void => {
-    const data = event.data
-    if (!isObject(data) || data.key !== key) return
-    const raw = isObject(data.selection) ? JSON.stringify(data.selection) : null
-    publish(key, parsePendingSelection(raw), 'remote')
-  }
-
-  let storageListener: ((event: StorageEvent) => void) | null = null
-  try {
-    if (isWindowDefined() && window.addEventListener != null) {
-      storageListener = handleStorage
-      window.addEventListener('storage', storageListener)
-    }
-  } catch {
-    storageListener = null
-  }
-
-  broadcast ??= channel()
-  broadcast?.addEventListener('message', handleMessage)
+  ensureTransport()
 
   return () => {
     set!.delete(listener)
     if (set!.size === 0) listeners.delete(key)
-    if (storageListener) window.removeEventListener('storage', storageListener)
-    broadcast?.removeEventListener('message', handleMessage)
   }
 }
 
@@ -221,10 +315,34 @@ export function subscribePendingSelection(
 export function resetRollPendingSelectionMemory(): void {
   snapshots.clear()
   listeners.clear()
+  remoteValues.clear()
+  lastMessageAt.clear()
+  if (storageHandler && isWindowDefined() && typeof window.removeEventListener === 'function') {
+    try {
+      window.removeEventListener('storage', storageHandler)
+    } catch {
+      // Ignore a host that cannot unregister the listener.
+    }
+  }
+  if (channelHandler && transportChannel) {
+    try {
+      transportChannel.removeEventListener(
+        'message',
+        channelHandler as (event: MessageEvent) => void,
+      )
+    } catch {
+      // Ignore a channel already closed by the host.
+    }
+  }
   try {
+    transportChannel?.close()
     broadcast?.close()
   } catch {
     // Ignore a channel already closed by the host.
   }
+  storageHandler = null
+  channelHandler = null
+  transportChannel = null
   broadcast = null
+  transportInitialized = false
 }
