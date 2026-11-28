@@ -516,6 +516,11 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
+    /// Initial connection creation on a loaded CI runner can exceed a short
+    /// pool timeout. Establish pool slots with a generous create timeout and
+    /// inject faults with a request-scoped deadline instead.
+    const CI_SAFE_POOL_TIMEOUT_MS: &str = "5000";
+
     /// #4732: a statement that never reached the server is transport state, not
     /// an internal error. A server-rejected statement and a value/shape defect
     /// stay 500.
@@ -639,7 +644,10 @@ mod tests {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
             "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("80".into()),
+            // A fresh PostgreSQL connection can take longer than a fault budget
+            // on CI. Establish the sole slot with a generous pool timeout; the
+            // exhaustion budget is injected by the scoped deadline below.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some(CI_SAFE_POOL_TIMEOUT_MS.into()),
             "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("500".into()),
             _ => None,
         })
@@ -648,9 +656,14 @@ mod tests {
         let _held = state.pool.get().await.expect("hold sole connection");
 
         let started = Instant::now();
-        let error = checkout(&state)
-            .await
-            .expect_err("sustained exhaustion should be unavailable");
+        // The only slot stays held, so the short shared budget must report a
+        // bounded 503 instead of waiting for the pool's CI-safe wait timeout.
+        let error = scope_request_deadline(
+            Instant::now() + Duration::from_millis(80),
+            checkout(&state),
+        )
+        .await
+        .expect_err("sustained exhaustion should be unavailable");
         let elapsed = started.elapsed();
         assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert!(error.is_database_unavailable());

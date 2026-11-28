@@ -25,6 +25,11 @@ static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 /// request budget; a fault budget is applied only to the request under test.
 const SETUP_REQUEST_TIMEOUT_MS: u64 = 3000;
 
+/// Initial connection creation on a loaded CI runner can exceed a short pool
+/// timeout. Keep create/wait timeouts generous for setup and slot reservation;
+/// inject faults with a request-scoped budget instead.
+const CI_SAFE_POOL_TIMEOUT_MS: u64 = 5000;
+
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -510,7 +515,7 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
     ] {
         let name = format!("{case:?}");
         let key = format!("6039-boundary-{name}");
-        let mut ctx = setup(case.prefix(), 1, 150).await;
+        let mut ctx = setup(case.prefix(), 1, CI_SAFE_POOL_TIMEOUT_MS).await;
         let (thread_id, issue_id) = seed_thread_issue(&ctx).await;
         let token = ctx.token.clone();
         let csrf = ctx.csrf.clone();
@@ -540,7 +545,11 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
                 // advisory lock from an independent transaction, let the request
                 // deadline expire, release, then retry with the same key.
                 fault_budget(&mut ctx, 300);
-                let blocker_state = fault_state(&ctx.url, 1, 150, 300);
+                // The blocker needs a CI-safe budget to establish its own
+                // connection; the constrained budget below applies only to the
+                // request under test.
+                let blocker_state =
+                    fault_state(&ctx.url, 1, CI_SAFE_POOL_TIMEOUT_MS, SETUP_REQUEST_TIMEOUT_MS);
                 let blocker = db::checkout(&blocker_state).await.unwrap();
                 blocker.batch_execute("BEGIN").await.unwrap();
                 blocker
@@ -599,7 +608,7 @@ async fn shared_deadline_recovery_covers_distinct_route_families() {
         ),
     ];
     for (family, method, path, body) in cases {
-        let ctx = setup(&format!("db-family-{family}"), 1, 150).await;
+        let ctx = setup(&format!("db-family-{family}"), 1, CI_SAFE_POOL_TIMEOUT_MS).await;
         let (_thread_id, issue_id) = seed_thread_issue(&ctx).await;
         let uri = path.replace("{issue_id}", &issue_id.to_string());
         let (status, response) = recover_after_hold(
@@ -613,14 +622,12 @@ async fn shared_deadline_recovery_covers_distinct_route_families() {
 
 #[tokio::test]
 async fn sustained_acquire_failure_returns_bounded_503() {
-    let mut ctx = setup("db-resilience-sustained", 1, 80).await;
+    let mut ctx = setup("db-resilience-sustained", 1, CI_SAFE_POOL_TIMEOUT_MS).await;
     let (_thread_id, issue_id) = seed_thread_issue(&ctx).await;
-    // Seed auth/thread/issue with the normal budget, then bound only the
-    // request under test. bcrypt cost 12 alone can exceed 500 ms.
+    // Reserve the only pool slot with the CI-safe pool timeout, then bound only
+    // the request under test. bcrypt cost 12 alone can exceed 500 ms.
+    let _held = ctx.state.pool.get().await.expect("hold sole connection");
     fault_budget(&mut ctx, 500);
-    let _held = db::checkout(&ctx.state)
-        .await
-        .expect("hold sole connection");
 
     let started = Instant::now();
     let (status, body) = send(
@@ -654,8 +661,10 @@ async fn sustained_acquire_failure_returns_bounded_503() {
 /// timings with and without the canonical checkout contract.
 #[tokio::test]
 async fn healthy_request_latency_is_measured_with_and_without_recovery() {
-    let ctx = setup("db-resilience-latency", 2, 150).await;
-    let mut control = fault_state(&ctx.url, 2, 150, SETUP_REQUEST_TIMEOUT_MS);
+    let ctx = setup("db-resilience-latency", 2, CI_SAFE_POOL_TIMEOUT_MS).await;
+    // Only the recovery flag differs from the canonical state; both get the
+    // same CI-safe pool timeout so a fresh connection is not the variable.
+    let mut control = fault_state(&ctx.url, 2, CI_SAFE_POOL_TIMEOUT_MS, SETUP_REQUEST_TIMEOUT_MS);
     Arc::get_mut(&mut control)
         .expect("control state is not shared")
         .connection_recovery = false;
@@ -692,7 +701,7 @@ async fn healthy_request_latency_is_measured_with_and_without_recovery() {
 /// request resetting the deadline or amplifying retries against a down pool.
 #[tokio::test]
 async fn concurrent_demand_under_failing_dependency_is_bounded() {
-    let ctx = setup("db-resilience-concurrent", 2, 150).await;
+    let ctx = setup("db-resilience-concurrent", 2, CI_SAFE_POOL_TIMEOUT_MS).await;
     let held_first = db::checkout(&ctx.state)
         .await
         .expect("hold first pool slot");
@@ -730,7 +739,7 @@ async fn concurrent_demand_under_failing_dependency_is_bounded() {
 /// write nothing and never be relabeled as transient availability failures.
 #[tokio::test]
 async fn permanent_input_errors_are_not_retried_or_relabeled() {
-    let ctx = setup("db-resilience-permanent", 1, 150).await;
+    let ctx = setup("db-resilience-permanent", 1, CI_SAFE_POOL_TIMEOUT_MS).await;
     let (_thread_id, issue_id) = seed_thread_issue(&ctx).await;
 
     for _ in 0..2 {
