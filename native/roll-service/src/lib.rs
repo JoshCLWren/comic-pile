@@ -895,8 +895,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         // GET /api/v1/threads/{thread_id} catch-all; without explicit pins
         // axum's method fallback would answer 405 instead of the 404 the
         // retirement contract requires. They dispatch no application logic.
-        // #4344: POST .../set-pending is retired outright and has no method
-        // overlap on its path, so it needs no pin and falls through to 404.
+        // #4344's legacy POST thread-selection alias is retired outright and
+        // has no method overlap on its path, so it needs no pin and falls
+        // through to 404.
         .route(
             "/api/v1/threads/check-duplicates",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
