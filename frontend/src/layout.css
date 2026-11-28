@@ -10,8 +10,9 @@
   }
 }
 
-/* The Roll cockpit fills the shell's usable dynamic viewport, not a second
-   viewport inside it. The shell remains the sole owner of nav clearance. */
+/* The authenticated Roll route uses a denser variant of the shell's main
+   padding above. The main element still owns the full nav/safe-area clearance;
+   the cockpit itself adds no second viewport or bottom padding. */
 @media (max-width: 767px) {
   [data-roll-shell] {
     min-height: 100vh;

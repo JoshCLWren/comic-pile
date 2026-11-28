@@ -180,9 +180,10 @@ export function carouselTransform(offset: number, coverWidth: number): string {
   return `translateX(calc(-50% + ${offset * step}px)) scale(${offset === 0 ? 1 : 0.84})`
 }
 
-/** Mobile dominant-cover width, matching the reference's clamp. */
-export function galleryCoverWidth(width: number): number {
-  return clamp(Math.round(width * 0.65), 140, 250)
+/** Mobile dominant-cover width, bounded by the measured 2:3 track and focus clearance. */
+export function galleryCoverWidth(width: number, trackHeight?: number): number {
+  const preferred = clamp(Math.round(width * 0.65), 140, 250)
+  return trackHeight == null ? preferred : Math.max(1, Math.min(preferred, Math.floor((trackHeight - 16) / 1.5)))
 }
 
 /** Pointer travel that counts as a swipe rather than a tap on a cover. */

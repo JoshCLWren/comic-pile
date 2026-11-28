@@ -128,7 +128,6 @@ test.describe('Night Shift Roll (#5981)', () => {
     await expect(counter).toHaveText(`${total} / ${total}`)
   })
 
-
   test('phone Roll keeps the active cover and controls above navigation through viewport changes (#6027)', async ({
     authenticatedPage,
   }, testInfo) => {
@@ -199,8 +198,22 @@ test.describe('Night Shift Roll (#5981)', () => {
     await expect(active).toHaveAttribute('data-roll-thread-id', first ?? '')
     await expect(active.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
     await overflow.click()
-    await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
+    const reset = page.getByRole('button', { name: 'Reset Dice', exact: true })
+    await expect(reset).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(reset).not.toBeVisible()
+    await expect(overflow).toBeFocused()
     await overflow.click()
+    await track.click({ position: { x: 5, y: 5 } })
+    await expect(reset).not.toBeVisible()
+    for (const [width, height] of [[320, 480], [667, 375]]) {
+      await page.setViewportSize({ width, height })
+      await expect(gallery).toBeVisible()
+      await pick.scrollIntoViewIfNeeded()
+      await pick.click({ trial: true })
+      await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+      await testInfo.attach(`roll-short-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
+    }
     for (const [width, height] of [[768, 1024], [1440, 900]]) {
       await page.setViewportSize({ width, height })
       await expect(gallery).toHaveCount(0)

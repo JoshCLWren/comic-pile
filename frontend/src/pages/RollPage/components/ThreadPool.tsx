@@ -5,6 +5,7 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import { useResponsive } from '../../../utils/responsive'
+import { resolveDisplayedPool } from '../displayPool'
 import { CoverBoard } from './CoverBoard'
 import { MobileGallery } from './MobileGallery'
 
@@ -81,14 +82,7 @@ export function ThreadPool({
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
   const cardByIssueId = new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card]))
-  // An explicitly empty scoped result means zero eligible faces, not a bootstrap fallback.
-  const displayPool = eligibleThreadIds != null
-    ? [...pool].sort((a, b) => {
-        const rankA = eligibleThreadIds.indexOf(a.id)
-        const rankB = eligibleThreadIds.indexOf(b.id)
-        return (rankA === -1 ? Number.MAX_SAFE_INTEGER : rankA) - (rankB === -1 ? Number.MAX_SAFE_INTEGER : rankB)
-      }).filter((thread) => eligibleThreadIds.includes(thread.id))
-    : pool
+  const displayPool = resolveDisplayedPool(pool, eligibleThreadIds)
 
   useEffect(() => {
     const returnedToRoll = wasRatingView.current && !isRatingView

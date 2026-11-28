@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useResponsive } from '../../../utils/responsive'
 import LazyDice3D from '../../../components/LazyDice3D'
 import Tooltip from '../../../components/Tooltip'
@@ -71,6 +72,30 @@ export function RollHeader({
   shuffleDisabled = false,
 }: RollHeaderProps) {
   const { isMobile } = useResponsive()
+  const overflowRef = useRef<HTMLDetailsElement>(null)
+
+  useEffect(() => {
+    if (!isMobile || isRatingView) return
+    const closeOutside = (event: PointerEvent) => {
+      const menu = overflowRef.current
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      const menu = overflowRef.current
+      if (event.key !== 'Escape' || !menu?.open) return
+      event.preventDefault()
+      menu.open = false
+      menu.querySelector('summary')?.focus()
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [isMobile, isRatingView])
   const effectiveDie = dieState?.die ?? currentDie
   // Scoped ladder is authoritative when present; the static ladder remains
   // the fallback while the die-state query settles or fails.
@@ -133,7 +158,7 @@ export function RollHeader({
 
   return (
     <header
-      className={`shrink-0 z-10 py-3 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-0 py-1 md:px-3'}`}
+      className={`shrink-0 z-10 md:py-4 ${isRatingView ? 'px-3 py-3 md:px-4' : 'px-0 py-1 md:px-3'}`}
     >
       {isRatingView ? (
         // The same tracks and shell as `RatingView`: the title/subtitle sit on
@@ -249,7 +274,7 @@ export function RollHeader({
                 Shuffle
               </button>
             )}
-            {isMobile && <details className="roll-header-overflow relative md:hidden">
+            {isMobile && <details ref={overflowRef} className="roll-header-overflow relative md:hidden">
               <summary aria-label="More Roll actions" className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center rounded-lg border border-[var(--theme-border)] text-xl focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">⋯</summary>
               <button type="button" disabled={setDiePending} aria-haspopup="dialog"
                 onClick={(event) => {

@@ -125,9 +125,11 @@ export function MobileGallery({
     move(event.key === 'ArrowRight' ? 1 : -1)
   }
 
-  const coverWidth = Math.max(1, Math.min(galleryCoverWidth(trackSize.width), Math.floor((trackSize.height - 16) / 1.5)))
+  const coverWidth = galleryCoverWidth(trackSize.width, trackSize.height)
   const activeThread = pool[wrapCarouselIndex(active, pool.length)]
   const activeCard = activeThread?.issue_id != null ? cardByIssueId.get(activeThread.issue_id) : undefined
+  const issueNumber = activeCard?.issue_number ?? activeThread?.issue_number
+  const liveMode = isRolling ? 'off' : 'polite'
   // SAFETY: custom CSS property carries the measured, aspect-ratio-bounded width.
   const trackStyle = {
     '--gallery-cover-w': `${coverWidth}px`,
@@ -183,8 +185,8 @@ export function MobileGallery({
           })}
         </div>
       </div>
-      <p className="roll-gallery-title" data-testid="roll-gallery-title" aria-live="polite">
-        {activeCard?.thread_title ?? activeThread?.title}{(activeCard?.issue_number ?? activeThread?.issue_number) ? ` #${activeCard?.issue_number ?? activeThread?.issue_number}` : ''}
+      <p className="roll-gallery-title" data-testid="roll-gallery-title" aria-live={liveMode}>
+        {activeCard?.thread_title ?? activeThread?.title}{issueNumber != null && issueNumber !== '' ? ` #${issueNumber}` : ''}
       </p>
       <div className="roll-gallery-nav">
         <button
@@ -196,7 +198,7 @@ export function MobileGallery({
         >
           ‹
         </button>
-        <span className="roll-gallery-count" aria-live="polite">
+        <span className="roll-gallery-count" aria-live={liveMode}>
           {wrapCarouselIndex(active, pool.length) + 1} / {pool.length}
         </span>
         <button

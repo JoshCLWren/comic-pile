@@ -45,6 +45,7 @@ import { useToast } from '../../contexts/useToast'
 import { invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
+import { resolveDisplayedPool } from './displayPool'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
@@ -415,6 +416,7 @@ export default function RollPage() {
       !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
   )
   const pool = filteredThreads.slice(0, dieSize)
+  const displayPool = resolveDisplayedPool(pool, scopedEligibleIssueIds?.thread_ids)
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   // Rate artwork comes from the same bounded card projection as the board, so
   // the scrim never triggers another per-cover metadata request (#5981).
@@ -513,9 +515,7 @@ export default function RollPage() {
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
         onShuffle={actions.handleShufflePool}
-        shuffleDisabled={shuffleQueueMutation.isPending || (scopedEligibleIssueIds?.thread_ids != null
-          ? pool.filter((thread) => scopedEligibleIssueIds.thread_ids.includes(thread.id)).length
-          : pool.length) < 2}
+        shuffleDisabled={shuffleQueueMutation.isPending || displayPool.length < 2}
       />
 
       <ReadingModeLauncher />
@@ -589,7 +589,7 @@ export default function RollPage() {
             )}
 
             <ThreadPool
-              pool={pool}
+              pool={displayPool}
               dieSize={dieSize}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
@@ -604,7 +604,6 @@ export default function RollPage() {
               snoozedThreads={snoozedThreads}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
               snoozedCovers={snoozedCoverQuery.data}
-              eligibleThreadIds={scopedEligibleIssueIds?.thread_ids ?? null}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
               snoozedExpanded={state.snoozedExpanded}
