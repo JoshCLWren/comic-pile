@@ -13,13 +13,13 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Coverage summary
 
-- Live API routes: 216 (v1 33, v2 180, unversioned 3).
-- v1 routes with a named retirement owner: 33.
+- Live API routes: 215 (v1 32, v2 180, unversioned 3).
+- v1 routes with a named retirement owner: 32.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
 - Scanned first-party call sites: 898.
 - Stale AIP baseline entries (no live route): 4.
-- Allowlist entries: 135 (owner 135, baseline debt 0, nonconforming v2 99).
+- Allowlist entries: 134 (owner 134, baseline debt 0, nonconforming v2 99).
 
 ## Ownership matrix
 
@@ -57,7 +57,6 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v1/threads/{thread_id}/exclude` | `thread_lifecycle::exclude_thread` | v1 | frontend/src/services/api-threads.ts, frontend/src/unit/api.test.ts | /api/native_roll.rs | #5704 | POST /api/v2/queue-exclusions \| DELETE /api/v2/queue-exclusions/{exclusion_id} | slice-open |
 | GET | `/api/v1/threads/{thread_id}/issue-dependencies` | `issue_read::get_thread_issue_dependencies` | v1 | frontend/src/services/api-dependencies.ts | /api/native_roll.rs | #5709 | GET /api/v2/dependencies/blocked | slice-open |
 | POST | `/api/v1/threads/{thread_id}/restore` | `thread_lifecycle::restore_thread` | v1 | frontend/src/services/api-threads.ts, frontend/src/unit/api.test.ts | /api/native_roll.rs | #5704 | POST /api/v2/queue-exclusions/restore | slice-open |
-| POST | `/api/v1/threads/{thread_id}/set-pending` | `thread_lifecycle::set_pending_thread` | v1 | frontend/src/services/api-threads.ts, frontend/src/test/cbl-replace-review.spec.ts, frontend/src/test/helpers.ts, frontend/src/test/issue-1885-roll-target-sizes.spec.ts | /api/native_roll.rs | #4344 | retire-without-replacement | owner-issue-open |
 | POST | `/api/v1/threads:getBlockingInfo` | `thread_ordering::get_threads_blocking_info` | v1 | frontend/src/services/api-dependencies.ts, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/useReadingBoundaries.request-budget.test.tsx | /api/native_roll.rs | #5709 | GET /api/v2/dependencies/blocked | slice-open |
 | GET | `/api/v1/users/me/taste-signals` | `preferences::list_taste_signals` | v1 | none | /api/native_roll.rs | #5717 | PATCH /api/v2/users/me/tasteSignals/{signal_id} | slice-open |
 | PUT | `/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict` | `preferences::set_taste_signal_verdict` | v1 | frontend/src/services/api-taste.ts, frontend/src/unit/api-taste.test.ts | /api/native_roll.rs | #5717 | PATCH /api/v2/users/me/tasteSignals/{signal_id} | slice-open |
@@ -244,7 +243,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Owner issue cross-reference
 
-Existing owner/disposition issues resolved for this census: #4299, #4335, #4342, #4344, #4443, #4459, #4595, #4623, #4653, #4684, #4822, #4835, #4836, #4838, #4839, #4841, #4844, #4849, #4850, #4851, #4855, #5435, #5701, #5704, #5707, #5709, #5712, #5713, #5714, #5717, #5718, #5958.
+Existing owner/disposition issues resolved for this census: #4299, #4335, #4342, #4443, #4459, #4595, #4623, #4653, #4684, #4822, #4835, #4836, #4838, #4839, #4841, #4844, #4849, #4850, #4851, #4855, #5435, #5701, #5704, #5707, #5709, #5712, #5713, #5714, #5717, #5718, #5958.
 No new backlog issue is created by this tooling task: every current live v1 method resolves to an existing owner issue and an AIP destination or an explicit retire-without-replacement decision.
 
 Non-browser / helper / infrastructure surface included in the census:
@@ -311,7 +310,6 @@ Non-browser / helper / infrastructure surface included in the census:
 - #5706: `POST /api/v1/threads/{thread_id}/issues:reorder` — not-live; PUT /api/v2/threads/{thread_id}/issue-order.
 - #5958: `GET /api/v1/threads/{thread_id}/issues:validateOrder` — not-live; retire-without-replacement.
 - #5715: `GET /api/v1/threads/{thread_id}/reading-orders` — not-live; GET /api/v2/threads/{thread_id}/readingOrders.
-- #5525: `POST /api/v1/threads/{thread_id}/set-pending` — live-p0-evidence; retire-without-replacement.
 - #4335: `PUT /api/v1/threads/{thread_id}/test-backdate` — not-live; retire-without-replacement.
 
 ## Baseline debt requiring an owner issue
@@ -320,4 +318,4 @@ None. Every live v1 method has an owner or an explicit disposition.
 
 ## Verification
 
-`node scripts/generate_live_route_census.mjs --check` regenerates the matrix, compares the checked-in artifacts byte-for-byte, and fails on duplicate registrations, unowned new routes, unknown ingress/runtime, stale allowlist entries, or a new first-party v1 call. The regression `POST /api/v1/threads/{thread_id}/set-pending` must always be present with owner #4344.
+`node scripts/generate_live_route_census.mjs --check` regenerates the matrix, compares the checked-in artifacts byte-for-byte, and fails on duplicate registrations, unowned new routes, unknown ingress/runtime, stale allowlist entries, or a new first-party v1 call.

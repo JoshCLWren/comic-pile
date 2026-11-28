@@ -15,7 +15,6 @@ import {
   parseRouterRoutes,
   pathsMatch,
   scanCallers,
-  SET_PENDING_OWNER,
 } from './generate_live_route_census.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -109,19 +108,30 @@ test('generator matches golden fixtures and --check detects drift', t => {
   assert.throws(() => run(tmp, '--check'), error => error.status === 1);
 });
 
-test('set-pending stays in the census because Rust implementation is not v1 retirement', () => {
-  const fixture = JSON.parse(readFileSync(path.join(goldenRoot, 'live-route-census.json'), 'utf8'));
+test('a retired v1 route leaves the live census and allowlist', () => {
+  const key = 'POST /api/v1/threads/{thread_id}/set-pending';
   const checkedIn = JSON.parse(readFileSync(path.join(repoRoot, 'docs/api/live-route-census.json'), 'utf8'));
-  for (const census of [fixture, checkedIn]) {
-    const route = census.routes.find(item =>
-      item.method === 'POST' && item.path === '/api/v1/threads/{thread_id}/set-pending');
-    assert.ok(route, 'Rust-served v1 set-pending must be counted, not omitted');
-    assert.equal(route.version, 'v1');
-    assert.equal(route.runtime, 'native-rust');
-    assert.equal(route.owner_issue, SET_PENDING_OWNER);
-    assert.equal(route.disposition, 'retire-without-replacement');
-    assert.match(route.handler, /set_pending_thread/);
-  }
+  const allowlist = JSON.parse(
+    readFileSync(path.join(repoRoot, 'docs/api/v1-retirement-allowlist.json'), 'utf8'),
+  );
+  assert.ok(
+    !checkedIn.routes.some(item => `${item.method} ${item.path}` === key),
+    'retired routes must not remain in the live census',
+  );
+  assert.ok(
+    !allowlist.entries.some(item => `${item.method} ${item.path}` === key),
+    'retired routes must not remain in the retirement allowlist',
+  );
+
+  // The hermetic fixture still models a Rust-served v1 route: generic census
+  // behavior is unchanged, only this owner-retired method is gone from main.
+  const fixture = JSON.parse(readFileSync(path.join(goldenRoot, 'live-route-census.json'), 'utf8'));
+  const fixtureRoute = fixture.routes.find(
+    item => `${item.method} ${item.path}` === key);
+  assert.ok(fixtureRoute, 'the generic census must still count Rust-served v1 fixture routes');
+  assert.equal(fixtureRoute.version, 'v1');
+  assert.equal(fixtureRoute.runtime, 'native-rust');
+  assert.match(fixtureRoute.handler, /set_pending_thread/);
 });
 
 test('CBL comparison and candidate discovery stay pinned to #5713', () => {
