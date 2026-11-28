@@ -368,7 +368,7 @@ export default function HistoryPage() {
       </div>
 
       {isLoadingMore && (
-        <div className="flex items-center justify-center py-8">
+        <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
           <div className="text-sm font-bold text-[var(--theme-text-muted)] animate-pulse">
             Loading more...
           </div>
@@ -380,23 +380,17 @@ export default function HistoryPage() {
           <p className="text-sm font-bold text-[var(--theme-error)] mb-3">
             Failed to load more activity
           </p>
-          <button
-            onClick={loadMore}
-            className="h-9 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
-          >
+          <HistorySecondaryButton onClick={loadMore}>
             Retry
-          </button>
+          </HistorySecondaryButton>
         </div>
       )}
 
       {hasMore && !isLoadingMore && (
         <div className="flex justify-center pt-4 pb-8">
-          <button
-            onClick={loadMore}
-            className="h-10 md:h-12 px-6 md:px-8 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
-          >
+          <HistorySecondaryButton onClick={loadMore} className="h-10 px-6 md:h-12 md:px-8">
             Load more activity
-          </button>
+          </HistorySecondaryButton>
         </div>
       )}
     </div>

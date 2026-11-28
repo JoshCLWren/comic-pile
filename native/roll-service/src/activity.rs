@@ -345,16 +345,7 @@ primaries AS (
      WHERE e.user_id = $1
        AND dice.dice_id IS NULL
        -- A snoozed roll is emitted as the snooze's companion, never twice.
-       AND NOT (
-             e.type = 'roll'
-         AND e.context->>'roll_offer_key' IS NOT NULL
-         AND EXISTS (
-               SELECT 1 FROM events s
-                WHERE s.user_id = $1
-                  AND s.type = 'snooze'
-                  AND s.timestamp >= e.timestamp
-                  AND s.context->>'dice_command_key'
-                      = (e.context->>'roll_offer_key') || '-snooze'))
+       AND NOT EXISTS (SELECT 1 FROM snooze_rolls sr2 WHERE sr2.roll_id = e.id)
        AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) >= ($2::timestamptz, $3::int))
        -- `q` must match what the reader sees, not the durable row type: a
        -- coalesced rating is `rate`/`Rated`, and a snooze carries its `roll`
