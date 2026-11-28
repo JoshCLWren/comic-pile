@@ -2,6 +2,14 @@ import { useRef, useState } from 'react'
 import type { RollBootstrapThread } from '../../types/rollBootstrap'
 import type { RatingThread } from './types'
 
+/** Exact owned target of a manual Read Now session (never a rolled offer). */
+export interface ManualDirectReadTarget {
+  /** Owner-scoped series whose issue was chosen. */
+  threadId: number
+  /** Canonical issue id resolved for this session; null means unresolved. */
+  issueId: number | null
+}
+
 export interface RollPageState {
   isRolling: boolean
   rolledResult: number | null
@@ -14,7 +22,8 @@ export interface RollPageState {
   isSetCurrentIssueOpen: boolean
   selectedThread: RollBootstrapThread | null
   isActionSheetOpen: boolean
-  isDirectReadOpen: boolean
+  /** Manual Read Now target; null on every rolled or idle Roll session. */
+  manualDirectRead: ManualDirectReadTarget | null
   activeRatingThread: RatingThread | null
   showMigrationDialog: boolean
   threadToMigrate: RatingThread | null
@@ -42,7 +51,7 @@ export interface RollPageStateSetters {
   setIsSetCurrentIssueOpen: (value: boolean) => void
   setSelectedThread: (value: RollBootstrapThread | null) => void
   setIsActionSheetOpen: (value: boolean) => void
-  setIsDirectReadOpen: (value: boolean) => void
+  setManualDirectRead: (value: ManualDirectReadTarget | null) => void
   setActiveRatingThread: (value: RatingThread | null) => void
   setShowMigrationDialog: (value: boolean) => void
   setThreadToMigrate: (value: RatingThread | null) => void
@@ -66,7 +75,7 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
   const [isSetCurrentIssueOpen, setIsSetCurrentIssueOpen] = useState(false)
   const [selectedThread, setSelectedThread] = useState<RollBootstrapThread | null>(null)
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false)
-  const [isDirectReadOpen, setIsDirectReadOpen] = useState(false)
+  const [manualDirectRead, setManualDirectRead] = useState<ManualDirectReadTarget | null>(null)
   const [activeRatingThread, setActiveRatingThread] = useState<RatingThread | null>(null)
   const [showMigrationDialog, setShowMigrationDialog] = useState(false)
   const [threadToMigrate, setThreadToMigrate] = useState<RatingThread | null>(null)
@@ -104,8 +113,8 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
     setSelectedThread,
     isActionSheetOpen,
     setIsActionSheetOpen,
-    isDirectReadOpen,
-    setIsDirectReadOpen,
+    manualDirectRead,
+    setManualDirectRead,
     activeRatingThread,
     setActiveRatingThread,
     showMigrationDialog,

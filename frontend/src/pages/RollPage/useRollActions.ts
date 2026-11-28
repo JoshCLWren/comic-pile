@@ -41,6 +41,8 @@ interface UseRollActionsParams {
     result?: number | null,
     metadata?: ThreadMetadata | null,
   ) => Promise<void>
+  /** Explicit Read Now enters the same page-level workspace as a rolled offer. */
+  onManualRead: (thread: RollBootstrapThread) => void
   /**
    * Reports that the committed snooze could not refresh authoritative Roll
    * state. The action sheet has already closed by then, so the page owns the
