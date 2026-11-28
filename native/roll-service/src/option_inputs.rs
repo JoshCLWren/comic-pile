@@ -624,7 +624,7 @@ pub async fn load_option_diagnostics(
 ) -> Result<OptionInputs, ApiError> {
     let started = Instant::now();
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(db::remaining_request_timeout(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0
@@ -714,7 +714,7 @@ pub async fn load_frontier_diagnostics(
 ) -> Result<OptionDiagnostics, ApiError> {
     let started = Instant::now();
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(db::remaining_request_timeout(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0
