@@ -687,3 +687,89 @@ async fn healthy_request_latency_is_measured_with_and_without_recovery() {
         "canonical checkout must not materially slow healthy traffic: {recovery_median:?} vs {control_median:?}"
     );
 }
+
+/// Concurrent demand must share one bounded recovery window rather than each
+/// request resetting the deadline or amplifying retries against a down pool.
+#[tokio::test]
+async fn concurrent_demand_under_failing_dependency_is_bounded() {
+    let ctx = setup("db-resilience-concurrent", 2, 150).await;
+    let held_first = db::checkout(&ctx.state)
+        .await
+        .expect("hold first pool slot");
+    let held_second = db::checkout(&ctx.state)
+        .await
+        .expect("hold second pool slot");
+
+    let started = Instant::now();
+    let mut handles = Vec::new();
+    for _ in 0..6 {
+        let state = ctx.state.clone();
+        let request = authed("GET", "/api/v2/auth/me", &ctx.token, &ctx.csrf, None);
+        handles.push(tokio::spawn(async move { send(&state, request).await }));
+    }
+    tokio::time::sleep(Duration::from_millis(220)).await;
+    drop(held_first);
+    drop(held_second);
+
+    for handle in handles {
+        let (status, body) = handle.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    assert!(
+        started.elapsed() < Duration::from_millis(3000),
+        "concurrent recovery must stay bounded: {:?}",
+        started.elapsed()
+    );
+    assert!(
+        ctx.state.pool.status().size <= 2,
+        "concurrent recovery must not leak connections"
+    );
+}
+
+/// Permanent input/ownership failures must keep their existing wire status,
+/// write nothing and never be relabeled as transient availability failures.
+#[tokio::test]
+async fn permanent_input_errors_are_not_retried_or_relabeled() {
+    let ctx = setup("db-resilience-permanent", 1, 150).await;
+    let (_thread_id, issue_id) = seed_thread_issue(&ctx).await;
+
+    for _ in 0..2 {
+        let (status, body) = send(
+            &ctx.state,
+            authed(
+                "PATCH",
+                &format!("/api/v2/issues/{issue_id}"),
+                &ctx.token,
+                &ctx.csrf,
+                Some(json!({
+                    "status": "read",
+                    "rating": 6.0,
+                    "source": "direct",
+                    "idempotency_key": "6039-invalid-rating"
+                })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(keyed_event_count(&ctx, "6039-invalid-rating").await, 0);
+    }
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "PATCH",
+            "/api/v2/issues/99999999",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({
+                "status": "read",
+                "rating": 4.0,
+                "source": "direct",
+                "idempotency_key": "6039-foreign-issue"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(keyed_event_count(&ctx, "6039-foreign-issue").await, 0);
+}

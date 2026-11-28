@@ -79,7 +79,10 @@ canonical db helpers for database access. Representative families:
   and a lost-response idempotency replay. A multi-family table drives the same
   transient acquire fault through auth read, issue read, tag read and rating
   write. Sustained acquisition failure returns a bounded 503 with no event and
-  no pool leak.
+  no pool leak. A concurrency test drives six simultaneous authenticated reads
+  against an exhausted pool and checks bounded completion with no connection
+  leak; a permanent-error test confirms repeated 422 input and 404 ownership
+  failures write nothing and are not relabeled as 503.
 - `native/roll-service/tests/pool_recovery.rs` supplies the before/after
   measurement for the probe (medians printed by
   `checkout_probe_overhead_is_measured_and_bounded`); the new HTTP latency test
