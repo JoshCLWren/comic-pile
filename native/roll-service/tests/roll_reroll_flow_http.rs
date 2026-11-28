@@ -1,0 +1,489 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! #6029 / #6026: Roll -> Roll Again -> manual die changes through the mounted
+//! router, against the canonical disposable PostgreSQL schema.
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use serde_json::{json, Value};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
+use tower::ServiceExt;
+
+static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
+static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
+
+struct Reader {
+    state: Arc<AppState>,
+    token: String,
+    csrf: String,
+    _guard: tokio::sync::MutexGuard<'static, ()>,
+}
+
+async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
+    let url = test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-reroll-secret".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = test_support::reset_for_test(&state).await;
+    let username = format!("reroll-{}", std::process::id());
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(
+                    "x-forwarded-for",
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
+                )
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": "correct-horse-battery"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|cookie| cookie.split(';').next())
+        .expect("csrf cookie")
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let token = body["access_token"].as_str().unwrap().to_owned();
+    let client = state.pool.get().await.unwrap();
+    let user_id: i32 = client
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    let mut threads = Vec::new();
+    for position in 1..=count {
+        let thread_id: i32 = client
+            .query_one(
+                "INSERT INTO threads
+                    (user_id, title, format, issues_remaining, queue_position,
+                     total_issues, reading_progress, status, is_blocked)
+                 VALUES ($1, $2, 'Comic', 3, $3, 3, '0%', 'active', false)
+                 RETURNING id",
+                &[&user_id, &format!("Series {position}"), &position],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let issue_id: i32 = client
+            .query_one(
+                "INSERT INTO issues (thread_id, position, status, issue_number, created_at)
+                 VALUES ($1, 1, 'unread', '1', NOW()) RETURNING id",
+                &[&thread_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        client
+            .execute(
+                "UPDATE threads SET next_unread_issue_id = $1 WHERE id = $2",
+                &[&issue_id, &thread_id],
+            )
+            .await
+            .unwrap();
+        threads.push(thread_id);
+    }
+    drop(client);
+    (
+        Reader {
+            state,
+            token,
+            csrf,
+            _guard: guard,
+        },
+        threads,
+    )
+}
+
+fn key(prefix: &str) -> String {
+    let serial = NEXT_KEY.fetch_add(1, Ordering::Relaxed) as u128;
+    format!(
+        "{prefix}{:032x}",
+        ((std::process::id() as u128) << 64) | serial
+    )
+}
+
+impl Reader {
+    async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+        snoozes: &[i32],
+    ) -> (StatusCode, Value) {
+        let mut cookie = format!("csrf_token={}", self.csrf);
+        if !snoozes.is_empty() {
+            let ids: Vec<String> = snoozes.iter().map(i32::to_string).collect();
+            cookie.push_str(&format!(
+                "; comicpile_roll_snoozes=%5B{}%5D",
+                ids.join("%2C")
+            ));
+        }
+        let builder = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
+            .header("x-csrf-token", &self.csrf)
+            .header(header::COOKIE, cookie);
+        let request = match body {
+            Some(body) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+            None => builder.body(Body::empty()).unwrap(),
+        };
+        let response = router(self.state.clone()).oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn offer(&self, snoozes: &[i32]) -> Value {
+        let (status, body) = self
+            .send(
+                "POST",
+                "/api/v2/roll/offer",
+                Some(json!({
+                    "timezone": "America/Chicago",
+                    "snoozed_thread_ids": snoozes,
+                    "idempotency_key": key("roll-offer-"),
+                })),
+                snoozes,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "offer: {body}");
+        body
+    }
+
+    async fn die(&self) -> i64 {
+        let (status, body) = self.send("GET", "/api/v2/roll/die-state", None, &[]).await;
+        assert_eq!(status, StatusCode::OK, "die-state: {body}");
+        body["die"].as_i64().unwrap()
+    }
+
+    async fn eligible(&self, snoozes: &[i32]) -> Value {
+        let ids: Vec<String> = snoozes.iter().map(i32::to_string).collect();
+        let (status, body) = self
+            .send(
+                "GET",
+                &format!("/api/v2/roll/eligible-issue-ids?snoozed={}", ids.join(",")),
+                None,
+                &[],
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "eligible: {body}");
+        body
+    }
+
+    async fn manual(&self, die: i32) {
+        let (status, body) = self
+            .send(
+                "POST",
+                "/api/v2/roll/dice-command",
+                Some(json!({"kind": "manual_select", "die": die, "idempotency_key": key("roll-")})),
+                &[],
+            )
+            .await;
+        assert!(status.is_success(), "manual {die}: {status} {body}");
+    }
+
+    async fn bootstrap(&self, snoozes: &[i32]) -> Value {
+        // The page resolves the reading session on a write route first.
+        let (status, body) = self
+            .send(
+                "POST",
+                "/api/v2/readingSessions",
+                Some(json!({"timezone": "America/Chicago"})),
+                &[],
+            )
+            .await;
+        assert!(status.is_success(), "readingSessions: {status} {body}");
+        let (status, body) = self
+            .send(
+                "GET",
+                "/api/v2/roll/bootstrap?timezone=America/Chicago",
+                None,
+                snoozes,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "bootstrap: {body}");
+        body
+    }
+}
+
+fn ints(body: &Value, field: &str) -> Vec<i32> {
+    body[field]
+        .as_array()
+        .unwrap_or_else(|| panic!("{field} array in {body}"))
+        .iter()
+        .map(|value| value.as_i64().unwrap() as i32)
+        .collect()
+}
+
+/// The committed pool: the top `die` series in queue order, then snoozes removed.
+fn window(threads: &[i32], die: usize, snoozed: &[i32]) -> Vec<i32> {
+    threads
+        .iter()
+        .take(die)
+        .copied()
+        .filter(|id| !snoozed.contains(id))
+        .collect()
+}
+
+fn rollable_threads(bootstrap: &Value) -> Vec<i32> {
+    bootstrap["rollable"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|face| face["thread"]["id"].as_i64().unwrap() as i32)
+        .collect()
+}
+
+#[tokio::test]
+async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
+    let (reader, threads) = reader_with_series(24).await;
+    reader.bootstrap(&[]).await;
+    assert_eq!(reader.die().await, 6);
+    let initial = reader.eligible(&[]).await;
+    assert_eq!(initial["die"], 6);
+    assert_eq!(ints(&initial, "thread_ids"), window(&threads, 6, &[]));
+
+    // The first Roll never changes the logical die.
+    let first = reader.offer(&[]).await;
+    let a = first["thread_id"].as_i64().unwrap() as i32;
+    assert_eq!(first["die_size"], 6);
+    assert!(first["snoozed_thread_id"].is_null());
+    assert!(window(&threads, 6, &[]).contains(&a));
+    assert_eq!(reader.die().await, 6);
+    // A pending offer is committed state: it stays in the d6 pool.
+    let pending = reader.eligible(&[]).await;
+    assert_eq!(pending["die"], 6, "no next-reroll preview");
+    assert_eq!(ints(&pending, "thread_ids"), window(&threads, 6, &[]));
+
+    // Roll Again: one snooze of A, d6 -> d8, a new winner that is not A.
+    let second = reader.offer(&[]).await;
+    assert_eq!(
+        second["snoozed_thread_id"], a,
+        "Roll Again snoozes the passed series"
+    );
+    assert_eq!(second["die_size"], 8);
+    let b = second["thread_id"].as_i64().unwrap() as i32;
+    assert_ne!(b, a);
+    assert!(window(&threads, 8, &[a]).contains(&b));
+    let mut snoozed = vec![a];
+    assert_eq!(reader.die().await, 8, "the committed die advanced");
+    let d8 = reader.eligible(&snoozed).await;
+    assert_eq!(d8["die"], 8);
+    assert_eq!(ints(&d8, "thread_ids"), window(&threads, 8, &snoozed));
+    assert_eq!(ints(&d8, "thread_ids").len(), 7);
+    let boot = reader.bootstrap(&snoozed).await;
+    assert_eq!(
+        rollable_threads(&boot),
+        window(&threads, 8, &snoozed),
+        "bootstrap and eligible agree"
+    );
+    assert_eq!(boot["pending_thread_id"], b);
+
+    // Manual dice keep the snooze in every window and never backfill it.
+    for (die, expected) in [(6, 5), (8, 7), (10, 9), (20, 19)] {
+        reader.manual(die).await;
+        assert_eq!(reader.die().await, i64::from(die));
+        let eligible = reader.eligible(&snoozed).await;
+        assert_eq!(eligible["die"], die);
+        let ids = ints(&eligible, "thread_ids");
+        assert_eq!(ids, window(&threads, die as usize, &snoozed), "d{die}");
+        assert_eq!(ids.len(), expected, "d{die} in-play count");
+        assert!(
+            !ids.contains(&a),
+            "d{die} must not restore the snoozed series"
+        );
+        let boot = reader.bootstrap(&snoozed).await;
+        assert_eq!(rollable_threads(&boot), ids, "d{die} bootstrap agrees");
+    }
+    // Rank 21 never backfills the snoozed series at d20.
+    assert!(!ints(&reader.eligible(&snoozed).await, "thread_ids").contains(&threads[20]));
+
+    // Manual selection is not a pin: consecutive rerolls advance one step each,
+    // keep every earlier snooze and saturate at d20.
+    reader.manual(10).await;
+    for expected_die in [12, 20, 20] {
+        let offer = reader.offer(&snoozed).await;
+        let passed = offer["snoozed_thread_id"].as_i64().unwrap() as i32;
+        snoozed.push(passed);
+        assert_eq!(offer["die_size"], expected_die);
+        let winner = offer["thread_id"].as_i64().unwrap() as i32;
+        assert!(
+            !snoozed.contains(&winner),
+            "a snoozed series is never offered"
+        );
+        assert_eq!(reader.die().await, i64::from(expected_die));
+        let eligible = reader.eligible(&snoozed).await;
+        assert_eq!(
+            ints(&eligible, "thread_ids"),
+            window(&threads, expected_die as usize, &snoozed)
+        );
+    }
+}
+
+#[tokio::test]
+async fn undo_rating_restores_the_die_and_keeps_the_restored_offer_in_play() {
+    let (reader, threads) = reader_with_series(12).await;
+    reader.bootstrap(&[]).await;
+    reader.manual(10).await;
+    let offer = reader.offer(&[]).await;
+    let rolled = offer["thread_id"].as_i64().unwrap() as i32;
+    let issue_id = offer["issue_id"].as_i64().unwrap();
+    let (status, rated) = reader
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            Some(json!({"status": "read", "rating": 3.0, "idempotency_key": key("rate-"), "source": "roll_offer"})),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "rate: {rated}");
+    assert_eq!(rated["die_after"], 12);
+    assert_eq!(reader.die().await, 12);
+
+    let session_id = reader.bootstrap(&[]).await["session_id"].as_i64().unwrap();
+    let (status, snaps) = reader
+        .send(
+            "GET",
+            &format!("/api/v2/undo/{session_id}/snapshots"),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{snaps}");
+    assert_eq!(snaps["snapshots"][0]["description"], "After rating");
+    let snapshot_id = snaps["snapshots"][0]["id"].as_i64().unwrap();
+    let (status, undone) = reader
+        .send(
+            "POST",
+            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "undo: {undone}");
+
+    // A reload reads the restored die from every resource.
+    assert_eq!(reader.die().await, 10, "undo restores the pre-rating die");
+    let eligible = reader.eligible(&[]).await;
+    assert_eq!(eligible["die"], 10);
+    let ids = ints(&eligible, "thread_ids");
+    assert_eq!(ids, window(&threads, 10, &[]));
+    assert!(
+        ids.contains(&rolled),
+        "the restored offer is in play, not snoozed"
+    );
+    let status: String = reader
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&rolled])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        status, "active",
+        "undoing the completing rating reactivates the series"
+    );
+    let boot = reader.bootstrap(&[]).await;
+    assert_eq!(rollable_threads(&boot), ids);
+    assert_eq!(
+        boot["snoozed_threads"],
+        json!([]),
+        "undo never snoozes the series"
+    );
+    assert!(
+        boot["last_read"].is_null(),
+        "the undone rating is not the last read"
+    );
+}
+
+#[tokio::test]
+async fn undo_rating_ignores_a_stale_legacy_session_manual_die() {
+    let (reader, _threads) = reader_with_series(12).await;
+    reader.bootstrap(&[]).await;
+    // A legacy writer left a manual die on the session; native dice are event-derived.
+    reader
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute("UPDATE sessions SET manual_die = 12", &[])
+        .await
+        .unwrap();
+    reader.manual(10).await;
+    let offer = reader.offer(&[]).await;
+    let issue_id = offer["issue_id"].as_i64().unwrap();
+    let (status, rated) = reader
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            Some(json!({"status": "read", "rating": 3.0, "idempotency_key": key("rate-"), "source": "roll_offer"})),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "rate: {rated}");
+    let session_id = reader.bootstrap(&[]).await["session_id"].as_i64().unwrap();
+    let (_, snaps) = reader
+        .send(
+            "GET",
+            &format!("/api/v2/undo/{session_id}/snapshots"),
+            None,
+            &[],
+        )
+        .await;
+    let snapshot_id = snaps["snapshots"][0]["id"].as_i64().unwrap();
+    let (status, undone) = reader
+        .send(
+            "POST",
+            &format!("/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore"),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "undo: {undone}");
+    assert_eq!(
+        reader.die().await,
+        10,
+        "undo restores the die the reader saw, not a legacy session value"
+    );
+}

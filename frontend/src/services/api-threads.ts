@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { removeRollSnooze } from './api-roll'
 import type {
   BulkQueueExclusionRequest,
   BulkQueueExclusionResponse,
@@ -117,13 +118,25 @@ export function createThreadsApi(client: HttpClient) {
     reactivate: (data: ReactivateThreadPayload) =>
       client.post<Thread, ReactivateThreadPayload>('/v1/threads/reactivate', data),
     listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
-    setPending: (id: number, expectedIssueId?: number) =>
-      client.post<RollResponse, { expected_issue_id: number }>(
+    // A manual pick clears that series' temporary snooze. Snoozes are
+    // browser-owned (the server keeps no snooze list), so the browser drops the
+    // cookie entry once the pick commits.
+    setPending: async (id: number, expectedIssueId?: number) => {
+      const response = await client.post<RollResponse, { expected_issue_id: number }>(
         `/v1/threads/${id}/set-pending`,
         expectedIssueId === undefined ? undefined : { expected_issue_id: expectedIssueId },
-      ),
-    setCurrentIssue: (id: number, issueNumber: string) =>
-      client.post<SetCurrentIssueResponse, { issue_number: string }>(`/v1/threads/${id}:setCurrentIssue`, { issue_number: issueNumber }),
+      )
+      removeRollSnooze(id)
+      return response
+    },
+    setCurrentIssue: async (id: number, issueNumber: string) => {
+      const response = await client.post<SetCurrentIssueResponse, { issue_number: string }>(
+        `/v1/threads/${id}:setCurrentIssue`,
+        { issue_number: issueNumber },
+      )
+      removeRollSnooze(id)
+      return response
+    },
     /**
      * Advisory existing-volume lookup for an Add Series or Edit/Rename
      * candidate (#3612, #5705). Read-only: it never creates, merges, or

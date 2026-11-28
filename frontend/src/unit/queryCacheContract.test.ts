@@ -12,7 +12,7 @@ import {
   invalidateAfterResumeRecovery,
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
-  invalidateCurrentSessionAfterSnooze,
+  invalidateRollResourcesAfterSnooze,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -504,12 +504,15 @@ describe('targeted cache effects', () => {
     expect(resetQueries).not.toHaveBeenCalled()
   })
 
-  it('treats snooze session reconciliation as a no-op after session.current retirement (#4839)', async () => {
+  it('refreshes the scoped die, eligible pool and cards after a committed snooze (#6029)', async () => {
     const { client, invalidateQueries, resetQueries } = createSpiedClient()
 
-    await invalidateCurrentSessionAfterSnooze(client)
+    await invalidateRollResourcesAfterSnooze(client)
 
-    expect(invalidateQueries).not.toHaveBeenCalled()
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.dieState(), exact: true })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.issueCardsAll() })
+    expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
     expect(resetQueries).not.toHaveBeenCalled()
   })
 
@@ -688,7 +691,9 @@ describe('targeted cache effects', () => {
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'detail')).toBe(false)
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'snapshots')).toBe(true)
     expect(invalidatedKeys).not.toContainEqual([...queryKeys.session.all])
-    expect(setQueryData).not.toHaveBeenCalled()
+    // Regression (#6026): the cache-only Last read entry holds the undone rate.
+    expect(setQueryData).toHaveBeenCalledTimes(1)
+    expect(setQueryData).toHaveBeenCalledWith(queryKeys.roll.lastRead(), null)
   })
 
   it('reconciles retained and reader-progress surfaces on resume recovery', async () => {

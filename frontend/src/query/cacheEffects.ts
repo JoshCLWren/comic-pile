@@ -239,14 +239,22 @@ export async function invalidateAfterIssueEdit(
   ])
 }
 
-export async function invalidateCurrentSessionAfterSnooze(
-  _client: QueryClient,
+/**
+ * Refresh the scoped Roll resources a committed snooze (Roll Again) changes.
+ */
+export async function invalidateRollResourcesAfterSnooze(
+  client: QueryClient,
 ): Promise<void> {
-  // The legacy session.current read was retired under #4343; its last dead
-  // cache-key residue is removed here as Part of #4839. This PR does not
-  // close #4839: owner-gated authenticated production Rust evidence and
-  // #4343 retirement verification are still required before closure.
-  // Snooze callers refresh authoritative state via roll bootstrap reconciliation.
+  // A committed snooze is the same native offer as Roll Again: it steps the
+  // event-derived die, records the passed series in the browser cookie and
+  // moves the pending pointer. The snooze hook publishes bootstrap itself, so
+  // only the scoped die, eligible ids and visible cards refresh here. Without
+  // this the header kept the pre-snooze die and the board a stale pool (#6029).
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+  ])
 }
 
 /**
@@ -476,6 +484,10 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
  * call `refetch()` for a key this helper already refreshes.
  */
 export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
+  // The Last read strip renders the committed rate response from a cache-only
+  // entry (#2720). Undo reverts that rating, so the entry is dropped rather
+  // than left to show "Saved rating" for a rating that no longer exists (#6026).
+  client.setQueryData(queryKeys.roll.lastRead(), null)
   await Promise.all([
     invalidateAfterQueueMovement(client),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),

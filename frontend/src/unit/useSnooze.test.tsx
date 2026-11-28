@@ -27,10 +27,10 @@ function makeBootstrapApi() {
 const snoozeApi = makeSnoozeApi()
 const protectedRollMutationApi = makeProtectedApi()
 const rollBootstrapApi = makeBootstrapApi()
-const invalidateCurrentSessionAfterSnooze = vi.fn()
+const invalidateRollResourcesAfterSnooze = vi.fn()
 const cacheEffects = {
   applyRatedThreadCache: vi.fn(),
-  invalidateCurrentSessionAfterSnooze,
+  invalidateRollResourcesAfterSnooze,
 }
 const deps = { snoozeApi, protectedApi: protectedRollMutationApi, bootstrapApi: rollBootstrapApi, cacheEffects }
 
@@ -65,15 +65,13 @@ const bootstrapState = (
     ? [{ id: 7, title: 'Doom Patrol', format: 'series' }]
     : [],
   snoozed_count: pendingThreadId === null ? 1 : 0,
-  skipped_thread_ids: [],
-  skipped_threads: [],
 })
 
 describe('snooze hooks', () => {
   beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     vi.clearAllMocks()
-    invalidateCurrentSessionAfterSnooze.mockReset()
+    invalidateRollResourcesAfterSnooze.mockReset()
     protectedRollMutationApi.snooze.mockResolvedValue(undefined)
     rollBootstrapApi.get.mockResolvedValue(bootstrapState(null))
   })
@@ -89,7 +87,7 @@ describe('snooze hooks', () => {
       expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
       expect(rollBootstrapApi.get).toHaveBeenCalledTimes(1)
       expect(reconciled).toHaveBeenCalledTimes(1)
-      expect(invalidateCurrentSessionAfterSnooze).toHaveBeenCalledWith(client)
+      expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledWith(client)
       expect(snooze.result.current.isError).toBe(false)
     } finally {
       window.removeEventListener(ROLL_BOOTSTRAP_RECONCILED_EVENT, reconciled)
@@ -272,7 +270,7 @@ describe('snooze hooks', () => {
     await act(async () => await expect(snooze.result.current.mutate(7)).rejects.toThrow('snooze failed'))
     await waitFor(() => expect(snooze.result.current.isError).toBe(true))
 
-    expect(invalidateCurrentSessionAfterSnooze).not.toHaveBeenCalled()
+    expect(invalidateRollResourcesAfterSnooze).not.toHaveBeenCalled()
   })
 
   it('handles "No pending thread to snooze" error like other errors', async () => {

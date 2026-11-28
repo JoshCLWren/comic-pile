@@ -38,7 +38,7 @@ use crate::{
     auth::AuthenticatedUser,
     db, option_inputs, queue, reading_eligibility,
     reading_session::{self, SessionPolicy},
-    roll_exclusions, thread_ordering, ApiError, AppState,
+    thread_ordering, ApiError, AppState,
 };
 use axum::{
     body::Bytes,
@@ -1729,7 +1729,7 @@ pub(crate) async fn set_current_issue(
             target_id,
             &target_number,
             session_id,
-            active.current_die,
+            crate::dice_state::current_die(&tx, user).await?,
         )
         .await?;
     }
@@ -1800,34 +1800,6 @@ async fn select_manual_pick(
         )));
     }
 
-    let session = tx
-        .query_one(
-            "SELECT snoozed_thread_ids::text, skipped_thread_ids::text \
-             FROM sessions WHERE id = $1 AND user_id = $2 FOR UPDATE",
-            &[&session_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let snoozed = reading_session::decode_thread_ids(session.get(0))?.unwrap_or_default();
-    let skipped = reading_session::decode_thread_ids(session.get(1))?.unwrap_or_default();
-    if snoozed.contains(&thread_id) {
-        tx.execute(
-            "INSERT INTO events (type, session_id, thread_id, timestamp) \
-             VALUES ('unsnooze', $1, $2, NOW())",
-            &[&session_id, &thread_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
-    let mut excluded: HashSet<i32> = skipped.into_iter().collect();
-    excluded.extend(roll_exclusions::durable_snoozed(tx, user.id()).await?);
-    excluded.extend(roll_exclusions::excluded_status_ids(tx, user.id()).await?);
-    if excluded.contains(&thread_id) {
-        return Err(ApiError::BadRequest(format!(
-            "Thread {thread_id} is excluded from this reading session"
-        )));
-    }
-
     tx.execute(
         "INSERT INTO events (type, session_id, selected_thread_id, die, result, selection_method, \
                              issue_id, issue_number, timestamp) \
@@ -1836,21 +1808,6 @@ async fn select_manual_pick(
     )
     .await
     .map_err(db::query_error)?;
-    let remaining_snoozed: Vec<i32> = snoozed
-        .iter()
-        .copied()
-        .filter(|id| *id != thread_id)
-        .collect();
-    if remaining_snoozed.len() != snoozed.len() {
-        let encoded = serde_json::to_string(&remaining_snoozed)
-            .map_err(|_| ApiError::Internal("Internal Server Error".to_string()))?;
-        tx.execute(
-            "UPDATE sessions SET snoozed_thread_ids = $2::text::json WHERE id = $1",
-            &[&session_id, &encoded],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
     Ok(())
 }
 

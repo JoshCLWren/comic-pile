@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi, RollMutationDeps } from '../services/apiTypes'
-import { invalidateCurrentSessionAfterSnooze } from '../query/cacheEffects'
+import { invalidateRollResourcesAfterSnooze } from '../query/cacheEffects'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import {
   fetchAndPublishRollBootstrap,
@@ -42,7 +42,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
   const { protectedApi, bootstrapApi, cacheEffects } = deps
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
   const rollBootstrap = bootstrapApi
-  const invalidateSessionCache = cacheEffects?.invalidateCurrentSessionAfterSnooze ?? invalidateCurrentSessionAfterSnooze
+  const invalidateRollResources = cacheEffects?.invalidateRollResourcesAfterSnooze ?? invalidateRollResourcesAfterSnooze
   const queryClient = useQueryClient()
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
@@ -101,7 +101,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     const request: Promise<SnoozeMutationOutcome> = (async () => {
       try {
         const result = await protectedRollApi.snooze()
-        await invalidateSessionCache(queryClient)
+        await invalidateRollResources(queryClient)
         const refresh = await refreshAuthoritativeState()
         return { response: result, refreshed: refresh.refreshed, refreshError: refresh.error }
       } catch (error: unknown) {
@@ -117,7 +117,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
               protectedRollApi,
             )
             if (recovery.status === 'retried') {
-              await invalidateSessionCache(queryClient)
+              await invalidateRollResources(queryClient)
               const refresh = await refreshAuthoritativeState()
               return {
                 response: recovery.value,
@@ -138,7 +138,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
             )
             if (committed) {
               // The reconciliation already fetched and published authoritative
-              // bootstrap state, so no further refresh is needed here.
+              // bootstrap state; the scoped die and pool still refresh.
+              await invalidateRollResources(queryClient)
               return { response: undefined, refreshed: true, refreshError: null }
             }
           } catch (_reconciliationError: unknown) {

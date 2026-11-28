@@ -92,8 +92,6 @@ function bootstrapState(overrides: Partial<RollBootstrapResponse> = {}): RollBoo
     roll_pool: [{ id: 1, title: 'Saga', format: 'comic' }],
     snoozed_threads: [],
     snoozed_count: 0,
-    skipped_thread_ids: [],
-    skipped_threads: [],
     pool_reason: 'ready',
     ...overrides,
   }

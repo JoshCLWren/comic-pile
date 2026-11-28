@@ -21,17 +21,17 @@
 //! reported pool and the offer's pool stay identical for the same browser
 //! state.
 //!
-//! An unacted-on offer is server-owned state, so it is never trusted from the
-//! query string. The read folds the same session resolution the offer uses and
-//! projects the snooze the offer would record next: the die steps up and the
-//! pending thread leaves the pool. That projection is read-only; nothing is
-//! persisted until the browser actually posts an offer.
+//! Both reads describe *committed* state only (#6029). The eligible list is the
+//! pool of the committed logical die: an unacted-on offer stays in it, and the
+//! read never previews the die step or exclusion that a later Roll Again would
+//! record. A preview projected as if it were committed made the board, the
+//! in-play count and the selected die disagree after every reroll, manual die
+//! change and undo.
 use crate::{
     auth::{validate_folded_auth, FoldedAuthRow, VerifiedAccessClaims, FOLDED_AUTH_CTES},
     db,
-    dice_state::{self, DiceAction, LATEST_DIE_CTE},
+    dice_state::{self, LATEST_DIE_CTE},
     option_inputs,
-    reading_session::SessionPolicy,
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
 };
@@ -153,7 +153,6 @@ struct EligiblePayload {
     auth: Option<FoldedAuthRow>,
     snapshot: option_inputs::SnapshotRows,
     die_after: Option<i32>,
-    pending_thread_id: Option<i32>,
 }
 
 fn invalid_projection() -> ApiError {
@@ -191,23 +190,6 @@ const DIE_SELECT: &str = r#"SELECT jsonb_build_object(
     ) FROM last_roll)
 )::text"#;
 
-/// The caller's pending offer, resolved by the same shared session rule.
-///
-/// `POST /api/v2/roll/offer` re-reads `pending_thread_id` under its write lock
-/// and, when it is present, records a snooze that steps the die up and excludes
-/// that thread before selecting. The read must project the same effective die
-/// and the same pool, so it folds the same resolution into its own statement.
-/// `$4` is the read clock and `$5` the session gap in hours.
-fn pending_offer_cte() -> &'static str {
-    static SQL: OnceLock<String> = OnceLock::new();
-    SQL.get_or_init(|| {
-        format!(
-            "pending_offer AS (\n    SELECT s.pending_thread_id\n    {}\n)",
-            crate::reading_session::session_resolution_body("(SELECT user_id FROM me)", "$4", "$5",)
-        )
-    })
-}
-
 /// The eligible-identifier projection of the one owner-scoped statement.
 const ELIGIBLE_SELECT: &str = r#"SELECT jsonb_build_object(
     'auth', (SELECT jsonb_build_object(
@@ -215,8 +197,7 @@ const ELIGIBLE_SELECT: &str = r#"SELECT jsonb_build_object(
         'revoked', revoked
     ) FROM auth),
     'snapshot', (SELECT value FROM snapshot),
-    'die_after', (SELECT die_after FROM die_state),
-    'pending_thread_id', (SELECT pending_thread_id FROM pending_offer)
+    'die_after', (SELECT die_after FROM die_state)
 )::text"#;
 
 /// One statement: the folded authentication, the current die and the last roll.
@@ -231,8 +212,7 @@ fn die_statement() -> &'static str {
     })
 }
 
-/// One statement: the folded authentication, the Option E snapshot, the die and
-/// the pending offer.
+/// One statement: the folded authentication, the Option E snapshot and the die.
 ///
 /// The snapshot CTEs and their projection are the same owner-scoped
 /// constraints the pre-authenticated loader uses; only the owner source
@@ -242,8 +222,7 @@ fn eligible_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
-            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE},\n{pending}\n{ELIGIBLE_SELECT}",
-            pending = pending_offer_cte(),
+            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE}\n{ELIGIBLE_SELECT}",
             SNAPSHOT_CTES = option_inputs::SNAPSHOT_CTES,
             SNAPSHOT_PROJECTION = option_inputs::SNAPSHOT_PROJECTION,
         )
@@ -274,8 +253,7 @@ async fn load_die_payload(
     Ok(payload)
 }
 
-/// Read the folded authentication, Option E snapshot, die and pending offer in
-/// one statement.
+/// Read the folded authentication, Option E snapshot and die in one statement.
 async fn load_eligible_payload(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -283,19 +261,8 @@ async fn load_eligible_payload(
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            invalid_projection()
-        })?
-        .as_secs_f64();
-    let gap_hours = SessionPolicy::default().gap_hours;
-    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 5] =
-        [&username, &jti, &expected_epoch, &now, &gap_hours];
+    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
+        [&username, &jti, &expected_epoch];
     let connection = db::checkout(state).await?;
     ELIGIBLE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     let row = db::query_one_optional(state, connection, eligible_statement(), &bindings)
@@ -347,17 +314,16 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
     Ok(snoozed)
 }
 
-/// Select the eligible identifiers the next offer can draw from.
+/// Select the committed die's eligible identifiers.
 ///
-/// The die bounds the pool and the browser's temporary snoozes leave the queue
-/// before that bound, exactly as [`crate::roll_pool::offer_frontiers`] does for
-/// `POST /api/v2/roll/offer`. When the reader has an unacted-on offer, the next
-/// offer snoozes it first: that steps the die up and excludes the pending
-/// thread, so the read projects the same outcome without persisting an event.
+/// The committed die bounds the pool and the browser's temporary snoozes leave
+/// that window afterwards, exactly as [`crate::roll_pool::offer_frontiers`]
+/// does for `POST /api/v2/roll/offer`, so a snoozed face is never backfilled
+/// from beyond the die. An unacted-on offer is part of the committed pool: the
+/// die step and exclusion a later Roll Again records are not previewed here.
 fn select_eligible(
     inputs: option_inputs::OptionInputs,
     die_after: Option<i32>,
-    pending_thread_id: Option<i32>,
     snoozed: &HashSet<i32>,
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
     let validated = option_inputs::validated_contained(inputs)?;
@@ -368,22 +334,8 @@ fn select_eligible(
         );
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
-    let current_die = dice_state::projected_die(die_after);
-    let (die, mut excluded) = match pending_thread_id {
-        Some(thread_id) => (
-            dice_state::apply_action(current_die, DiceAction::Reroll).map_err(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                invalid_projection()
-            })?,
-            HashSet::from([thread_id]),
-        ),
-        None => (current_die, HashSet::new()),
-    };
-    excluded.extend(snoozed.iter().copied());
-    let pool = offer_frontiers(&candidates, &excluded, die);
+    let die = dice_state::projected_die(die_after);
+    let pool = offer_frontiers(&candidates, snoozed, die);
     // A single reason, derived from the same validated inputs, keeps the
     // empty pool state truthful without re-materializing whole-library
     // diagnostics and without adding database work. It intentionally uses
@@ -422,12 +374,7 @@ pub async fn eligible_issue_ids(
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
-    Ok(Json(select_eligible(
-        inputs,
-        payload.die_after,
-        payload.pending_thread_id,
-        &snoozed,
-    )?))
+    Ok(Json(select_eligible(inputs, payload.die_after, &snoozed)?))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.
@@ -697,16 +644,9 @@ mod tests {
             assert!(statement.contains("(SELECT user_id FROM me)"));
         }
         assert!(die_statement().contains("'roll'"));
-        // The pending offer is resolved by the shared session rule, not a
-        // second statement and not a second copy of the predicate.
-        assert!(eligible_statement().contains("pending_offer"));
-        assert!(
-            eligible_statement().contains(&crate::reading_session::session_resolution_body(
-                "(SELECT user_id FROM me)",
-                "$4",
-                "$5",
-            ))
-        );
+        // Committed state only: the eligible read never resolves a session
+        // or a pending offer to preview the next reroll (#6029).
+        assert!(!eligible_statement().contains("sessions"));
     }
 
     #[test]
@@ -802,7 +742,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_pending_offer_reports_the_die_and_pool_the_next_offer_will_use() {
+    async fn a_pending_offer_stays_in_the_committed_pool_and_never_previews_a_reroll() {
         let Some(fixture) = Fixture::start().await else {
             return;
         };
@@ -814,25 +754,21 @@ mod tests {
             .get("/api/v2/roll/eligible-issue-ids", Some(&token))
             .await;
         assert_eq!(status, StatusCode::OK);
-        // The next offer snoozes the pending thread first: d4 steps up to d6
-        // and thread 10 leaves the pool, exactly as the offer's write path does.
-        assert_eq!(eligible["die"], 6, "the pending snooze steps the die up");
+        // #6029: the committed d4 window, pending thread included. A preview of
+        // the next reroll (d6 without thread 10) is not committed state.
+        assert_eq!(eligible["die"], 4, "the committed die bounds the pool");
         assert_eq!(eligible["pool_reason"], "ready");
-        assert_eq!(
-            ints(&eligible, "thread_ids"),
-            vec![20, 30, 40, 50, 60],
-            "the pending offer's thread is not selectable again"
-        );
-        assert_eq!(ints(&eligible, "issue_ids"), vec![200, 300, 400, 500, 600]);
+        assert_eq!(ints(&eligible, "thread_ids"), vec![10, 20, 30, 40]);
+        assert_eq!(ints(&eligible, "issue_ids"), vec![100, 200, 300, 400]);
 
-        // Browser snoozes still leave the queue before the die bound.
+        // Browser snoozes leave the committed window without a backfill.
         let (status, snoozed) = fixture
             .get("/api/v2/roll/eligible-issue-ids?snoozed=20", Some(&token))
             .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(ints(&snoozed, "thread_ids"), vec![30, 40, 50, 60]);
+        assert_eq!(ints(&snoozed, "thread_ids"), vec![10, 30, 40]);
 
-        // The die-state read stays a plain projection and never snoozes.
+        // Both resources agree on the committed die.
         let (status, die) = fixture.get("/api/v2/roll/die-state", Some(&token)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(die["die"], 4);

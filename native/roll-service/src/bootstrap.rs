@@ -201,8 +201,6 @@ pub struct BootstrapResponseV2 {
     /// Every owned thread in this browser's temporary snooze set, uncapped
     /// within the cookie limit, so Queue can resolve per-row snooze state.
     pub snoozed_thread_ids: Vec<i32>,
-    pub skipped_thread_ids: Vec<i32>,
-    pub skipped_threads: Vec<BootstrapThreadSummary>,
     pub timezone: Option<String>,
 }
 
@@ -595,80 +593,6 @@ async fn current_active_thread(
         next_issue_id,
         next_issue_number,
     }))
-}
-
-/// Reconstruct the Python Fibonacci snooze backoff from saved events and
-/// sessions, not just current-session snoozes. A later unsnooze wins.
-pub(crate) async fn durable_snoozed(
-    conn: &tokio_postgres::Client,
-    user: AuthenticatedUser,
-    candidate_thread_ids: &[i32],
-) -> Result<HashSet<i32>, ApiError> {
-    if candidate_thread_ids.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let rows = conn
-        .query(
-            "SELECT t.id,e.type,extract(epoch from e.timestamp)::float8
-             FROM threads t JOIN events e ON e.thread_id=t.id
-             WHERE t.user_id=$1 AND t.id=ANY($2::int[])
-               AND e.type IN ('snooze','unsnooze')
-               -- Native rerolls are browser-cookie temporary exclusions, not
-               -- durable backoff. Only legacy snoozes count here.
-               AND (e.context->>'dice_command_key') IS NULL
-               AND (t.last_activity_at IS NULL OR e.timestamp > t.last_activity_at)
-             ORDER BY t.id,e.timestamp,e.id",
-            &[&user.id(), &candidate_thread_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let mut streaks: HashMap<i32, (i32, f64, Option<f64>)> = HashMap::new();
-    for row in rows {
-        let id: i32 = row.try_get(0).map_err(db::query_error)?;
-        let kind: String = row.try_get(1).map_err(db::query_error)?;
-        let when: f64 = row.try_get(2).map_err(db::query_error)?;
-        let entry = streaks.entry(id).or_insert((0, 0.0, None));
-        if kind == "snooze" {
-            entry.0 = entry.0.saturating_add(1);
-            entry.1 = entry.1.max(when);
-        } else {
-            entry.2 = Some(entry.2.map_or(when, |old| old.max(when)));
-        }
-    }
-    if streaks.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let session_rows = conn
-        .query(
-            "SELECT extract(epoch from started_at)::float8 FROM sessions
-             WHERE user_id=$1 ORDER BY started_at",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let starts: Vec<f64> = session_rows
-        .iter()
-        .map(|row| row.try_get(0).map_err(db::query_error))
-        .collect::<Result<_, _>>()?;
-    let mut excluded = HashSet::new();
-    for (id, (count, latest, unsnoozed)) in streaks {
-        if unsnoozed.is_some_and(|at| at > latest) {
-            continue;
-        }
-        let later = starts.iter().filter(|&&time| time > latest).count() as u64;
-        let pair = (count as u64).div_ceil(2);
-        let mut previous = 0u64;
-        let mut needed = 1u64;
-        for _ in 0..pair {
-            let next = previous.saturating_add(needed);
-            previous = needed;
-            needed = next;
-        }
-        if later < needed {
-            excluded.insert(id);
-        }
-    }
-    Ok(excluded)
 }
 
 /// Series-level read and effective-rating projection shared across split threads.
@@ -1071,9 +995,9 @@ pub async fn bootstrap_v2(
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let native_die = crate::dice_state::bootstrap_die_after_native_command(&conn, user).await?;
-    // The die is no longer serialized; it still bounds the offer pool.
-    let current_die = native_die.unwrap_or(active.current_die);
+    // The die is no longer serialized; it still bounds the offer pool. It is
+    // event-derived only, the same die the offer and die-state read.
+    let current_die = crate::dice_state::owner_die(&conn, user).await?;
     // Match the offer: bound the eligible pool before removing the browser's
     // temporary snoozes. The same cookie supplies the displayed snooze IDs.
     let excluded = crate::roll_pool::browser_snoozes(&headers);
@@ -1083,17 +1007,7 @@ pub async fn bootstrap_v2(
     let pool_reason = crate::reading_constraints::pool_reason(validated.inputs(), &candidates);
     let ids: Vec<i32> = eligible.iter().map(|item| item.issue_id).collect();
 
-    let skipped = session.skipped_thread_ids.clone().unwrap_or_default();
-    let legacy_snoozed = session.snoozed_thread_ids.clone().unwrap_or_default();
-    let mut legacy_excluded: HashSet<i32> = skipped
-        .iter()
-        .chain(legacy_snoozed.iter())
-        .copied()
-        .collect();
     let snoozed = browser_snooze_ids(&excluded);
-    let candidate_thread_ids: Vec<i32> = candidates.iter().map(|c| c.thread_id).collect();
-    let durable = durable_snoozed(&conn, user, &candidate_thread_ids).await?;
-    legacy_excluded.extend(&durable);
 
     let rows = conn
         .query(CANDIDATES, &[&user.id(), &ids])
@@ -1140,9 +1054,9 @@ pub async fn bootstrap_v2(
     }
     let last_read = latest_session_read(&conn, user, session.id).await?;
 
-    // Resolve only the cookie snoozes and retained skip IDs against the owner.
-    // Never display stale session snoozes as current browser exclusions.
-    let display_ids: Vec<i32> = snoozed.iter().chain(skipped.iter()).copied().collect();
+    // Resolve only the browser cookie snoozes against the owner. The legacy
+    // session snooze and skip arrays carry no authority and are never shown.
+    let display_ids: Vec<i32> = snoozed.clone();
     let summary_rows = if display_ids.is_empty() {
         Vec::new()
     } else {
@@ -1172,12 +1086,11 @@ pub async fn bootstrap_v2(
         .filter(|id| known.contains_key(id))
         .copied()
         .collect();
-    let mut skipped_threads = summary(&skipped);
 
     let roll_recovery = pending_roll_recovery(
         &validated,
         session.pending_thread_id,
-        &legacy_excluded,
+        &excluded,
         &candidates,
     )?;
     let option_e = state.option_e;
@@ -1202,7 +1115,7 @@ pub async fn bootstrap_v2(
     let mode_source = normalized_source(&session.bandwidth_source);
     let intent_source = normalized_source(&session.intent_source);
     let mut tag_ids: Vec<i32> = rollable.iter().map(|item| item.thread.id).collect();
-    for row in snoozed_threads.iter().chain(skipped_threads.iter()) {
+    for row in &snoozed_threads {
         tag_ids.push(row.id);
     }
     tag_ids.sort_unstable();
@@ -1215,9 +1128,6 @@ pub async fn bootstrap_v2(
             .unwrap_or_default();
     }
     for row in &mut snoozed_threads {
-        row.tags = tags_by_thread.get(&row.id).cloned().unwrap_or_default();
-    }
-    for row in &mut skipped_threads {
         row.tags = tags_by_thread.get(&row.id).cloned().unwrap_or_default();
     }
     let response = BootstrapResponseV2 {
@@ -1253,8 +1163,6 @@ pub async fn bootstrap_v2(
         snoozed_threads,
         snoozed_count,
         snoozed_thread_ids,
-        skipped_thread_ids: skipped,
-        skipped_threads,
         timezone: session.timezone.clone(),
     };
     Ok(Json(response))
@@ -1472,55 +1380,11 @@ mod cover_source_tests {
             Some("https://example.com/direct.jpg")
         );
     }
-
-    #[tokio::test]
-    async fn durable_snoozed_ignores_native_reroll_events() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let _state = crate::test_support::test_state(2)
-            .await
-            .expect("disposable PostgreSQL required");
-        let _db = crate::test_support::reset_for_test(&_state).await;
-        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-            .await
-            .expect("disposable Postgres");
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
-        client
-            .batch_execute(
-                r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO threads
-                     (id, user_id, title, format, issues_remaining, status,
-                      queue_position, last_activity_at)
-                 VALUES (10, 1, 'First', 'Comic', 1, 'active', 1, NULL),
-                        (20, 1, 'Second', 'Comic', 1, 'active', 2, NULL);
-                 INSERT INTO sessions (id, user_id, started_at, start_die)
-                 VALUES (1, 1, NOW() - interval '1 hour', 6);
-                 INSERT INTO events (thread_id, type, timestamp, context)
-                 VALUES
-                   (10, 'snooze', NOW(), '{}'::json),
-                   (20, 'snooze', NOW(),
-                    '{"dice_command_key":"roll-abc-snooze"}'::json);"#,
-            )
-            .await
-            .expect("seed canonical schema");
-        let excluded = crate::bootstrap::durable_snoozed(
-            &client,
-            crate::auth::AuthenticatedUser::for_test(1),
-            &[10, 20],
-        )
-        .await
-        .unwrap();
-        assert!(excluded.contains(&10));
-        assert!(!excluded.contains(&20));
-    }
 }
 
 #[cfg(test)]
 mod pool_parity_tests {
-    use super::durable_snoozed;
-    use crate::{auth::AuthenticatedUser, reading_constraints::EligibleFrontier};
+    use crate::reading_constraints::EligibleFrontier;
     use std::collections::HashSet;
 
     fn frontier(thread_id: i32) -> EligibleFrontier {
@@ -1593,23 +1457,11 @@ mod pool_parity_tests {
             .await
             .expect("seed canonical schema");
 
-        let owner = AuthenticatedUser::for_test(1);
         let candidates: Vec<_> = (1..=12).map(frontier).collect();
-        let candidate_ids: Vec<i32> = candidates.iter().map(|item| item.thread_id).collect();
-
-        let durable = durable_snoozed(&client, owner, &candidate_ids)
-            .await
-            .unwrap();
-        assert_eq!(
-            durable,
-            HashSet::from([2]),
-            "the seeded durable snooze must be recognized"
-        );
 
         // The pre-fix display path: session snoozes {3,4}, skipped {5}, and the
-        // durable snooze {2} removed from the top d10 pool.
-        let mut legacy_excluded = HashSet::from([3, 4, 5]);
-        legacy_excluded.extend(&durable);
+        // legacy durable snooze {2} removed from the top d10 pool.
+        let legacy_excluded = HashSet::from([2, 3, 4, 5]);
         let legacy_visible: Vec<i32> = candidates
             .iter()
             .take(10)
