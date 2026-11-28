@@ -21,6 +21,12 @@ export function activityLabel(type: string): string {
       return 'Restored'
     case 'rolled_but_skipped':
       return 'Skipped'
+    case 'read':
+      return 'Marked read'
+    case 'issue_command':
+      return 'Logged issue action'
+    case 'issue_unread':
+      return 'Marked unread'
     default:
       return type.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
   }

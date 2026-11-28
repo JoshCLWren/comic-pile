@@ -414,6 +414,49 @@ describe('History activity timeline (#4822)', () => {
     expect(screen.getByRole('combobox', { name: 'Activity type' })).toHaveValue('')
   })
 
+  it('never sends an inverted date range and explains the mistake inline', async () => {
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+
+    renderHistory()
+    await screen.findByRole('list', { name: 'Activity history' })
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-09' } })
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-08' } })
+
+    await waitFor(() =>
+      expect(screen.getByText('From date must not be after To date.')).toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('From date')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('To date')).toHaveAttribute(
+      'aria-describedby',
+      'activity-date-range-error',
+    )
+    const sent = listMock.mock.calls.map(([, filters]) => filters as typeof EMPTY_ACTIVITY_FILTERS)
+    expect(sent.length).toBeGreaterThan(0)
+    for (const filters of sent) {
+      expect(
+        filters.dateFrom !== '' && filters.dateTo !== '' && filters.dateFrom > filters.dateTo,
+      ).toBe(false)
+    }
+  })
+
+  it('clear bypasses the text debounce so no half-cleared request is sent', async () => {
+    const user = userEvent.setup()
+    listMock.mockResolvedValue({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+
+    renderHistory()
+    await screen.findByRole('list', { name: 'Activity history' })
+    await user.type(screen.getByRole('searchbox', { name: 'Search activity' }), 'Saga')
+    await waitFor(() =>
+      expect(listMock).toHaveBeenLastCalledWith(null, { ...EMPTY_ACTIVITY_FILTERS, q: 'Saga' }),
+    )
+    listMock.mockClear()
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1))
+    expect(listMock).toHaveBeenCalledWith(null, EMPTY_ACTIVITY_FILTERS)
+  })
+
   it('distinguishes a filtered empty result from an empty history', async () => {
     const user = userEvent.setup()
     listMock

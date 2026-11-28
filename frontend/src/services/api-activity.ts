@@ -28,6 +28,11 @@ export type ActivityPage = {
 /** Stable page size for every History request. */
 export const ACTIVITY_PAGE_SIZE = 50
 
+/** Resolve the reader's IANA zone for date-filtered requests; the server applies it to day bounds. */
+function readerTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+}
+
 /**
  * Build the activity service bound to an HTTP client.
  *
@@ -35,14 +40,6 @@ export const ACTIVITY_PAGE_SIZE = 50
  * `GET /v2/activity`; this adapter only keeps the reader-facing page shape and
  * the explicit page size History requests.
  *
- * Reader-local timezone resolution for date filters. The browser owns the
- * reader's IANA zone; the server applies it to the inclusive day bounds.
- */
-function readerTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-}
-
-/**
  * @param client - HTTP transport used for every activity request.
  * @returns The activity service bound to `client`.
  */
