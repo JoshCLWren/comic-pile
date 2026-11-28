@@ -6,9 +6,22 @@
  * it survives a reload, is cleared by a committed rate of that same issue, and
  * a cancel clears it without any server call.
  */
-import { expect } from '@playwright/test'
+import { expect, type Page, type Response } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, startRequestLedger } from './helpers'
+
+/** Wait on the state-changing response, not a padded assertion timeout. */
+function waitForRollOffer(page: Page): Promise<Response> {
+  return page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v2/roll/offer'
+    && response.request().method() === 'POST')
+}
+
+function waitForRateCommit(page: Page): Promise<Response> {
+  return page.waitForResponse((response) =>
+    response.url().includes('/api/v2/issues/')
+    && response.request().method() === 'PATCH')
+}
 
 interface RetiredRequestCounts {
   bootstrap: number
@@ -45,12 +58,14 @@ test.describe('Issue #4350: browser-owned Roll pending', () => {
     const ledger = startRequestLedger(page)
     await gotoRollPage(page)
 
+    const firstOffer = waitForRollOffer(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
+    expect((await firstOffer).ok()).toBeTruthy()
+    await expect(page.locator('#rating-input')).toBeVisible()
 
     // Reload restores the exact pending selection from browser storage.
     await page.reload()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('#rating-input')).toBeVisible()
 
     await page.locator('#rating-input').evaluate((el, value) => {
       // SAFETY: Playwright passes a generic Element; the rating input is an <input>.
@@ -58,13 +73,17 @@ test.describe('Issue #4350: browser-owned Roll pending', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }))
       el.dispatchEvent(new Event('change', { bubbles: true }))
     }, '4')
+    const rated = waitForRateCommit(page)
     await page.getByTestId('save-and-continue').click()
-    await expect(page.locator('#main-die-3d')).toBeVisible({ timeout: 20000 })
+    expect((await rated).ok()).toBeTruthy()
+    await expect(page.locator('#main-die-3d')).toBeVisible()
 
     // A second roll works after the committed rate; neither retired operation
     // was used on either pass.
+    const secondOffer = waitForRollOffer(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
+    expect((await secondOffer).ok()).toBeTruthy()
+    await expect(page.locator('#rating-input')).toBeVisible()
     expect(retiredRequestCounts(ledger)).toEqual({ bootstrap: 0, sessionPost: 0 })
   })
 
@@ -86,16 +105,18 @@ test.describe('Issue #4350: browser-owned Roll pending', () => {
     })
     const ledger = startRequestLedger(page)
     await gotoRollPage(page)
+    const offer = waitForRollOffer(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
+    expect((await offer).ok()).toBeTruthy()
+    await expect(page.locator('#rating-input')).toBeVisible()
 
     const before = retiredRequestCounts(ledger)
     await page.getByRole('button', { name: 'Cancel roll', exact: true }).click()
-    await expect(page.locator('#main-die-3d')).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('#main-die-3d')).toBeVisible()
     expect(retiredRequestCounts(ledger)).toEqual(before)
 
     // Reload must not rehydrate a cancelled selection.
     await page.reload()
-    await expect(page.locator('#main-die-3d')).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('#main-die-3d')).toBeVisible()
   })
 })

@@ -65,6 +65,41 @@ describe('browser-owned roll pending selection', () => {
     expect(readPendingSelection(11)).toEqual(SELECTION)
   })
 
+  it('refreshes a cached selection with no subscriber when another tab clears it', () => {
+    writePendingSelection(11, SELECTION)
+    // Prime this tab's cache without mounting a Roll subscriber (e.g. Queue).
+    expect(readPendingSelection(11)).toEqual(SELECTION)
+    // A different tab commits the read and removes the stored record.
+    localStorage.removeItem(pendingSelectionStorageKey(11))
+    expect(readPendingSelection(11)).toBeNull()
+  })
+
+  it('does not resurrect a cleared selection after switching accounts back', () => {
+    writePendingSelection(11, SELECTION)
+    readPendingSelection(12)
+    localStorage.removeItem(pendingSelectionStorageKey(11))
+    expect(readPendingSelection(11)).toBeNull()
+  })
+
+  it('notifies every subscriber once per remote change', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const unsubscribeFirst = subscribePendingSelection(11, first)
+    const unsubscribeSecond = subscribePendingSelection(11, second)
+    try {
+      localStorage.setItem(pendingSelectionStorageKey(11), JSON.stringify(SELECTION))
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: pendingSelectionStorageKey(11),
+        newValue: JSON.stringify(SELECTION),
+      }))
+      expect(first).toHaveBeenCalledTimes(1)
+      expect(second).toHaveBeenCalledTimes(1)
+    } finally {
+      unsubscribeFirst()
+      unsubscribeSecond()
+    }
+  })
+
   it('notifies a second tab through the storage event', () => {
     const listener = vi.fn()
     const unsubscribe = subscribePendingSelection(11, listener)
