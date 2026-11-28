@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { resolveDisplayedPool } from '../pages/RollPage/displayPool'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import type { RollBootstrapThread } from '../types/rollBootstrap'
 
@@ -101,8 +102,7 @@ describe('Retired Roll exclusion details (#4441)', () => {
   it('shows Reset Dice for an empty scoped pool with browser snoozes and zero bootstrap snoozes', () => {
     const onResetDice = vi.fn()
     mount({
-      pool: [{ id: 1, title: 'Hidden', format: 'Comic' }],
-      eligibleThreadIds: [],
+      pool: resolveDisplayedPool([{ id: 1, title: 'Hidden', format: 'Comic' }], []),
       snoozedThreads: [],
       snoozedCount: 0,
       browserSnoozedThreadIds: [1],
@@ -129,8 +129,7 @@ describe('Retired Roll exclusion details (#4441)', () => {
 
   it('keeps an authoritative blocker copy when browser snoozes are also present', () => {
     mount({
-      pool: [eligible],
-      eligibleThreadIds: [],
+      pool: resolveDisplayedPool([eligible], []),
       emptyPoolReason: 'all_blocked',
       snoozedThreads: [],
       snoozedCount: 0,

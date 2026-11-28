@@ -434,6 +434,9 @@ export default function RollPage() {
   // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
   // nulls `rolledResult`, so the die falls back to its idle state.
   const hasRolled = state.rolledResult != null
+  // The gallery unmounts on Rate, so announce the committed selection here.
+  const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
+  const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
  
   if (isBootstrapLoading && !bootstrap && !isBootstrapError) {
     // A timed-out bootstrap stays pending through the shared retry policy
@@ -500,6 +503,9 @@ export default function RollPage() {
 
   return (
     <div className={`flex flex-col ${state.isRatingView ? 'min-h-screen' : 'roll-cockpit md:min-h-screen'}`}>
+      <div className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">
+        {winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}
+      </div>
       <RollHeader
         bootstrap={bootstrap}
         currentDie={selectedDie}

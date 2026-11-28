@@ -5,7 +5,6 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import { useResponsive } from '../../../utils/responsive'
-import { resolveDisplayedPool } from '../displayPool'
 import { CoverBoard } from './CoverBoard'
 import { MobileGallery } from './MobileGallery'
 
@@ -37,7 +36,6 @@ interface ThreadPoolProps {
   onShuffle: () => void
   unsnoozeIsPending: boolean
   shuffleIsPending: boolean
-  eligibleThreadIds?: number[] | null
   issueCards?: IssueCardsResponse | null
   browserSnoozedThreadIds?: number[] | null
   onResetDice?: () => void | Promise<boolean>
@@ -63,7 +61,6 @@ export function ThreadPool({
   onShuffle,
   unsnoozeIsPending,
   shuffleIsPending,
-  eligibleThreadIds,
   issueCards,
   browserSnoozedThreadIds,
   onResetDice,
@@ -82,7 +79,8 @@ export function ThreadPool({
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
   const cardByIssueId = new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card]))
-  const displayPool = resolveDisplayedPool(pool, eligibleThreadIds)
+  const displayPool = pool
+  const underfilled = dieSize != null && pool.length > 0 && pool.length < dieSize
 
   useEffect(() => {
     const returnedToRoll = wasRatingView.current && !isRatingView
@@ -103,18 +101,29 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-1 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-          <p className={isMobile ? "text-xs font-bold text-[var(--theme-text-muted)]" : "text-[10px] font-black uppercase tracking-wider text-stone-300"}>
-            {isMobile && displayPool.length > 0 && dieSize && displayPool.length < dieSize
-              ? `${displayPool.length} of ${dieSize} faces in play`
-              : `${displayPool.length} in play`}
-          </p>
-          {dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <p className="sr-only md:not-sr-only md:text-[10px] md:text-stone-500 md:mt-1" data-smaller-than-die>
-              Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
-            </p>
+          {isMobile && underfilled ? (
+            <details className="text-xs text-[var(--theme-text-muted)]">
+              <summary className="cursor-pointer font-bold focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
+                {displayPool.length} of {dieSize} faces in play
+              </summary>
+              <p className="mt-1" data-smaller-than-die>
+                Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
+              </p>
+            </details>
+          ) : (
+            <>
+              <p className={isMobile ? 'text-xs font-bold text-[var(--theme-text-muted)]' : 'text-[10px] font-black uppercase tracking-wider text-stone-300'}>
+                {displayPool.length} in play
+              </p>
+              {underfilled && (
+                <p className="mt-1 text-[10px] text-stone-500" data-smaller-than-die>
+                  Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
+                </p>
+              )}
+            </>
           )}
         </div>
-        <button
+        {!isMobile && <button
           type="button"
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
@@ -122,7 +131,7 @@ export function ThreadPool({
           className="roll-pool-shuffle min-h-11 md:min-h-8 px-3 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] font-black uppercase tracking-widest text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
         >
           Shuffle queue
-        </button>
+        </button>}
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 

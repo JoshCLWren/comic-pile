@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { resolveDisplayedPool } from '../pages/RollPage/displayPool'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 
 const baseProps = {
@@ -76,11 +77,10 @@ describe('ThreadPool eligible mappings', () => {
       <MemoryRouter>
         <ThreadPool
           {...baseProps}
-          pool={[
+          pool={resolveDisplayedPool([
             { id: 1, title: 'First comic', format: 'Comic' },
             { id: 2, title: 'Second comic', format: 'Comic' },
-          ]}
-          eligibleThreadIds={[2, 1]}
+          ], [2, 1])}
         />
       </MemoryRouter>,
     )
@@ -93,8 +93,7 @@ describe('ThreadPool eligible mappings', () => {
       <MemoryRouter>
         <ThreadPool
           {...baseProps}
-          pool={[{ id: 1, title: 'No longer eligible', format: 'Comic' }]}
-          eligibleThreadIds={[]}
+          pool={resolveDisplayedPool([{ id: 1, title: 'No longer eligible', format: 'Comic' }], [])}
         />
       </MemoryRouter>,
     )

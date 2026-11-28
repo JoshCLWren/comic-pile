@@ -6,9 +6,18 @@
  * gallery, the die-only roll action, and the Rate backdrop transition.
  * These assertions target rendered behavior, not Tailwind class strings.
  */
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
+
+async function setupPopulatedPhoneRoll(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const title of ['Long comic title with an extended subtitle for wrapping', 'Gallery Beta', 'Gallery Gamma', 'Gallery Delta', 'Gallery Epsilon']) {
+    await createThread(page, { title, format: 'Comic', issues_remaining: 2, total_issues: 2 })
+  }
+  await gotoRollPage(page)
+  await waitForRollPageReady(page)
+}
 
 test.describe('Night Shift Roll (#5981)', () => {
   test('desktop board exposes every eligible face as a cover and the die is the only Roll action', async ({
@@ -132,12 +141,7 @@ test.describe('Night Shift Roll (#5981)', () => {
     authenticatedPage,
   }, testInfo) => {
     const page = authenticatedPage
-    await page.setViewportSize({ width: 390, height: 844 })
-    for (const title of ['Long comic title with an extended subtitle for wrapping', 'Gallery Beta', 'Gallery Gamma', 'Gallery Delta', 'Gallery Epsilon']) {
-      await createThread(page, { title, format: 'Comic', issues_remaining: 2, total_issues: 2 })
-    }
-    await gotoRollPage(page)
-    await waitForRollPageReady(page)
+    await setupPopulatedPhoneRoll(page)
     const gallery = page.getByTestId('roll-mobile-gallery')
     const active = gallery.locator('.roll-cover-center')
     const identity = gallery.getByTestId('roll-gallery-title')
@@ -168,6 +172,15 @@ test.describe('Night Shift Roll (#5981)', () => {
       await expect(identity).not.toBeEmpty()
       await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
     }
+  })
+
+  test('phone Roll respects safe-area clearance (#6027)', async ({ authenticatedPage }) => {
+    const page = authenticatedPage
+    await setupPopulatedPhoneRoll(page)
+    const gallery = page.getByTestId('roll-mobile-gallery')
+    const active = gallery.locator('.roll-cover-center')
+    const identity = gallery.getByTestId('roll-gallery-title')
+    const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
     // Synthetic insets exercise the same variables as the actual iOS safe area.
     await page.evaluate(() => {
       document.documentElement.style.setProperty('--mobile-safe-area-top', '24px')
@@ -183,7 +196,21 @@ test.describe('Night Shift Roll (#5981)', () => {
       document.documentElement.style.removeProperty('--mobile-safe-area-top')
       document.documentElement.style.removeProperty('--mobile-safe-area-bottom')
     })
+  })
+
+  test('phone Roll exposes help, keyboard browsing, overflow dismissal and winner (#6027)', async ({ authenticatedPage }) => {
+    const page = authenticatedPage
+    await setupPopulatedPhoneRoll(page)
+    const gallery = page.getByTestId('roll-mobile-gallery')
+    const active = gallery.locator('.roll-cover-center')
+    const overflow = page.getByLabel('More Roll actions')
+    const die = page.locator('#main-die-3d')
     await expect(page.getByRole('heading', { name: 'Roll', exact: true })).toHaveCount(1)
+    const help = page.getByText(/^5 of 6 faces in play$/)
+    await help.click()
+    await expect(page.locator('[data-smaller-than-die]')).toBeVisible()
+    await help.click()
+    await expect(page.locator('[data-smaller-than-die]')).not.toBeVisible()
     const first = await active.getAttribute('data-roll-thread-id')
     await gallery.getByRole('button', { name: 'Next comic' }).click()
     await expect(active).not.toHaveAttribute('data-roll-thread-id', first ?? '')
@@ -206,6 +233,22 @@ test.describe('Night Shift Roll (#5981)', () => {
     await overflow.click()
     await track.click({ position: { x: 5, y: 5 } })
     await expect(reset).not.toBeVisible()
+    const announcement = page.getByTestId('roll-winner-announcement')
+    await expect(announcement).toBeEmpty()
+    const eligibleTitles = await gallery.locator('[data-roll-face]').evaluateAll((faces) =>
+      faces.map((face) => face.getAttribute('aria-label') ?? ''))
+    await die.click()
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    await expect(announcement).toHaveText(/^Rolled .+/)
+    const announced = (await announcement.textContent() ?? '').replace(/^Rolled /, '').split(' #')[0]
+    expect(eligibleTitles.some((label) => label.includes(announced))).toBe(true)
+  })
+
+  test('Roll controls remain reachable at short, wide and enlarged viewports (#6027)', async ({ authenticatedPage }, testInfo) => {
+    const page = authenticatedPage
+    await setupPopulatedPhoneRoll(page)
+    const gallery = page.getByTestId('roll-mobile-gallery')
+    const pick = page.getByRole('button', { name: 'Pick manually' })
     for (const [width, height] of [[320, 480], [667, 375]]) {
       await page.setViewportSize({ width, height })
       await expect(gallery).toBeVisible()
@@ -230,9 +273,8 @@ test.describe('Night Shift Roll (#5981)', () => {
     await pick.scrollIntoViewIfNeeded()
     await pick.focus()
     await expect(pick).toBeFocused()
+    await pick.click({ trial: true })
     await page.evaluate(() => { document.documentElement.style.fontSize = '' })
-    await die.click()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('reduced motion skips the decorative cover flight but still reaches Rate', async ({

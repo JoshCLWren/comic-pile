@@ -262,7 +262,7 @@ export function RollHeader({
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="hidden md:inline-flex items-center min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="inline-flex items-center min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
             </button>}
@@ -270,11 +270,11 @@ export function RollHeader({
             {isMobile && onShuffle && (
               <button type="button" onClick={onShuffle} disabled={shuffleDisabled}
                 aria-label="Shuffle queue" aria-describedby="shuffle-queue-description"
-                className="md:hidden min-h-11 rounded-lg border border-[var(--theme-border)] px-2 text-xs font-bold disabled:opacity-50">
+                className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] px-2 text-xs font-bold disabled:opacity-50">
                 Shuffle
               </button>
             )}
-            {isMobile && <details ref={overflowRef} className="roll-header-overflow relative md:hidden">
+            {isMobile && <details ref={overflowRef} className="roll-header-overflow relative">
               <summary aria-label="More Roll actions" className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center rounded-lg border border-[var(--theme-border)] text-xl focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">⋯</summary>
               <button type="button" disabled={setDiePending} aria-haspopup="dialog"
                 onClick={(event) => {
