@@ -24,6 +24,21 @@ for code or tests.
   `57P01/02/03`) and pre-execution transport failures map to
   `503 database_unavailable`; permanent SQL/data/constraint defects remain
   internal errors. Deadlock victims remain `DeadlockDetected` (40P01).
+
+### Failure classification and recovery matrix
+
+| Failure class | Detection | Recovery | Public result |
+|---|---|---|---|
+| Pool wait/create/recycle timeout | `PoolError::Timeout` | Bounded retries inside the shared request deadline, small jittered backoff | `503 database_unavailable` when exhausted |
+| Transient backend/connect failure | `PoolError::Backend` without a permanent SQLSTATE | Retry before handler execution, dispose failed socket | `503 database_unavailable` when exhausted |
+| Closed pool (`PoolError::Closed`) | Explicit non-transient classification | None; permanent configuration/lifecycle defect | `503 database_unavailable`, no retry |
+| Stale/half-open socket, probe timeout/cancel | `SELECT 1` probe fails or times out | Discard physical connection, retry checkout before handler SQL | Recovered 200, or bounded `503` |
+| Server restart/failover/wake-up (driver equivalent) | Transport error / 57Pxx on connect or probe | Same pre-execution bounded recovery; no blind write replay | `503` when unrecovered |
+| Statement timeout/cancellation | `query_one_optional`/timeout wrappers | Connection discarded, never returned to pool | `503` for availability, `500` for server-rejected statements |
+| Lock contention / advisory lock wait | Shared deadline expires while blocked | No mutation was written; no replay after confirmed rollback | Bounded `503`; retry is client-owned |
+| Deadlock (`40P01`) | `is_deadlock` in session writers | Bounded same-transaction retry; original error after last attempt | `500` with existing detail, not a 503 |
+| Constraint/schema/syntax/auth/config defect (`22*`, `23*`, `28*`, `3D*`, `3F*`, `42*`) | SQLSTATE classification | Never retried, never labeled availability | Existing 500/422/401 contract |
+| Ambiguous commit or response loss | Keyed idempotency receipt in `events.context` | Replay the stored receipt only; never re-run the transaction | Original 200 receipt with `replayed: true` |
 - **No bypasses**: production code must not call `pool.get()` directly outside
   `db.rs`; enforced by `scripts/check_db_pool_bypass.mjs`.
 - **Safe retry boundary**: retries occur only before handler mutation
