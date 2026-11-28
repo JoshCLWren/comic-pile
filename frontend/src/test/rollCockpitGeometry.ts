@@ -1,16 +1,80 @@
 /**
- * Shared rendered-geometry contract for the mobile Roll cockpit (issue #6027).
+ * Shared rendered-geometry contract for the Roll cockpit (issue #6027).
  *
  * The Night Shift browser spec and the rendered UI audit that normal PR CI
  * executes both call these assertions. Keeping the measurement in one module
  * means the CI gate observes the exact-head geometry instead of a second copy
  * that can drift away from the spec.
  */
+import { readFileSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
 
 export interface RollCockpitViewport {
   width: number
   height: number
+}
+
+interface SyntheticSafeArea {
+  top: number
+  bottom: number
+}
+
+type PullRequestEventPayload = {
+  pull_request?: { head?: { sha?: string } }
+}
+
+/**
+ * Resolve the exact reviewed commit, never the pull_request merge commit that
+ * `GITHUB_SHA` names on GitHub Actions. A wrapper may supply the head directly;
+ * otherwise read it from the GitHub event payload.
+ *
+ * Returns:
+ *   The exact head SHA, or `local` outside a CI event.
+ */
+export function resolveExactHeadSha(): string {
+  const explicit = process.env.PR_HEAD_SHA ?? process.env.FACTORY_EXACT_HEAD_SHA
+  if (explicit) return explicit
+  const eventPath = process.env.GITHUB_EVENT_PATH
+  if (eventPath) {
+    try {
+      const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as PullRequestEventPayload
+      const head = payload.pull_request?.head?.sha
+      if (head) return head
+    } catch {
+      // Event payloads are absent for local runs; fall back to the local label.
+    }
+  }
+  return process.env.GITHUB_SHA ?? 'local'
+}
+
+/**
+ * Emulate an iOS safe-area inset without adding test hooks to shipped CSS.
+ * The injected rules mirror the shell's real padding calculations for the
+ * duration of one browser test.
+ *
+ * Args:
+ *   page: authenticated browser page already showing the app shell.
+ *   inset: synthetic top/bottom inset in CSS pixels.
+ *
+ * Returns:
+ *   An async disposer that removes the injected style tag.
+ */
+export async function installSyntheticSafeArea(
+  page: Page,
+  { top, bottom }: SyntheticSafeArea,
+): Promise<() => Promise<void>> {
+  const style = await page.addStyleTag({
+    content: `@media (max-width: 767px) {
+      [data-app-shell-ready][data-roll-shell] > main {
+        padding-top: ${top}px !important;
+        padding-bottom: calc(var(--mobile-nav-height) + 0.5rem + ${bottom}px) !important;
+      }
+      .nav-container { padding-bottom: ${bottom}px !important; }
+    }`,
+  })
+  return async () => {
+    await style.evaluate((node) => node.remove())
+  }
 }
 
 /**
@@ -53,4 +117,49 @@ export async function assertRollCockpitGeometry(
         && cover.width * cover.height > box.width * box.height)
   }).toBe(true)
   await expect(identity).not.toBeEmpty()
+}
+
+/**
+ * Assert that a populated tablet/desktop Roll board renders every mapped face
+ * inside the viewport with the canonical cover proportions and reachable
+ * primary controls. Natural vertical scrolling is permitted on these wider
+ * boards; horizontal containment is not.
+ *
+ * Args:
+ *   page: authenticated browser page already showing the Roll route.
+ *   viewport: the CSS viewport currently applied to `page`.
+ */
+export async function assertPopulatedCoverBoardGeometry(
+  page: Page,
+  { width }: RollCockpitViewport,
+): Promise<void> {
+  const board = page.getByTestId('roll-cover-board')
+  const covers = board.locator('[data-testid="roll-pool-cover"]')
+  const die = page.locator('#main-die-3d')
+  const roll = page.getByRole('button', { name: 'Roll the dice' })
+  const pick = page.getByRole('button', { name: 'Pick manually' })
+
+  await expect(board).toBeVisible()
+  expect(await covers.count()).toBeGreaterThanOrEqual(5)
+  await expect(die).toBeVisible()
+  await expect(roll).toBeVisible()
+  await expect(pick).toBeVisible()
+
+  await expect.poll(async () => {
+    const coverBoxes = await covers.evaluateAll((nodes) => nodes.map((node) => {
+      const rect = node.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    }))
+    const [dieBox, rollBox, pickBox, scrollWidth] = await Promise.all([
+      die.boundingBox(), roll.boundingBox(), pick.boundingBox(),
+      page.evaluate(() => document.documentElement.scrollWidth),
+    ])
+    return coverBoxes.length >= 5
+      && coverBoxes.every((box) => box.width > 0 && box.height > 0
+        && Math.abs(box.height / box.width - 1.5) < 0.03
+        && box.x >= -1 && box.x + box.width <= width + 1)
+      && [dieBox, rollBox, pickBox].every((box) => box != null
+        && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= -1)
+      && scrollWidth <= width + 1
+  }).toBe(true)
 }

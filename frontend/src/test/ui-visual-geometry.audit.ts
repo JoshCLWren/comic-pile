@@ -15,7 +15,12 @@ import {
   stabilizeAuditApiPayload,
 } from './ui-audit/stabilize'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
-import { assertRollCockpitGeometry } from './rollCockpitGeometry'
+import {
+  assertPopulatedCoverBoardGeometry,
+  assertRollCockpitGeometry,
+  installSyntheticSafeArea,
+  resolveExactHeadSha,
+} from './rollCockpitGeometry'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), 'test-results', 'ui-audit')
 const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
@@ -92,14 +97,14 @@ async function enterDeterministicRatingState(page: Page): Promise<void> {
 }
 
 /**
- * Issue #6027: populated phone-cockpit geometry and interaction evidence for
- * the CI-matched audit. This runs inside the existing viewport audit test so it
+ * Issue #6027: populated Roll geometry and interaction evidence for the
+ * CI-matched audit. This runs inside the existing viewport audit test so it
  * reuses that fixture; a separate audit test would need another authenticated
  * registration, which the isolated test backend rate-limits (HTTP 429).
  */
 async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): Promise<void> {
   // Five faces in play on d6 plus a long title exercise the owner-reported
-  // wrapping and partial-pool case.
+  // wrapping and partial-pool case at every viewport class.
   await createThread(page, {
     title: 'Long comic title with an extended subtitle for wrapping',
     format: 'Comic',
@@ -114,6 +119,12 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   })
   await gotoRollPage(page)
   await waitForRollPageReady(page)
+
+  if (viewport.width >= 768) {
+    // Tablet/desktop keep the cover board and its own geometry contract.
+    await assertPopulatedCoverBoardGeometry(page, viewport)
+    return
+  }
 
   for (const [width, height] of [
     [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [viewport.width, viewport.height],
@@ -141,21 +152,18 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   await page.keyboard.press('Escape')
   await expect(overflow).toBeFocused()
 
-  // Synthetic insets exercise the same shell variables as a real iOS inset.
-  await page.evaluate(() => {
-    document.documentElement.style.setProperty('--mobile-safe-area-top', '24px')
-    document.documentElement.style.setProperty('--mobile-safe-area-bottom', '34px')
-  })
-  await expect.poll(async () => {
-    const cover = await gallery.locator('.roll-cover-center').boundingBox()
-    const bottom = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
-    return !!cover && !!bottom && bottom.height >= 90 && cover.y >= 24
-      && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
-  }).toBe(true)
-  await page.evaluate(() => {
-    document.documentElement.style.removeProperty('--mobile-safe-area-top')
-    document.documentElement.style.removeProperty('--mobile-safe-area-bottom')
-  })
+  // Synthetic insets are injected by the test; shipped CSS keeps only env().
+  const removeSafeArea = await installSyntheticSafeArea(page, { top: 24, bottom: 34 })
+  try {
+    await expect.poll(async () => {
+      const cover = await gallery.locator('.roll-cover-center').boundingBox()
+      const bottom = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
+      return !!cover && !!bottom && bottom.height >= 90 && cover.y >= 24
+        && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+    }).toBe(true)
+  } finally {
+    await removeSafeArea()
+  }
 }
 
 const SCENARIOS: Scenario[] = [
@@ -266,9 +274,10 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
           `,
         })
         await scenario.prepare?.(page)
-        // Issue #6027: the CI-matched audit observes the populated cockpit
-        // geometry/interaction at the exact head, not only the Night Shift spec.
-        if (scenario.name === 'roll' && viewport.name === 'phone') {
+        // Issue #6027: the CI-matched audit observes populated Roll geometry
+        // and interactions at the exact head for phone, tablet and desktop —
+        // not only in the Night Shift spec, which normal CI does not run.
+        if (scenario.name === 'roll') {
           await assertPopulatedRollCockpit(page, viewport)
           const details = await page.evaluate(() => ({
             userAgent: navigator.userAgent,
@@ -276,16 +285,20 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
             deviceScaleFactor: window.devicePixelRatio,
           }))
           const metadata = [
-            `head=${process.env.GITHUB_SHA ?? 'local'}`,
+            `head=${resolveExactHeadSha()}`,
             `browser=${browserName}`,
             `userAgent=${details.userAgent}`,
             `viewport=${JSON.stringify(details.viewport)}`,
             `deviceScaleFactor=${details.deviceScaleFactor}`,
+            `viewportClass=${viewport.name}`,
             'before-state: owner report in issue #6027; after-state: this exact head',
           ].join('\n')
           await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
-          await writeFile(join(SCREENSHOT_DIRECTORY, 'roll-cockpit-browser-viewport-details.txt'), metadata)
-          await testInfo.attach('roll-cockpit-browser-viewport-details', {
+          await writeFile(
+            join(SCREENSHOT_DIRECTORY, `roll-cockpit-browser-viewport-details-${viewport.name}.txt`),
+            metadata,
+          )
+          await testInfo.attach(`roll-cockpit-browser-viewport-details-${viewport.name}`, {
             body: metadata,
             contentType: 'text/plain',
           })
