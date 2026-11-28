@@ -89,10 +89,8 @@ pub struct ActivityQuery {
 
 /// Wire values of the reader-visible activity type filter.
 ///
-/// Utoipa publishes this enum for the `type` query parameter, so the generated
-/// TypeScript client gets a literal union instead of a bare `string`. The
-/// `activity_type_query_enum_matches_the_server_allowlist` test keeps it in
-/// lockstep with the runtime allowlist below.
+/// Published as an OpenAPI enum so the generated TypeScript client gets a
+/// literal union; a drift test keeps it in lockstep with `ACTIVITY_TYPES`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ActivityTypeFilter {
