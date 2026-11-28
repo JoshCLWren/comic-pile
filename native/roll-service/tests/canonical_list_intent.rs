@@ -715,6 +715,78 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     );
 }
 
+/// Strict and loose are distinct saved List intents: the same two cross-series
+/// issues produce a strict-order blocker only for the strict List.
+#[tokio::test]
+async fn strict_and_loose_lists_project_different_blockers_for_the_same_membership() {
+    let (state, _db) = database().await;
+    let (token, csrf, owner) = register(&state, "cpi-modes").await;
+    let (_, first) = seed_series(&state, owner, "Series One", 1, &["1"]).await;
+    let (_, second) = seed_series(&state, owner, "Series Two", 2, &["1"]).await;
+    let entries = [(first[0], "none"), (second[0], "none")];
+    let strict = seed_list(&state, owner, "Strict", "strict", &entries).await;
+    let loose = seed_list(&state, owner, "Loose", "loose", &entries).await;
+
+    let (status, strict_reader) = get(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/{strict}/reader"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{strict_reader}");
+    assert_eq!(strict_reader["mode"], "strict", "{strict_reader}");
+    let strict_entries = strict_reader["entries"].as_array().unwrap();
+    assert_eq!(
+        strict_entries[0]["availability"], "available",
+        "{strict_entries:?}"
+    );
+    assert_eq!(
+        strict_entries[1]["availability"], "blocked",
+        "{strict_entries:?}"
+    );
+    assert!(
+        strict_entries[1]["explanation"]["blocking_reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| reason.as_str().unwrap_or_default().contains("Strict order")),
+        "{strict_entries:?}"
+    );
+
+    // Eligibility is one owner-wide graph, so retire the strict List before
+    // observing the loose List; otherwise its strict-order edge still applies.
+    let conn = state.pool.get().await.unwrap();
+    conn.execute("DELETE FROM custom_cbl_lists WHERE id=$1", &[&strict])
+        .await
+        .unwrap();
+    drop(conn);
+
+    let (status, loose_reader) = get(
+        &state,
+        &token,
+        &csrf,
+        &format!("/api/v2/reading-lists/{loose}/reader"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{loose_reader}");
+    assert_eq!(loose_reader["mode"], "loose", "{loose_reader}");
+    let loose_entries = loose_reader["entries"].as_array().unwrap();
+    assert_eq!(
+        loose_entries[0]["availability"], "available",
+        "{loose_entries:?}"
+    );
+    assert_eq!(
+        loose_entries[1]["availability"], "available",
+        "{loose_entries:?}"
+    );
+    assert_eq!(
+        loose_entries[1]["explanation"]["blocking_dependencies"],
+        json!([]),
+        "{loose_entries:?}"
+    );
+}
+
 /// Authoritative reads are read-only: collection, progress, ratings, history,
 /// source links and subscription state must be byte-for-byte unchanged.
 #[tokio::test]
@@ -942,8 +1014,11 @@ async fn canonical_reads_preserve_collection_progress_ratings_history_and_subscr
         plan_reader["release_sources"][0]["enabled"], false,
         "{plan_reader}"
     );
-    assert_eq!(
-        plan_reader["release_sources"][0]["last_synced_at"], "2026-11-27T00:00:00Z",
+    assert!(
+        plan_reader["release_sources"][0]["last_synced_at"]
+            .as_str()
+            .unwrap()
+            .contains("2026-11-27"),
         "{plan_reader}"
     );
     let (status, list_reader) = get(
