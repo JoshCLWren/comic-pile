@@ -556,7 +556,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(find frontend/.vitest-reports -name 'blob-*.json' | wc -l)" -eq 3
-          pnpm --filter frontend exec vitest run --merge-reports --coverage
+          pnpm --filter frontend exec vitest run --merge-reports=.vitest-reports --coverage
 
       - name: Run frontend script audits
         run: >-
