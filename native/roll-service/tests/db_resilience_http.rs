@@ -32,7 +32,12 @@ struct Ctx {
     _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-async fn setup(prefix: &str, pool_size: usize, pool_timeout_ms: u64, request_timeout_ms: u64) -> Ctx {
+async fn setup(
+    prefix: &str,
+    pool_size: usize,
+    pool_timeout_ms: u64,
+    request_timeout_ms: u64,
+) -> Ctx {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {

@@ -62,9 +62,12 @@ pub(crate) fn remaining_request_timeout(state: &AppState) -> Duration {
 fn retry_backoff(attempt: usize) -> Duration {
     let shift = attempt.saturating_sub(1).min(4) as u32;
     let ms = (RETRY_BACKOFF_BASE_MS.saturating_mul(1_u64 << shift)).min(RETRY_BACKOFF_MAX_MS);
-    // Deterministic jitter from monotonic time avoids synchronized retry storms
-    // without adding a randomness dependency in the hot db path.
-    let jitter = (Instant::now().elapsed().subsec_millis() as u64) % 20;
+    // Small deterministic jitter avoids synchronized retry storms.
+    let jitter = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .subsec_millis() as u64
+        % 20;
     Duration::from_millis(ms.saturating_add(jitter))
 }
 
@@ -148,11 +151,21 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
 /// Replace pooled sockets that cannot carry a statement, bounded to
 /// [`CHECKOUT_ATTEMPTS`]. Transient acquisition failures are also recovered
 /// before any handler statement can run.
-async fn recover(state: &AppState, deadline: Instant, started: Instant) -> Result<Object, ApiError> {
+async fn recover(
+    state: &AppState,
+    deadline: Instant,
+    started: Instant,
+) -> Result<Object, ApiError> {
     let mut attempt = 1;
     loop {
         let remaining = remaining_budget(deadline).ok_or_else(|| {
-            log_exhausted_recovery("acquire", "request_budget_exhausted", attempt, started, deadline);
+            log_exhausted_recovery(
+                "acquire",
+                "request_budget_exhausted",
+                attempt,
+                started,
+                deadline,
+            );
             ApiError::database_unavailable()
         })?;
         match tokio::time::timeout(remaining, state.pool.get()).await {
@@ -166,7 +179,9 @@ async fn recover(state: &AppState, deadline: Instant, started: Instant) -> Resul
                         attempt,
                         max_attempts = CHECKOUT_ATTEMPTS,
                         elapsed_ms = started.elapsed().as_millis() as u64,
-                        remaining_ms = remaining_budget(deadline).map(|d| d.as_millis() as u64).unwrap_or(0),
+                        remaining_ms = remaining_budget(deadline)
+                            .map(|d| d.as_millis() as u64)
+                            .unwrap_or(0),
                         "discarding a pooled connection that could not carry its first statement"
                     );
                     attempt += 1;
@@ -174,7 +189,13 @@ async fn recover(state: &AppState, deadline: Instant, started: Instant) -> Resul
                 }
                 Err(error) => {
                     if error.is_database_unavailable() {
-                        log_exhausted_recovery("probe", "probe_unavailable", attempt, started, deadline);
+                        log_exhausted_recovery(
+                            "probe",
+                            "probe_unavailable",
+                            attempt,
+                            started,
+                            deadline,
+                        );
                     }
                     return Err(error);
                 }
@@ -200,7 +221,9 @@ async fn recover(state: &AppState, deadline: Instant, started: Instant) -> Resul
                     attempt,
                     max_attempts = CHECKOUT_ATTEMPTS,
                     elapsed_ms = started.elapsed().as_millis() as u64,
-                    remaining_ms = remaining_budget(deadline).map(|d| d.as_millis() as u64).unwrap_or(0),
+                    remaining_ms = remaining_budget(deadline)
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0),
                     "transient database acquire failure; retrying before handler execution"
                 );
                 attempt += 1;
@@ -233,7 +256,13 @@ async fn acquire_once(
     attempt: usize,
 ) -> Result<Object, ApiError> {
     let remaining = remaining_budget(deadline).ok_or_else(|| {
-        log_exhausted_recovery("acquire", "request_budget_exhausted", attempt, started, deadline);
+        log_exhausted_recovery(
+            "acquire",
+            "request_budget_exhausted",
+            attempt,
+            started,
+            deadline,
+        );
         ApiError::database_unavailable()
     })?;
     match tokio::time::timeout(remaining, state.pool.get()).await {
@@ -263,7 +292,11 @@ async fn acquire_once(
 /// Dropping the probe future (timeout or outer request cancellation) discards
 /// the physical connection, because PostgreSQL may still be executing work on
 /// it. A failed or cancelled probe is never returned to the pool.
-async fn probe(state: &AppState, connection: Object, deadline: Instant) -> Result<Object, ApiError> {
+async fn probe(
+    state: &AppState,
+    connection: Object,
+    deadline: Instant,
+) -> Result<Object, ApiError> {
     struct Pending(Option<Object>);
     impl Drop for Pending {
         fn drop(&mut self) {
