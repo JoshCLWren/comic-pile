@@ -317,7 +317,7 @@ async function installReplacementRoutes(
       const issueIds = undos.length > 0
         ? state.before.map((entry) => entry.issue_id)
         : commits.length > 0
-          ? (commits[commits.length - 1]!.body.issue_ids as number[])
+          ? commits[commits.length - 1]!.body.issue_ids
           : state.before.map((entry) => entry.issue_id)
       await route.fulfill({
         json: {
@@ -422,6 +422,9 @@ test.describe('CBL replacement review', () => {
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
     expect(commits).toHaveLength(1)
     expect(commits[0]!.listId).toBe(listId)
+    // The browser must send the transactional v2 write, not the generic list PUT.
+    expect(commits[0]!.method).toBe('POST')
+    expect(commits[0]!.url).toMatch(/\/api\/v2\/reading-lists\/\d+\/replacements(?:\?|$)/)
     expect(commits[0]!.body).toMatchObject({
       source_list_id: source.id,
       content_hash: source.content_hash,
@@ -430,17 +433,19 @@ test.describe('CBL replacement review', () => {
       issue_ids: [firstIssueId],
       confirm_manual_removals: true,
     })
-    expect(typeof commits[0]!.body.idempotency_key).toBe('string')
+    expect(isString(commits[0]!.body.idempotency_key)).toBe(true)
 
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     expect(undos).toHaveLength(1)
     expect(undos[0]!.listId).toBe(listId)
+    expect(undos[0]!.method).toBe('POST')
+    expect(undos[0]!.url).toMatch(/\/api\/v2\/reading-lists\/\d+\/replacements:undo(?:\?|$)/)
     expect(undos[0]!.body).toMatchObject({
       snapshot_id: 78,
       expected_updated_at: '2026-11-28T01:00:00Z',
     })
-    expect(typeof undos[0]!.body.idempotency_key).toBe('string')
+    expect(isString(undos[0]!.body.idempotency_key)).toBe(true)
   })
 
   test('replaces one of two identically named Reading Lists by exact ID', async ({
@@ -650,6 +655,7 @@ test.describe('CBL replacement review', () => {
     expect(undos).toHaveLength(1)
     const threadAfterUndo = await page.request.get(`/api/v1/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
+    // SAFETY: the thread detail response carries the last_rating asserted below.
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
   })
 

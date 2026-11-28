@@ -148,9 +148,19 @@ interface PreviewOptions {
   source?: typeof globalSource
 }
 
+/**
+ * Decode a hand-built preview fixture at the test boundary. The generated
+ * schema types its untyped JSON columns as `Record<string, never>`, so the
+ * fixture is asserted once instead of chained through `unknown`.
+ */
+function asPreviewResponse(value: unknown): ReplacementPreviewResponse {
+  // SAFETY: the fixture uses the exact native v2 preview wire fields below.
+  return value as ReplacementPreviewResponse
+}
+
 function replacementPreview(options: PreviewOptions = {}): ReplacementPreviewResponse {
   const source = options.source ?? globalSource
-  return {
+  return asPreviewResponse({
     target_list_id: options.targetListId ?? existingList.id,
     target_list_name: options.targetListName ?? existingList.name,
     source_list_id: source.id,
@@ -163,7 +173,7 @@ function replacementPreview(options: PreviewOptions = {}): ReplacementPreviewRes
     unresolved_count: options.unresolvedCount ?? 0,
     adoption_entries: options.adoptionRows ?? [starmanRow, jsaRow],
     overlap_decisions: options.overlapDecisions ?? [],
-  } as unknown as ReplacementPreviewResponse
+  })
 }
 
 const committed = {
