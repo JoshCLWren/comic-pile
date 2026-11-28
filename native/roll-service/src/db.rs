@@ -557,4 +557,67 @@ mod tests {
             .unwrap()
             .is_some());
     }
+
+    #[tokio::test]
+    async fn checkout_recovers_from_transient_acquire_timeout() {
+        // Issue #6039: a transient pool acquisition failure before any handler
+        // statement must be recovered within the request budget.
+        let url = crate::test_support::database_url().await;
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("150".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("2000".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = std::sync::Arc::new(AppState::new(config).unwrap());
+        let held = state.pool.get().await.expect("hold sole connection");
+
+        let checkout_state = std::sync::Arc::clone(&state);
+        let handle = tokio::spawn(async move { checkout(&checkout_state).await });
+
+        tokio::time::sleep(Duration::from_millis(220)).await;
+        drop(held);
+
+        let recovered = handle
+            .await
+            .expect("checkout task")
+            .expect("checkout should recover after transient acquire timeout");
+        let row = recovered
+            .query_one("SELECT 1", &[])
+            .await
+            .expect("recovered connection should be usable");
+        let value: i32 = row.get(0);
+        assert_eq!(value, 1);
+    }
+
+    #[tokio::test]
+    async fn checkout_reports_bounded_unavailable_after_sustained_acquire_failure() {
+        let url = crate::test_support::database_url().await;
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("80".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("500".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = std::sync::Arc::new(AppState::new(config).unwrap());
+        let _held = state.pool.get().await.expect("hold sole connection");
+
+        let started = Instant::now();
+        let error = checkout(&state)
+            .await
+            .expect_err("sustained exhaustion should be unavailable");
+        let elapsed = started.elapsed();
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(error.is_database_unavailable());
+        assert!(
+            elapsed < Duration::from_millis(1500),
+            "exhausted recovery should be bounded, elapsed={elapsed:?}"
+        );
+    }
 }
