@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useActivity } from '../hooks/useActivity'
 import { useDebounce } from '../hooks/useDebounce'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'

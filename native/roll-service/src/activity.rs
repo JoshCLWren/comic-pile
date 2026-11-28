@@ -1544,10 +1544,8 @@ mod tests {
 
     #[tokio::test]
     async fn only_invalid_parameter_database_errors_are_bad_requests() {
-        let (state, _db) = seeded_state(
-            "INSERT INTO users (id, username) VALUES (1, 'reader');",
-        )
-        .await;
+        let (state, _db) =
+            seeded_state("INSERT INTO users (id, username) VALUES (1, 'reader');").await;
         let connection = db::checkout(&state).await.expect("test connection");
         // A non-zone SQL error (division by zero) is a server-side failure,
         // not a deterministic client mistake.
@@ -1592,7 +1590,10 @@ mod tests {
             timezone: "America/Chicago".into(),
             ..ActivityFilters::default()
         };
-        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, dst_day).await), vec![1, 2]);
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, dst_day).await),
+            vec![1, 2]
+        );
 
         // Each one-sided branch is independent of the other.
         let from_only = ActivityFilters {
@@ -1600,13 +1601,19 @@ mod tests {
             timezone: "America/Chicago".into(),
             ..ActivityFilters::default()
         };
-        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, from_only).await), vec![3]);
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, from_only).await),
+            vec![3]
+        );
         let to_only = ActivityFilters {
             date_to: Some("2026-11-01".into()),
             timezone: "America/Chicago".into(),
             ..ActivityFilters::default()
         };
-        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, to_only).await), vec![4, 1, 2]);
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, to_only).await),
+            vec![4, 1, 2]
+        );
     }
 
     #[tokio::test]
