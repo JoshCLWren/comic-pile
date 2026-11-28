@@ -307,11 +307,12 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
     ],
   })
   mount()
-  expect(await screen.findByTestId('reading-list-first-actionable')).toBeVisible()
-  expect(screen.getByTestId('reading-list-first-actionable')).toHaveTextContent('King of Fear #1')
-  expect(screen.getByTestId('reading-list-first-actionable')).toHaveTextContent('Strict order in Julix')
-  expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
-  expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute('href', '/thread/1?prerequisites=1')
+  const banner = await screen.findByTestId('reading-list-first-actionable')
+  expect(banner).toBeVisible()
+  expect(banner).toHaveTextContent('King of Fear #1')
+  expect(banner).toHaveTextContent('Strict order in Julix')
+  expect(within(banner).getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
+  expect(within(banner).getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute('href', '/thread/1?prerequisites=1')
 })
 
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
@@ -328,7 +329,7 @@ it('#4657 explains an authored-order vs numbering conflict without reordering th
   expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
   expect(screen.getByText(/authored order stays authoritative/i)).toBeVisible()
   expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
-  const rows = screen.getAllByRole('listitem').filter((item) =>
-    item.textContent?.includes('#109') || item.textContent?.includes('#105'))
-  expect(rows[0].textContent?.indexOf('#109')).toBeLessThan(rows[1].textContent?.indexOf('#105') ?? Infinity)
+  const rows = screen.getAllByTestId('reading-list-entry')
+  expect(rows[0]).toHaveTextContent('#109')
+  expect(rows[1]).toHaveTextContent('#105')
 })
