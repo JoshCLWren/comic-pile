@@ -293,100 +293,104 @@ fn encode_cursor(key: StreamKey) -> String {
 
 /// One page of primary events with their durable companions resolved.
 ///
-/// The roll-companion predicate (`roll_offer_key || '-snooze'` equals the
-/// snooze's `dice_command_key`, roll no later than snooze) and the
-/// rating-companion predicate (`'roll-rating-' || dice.thread_id || '-' ||
-/// issue_command_key` equals the dice row's `dice_command_key`, same issue) are
-/// written identically on both sides: a companion is excluded from the primary
-/// stream exactly when its primary will emit it.
+/// Rating and snooze pairs are resolved once in `rating_pairs` / `snooze_rolls`
+/// and joined everywhere, so a companion is excluded from the primary stream
+/// exactly when its primary emits it. This also yields a single reader-visible
+/// type expression for `q` and `type`: a coalesced rating is `rate`, a snooze's
+/// linked roll is emitted as a `roll` companion, and every other row keeps its
+/// durable type.
 const ACTIVITY_PAGE_SQL: &str = r#"
-WITH primaries AS (
+WITH rating_pairs AS (
+    SELECT DISTINCT ON (receipt.id) receipt.id AS receipt_id, dice.id AS dice_id
+      FROM events receipt
+      JOIN events dice
+        ON dice.user_id = receipt.user_id
+       AND dice.type = 'rate'
+       AND dice.issue_id = receipt.issue_id
+       AND dice.thread_id IS NOT NULL
+       AND dice.context->>'dice_command_key' LIKE 'roll-rating-%'
+       AND 'roll-rating-' || dice.thread_id || '-' || (receipt.context->>'issue_command_key')
+           = dice.context->>'dice_command_key'
+     WHERE receipt.user_id = $1
+       AND receipt.type IN ('rate', 'issue_command', 'issue_unread')
+       AND receipt.issue_id IS NOT NULL
+       AND receipt.context->>'issue_command_key' IS NOT NULL
+     ORDER BY receipt.id, dice.id
+),
+snooze_rolls AS (
+    SELECT DISTINCT ON (snooze.id) snooze.id AS snooze_id, roll.id AS roll_id
+      FROM events snooze
+      JOIN events roll
+        ON roll.user_id = snooze.user_id
+       AND roll.timestamp <= snooze.timestamp
+       AND roll.type = 'roll'
+       AND roll.context->>'roll_offer_key' IS NOT NULL
+       AND (roll.context->>'roll_offer_key') || '-snooze'
+           = snooze.context->>'dice_command_key'
+     WHERE snooze.user_id = $1
+       AND snooze.type = 'snooze'
+       AND snooze.context->>'dice_command_key' LIKE '%-snooze'
+     ORDER BY snooze.id, roll.timestamp DESC, roll.id DESC
+),
+primaries AS (
     SELECT e.id, e.type, e.timestamp, e.die, e.die_after, e.rating, e.issue_id,
            e.issue_number, COALESCE(e.thread_id, e.selected_thread_id) AS thread_id,
-           e.session_id, e.context
+           e.session_id, e.context, rp.dice_id AS rating_dice_id,
+           sr.roll_id AS linked_roll_id
       FROM events e
       LEFT JOIN threads t ON t.id = COALESCE(e.thread_id, e.selected_thread_id)
+      LEFT JOIN rating_pairs rp ON rp.receipt_id = e.id
+      LEFT JOIN snooze_rolls sr ON sr.snooze_id = e.id
+      LEFT JOIN rating_pairs dice ON dice.dice_id = e.id
      WHERE e.user_id = $1
-       AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) >= ($2::timestamptz, $3::int))
-       AND ($5::text IS NULL
-            OR strpos(lower(coalesce(t.title, '')), lower($5)) > 0
-            OR strpos(lower(coalesce(e.issue_number, '')), lower($5)) > 0
-            OR strpos(lower(e.type), lower($5)) > 0)
-       AND ($6::text IS NULL OR strpos(lower(coalesce(t.title, '')), lower($6)) > 0)
-       AND ($8::text::date IS NULL
-            OR e.timestamp >= ((($8::text::date)::timestamp) AT TIME ZONE $10))
-       AND ($9::text::date IS NULL
-            OR e.timestamp < (((($9::text::date + 1)::timestamp)) AT TIME ZONE $10))
-       -- Type filtering must happen before LIMIT, otherwise a bounded fetch of
-       -- non-matching primaries would end the stream early. The predicates
-       -- mirror the companion joins below so the same logical actions qualify.
-       AND ($7::text IS NULL
-            OR ($7 = 'rate'
-                AND e.type IN ('rate', 'issue_command', 'issue_unread')
-                AND e.issue_id IS NOT NULL
-                AND e.context->>'issue_command_key' IS NOT NULL
-                AND EXISTS (
-                      SELECT 1 FROM events d
-                       WHERE d.user_id = $1
-                         AND d.type = 'rate'
-                         AND d.issue_id = e.issue_id
-                         AND d.thread_id IS NOT NULL
-                         AND d.context->>'dice_command_key' LIKE 'roll-rating-%'
-                         AND 'roll-rating-' || d.thread_id || '-'
-                             || (e.context->>'issue_command_key')
-                             = d.context->>'dice_command_key'))
-            OR (e.type = $7
-                -- A coalesced rating is reader-visible `rate` even when its
-                -- durable receipt is issue_command/issue_unread. Excluding it
-                -- here (rather than only at emission) keeps a bounded page from
-                -- spending a primary slot on a row the filter cannot emit.
-                AND NOT (
-                    e.type IN ('rate', 'issue_command', 'issue_unread')
-                    AND e.issue_id IS NOT NULL
-                    AND e.context->>'issue_command_key' IS NOT NULL
-                    AND EXISTS (
-                          SELECT 1 FROM events d
-                           WHERE d.user_id = $1
-                             AND d.type = 'rate'
-                             AND d.issue_id = e.issue_id
-                             AND d.thread_id IS NOT NULL
-                             AND d.context->>'dice_command_key' LIKE 'roll-rating-%'
-                             AND 'roll-rating-' || d.thread_id || '-'
-                                 || (e.context->>'issue_command_key')
-                                 = d.context->>'dice_command_key')))
-            OR ($7 = 'roll'
-                AND e.type = 'snooze'
-                AND e.context->>'dice_command_key' LIKE '%-snooze'
-                AND EXISTS (
-                      SELECT 1 FROM events r
-                       WHERE r.user_id = $1
-                         AND r.timestamp <= e.timestamp
-                         AND r.type = 'roll'
-                         AND r.context->>'roll_offer_key' IS NOT NULL
-                         AND (r.context->>'roll_offer_key') || '-snooze'
-                             = e.context->>'dice_command_key')))
+       AND dice.dice_id IS NULL
+       -- A snoozed roll is emitted as the snooze's companion, never twice.
        AND NOT (
              e.type = 'roll'
          AND e.context->>'roll_offer_key' IS NOT NULL
          AND EXISTS (
                SELECT 1 FROM events s
                 WHERE s.user_id = $1
-                  AND s.context->>'dice_command_key' = (e.context->>'roll_offer_key') || '-snooze'
                   AND s.type = 'snooze'
-                  AND s.timestamp >= e.timestamp))
-       AND NOT (
-             e.type = 'rate'
-         AND e.issue_id IS NOT NULL
-         AND e.thread_id IS NOT NULL
-         AND e.context->>'dice_command_key' LIKE 'roll-rating-%'
-         AND EXISTS (
-               SELECT 1 FROM events i
-                WHERE i.type IN ('rate', 'issue_command', 'issue_unread')
-                  AND i.issue_id = e.issue_id
-                  AND i.user_id = $1
-                  AND i.context->>'issue_command_key' IS NOT NULL
-                  AND 'roll-rating-' || e.thread_id || '-' || (i.context->>'issue_command_key')
-                      = e.context->>'dice_command_key'))
+                  AND s.timestamp >= e.timestamp
+                  AND s.context->>'dice_command_key'
+                      = (e.context->>'roll_offer_key') || '-snooze'))
+       AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) >= ($2::timestamptz, $3::int))
+       -- `q` must match what the reader sees, not the durable row type: a
+       -- coalesced rating is `rate`/`Rated`, and a snooze carries its `roll`
+       -- companion. Labels mirror activityLabels.ts / activityHeadline.
+       AND ($5::text IS NULL
+            OR strpos(lower(coalesce(t.title, '')), lower($5)) > 0
+            OR strpos(lower(coalesce(e.issue_number, '')), lower($5)) > 0
+            OR strpos(lower(CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END),
+                      lower($5)) > 0
+            OR strpos(lower(CASE CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END
+                    WHEN 'roll' THEN 'Rolled'
+                    WHEN 'snooze' THEN 'Snoozed'
+                    WHEN 'unsnooze' THEN 'Unsnoozed'
+                    WHEN 'rate' THEN 'Rated'
+                    WHEN 'manual_die' THEN 'Set die'
+                    WHEN 'reset_dice' THEN 'Reset die'
+                    WHEN 'dismiss' THEN 'Dismissed the roll'
+                    WHEN 'undo' THEN 'Restored'
+                    WHEN 'rolled_but_skipped' THEN 'Skipped'
+                    WHEN 'read' THEN 'Marked read'
+                    WHEN 'issue_command' THEN 'Logged issue action'
+                    WHEN 'issue_unread' THEN 'Marked unread'
+                    ELSE e.type
+                END), lower($5)) > 0
+            OR (sr.roll_id IS NOT NULL AND strpos('rolled', lower($5)) > 0))
+       AND ($6::text IS NULL OR strpos(lower(coalesce(t.title, '')), lower($6)) > 0)
+       AND ($8::text::date IS NULL
+            OR e.timestamp >= ((($8::text::date)::timestamp) AT TIME ZONE $10))
+       AND ($9::text::date IS NULL
+            OR e.timestamp < (((($9::text::date + 1)::timestamp)) AT TIME ZONE $10))
+       -- Type filtering happens before LIMIT: a bounded fetch of non-matching
+       -- primaries would otherwise end the stream early. Both the reader-visible
+       -- type and the snooze companion are tested here.
+       AND ($7::text IS NULL
+            OR CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END = $7
+            OR ($7 = 'roll' AND sr.roll_id IS NOT NULL))
      ORDER BY e.timestamp ASC, e.id ASC
      LIMIT $4
 )
@@ -397,43 +401,17 @@ SELECT p.id, p.type,
        d.die, d.die_after, d.rating,
        r.id, r.type,
        to_char(r.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-       r.die, r.die_after, r.rating, r.issue_id, r.issue_number, r.thread_id, rt.title,
+       r.die, r.die_after, r.rating, r.issue_id, r.issue_number,
+       COALESCE(r.thread_id, r.selected_thread_id), rt.title,
        p.session_id, r.session_id,
        ($7::text IS NULL
-        OR (CASE WHEN d.id IS NOT NULL THEN 'rate' ELSE p.type END) = $7),
-       ($7::text IS NULL OR ($7 = 'roll' AND r.id IS NOT NULL))
+        OR (CASE WHEN p.rating_dice_id IS NOT NULL THEN 'rate' ELSE p.type END) = $7),
+       ($7::text IS NULL OR ($7 = 'roll' AND p.linked_roll_id IS NOT NULL))
   FROM primaries p
   LEFT JOIN threads pt ON pt.id = p.thread_id
-  LEFT JOIN LATERAL (
-        SELECT d.id, d.die, d.die_after, d.rating
-          FROM events d
-         WHERE p.type IN ('rate', 'issue_command', 'issue_unread')
-           AND p.issue_id IS NOT NULL
-           AND p.context->>'issue_command_key' IS NOT NULL
-           AND d.type = 'rate'
-           AND d.issue_id = p.issue_id
-           AND d.user_id = $1
-           AND d.thread_id IS NOT NULL
-           AND d.context->>'dice_command_key' LIKE 'roll-rating-%'
-           AND 'roll-rating-' || d.thread_id || '-' || (p.context->>'issue_command_key')
-               = d.context->>'dice_command_key'
-         ORDER BY d.id
-         LIMIT 1) d ON TRUE
-  LEFT JOIN LATERAL (
-        SELECT r.id, r.type, r.timestamp, r.die, r.die_after, r.rating, r.issue_id,
-               r.issue_number, COALESCE(r.thread_id, r.selected_thread_id) AS thread_id,
-               r.session_id
-          FROM events r
-         WHERE p.type = 'snooze'
-           AND p.context->>'dice_command_key' LIKE '%-snooze'
-           AND r.user_id = $1
-           AND r.timestamp <= p.timestamp
-           AND r.type = 'roll'
-           AND r.context->>'roll_offer_key' IS NOT NULL
-           AND (r.context->>'roll_offer_key') || '-snooze' = p.context->>'dice_command_key'
-         ORDER BY r.timestamp DESC, r.id DESC
-         LIMIT 1) r ON TRUE
-  LEFT JOIN threads rt ON rt.id = r.thread_id
+  LEFT JOIN events d ON d.id = p.rating_dice_id
+  LEFT JOIN events r ON r.id = p.linked_roll_id
+  LEFT JOIN threads rt ON rt.id = COALESCE(r.thread_id, r.selected_thread_id)
  ORDER BY p.timestamp ASC, p.id ASC
 "#;
 
@@ -542,6 +520,18 @@ fn paginate(
     (page.into_iter().map(|(_, item)| item).collect(), token)
 }
 
+/// Unknown IANA zones surface as PostgreSQL `22023` while the page SQL resolves
+/// reader-local day bounds. Only that specific SQLSTATE is a client mistake;
+/// a transport failure, timeout or cancellation must stay a server-side error
+/// so the retry policy never treats an outage as a permanent bad request.
+fn activity_query_error(error: tokio_postgres::Error) -> ApiError {
+    if error.code() == Some(&tokio_postgres::error::SqlState::INVALID_PARAMETER_VALUE) {
+        ApiError::BadRequest("Invalid activity timezone".to_string())
+    } else {
+        db::query_error(error)
+    }
+}
+
 /// `GET /api/v2/activity` — bounded, owner-scoped activity stream.
 pub async fn list_activity(
     State(state): State<Arc<AppState>>,
@@ -562,15 +552,10 @@ pub async fn list_activity(
     let after_id: Option<i32> = after.map(|key| key.id);
 
     let connection = db::checkout(&state).await?;
-    // PostgreSQL is the authority on IANA zone names and DST rules. Validate
-    // the reader's zone before the main query so an unknown name is a 400, not
-    // an opaque database error. Only date-filtered requests pay this round trip.
-    if filters.date_from.is_some() || filters.date_to.is_some() {
-        connection
-            .query_one("SELECT now() AT TIME ZONE $1", &[&filters.timezone])
-            .await
-            .map_err(|_| ApiError::BadRequest("Invalid activity timezone".to_string()))?;
-    }
+    // The page SQL evaluates `AT TIME ZONE $10` itself for date-filtered
+    // requests, so the same statement both resolves the reader's day bounds and
+    // validates the IANA zone. No separate probe round trip: a transient probe
+    // failure must never be reported as a deterministic 400.
     let rows = connection
         .query(
             ACTIVITY_PAGE_SQL,
@@ -588,7 +573,7 @@ pub async fn list_activity(
             ],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(activity_query_error)?;
 
     let items: Vec<(StreamKey, ActivityItem)> = rows.iter().flat_map(logical_items).collect();
     let (items, next_page_token) = paginate(items, after, limit as usize);
@@ -1466,6 +1451,162 @@ mod tests {
             }
         }
         assert_eq!(ids(&all_pages(&state, 1, 10).await), vec![1]);
+    }
+
+    /// `q` must search what the reader sees. A coalesced rating is stored as a
+    /// dice/issue-command pair but rendered and filtered as `rate`; a snooze
+    /// carries a `roll` companion. Neither raw receipt text nor the reader label
+    /// may be dropped from the search.
+    #[tokio::test]
+    async fn text_search_matches_reader_visible_type_and_label() {
+        let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
+        for term in ["rate", "Rated"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1050517],
+                "q={term}"
+            );
+        }
+        // The internal receipt name must not surface a row the UI labels Rated.
+        let command = ActivityFilters {
+            search: Some("command".into()),
+            ..ActivityFilters::default()
+        };
+        assert!(all_pages_with_filters(&state, 1, 10, command)
+            .await
+            .is_empty());
+        for term in ["roll", "Rolled"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1050511, 1050512, 1050513, 1050514, 1050515],
+                "q={term}"
+            );
+        }
+        let snoozed = ActivityFilters {
+            search: Some("Snoozed".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, snoozed).await),
+            vec![1050512, 1050513, 1050514, 1050515]
+        );
+    }
+
+    #[tokio::test]
+    async fn text_search_finds_a_coalesced_rating_by_reader_type() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO threads
+                (id, user_id, title, format, issues_remaining, status,
+                 queue_position, total_issues, reading_progress)
+            VALUES (10, 1, 'Saga', 'Comic', 3, 'active', 1, 12, '25%');
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (100, 10, '1', 'read', now(), 1);
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                                rating, context)
+            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL,
+                    '{"issue_command_key":"no-op-key","source":"roll"}');
+            INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
+                                rating, context)
+            VALUES (2, 'rate', '2026-11-08 16:02:00.050+00', 1, 10, 8, 10, 100, 4.5,
+                    '{"dice_command_key":"roll-rating-10-no-op-key"}');
+            "#,
+        )
+        .await;
+        for term in ["rate", "Rated"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1],
+                "q={term}"
+            );
+        }
+        let raw_receipt = ActivityFilters {
+            search: Some("issue_command".into()),
+            ..ActivityFilters::default()
+        };
+        assert!(all_pages_with_filters(&state, 1, 10, raw_receipt)
+            .await
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_invalid_parameter_database_errors_are_bad_requests() {
+        let (state, _db) = seeded_state(
+            "INSERT INTO users (id, username) VALUES (1, 'reader');",
+        )
+        .await;
+        let connection = db::checkout(&state).await.expect("test connection");
+        // A non-zone SQL error (division by zero) is a server-side failure,
+        // not a deterministic client mistake.
+        let arithmetic = connection
+            .query_one("SELECT 1 / 0", &[])
+            .await
+            .expect_err("division by zero");
+        assert!(!matches!(
+            activity_query_error(arithmetic),
+            ApiError::BadRequest(_)
+        ));
+        // An unknown zone is the one case the reader can fix.
+        let bad_zone = connection
+            .query_one("SELECT now() AT TIME ZONE $1", &[&"Not/AZone"])
+            .await
+            .expect_err("unknown IANA zone");
+        assert!(matches!(
+            activity_query_error(bad_zone),
+            ApiError::BadRequest(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn reader_local_date_filters_handle_dst_and_one_sided_ranges() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'roll', '2026-11-01 05:30:00+00', 1, '1', '{}'),
+                   (2, 'roll', '2026-11-02 05:59:00+00', 1, '2', '{}'),
+                   (3, 'roll', '2026-11-02 06:01:00+00', 1, '3', '{}'),
+                   (4, 'roll', '2026-11-01 04:59:00+00', 1, '4', '{}');
+            "#,
+        )
+        .await;
+
+        // 2026-11-01 is a 25-hour America/Chicago day: 05:00Z through 06:00Z
+        // the next day. Both boundary events stay on the reader's day.
+        let dst_day = ActivityFilters {
+            date_from: Some("2026-11-01".into()),
+            date_to: Some("2026-11-01".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, dst_day).await), vec![1, 2]);
+
+        // Each one-sided branch is independent of the other.
+        let from_only = ActivityFilters {
+            date_from: Some("2026-11-02".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, from_only).await), vec![3]);
+        let to_only = ActivityFilters {
+            date_to: Some("2026-11-01".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, to_only).await), vec![4, 1, 2]);
     }
 
     #[tokio::test]
