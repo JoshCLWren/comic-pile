@@ -7,6 +7,8 @@ import { EligibilityExplanation } from './EligibilityExplanation'
 import { ReaderIssueActions } from './ReaderIssueActions'
 import { CblReadingListFinder } from './CblSourceFinder'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
+import { RecoveryActionLinks, readingRecoveryLinks } from './RecoveryActionLinks'
+import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -41,6 +43,8 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
   const cardsByIssue = indexIssueCards(issueCards.data)
+  const available = entries.filter((entry) => entry.availability === 'available' && entry.status !== 'read')
+  const firstActionable = available[0] ?? entries.find((entry) => entry.availability === 'blocked')
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <h4 className="text-base font-bold text-[var(--theme-text-primary)]">{view.name} · {view.mode === 'strict' ? 'Strict order' : 'Loose order'}</h4>
@@ -60,11 +64,62 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
       backLabel="Reading Plans"
       testIdPrefix="cbl-reading-list"
     />
+    {available.length === 0 && firstActionable && (
+      <div className="surface-panel rounded-xl p-3" data-testid="reading-list-first-actionable">
+        <p className="text-sm font-bold text-[var(--theme-text-primary)]">
+          Nothing available right now. Start here:{' '}
+          <Link to={`/thread/${firstActionable.thread_id}`} className="text-[var(--theme-continuity-accent)] underline">
+            {firstActionable.series_name} #{firstActionable.issue_number}
+          </Link>
+        </p>
+        <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
+          {firstActionable.explanation?.blocking_reasons?.[0] ?? availabilityLabel(firstActionable.availability)}
+        </p>
+        <RecoveryActionLinks links={readingRecoveryLinks({
+          listId,
+          threadId: firstActionable.thread_id,
+          issueId: firstActionable.issue_id,
+          authoredIssueNumber: firstActionable.issue_number,
+          reasons: firstActionable.explanation?.blocking_reasons,
+          blockers: firstActionable.explanation?.blocking_dependencies?.map((dependency) => ({
+            label: dependency.label,
+            threadId: dependency.thread_id,
+            issueId: dependency.issue_id,
+          })),
+        })} />
+      </div>
+    )}
+    <AuthoredOrderExplanation
+      entries={entries.map((entry) => ({
+        issue_id: entry.issue_id,
+        issue_number: entry.issue_number,
+        thread_id: entry.thread_id,
+        series_name: entry.series_name,
+        position: entry.position,
+      }))}
+      listId={listId}
+    />
     {(view.entries ?? []).length === 0 ? <p>This Reading List is empty.</p> : <ol className="space-y-2">
       {(view.entries ?? []).map((entry) => <li key={entry.issue_id} className="surface-panel rounded-xl p-3">
         <Link to={`/thread/${entry.thread_id}`} className="text-sm font-semibold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</Link>
         {entry.skipped && <p className="text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
         <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
+        <RecoveryActionLinks links={readingRecoveryLinks({
+          listId,
+          threadId: entry.thread_id,
+          issueId: entry.issue_id,
+          authoredIssueNumber: entry.issue_number,
+          mappingState: cardsByIssue.get(entry.issue_id)?.mapping_state,
+          hasConfirmedIdentity: cardsByIssue.get(entry.issue_id)?.has_confirmed_identity,
+          issueNumberAlias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
+          providerIssueNumber: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
+          reasons: entry.explanation?.blocking_reasons,
+          blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
+            label: dependency.label,
+            threadId: dependency.thread_id,
+            issueId: dependency.issue_id,
+          })),
+        })} />
         <ReaderIssueActions issueId={entry.issue_id} threadId={entry.thread_id} issueNumber={entry.issue_number} isRead={entry.status === 'read'} available={entry.availability === 'available'} availability={entry.availability} seriesTitle={entry.series_name} card={cardsByIssue.get(entry.issue_id)} />
       </li>)}
     </ol>}

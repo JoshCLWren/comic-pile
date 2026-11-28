@@ -1,0 +1,111 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it } from 'vitest'
+import {
+  RECOVERY_LABELS,
+  RecoveryActionLinks,
+  readingRecoveryLinks,
+  recoveryActionForReason,
+  type RecoveryContext,
+  type RecoveryKind,
+} from '../components/RecoveryActionLinks'
+
+const BASE: RecoveryContext = {
+  listId: 12,
+  threadId: 34,
+  issueId: 56,
+  authoredIssueNumber: '105',
+}
+
+function renderLinks(context: RecoveryContext) {
+  return render(
+    <MemoryRouter>
+      <RecoveryActionLinks links={readingRecoveryLinks(context)} />
+    </MemoryRouter>,
+  )
+}
+
+describe('#4657 recovery deep links', () => {
+  it('classifies each named blocker from the reading engine', () => {
+    expect(recoveryActionForReason('Strict order in Julix: waiting on Other #2')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Wait for previous in Julix')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Reading constraint cycle in Julix')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Reader prerequisite: waiting on Other #55')).toBe('edit-blocked-prerequisite')
+    expect(recoveryActionForReason('Converted prerequisite: waiting on Other #3')).toBe('edit-blocked-prerequisite')
+    expect(recoveryActionForReason('Potential duplicate issue detected')).toBe('resolve-duplicate')
+    expect(recoveryActionForReason('Fix number alias for this issue')).toBe('fix-number-alias')
+    expect(recoveryActionForReason('Identity mapping is not confirmed')).toBe('map-exact-issue')
+    expect(recoveryActionForReason('Undo last bulk action')).toBe('undo-bulk-action')
+    expect(recoveryActionForReason('Something unrelated')).toBeNull()
+  })
+
+  it('links Review reading order to the existing Reading List editor', () => {
+    renderLinks({
+      ...BASE,
+      reasons: ['Strict order in Julix: waiting on Other #2'],
+    })
+    const link = screen.getByTestId('recovery-review-reading-order')
+    expect(link).toHaveTextContent(RECOVERY_LABELS['review-reading-order'])
+    expect(link).toHaveAttribute('href', '/reading-lists/12')
+    expect(link).not.toHaveTextContent('12')
+  })
+
+  it('links Edit blocked prerequisite to the Thread dependency editor', () => {
+    renderLinks({
+      ...BASE,
+      reasons: ['Reader prerequisite: waiting on Other #55'],
+      blockers: [{ label: 'Reader prerequisite', threadId: 78, issueId: 90 }],
+    })
+    const link = screen.getByTestId('recovery-edit-blocked-prerequisite')
+    expect(link).toHaveTextContent(RECOVERY_LABELS['edit-blocked-prerequisite'])
+    expect(link).toHaveAttribute('href', '/thread/78?prerequisites=1')
+    expect(link).not.toHaveTextContent('78')
+  })
+
+  it('links Map exact issue to the canonical issue deep link', () => {
+    renderLinks({ ...BASE, mappingState: 'unmapped', hasConfirmedIdentity: false })
+    const link = screen.getByTestId('recovery-map-exact-issue')
+    expect(link).toHaveTextContent(RECOVERY_LABELS['map-exact-issue'])
+    expect(link).toHaveAttribute('href', '/thread/34?issue=56#issue-56')
+    expect(link).not.toHaveTextContent('56')
+  })
+
+  it('links Fix number alias when authored and provider numbers disagree', () => {
+    renderLinks({
+      ...BASE,
+      hasConfirmedIdentity: true,
+      mappingState: 'confirmed',
+      issueNumberAlias: '109',
+      providerIssueNumber: '109',
+    })
+    const link = screen.getByTestId('recovery-fix-number-alias')
+    expect(link).toHaveTextContent(RECOVERY_LABELS['fix-number-alias'])
+    expect(link).toHaveAttribute('href', '/thread/34?issue=56#issue-56')
+  })
+
+  it('links Resolve duplicate to the existing reconciliation page', () => {
+    renderLinks({ ...BASE, duplicateAdvisory: true })
+    const link = screen.getByTestId('recovery-resolve-duplicate')
+    expect(link).toHaveTextContent(RECOVERY_LABELS['resolve-duplicate'])
+    expect(link).toHaveAttribute('href', '/duplicate-reconciliation')
+  })
+
+  it('links Undo last bulk action to the existing history surface', () => {
+    renderLinks({ ...BASE, undoAvailable: true })
+    const link = screen.getByTestId('recovery-undo-bulk-action')
+    expect(link).toHaveTextContent(RECOVERY_LABELS['undo-bulk-action'])
+    expect(link).toHaveAttribute('href', '/history')
+  })
+
+  it('emits each kind at most once and never invents a link for an unknown reason', () => {
+    const links = readingRecoveryLinks({
+      ...BASE,
+      reasons: ['Strict order in Julix', 'Wait for previous in Julix', 'Something unrelated'],
+    })
+    const kinds = links.map((item) => item.kind)
+    expect(kinds.filter((kind) => kind === 'review-reading-order')).toHaveLength(1)
+    expect(kinds).not.toContain('undo-bulk-action' as RecoveryKind)
+    expect(renderLinks({ ...BASE, reasons: ['Something unrelated'] }).container).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Recovery actions' })).toBeNull()
+  })
+})
