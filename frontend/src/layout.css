@@ -5,7 +5,7 @@
 @media (max-width: 767px) {
   [data-app-shell-ready] > main {
     padding-bottom: calc(
-      var(--mobile-nav-height) + 1.5rem + env(safe-area-inset-bottom)
+      var(--mobile-nav-height) + 1.5rem + var(--mobile-safe-area-bottom, env(safe-area-inset-bottom))
     );
   }
 }
@@ -13,15 +13,17 @@
 /* The Roll cockpit fills the shell's usable dynamic viewport, not a second
    viewport inside it. The shell remains the sole owner of nav clearance. */
 @media (max-width: 767px) {
-  [data-authenticated-shell]:has(.roll-cockpit) {
+  [data-roll-shell] {
+    min-height: 100vh;
     min-height: 100dvh;
   }
 
-  [data-authenticated-shell] > main:has(.roll-cockpit) {
+  [data-roll-shell] > main {
     display: flex;
     flex-direction: column;
+    min-height: 100vh;
     min-height: 100dvh;
-    padding-top: max(0.5rem, env(safe-area-inset-top));
-    padding-bottom: calc(var(--mobile-nav-height) + 0.5rem + env(safe-area-inset-bottom));
+    padding-top: max(0.5rem, var(--mobile-safe-area-top, env(safe-area-inset-top)));
+    padding-bottom: calc(var(--mobile-nav-height) + 0.5rem + var(--mobile-safe-area-bottom, env(safe-area-inset-bottom)));
   }
 }

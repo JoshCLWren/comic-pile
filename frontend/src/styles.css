@@ -361,7 +361,7 @@ body {
   z-index: 40;
   background: var(--bg-darker);
   border-top: 1px solid var(--glass-border);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--mobile-safe-area-bottom, env(safe-area-inset-bottom));
 }
 
 .nav-item {

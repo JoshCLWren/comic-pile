@@ -241,7 +241,6 @@
 .roll-gallery-cover {
   position: absolute;
   top: 50%;
-  margin-top: calc(var(--gallery-cover-w, 100px) * -0.75);
   left: 50%;
   width: var(--gallery-cover-w, 100px);
   transition:

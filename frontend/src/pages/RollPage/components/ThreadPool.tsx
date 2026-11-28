@@ -109,9 +109,8 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-1 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-          <p className="hidden md:block text-[10px] font-black uppercase tracking-wider text-stone-300">{displayPool.length} in play</p>
-          <p className="md:hidden text-xs font-bold text-[var(--theme-text-muted)]">
-            {displayPool.length > 0 && dieSize && displayPool.length < dieSize
+          <p className={isMobile ? "text-xs font-bold text-[var(--theme-text-muted)]" : "text-[10px] font-black uppercase tracking-wider text-stone-300"}>
+            {isMobile && displayPool.length > 0 && dieSize && displayPool.length < dieSize
               ? `${displayPool.length} of ${dieSize} faces in play`
               : `${displayPool.length} in play`}
           </p>

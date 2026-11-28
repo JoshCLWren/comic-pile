@@ -169,14 +169,55 @@ test.describe('Night Shift Roll (#5981)', () => {
       await expect(identity).not.toBeEmpty()
       await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
     }
+    // Synthetic insets exercise the same variables as the actual iOS safe area.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--mobile-safe-area-top', '24px')
+      document.documentElement.style.setProperty('--mobile-safe-area-bottom', '34px')
+    })
+    await expect.poll(async () => {
+      const [cover, bottom, title] = await Promise.all([active.boundingBox(), nav.boundingBox(), identity.boundingBox()])
+      return !!cover && !!bottom && !!title && bottom.height >= 90 && cover.y >= 24
+        && title.y + title.height <= bottom.y
+        && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+    }).toBe(true)
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty('--mobile-safe-area-top')
+      document.documentElement.style.removeProperty('--mobile-safe-area-bottom')
+    })
+    await expect(page.getByRole('heading', { name: 'Roll', exact: true })).toHaveCount(1)
     const first = await active.getAttribute('data-roll-thread-id')
     await gallery.getByRole('button', { name: 'Next comic' }).click()
     await expect(active).not.toHaveAttribute('data-roll-thread-id', first ?? '')
     await gallery.getByRole('button', { name: 'Previous comic' }).click()
     await expect(active).toHaveAttribute('data-roll-thread-id', first ?? '')
+    const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
+    await track.focus()
+    await expect(track).toBeFocused()
+    await track.press('ArrowRight')
+    await expect(active).not.toHaveAttribute('data-roll-thread-id', first ?? '')
+    await track.press('ArrowLeft')
+    await expect(active).toHaveAttribute('data-roll-thread-id', first ?? '')
+    await expect(active.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
     await overflow.click()
     await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
     await overflow.click()
+    for (const [width, height] of [[768, 1024], [1440, 900]]) {
+      await page.setViewportSize({ width, height })
+      await expect(gallery).toHaveCount(0)
+      const board = page.locator('.roll-cover-board')
+      await expect(board).toBeVisible()
+      await expect(board.locator('#main-die-3d')).toBeVisible()
+      await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+      await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(gallery).toBeVisible()
+    // Text enlargement may legitimately scroll; controls must remain reachable.
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+    await pick.scrollIntoViewIfNeeded()
+    await pick.focus()
+    await expect(pick).toBeFocused()
+    await page.evaluate(() => { document.documentElement.style.fontSize = '' })
     await die.click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })

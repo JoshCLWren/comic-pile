@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -63,12 +64,16 @@ export function MobileGallery({
   const [trackSize, setTrackSize] = useState({ width: 390, height: 150 })
   const [active, setActive] = useState(0)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = trackRef.current
     /* v8 ignore start */
     if (node == null) return
     /* v8 ignore stop */
-    const measure = () => setTrackSize({ width: node.clientWidth, height: node.clientHeight })
+    const measure = () => {
+      if (node.clientWidth > 0 && node.clientHeight > 0) {
+        setTrackSize({ width: node.clientWidth, height: node.clientHeight })
+      }
+    }
     measure()
     /* v8 ignore next 2 */
     if (typeof ResizeObserver === 'undefined') return
@@ -149,7 +154,7 @@ export function MobileGallery({
             // SAFETY: transform/opacity/visibility/zIndex are standard
             // CSSProperties members built from the computed carousel offset.
             const style = {
-              transform: carouselTransform(offset, coverWidth),
+              transform: `translateY(-50%) ${carouselTransform(offset, coverWidth)}`,
               opacity: Math.abs(offset) > 1 ? 0 : offset === 0 ? 1 : 0.55,
               visibility: Math.abs(offset) > 1 ? 'hidden' : 'visible',
               zIndex: offset === 0 ? 2 : 1,
@@ -167,7 +172,7 @@ export function MobileGallery({
                 className="roll-gallery-cover"
                 onOpen={() => {
                   if (suppressClick.current || isRolling) return
-                  if (index !== active) {
+                  if (index !== wrapCarouselIndex(active, pool.length)) {
                     setActive(index)
                     return
                   }

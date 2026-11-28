@@ -1,3 +1,4 @@
+import { useResponsive } from '../../../utils/responsive'
 import LazyDice3D from '../../../components/LazyDice3D'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
@@ -69,6 +70,7 @@ export function RollHeader({
   onShuffle,
   shuffleDisabled = false,
 }: RollHeaderProps) {
+  const { isMobile } = useResponsive()
   const effectiveDie = dieState?.die ?? currentDie
   // Scoped ladder is authoritative when present; the static ladder remains
   // the fallback while the die-state query settles or fails.
@@ -230,7 +232,7 @@ export function RollHeader({
                 </div>
               </div>
             </div>
-            <button
+            {!isMobile && <button
               type="button"
               onClick={onOpenDieModal}
               disabled={setDiePending}
@@ -238,16 +240,16 @@ export function RollHeader({
               className="hidden md:inline-flex items-center min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
-            </button>
+            </button>}
             <ReadingModeControl mode={sessionMode} />
-            {onShuffle && (
+            {isMobile && onShuffle && (
               <button type="button" onClick={onShuffle} disabled={shuffleDisabled}
                 aria-label="Shuffle queue" aria-describedby="shuffle-queue-description"
                 className="md:hidden min-h-11 rounded-lg border border-[var(--theme-border)] px-2 text-xs font-bold disabled:opacity-50">
                 Shuffle
               </button>
             )}
-            <details className="roll-header-overflow relative md:hidden">
+            {isMobile && <details className="roll-header-overflow relative md:hidden">
               <summary aria-label="More Roll actions" className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center rounded-lg border border-[var(--theme-border)] text-xl focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">⋯</summary>
               <button type="button" disabled={setDiePending} aria-haspopup="dialog"
                 onClick={(event) => {
@@ -257,7 +259,7 @@ export function RollHeader({
                 className="absolute right-0 z-20 min-h-11 whitespace-nowrap rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm font-bold">
                 Reset Dice
               </button>
-            </details>
+            </details>}
             <Tooltip content="Pick a specific series for the next result.">
               <button
                 type="button"
