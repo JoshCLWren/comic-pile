@@ -398,7 +398,6 @@ fn app() -> Router {
         // #4344's legacy POST thread-selection alias and #5958's test-only
         // PUT backdate alias are retired outright, with no method overlap on
         // their paths, so they have no pins and fall through to 404.
-
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
