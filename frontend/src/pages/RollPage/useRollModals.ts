@@ -5,7 +5,7 @@ import {
   COLLECT_ALL_DEFAULT_MAX_PAGES,
   collectAllPages,
 } from '../../pagination/collectAllPages'
-import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
 import type { ThreadListItem } from '../../types'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 
@@ -14,6 +14,8 @@ interface UseRollModalsParams {
   bootstrap?: RollBootstrapResponse | null
   setRestoreAction: (action: () => void) => void
   clearRestoreAction: () => void
+  /** Manual series choices open the full-page rating workspace, not a modal. */
+  onManualRead: (thread: RollBootstrapThread) => void
 }
 
 /**
@@ -27,6 +29,7 @@ export function useRollModals({
   bootstrap,
   setRestoreAction,
   clearRestoreAction,
+  onManualRead,
 }: UseRollModalsParams) {
   const {
     isOverrideOpen,
@@ -42,8 +45,6 @@ export function useRollModals({
     isActionSheetOpen,
     selectedThread,
     setIsActionSheetOpen,
-    isDirectReadOpen,
-    setIsDirectReadOpen,
     setSelectedThread,
     isShuffleOpen,
     setIsShuffleOpen,
@@ -109,10 +110,6 @@ export function useRollModals({
       })
       return
     }
-    if (isDirectReadOpen && selectedThread) {
-      setRestoreAction(() => setIsDirectReadOpen(true))
-      return
-    }
     if (isActionSheetOpen && selectedThread) {
       setRestoreAction(() => {
         setIsActionSheetOpen(true)
@@ -129,12 +126,10 @@ export function useRollModals({
   }, [
     clearRestoreAction,
     isActionSheetOpen,
-    isDirectReadOpen,
     isOverrideOpen,
     isShuffleOpen,
     selectedThread,
     setIsActionSheetOpen,
-    setIsDirectReadOpen,
     setIsOverrideOpen,
     setIsShuffleOpen,
     setRestoreAction,
@@ -161,7 +156,7 @@ export function useRollModals({
     setIsOverrideOpen(false)
     setOverrideThreadId('')
     setOverrideErrorMessage('')
-    setIsDirectReadOpen(true)
+    onManualRead(selected)
   }
 
   function openOverrideModal() {

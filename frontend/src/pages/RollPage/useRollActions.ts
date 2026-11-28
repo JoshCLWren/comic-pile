@@ -81,6 +81,7 @@ export function useRollActions({
   mutations,
   refetchBootstrap,
   enterRatingView,
+  onManualRead,
   onSnoozeRefreshFailed,
 }: UseRollActionsParams) {
   const {
@@ -132,8 +133,9 @@ export function useRollActions({
       switch (action) {
         case 'read': {
           // Explicit Read Now never enters the automatic Roll offer lifecycle.
-          // Resolve the exact owned issue in the shared card and write only on Save.
-          state.setIsDirectReadOpen(true)
+          // Resolve the exact owned issue, then use the page-level rating
+          // workspace; the direct issue write happens only on Save (#6030).
+          onManualRead(selectedThread!)
           break
         }
         case 'set-current-issue': {
