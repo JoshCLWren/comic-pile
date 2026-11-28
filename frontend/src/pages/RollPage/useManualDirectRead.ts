@@ -36,6 +36,7 @@ export function useManualDirectRead({
   onTrackingRequired,
 }: UseManualDirectReadParams) {
   const [error, setError] = useState<string | null>(null)
+  const [isResolving, setIsResolving] = useState(false)
   const lastRequestRef = useRef<{ thread: RollBootstrapThread; issueId: number | null } | null>(null)
   const inFlightRef = useRef(false)
 
@@ -49,6 +50,7 @@ export function useManualDirectRead({
       const issueId = explicitIssueId ?? thread.issue_id ?? null
       lastRequestRef.current = { thread, issueId }
       setError(null)
+      setIsResolving(true)
 
       try {
         const active =
@@ -105,6 +107,7 @@ export function useManualDirectRead({
         setError(getApiErrorDetail(error) || 'Could not load the exact owned issue.')
       } finally {
         inFlightRef.current = false
+        setIsResolving(false)
       }
     },
     [bootstrap, enterRatingView, onTrackingRequired, state],
@@ -117,6 +120,7 @@ export function useManualDirectRead({
 
   return {
     error,
+    isResolving,
     clearError,
     reportManualReadError,
     openManualDirectRead,
