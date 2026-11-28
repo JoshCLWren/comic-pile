@@ -548,8 +548,12 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
                 // The blocker needs a CI-safe budget to establish its own
                 // connection; the constrained budget below applies only to the
                 // request under test.
-                let blocker_state =
-                    fault_state(&ctx.url, 1, CI_SAFE_POOL_TIMEOUT_MS, SETUP_REQUEST_TIMEOUT_MS);
+                let blocker_state = fault_state(
+                    &ctx.url,
+                    1,
+                    CI_SAFE_POOL_TIMEOUT_MS,
+                    SETUP_REQUEST_TIMEOUT_MS,
+                );
                 let blocker = db::checkout(&blocker_state).await.unwrap();
                 blocker.batch_execute("BEGIN").await.unwrap();
                 blocker
@@ -664,7 +668,12 @@ async fn healthy_request_latency_is_measured_with_and_without_recovery() {
     let ctx = setup("db-resilience-latency", 2, CI_SAFE_POOL_TIMEOUT_MS).await;
     // Only the recovery flag differs from the canonical state; both get the
     // same CI-safe pool timeout so a fresh connection is not the variable.
-    let mut control = fault_state(&ctx.url, 2, CI_SAFE_POOL_TIMEOUT_MS, SETUP_REQUEST_TIMEOUT_MS);
+    let mut control = fault_state(
+        &ctx.url,
+        2,
+        CI_SAFE_POOL_TIMEOUT_MS,
+        SETUP_REQUEST_TIMEOUT_MS,
+    );
     Arc::get_mut(&mut control)
         .expect("control state is not shared")
         .connection_recovery = false;

@@ -658,12 +658,10 @@ mod tests {
         let started = Instant::now();
         // The only slot stays held, so the short shared budget must report a
         // bounded 503 instead of waiting for the pool's CI-safe wait timeout.
-        let error = scope_request_deadline(
-            Instant::now() + Duration::from_millis(80),
-            checkout(&state),
-        )
-        .await
-        .expect_err("sustained exhaustion should be unavailable");
+        let error =
+            scope_request_deadline(Instant::now() + Duration::from_millis(80), checkout(&state))
+                .await
+                .expect_err("sustained exhaustion should be unavailable");
         let elapsed = started.elapsed();
         assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert!(error.is_database_unavailable());
