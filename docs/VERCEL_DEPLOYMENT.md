@@ -169,8 +169,9 @@ nothing was written), `provider_not_configured`, `provider_unavailable`,
 overwrites valid stored metadata; the provider call runs outside any
 transaction or lock, and the result is persisted only if the issue is still
 confirmed to the identity that was fetched. Series imports never fan out one
-provider request per issue; deep metadata for those issues is fetched when the
-exact issue is opened or Retry is used.
+provider request per issue. Opening a `not_deep_fetched` exact issue fetches its
+deep metadata once; a `needs_hydration` issue stays incomplete on open and is
+loaded only by an explicit Retry.
 
 ### Concurrency and retry behavior
 
