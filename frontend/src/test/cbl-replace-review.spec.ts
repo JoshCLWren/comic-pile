@@ -512,20 +512,30 @@ test.describe('CBL replacement review', () => {
     expect(firstListId).not.toBe(secondListId)
 
     const source: SourceIdentity = {
-      id: 9101,
+      id: 910000 + Math.floor(Math.random() * 100000),
       name: 'Same Name Source',
       source_path: `same-name-${suffix}.cbl`,
-      content_hash: 'same-name-hash',
-      revision_sha: 'same-name-revision',
+      content_hash: `same-name-hash-${suffix}`,
+      revision_sha: `same-name-revision-${suffix}`,
     }
+    seedCblSourceFixture({
+      source,
+      issues: [{
+        issueId: replacementIssueId,
+        seriesName: replacementTitle,
+        issueNumber: '1',
+        comicvineIssueId: `4052-1-${suffix}`,
+        comicvineSeriesId: `4052-${suffix}`,
+      }],
+    })
     const adoptionRows: AdoptionRow[] = [{
       cbl_position: 0,
       cbl_entry_id: 1,
       series_name: replacementTitle,
       issue_number: '1',
       series_group_id: `same-name-replacement-${suffix}`,
-      comicvine_issue_id: '4052-1',
-      comicvine_series_id: '4052',
+      comicvine_issue_id: `4052-1-${suffix}`,
+      comicvine_series_id: `4052-${suffix}`,
       resolved_issue_id: replacementIssueId,
       adopted: true,
     }]
@@ -549,6 +559,7 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Same Name Source/ }).click()
     await expect(page.getByTestId('cbl-replace-review')).toContainText(`Reading List #${firstListId}`)
+    await page.getByTestId('confirm-manual-removals').locator('input').check()
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
@@ -556,6 +567,9 @@ test.describe('CBL replacement review', () => {
     expect(commits[0]!.listId).toBe(firstListId)
     // The identically named sibling is never a target of the transactional write.
     expect(commits.some((commit) => commit.listId === secondListId)).toBe(false)
+    expect((await getReadingList(page, firstListId)).entries.map((entry) => entry.issue_id)).toEqual([
+      replacementIssueId,
+    ])
     expect((await getReadingList(page, secondListId)).entries.map((entry) => entry.issue_id)).toEqual([
       secondIssueId,
     ])
