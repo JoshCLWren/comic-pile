@@ -579,7 +579,7 @@ describe('RollPage parent handlers', () => {
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
     expect(spies.setPending).not.toHaveBeenCalled()
   })
 
@@ -747,14 +747,103 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
-  it('manual Read Now never calls legacy setPending or enters automatic rating mode', async () => {
+  it('manual Read Now enters the page workspace without a legacy offer or roll rate', async () => {
     render(<RollPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'thread' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga:2')
+    expect(screen.getByRole('dialog')).not.toBeInTheDocument()
     expect(spies.setPending).not.toHaveBeenCalled()
     expect(spies.rate).not.toHaveBeenCalled()
-    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.roll).not.toHaveBeenCalled()
+  })
+
+  it('saves manual Read Now once through the direct command and leaves an unrelated offer intact', async () => {
+    bootstrapData.pending_thread_id = 1
+    bootstrapData.active_thread = {
+      id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2,
+      queue_position: 1, total_issues: 10, issue_id: 11, issue_number: '2',
+      next_issue_id: 12, next_issue_number: '3', last_rolled_result: 4,
+    }
+    const user = userEvent.setup()
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'update rating' }))
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.queryByTestId('manual-rating-stage')).not.toBeInTheDocument())
+    expect(spies.patchIssue).toHaveBeenCalledTimes(1)
+    expect(spies.patchIssue).toHaveBeenCalledWith(11, expect.objectContaining({ status: 'read', rating: 5 }))
+    expect(spies.rate).not.toHaveBeenCalled()
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.roll).not.toHaveBeenCalled()
+    expect(bootstrapData.pending_thread_id).toBe(1)
+  })
+
+  it('cannot duplicate a manual read when Save is pressed twice in one tick', async () => {
+    const user = userEvent.setup()
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'save rating' }))
+    fireEvent.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(spies.patchIssue).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps a recoverable manual workspace after a failed direct save', async () => {
+    spies.patchIssue.mockRejectedValueOnce(new Error('direct save failed'))
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const user = userEvent.setup()
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(screen.getByText('direct save failed')).toBeInTheDocument())
+    expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'save rating' }))
+    await waitFor(() => expect(spies.patchIssue).toHaveBeenCalledTimes(2))
+    errorSpy.mockRestore()
+  })
+
+  it('opens an unmapped non-frontier exact issue manually without a mapping prerequisite', async () => {
+    bootstrapData.roll_pool = [{ id: 1, title: 'Saga', format: 'Comic', issue_id: 11, issue_number: '2' }]
+    spies.getIssue.mockResolvedValueOnce({ ...exactIssue, issue_number: '7' })
+    const user = userEvent.setup()
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(spies.getIssue).toHaveBeenCalledWith(11)
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga:7')
+    await user.click(screen.getByRole('button', { name: 'cancel rating' }))
+    expect(spies.patchIssue).not.toHaveBeenCalled()
+  })
+
+  it('cancels manual Read Now without dismissing an unrelated pending offer', async () => {
+    bootstrapData.pending_thread_id = 1
+    bootstrapData.active_thread = {
+      id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2,
+      queue_position: 1, total_issues: 10, issue_id: 11, issue_number: '2',
+      next_issue_id: 12, next_issue_number: '3', last_rolled_result: 4,
+    }
+    const user = userEvent.setup()
+    render(<RollPage />)
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'cancel rating' }))
+    expect(screen.queryByTestId('manual-rating-stage')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.patchIssue).not.toHaveBeenCalled()
+    expect(spies.rate).not.toHaveBeenCalled()
+    expect(bootstrapData.pending_thread_id).toBe(1)
   })
 
   it('hydrates a pending id from the queue when session metadata belongs elsewhere', async () => {
@@ -1035,9 +1124,10 @@ describe('RollPage parent handlers', () => {
     render(<RollPage />)
     await user.click(screen.getByRole('button', { name: 'thread' }))
     await user.click(screen.getByRole('button', { name: /Read Now/ }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'skip migration' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'complete migration' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('manual-read-error')).not.toBeInTheDocument()
     expect(spies.setPending).not.toHaveBeenCalled()
   })
 

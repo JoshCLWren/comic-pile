@@ -83,9 +83,26 @@ vi.mock('../components/Modal', () => ({
   default: ({ isOpen, title, children, onClose }: { isOpen: boolean; title: string; children: React.ReactNode; onClose: () => void }) =>
     isOpen ? <section><h2>{title}</h2><button type="button" onClick={onClose}>close modal</button>{children}</section> : null,
 }))
-vi.mock('../components/DirectReadIssuePanel', () => ({
-  DirectReadIssuePanel: ({ threadTitle }: { threadTitle: string }) => <div>Direct issue card for {threadTitle}</div>,
+vi.mock('../services/api-issues', () => ({
+  issuesApi: {
+    get: vi.fn().mockResolvedValue({
+      id: 11, thread_id: 1, issue_number: '2', status: 'unread',
+      position: 2, created_at: '2026-11-28T00:00:00Z', read_at: null,
+    }),
+    list: vi.fn().mockResolvedValue({ issues: [], next_page_token: null }),
+  },
 }))
+vi.mock('../services/issueCardsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/issueCardsApi')>()
+  return {
+    ...actual,
+    issueCardsApi: {
+      ...actual.issueCardsApi,
+      fetchCards: vi.fn().mockResolvedValue([]),
+      patchIssue: vi.fn().mockResolvedValue({}),
+    },
+  }
+})
 vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
 vi.mock('../components/SimpleMigrationDialog', () => ({ default: () => null }))
 vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: () => <div>pool</div> }))
