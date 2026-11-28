@@ -305,9 +305,11 @@ describe('CblReplaceReviewPanel', () => {
     await user.click(screen.getByTestId('toggle-11'))
     expect(screen.getByTestId('toggle-11')).not.toBeChecked()
     expect(screen.getByTestId('toggle-12')).toBeChecked()
-
+    // Dropping a saved manual entry requires an explicit opt-out first.
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
+    await user.click(screen.getByTestId('confirm-manual-removals'))
     await user.click(screen.getByTestId('confirm-replace'))
-    expect(onConfirm).toHaveBeenCalledWith([12])
+    expect(onConfirm).toHaveBeenCalledWith([12], true)
   })
 
   it('shows each issue submitted reading-order position in the preview', () => {
