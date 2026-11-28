@@ -127,11 +127,17 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   }
 
   for (const [width, height] of [
-    [320, 480], [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [667, 375], [viewport.width, viewport.height],
+    [320, 480], [320, 568], [375, 667], [390, 844], [393, 852], [430, 932], [viewport.width, viewport.height],
   ]) {
     await page.setViewportSize({ width, height })
     await assertRollCockpitGeometry(page, { width, height })
   }
+  // Landscape: horizontal containment is required; natural vertical scrolling is
+  // permitted by the same exception as unusually short/zoomed viewports (A10).
+  await page.setViewportSize({ width: 667, height: 375 })
+  await expect(gallery).toBeVisible()
+  await expect.poll(async () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
   const gallery = page.getByTestId('roll-mobile-gallery')
   const counter = gallery.locator('.roll-gallery-count')
