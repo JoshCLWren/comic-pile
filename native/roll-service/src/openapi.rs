@@ -204,8 +204,6 @@ use utoipa::OpenApi;
         crate::reading_boundary::ReadingBoundaryBatchRequest,
         crate::demo::DemoRoll,
         crate::metrics::StartupMetricsResponse,
-        crate::activity::ActivityTypeFilter,
-        crate::activity::ActivityResponse,
         crate::reading_boundary::ReadingBoundaryBatchResponseV2,
         crate::reading_graph::ReadingGraphIssue,
         crate::reading_graph::ReadingGraphEdge,
@@ -936,6 +934,8 @@ mod tests {
                 "snoozed_threads",
                 "snoozed_count",
                 "snoozed_thread_ids",
+                "skipped_thread_ids",
+                "skipped_threads",
                 "timezone",
             ],
         );

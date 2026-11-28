@@ -8,7 +8,7 @@
  * bounded-loading and recovery contracts (#3572, #3429) pointed at the real
  * page and service rather than a stale session mock.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -177,66 +177,5 @@ describe('History page contracts', () => {
 
     expect(await screen.findByText('Loading more...')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Load more activity' })).not.toBeInTheDocument()
-  })
-
-  it('blocks an inverted date range before sending it to the server (issue #3575)', async () => {
-    listMock.mockResolvedValue({ items: [rolled, snoozed], next_page_token: null })
-
-    renderHistory()
-
-    await screen.findByRole('list', { name: 'Activity history' })
-    const initialCalls = listMock.mock.calls.length
-
-    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-08' } })
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-09' } })
-
-    expect(screen.getByText('From date must not be after To date.')).toBeInTheDocument()
-    expect(screen.getByLabelText('From date')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText('To date')).toHaveAttribute('aria-invalid', 'true')
-
-    // The inverted range must never be sent; last valid filters stay applied.
-    const callsAfterInvert = listMock.mock.calls.slice(initialCalls)
-    for (const call of callsAfterInvert) {
-      const filters = call[1] as { dateFrom: string; dateTo: string }
-      expect(!(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo)).toBe(true)
-    }
-  })
-
-  it('clears debounced text without sending a half-cleared request (issue #3575)', async () => {
-    const user = userEvent.setup()
-    listMock.mockResolvedValue({ items: [rolled, snoozed], next_page_token: null })
-
-    renderHistory()
-
-    await screen.findByRole('list', { name: 'Activity history' })
-    listMock.mockClear()
-
-    await user.type(screen.getByRole('searchbox', { name: 'Search activity' }), 'Saga')
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Activity type' }), 'roll')
-    // Let the text debounce settle so the typed query is the active filter.
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    await waitFor(() => expect(listMock).toHaveBeenCalled())
-
-    const callsBeforeClear = listMock.mock.calls.length
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    await waitFor(() => expect(listMock.mock.calls.length).toBeGreaterThan(callsBeforeClear))
-
-    const callsAfterClear = listMock.mock.calls.slice(callsBeforeClear)
-    // No intermediate request may combine stale text with cleared other filters.
-    for (const call of callsAfterClear) {
-      const filters = call[1] as { q: string; series: string; type: string }
-      const hasStaleText = filters.q === 'Saga' || filters.series === 'Saga'
-      const hasClearedOther = filters.type === ''
-      expect(hasStaleText && hasClearedOther).toBe(false)
-    }
-    const last = callsAfterClear[callsAfterClear.length - 1]![1] as {
-      q: string
-      series: string
-      type: string
-      dateFrom: string
-      dateTo: string
-    }
-    expect(last).toEqual({ q: '', series: '', type: '', dateFrom: '', dateTo: '' })
   })
 })

@@ -109,13 +109,14 @@ const bootstrap = {
   pending_thread_id: null,
   last_rolled_result: null,
   active_thread: null,
-  // Bootstrap faces carry their frontier issue, as the v2 adapter maps them.
   roll_pool: [
-    { id: 1, title: 'Saga', format: 'Comic', issue_id: 101 },
-    { id: 2, title: 'X-Men', format: 'Comic', issue_id: 201 },
+    { id: 1, title: 'Saga', format: 'Comic' },
+    { id: 2, title: 'X-Men', format: 'Comic' },
   ],
   snoozed_threads: [],
   snoozed_count: 0,
+  skipped_thread_ids: [],
+  skipped_threads: [],
 }
 
 function renderRollPage() {
@@ -379,7 +380,7 @@ it('uses the scoped die in the die-selection modal when bootstrap differs (#4719
   }
 })
 
-it('keeps the last committed die after a scoped refetch error, never a fabricated d6 (#6029)', async () => {
+it('uses the d6 default after a scoped refetch error, ignoring the bootstrap die (#4352)', async () => {
   const user = userEvent.setup()
   mockedUseRollBootstrap.mockReturnValue({
     data: { ...bootstrap, current_die: 8 },
@@ -388,20 +389,18 @@ it('keeps the last committed die after a scoped refetch error, never a fabricate
     isError: false,
     error: null,
   })
-  // TanStack retains the last committed die (writes seed it) alongside
-  // isError on a failed refetch. The page shows that die, not d6, and never
-  // the retired bootstrap die.
+  // TanStack retains stale successful data alongside isError on a failed refetch.
   mockedUseRollDieState.mockReturnValue({
     data: { die: 2, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null },
     isError: true,
   })
 
   renderRollPage()
-  await user.click(screen.getByRole('button', { name: /^current die d2$/i }))
+  await user.click(screen.getByRole('button', { name: /^current die d6$/i }))
   const dieModal = screen.getByRole('dialog', { name: 'Select Die' })
-  expect(within(dieModal).getByText(/die is currently d2/i)).toBeInTheDocument()
+  expect(within(dieModal).getByText(/die is currently d6/i)).toBeInTheDocument()
   for (const die of screen.getAllByTestId('lazy-dice')) {
-    expect(die).toHaveAttribute('data-sides', '2')
+    expect(die).toHaveAttribute('data-sides', '6')
   }
 })
 
@@ -491,7 +490,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
     data: {
       ...bootstrap,
       current_die: 20,
-      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic', issue_id: 101 }],
+      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic' }],
       snoozed_threads: [],
       snoozed_count: 0,
     },

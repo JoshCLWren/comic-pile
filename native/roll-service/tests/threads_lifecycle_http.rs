@@ -1838,7 +1838,7 @@ async fn set_pending_accepts_omitted_and_null_body() {
 }
 
 #[tokio::test]
-async fn set_pending_ignores_the_legacy_session_snooze_list() {
+async fn set_pending_clears_a_session_snooze_and_records_the_unsnooze() {
     let ctx = setup("lcsnooze").await;
     let thread = seed_thread(&ctx, ctx.user_id, "Snoozed", "active", 1, 3).await;
     let other = seed_thread(&ctx, ctx.user_id, "Other", "active", 2, 3).await;
@@ -1870,10 +1870,8 @@ async fn set_pending_ignores_the_legacy_session_snooze_list() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    // #6029: temporary snoozes are browser-owned. The server neither reads nor
-    // rewrites the legacy session list; the browser drops its cookie entry.
-    assert_eq!(body["snoozed_count"], 0);
-    assert_eq!(body["offset"], 0);
+    assert_eq!(body["snoozed_count"], 1);
+    assert_eq!(body["offset"], 1);
     let pool = ctx.state.pool.get().await.unwrap();
     let snoozed: String = pool
         .query_one(
@@ -1885,8 +1883,7 @@ async fn set_pending_ignores_the_legacy_session_snooze_list() {
         .get(0);
     assert_eq!(
         serde_json::from_str::<Vec<i32>>(&snoozed).unwrap(),
-        vec![thread, other],
-        "the legacy session list is inert"
+        vec![other]
     );
     let unsnoozes: i64 = pool
         .query_one(
@@ -1896,7 +1893,7 @@ async fn set_pending_ignores_the_legacy_session_snooze_list() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unsnoozes, 0, "no legacy unsnooze boundary event");
+    assert_eq!(unsnoozes, 1);
 }
 
 #[tokio::test]
@@ -2237,7 +2234,7 @@ async fn set_pending_uses_canonical_eligibility_with_option_e_unset() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes() {
+async fn stale_lists_old_unblocked_unsnoozed_threads_oldest_first() {
     let ctx = setup("lcstale").await;
     let (_, _, other_id) = second_user(&ctx).await;
     let never = seed_thread(&ctx, ctx.user_id, "Never Read", "active", 1, 2).await;
@@ -2308,9 +2305,8 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
         .collect();
     assert_eq!(
         ids,
-        vec![never as i64, older as i64, snoozed as i64, old as i64],
-        "NULL activity first, then oldest; blocked/fresh/foreign excluded. The \
-         legacy session snooze list carries no authority (#6029)"
+        vec![never as i64, older as i64, old as i64],
+        "NULL activity first, then oldest; blocked/snoozed/fresh/foreign excluded"
     );
     assert_eq!(body[0]["queue_position"], 1);
     assert!(body[1]["last_activity_at"].as_str().unwrap().ends_with('Z'));

@@ -34,6 +34,8 @@ function makeBootstrap(overrides: Partial<RollBootstrapResponse> = {}): RollBoot
     roll_pool: [],
     snoozed_threads: [],
     snoozed_count: 0,
+    skipped_thread_ids: [],
+    skipped_threads: [],
     session_mode: emptySessionMode(),
     ...overrides,
   }

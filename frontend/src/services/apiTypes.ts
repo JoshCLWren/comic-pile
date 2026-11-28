@@ -6,11 +6,8 @@ import type {
 } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
-/**
- * Native unsnooze response; `restored` is false when only the snooze was removed.
- * It carries no snooze count: temporary snoozes are browser-owned.
- */
-export type RollUnsnoozeResponse = Omit<RollResponse, 'snoozed_count'> & { restored: boolean }
+/** Native unsnooze response; `restored` is false when only the snooze was removed. */
+export type RollUnsnoozeResponse = RollResponse & { restored: boolean }
 
 export interface RollApi {
   roll: () => Promise<RollResponse>
@@ -40,7 +37,7 @@ export interface CacheEffectsApi {
     thread: RateResponsePayload,
     options?: { refetchRollBootstrap?: boolean },
   ) => Promise<void>
-  invalidateRollResourcesAfterSnooze: (client: import('@tanstack/react-query').QueryClient) => Promise<void>
+  invalidateCurrentSessionAfterSnooze: (client: import('@tanstack/react-query').QueryClient) => Promise<void>
 }
 
 /** Injectable dependencies for the Roll mutation hooks (snooze/rate). */

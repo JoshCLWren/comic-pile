@@ -11706,7 +11706,9 @@
           "pool_reason",
           "snoozed_threads",
           "snoozed_count",
-          "snoozed_thread_ids"
+          "snoozed_thread_ids",
+          "skipped_thread_ids",
+          "skipped_threads"
         ],
         "properties": {
           "active_thread": {
@@ -11771,6 +11773,19 @@
           },
           "session_mode": {
             "$ref": "#/components/schemas/BootstrapSessionMode"
+          },
+          "skipped_thread_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "skipped_threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapThreadSummary"
+            }
           },
           "snoozed_count": {
             "type": "integer",
@@ -27691,6 +27706,7 @@
           "die_size",
           "result",
           "offset",
+          "snoozed_count",
           "restored"
         ],
         "properties": {
@@ -27763,6 +27779,10 @@
             "description": "True when the pending roll and die were restored; false when only the\nsnooze was removed (older snooze, later die choice, or an already-removed\nsnooze replayed after a lost response)."
           },
           "result": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "snoozed_count": {
             "type": "integer",
             "format": "int32"
           },

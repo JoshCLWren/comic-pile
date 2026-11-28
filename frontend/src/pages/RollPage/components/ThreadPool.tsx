@@ -5,7 +5,6 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import { useResponsive } from '../../../utils/responsive'
-import type { RollPoolStatus } from '../useRollCommittedPool'
 import { CoverBoard } from './CoverBoard'
 import { MobileGallery } from './MobileGallery'
 
@@ -45,14 +44,6 @@ interface ThreadPoolProps {
   resetDiceError?: string
   /** Optional in isolated unit fixtures; the page always supplies it. */
   presentation?: RollPresentationProps
-  /**
-   * Whether `pool` is the committed pool (#6029). While the reads that follow
-   * a committed die write are in flight or failed, the faces are withheld
-   * rather than shown from a stale projection. Defaults to `ready`.
-   */
-  poolStatus?: RollPoolStatus
-  /** Refresh-only recovery for an `unavailable` pool; never repeats a write. */
-  onRetryPool?: () => void
 }
 
 export function ThreadPool({
@@ -78,8 +69,6 @@ export function ThreadPool({
   resetDicePending = false,
   resetDiceError = '',
   presentation,
-  poolStatus = 'ready',
-  onRetryPool,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const { isMobile } = useResponsive()
@@ -120,10 +109,8 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
-            {poolStatus === 'ready' ? `${displayPool.length} in play` : 'Pool not current'}
-          </p>
-          {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
+          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">{displayPool.length} in play</p>
+          {dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
             <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
               Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
             </p>
@@ -141,27 +128,8 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
-        {poolStatus === 'updating' ? (
-          <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
-            Updating the pool…
-          </p>
-        ) : poolStatus === 'unavailable' ? (
-          <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
-            <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
-              The Roll pool could not refresh. Your roll and snoozes are saved.
-            </p>
-            {onRetryPool ? (
-              <button
-                type="button"
-                onClick={onRetryPool}
-                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
-              >
-                Retry refresh
-              </button>
-            ) : null}
-          </div>
-        ) : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+      {!isRatingView && <div className="space-y-2" data-roll-pool aria-label={`${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+        {displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>

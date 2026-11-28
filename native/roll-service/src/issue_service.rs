@@ -10,7 +10,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tokio_postgres::Transaction;
 
 /// Upper bound for one visible issue-card group. Keeps the set request bounded
@@ -589,16 +589,65 @@ async fn apply_roll_offer_effects(
     Ok((stepped, offered_by))
 }
 
-/// The thread exclusions the next roll applies server-side (issue #3696): the
-/// reader's durable "Remove from Queue" exclusions. Temporary snoozes are
-/// browser-owned, and the legacy session snooze/skip arrays and Fibonacci
-/// backoff carry no authority over the Roll pool, so they never shift a
-/// below-threshold placement either.
+/// The complete thread exclusion set the next roll would apply (issue #3696):
+/// this session's snoozes and skips, durable cross-session snooze backoff, and
+/// durable "Remove from Queue" exclusions.
+///
+/// This is the same union `comic_pile.queue.derive_effective_roll_excluded_thread_ids`
+/// builds for the legacy rating path and the native Skip writer builds for its
+/// pool, so a below-threshold rating counts exactly the series the next roll
+/// cannot select.
 async fn effective_roll_exclusions(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
 ) -> Result<Vec<i32>, ApiError> {
-    roll_exclusions::excluded_status_ids(tx, user.id()).await
+    let session = tx
+        .query_opt(
+            "SELECT COALESCE(snoozed_thread_ids::text, '[]'),
+                    COALESCE(skipped_thread_ids::text, '[]') FROM sessions
+             WHERE user_id=$1 AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1",
+            &[&user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let mut excluded: Vec<i32> = Vec::new();
+    let mut seen: HashSet<i32> = HashSet::new();
+    if let Some(session) = session {
+        // These columns are SQLAlchemy JSON, not PostgreSQL integer arrays.
+        // Decode their stored JSON text, including null as an empty list.
+        let snoozed: Vec<i32> =
+            serde_json::from_str(&session.get::<_, String>(0)).map_err(|e| {
+                tracing::debug!(
+                    error_kind = crate::error_kind(&e),
+                    "preserved underlying error before mapping"
+                );
+                ApiError::Internal("Invalid snoozed threads".into())
+            })?;
+        let skipped: Vec<i32> =
+            serde_json::from_str(&session.get::<_, String>(1)).map_err(|e| {
+                tracing::debug!(
+                    error_kind = crate::error_kind(&e),
+                    "preserved underlying error before mapping"
+                );
+                ApiError::Internal("Invalid skipped threads".into())
+            })?;
+        for thread_id in snoozed.into_iter().chain(skipped) {
+            if seen.insert(thread_id) {
+                excluded.push(thread_id);
+            }
+        }
+    }
+    for thread_id in roll_exclusions::durable_snoozed(tx, user.id()).await? {
+        if seen.insert(thread_id) {
+            excluded.push(thread_id);
+        }
+    }
+    for thread_id in roll_exclusions::excluded_status_ids(tx, user.id()).await? {
+        if seen.insert(thread_id) {
+            excluded.push(thread_id);
+        }
+    }
+    Ok(excluded)
 }
 
 /// The Option E eligible thread ids for one reader, resolved inside the caller's
@@ -926,11 +975,15 @@ pub(crate) async fn persist(
     } else {
         None
     };
-    // The undo event records the die the reader saw: the event-derived die
-    // (#4352). The legacy session manual die is never consulted; a stale one
-    // made undoing a d10 rating restore d12 (#6026).
+    // Mirror `get_current_die_for_session`: an explicit manual die wins over the
+    // event-derived ladder, so the undo event records the die the reader saw.
+    // Resolve the fallback lazily so a manual-die session does not pay for an
+    // unnecessary event query.
     let pre_die = match &pre_session {
-        Some(_) => Some(dice_state::current_die(tx, user).await?),
+        Some((_, state)) => Some(match state["manual_die"].as_i64() {
+            Some(die) => die as i32,
+            None => dice_state::current_die(tx, user).await?,
+        }),
         None => None,
     };
     let old_rating_row = tx
@@ -1631,8 +1684,8 @@ mod tests {
         let blocked_session: Value =
             serde_json::from_str(&blocked_snapshot.get::<_, String>(1)).unwrap();
         assert_eq!(
-            blocked_session["current_die"], 6,
-            "the undo event records the event-derived die, never the legacy session manual die (#6026)"
+            blocked_session["current_die"], 12,
+            "the undo event must record the session manual die"
         );
         let tx = first.transaction().await.unwrap();
         let reblocked = persist(

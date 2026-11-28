@@ -9,11 +9,9 @@
 //! robustness path, and a clean `pg_terminate_backend` may not exercise that
 //! retry branch (#4578).
 //!
-//! Every test process gets a private database cloned from a template that holds
-//! the committed `native/migrate/migrations` applied in order, the DML-only test
-//! role's grants, and empty tables. The template is rebuilt whenever those
-//! migrations change, so tests run in parallel (one process per test under
-//! cargo-nextest) without sharing rows or schema edits.
+//! Every test loads the canonical Alembic fixture, a `pg_dump --schema-only` of a database
+//! that Alembic migrated to head. Regenerate it with `make roll-test-schema`;
+//! CI regenerates and diffs it, so a stale fixture fails instead of drifting.
 //!
 //! Test scaffolding only: unwraps may panic loudly in tests, never in handlers,
 //! so the production `unwrap_used`/`expect_used` denies do not apply here.
@@ -139,11 +137,6 @@ fn is_duplicate_object(error: &tokio_postgres::Error) -> bool {
 pub async fn truncate_application_tables(state: &AppState) {
     assert_safe_test_database(&required_test_admin_url());
     let connection = db::checkout(state).await.expect("truncate connection");
-    truncate_public_tables(&connection).await;
-}
-
-/// [`truncate_application_tables`] on a raw connection (template builds).
-async fn truncate_public_tables(connection: &tokio_postgres::Client) {
     let rows = connection
         .query(
             "SELECT tablename FROM pg_tables \
@@ -296,317 +289,12 @@ pub fn required_test_admin_url() -> String {
     url
 }
 
-/// The admin DSN of this process's private database.
+/// The admin DSN, used only to apply the Alembic fixture and provision the role.
 ///
 /// Keep the existing Option signature for callers, but never return None:
 /// this lets existing test-state consumers fail loudly instead of self-skipping.
 fn admin_url() -> Option<String> {
-    Some(process_admin_url())
-}
-
-/// Admin DSN for the database private to this test process.
-///
-/// `RUST_ROLL_TEST_DATABASE_URL` names the *base* database: it only hosts the
-/// advisory locks that coordinate template builds. Each test process clones
-/// its own database from a template holding the canonical schema and the
-/// DML-only grants, so test processes (cargo-nextest runs one per test) never
-/// share rows, schema edits or advisory locks. Within one process, tests still
-/// serialize on [`DB_LOCK`] because they share that process's database.
-pub fn process_admin_url() -> String {
-    PROCESS_ADMIN_URL
-        .get_or_init(|| {
-            let base = required_test_admin_url();
-            sweep_in_background(base.clone());
-            // Callers may already be inside a runtime, which cannot block on
-            // another future; run the one-time setup on its own thread.
-            let url = std::thread::spawn(move || {
-                tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .expect("process database setup runtime")
-                    .block_on(create_process_database(&base))
-            })
-            .join()
-            .unwrap_or_else(|_| panic!("creating this test process's database failed"));
-            FRESH_PROCESS_CLONE.store(true, std::sync::atomic::Ordering::SeqCst);
-            url
-        })
-        .clone()
-}
-
-/// Name of the database private to this test process.
-pub fn process_database_name() -> String {
-    let (_, database) = parse_target(&process_admin_url()).expect("process database URL");
-    database
-}
-
-static PROCESS_ADMIN_URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// Marks a per-process database clone; the sweep drops stale ones.
-const PROCESS_DB_MARKER: &str = "_ptest_";
-/// Marks a per-schema template database.
-const TEMPLATE_DB_MARKER: &str = "_tpl_";
-/// Per-process clones older than this are leftovers of finished runs.
-const STALE_PROCESS_DB_SECS: u64 = 2 * 60 * 60;
-/// Clones of exited processes are reclaimed once at least this old.
-const DEAD_OWNER_GRACE_SECS: u64 = 60;
-/// Session advisory lock (on the base database) serializing template builds.
-const TEMPLATE_BUILD_LOCK: i64 = 4_535_000_002;
-/// Session advisory lock (on the base database) electing a single sweeper.
-const SWEEP_LOCK: i64 = 4_535_000_003;
-/// PostgreSQL's identifier limit; longer database names are silently truncated.
-const MAX_DATABASE_NAME: usize = 63;
-/// `object_in_use`: a database another session is connected to or cloning.
-const OBJECT_IN_USE: &str = "55006";
-
-/// Stable 64-bit FNV-1a, so every test binary agrees on the template name.
-fn fnv1a(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
-/// Template name for the current schema; a migration change selects a new one.
-fn template_database_name(base: &str) -> String {
-    let fingerprint = fnv1a(&(canonical_schema() + &provision_sql()));
-    checked_database_name(format!("{base}{TEMPLATE_DB_MARKER}{fingerprint:016x}"))
-}
-
-/// Per-process clone name: base, marker, creation epoch seconds, pid.
-fn process_database_name_for(base: &str, epoch_secs: u64, pid: u32) -> String {
-    checked_database_name(format!("{base}{PROCESS_DB_MARKER}{epoch_secs}_{pid}"))
-}
-
-/// (creation epoch, creating pid) encoded in a per-process clone name.
-fn process_database_owner(base: &str, name: &str) -> Option<(u64, u32)> {
-    let rest = name.strip_prefix(base)?.strip_prefix(PROCESS_DB_MARKER)?;
-    let mut parts = rest.split('_');
-    let epoch = parts.next()?.parse().ok()?;
-    let pid = parts.next()?.parse().ok()?;
-    Some((epoch, pid))
-}
-
-/// Whether `pid` is a live process on this host. Without `/proc` (non-Linux)
-/// every owner counts as alive, so only the age limit reclaims clones.
-fn process_is_alive(pid: u32) -> bool {
-    !std::path::Path::new("/proc/self").exists()
-        || std::path::Path::new(&format!("/proc/{pid}")).exists()
-}
-
-fn checked_database_name(name: String) -> String {
-    assert!(
-        name.len() <= MAX_DATABASE_NAME
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'),
-        "derived test database name {name:?} must be at most {MAX_DATABASE_NAME} lowercase \
-         [a-z0-9_] characters; shorten the RUST_ROLL_TEST_DATABASE_URL database name"
-    );
-    name
-}
-
-/// Point a postgres URI at another database, keeping host, credentials and query.
-fn url_with_database(url: &str, database: &str) -> String {
-    let (main, query) = match url.split_once('?') {
-        Some((main, query)) => (main, Some(query)),
-        None => (url, None),
-    };
-    if let Some(query) = query {
-        assert!(
-            !query
-                .split('&')
-                .any(|pair| percent_decode(pair.split('=').next().unwrap_or_default()) == "dbname"),
-            "a dbname= query override cannot be redirected to a per-process test database"
-        );
-    }
-    let (scheme, rest) = main
-        .split_once("://")
-        .expect("test database URL must be a postgres:// URI");
-    let authority = rest
-        .split_once('/')
-        .map_or(rest, |(authority, _)| authority);
-    let mut out = format!("{scheme}://{authority}/{database}");
-    if let Some(query) = query {
-        out.push('?');
-        out.push_str(query);
-    }
-    out
-}
-
-async fn connect_admin(url: &str) -> (tokio_postgres::Client, tokio::task::JoinHandle<()>) {
-    assert_safe_test_database(url);
-    let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
-        .await
-        .unwrap_or_else(|error| panic!("connect to test database: {error}"));
-    let handle = tokio::spawn(async move {
-        let _ = connection.await;
-    });
-    (client, handle)
-}
-
-fn is_object_in_use(error: &tokio_postgres::Error) -> bool {
-    error.code().map(|code| code.code()) == Some(OBJECT_IN_USE)
-}
-
-/// Run database-level DDL, retrying while the target is briefly in use.
-async fn execute_retrying_in_use(client: &tokio_postgres::Client, sql: &str) {
-    for attempt in 1..=50_u64 {
-        match client.batch_execute(sql).await {
-            Ok(()) => return,
-            Err(error) if is_object_in_use(&error) => {
-                tokio::time::sleep(std::time::Duration::from_millis(20 * attempt.min(10))).await;
-            }
-            Err(error) => panic!("{sql}: {error:?}"),
-        }
-    }
-    panic!("{sql}: database stayed in use");
-}
-
-/// Clone this process's database from the current schema template.
-async fn create_process_database(base_url: &str) -> String {
-    let (_, base) = parse_target(base_url).expect("test database URL");
-    let template = template_database_name(&base);
-    let (admin, _connection) = connect_admin(base_url).await;
-    ensure_template(&admin, base_url, &template).await;
-
-    let epoch_secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("system clock after 1970")
-        .as_secs();
-    let name = process_database_name_for(&base, epoch_secs, std::process::id());
-    execute_retrying_in_use(&admin, &format!("DROP DATABASE IF EXISTS \"{name}\"")).await;
-    execute_retrying_in_use(
-        &admin,
-        &format!("CREATE DATABASE \"{name}\" TEMPLATE \"{template}\""),
-    )
-    .await;
-    url_with_database(base_url, &name)
-}
-
-async fn database_exists(admin: &tokio_postgres::Client, name: &str) -> bool {
-    !admin
-        .query("SELECT 1 FROM pg_database WHERE datname = $1", &[&name])
-        .await
-        .expect("database probe")
-        .is_empty()
-}
-
-/// Build the schema template once per schema version and sweep leftovers.
-///
-/// A template is built under another name and renamed into place, so its
-/// existence means it is complete: the common path is one lock-free probe.
-/// Nobody stays connected to a template, which is what lets every process
-/// clone it concurrently.
-async fn ensure_template(admin: &tokio_postgres::Client, base_url: &str, template: &str) {
-    if !database_exists(admin, template).await {
-        admin
-            .execute("SELECT pg_advisory_lock($1)", &[&TEMPLATE_BUILD_LOCK])
-            .await
-            .expect("template build lock");
-        if !database_exists(admin, template).await {
-            build_template(admin, base_url, template).await;
-        }
-        admin
-            .execute("SELECT pg_advisory_unlock($1)", &[&TEMPLATE_BUILD_LOCK])
-            .await
-            .expect("template build unlock");
-    }
-}
-
-/// Reclaim leftover databases off the critical path, one sweeper at a time.
-///
-/// Runs on a detached thread: a test never waits for it, and a process that
-/// exits mid-sweep just leaves the rest to the next sweeper.
-fn sweep_in_background(base_url: String) {
-    std::thread::spawn(move || {
-        let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        else {
-            return;
-        };
-        runtime.block_on(async move {
-            let Ok((_, base)) = parse_target(&base_url) else {
-                return;
-            };
-            let template = template_database_name(&base);
-            let (admin, _connection) = connect_admin(&base_url).await;
-            let Ok(row) = admin
-                .query_one("SELECT pg_try_advisory_lock($1)", &[&SWEEP_LOCK])
-                .await
-            else {
-                return;
-            };
-            if row.get::<_, bool>(0) {
-                sweep_stale_databases(&admin, &base, &template).await;
-            }
-        });
-    });
-}
-
-/// Load the canonical schema and grants into a fresh template. Caller holds
-/// [`TEMPLATE_BUILD_LOCK`].
-async fn build_template(admin: &tokio_postgres::Client, base_url: &str, template: &str) {
-    let building = checked_database_name(format!("{template}_b"));
-    execute_retrying_in_use(admin, &format!("DROP DATABASE IF EXISTS \"{building}\"")).await;
-    execute_retrying_in_use(admin, &format!("CREATE DATABASE \"{building}\"")).await;
-    let (client, connection) = connect_admin(&url_with_database(base_url, &building)).await;
-    client
-        .batch_execute(&canonical_schema())
-        .await
-        .unwrap_or_else(|error| panic!("load canonical schema into template: {error:?}"));
-    client
-        .batch_execute(&provision_sql())
-        .await
-        .unwrap_or_else(|error| panic!("provision template grants: {error:?}"));
-    // Clones start in the post-reset state, so their first reset is free.
-    truncate_public_tables(&client).await;
-    drop(client);
-    let _ = connection.await;
-    execute_retrying_in_use(
-        admin,
-        &format!("ALTER DATABASE \"{building}\" RENAME TO \"{template}\""),
-    )
-    .await;
-}
-
-/// Drop old per-process clones and superseded templates nobody is using.
-///
-/// Statics never run destructors, so clones outlive their process. A database
-/// still in use refuses the drop; that error is expected and ignored.
-async fn sweep_stale_databases(admin: &tokio_postgres::Client, base: &str, template: &str) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    let Ok(rows) = admin
-        .query(
-            "SELECT datname FROM pg_database WHERE starts_with(datname, $1)",
-            &[&base],
-        )
-        .await
-    else {
-        return;
-    };
-    for name in rows.iter().map(|row| row.get::<_, String>(0)) {
-        let stale_clone = process_database_owner(base, &name).is_some_and(|(epoch, pid)| {
-            let age = now.saturating_sub(epoch);
-            // Tests and their local Postgres share a host, so a clone whose
-            // creator has exited is reclaimable at once (after a grace period
-            // covering pid reuse and clone-then-connect). Anything old enough
-            // is reclaimed regardless, for clones made from another pid space.
-            age > STALE_PROCESS_DB_SECS || (age > DEAD_OWNER_GRACE_SECS && !process_is_alive(pid))
-        });
-        let old_template = name
-            .strip_prefix(base)
-            .is_some_and(|rest| rest.starts_with(TEMPLATE_DB_MARKER))
-            && name != template
-            && !name.ends_with("_b");
-        if stale_clone || old_template {
-            let _ = admin
-                .batch_execute(&format!("DROP DATABASE IF EXISTS \"{name}\""))
-                .await;
-        }
-    }
+    Some(required_test_admin_url())
 }
 
 /// Rewrite a DSN to connect as the DML-only role.
@@ -727,6 +415,7 @@ fn state_from_url(url: &str, pool_size: usize) -> AppState {
 static ADMIN_STATE: tokio::sync::OnceCell<std::sync::Arc<AppState>> =
     tokio::sync::OnceCell::const_new();
 static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+static PROVISIONED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 
 /// Connections the admin pool needs: one is enough because every admin
 /// operation runs exactly once per process, guarded by [`SCHEMA_READY`] and
@@ -753,37 +442,40 @@ async fn ensure_canonical_schema() {
         .await;
 }
 
-/// Role creation plus the DML-only grants, applied to whichever database the
-/// connection points at. Idempotent; also baked into the per-schema template.
-fn provision_sql() -> String {
-    format!(
-        "DO $$ BEGIN \
-             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{TEST_ROLE}') THEN \
-                 CREATE ROLE {TEST_ROLE} LOGIN PASSWORD '{TEST_ROLE_PASSWORD}'; \
-             END IF; \
-         END $$; \
-         REVOKE CREATE ON SCHEMA public FROM PUBLIC; \
-         REVOKE CREATE ON SCHEMA public FROM {TEST_ROLE}; \
-         GRANT USAGE ON SCHEMA public TO {TEST_ROLE}; \
-         GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE \
-             ON ALL TABLES IN SCHEMA public TO {TEST_ROLE}; \
-         GRANT USAGE, SELECT, UPDATE \
-             ON ALL SEQUENCES IN SCHEMA public TO {TEST_ROLE}; \
-         ALTER DEFAULT PRIVILEGES IN SCHEMA public \
-             GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE \
-             ON TABLES TO {TEST_ROLE}; \
-         ALTER DEFAULT PRIVILEGES IN SCHEMA public \
-             GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {TEST_ROLE};"
-    )
-}
-
-/// Ensure this process's clone exists with the canonical schema.
-///
-/// The role and its DML-only grants are baked into the template every clone
-/// copies (see [`build_template`]), so nothing is re-granted per process.
+/// Ensure the canonical schema exists and the DML-only role can use it.
 async fn provision() {
     assert_safe_test_database(&required_test_admin_url());
-    ensure_canonical_schema().await;
+    PROVISIONED
+        .get_or_init(|| async {
+            let Some(admin) = admin_state().await else {
+                return;
+            };
+            ensure_canonical_schema().await;
+            let connection = db::checkout(&admin).await.expect("admin connection");
+            connection
+                .batch_execute(&format!(
+                    "DO $$ BEGIN \
+                         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{TEST_ROLE}') THEN \
+                             CREATE ROLE {TEST_ROLE} LOGIN PASSWORD '{TEST_ROLE_PASSWORD}'; \
+                         END IF; \
+                     END $$; \
+                     REVOKE CREATE ON SCHEMA public FROM PUBLIC; \
+                     REVOKE CREATE ON SCHEMA public FROM {TEST_ROLE}; \
+                     GRANT USAGE ON SCHEMA public TO {TEST_ROLE}; \
+                     GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE \
+                         ON ALL TABLES IN SCHEMA public TO {TEST_ROLE}; \
+                     GRANT USAGE, SELECT, UPDATE \
+                         ON ALL SEQUENCES IN SCHEMA public TO {TEST_ROLE}; \
+                     ALTER DEFAULT PRIVILEGES IN SCHEMA public \
+                         GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE \
+                         ON TABLES TO {TEST_ROLE}; \
+                     ALTER DEFAULT PRIVILEGES IN SCHEMA public \
+                         GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {TEST_ROLE};"
+                ))
+                .await
+                .expect("provision DML-only test role");
+        })
+        .await;
 }
 
 /// The DSN tests must use: the DML-only role, which cannot create schema.
@@ -796,42 +488,16 @@ pub async fn database_url() -> String {
 pub async fn reset(state: &AppState) {
     assert_safe_test_database(&required_test_admin_url());
     ensure_canonical_schema().await;
-    if is_untouched_process_clone(state).await {
-        return;
-    }
     truncate_application_tables(state).await;
 }
 
-/// Whether `state` points at this process's clone and no test has reset it yet.
+/// Crate-wide lock serializing every test that touches the canonical schema.
 ///
-/// The template is truncated when built, so a fresh clone already is the reset
-/// state; skipping that first truncate saves most of a DB test's setup under
-/// cargo-nextest, where every test is a fresh process.
-async fn is_untouched_process_clone(state: &AppState) -> bool {
-    if !FRESH_PROCESS_CLONE.load(std::sync::atomic::Ordering::SeqCst) {
-        return false;
-    }
-    let connection = db::checkout(state).await.expect("reset connection");
-    let current: String = connection
-        .query_one("SELECT current_database()", &[])
-        .await
-        .expect("current database")
-        .get(0);
-    current == process_database_name()
-        && FRESH_PROCESS_CLONE.swap(false, std::sync::atomic::Ordering::SeqCst)
-}
-
-/// Set once this process's clone exists; cleared by the first reset of it.
-static FRESH_PROCESS_CLONE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// Process-wide lock serializing the tests that share this process's database.
-///
-/// Every test process gets its own database (see [`process_admin_url`]), so
-/// this only orders tests running as threads of one process (plain
-/// `cargo test`). Under cargo-nextest each test is its own process and the lock
-/// is uncontended. Tests take this lock, reset, seed and assert while holding
-/// it, against one production-identical schema.
+/// The canonical Alembic schema lives in `public`, so tests cannot each get a
+/// private namespace without issuing DDL — which is exactly what this module
+/// exists to prevent. Tests therefore take this lock, reset, seed and assert
+/// while holding it. Doing so keeps one shared, production-identical schema
+/// instead of a per-test approximation.
 pub(crate) static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Build the canonical test [`AppState`] and require a disposable database.
@@ -1063,79 +729,5 @@ mod tests {
     #[should_panic(expected = "must be a postgresql:// URI")]
     fn restricted_url_fails_closed_on_keyword_dsns() {
         restricted_url("host=db user=postgres password=secret dbname=native_test");
-    }
-
-    #[test]
-    fn url_with_database_swaps_only_the_database() {
-        assert_eq!(
-            url_with_database(
-                "postgresql://u:p@127.0.0.1:5432/native_auth_test",
-                "other_test"
-            ),
-            "postgresql://u:p@127.0.0.1:5432/other_test"
-        );
-        assert_eq!(
-            url_with_database(
-                "postgres://localhost/native_auth_test?sslmode=disable",
-                "x_test"
-            ),
-            "postgres://localhost/x_test?sslmode=disable"
-        );
-        assert_eq!(
-            url_with_database("postgresql://localhost", "x_test"),
-            "postgresql://localhost/x_test"
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "dbname= query override")]
-    fn url_with_database_refuses_dbname_overrides() {
-        url_with_database("postgresql://localhost/a_test?dbname=b_test", "c_test");
-    }
-
-    #[test]
-    fn process_database_names_round_trip_their_epoch_and_stay_test_named() {
-        let name = process_database_name_for("native_auth_test", 1_764_000_000, 4_194_304);
-        assert_eq!(name, "native_auth_test_ptest_1764000000_4194304");
-        assert!(check_safe_test_database(&format!("postgresql://localhost/{name}")).is_ok());
-        assert_eq!(
-            process_database_owner("native_auth_test", &name).map(|(epoch, _)| epoch),
-            Some(1_764_000_000)
-        );
-        // A private database derived from a clone (issue_identity) is swept too.
-        assert_eq!(
-            process_database_owner("native_auth_test", &format!("{name}_ii"))
-                .map(|(epoch, _)| epoch),
-            Some(1_764_000_000)
-        );
-        assert_eq!(
-            process_database_owner("native_auth_test", "native_auth_test").map(|(epoch, _)| epoch),
-            None
-        );
-        let template = template_database_name("native_auth_test");
-        assert_eq!(
-            process_database_owner("native_auth_test", &template).map(|(epoch, _)| epoch),
-            None
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "at most 63")]
-    fn overlong_derived_database_names_fail_instead_of_truncating() {
-        process_database_name_for(&"a_test".repeat(10), 1_764_000_000, 1);
-    }
-
-    #[test]
-    fn this_process_is_alive() {
-        assert!(process_is_alive(std::process::id()));
-    }
-
-    #[test]
-    fn template_name_tracks_the_schema() {
-        assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
-        assert_ne!(fnv1a("CREATE TABLE a ()"), fnv1a("CREATE TABLE b ()"));
-        let template = template_database_name("native_auth_test");
-        assert!(template.starts_with("native_auth_test_tpl_"));
-        assert_eq!(template, template_database_name("native_auth_test"));
     }
 }

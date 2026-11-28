@@ -82,15 +82,32 @@ pub fn apply_action(current: i32, action: DiceAction) -> Result<i32, &'static st
     }
 }
 
-/// The reader's current logical die for a read-only caller (Roll bootstrap).
-/// Event-derived only: the same predicate as [`current_die`], with the d6
-/// default when the reader has no die-changing event. No legacy session die.
-pub async fn owner_die(client: &Client, user: AuthenticatedUser) -> Result<i32, ApiError> {
+/// During the transition, legacy session presentation remains the fallback
+/// until the owner issues their first native dice command. Afterwards the
+/// newest owner-scoped dice outcome (including later legacy rate events) wins.
+/// This is a pure read and never initializes a session or resets the die.
+pub async fn bootstrap_die_after_native_command(
+    client: &Client,
+    user: AuthenticatedUser,
+) -> Result<Option<i32>, ApiError> {
     let row = client
-        .query_opt(LATEST_DIE_SQL, &[&user.id()])
+        .query_one(
+            "SELECT
+                (SELECT die_after FROM events
+                 WHERE user_id = $1
+                   AND type IN ('rate', 'snooze', 'undo', 'unsnooze', 'manual_die', 'reset_dice')
+                   AND die_after IN (2, 4, 6, 8, 10, 12, 20, 30, 50, 100)
+                 ORDER BY timestamp DESC, id DESC LIMIT 1),
+                EXISTS (SELECT 1 FROM events
+                        WHERE user_id = $1
+                          AND context->>'dice_command_key' IS NOT NULL)",
+            &[&user.id()],
+        )
         .await
         .map_err(db::query_error)?;
-    Ok(projected_die(row.map(|row| row.get::<_, i32>(0))))
+    let native_writer_used: bool = row.get(1);
+    let latest: Option<i32> = row.get(0);
+    Ok(native_writer_used.then(|| projected_die(latest)))
 }
 
 /// Query just the newest effective event belonging to the authenticated user.
