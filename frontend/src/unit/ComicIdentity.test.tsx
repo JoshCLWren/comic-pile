@@ -995,7 +995,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   }
 
   function refreshResult(
-    outcome: 'complete' | 'no_credits' | 'not_confirmed' | 'provider_unavailable' | 'rate_limited' | 'timeout' | 'invalid_response',
+    outcome: 'complete' | 'no_credits' | 'not_confirmed' | 'provider_unavailable' | 'rate_limited' | 'timeout' | 'invalid_response' | 'persist_failed',
     options: { refreshed?: boolean; retryAfter?: number | null } = {},
   ) {
     return {
@@ -1175,6 +1175,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   it.each([
     ['timeout', 'did not answer in time'],
     ['invalid_response', 'invalid response'],
+    ['persist_failed', 'Creator credits could not be loaded'],
   ] as const)('reports %s as a truthful retryable outcome', async (outcome, expected) => {
     getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
     refreshMetadata.mockResolvedValue(refreshResult(outcome))

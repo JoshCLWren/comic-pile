@@ -1846,6 +1846,40 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
     );
 }
 
+/// No provider credential means no hydration attempt, so the frozen identity
+/// response must not gain a `metadata_hydration` key.
+#[tokio::test]
+async fn confirm_without_provider_key_omits_metadata_hydration() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-confirm-no-key").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    drop(conn);
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/identity:confirm"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 1111})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["has_confirmed_identity"], true);
+    assert!(
+        body.get("metadata_hydration").is_none(),
+        "no credential means no attempt and no new response key: {body:?}"
+    );
+    assert!(
+        fake(&state).calls().is_empty(),
+        "no provider call without a credential"
+    );
+}
+
 /// #5840: importing one exact issue hydrates it inside the request and reports
 /// the truthful outcome; a provider failure never undoes the import.
 #[tokio::test]

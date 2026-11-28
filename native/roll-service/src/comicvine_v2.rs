@@ -1342,34 +1342,50 @@ pub async fn confirm_identity(
     // Release the pooled connection before inline hydration checks one out;
     // on a small pool the handler holding it would starve the hydrator.
     drop(connection);
-    response.metadata_hydration = Some(
-        hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, false).await,
-    );
+    let expected = request.comicvine_issue_id.to_string();
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user.id(),
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
     Ok(Json(response))
 }
 
 /// Best-effort synchronous creator-credit hydration after a confirmed mapping
 /// commits. The provider key lookup stays at the mutation boundary; on failure
 /// the stored metadata is preserved and the user can retry explicitly.
+///
+/// Returns `None` when no credential is configured: no attempt was made, so
+/// the response must omit its hydration field and keep the frozen wire shape.
+/// `expected_external_id` is the identity the caller's response describes; a
+/// remap before hydration's first lookup is rejected as `not_confirmed`.
 async fn hydrate_confirmed_identity_if_configured(
     state: &AppState,
     user_id: i32,
     issue_id: i32,
+    expected_external_id: Option<&str>,
     started: Instant,
     force: bool,
-) -> MetadataHydration {
+) -> Option<MetadataHydration> {
     let Some(api_key) = crate::comicvine_provider::provider_api_key() else {
-        return MetadataHydration::of(MetadataHydrationOutcome::ProviderNotConfigured);
+        return None;
     };
-    hydrate_confirmed_identity_inline(
-        state,
-        user_id,
-        issue_id,
-        inline_hydration_budget(started.elapsed()),
-        &api_key,
-        force,
+    Some(
+        hydrate_confirmed_identity_inline_for(
+            state,
+            user_id,
+            issue_id,
+            expected_external_id,
+            inline_hydration_budget(started.elapsed()),
+            &api_key,
+            force,
+        )
+        .await,
     )
-    .await
 }
 
 /// `POST /api/v2/comicvine/issues/{issue_id}/identity:replace` (Python
@@ -1410,9 +1426,16 @@ pub async fn replace_identity(
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
-    response.metadata_hydration = Some(
-        hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, false).await,
-    );
+    let expected = request.comicvine_issue_id.to_string();
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user.id(),
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
     Ok(Json(response))
 }
 
@@ -1577,10 +1600,20 @@ pub async fn refresh_metadata(
     // Release the pooled connection before hydration checks one out; on a
     // small pool holding it here would starve the awaited provider request.
     drop(connection);
-    let hydration = if comicvine_issue_id.is_some() {
-        hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, true).await
-    } else {
-        MetadataHydration::of(MetadataHydrationOutcome::NotConfirmed)
+    let hydration = match comicvine_issue_id.as_deref() {
+        Some(expected) => hydrate_confirmed_identity_if_configured(
+            &state,
+            user.id(),
+            issue_id,
+            Some(expected),
+            started,
+            true,
+        )
+        .await
+        .unwrap_or_else(|| {
+            MetadataHydration::of(MetadataHydrationOutcome::ProviderNotConfigured)
+        }),
+        None => MetadataHydration::of(MetadataHydrationOutcome::NotConfirmed),
     };
     Ok(Json(MetadataRefreshResponse {
         issue_id,
@@ -1855,11 +1888,18 @@ pub async fn import_issue(
     // after the commit, outside any transaction or lock, and a failure never
     // undoes the import. (Series import deliberately does not fan out.)
     drop(connection);
-    let hydration =
-        hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, false).await;
-    // No credential means no attempt was made: keep the original wire shape.
-    response.metadata_hydration =
-        (hydration.outcome != MetadataHydrationOutcome::ProviderNotConfigured).then_some(hydration);
+    let expected = request.comicvine_issue_id.to_string();
+    // `None` means no credential, so no attempt was made: keep the original
+    // wire shape instead of inventing a `provider_not_configured` result.
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user.id(),
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(response)))
 }
 
