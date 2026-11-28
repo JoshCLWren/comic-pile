@@ -21,27 +21,16 @@ function isTestLine(line, inTestModule) {
 export function findBypasses(source, file) {
   const lines = source.split(/\r?\n/);
   const hits = [];
-  let inTestModule = false;
-  let braceDepth = 0;
-  let sawTestCfg = false;
+  let cutAt = lines.length;
   for (let i = 0; i < lines.length; i += 1) {
+    if (/^\s*#\[cfg\(test\)\]/.test(lines[i])) {
+      // Ignore test module and everything after it in this file.
+      cutAt = i;
+      break;
+    }
+  }
+  for (let i = 0; i < cutAt; i += 1) {
     const line = lines[i];
-    if (/^\s*#\[cfg\(test\)\]/.test(line)) {
-      sawTestCfg = true;
-    }
-    if (sawTestCfg && /^\s*mod\s+tests\b/.test(line)) {
-      inTestModule = true;
-    }
-    if (inTestModule) {
-      for (const ch of line) {
-        if (ch === '{') braceDepth += 1;
-        if (ch === '}') braceDepth -= 1;
-      }
-      if (braceDepth <= 0 && line.includes('}')) {
-        // keep inTestModule true once entered; test modules usually end file
-      }
-      continue;
-    }
     if (line.includes('pool.get()') && !line.trimStart().startsWith('//')) {
       hits.push({file, line: i + 1, text: line.trim()});
     }

@@ -456,6 +456,8 @@ jobs:
         run: node --test scripts/check_native_route_db_tests.test.mjs
       - name: Require a DB-backed HTTP test for every native route module
         run: node scripts/check_native_route_db_tests.mjs
+      - name: Enforce canonical db pool checkout contract
+        run: node scripts/check_db_pool_bypass.mjs
 
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
