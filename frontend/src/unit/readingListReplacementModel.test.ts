@@ -75,6 +75,10 @@ describe('buildReplacementModel', () => {
           issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55',
           gate: 'hold', skipped: false, saved: true, manual: false,
         },
+        {
+          issue_id: 30002, position: 1, series_name: 'JSA', issue_number: '1',
+          gate: 'none', skipped: false, saved: true, manual: false,
+        },
       ],
       after: [
         {
@@ -118,6 +122,10 @@ describe('buildReplacementModel', () => {
         {
           issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55',
           gate: 'unknown', skipped: false, saved: true,
+        },
+        {
+          issue_id: 777, position: 1, series_name: 'Starman', issue_number: '55',
+          gate: 'after_previous', skipped: false, saved: true,
         },
       ],
       after: [
