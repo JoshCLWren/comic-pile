@@ -151,7 +151,7 @@ vi.mock('../components/GlossaryLink', () => ({ default: ({ children }: { childre
 // SAFETY: the mock only forwards `data-testid` so tests can scope to a specific dialog; the real Modal owns portal/focus behavior these tests do not exercise.
 vi.mock('../components/Modal', () => ({ default: ({ isOpen, title, children, onClose, 'data-testid': testId }: { isOpen: boolean; title: string; children: React.ReactNode; onClose: () => void; 'data-testid'?: string }) => isOpen ? <section data-testid={testId}><h2>{title}</h2><button onClick={onClose}>close modal</button>{children}</section> : null }))
 vi.mock('../components/CollectionDialog', () => ({ default: ({ collection }: { collection: { name?: string } | null }) => <div data-testid="collection-dialog">collection dialog {collection?.name ?? 'new'}</div> }))
-vi.mock('../components/MigrationDialog', () => ({ default: ({ onComplete, onSkip, onClose }: { onComplete: (thread: unknown) => void; onSkip: () => void; onClose: () => void }) => <div><button onClick={onSkip}>skip migration</button><button onClick={onClose}>close migration</button><button onClick={() => onComplete({ id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 10 })}>complete migration</button></div> }))
+vi.mock('../components/MigrationDialog', () => ({ default: ({ onComplete, onSkip, onClose }: { onComplete: (thread: unknown) => void; onSkip: () => void; onClose: () => void }) => <div><button onClick={onSkip}>skip migration</button><button onClick={onClose}>close migration</button><button onClick={() => onComplete({ id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 10, next_unread_issue_id: 11, next_unread_issue_number: '2' })}>complete migration</button></div> }))
 vi.mock('../components/SimpleMigrationDialog', () => ({ default: ({ onComplete, onClose }: { onComplete: (issue: string) => void; onClose: () => void }) => <div><button onClick={() => onComplete('1')}>complete simple</button><button onClick={onClose}>close simple</button></div> }))
 interface ThreadPoolMockProps {
   onThreadClick: (thread: unknown) => void
@@ -196,14 +196,6 @@ function enterPendingRollRating() {
   fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 }
 
-vi.mock('../components/DirectReadIssuePanel', () => ({
-  DirectReadIssuePanel: ({ threadTitle, onMigrate }: { threadTitle: string; onMigrate?: () => void }) =>
-    <div data-testid="direct-read-issue-panel">
-      Manual issue card for {threadTitle}
-      {onMigrate && <button type="button" onClick={onMigrate}>Set up issue tracking</button>}
-    </div>,
-}))
-
 describe('RollPage parent handlers', () => {
   afterEach(() => vi.useRealTimers())
 
@@ -242,6 +234,18 @@ describe('RollPage parent handlers', () => {
       bootstrap: { ...bootstrapData },
     }))
     spies.setPending.mockResolvedValue({ thread_id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 10, issue_id: 11, issue_number: '2', next_issue_id: 12, next_issue_number: '3', result: 3 })
+    spies.getIssue.mockImplementation(async (issueId: number) => ({ ...exactIssue, id: issueId }))
+    spies.listIssues.mockImplementation(async (threadId: number) => ({
+      issues: [{ ...exactIssue, thread_id: threadId }],
+      next_page_token: null,
+    }))
+    spies.patchIssue.mockResolvedValue({
+      issue: { ...exactIssue, status: 'read', rating: 4 },
+      thread: {
+        id: 1, issues_remaining: 1, status: 'active',
+        next_unread_issue_id: 12, last_rating: 4, reading_progress: 0.5,
+      },
+    })
   })
 
   it('executes pool actions, roll recovery, and modal callbacks', async () => {
@@ -249,9 +253,13 @@ describe('RollPage parent handlers', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'thread' }))
     expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga:2')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(spies.setPending).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
+    expect(spies.rate).not.toHaveBeenCalled()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'cancel rating' }))
+    expect(screen.queryByTestId('manual-rating-stage')).not.toBeInTheDocument()
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'update rating' }))
@@ -266,40 +274,51 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(spies.shuffle).toHaveBeenCalled())
   })
 
+  function counterOnlyFixture() {
+    bootstrapData.active_thread = {
+      id: 1, title: 'Saga', format: 'Comic', issues_remaining: 2,
+      queue_position: 1, total_issues: 10, issue_id: null, issue_number: null,
+    }
+    spies.listIssues.mockResolvedValueOnce({ issues: [], next_page_token: null })
+  }
+
   it('offers the existing migration dialog for a counter-only manual Roll selection', async () => {
+    counterOnlyFixture()
+    const user = userEvent.setup()
     render(<RollPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
-    expect(screen.queryByTestId('direct-read-issue-panel')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'skip migration' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'skip migration' }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'skip migration' })).toBeInTheDocument())
+    expect(screen.queryByTestId('manual-rating-stage')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'skip migration' }))
+    expect(screen.getByTestId('manual-read-error')).toHaveTextContent(/no individually tracked unread issue/i)
     expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
     expect(spies.setPending).not.toHaveBeenCalled()
   })
 
-  it('returns to the direct issue card after successfully setting up tracking', async () => {
+  it('enters the page-level workspace after counter-only tracking setup succeeds', async () => {
+    counterOnlyFixture()
+    const user = userEvent.setup()
     render(<RollPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
-    expect(screen.getByRole('button', { name: 'complete migration' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'complete migration' }))
-    await waitFor(() => expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'complete migration' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'complete migration' }))
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga:2')
     expect(spies.setPending).not.toHaveBeenCalled()
   })
 
-  it('closes manual issue tracking without starting an automatic Roll rating', async () => {
+  it('closes tracking setup with an explicit error and no automatic Roll rating', async () => {
+    counterOnlyFixture()
+    const user = userEvent.setup()
     render(<RollPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
-    fireEvent.click(screen.getByRole('button', { name: 'close migration' }))
-    await waitFor(() => expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'thread' }))
+    await user.click(screen.getByRole('button', { name: /Read Now/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'close migration' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'close migration' }))
+    expect(screen.getByTestId('manual-read-error')).toHaveTextContent(/issue tracking is required/i)
+    expect(screen.queryByTestId('manual-rating-stage')).not.toBeInTheDocument()
     expect(spies.setPending).not.toHaveBeenCalled()
   })
 
@@ -316,7 +335,8 @@ describe('RollPage parent handlers', () => {
     await user.click(picker)
     await user.click(await screen.findByRole('option', { name: /Snoozed Saga/ }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Snoozed Saga')
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Snoozed Saga')
     expect(spies.setPending).not.toHaveBeenCalled()
   })
 
@@ -414,9 +434,10 @@ describe('RollPage parent handlers', () => {
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
+    await waitFor(() => expect(screen.getByTestId('manual-rating-stage')).toBeInTheDocument())
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Saga')
     expect(spies.setPending).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'close modal' }))
+    await user.click(screen.getByRole('button', { name: 'cancel rating' }))
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
