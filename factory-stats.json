@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T21:08:47+00:00",
+  "generated_at": "2026-11-28T21:13:46+00:00",
   "models": [
     {
       "health": {
@@ -23776,7 +23776,7 @@
   },
   "counts_generated_at": "2026-11-28T20:40:21.234191+00:00",
   "model_exclusions": {
-    "generated_at": "2026-11-28T21:08:48Z",
+    "generated_at": "2026-11-28T21:13:47Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -23795,8 +23795,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-11-28T21:08:48.561766+00:00",
-    "days_elapsed": 27.881,
+    "checked_at": "2026-11-28T21:13:47.800055+00:00",
+    "days_elapsed": 27.885,
     "days_in_month": 30.0,
     "days_left": 2.12,
     "in_use": true,
@@ -23814,31 +23814,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 80434417,
-        "organization": 80434417,
+        "database": 80484609,
+        "organization": 80484609,
         "owner_target": 50000000,
-        "projected_database": 86547560,
-        "projected_organization": 86547560,
-        "projected_share": 0.1731,
-        "share_used": 0.1609
+        "projected_database": 86589144,
+        "projected_organization": 86589144,
+        "projected_share": 0.1732,
+        "share_used": 0.161
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 275160,
-        "organization": 275160,
+        "database": 275329,
+        "organization": 275329,
         "owner_target": 1000000,
-        "projected_database": 296073,
-        "projected_organization": 296073,
+        "projected_database": 296212,
+        "projected_organization": 296212,
         "projected_share": 0.0296,
         "share_used": 0.0275
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 28258304,
-        "organization": 28258304,
+        "database": 28274688,
+        "organization": 28274688,
         "owner_target": 250000000,
-        "projected_database": 28258304,
-        "projected_organization": 28258304,
+        "projected_database": 28274688,
+        "projected_organization": 28274688,
         "projected_share": 0.0057,
         "share_used": 0.0057
       }
@@ -23856,7 +23856,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-11-28T21:08:52+00:00",
+    "checked_at": "2026-11-28T21:13:51+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -24044,7 +24044,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-11-28T21:08:52Z",
+    "generated_at": "2026-11-28T21:13:51Z",
     "groups": [
       {
         "count": 1,
@@ -24119,7 +24119,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-11-28T21:02:09+00:00",
+    "generated_at": "2026-11-28T21:12:20+00:00",
     "items": [
       {
         "action": "merge-conflict",
@@ -24127,63 +24127,96 @@
         "priority": 3,
         "rank": 1,
         "stage": "factory:changes-requested",
-        "target": "pr:5985",
-        "title": "RETIRE: legacy set-pending thread operation"
-      },
-      {
-        "action": "review-findings",
-        "lane": 3,
-        "priority": 3,
-        "rank": 2,
-        "stage": "factory:changes-requested",
         "target": "pr:6006",
         "title": "Retire stale frontend Thread migration/current-issue callers (v1 handlers absent)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 2,
+        "stage": "new",
+        "target": "issue:4735",
+        "title": "Investigate current Rust schema-drift audit coverage (historical Python workflow removed)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 3,
+        "stage": "new",
+        "target": "issue:5487",
+        "title": "Fix Queue volume metadata after exact issue unmap/remap (Rust reproduction)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 4,
+        "stage": "new",
+        "target": "issue:5694",
+        "title": "Reader Stats: streaks, calendar, totals, distinct issues and top series"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 5,
+        "stage": "new",
+        "target": "issue:5877",
+        "title": "Flip the Vercel entrypoint and Cargo binary to native_api"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 6,
+        "stage": "new",
+        "target": "issue:5930",
+        "title": "Audit legacy Thread callers and record the canonical v2 design"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 7,
+        "stage": "new",
+        "target": "issue:5953",
+        "title": "Audit bug-report legacy callers and record the canonical v2 design"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 8,
+        "stage": "new",
+        "target": "issue:5959",
+        "title": "Add ComicVine metadata facets and bounded owned-library search"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 9,
+        "stage": "new",
+        "target": "issue:5960",
+        "title": "Group owned comics by ComicVine story arc and support reviewed Reading List creation"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 10,
+        "stage": "new",
+        "target": "issue:5961",
+        "title": "Discover related comics by shared characters, teams, creators and story arcs"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-11-28T21:08:54Z",
+    "generated_at": "2026-11-28T21:13:52Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1795897849,
-          "buckets": {
-            "reader": 96,
-            "workflow": 29
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4914,
-            "reset": 1795901346
-          },
-          "cache_hits": 0,
-          "github": 125,
-          "label": "dispatch roster",
-          "paginated": 22,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              22
-            ],
-            [
-              "api GET repos/R/issues",
-              16
-            ],
-            [
-              "api GET repos/R/pulls/N",
-              16
-            ],
-            [
-              "api POST graphql",
-              13
-            ],
-            [
-              "api GET rate_limit",
-              9
-            ]
-          ],
-          "writes": 13
-        },
         {
           "at": 1795897923,
           "buckets": {
@@ -24612,6 +24645,45 @@
             ]
           ],
           "writes": 0
+        },
+        {
+          "at": 1795900345,
+          "buckets": {
+            "reader": 338,
+            "workflow": 57
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3690,
+            "reset": 1795901346
+          },
+          "cache_hits": 0,
+          "github": 395,
+          "label": "dispatch roster",
+          "paginated": 69,
+          "top": [
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              92
+            ],
+            [
+              "api GET repos/R/issues/N",
+              84
+            ],
+            [
+              "api GET repos/R/issues",
+              63
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              53
+            ],
+            [
+              "api POST graphql",
+              13
+            ]
+          ],
+          "writes": 24
         }
       ],
       "merge": [
