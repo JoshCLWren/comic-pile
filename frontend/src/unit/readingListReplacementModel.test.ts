@@ -3,6 +3,8 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 
 describe('buildReplacementModel', () => {
   it('skips malformed adoption entries and keeps valid rows', () => {
+    // SAFETY: this fixture deliberately supplies malformed adoption rows to prove
+    // buildReplacementModel skips them; the model validates each row before use.
     const model = buildReplacementModel({
       target_list_id: 7,
       target_list_name: 'Alpha',

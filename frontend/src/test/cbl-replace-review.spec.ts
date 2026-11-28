@@ -343,6 +343,8 @@ async function installReplacementRoutes(
       // POST /api/v2/reading-lists/{list_id}/replacements; these are its wire fields.
       const body = request.postDataJSON() as ReplacementCommitBody
       const response = await route.fetch()
+      // SAFETY: route.fetch() returns the intercepted upstream JSON response;
+      // this route targets only the replacements commit endpoint's response shape.
       const responseBody = await response.json() as CommitCapture['response']
       commits.push({ listId, method: request.method(), url: request.url(), body, response: responseBody })
       await route.fulfill({ response, json: responseBody })
@@ -359,6 +361,8 @@ async function installReplacementRoutes(
       // POST /api/v2/reading-lists/{list_id}/replacements:undo; these are its wire fields.
       const body = request.postDataJSON() as ReplacementUndoBody
       const response = await route.fetch()
+      // SAFETY: route.fetch() returns the intercepted upstream JSON response;
+      // this route targets only the replacements:undo endpoint's response shape.
       const responseBody = await response.json() as UndoCapture['response']
       undos.push({ listId, method: request.method(), url: request.url(), body, response: responseBody })
       await route.fulfill({ response, json: responseBody })
