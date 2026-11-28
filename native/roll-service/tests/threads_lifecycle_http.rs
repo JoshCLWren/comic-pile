@@ -1812,13 +1812,32 @@ async fn sibling_excludes_do_not_deadlock() {
             "exclude: {status} {body:?}"
         );
     }
+    // `exclude_once` is idempotent: an already-excluded thread is a no-op that
+    // still returns 200. Both serialized writers must therefore succeed; this
+    // test proves lock ordering, not mutual exclusion of the result (#5398/#5419).
     assert_eq!(
-        [a_status == StatusCode::OK, b_status == StatusCode::OK]
-            .iter()
-            .filter(|ok| **ok)
-            .count(),
-        1,
-        "exactly one sibling exclude wins: {a_status} {a_body:?} / {b_status} {b_body:?}"
+        a_status,
+        StatusCode::OK,
+        "first exclude: {a_status} {a_body:?}"
+    );
+    assert_eq!(
+        b_status,
+        StatusCode::OK,
+        "second exclude: {b_status} {b_body:?}"
+    );
+    let final_status: String = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        final_status, "excluded",
+        "both excludes must leave the thread excluded"
     );
 }
 
