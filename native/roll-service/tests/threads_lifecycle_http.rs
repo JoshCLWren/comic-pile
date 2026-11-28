@@ -2668,7 +2668,9 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid:?}");
-    assert_eq!(invalid["errors"].as_array().unwrap().len(), 3);
+    // Empty title and zero volume id remain invalid; the retired format
+    // validation is gone with the field (#3035).
+    assert_eq!(invalid["errors"].as_array().unwrap().len(), 2);
 }
 
 /// The canonical v2 advisory custom method (#5705) must keep the exact-ID,
