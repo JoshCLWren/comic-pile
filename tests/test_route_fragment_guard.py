@@ -239,7 +239,6 @@ def test_regeneration_scope_allows_derived_census_and_catalogue_artifacts() -> N
         "vercel.json",
         "docs/api/v2-route-inventory.json",
         "docs/api/route-fragments/vercel-rewrites.json",
-        "AGENTS.md",
         "docs/API_V1_CANONICAL.md",
         "docs/api/live-route-census.json",
         "docs/api/LIVE_ROUTE_CENSUS.md",
