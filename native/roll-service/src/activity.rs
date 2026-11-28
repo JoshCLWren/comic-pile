@@ -791,6 +791,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn activity_type_allowlist_matches_the_events_history_emits() {
+        let parsed = ActivityFilters::parse(&ActivityQuery {
+            event_type: Some(" ISSUE_READ ".into()),
+            ..defaults_query()
+        })
+        .unwrap();
+        assert_eq!(parsed.event_type.as_deref(), Some("issue_read"));
+        // Production writes `issue_read` (mark_issue_read); `read` exists only in
+        // an unrelated legacy test fixture and can never appear in History.
+        assert!(matches!(
+            ActivityFilters::parse(&ActivityQuery {
+                event_type: Some("read".into()),
+                ..defaults_query()
+            }),
+            Err(ApiError::BadRequest(_))
+        ));
+    }
+
     fn defaults_query() -> ActivityQuery {
         ActivityQuery {
             limit: None,
@@ -1498,6 +1517,40 @@ mod tests {
             ids(&all_pages_with_filters(&state, 1, 10, snoozed).await),
             vec![1050512, 1050513, 1050514, 1050515]
         );
+    }
+
+    /// `issue_read` is the durable type a read receipt emits, so both the type
+    /// filter and the reader label used by `q` must select it. `read` is a legacy
+    /// fixture type, never a selectable History filter.
+    #[tokio::test]
+    async fn issue_read_events_are_filterable_by_type_and_reader_label() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'issue_read', '2026-11-08 16:00:00+00', 1, '1', '{}'),
+                   (2, 'read', '2026-11-08 16:01:00+00', 1, '2', '{}');
+            "#,
+        )
+        .await;
+
+        let by_type = ActivityFilters {
+            event_type: Some("issue_read".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(ids(&all_pages_with_filters(&state, 1, 10, by_type).await), vec![1]);
+
+        for term in ["issue_read", "Marked read"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1],
+                "q={term}"
+            );
+        }
     }
 
     #[tokio::test]

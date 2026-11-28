@@ -269,6 +269,30 @@ describe('History activity timeline (#4822)', () => {
     expect(list).toHaveTextContent('#3')
   })
 
+  it('offers the durable issue_read type and labels it for the reader', async () => {
+    const ts = '2026-11-08T16:00:00.000000Z'
+    listMock.mockResolvedValue({
+      items: [item({ event_id: 1, type: 'issue_read', timestamp: ts, issue_number: '1' })],
+      next_page_token: null,
+    })
+
+    renderHistory()
+
+    const list = await screen.findByRole('list', { name: 'Activity history' })
+    expect(within(list).getByRole('listitem')).toHaveTextContent('Marked read')
+    const option = screen.getByRole('option', { name: 'Marked read' }) as HTMLOptionElement
+    expect(option.value).toBe('issue_read')
+
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Activity type' }),
+      'issue_read',
+    )
+    await waitFor(() => {
+      const sent = listMock.mock.calls.at(-1)?.[1] as typeof EMPTY_ACTIVITY_FILTERS
+      expect(sent.type).toBe('issue_read')
+    })
+  })
+
   it('shows direct ratings without inventing a die change and renders a subsequent reset', async () => {
     const timestamp = '2026-11-27T15:00:00.000000Z'
     listMock.mockResolvedValue({
