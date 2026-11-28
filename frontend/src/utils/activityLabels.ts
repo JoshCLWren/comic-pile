@@ -21,7 +21,7 @@ export function activityLabel(type: string): string {
       return 'Restored'
     case 'rolled_but_skipped':
       return 'Skipped'
-    case 'read':
+    case 'issue_read':
       return 'Marked read'
     case 'issue_command':
       return 'Logged issue action'
@@ -43,7 +43,7 @@ export const ACTIVITY_TYPE_OPTIONS = [
   'dismiss',
   'undo',
   'rolled_but_skipped',
-  'read',
+  'issue_read',
   'issue_command',
   'issue_unread',
 ] as const

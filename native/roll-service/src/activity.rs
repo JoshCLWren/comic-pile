@@ -101,7 +101,7 @@ const ACTIVITY_TYPES: [&str; 12] = [
     "dismiss",
     "undo",
     "rolled_but_skipped",
-    "read",
+    "issue_read",
     "issue_command",
     "issue_unread",
 ];
@@ -374,7 +374,7 @@ primaries AS (
                     WHEN 'dismiss' THEN 'Dismissed the roll'
                     WHEN 'undo' THEN 'Restored'
                     WHEN 'rolled_but_skipped' THEN 'Skipped'
-                    WHEN 'read' THEN 'Marked read'
+                    WHEN 'issue_read' THEN 'Marked read'
                     WHEN 'issue_command' THEN 'Logged issue action'
                     WHEN 'issue_unread' THEN 'Marked unread'
                     ELSE e.type
