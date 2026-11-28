@@ -477,8 +477,11 @@ export function CblReplaceReviewPanel({
         <button
           type="button"
           data-testid="confirm-replace"
-          onClick={() => onConfirm(after.filter((entry) => selected.has(entry.comicId)).map((entry) => entry.comicId))}
-          disabled={selectedCount === 0}
+          onClick={() => {
+            const ids = after.filter((entry) => selected.has(entry.comicId)).map((entry) => entry.comicId)
+            onConfirm(ids, droppedManual.length > 0 ? true : undefined)
+          }}
+          disabled={selectedCount === 0 || needsRemovalOptOut}
           className="min-h-10 rounded-lg bg-[var(--theme-continuity-accent)] px-3 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
         >
           Confirm replacement of this list

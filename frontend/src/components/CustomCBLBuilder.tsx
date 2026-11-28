@@ -10,7 +10,9 @@ import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
 import {
   customCBLApi, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
-  type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
+  type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode,
+  type ReplacementCommitPayload, type ReplacementEntryIntentPayload, type ReplacementPreviewResponse,
+  type ReplacementUndoPayload,
 } from '../services/api-custom-cbl'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
@@ -22,6 +24,7 @@ import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import { parseCommittedSelections } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -53,24 +56,65 @@ interface CustomCBLBuilderProps {
 const DEFAULT_MODE: ReadingListMode = 'loose'
 const DEFAULT_GATE: ReadingListGate = 'none'
 const ENTRY_PAGE_SIZE = 30
+/** Server-issued snapshot that Undo restores; never a client-side list rewrite. */
+interface ReplacementUndoSnapshot {
+  listId: number
+  snapshotId: number
+  expectedUpdatedAt: string
+}
+
+/** Stable retry key so a concurrent or retried submit cannot commit twice. */
+function newIdempotencyKey(): string {
+  const random = globalThis.crypto?.randomUUID?.()
+  return random ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+/** Decode a stored include/exclude document into the preview's decision shape. */
+function decisionMap(value: unknown): Record<string, boolean> {
+  const result: Record<string, boolean> = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return result
+  for (const [key, raw] of Object.entries(value)) {
+    if (typeof raw === 'boolean') result[key] = raw
+    else if (raw === 'include') result[key] = true
+    else if (raw === 'exclude') result[key] = false
+  }
+  return result
+}
+
 /**
- * Raised when the owned list changed after the reader opened the replacement
- * review, so the reviewed before/after would no longer describe the target.
+ * Reuse the exact checklist choices already committed by the source-linked
+ * Add/Update flow so a replacement does not silently reset them.
  */
-class StaleReadingListReviewError extends Error {
-  constructor() {
-    super('This Reading List changed after you reviewed it. Reopen the replacement review before saving.')
-    this.name = 'StaleReadingListReviewError'
+function committedReplacementDecisions(list: CustomCBL | null): {
+  series_decisions: Record<string, boolean>
+  entry_decisions: Record<string, boolean>
+} {
+  const selections = parseCommittedSelections(list?.selections)
+  return {
+    series_decisions: decisionMap(selections?.series_decisions),
+    entry_decisions: decisionMap(selections?.entry_decisions),
   }
 }
-/**
- * Raised when another save changed the list after the replacement Undo snapshot
- * was taken. Applying that snapshot would silently discard the later edits.
- */
-class StaleReadingListUndoError extends Error {
-  constructor() {
-    super('This Reading List changed after the replacement, so Undo is no longer available. Nothing was changed.')
-    this.name = 'StaleReadingListUndoError'
+
+/** Explicit reader-facing text for a structured replacement failure. */
+function replacementErrorMessage(error: unknown): string {
+  const detail = decodeCustomCBLError(error)
+  switch (detail.code) {
+    case 'reading_list_replacement_stale':
+      return 'This Reading List changed after you reviewed it. Reopen the replacement review before saving.'
+    case 'cbl_source_revision_stale':
+      return 'The chosen CBL source changed after you reviewed it. Reopen the replacement review before saving.'
+    case 'manual_entry_removal_requires_confirmation':
+      return 'Saved entries would be dropped. Check “Remove saved entries not in this CBL” to confirm.'
+    case 'replacement_idempotency_conflict':
+      return 'This replacement was already submitted. Reopen the review to see what was saved.'
+    case 'replacement_undo_stale':
+      return 'Undo is no longer available because this Reading List changed after the replacement. Nothing was changed.'
+    case 'reading_list_replacement_not_found':
+    case 'replacement_snapshot_not_found':
+      return 'No reversible replacement snapshot is available for this Reading List.'
+    default:
+      return messageFor(error, 'Unable to replace this Reading List from the chosen CBL.')
   }
 }
 export default function CustomCBLBuilder({
@@ -123,17 +167,12 @@ export default function CustomCBLBuilder({
   const [cblQuery, setCblQuery] = useState('')
   const [cblSubmittedQuery, setCblSubmittedQuery] = useState('')
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
-  const [replaceBaseline, setReplaceBaseline] = useState<string | null>(null)
-  const [undoPayload, setUndoPayload] = useState<CustomCBLWrite | null>(null)
-  const [undoBaseline, setUndoBaseline] = useState<string | null>(null)
-  const [replaceConfirmation, setReplaceConfirmation] = useState<{
-    issueIds: number[]
-    changes: ReadingListPredecessorChange[]
-  } | null>(null)
-  const [undoConfirmation, setUndoConfirmation] = useState<
-    ReadingListPredecessorChange[] | null
-  >(null)
+  const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
   const [replaceError, setReplaceError] = useState<string | null>(null)
+  // Reused across retries of the same review so a second click or a concurrent
+  // submit replays the original commit instead of writing a duplicate list.
+  const commitKeyRef = useRef<string | null>(null)
+  const undoKeyRef = useRef<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
@@ -229,20 +268,13 @@ export default function CustomCBLBuilder({
         buildWritePayload(name, description, mode, entries, confirmed, null, persisted?.updated_at ?? null),
       )
     },
-    onSuccess: async (saved, variables) => {
+    onSuccess: async (saved) => {
       await applyUpdatedCustomCBL(queryClient, saved)
       setDraftBaseline(saved)
       setName(saved.name)
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      if (variables.undo) {
-        setUndoPayload(variables.undo)
-        setUndoBaseline(saved.updated_at)
-      } else {
-        setUndoPayload(null)
-        setUndoBaseline(null)
-      }
       setMessage('Custom CBL saved.')
     },
   })
