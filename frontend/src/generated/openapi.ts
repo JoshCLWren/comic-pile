@@ -10037,16 +10037,18 @@ export interface components {
         /**
          * @description Partial update of the authenticated user's preferences.
          *
-         *     `theme` is optional: when omitted or explicit JSON null the current
-         *     preference is left unchanged and a missing row is seeded with the
-         *     default, exactly like the Python `UserPreferencesPatchRequest`.
+         *     The request is intentionally empty. Serde ignores legacy unknown fields, so
+         *     an older client that still sends `theme` cannot restore or persist a retired
+         *     appearance preference.
          */
-        UserPreferencesPatchRequest: {
-            theme?: string | null;
-        };
-        /** @description Current preference values for the authenticated user. */
+        UserPreferencesPatchRequest: Record<string, never>;
+        /**
+         * @description Current preference values for the authenticated user.
+         *
+         *     Night Shift is fixed, so no appearance field is exposed. The user id keeps
+         *     the existing endpoint shape available for unrelated preference fields.
+         */
         UserPreferencesResponse: {
-            theme: string;
             /** Format: int32 */
             user_id: number;
         };
@@ -20192,7 +20194,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unknown theme id */
+            /** @description Invalid request body */
             422: {
                 headers: {
                     [name: string]: unknown;
