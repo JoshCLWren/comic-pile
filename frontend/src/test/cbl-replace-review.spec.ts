@@ -256,6 +256,7 @@ interface CommitCapture {
   method: string
   url: string
   body: ReplacementCommitBody
+  response: { snapshot_id: number; updated_at: string; applied_issue_ids: number[] }
 }
 
 interface UndoCapture {
@@ -263,6 +264,7 @@ interface UndoCapture {
   method: string
   url: string
   body: ReplacementUndoBody
+  response: { snapshot_id: number; updated_at: string; restored_issue_ids: number[] }
 }
 
 function view(
@@ -340,8 +342,10 @@ async function installReplacementRoutes(
       // SAFETY: postDataJSON() returns the JSON object the browser submitted to
       // POST /api/v2/reading-lists/{list_id}/replacements; these are its wire fields.
       const body = request.postDataJSON() as ReplacementCommitBody
-      commits.push({ listId, method: request.method(), url: request.url(), body })
-      await route.fulfill({ response: await route.fetch() })
+      const response = await route.fetch()
+      const responseBody = await response.json() as CommitCapture['response']
+      commits.push({ listId, method: request.method(), url: request.url(), body, response: responseBody })
+      await route.fulfill({ response, json: responseBody })
     },
   )
 
@@ -354,8 +358,10 @@ async function installReplacementRoutes(
       // SAFETY: postDataJSON() returns the JSON object the browser submitted to
       // POST /api/v2/reading-lists/{list_id}/replacements:undo; these are its wire fields.
       const body = request.postDataJSON() as ReplacementUndoBody
-      undos.push({ listId, method: request.method(), url: request.url(), body })
-      await route.fulfill({ response: await route.fetch() })
+      const response = await route.fetch()
+      const responseBody = await response.json() as UndoCapture['response']
+      undos.push({ listId, method: request.method(), url: request.url(), body, response: responseBody })
+      await route.fulfill({ response, json: responseBody })
     },
   )
 }
