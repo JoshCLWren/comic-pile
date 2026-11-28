@@ -42,7 +42,12 @@ struct Ctx {
 }
 
 /// Build a state for one fault scenario against the process's disposable clone.
-fn fault_state(url: &str, pool_size: usize, pool_timeout_ms: u64, request_timeout_ms: u64) -> Arc<AppState> {
+fn fault_state(
+    url: &str,
+    pool_size: usize,
+    pool_timeout_ms: u64,
+    request_timeout_ms: u64,
+) -> Arc<AppState> {
     Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.to_string()),
@@ -79,11 +84,7 @@ fn fault_budget(ctx: &mut Ctx, request_timeout_ms: u64) {
         .request_timeout = Duration::from_millis(request_timeout_ms);
 }
 
-async fn register_user(
-    state: &Arc<AppState>,
-    username: &str,
-    url: &str,
-) -> (String, String, i32) {
+async fn register_user(state: &Arc<AppState>, username: &str, url: &str) -> (String, String, i32) {
     let response = router(state.clone())
         .oneshot(
             Request::builder()
@@ -166,7 +167,9 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
 /// Run one authenticated request while the sole pool slot is held, then free
 /// it mid-flight so the retry must happen in the original request.
 async fn recover_after_hold(ctx: &Ctx, request: Request<Body>) -> (StatusCode, Value) {
-    let held = db::checkout(&ctx.state).await.expect("hold sole connection");
+    let held = db::checkout(&ctx.state)
+        .await
+        .expect("hold sole connection");
     let state = ctx.state.clone();
     let handle = tokio::spawn(async move { send(&state, request).await });
     tokio::time::sleep(Duration::from_millis(220)).await;
@@ -327,7 +330,11 @@ async fn assert_roll_rating(ctx: &Ctx, thread_id: i32, issue_id: i32, key: &str)
         )
         .await
         .unwrap();
-    assert_eq!(row.get::<_, i32>(0), 2, "one dice event and one rating event");
+    assert_eq!(
+        row.get::<_, i32>(0),
+        2,
+        "one dice event and one rating event"
+    );
     assert_eq!(
         row.get::<_, i32>(1),
         2,
@@ -348,10 +355,18 @@ async fn assert_roll_rating(ctx: &Ctx, thread_id: i32, issue_id: i32, key: &str)
         )
         .await
         .unwrap();
-    assert_eq!(row.get::<_, i32>(0), 1, "one undo delta for the Roll rating");
+    assert_eq!(
+        row.get::<_, i32>(0),
+        1,
+        "one undo delta for the Roll rating"
+    );
     let session_state: String = row.get(1);
     let session_state: Value = serde_json::from_str(&session_state).unwrap();
-    assert_eq!(session_state["current_die"], json!(6), "pre-action die is d6");
+    assert_eq!(
+        session_state["current_die"],
+        json!(6),
+        "pre-action die is d6"
+    );
     let thread_states: String = row.get(2);
     assert!(
         thread_states.contains(&thread_id.to_string()),
@@ -407,13 +422,12 @@ async fn rating_recovers_from_transient_acquire_timeout_in_original_request() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["final_rating"].as_f64(), Some(4.0), "{body}");
     assert_eq!(body["read_event_created"].as_bool(), Some(true), "{body}");
-    assert_eq!(
-        body["rating_event_created"].as_bool(),
-        Some(true),
-        "{body}"
-    );
+    assert_eq!(body["rating_event_created"].as_bool(), Some(true), "{body}");
     assert_eq!(body["replayed"].as_bool(), Some(false), "{body}");
-    assert!(body["die_after"].is_null(), "direct source has no dice effect");
+    assert!(
+        body["die_after"].is_null(),
+        "direct source has no dice effect"
+    );
     assert_direct_rating(&ctx, thread_id, issue_id, key, 4.0).await;
 }
 
@@ -530,10 +544,7 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
                 let blocker = db::checkout(&blocker_state).await.unwrap();
                 blocker.batch_execute("BEGIN").await.unwrap();
                 blocker
-                    .execute(
-                        "SELECT pg_advisory_xact_lock($1)",
-                        &[&(ctx.user_id as i64)],
-                    )
+                    .execute("SELECT pg_advisory_xact_lock($1)", &[&(ctx.user_id as i64)])
                     .await
                     .unwrap();
                 let started = Instant::now();
@@ -544,7 +555,11 @@ async fn rating_recovery_boundaries_never_duplicate_effects() {
                     "transaction failure must stay bounded: {:?}",
                     started.elapsed()
                 );
-                assert_eq!(keyed_event_count(&ctx, &key).await, 0, "no pre-write effect");
+                assert_eq!(
+                    keyed_event_count(&ctx, &key).await,
+                    0,
+                    "no pre-write effect"
+                );
                 blocker.batch_execute("ROLLBACK").await.unwrap();
                 drop(blocker);
 
@@ -603,7 +618,9 @@ async fn sustained_acquire_failure_returns_bounded_503() {
     // Seed auth/thread/issue with the normal budget, then bound only the
     // request under test. bcrypt cost 12 alone can exceed 500 ms.
     fault_budget(&mut ctx, 500);
-    let _held = db::checkout(&ctx.state).await.expect("hold sole connection");
+    let _held = db::checkout(&ctx.state)
+        .await
+        .expect("hold sole connection");
 
     let started = Instant::now();
     let (status, body) = send(
@@ -626,7 +643,10 @@ async fn sustained_acquire_failure_returns_bounded_503() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     assert!(elapsed < Duration::from_millis(2000), "elapsed={elapsed:?}");
     assert_eq!(keyed_event_count(&ctx, "6039-sustained").await, 0);
-    assert!(ctx.state.pool.status().size <= 1, "no connection leak on exhaustion");
+    assert!(
+        ctx.state.pool.status().size <= 1,
+        "no connection leak on exhaustion"
+    );
 }
 
 /// Healthy-traffic baseline for the recovery path. The probe comparison used by
@@ -643,15 +663,7 @@ async fn healthy_request_latency_is_measured_with_and_without_recovery() {
     let mut recovery_samples = Vec::new();
     let mut control_samples = Vec::new();
     for _ in 0..9 {
-        let request = || {
-            authed(
-                "GET",
-                "/api/v2/auth/me",
-                &ctx.token,
-                &ctx.csrf,
-                None,
-            )
-        };
+        let request = || authed("GET", "/api/v2/auth/me", &ctx.token, &ctx.csrf, None);
         let started = Instant::now();
         let (status, body) = send(&ctx.state, request()).await;
         assert_eq!(status, StatusCode::OK, "{body}");

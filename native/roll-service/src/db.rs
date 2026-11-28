@@ -748,9 +748,12 @@ mod tests {
         let state = AppState::new(config).unwrap();
         let _held = state.pool.get().await.expect("hold sole connection");
         let started = Instant::now();
-        let error = scope_request_deadline(Instant::now() + Duration::from_millis(250), checkout(&state))
-            .await
-            .expect_err("a later checkout must fail when the shared budget is gone");
+        let error = scope_request_deadline(
+            Instant::now() + Duration::from_millis(250),
+            checkout(&state),
+        )
+        .await
+        .expect_err("a later checkout must fail when the shared budget is gone");
         let elapsed = started.elapsed();
         assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert!(
