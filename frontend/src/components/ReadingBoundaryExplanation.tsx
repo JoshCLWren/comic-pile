@@ -6,7 +6,7 @@ import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import type { IssueCard } from '../services/issueCardsApi'
 
 /** Translate server-owned rule descriptors into the current editor routes. */
-function readingBoundaryEditorHref(editor: BoundaryEditorTarget): string | null {
+export function readingBoundaryEditorHref(editor: BoundaryEditorTarget): string | null {
   if (editor.kind === 'reading_list' && editor.list_id) return `/reading-lists/${editor.list_id}`
   if (editor.kind === 'prerequisite' && editor.thread_id) return `/thread/${editor.thread_id}?prerequisites=1`
   if (editor.thread_id) return threadIssueRoutePath(editor.thread_id, editor.issue_id)
