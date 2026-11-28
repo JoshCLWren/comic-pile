@@ -33,7 +33,7 @@ describe('ThreadPool bootstrap edge branches', () => {
     const thread = screen.getByRole('button', { name: /Die face 1: Saga/i })
     expect(thread).not.toHaveClass('pool-thread-selected')
     fireEvent.keyDown(thread, { key: 'Enter' })
-    expect(onThreadClick).toHaveBeenCalledWith({ id: 1, title: 'Saga', format: 'Comic' })
+    expect(onThreadClick).toHaveBeenCalledWith({ id: 1, title: 'Saga' })
 
     expect(screen.queryByRole('link', { name: 'Monstress' })).not.toBeInTheDocument()
     expect(screen.queryByText('Reading requirements are unavailable. Open the series to retry.')).not.toBeInTheDocument()

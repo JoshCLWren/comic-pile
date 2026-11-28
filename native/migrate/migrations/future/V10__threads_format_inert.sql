@@ -9,5 +9,7 @@
 -- Refinery embeds migrations in path order: a top-level V10 file would sort
 -- before V1 and break the embedded-version-order guard. The `future/` directory
 -- keeps this migration embedded after V9; refinery still applies by version.
-ALTER TABLE threads ALTER COLUMN format DROP NOT NULL;
-ALTER TABLE threads ALTER COLUMN format SET DEFAULT 'Comic';
+-- V1__baseline.sql clears `search_path`, so every later migration must qualify
+-- relation names explicitly (V2..V9 do the same).
+ALTER TABLE public.threads ALTER COLUMN format DROP NOT NULL;
+ALTER TABLE public.threads ALTER COLUMN format SET DEFAULT 'Comic';

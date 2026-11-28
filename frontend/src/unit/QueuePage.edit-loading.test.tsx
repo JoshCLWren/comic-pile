@@ -297,7 +297,7 @@ describe('Edit Series loading gate (#3443)', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith({
       id: 1,
-      data: expect.objectContaining({ title: 'Saga', format: 'Comic' }),
+      data: expect.objectContaining({ title: 'Saga' }),
     })
   })
 

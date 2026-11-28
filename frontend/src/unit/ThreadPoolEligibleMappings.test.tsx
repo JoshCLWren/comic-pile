@@ -316,7 +316,7 @@ describe('ThreadPool eligible mappings', () => {
     expect(row.querySelector('.roll-cover-face')).toHaveTextContent('1')
 
     row.click()
-    expect(onThreadClick).toHaveBeenCalledWith({ id: 7, title: 'Amazing Adventures', format: 'ongoing', issue_number: '12' })
+    expect(onThreadClick).toHaveBeenCalledWith({ id: 7, title: 'Amazing Adventures', issue_number: '12' })
   })
 
   it('shows a placeholder identity when the next issue has no issue number', () => {
