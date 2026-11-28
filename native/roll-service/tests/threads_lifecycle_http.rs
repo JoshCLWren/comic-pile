@@ -223,10 +223,10 @@ async fn seed_thread(
         .await
         .unwrap()
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position,
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
                                   status, manual_creator_credits, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 'Comic', $3, $4, $5, '[]'::json, false, false, false, NOW())
+             VALUES ($1, $2, $3, $4, $5, '[]'::json, false, false, false, NOW())
              RETURNING id",
             &[&user_id, &title, &remaining, &queue_position, &status],
         )
@@ -511,10 +511,8 @@ async fn create_with_total_issues_reports_the_unread_issue_count() {
         &ctx,
         "POST",
         "/api/v1/threads/",
-        Some(
-            json!({"title": "Tracked", "issues_remaining": 5,
-                    "total_issues": 5, "is_test": true}),
-        ),
+        Some(json!({"title": "Tracked", "issues_remaining": 5,
+                    "total_issues": 5, "is_test": true})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
@@ -825,10 +823,8 @@ async fn update_applies_partial_fields_and_explicit_null_notes() {
         &ctx,
         "PUT",
         &path,
-        Some(
-            json!({"title": "After", "is_test": true,
-                    "manual_creator_credits": [{"name": "Ed", "roles": []}]}),
-        ),
+        Some(json!({"title": "After", "is_test": true,
+                    "manual_creator_credits": [{"name": "Ed", "roles": []}]})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -2668,7 +2664,7 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
         &ctx,
         "POST",
         "/api/v1/threads/check-duplicates",
-        Some(json!({"title": "", "format": "x".repeat(51), "comicvine_volume_id": 0})),
+        Some(json!({"title": "", "comicvine_volume_id": 0})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid:?}");
@@ -2676,7 +2672,7 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
 }
 
 /// The canonical v2 advisory custom method (#5705) must keep the exact-ID,
-/// title/format, exclude-self and owner-scoping behavior of the check it
+/// title-based, exclude-self and owner-scoping behavior of the check it
 /// replaces, report both mapped and unmapped matches, and leave the
 /// `GET /api/v2/threads` search/filter contract untouched.
 #[tokio::test]
@@ -2780,7 +2776,7 @@ async fn check_duplicates_v2_is_scoped_mapped_unmapped_and_excludes_self() {
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "", "format": "x".repeat(51), "comicvine_volume_id": 0})),
+        Some(json!({"title": "", "comicvine_volume_id": 0})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid:?}");
