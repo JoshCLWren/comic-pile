@@ -8,6 +8,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IssueCard } from '../services/issueCardsApi'
+import type { Tag } from '../services/api-tags'
 import type { RollBootstrapThread } from '../types/rollBootstrap'
 import { CoverFlight, type CoverFlightState } from '../pages/RollPage/components/CoverFlight'
 import { RollCover } from '../pages/RollPage/components/RollCover'
@@ -199,6 +200,67 @@ describe('RollStage presentation guards (#6045)', () => {
     expect(onThreadClick).toHaveBeenCalledWith(pool[3])
   })
 
+  it('closes the candidate picker without selecting a face or rolling', () => {
+    const onThreadClick = vi.fn()
+    render(
+      <RollStage
+        pool={pool}
+        cardByIssueId={new Map()}
+        dieSlot={<button data-testid="measured-die" type="button">die</button>}
+        selectedThreadId={null}
+        isRolling={false}
+        onThreadClick={onThreadClick}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    expect(screen.getByTestId('roll-candidates-dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }))
+    expect(screen.queryByTestId('roll-candidates-dialog')).toBeNull()
+    expect(onThreadClick).not.toHaveBeenCalled()
+  })
+
+  it('describes tagged, connected and overflow candidates without changing the pool', () => {
+    const tag: Tag = {
+      id: 4,
+      name: 'Event',
+      normalized_name: 'event',
+      scope: 'private',
+      owner_user_id: 1,
+      color: '#3B82F6',
+      created_at: '',
+      updated_at: '',
+    }
+    const taggedPool: RollBootstrapThread[] = [
+      {
+        id: 9,
+        title: 'Omega',
+        format: 'Comic',
+        issue_number: '7',
+        tags: [tag, { ...tag, id: 5, name: '', normalized_name: '' }],
+        route_labels: ['Crossover', ''],
+        overflow_routes_count: 2,
+      },
+    ]
+    const onThreadClick = vi.fn()
+    render(
+      <RollStage
+        pool={taggedPool}
+        cardByIssueId={new Map()}
+        dieSlot={null}
+        selectedThreadId={null}
+        isRolling={false}
+        onThreadClick={onThreadClick}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    expect(
+      screen.getByRole('button', {
+        name: 'Die face 1: Omega, issue 7, tagged Event, connected to Crossover, 2 more connected routes. Open series actions.',
+      }),
+    ).toBeInTheDocument()
+    expect(onThreadClick).not.toHaveBeenCalled()
+  })
+
   it('sizes the hero from the measured stage and disconnects the observer', () => {
     vi.stubGlobal('ResizeObserver', RecordingResizeObserver)
     const widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390)
@@ -329,6 +391,85 @@ describe('RollCover guard branches (#5981)', () => {
       />,
     )
     expect(screen.getByTestId('roll-pool-cover')).toBeInTheDocument()
+  })
+
+  it('keeps the exact-issue, winner and rich-label branches after the board retirement', () => {
+    const tag: Tag = {
+      id: 4,
+      name: 'Event',
+      normalized_name: 'event',
+      scope: 'private',
+      owner_user_id: 1,
+      color: '#3B82F6',
+      created_at: '',
+      updated_at: '',
+    }
+    const richThread: RollBootstrapThread = {
+      id: 11,
+      title: 'Omega',
+      format: 'Comic',
+      issue_id: 300,
+      tags: [tag, { ...tag, id: 5, name: '', normalized_name: '' }],
+      route_labels: ['Crossover', ''],
+      overflow_routes_count: 2,
+    }
+    const onOpen = vi.fn()
+    render(
+      <RollCover
+        thread={richThread}
+        face={3}
+        card={{ ...issueCardFixture, status: 'unread' }}
+        winner
+        center
+        onOpen={onOpen}
+      />,
+    )
+    const cover = screen.getByTestId('roll-pool-cover')
+    expect(cover.className).toContain('roll-cover-winner')
+    expect(cover.className).toContain('roll-cover-center')
+    expect(cover).toHaveAttribute('tabindex', '0')
+    expect(cover).toHaveAttribute(
+      'aria-label',
+      'Die face 3: Alpha, issue 1, tagged Event, connected to Crossover, 2 more connected routes. Open series actions.',
+    )
+    fireEvent.click(cover)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+
+    // The nested shared trigger owns its click; it must not open the series sheet.
+    fireEvent.click(screen.getByTestId('issue-card-trigger-300'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses cached art for a cardless issue and skips far covers in the tab order', () => {
+    const onOpen = vi.fn()
+    render(
+      <RollCover
+        thread={{ id: 12, title: 'No card', format: 'Comic', issue_id: 400 }}
+        face={4}
+        card={null}
+        far
+        onOpen={onOpen}
+      />,
+    )
+    const cover = screen.getByTestId('roll-pool-cover')
+    expect(cover.className).toContain('roll-cover-far')
+    expect(cover).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(cover, { key: 'Escape' })
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('renders an unowned face without a shared issue-card trigger', () => {
+    const onOpen = vi.fn()
+    render(
+      <RollCover
+        thread={{ id: 13, title: 'No issue', format: 'Comic' }}
+        face={5}
+        onOpen={onOpen}
+      />,
+    )
+    expect(screen.queryByTestId(/issue-card-trigger-/)).toBeNull()
+    fireEvent.click(screen.getByTestId('roll-pool-cover'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })
 

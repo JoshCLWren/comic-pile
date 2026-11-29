@@ -34,6 +34,8 @@ describe('Roll hero stage geometry (#6045)', () => {
   it('keeps geometry finite, bounded and positive during layout transitions', () => {
     expect(computeHeroDieSize(0, 0)).toBe(HERO_DIE_MIN_SIZE)
     expect(computeHeroDieSize(Number.NaN, 900)).toBe(HERO_DIE_MIN_SIZE)
+    expect(computeHeroDieSize(900, Number.NaN)).toBe(HERO_DIE_MIN_SIZE)
+    expect(computeHeroDieSize(900, Number.POSITIVE_INFINITY)).toBe(HERO_DIE_MIN_SIZE)
     expect(computeHeroDieSize(4000, 4000)).toBe(HERO_DIE_MAX_SIZE)
     for (const die of PRODUCTION_DICE_SIDES) {
       expect(Number.isFinite(resolveHeroCameraDistance(die))).toBe(true)
