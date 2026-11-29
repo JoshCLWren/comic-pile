@@ -481,7 +481,7 @@
     {
       "prefix": "/api/v1/threads/{thread_id}/exclude",
       "owner_issue": 5704,
-      "replacement": "POST /api/v2/queue-exclusions | DELETE /api/v2/queue-exclusions/{exclusion_id}",
+      "replacement": "POST /api/v2/queue-exclusions (source omitted)",
       "rollout_status": "slice-open",
       "notes": "Durable queue exclusion; do not conflate with prerequisite blocking (#5704)."
     },

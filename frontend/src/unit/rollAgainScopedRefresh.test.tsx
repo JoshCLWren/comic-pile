@@ -144,8 +144,13 @@ describe('Roll Again refreshes the committed die and pool (#6029)', () => {
 
 describe('A manual pick never silently unsnoozes (#6029)', () => {
   function fakeHttp(): HttpClient {
-    // SAFETY: only `post` is exercised by setPending/setCurrentIssue.
-    return cast<HttpClient>({ post: vi.fn(async () => ({ thread_id: 4 })) })
+    // SAFETY: these scoped transport responses supply the fields read by the correction.
+    return cast<HttpClient>({
+      get: vi.fn(async (url: string) => url.endsWith('/issues')
+        ? { issues: [{ id: 1, issue_number: '1', status: 'unread' }, { id: 2, issue_number: '2', status: 'unread' }], next_page_token: null }
+        : { id: 4, status: 'active', next_unread_issue_id: 2, next_unread_issue_number: '2' }),
+      post: vi.fn(async () => ({ thread_id: 4 })),
+    })
   }
 
   // Reading a snoozed series directly is legal, but the temporary exclusion
