@@ -58,9 +58,9 @@ async function openFirstEditor() {
   await screen.findByText('Julix · Strict order')
   await userEvent.click(firstCard().getByRole('button', { name: 'Rate / Mark read' }))
 }
-function mount(backTo?: string) {
+function mount(backTo?: string, recoveryEnabled = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter><ReadingListReader listId={2} backTo={backTo} /></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><MemoryRouter><ReadingListReader listId={2} backTo={backTo} recoveryEnabled={recoveryEnabled} /></MemoryRouter></QueryClientProvider>)
   return client
 }
 beforeEach(() => {
@@ -282,4 +282,113 @@ it('renders a safe empty list when a stale reader response omits entries', async
   expect(screen.getByText('Julix · Strict order')).toBeVisible()
   expect(fetchCards).not.toHaveBeenCalled()
   expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
+})
+
+it('#4657 shows the first actionable comic and exact blocker with recovery deep links when nothing is available', async () => {
+  const blocked = (view.entries ?? [])[1]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [
+      {
+        ...blocked,
+        issue_id: 20,
+        thread_id: 2,
+        series_name: 'King of Fear',
+        issue_number: '1',
+        availability: 'blocked',
+        skipped: false,
+        explanation: {
+          is_blocked: true,
+          blocking_reasons: ['Strict order in Julix: waiting on The Dead Remembered #2'],
+          blocking_dependencies: [
+            { issue_id: 10, thread_id: 1, thread_title: 'The Dead Remembered', issue_number: '2', label: 'Strict order in Julix: waiting on The Dead Remembered #2' },
+          ],
+        },
+      },
+    ],
+  })
+  mount()
+  const banner = await screen.findByTestId('reading-list-first-actionable')
+  expect(banner).toBeVisible()
+  expect(banner).toHaveTextContent('King of Fear #1')
+  expect(within(banner).getByRole('link', { name: 'King of Fear #1' })).toHaveAttribute(
+    'href', '/thread/2?issue=20#issue-20',
+  )
+  expect(banner).toHaveTextContent('Strict order in Julix')
+  expect(within(banner).getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
+  expect(within(banner).queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
+})
+
+it('#4657 does not recommend an entry skipped in this list as the first actionable comic', async () => {
+  const available = (view.entries ?? [])[0]
+  const blocked = (view.entries ?? [])[1]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [
+      { ...available, skipped: true, availability: 'available' },
+      { ...blocked, skipped: true, availability: 'blocked' },
+    ],
+  })
+  mount()
+  await screen.findByText('Julix · Strict order')
+  expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
+  expect(screen.getAllByText(/Skipped only in this list/)).toHaveLength(2)
+})
+
+it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
+  const first = (view.entries ?? [])[0]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [
+      { ...first, issue_id: 60, issue_number: '109', position: 1 },
+      { ...first, id: 61, issue_id: 61, issue_number: '105', position: 2 },
+    ],
+  })
+  mount()
+  expect(await screen.findByTestId('authored-order-conflict')).toBeVisible()
+  expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
+  expect(screen.getByText(/authored order stays authoritative/i)).toBeVisible()
+  expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
+  const rows = screen.getAllByTestId('reading-list-reader-entry')
+  expect(rows[0]).toHaveTextContent('#109')
+  expect(rows[1]).toHaveTextContent('#105')
+})
+
+it('#4657 keeps new recovery affordances out of the retiring Plan reader mount', async () => {
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    name: 'Synthetic List',
+    entries: [
+      {
+        ...(view.entries ?? [])[0],
+        issue_id: 60,
+        thread_id: 4101,
+        series_name: 'Synthetic Series',
+        issue_number: '109',
+        availability: 'blocked',
+        explanation: {
+          is_blocked: true,
+          blocking_reasons: ['Strict order in Synthetic List'],
+          blocking_dependencies: [],
+        },
+      },
+      {
+        ...(view.entries ?? [])[0],
+        id: 61,
+        issue_id: 61,
+        thread_id: 4101,
+        series_name: 'Synthetic Series',
+        issue_number: '105',
+        availability: 'blocked',
+        explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
+      },
+    ],
+  })
+  mount('/continuity-plans/18', false)
+
+  expect(await screen.findByText('Synthetic List · Strict order')).toBeVisible()
+  expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('authored-order-conflict')).not.toBeInTheDocument()
+  expect(document.querySelector('[data-recovery-kind]')).not.toBeInTheDocument()
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(2)
 })
