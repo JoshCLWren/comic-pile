@@ -84,7 +84,7 @@ vi.mock('../components/Modal', () => ({
     isOpen ? <section><h2>{title}</h2><button type="button" onClick={onClose}>close modal</button>{children}</section> : null,
 }))
 vi.mock('../components/DirectReadIssuePanel', () => ({
-  DirectReadIssuePanel: ({ threadTitle }: { threadTitle: string }) => <div>Direct issue card for {threadTitle}</div>,
+  DirectReadIssuePanel: ({ threadTitle, onCancel }: { threadTitle: string; onCancel?: () => void }) => <div>Direct issue card for {threadTitle}<button type="button" onClick={onCancel}>Cancel reading</button></div>,
 }))
 vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
 vi.mock('../components/SimpleMigrationDialog', () => ({ default: () => null }))
@@ -124,7 +124,7 @@ describe('RollPage bootstrap modal coverage', () => {
 
     await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    expect(screen.getByText('Direct issue card for Saga')).toBeInTheDocument()
+    expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Direct issue card for Saga')
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument())
   })
 
