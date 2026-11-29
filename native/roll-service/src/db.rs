@@ -154,7 +154,9 @@ fn request_deadline_error() -> ApiError {
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
     if !state.connection_recovery {
-        return acquire(state).await.map_err(DbPhaseError::api);
+        return acquire(state, db_budget(state))
+            .await
+            .map_err(DbPhaseError::api);
     }
     let started = Instant::now();
     tokio::time::timeout(db_budget(state), recover(state))
@@ -273,7 +275,21 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
         if deadline <= Instant::now() {
             return Err(DbPhaseError::Deadline);
         }
-        let connection = match acquire(state).await {
+        // A genuine pool wait must not consume the entire recovery window: give
+        // each remaining attempt an equal slice of the budget that is actually
+        // left, reserving one slice for the final probe, backoff and handler
+        // mutation (#6039 / F1). The slices therefore always sum to the original
+        // budget even when every attempt times out.
+        let attempts_left = CHECKOUT_ATTEMPTS.saturating_sub(attempt).saturating_add(1) as u32;
+        let attempt_timeout = deadline
+            .saturating_duration_since(Instant::now())
+            .checked_div(attempts_left.saturating_add(1))
+            .unwrap_or(Duration::ZERO)
+            .min(state.request_timeout);
+        if attempt_timeout.is_zero() {
+            return Err(DbPhaseError::Deadline);
+        }
+        let connection = match acquire(state, attempt_timeout).await {
             Ok(connection) => connection,
             Err(error) => {
                 let class = error.class();
@@ -293,7 +309,7 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
                 continue;
             }
         };
-        match probe(state, connection).await {
+        match probe(state, connection, attempt_timeout).await {
             Ok(connection) => return Ok(connection),
             Err(error) => {
                 let class = error.class();
@@ -315,53 +331,82 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
     }
 }
 
+/// Classify a deadpool acquisition error without leaking driver details.
+///
+/// Wait/create/recycle timeouts and transport failures are transient and may
+/// re-enter the bounded recovery loop; a closed pool or missing runtime is a
+/// configuration defect and never retried (#6039 / A10).
+fn classify_pool_error(error: PoolError) -> DbPhaseError {
+    match error {
+        PoolError::Timeout(TimeoutType::Wait) => DbPhaseError::Transient(DbFailureClass::Wait),
+        PoolError::Timeout(TimeoutType::Create) => DbPhaseError::Transient(DbFailureClass::Create),
+        PoolError::Timeout(TimeoutType::Recycle) => {
+            DbPhaseError::Transient(DbFailureClass::Recycle)
+        }
+        PoolError::Backend(error) => {
+            if is_transport_failure(&error) {
+                return DbPhaseError::Transient(DbFailureClass::Connect);
+            }
+            let api = query_error_for("database.acquire", error);
+            if api.is_database_unavailable() {
+                DbPhaseError::Transient(DbFailureClass::Connect)
+            } else {
+                DbPhaseError::Permanent(api)
+            }
+        }
+        PoolError::Closed | PoolError::NoRuntimeSpecified | PoolError::PostCreateHook(_) => {
+            // A closed pool or missing runtime is a configuration defect. The
+            // wire contract stays 503, but it is never retried.
+            DbPhaseError::Permanent(ApiError::database_unavailable())
+        }
+    }
+}
+
 /// Bounded pool acquisition; no unbounded retry loop.
 ///
 /// The driver's own wait/create/recycle timeouts are classified separately
 /// from permanent pool/configuration failures and from an exhausted shared
-/// budget. Tests can inject a transient fault at exactly this seam so the
-/// rating-incident regression is deterministic (#6039 / A24).
-async fn acquire(state: &AppState) -> Result<Object, DbPhaseError> {
+/// budget. Each call draws only its slice of the recovery budget, so one
+/// genuine pool wait can no longer spend the whole request window before the
+/// retry decision runs (#6039 / F1). Tests inject faults at this same seam so
+/// the rating-incident regression is deterministic (#6039 / A24).
+async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, DbPhaseError> {
     #[cfg(test)]
-    if let Some(fault) = test_faults::next_acquire() {
-        return Err(match fault {
-            test_faults::AcquireFault::Wait => DbPhaseError::Transient(DbFailureClass::Wait),
-            test_faults::AcquireFault::Connect => DbPhaseError::Transient(DbFailureClass::Connect),
-            test_faults::AcquireFault::Permanent => {
-                DbPhaseError::Permanent(ApiError::database_unavailable())
-            }
-        });
+    let injected = test_faults::next_acquire();
+    // `db_budget` keeps the phase capped by the remaining shared request
+    // deadline; `attempt_timeout` additionally reserves budget for later
+    // attempts. A genuine timeout is spent here rather than at recover's
+    // outer deadline, which leaves room for the next attempt and the mutation.
+    let budget = db_budget(state).min(attempt_timeout);
+    if budget.is_zero() {
+        return Err(DbPhaseError::Deadline);
     }
-    match tokio::time::timeout(db_budget(state), state.pool.get()).await {
+    let outcome = tokio::time::timeout(budget, async {
+        #[cfg(test)]
+        if let Some(fault) = injected {
+            return match fault {
+                test_faults::AcquireFault::Wait => {
+                    Err(DbPhaseError::Transient(DbFailureClass::Wait))
+                }
+                test_faults::AcquireFault::Connect => {
+                    Err(DbPhaseError::Transient(DbFailureClass::Connect))
+                }
+                test_faults::AcquireFault::Permanent => {
+                    Err(DbPhaseError::Permanent(ApiError::database_unavailable()))
+                }
+                test_faults::AcquireFault::Timeout => {
+                    // A genuine acquisition that never completes: the enclosing
+                    // per-attempt timeout fires deterministically (#6039 / F1).
+                    std::future::pending::<Result<Object, DbPhaseError>>().await
+                }
+            };
+        }
+        state.pool.get().await.map_or_else(Err, Ok).map_err(classify_pool_error)
+    })
+    .await;
+    match outcome {
         Err(_) => Err(timeout_phase_error("database.acquire")),
-        Ok(Err(PoolError::Timeout(TimeoutType::Wait))) => {
-            Err(DbPhaseError::Transient(DbFailureClass::Wait))
-        }
-        Ok(Err(PoolError::Timeout(TimeoutType::Create))) => {
-            Err(DbPhaseError::Transient(DbFailureClass::Create))
-        }
-        Ok(Err(PoolError::Timeout(TimeoutType::Recycle))) => {
-            Err(DbPhaseError::Transient(DbFailureClass::Recycle))
-        }
-        Ok(Err(PoolError::Backend(error))) => {
-            if is_transport_failure(&error) {
-                return Err(DbPhaseError::Transient(DbFailureClass::Connect));
-            }
-            let api = query_error_for("database.acquire", error);
-            if api.is_database_unavailable() {
-                Err(DbPhaseError::Transient(DbFailureClass::Connect))
-            } else {
-                Err(DbPhaseError::Permanent(api))
-            }
-        }
-        Ok(Err(PoolError::Closed))
-        | Ok(Err(PoolError::NoRuntimeSpecified))
-        | Ok(Err(PoolError::PostCreateHook(_))) => {
-            // A closed pool or missing runtime is a configuration defect. The
-            // wire contract stays 503, but it is never retried.
-            Err(DbPhaseError::Permanent(ApiError::database_unavailable()))
-        }
-        Ok(Ok(connection)) => Ok(connection),
+        Ok(result) => result,
     }
 }
 
