@@ -1769,7 +1769,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[tokio::test]
     async fn v2_thread_reactivate_ingress_reaches_rust_not_the_404_fallback() {
         // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom
         // method shares the `/api/v2/threads/{thread_id}` entry. The POST
