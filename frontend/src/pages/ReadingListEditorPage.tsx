@@ -5,6 +5,7 @@ import ContainerQueueActions from '../components/ContainerQueueActions'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { queryKeys } from '../query/queryKeys'
+import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
 
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 export default function ReadingListEditorPage() {
@@ -34,6 +35,7 @@ export default function ReadingListEditorPage() {
       <div className="space-y-4 p-3 md:p-4">
         <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">Find, create, or reopen your saved Reading Lists, including lists not attached to a plan.</p>
+        <ReadingListIndexGallery />
         <CustomCBLBuilder key="index" initiallyOpen onListSelected={openList} />
       </div>
     )
