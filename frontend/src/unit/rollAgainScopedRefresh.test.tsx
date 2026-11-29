@@ -53,7 +53,7 @@ function bootstrapState(pendingThreadId: number): RollBootstrapResponse {
 
 /**
  * A server holding the committed die and the committed pool for series 1-12
- * in queue order: the top `die` series minus the browser snoozes.
+ * in queue order: exclude browser snoozes, then take the first `die` series.
  */
 function fakeServer() {
   let die = 6
