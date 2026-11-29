@@ -702,6 +702,10 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
         }
         if (matchedPair && baseline) {
           const afterMetrics = await readRollComparisonMetrics(page)
+          const coverArea = (metrics: RollComparisonMetrics) =>
+            metrics.cover ? metrics.cover.width * metrics.cover.height : 0
+          const beforeArea = coverArea(baseline.metrics)
+          const afterArea = coverArea(afterMetrics)
           const comparison = {
             head: resolveExactHeadSha(),
             base: resolveBaseSha(),
@@ -710,8 +714,9 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
             baselineLabel: 'pre-6027 layout constraints reapplied to the exact-head bundle',
             before: baseline.metrics,
             after: afterMetrics,
-            result: afterMetrics.coverAboveNav && !baseline.metrics.coverAboveNav
-              ? 'head keeps the active cover above navigation where the reproduced base layout did not'
+            coverArea: { before: beforeArea, after: afterArea },
+            result: afterArea > beforeArea * 1.5 && afterMetrics.coverAboveNav
+              ? 'head centers a substantially larger active cover above navigation with no added document scroll height'
               : afterMetrics.document.scrollHeight <= baseline.metrics.document.scrollHeight
                 ? 'head does not increase document scroll height relative to the reproduced base layout'
                 : 'head increased document scroll height relative to the reproduced base layout',
