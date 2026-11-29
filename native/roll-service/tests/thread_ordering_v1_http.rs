@@ -245,7 +245,13 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     dependency(&conn, blocker_issue, blocked_issue, None).await;
     // Historical cbl-order rows are inert and a read source is satisfied.
     let inert_source = issue(&conn, free, "2", 2, "unread").await;
-    dependency(&conn, inert_source, blocked_issue, Some("cbl-order:legacy")).await;
+    let inert = dependency(&conn, inert_source, blocked_issue, Some("cbl-order:legacy")).await;
+    conn.execute(
+        "UPDATE dependencies SET origin = NULL WHERE id = $1",
+        &[&inert],
+    )
+    .await
+    .unwrap();
     let foreign = thread(&conn, user2, "Foreign Series").await;
 
     let (status, body) = send(
