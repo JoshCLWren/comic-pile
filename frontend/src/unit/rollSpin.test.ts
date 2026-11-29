@@ -11,6 +11,7 @@ import {
   getRollSettleIdentity,
   resolveRollWinningFace,
   snapshotRollFaces,
+  type RollFaceSnapshot,
 } from '../pages/RollPage/rollSpin'
 import type { DiceFaceArt } from '../components/diceTypes'
 
@@ -107,5 +108,20 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(getRollDisplayFace(2, 2)).toBe(2)
     expect(getRollDisplayFace(3, 2)).toBe(2)
     expect(getRollDisplayFace(20, 6)).toBe(6)
+  })
+
+  it('returns a fully empty identity for a face that is not in the snapshot', () => {
+    // SAFETY: a manually sparse snapshot is intentional here: the real resolver pads every
+    // face, so this is the only way to exercise the defensive unmapped-face path.
+    const sparse: RollFaceSnapshot = { sides: 6, faces: [] }
+    expect(getRollSettleIdentity(sparse, 4)).toEqual({
+      face: 4,
+      issueId: null,
+      threadId: null,
+      identityLabel: null,
+    })
+    expect(resolveRollWinningFace(sparse, {
+      thread_id: null, issue_id: null, result: 4,
+    })).toBeNull()
   })
 })

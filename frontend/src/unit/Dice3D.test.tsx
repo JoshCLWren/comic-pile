@@ -1117,4 +1117,40 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     expect(onSettled).toHaveBeenCalledTimes(1)
     unmount()
   })
+
+  it('rocks an idle coin on renderer time without letting it drift away from its face', () => {
+    const frames = frameDriver()
+    const { container, unmount } = render(<Dice3D sides={2} value={1} />)
+    const mesh = diceMock.lastMesh
+
+    // The first frame completes the initial face settle; rocking starts after it.
+    frames.tick(1000)
+    frames.tick(1016)
+    const firstY = mesh?.rotation.y ?? 0
+    const firstZ = mesh?.rotation.z ?? 0
+    expect(firstY).toBeGreaterThan(0)
+    expect(firstZ).toBeGreaterThan(0)
+    expect(Math.abs(firstY)).toBeLessThanOrEqual(0.34)
+    expect(Math.abs(firstZ)).toBeLessThanOrEqual(0.06)
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
+
+    frames.tick(1200)
+    expect(Math.abs(mesh?.rotation.y ?? 0)).toBeLessThanOrEqual(0.34)
+    expect(Math.abs(mesh?.rotation.z ?? 0)).toBeLessThanOrEqual(0.06)
+    unmount()
+  })
+
+  it('holds a locked die stable across animation frames', () => {
+    const frames = frameDriver()
+    const { container, unmount } = render(<Dice3D sides={2} value={2} lockMotion />)
+    const mesh = diceMock.lastMesh
+    const settleCalls = mesh?.rotation.set.mock.calls.length ?? 0
+
+    frames.tick(1000)
+    frames.tick(1016)
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'settled')
+    expect(mesh?.rotation.set).toHaveBeenCalledWith(Math.PI, 0, 0)
+    expect(mesh?.rotation.set.mock.calls.length).toBe(settleCalls)
+    unmount()
+  })
 })

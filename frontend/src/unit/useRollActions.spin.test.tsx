@@ -7,6 +7,7 @@
  */
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
 import {
   ROLL_SETTLE_TIMEOUT_MS,
@@ -16,6 +17,7 @@ import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import { cast } from '../utils/cast'
 
 const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({
   face: index + 1,
@@ -29,7 +31,6 @@ function rollResponse(threadOffset: number, result: number): RollResponse {
   return {
     thread_id: 900 + threadOffset,
     title: 'Fixture series',
-    format: 'issue',
     issues_remaining: 1,
     queue_position: 1,
     die_size: 6,
@@ -215,7 +216,7 @@ describe('authoritative spin activation (#6046)', () => {
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(1, 1)))
     const { result } = renderActions(roll, enterRatingView)
 
-    act(() => { result.current.actions.handleThreadClick({ id: 901, title: 'Inspect', format: 'issue' }) })
+    act(() => { result.current.actions.handleThreadClick({ id: 901, title: 'Inspect' }) })
     expect(roll).not.toHaveBeenCalled()
     expect(result.current.state.isActionSheetOpen).toBe(true)
 
@@ -223,5 +224,77 @@ describe('authoritative spin activation (#6046)', () => {
     act(() => { pending.result.current.actions.handleRoll() })
     expect(roll).not.toHaveBeenCalled()
     expect(enterRatingView).toHaveBeenCalledWith(901, null, undefined)
+  })
+
+  it('issues one command from keyboard activation and guards the default action', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(2, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+    const preventDefault = vi.fn()
+    const press = (key: string) => result.current.actions.handleKeyDown(
+      cast<KeyboardEvent<HTMLDivElement>>({ key, preventDefault }),
+    )
+
+    act(() => {
+      press('Enter')
+      press(' ')
+      press('Escape')
+    })
+    expect(roll).toHaveBeenCalledTimes(1)
+    expect(preventDefault).toHaveBeenCalledTimes(2)
+    await flushMicrotasks()
+    expect(result.current.actions.spin?.face).toBe(3)
+  })
+
+  it('ignores a renderer settle reported for an obsolete token', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(2, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    const token = result.current.actions.spin?.token ?? 0
+
+    act(() => { result.current.actions.handleSettled(token + 1, 3) })
+    expect(enterRatingView).not.toHaveBeenCalled()
+    expect(result.current.state.isRolling).toBe(true)
+
+    act(() => { result.current.actions.handleSettled(token, 3) })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports an unmappable response and leaves the button usable', async () => {
+    // SAFETY: an out-of-range result whose identity is absent from the command-time
+    // snapshot cannot be mapped to any face, so the hook must surface an error.
+    const unmatched = rollResponse(50, 7)
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(unmatched))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    expect(result.current.state.errorMessage)
+      .toBe('The roll result could not be matched to a die face. Please roll again.')
+    expect(result.current.state.isRolling).toBe(false)
+    expect(result.current.actions.spin).toBeNull()
+
+    act(() => { result.current.actions.handleRoll() })
+    expect(roll).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels a pending settle when another thread is selected', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(2, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    const token = result.current.actions.spin?.token ?? 0
+    expect(result.current.state.isRolling).toBe(true)
+
+    act(() => { result.current.state.setSelectedThreadId(999) })
+    expect(result.current.state.isRolling).toBe(false)
+    act(() => { result.current.actions.handleSettled(token, 3) })
+    expect(enterRatingView).not.toHaveBeenCalled()
   })
 })
