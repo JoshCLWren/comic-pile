@@ -103,8 +103,8 @@ fn authed(method: &str, uri: &str, token: &str, csrf: &str, body: Value) -> Requ
 async fn seed_thread(state: &Arc<AppState>, user_id: i32, title: &str) -> i32 {
     state.pool.get().await.unwrap()
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-             VALUES ($1,$2,'Comic',0,1,'active','[]'::json,false,false,false,NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+             VALUES ($1,$2,0,1,'active','[]'::json,false,false,false,NOW()) RETURNING id",
             &[&user_id, &title],
         ).await.unwrap().get(0)
 }

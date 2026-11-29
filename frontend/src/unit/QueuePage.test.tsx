@@ -159,7 +159,7 @@ beforeEach(() => {
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
     // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-    threads: [{ id: 2, title: 'Descender', format: 'Comic', status: 'completed', issues_remaining: 0 }],
+    threads: [{ id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 }],
     hasNextPage: false,
     isLoadingMore: false,
     isError: false,
@@ -169,8 +169,8 @@ beforeEach(() => {
   } as never)
   mockedUseQueueThreads.mockReturnValue({
     data: [
-      { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
-      { id: 2, title: 'Descender', format: 'Comic', status: 'completed', issues_remaining: 0 },
+      { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
+      { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
     ],
     isPending: false,
     refetch: vi.fn(),
@@ -203,7 +203,6 @@ beforeEach(() => {
   mockedThreadsApi.setPending.mockResolvedValue({
     thread_id: 1,
     title: 'Saga',
-    format: 'Comic',
     issues_remaining: 5,
     queue_position: 1,
     die_size: 6,
@@ -271,9 +270,9 @@ beforeEach(() => {
   const mockShuffle = { mutate: vi.fn(), isPending: false }
   mockedUseQueueThreads.mockReturnValue({
     data: [
-      { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
-      { id: 3, title: 'Spawn', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 7 },
-      { id: 2, title: 'Descender', format: 'Comic', status: 'completed', issues_remaining: 0 },
+      { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
+      { id: 3, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 7 },
+      { id: 2, title: 'Descender', status: 'completed', issues_remaining: 0 },
     ],
     isLoading: false,
     refetch: mockRefetch,
@@ -308,7 +307,6 @@ describe('Visible action Snooze/Unsnooze', () => {
     mockReroll.mockReset().mockResolvedValue({
       thread_id: 2,
       title: 'Next comic',
-      format: 'Comic',
       issues_remaining: 4,
       queue_position: 2,
       die_size: 8,
@@ -399,7 +397,7 @@ describe('Visible action Snooze/Unsnooze', () => {
   it('removes thread from snooze cookie when Unsnooze action is clicked', async () => {
     mockedUseRollBootstrap.mockReturnValue({
       data: {
-        snoozed_threads: [{ id: 1, title: 'Saga', format: 'Comic' }],
+        snoozed_threads: [{ id: 1, title: 'Saga' }],
       },
       refetch: vi.fn(),
     })
@@ -431,7 +429,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     })
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
       ],
       isLoading: false,
       refetch: mockRefetch,
@@ -463,13 +461,13 @@ describe('Visible action Snooze/Unsnooze', () => {
     const mockRefetch = vi.fn()
     mockedUseRollBootstrap.mockReturnValue({
       data: {
-        snoozed_threads: [{ id: 1, title: 'Saga', format: 'Comic' }],
+        snoozed_threads: [{ id: 1, title: 'Saga' }],
       },
       refetch: mockRefetchSession,
     })
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] },
       ],
       isLoading: false,
       refetch: mockRefetch,
@@ -517,9 +515,9 @@ describe('Keyboard Accessibility', () => {
       if (searchTerm !== 'missing') {
         // The backend owns page ordering: alphabetical requests return the
         // keyset title-cursor order, position returns queue position order.
-        const zeta = { id: 1, title: 'Zeta', format: 'Comic', status: 'active' as const, queue_position: 2, issues_remaining: 1, total_issues: null, created_at: '2024-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }
-        const alpha = { id: 2, title: 'Alpha', format: 'Comic', status: 'active' as const, queue_position: 1, issues_remaining: 2, total_issues: null, created_at: '2025-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }
-        const done = { id: 3, title: 'Done', format: 'Comic', status: 'completed' as const, queue_position: 0, issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished', is_blocked: false, blocking_reasons: [], last_activity_at: null }
+        const zeta = { id: 1, title: 'Zeta', status: 'active' as const, queue_position: 2, issues_remaining: 1, total_issues: null, created_at: '2024-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }
+        const alpha = { id: 2, title: 'Alpha', status: 'active' as const, queue_position: 1, issues_remaining: 2, total_issues: null, created_at: '2025-01-01', is_blocked: false, blocking_reasons: [], last_activity_at: null }
+        const done = { id: 3, title: 'Done', status: 'completed' as const, queue_position: 0, issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished', is_blocked: false, blocking_reasons: [], last_activity_at: null }
         data = [alpha, zeta, done]
       }
       return {
@@ -534,7 +532,7 @@ describe('Keyboard Accessibility', () => {
     // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
       // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-      threads: [{ id: 3, title: 'Done', format: 'Comic', status: 'completed', issues_remaining: 0 }],
+      threads: [{ id: 3, title: 'Done', status: 'completed', issues_remaining: 0 }],
       hasNextPage: false, isLoadingMore: false, isError: false,
       loadMore: vi.fn(), retry: vi.fn(),
     // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
@@ -555,7 +553,7 @@ describe('Keyboard Accessibility', () => {
       let data: ThreadListItem[] = []
       if (searchTerm === 'done') {
         data = [
-          { id: 2, title: 'Done', format: 'Comic', status: 'completed', queue_position: 0, issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished', is_blocked: false, blocking_reasons: [], last_activity_at: null },
+          { id: 2, title: 'Done', status: 'completed', queue_position: 0, issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished', is_blocked: false, blocking_reasons: [], last_activity_at: null },
         ]
       }
       return {
@@ -592,15 +590,15 @@ describe('Keyboard Accessibility', () => {
   const user = userEvent.setup()
   const refetch = vi.fn()
   mockedUseQueueThreads.mockReturnValue({ data: [
-    { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' },
-    { id: 2, title: 'Done', format: 'Comic', status: 'completed', issues_remaining: 0, created_at: '2023-01-01' },
+    { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' },
+    { id: 2, title: 'Done', status: 'completed', issues_remaining: 0, created_at: '2023-01-01' },
   ], isLoading: false, refetch })
   const update = vi.fn().mockResolvedValue({})
   mockedUseUpdateThread.mockReturnValue({ mutate: update, isPending: false })
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
     // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-    threads: [{ id: 2, title: 'Done', format: 'Comic', status: 'completed', issues_remaining: 0 }],
+    threads: [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }],
     hasNextPage: false, isLoadingMore: false, isError: false,
     loadMore: vi.fn(), retry: vi.fn(),
   // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
@@ -638,7 +636,7 @@ describe('Keyboard Accessibility', () => {
 
 it('uses canonical boundary blockers for queue rows instead of legacy dependencies', () => {
   mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] }],
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] }],
     isPending: false,
     refetch: vi.fn(),
   })
@@ -718,7 +716,7 @@ it.each([
   },
 ])('preserves the manual read action despite automatic requirements when $caseName', ({ blockers }) => {
   mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] }],
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: false, blocking_reasons: [] }],
     isPending: false,
     refetch: vi.fn(),
   })
@@ -744,7 +742,7 @@ it.each([
 
 it('follows canonical availability over a stale legacy blocked flag', () => {
   mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] }],
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5, total_issues: null, is_blocked: true, blocking_reasons: ['Blocked by: Prequel'] }],
     isPending: false,
     refetch: vi.fn(),
   })
@@ -790,7 +788,7 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   const user = userEvent.setup()
   const deleteMutation = { mutate: vi.fn().mockRejectedValue(new Error('delete failed')), isPending: false }
   mockedUseDeleteThread.mockReturnValue(deleteMutation)
-  mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Blocked', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 2, is_blocked: true, total_issues: null, blocking_reasons: ['Blocked by: Prequel'] }], isPending: false, refetch: vi.fn() })
+  mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Blocked', status: 'active', queue_position: 1, issues_remaining: 2, is_blocked: true, total_issues: null, blocking_reasons: ['Blocked by: Prequel'] }], isPending: false, refetch: vi.fn() })
   mockedUseQueueBlockingInfo.mockReturnValue({ 1: [{ label: 'Blocked by: Prequel' }] })
   const showToast = vi.fn()
   vi.mocked(useToast).mockReturnValue({ showToast, removeToast: vi.fn(), toasts: [] })
@@ -814,7 +812,7 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   const remove = vi.fn().mockResolvedValue(undefined)
   mockedUseDeleteThread.mockReturnValue({ mutate: remove, isPending: false })
   mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 4 }],
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
     isPending: false,
     refetch: vi.fn(),
   })
@@ -836,12 +834,12 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
     // must not re-sort concatenated pages (issue #2452).
     data: sort === 'created'
       ? [
-        { id: 2, title: 'New', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
-        { id: 1, title: 'Old', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
+        { id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
+        { id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
       ]
       : [
-        { id: 1, title: 'Old', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
-        { id: 2, title: 'New', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
+        { id: 1, title: 'Old', status: 'active', queue_position: 1, issues_remaining: 1, created_at: '2024-01-01' },
+        { id: 2, title: 'New', status: 'active', queue_position: 2, issues_remaining: 1, created_at: '2025-01-01' },
       ],
     isPending: false,
     refetch: vi.fn(),
@@ -887,7 +885,7 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   mockedUseMoveToBack.mockReturnValue({ mutate: back, isPending: false })
   mockedUseDeleteThread.mockReturnValue({ mutate: remove, isPending: false })
   mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 4 }],
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
     isPending: false,
     refetch,
   })
@@ -917,7 +915,7 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   it('offers position actions in all sorts with explanation outside Position sort (#3771)', async () => {
   const user = userEvent.setup()
   mockedUseQueueThreads.mockReturnValue({
-    data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 4 }],
+    data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 4 }],
     isPending: false,
     refetch: vi.fn(),
   })
@@ -956,8 +954,8 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   mockedUseMoveToFront.mockReturnValue({ mutate: vi.fn().mockRejectedValue(new Error('front failed')), isPending: false })
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn().mockRejectedValue(new Error('shuffle failed')), isPending: false })
   mockedUseQueueThreads.mockReturnValue({ data: [
-    { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 1 },
-    { id: 2, title: 'Spawn', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 1 },
+    { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 1 },
+    { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 1 },
   ], isPending: false, refetch: vi.fn() })
   const showToast = vi.fn()
   vi.mocked(useToast).mockReturnValue({ showToast, removeToast: vi.fn(), toasts: [] })
@@ -1015,7 +1013,7 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   const user = userEvent.setup()
   const update = vi.fn().mockRejectedValue(new Error('update failed'))
   mockedUseUpdateThread.mockReturnValue({ mutate: update, isPending: false })
-  mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', is_blocked: true, queue_position: 1, issues_remaining: 2, total_issues: null }], isPending: false, refetch: vi.fn() })
+  mockedUseQueueThreads.mockReturnValue({ data: [{ id: 1, title: 'Saga', status: 'active', is_blocked: true, queue_position: 1, issues_remaining: 2, total_issues: null }], isPending: false, refetch: vi.fn() })
   render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
   expect(mockedDependenciesApi.listBlockedThreadIds).not.toHaveBeenCalled()
   expect(mockedDependenciesApi.getBlockingInfo).not.toHaveBeenCalled()
@@ -1035,8 +1033,8 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   const refetch = vi.fn()
   mockedUseMoveToPosition.mockReturnValue({ mutate: move, isPending: false })
   mockedUseQueueThreads.mockReturnValue({ data: [
-    { id: 1, title: 'One', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 1 },
-    { id: 2, title: 'Two', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 1 },
+    { id: 1, title: 'One', status: 'active', queue_position: 1, issues_remaining: 1 },
+    { id: 2, title: 'Two', status: 'active', queue_position: 2, issues_remaining: 1 },
   ], isPending: false, refetch })
   render(<BrowserRouter><ToastProvider><QueuePage /></ToastProvider></BrowserRouter>)
   const cards = screen.getAllByTestId('queue-thread-item')
@@ -1137,7 +1135,7 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   // SAFETY: The test-only hook mock supplies a bounded completed-series fixture with required display and paging fields.
   mockedUseCompletedThreads.mockReturnValue({
     // SAFETY: This completed-series fixture contains the fields used by the Queue rendering tests.
-    threads: [{ id: 2, title: 'Done', format: 'Comic', status: 'completed', issues_remaining: 0 }],
+    threads: [{ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 }],
     hasNextPage: false, isLoadingMore: false, isError: false,
     loadMore: vi.fn(), retry: vi.fn(),
   // SAFETY: The mock intentionally substitutes a partial, owner-scoped completed collection.
@@ -1170,7 +1168,6 @@ it('keeps the thread when delete confirmation is cancelled', async () => {
   const manyThreads = Array.from({ length: 55 }, (_, index) => ({
     id: index + 1,
     title: `Thread ${index + 1}`,
-    format: 'Comic',
     status: 'active',
     queue_position: index + 1,
     issues_remaining: 1,
@@ -1212,7 +1209,6 @@ describe('Roll nudge after first thread creation', () => {
 
     // Fill and submit form
     await user.type(screen.getByLabelText('Title'), 'New Series')
-    await user.type(screen.getByLabelText('Format'), 'Comic')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
 
@@ -1242,7 +1238,6 @@ describe('Roll nudge after first thread creation', () => {
 
     // Fill and submit form
     await user.type(screen.getByLabelText('Title'), 'New Series')
-    await user.type(screen.getByLabelText('Format'), 'Comic')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
 
@@ -1269,7 +1264,6 @@ describe('Roll nudge after first thread creation', () => {
     // Open create modal and submit
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
     await user.type(screen.getByLabelText('Title'), 'New Series')
-    await user.type(screen.getByLabelText('Format'), 'Comic')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
 
@@ -1299,7 +1293,6 @@ describe('Roll nudge after first thread creation', () => {
     // Open create modal and submit
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
     await user.type(screen.getByLabelText('Title'), 'New Series')
-    await user.type(screen.getByLabelText('Format'), 'Comic')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
 

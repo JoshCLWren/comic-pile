@@ -32,7 +32,6 @@ interface Geometry {
 const thread = (id: number) => ({
   id,
   title: `Stage Comic ${id}`,
-  format: 'Comic',
   issues_remaining: 2,
   queue_position: id,
   issue_id: id * 10,
