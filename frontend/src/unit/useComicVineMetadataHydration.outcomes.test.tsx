@@ -39,8 +39,7 @@ function intelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): Comi
     store_date: null,
     creators: [],
     story_arcs: [],
-    // needs_hydration is the server's explicit user-Retry signal: it never
-    // auto-hydrates but always offers one explicit Retry button.
+    // Exercise an explicit retry after a failure, independent of automatic open hydration.
     metadata_status: 'needs_hydration',
     refresh_retry_after_seconds: null,
     ...overrides,
@@ -69,6 +68,7 @@ function HydrationPanel({ metadata }: PanelProps) {
     issueId: 1,
     metadata,
     refetchIntelligence: async () => metadata,
+    enabled: false,
   })
   return (
     <div>

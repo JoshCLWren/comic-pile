@@ -639,6 +639,9 @@ export interface IssueIntelligenceDocsRequest {
   path: {
     issue_id: number
   }
+  query?: {
+    include_related?: boolean
+  }
 }
 
 export type IssueIntelligenceDocsResponse = components['schemas']['IssueIntelligence'] | null
@@ -2072,6 +2075,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     issueIntelligenceDocs(args: IssueIntelligenceDocsRequest) {
       return client.get<IssueIntelligenceDocsResponse>(
         `/v2/issues/${encodeURIComponent(String(args.path.issue_id))}/comicvine`,
+        { params: compactQuery(args.query) },
       )
     },
     issueOrder(args: IssueOrderRequest) {
