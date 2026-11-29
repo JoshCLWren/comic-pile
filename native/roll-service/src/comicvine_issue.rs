@@ -390,8 +390,22 @@ struct Snapshot {
     auth: Option<Auth>,
     owned: bool,
     mapped: Option<Mapped>,
+    #[serde(default)]
     arcs: Vec<ArcReference>,
+    #[serde(default)]
     related: Vec<Related>,
+    #[serde(default)]
+    character_refs: Vec<EntityReference>,
+    #[serde(default)]
+    character_related: Vec<EntityRelated>,
+    #[serde(default)]
+    team_refs: Vec<EntityReference>,
+    #[serde(default)]
+    team_related: Vec<EntityRelated>,
+    #[serde(default)]
+    creator_refs: Vec<EntityReference>,
+    #[serde(default)]
+    creator_related: Vec<EntityRelated>,
 }
 
 #[derive(Deserialize)]
@@ -412,8 +426,24 @@ struct ArcReference {
 }
 
 #[derive(Deserialize)]
+struct EntityReference {
+    id: i64,
+    reference: Value,
+    total: i32,
+}
+
+#[derive(Deserialize)]
 struct Related {
     arc_id: i32,
+    external_id: String,
+    external_url: Option<String>,
+    metadata: Value,
+    comicpile_matches: Vec<ComicPileMatch>,
+}
+
+#[derive(Deserialize)]
+struct EntityRelated {
+    entity_id: i64,
     external_id: String,
     external_url: Option<String>,
     metadata: Value,
@@ -801,7 +831,17 @@ pub async fn issue_intelligence(
         return Err(ApiError::NotFound("Issue not found".into()));
     }
     Ok(Json(snapshot.mapped.map(|metadata| {
-        response(metadata, snapshot.arcs, snapshot.related)
+        response(
+            metadata,
+            snapshot.arcs,
+            snapshot.related,
+            snapshot.character_refs,
+            snapshot.character_related,
+            snapshot.team_refs,
+            snapshot.team_related,
+            snapshot.creator_refs,
+            snapshot.creator_related,
+        )
     })))
 }
 
@@ -809,7 +849,7 @@ pub async fn issue_intelligence(
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(issue_intelligence_docs),
-    components(schemas(IssueIntelligence, Creator, StoryArc, RelatedIssue, ComicPileMatch)),
+    components(schemas(IssueIntelligence, Creator, StoryArc, RelatedDiscoveryGroup, RelatedIssue, ComicPileMatch)),
     modifiers(&IssueSecurityAddon)
 )]
 pub struct ComicVineIssueApi;
