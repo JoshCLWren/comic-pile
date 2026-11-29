@@ -251,11 +251,16 @@ def test_build_evidence_is_allow_listed_and_records_diagnostic_handoff() -> None
     )
     safe = redact_json(evidence)
     serialized = str(safe)
+    assert isinstance(safe, dict)
     assert "LEAK" not in serialized
     assert "SECRET" not in serialized
     assert safe["deployed_sha"] == SHA
-    assert safe["retry"]["outcome"] == "provider_unavailable"
-    assert safe["reload"]["creators"] == [{"name": "Jamie Delano", "roles": ["Writer"]}]
+    retry_evidence = safe["retry"]
+    assert isinstance(retry_evidence, dict)
+    assert retry_evidence["outcome"] == "provider_unavailable"
+    reload_evidence = safe["reload"]
+    assert isinstance(reload_evidence, dict)
+    assert reload_evidence["creators"] == [{"name": "Jamie Delano", "roles": ["Writer"]}]
     handoff = safe["provider_unavailable_handoff"]
     assert isinstance(handoff, dict)
     assert handoff["cleared"] is False

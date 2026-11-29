@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Owner-authorized production acceptance probe for synchronous hydration (#5924).
+r"""Owner-authorized production acceptance probe for synchronous hydration (#5924).
 
 This script is the exact verification procedure for the final #5840 acceptance
 gate. It uses only deployed v2 HTTP endpoints and never reads or writes a
