@@ -1434,6 +1434,7 @@
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-actions.spec.ts",
         "frontend/src/test/issue-5435-bulk-queue-exclusions.spec.ts",
         "frontend/src/test/reading-plan-reader.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",

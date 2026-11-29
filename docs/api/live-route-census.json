@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 898,
+    "first_party_call_sites": 899,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -3206,12 +3206,13 @@
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-actions.spec.ts",
         "frontend/src/test/issue-5435-bulk-queue-exclusions.spec.ts",
         "frontend/src/test/reading-plan-reader.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 11,
+      "caller_count": 12,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,

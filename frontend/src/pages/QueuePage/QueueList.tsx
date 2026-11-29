@@ -102,7 +102,7 @@ export function QueueList({
                     className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
                     onClick={() => onOpenCompletedSeries?.(match.id)}
                   >
-                    Open completed
+                    Review reads
                   </button>
                   <button
                     type="button"
