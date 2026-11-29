@@ -233,12 +233,12 @@ export default function HistoryPage() {
         <div>
           <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
           <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-            <Link
-              to="/reader-stats"
-              className="mt-2 inline-block text-sm font-semibold text-[var(--theme-continuity-accent)] underline decoration-dotted underline-offset-2"
-            >
-              View Reading Stats
-            </Link>
+          <Link
+            to="/reader-stats"
+            className="mt-2 inline-block text-sm font-semibold text-[var(--theme-continuity-accent)] underline decoration-dotted underline-offset-2"
+          >
+            View Reading Stats
+          </Link>
           {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
           {bulkUndoMessage && (
             <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
