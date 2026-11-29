@@ -302,7 +302,7 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     let (status, body) = send(
         &state,
         owner,
-        "/api/v2/reader-stats?from=2026-11-03&to=2026-11-06&timezone=UTC",
+        "/api/v2/readerStats?from=2026-11-03&to=2026-11-06&timezone=UTC",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -328,7 +328,7 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     let (status, empty) = send(
         &state,
         owner,
-        "/api/v2/reader-stats?from=2026-11-05&to=2026-11-06&timezone=UTC",
+        "/api/v2/readerStats?from=2026-11-05&to=2026-11-06&timezone=UTC",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{empty}");
@@ -341,7 +341,7 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     let (status, foreign) = send(
         &state,
         other,
-        "/api/v2/reader-stats?from=2026-11-03&to=2026-11-06&timezone=UTC",
+        "/api/v2/readerStats?from=2026-11-03&to=2026-11-06&timezone=UTC",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{foreign}");
@@ -388,7 +388,7 @@ async fn calendar_days_follow_the_readers_iana_zone_across_dst() {
     let (status, chicago) = send(
         &state,
         auth,
-        "/api/v2/reader-stats?from=2026-11-01&to=2026-11-02&timezone=America%2FChicago",
+        "/api/v2/readerStats?from=2026-11-01&to=2026-11-02&timezone=America%2FChicago",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{chicago}");
@@ -401,7 +401,7 @@ async fn calendar_days_follow_the_readers_iana_zone_across_dst() {
     let (status, utc) = send(
         &state,
         auth,
-        "/api/v2/reader-stats?from=2026-11-01&to=2026-11-02&timezone=UTC",
+        "/api/v2/readerStats?from=2026-11-01&to=2026-11-02&timezone=UTC",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{utc}");
@@ -413,7 +413,7 @@ async fn calendar_days_follow_the_readers_iana_zone_across_dst() {
     let (status, rejected) = send(
         &state,
         auth,
-        "/api/v2/reader-stats?days=7&timezone=Not%2FAZone",
+        "/api/v2/readerStats?days=7&timezone=Not%2FAZone",
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
@@ -449,7 +449,7 @@ async fn current_streak_uses_today_and_yesterday_local_rule() {
     }
 
     let auth = (token.as_str(), csrf.as_str());
-    let (status, body) = send(&state, auth, "/api/v2/reader-stats?days=7&timezone=UTC").await;
+    let (status, body) = send(&state, auth, "/api/v2/readerStats?days=7&timezone=UTC").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["current_streak"], 3, "{body}");
     assert_eq!(body["longest_streak"], 3, "{body}");
@@ -468,7 +468,7 @@ async fn current_streak_uses_today_and_yesterday_local_rule() {
         None,
     )
     .await;
-    let (status, updated) = send(&state, auth, "/api/v2/reader-stats?days=7&timezone=UTC").await;
+    let (status, updated) = send(&state, auth, "/api/v2/readerStats?days=7&timezone=UTC").await;
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["current_streak"], 4, "{updated}");
     assert_eq!(updated["today_read"], true, "{updated}");
@@ -550,7 +550,7 @@ async fn legitimate_rereads_after_mark_unread_are_kept_but_duplicate_commands_ar
     let (status, body) = send(
         &state,
         auth,
-        "/api/v2/reader-stats?from=2026-11-10&to=2026-11-12&timezone=UTC",
+        "/api/v2/readerStats?from=2026-11-10&to=2026-11-12&timezone=UTC",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");

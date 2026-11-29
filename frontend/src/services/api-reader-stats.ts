@@ -5,7 +5,7 @@ import {
   type ReaderStatsResponse,
 } from '../generated/nativeV2Client'
 
-/** Owner-scoped reading statistics returned by `GET /api/v2/reader-stats`. */
+/** Owner-scoped reading statistics returned by `GET /api/v2/readerStats`. */
 export type ReaderStats = ReaderStatsResponse
 
 /**

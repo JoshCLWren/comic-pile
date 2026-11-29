@@ -11,7 +11,7 @@ import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, getAuthToken } from './helpers'
 
-const STATS_PATH = '/api/v2/reader-stats'
+const STATS_PATH = '/api/v2/readerStats'
 
 test.describe('Reader Stats (#5694)', () => {
   test('a completed read appears in the authenticated reader calendar', async ({
@@ -42,6 +42,7 @@ test.describe('Reader Stats (#5694)', () => {
       headers: { Authorization: `Bearer ${token}` },
     })
     expect(csrfResponse.ok()).toBeTruthy()
+    // SAFETY: the authenticated CSRF bootstrap returns a JSON object with a csrf_token string.
     const csrfBody = (await csrfResponse.json()) as { csrf_token?: string }
     expect(csrfBody.csrf_token, 'CSRF bootstrap must return a token').toBeTruthy()
     const csrf = csrfBody.csrf_token!
@@ -52,6 +53,7 @@ test.describe('Reader Stats (#5694)', () => {
       },
     })
     expect(before.ok()).toBeTruthy()
+    // SAFETY: a successful readerStats response always carries total_reads and today_read fields.
     const beforeBody = (await before.json()) as { total_reads: number; today_read: boolean }
     const initialReads = beforeBody.total_reads
 
