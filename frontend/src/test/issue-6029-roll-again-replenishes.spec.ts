@@ -35,7 +35,9 @@ async function browserSnoozes(request: Request): Promise<number[]> {
     if (!Array.isArray(parsed)) return []
     return parsed.flatMap((id) => {
       // SAFETY: cookie payload is JSON from the same browser-owned snooze contract; only positive integer IDs are valid snoozes.
-      if (Number.isInteger(id) && (id as number) > 0) return [id as number]
+      const value = id as unknown
+      // SAFETY: value is the unknown JSON element being validated as a positive integer snooze ID.
+      if (Number.isInteger(value as number) && (value as number) > 0) return [value as number]
       return []
     })
   } catch {
@@ -111,9 +113,10 @@ async function stubRollApi(page: Page, state: RollState): Promise<void> {
     if (path.endsWith('/roll/dice-command')) {
       // SAFETY: Playwright route body is the JSON sent by the app under test; die is a ladder value when present.
       const body = request.postDataJSON() as { die?: number }
-      if (Number.isInteger(body.die)) {
-        // SAFETY: Number.isInteger confirms body.die is a finite integer ladder value.
-        state.die = body.die as number
+      const die = body.die as unknown
+      // SAFETY: die is validated as a finite integer ladder value before committing it.
+      if (Number.isInteger(die as number)) {
+        state.die = die as number
       }
       return route.fulfill({ json: { die_after: state.die } })
     }
