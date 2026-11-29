@@ -62,8 +62,6 @@ services:
       RUST_ROLL_JWT_SECRET: test-secret-key-for-testing-only
       RUST_ROLL_ENV: development
       RUST_ROLL_BIND: 127.0.0.1:8010
-      OPTION_E_ENABLED: "true"
-      OPTION_E_APPROVED_PREVIEW: "ref-1"
     network_mode: "service:app-test"
     depends_on:
       migrate-test:
