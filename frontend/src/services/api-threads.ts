@@ -120,8 +120,16 @@ export function createThreadsApi(client: HttpClient) {
     // A manual pick is legal for a snoozed series but never an implicit
     // Unsnooze: the browser-owned exclusion stays until explicit Unsnooze,
     // Reset Dice or midnight (#6029).
+<<<<<<< HEAD
     // #4344: the legacy manual pending call is retired; Roll offers the
     // pending thread through POST /v2/roll/offer instead.
+=======
+    setPending: (id: number, expectedIssueId?: number) =>
+      client.post<RollResponse, { expected_issue_id: number }>(
+        `/v1/threads/${id}/set-pending`,
+        expectedIssueId === undefined ? undefined : { expected_issue_id: expectedIssueId },
+      ),
+>>>>>>> origin/main
     setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
       setThreadCurrentIssue(client, id, issueNumber),
     /**
