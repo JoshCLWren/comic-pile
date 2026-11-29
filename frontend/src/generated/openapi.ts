@@ -8066,7 +8066,10 @@ export interface components {
             issue_id?: number | null;
             issue_number: string;
             label: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Reading List that owns an order/hold blocker, when one exists.
+             */
             list_id?: number | null;
             /** Format: int32 */
             thread_id: number;
