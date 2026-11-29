@@ -319,7 +319,7 @@ pub async fn bootstrap_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        crate::db::db_budget(state),
         retry_deadlock(|| bootstrap_once(state, user, timezone, policy, now)),
     )
     .await
@@ -488,7 +488,7 @@ pub async fn initialize_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        crate::db::db_budget(state),
         retry_deadlock(|| initialize_once(state, user, timezone, policy, now)),
     )
     .await

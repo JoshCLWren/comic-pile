@@ -37,21 +37,22 @@ export function productionSource(source) {
  */
 export function findBypasses(source, file) {
   const findings = [];
-  productionSource(source)
-    .split(/\r?\n/)
-    .forEach((line, index) => {
-      const where = `${file}:${index + 1}`;
-      if (/\.pool\.get\(/.test(line) && file !== CANONICAL_ACQUIRE) {
-        findings.push(
-          `${where}: direct pool acquisition bypasses db::checkout (bounded recovery + probe)`,
-        );
-      }
-      if (/tokio::time::timeout\(\s*state\.request_timeout\b/.test(line)) {
-        findings.push(
-          `${where}: per-phase timeout resets the request budget; use db::db_budget(state)`,
-        );
-      }
-    });
+  const prod = productionSource(source);
+  prod.split(/\r?\n/).forEach((line, index) => {
+    const where = `${file}:${index + 1}`;
+    if (/\.pool\.get\(/.test(line) && file !== CANONICAL_ACQUIRE) {
+      findings.push(
+        `${where}: direct pool acquisition bypasses db::checkout (bounded recovery + probe)`,
+      );
+    }
+  });
+  const timeoutPattern = /tokio::time::timeout\(\s*state\.request_timeout\b/g;
+  for (const match of prod.matchAll(timeoutPattern)) {
+    const line = prod.slice(0, match.index).split(/\r?\n/).length;
+    findings.push(
+      `${file}:${line}: per-phase timeout resets the request budget; use db::db_budget(state)`,
+    );
+  }
   return findings;
 }
 
