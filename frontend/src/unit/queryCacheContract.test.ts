@@ -14,6 +14,7 @@ import {
   invalidateAfterUndo,
   invalidateRollResourcesAfterSnooze,
   applyCommittedRollDie,
+  markRollSilentRefresh,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -569,6 +570,12 @@ describe('targeted cache effects', () => {
     expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
     expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
     expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBeGreaterThanOrEqual(before)
+
+    // Only an explicitly marked pool-preserving write may reuse the snapshot.
+    const writtenAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt())
+    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBeUndefined()
+    markRollSilentRefresh(client)
+    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBe(writtenAt)
   })
 
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {

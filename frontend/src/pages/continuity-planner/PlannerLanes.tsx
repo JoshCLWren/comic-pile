@@ -161,6 +161,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                         {(node.node_type === 'issue' || node.node_type === 'thread') && (
                           <ComicIssueCover
                             coverImageUrl={issueCard?.cover_image_url ?? series?.series_cover_image_url ?? null}
+                            issueId={issueCard?.issue_id ?? null}
                             threadTitle={issueCard?.thread_title ?? series?.title ?? node.label}
                             issueNumber={issueCard?.issue_number ?? ''}
                             variant="compact"

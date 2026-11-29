@@ -18,6 +18,13 @@ interface UseRollRatingParams {
   dismissPendingMutation: { mutate: () => Promise<void>; isPending: boolean }
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   /**
+   * Exact card-projection cover URL already loaded for the rating view. It is
+   * retained in the post-rate notice instead of being fetched again (#6111).
+   */
+  coverUrl?: string | null
+  /** Canonical issue id paired with `coverUrl` for shared-cache publication. */
+  issueId?: number | null
+  /**
    * Reports that a committed cancel could not refresh Roll state. The rating
    * view has closed by then, so the page owns the visible recovery.
    */
@@ -36,6 +43,8 @@ export function useRollRating({
   rateMutation,
   dismissPendingMutation,
   refetchBootstrap,
+  coverUrl,
+  issueId,
   onRefreshFailed,
 }: UseRollRatingParams) {
   const {
@@ -214,6 +223,8 @@ export function useRollRating({
             title: activeRatingThread!.title,
             issueNumber,
             rating,
+            coverUrl,
+            issueId,
           })
           suppressPendingAutoOpenRef.current = true
           setIsRolling(false)
@@ -230,6 +241,7 @@ export function useRollRating({
     [
       activeRatingThread,
       rating,
+      coverUrl,
       rateMutation,
       setShowSimpleMigration,
       suppressPendingAutoOpenRef,
@@ -276,15 +288,15 @@ export function useRollRating({
     // bootstrap refetch.
 
     try {
-      const issueId = activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
-      if (issueId == null) {
+      const ratedIssueId = activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
+      if (ratedIssueId == null) {
         setErrorMessage('Unable to determine issue ID for rating')
         return
       }
       const outcome = await rateMutation.mutate({
         thread_id: activeRatingThread.id,
         rating,
-        issue_id: issueId,
+        issue_id: ratedIssueId,
         source: 'roll_offer',
       })
       const rateResponse = outcome.rate
@@ -303,12 +315,15 @@ export function useRollRating({
       }
 
       // Capture the just-rated comic reference before the thread state is cleared
-      // so the post-rate copy prompt can offer the clipboard string on the die view.
+      // so the post-rate notice can offer the clipboard string and the exact
+      // cover URL the rating card already loaded (#6111).
       setLastRated({
         title: activeRatingThread.title,
         issueNumber:
           activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
         rating,
+        coverUrl,
+        issueId,
       })
       setIsRolling(false)
       setIsRatingView(false)

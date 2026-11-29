@@ -113,6 +113,29 @@ export function ThreadPool({
     }
   }, [isRatingView])
 
+  // A silent refresh renders the same board as a settled pool. With no faces
+  // yet (a die step, for example) it keeps the die in place instead of showing
+  // a status screen or claiming the queue is empty (#6107).
+  const board = isMobile ? (
+    <MobileGallery
+      pool={displayPool}
+      cardByIssueId={cardByIssueId}
+      dieSlot={view.dieSlot}
+      isRolling={view.isRolling ?? false}
+      winningThreadId={selectedThreadId != null ? Number(selectedThreadId) : null}
+      onThreadClick={onThreadClick}
+    />
+  ) : (
+    <CoverBoard
+      pool={displayPool}
+      cardByIssueId={cardByIssueId}
+      dieSlot={view.dieSlot}
+      dieSize={dieSize ?? displayPool.length}
+      selectedThreadId={selectedThreadId}
+      onThreadClick={onThreadClick}
+    />
+  )
+
   return (
     <div
       className={`px-3 md:px-4 pb-20 md:pb-28 flex flex-col ${!isRatingView ? 'flex-1 min-h-[300px]' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
@@ -121,7 +144,7 @@ export function ThreadPool({
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
           <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
-            {poolStatus === 'ready' ? `${displayPool.length} in play` : 'Pool not current'}
+            {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
           </p>
           {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
             <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
@@ -141,12 +164,8 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
-        {poolStatus === 'updating' ? (
-          <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
-            Updating the pool…
-          </p>
-        ) : poolStatus === 'unavailable' ? (
+      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+        {poolStatus === 'unavailable' ? (
           <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
               The Roll pool could not refresh. Your roll and snoozes are saved.
@@ -161,7 +180,7 @@ export function ThreadPool({
               </button>
             ) : null}
           </div>
-        ) : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+        ) : poolStatus === 'updating' ? board : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
@@ -287,25 +306,7 @@ export function ThreadPool({
               </button>
             </div>
           </div>
-        ) : isMobile ? (
-          <MobileGallery
-            pool={displayPool}
-            cardByIssueId={cardByIssueId}
-            dieSlot={view.dieSlot}
-            isRolling={view.isRolling ?? false}
-            winningThreadId={selectedThreadId != null ? Number(selectedThreadId) : null}
-            onThreadClick={onThreadClick}
-          />
-        ) : (
-          <CoverBoard
-            pool={displayPool}
-            cardByIssueId={cardByIssueId}
-            dieSlot={view.dieSlot}
-            dieSize={dieSize ?? displayPool.length}
-            selectedThreadId={selectedThreadId}
-            onThreadClick={onThreadClick}
-          />
-        )}
+        ) : board}
       </div>}
 
       {snoozedThreads && snoozedTotal > 0 && !isRatingView && (

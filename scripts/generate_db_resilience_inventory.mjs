@@ -34,7 +34,6 @@ const FAMILY_PREFIXES = [
   ['dependency_', 'reading-lists-plans-and-dependencies', 'transactional-mutation'],
   ['legacy_dependencies', 'reading-lists-plans-and-dependencies', 'query'],
   ['thread_', 'queue-and-threads', 'transactional-mutation'],
-  ['threads_v2', 'queue-and-threads', 'transactional-mutation'],
   ['queue', 'queue-and-threads', 'transactional-mutation'],
   ['creators_', 'creators-and-analytics', 'query'],
   ['taste_discoveries', 'creators-and-analytics', 'query'],

@@ -365,8 +365,7 @@
         "queue_exclusions",
         "thread_issues",
         "thread_lifecycle",
-        "thread_ordering",
-        "threads_v2"
+        "thread_ordering"
       ],
       "observed_access_patterns": [
         "db::checkout"
