@@ -348,18 +348,25 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
             active_intent: 'random', predicted_intent: 'random', intent_confidence: null,
             intent_source: 'manual', intent_version: null, session_mode_correction_guidance: null,
           },
-          active_thread: {
-            thread_id: THREAD_ID, thread_title: 'Synthetic Series', issue_id: ARC_LOCAL_ISSUE,
-            issue_number: '1', status: 'unread', cover_image_url: null,
-          },
+          active_thread: null,
           roll_recovery: null,
           bandwidth: {
             predicted_bandwidth: 'balanced', active_bandwidth: 'balanced',
             confidence: null, source: 'manual', mode_version: null,
           },
           rollable: [{
-            thread_id: THREAD_ID, issue_id: ARC_LOCAL_ISSUE, issue_number: '1',
-            title: 'Synthetic Series', status: 'unread', cover_image_url: null,
+            thread: { id: THREAD_ID, title: 'Synthetic Series', format: 'Comics', tags: [] },
+            issue: { id: ARC_LOCAL_ISSUE, number: '1', cover_url: null },
+            identity: {
+              source: 'unavailable', canonical_series_id: null,
+              state: 'unresolved', series_mapping_state: 'unresolved',
+            },
+            reader: {
+              latest_rating: null, average_rating: null, rating_count: null,
+              read_count: 0, issue_count: 2, progress_scope: 'thread',
+            },
+            routes: [],
+            overflow_routes_count: 0,
           }],
           pool_reason: 'ready',
           last_read: null,
