@@ -1330,10 +1330,11 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
         .find(|entry| entry["issue_id"] == json!(king[0]))
         .unwrap();
     assert_eq!(loose_entry["availability"], "blocked");
-    for dependency in loose_entry["explanation"]["blocking_dependencies"]
+    let loose_dependencies = loose_entry["explanation"]["blocking_dependencies"]
         .as_array()
-        .unwrap()
-    {
+        .unwrap();
+    assert!(!loose_dependencies.is_empty(), "{loose_entry:?}");
+    for dependency in loose_dependencies {
         assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
         assert!(dependency["label"]
             .as_str()
