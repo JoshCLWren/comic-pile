@@ -244,9 +244,9 @@ async function assertDeterministicRollArtwork(
       (node) => window.getComputedStyle(node).visibility !== 'hidden',
     )
     if (painted) {
-      // SAFETY: the locator matches img.roll-cover-art, so evaluate's generic
-      // Element is the HTMLImageElement whose intrinsic size is asserted.
       await expect.poll(() => image.evaluate((node, size) => {
+        // SAFETY: the locator matches img.roll-cover-art, so evaluate's generic
+        // Element is the HTMLImageElement whose intrinsic size is asserted.
         const img = node as HTMLImageElement
         return img.complete && img.naturalWidth === size.width
           && img.naturalHeight === size.height
