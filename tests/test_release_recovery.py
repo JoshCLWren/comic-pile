@@ -7,10 +7,11 @@ the idempotency/deployment invariants required by the issue contract.
 
 from __future__ import annotations
 
+import io
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request
 
@@ -103,6 +104,77 @@ def test_github_request_failure_does_not_expose_details(
 
     monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: URLError$"):
+        recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.invalid/repos/owner/name/pulls/9",
+        "http://api.github.com/repos/owner/name/pulls/9",
+        "https://api.github.com.example.invalid/repos/owner/name/pulls/9",
+        "https://api.github.com@other.invalid/repos/owner/name/pulls/9",
+    ],
+)
+def test_github_request_rejects_urls_outside_api_base(
+    url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject untrusted destinations before the credential-bearing loader runs."""
+    monkeypatch.setenv("GH_TOKEN", "fake-test-token")
+    seen: list[Request] = []
+
+    def load(request: Request, source: str) -> object:
+        seen.append(request)
+        return {}
+
+    with pytest.raises(recovery.RecoveryError, match="must target the GitHub API base"):
+        recovery._github_request(url, read_json=load)
+    assert not seen
+
+
+def test_github_request_resolves_default_loader_at_call_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Use the current default loader and send credentials only to the API."""
+    monkeypatch.setenv("GH_TOKEN", "fake-test-token")
+
+    def load(request: Request, source: str) -> object:
+        assert request.full_url == "https://api.github.com/repos/owner/name/pulls/9"
+        assert request.get_header("Authorization") == "Bearer fake-test-token"
+        assert source == "GitHub API"
+        return {"ok": True}
+
+    monkeypatch.setattr(recovery, "_read_json", load)
+    assert recovery._github_request(
+        "https://api.github.com/repos/owner/name/pulls/9"
+    ) == {"ok": True}
+
+
+def test_github_http_failure_does_not_expose_response_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Report only the HTTP status, never the server response or reason."""
+
+    def fail(request: Request, timeout: int) -> None:
+        raise HTTPError(
+            request.full_url, 403, "private reason", None, io.BytesIO(b"secret body")
+        )
+
+    monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
+    with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: HTTP 403$"):
+        recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
+
+
+def test_github_invalid_json_does_not_expose_response_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Invalid JSON is classified without including the response payload."""
+
+    def load(request: Request, timeout: int) -> io.BytesIO:
+        return io.BytesIO(b"private invalid JSON")
+
+    monkeypatch.setattr(recovery.urllib.request, "urlopen", load)
+    with pytest.raises(recovery.RecoveryError, match="^GitHub API returned invalid JSON$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
 

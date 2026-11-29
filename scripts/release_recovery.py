@@ -158,7 +158,7 @@ def _read_url_json(url: str) -> object:
 def _github_request(
     url: str,
     *,
-    read_json: Callable[[urllib.request.Request, str], object] = _read_json,
+    read_json: Callable[[urllib.request.Request, str], object] | None = None,
 ) -> object:
     """Read one absolute GitHub REST URL with the workflow token when available.
 
@@ -168,7 +168,13 @@ def _github_request(
 
     Returns:
         The decoded GitHub response.
+
+    Raises:
+        RecoveryError: The URL is outside the GitHub API base.
     """
+    if not url.startswith(f"{GITHUB_API_BASE}/"):
+        raise RecoveryError("GitHub API request must target the GitHub API base")
+    loader = _read_json if read_json is None else read_json
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "ComicPile-release-recovery",
@@ -177,7 +183,7 @@ def _github_request(
     token = os.getenv("GH_TOKEN", "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return read_json(urllib.request.Request(url, headers=headers), "GitHub API")
+    return loader(urllib.request.Request(url, headers=headers), "GitHub API")
 
 
 def _repository_parts(repository: str) -> tuple[str, str]:
