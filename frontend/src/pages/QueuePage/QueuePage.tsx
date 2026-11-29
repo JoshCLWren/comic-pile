@@ -32,6 +32,7 @@ import { useQueueRestore } from './useQueueRestore'
 import { useQueueThreadActions } from './useQueueThreadActions'
 import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
+import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
  * Route entry for the Queue page. The component composes the focused
@@ -188,6 +189,10 @@ export default function QueuePage() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />
+
+        {/* #5959: read-only metadata/tag discovery. Filtering never touches
+            Roll eligibility; results stay on the server's bounded page. */}
+        <LibrarySearchPanel initialScope="queue" />
 
         <QueueBulkReadOperations />
 
