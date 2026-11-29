@@ -395,6 +395,87 @@ async fn foreign_reader_cannot_preview_or_create_thread() {
 }
 
 #[tokio::test]
+async fn foreign_account_cannot_replay_create_and_read_marker_sequence() {
+    let (state, _token, _csrf, user_id, _guard) = setup_user("bprd-4654-foreign-seq").await;
+    let thread_id = seed_thread(&state, user_id, "Private sequence series").await;
+    let owner_issue_id = seed_issue(&state, thread_id, "1", 1).await;
+    let (foreign_token, foreign_csrf, _) = register_user(
+        &state,
+        &format!("foreign-seq-{}-{}", std::process::id(), unique_suffix()),
+    )
+    .await;
+
+    let before_order = issue_order(&state, thread_id).await;
+    let before_events: i64 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*) FROM events WHERE thread_id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    // The migration UI composes bounded create ranges followed by bulk read
+    // markers. A second account replaying that sequence on another user's
+    // thread must be denied at both steps, with no state change.
+    let create = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &foreign_token,
+            &foreign_csrf,
+            json!({"issue_range": "2"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(create.status(), StatusCode::NOT_FOUND);
+
+    let markers = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            "/api/v2/issue-read-markers",
+            &foreign_token,
+            &foreign_csrf,
+            json!({"issue_ids": [owner_issue_id]}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(markers.status(), StatusCode::NOT_FOUND);
+
+    let status: String = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT status FROM issues WHERE id = $1",
+            &[&owner_issue_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(status, "unread");
+    assert_eq!(issue_order(&state, thread_id).await, before_order);
+    let after_events: i64 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*) FROM events WHERE thread_id = $1",
+            &[&thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(after_events, before_events);
+}
+
+#[tokio::test]
 async fn failed_resort_commit_then_safe_retry_preserves_state() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-retry").await;
     let thread_id = seed_thread(&state, user_id, "Retry series").await;
