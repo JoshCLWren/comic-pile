@@ -337,13 +337,43 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     }
     if (path.startsWith('/api/v2/roll/')) {
       if (path.endsWith('/bootstrap')) {
-        return route.fulfill(json({ die: 4, threads: await syntheticThreadResponse(), current_issue: syntheticCard(ARC_LOCAL_ISSUE, state) }))
+        return route.fulfill(json({
+          session_id: 9001,
+          user_id: 9001,
+          pending_thread_id: null,
+          last_rolled_result: null,
+          session_mode: {
+            active_bandwidth: 'balanced', predicted_bandwidth: 'balanced',
+            bandwidth_confidence: null, bandwidth_source: 'manual', bandwidth_version: null,
+            active_intent: 'random', predicted_intent: 'random', intent_confidence: null,
+            intent_source: 'manual', intent_version: null, session_mode_correction_guidance: null,
+          },
+          active_thread: {
+            thread_id: THREAD_ID, thread_title: 'Synthetic Series', issue_id: ARC_LOCAL_ISSUE,
+            issue_number: '1', status: 'unread', cover_image_url: null,
+          },
+          roll_recovery: null,
+          bandwidth: {
+            predicted_bandwidth: 'balanced', active_bandwidth: 'balanced',
+            confidence: null, source: 'manual', mode_version: null,
+          },
+          rollable: [{
+            thread_id: THREAD_ID, issue_id: ARC_LOCAL_ISSUE, issue_number: '1',
+            title: 'Synthetic Series', status: 'unread', cover_image_url: null,
+          }],
+          pool_reason: 'ready',
+          last_read: null,
+          snoozed_threads: [],
+          snoozed_count: 0,
+          snoozed_thread_ids: [],
+          timezone: null,
+        }))
       }
       if (path.endsWith('/eligible-issue-ids')) {
         return route.fulfill(json({ die: 4, issue_ids: [ARC_LOCAL_ISSUE], thread_ids: [THREAD_ID] }))
       }
       if (path.endsWith('/die-state')) {
-        return route.fulfill(json({ die: 4, face: 4 }))
+        return route.fulfill(json({ die: 4, ladder: [4, 6, 8, 10, 12, 20], default_die: 4, last_roll: null }))
       }
       return route.fulfill(json({ die: 4, ok: true }))
     }
