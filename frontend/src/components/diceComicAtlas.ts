@@ -151,19 +151,30 @@ export function createComicTextureAtlas(
     texture.needsUpdate = true
   }
 
-  function attachCover(url: string, x: number, y: number, size: number): void {
+  function drawFaceNumber(faceNumber: number, x: number, y: number, size: number): void {
+    ctx!.fillStyle = backgroundColor
+    ctx!.fillRect(x, y, size, size)
+    ctx!.fillStyle = textColor
+    ctx!.font = `${fontWeight} ${size * 0.42}px ${fontFamily}`
+    ctx!.textAlign = 'center'
+    ctx!.textBaseline = 'middle'
+    ctx!.fillText(faceNumber.toString(), x + size / 2, y + size / 2)
+  }
+
+  function attachCover(
+    url: string,
+    x: number,
+    y: number,
+    size: number,
+    faceNumber: number,
+  ): void {
     if (imagesDisposed) return
     pendingCovers += 1
 
-    // A delayed or failed provider image leaves a visible placeholder, never
-    // a blank polygon that could be mistaken for an unused face.
-    ctx!.fillStyle = borderColor
-    ctx!.fillRect(x, y, size, size)
-    ctx!.fillStyle = seamColor
-    ctx!.font = `bold ${size * 0.12}px ${fontFamily}`
-    ctx!.textAlign = 'center'
-    ctx!.textBaseline = 'middle'
-    ctx!.fillText('Loading…', x + size / 2, y + size / 2)
+    // Show the numeric face label while cover art loads so faces are never
+    // blank or mistaken for a loading placeholder. On error, keep the number
+    // fallback rather than leaving stale loading text.
+    drawFaceNumber(faceNumber, x, y, size)
 
     const image = getCoverImage(url)
     if (!image) {
@@ -189,6 +200,7 @@ export function createComicTextureAtlas(
     }
     const onError = () => {
       detach()
+      drawFaceNumber(faceNumber, x, y, size)
       settleCover()
     }
     image.addEventListener('load', onLoad)
@@ -216,11 +228,13 @@ export function createComicTextureAtlas(
         ctx.font = `bold ${tileSize * 0.14}px ${fontFamily}`;
         ctx.fillText('—', x + tileSize / 2, y + tileSize / 2)
       } else if (face.state === 'missing-art') {
-        ctx.fillStyle = borderColor;
+        ctx.fillStyle = backgroundColor;
         ctx.fillRect(x, y, tileSize, tileSize);
-        ctx.fillStyle = seamColor;
-        ctx.font = `bold ${tileSize * 0.1}px ${fontFamily}`;
-        ctx.fillText('No art', x + tileSize / 2, y + tileSize / 2)
+        ctx.fillStyle = textColor;
+        ctx.font = `${fontWeight} ${tileSize * fontScale}px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(i.toString(), x + tileSize * (0.5 + textOffsetX), y + tileSize * (0.5 + textOffsetY));
       } else if (face.coverUrl) {
         // The base remains the charcoal seam; artwork is center-cropped into
         // the polygon and the inset keeps the seam thin rather than framed.
@@ -230,7 +244,7 @@ export function createComicTextureAtlas(
         const artX = x + tileSize * inset
         const artY = y + tileSize * inset
         const artSize = tileSize * (1 - 2 * inset)
-        attachCover(face.coverUrl, artX, artY, artSize)
+        attachCover(face.coverUrl, artX, artY, artSize, i)
       }
       continue
     }
