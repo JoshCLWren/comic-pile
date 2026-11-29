@@ -1348,7 +1348,10 @@ pub async fn confirm_identity(
     // Release the pooled connection before inline hydration checks one out;
     // on a small pool the handler holding it would starve the hydrator.
     drop(connection);
+<<<<<<< HEAD
 
+=======
+>>>>>>> origin/main
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
         &state,
         user.id(),
@@ -1889,7 +1892,10 @@ pub async fn import_issue(
     // after the commit, outside any transaction or lock, and a failure never
     // undoes the import. (Series import deliberately does not fan out.)
     drop(connection);
+<<<<<<< HEAD
 
+=======
+>>>>>>> origin/main
     // `None` means no credential, so no attempt was made: keep the original
     // wire shape instead of inventing a `provider_not_configured` result.
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
