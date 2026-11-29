@@ -20,7 +20,19 @@ test('audit ingress preserves production method/path routing and native priority
   assert.match(nginx, /root \/usr\/share\/nginx\/html;/);
 });
 
-test('the removed native_roll destination is rejected by the audit ingress', () => {
+test('a stale native_roll manifest regenerates canonical audit routing', () => {
+  const canonical = {routes: [
+    {src: '^/api/v2/ping$', methods: ['GET'], dest: '/api/native_api.rs'},
+    {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
+  ]};
+  const stale = {
+    builds: [{src: 'api/native_roll.rs', use: '@vercel/rust'}],
+    routes: canonical.routes.map(route => ({...route, dest: '/api/native_roll.rs'})),
+  };
+  assert.equal(renderAuditIngress(stale), renderAuditIngress(canonical));
+});
+
+test('the removed native_roll destination is rejected in a canonical manifest', () => {
   assert.throws(() => renderAuditIngress({routes: [
     {src: '^/api/v2/ping$', methods: ['GET'], dest: '/api/native_roll.rs'},
     {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
