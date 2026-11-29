@@ -322,6 +322,10 @@ async function openReader(page: Page): Promise<void> {
 
 test('synthetic arc-local alias and exact match are reached from the Reading List', async ({ page }) => {
   const state = initialState()
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log('SYNTHETIC CONSOLE', message.text().slice(0, 400))
+  })
+  page.on('pageerror', (error) => console.log('SYNTHETIC PAGEERROR', error.message.slice(0, 400)))
   await installSyntheticApi(page, state)
   await openReader(page)
 
