@@ -69,7 +69,7 @@ function seedCblSourceFixture(input: {
   const revision = input.source.revision_sha.replace(/'/g, "''")
   const sql = `
     INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-    VALUES (${sourceId}, 'e2e/test', '${revision}', NOW(), NOW(), NOW())
+    VALUES (${sourceId}, 'e2e/test/${sourceId}', '${revision}', NOW(), NOW(), NOW())
     ON CONFLICT DO NOTHING;
     INSERT INTO cbl_source_lists
       (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
