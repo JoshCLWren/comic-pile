@@ -11248,7 +11248,10 @@ export interface operations {
     };
     issue_intelligence_docs___api_v1_issues__issue_id__comicvine: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly load related comic discovery; defaults to false */
+                include_related?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Owner-scoped ComicPile issue id */
@@ -16304,7 +16307,10 @@ export interface operations {
     };
     issue_intelligence_docs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly load related comic discovery; defaults to false */
+                include_related?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Owner-scoped ComicPile issue id */

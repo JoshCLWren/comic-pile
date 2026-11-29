@@ -95,16 +95,19 @@ const retiredUtility = /(?:bg|text|border(?:-[trblxy])?|ring|from|to|via|placeho
 describe('Night Shift single-palette contract (#5980)', () => {
   it('uses the approved prototype colors for the canonical roles', () => {
     const expected = {
-      '--theme-bg-page': '#20242d',
-      '--theme-bg-panel': '#303644',
+      '--theme-bg-page': '#14171d',
+      '--theme-bg-nav': '#1b1f27',
+      '--theme-bg-panel': '#222832',
+      '--theme-bg-hover': '#2b3340',
       '--theme-text-primary': '#eef1f4',
       '--theme-text-muted': '#b2bdcb',
       '--theme-comic-accent': '#9cdbe9',
       '--theme-continuity-accent': '#c1a7f5',
-      '--theme-border': '#4d5767',
+      '--theme-border': '#363e4c',
       '--theme-primary-action-text': '#111111',
       '--die-light': '#c2e9f1',
       '--die-dark': '#658e97',
+      '--die-edge': '#161c24',
     } satisfies Record<string, string>
     for (const [token, value] of Object.entries(expected)) {
       expect(resolveToken(tokens, token).toLowerCase(), token).toBe(value)
@@ -160,6 +163,7 @@ describe('Night Shift single-palette contract (#5980)', () => {
   it('renders text and status colors at WCAG AA contrast on every shared surface', () => {
     const surfaces = [
       resolveToken(tokens, '--theme-bg-page'),
+      resolveToken(tokens, '--theme-bg-nav'),
       resolveToken(tokens, '--theme-bg-panel'),
       resolveToken(tokens, '--theme-bg-hover'),
     ]
@@ -310,11 +314,32 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     }
   })
 
+  it('consumes the navigation role in the shared shell', () => {
+    const navigation = readFrontendFile('src/components/Navigation.tsx')
+    expect(navigation).toContain(
+      'border-r border-[var(--theme-border)] bg-[var(--theme-bg-nav)]',
+    )
+    expect(navigation).toContain(
+      'bg-[var(--theme-bg-nav)] p-2 shadow-2xl md:bottom-24 md:right-6',
+    )
+    expect(styles).toContain('background: var(--theme-bg-nav);')
+  })
+
   it('applies Night Shift colors in the inline bootstrap shell', () => {
     const shell = readFrontendFile('index.html')
-    for (const color of ['#20242d', '#303644', '#eef1f4', '#b2bdcb', '#9cdbe9', '#4d5767']) {
+    for (const color of [
+      '#14171d',
+      '#1b1f27',
+      '#222832',
+      '#eef1f4',
+      '#b2bdcb',
+      '#9cdbe9',
+      '#363e4c',
+    ]) {
       expect(shell.toLowerCase(), `bootstrap shell needs ${color}`).toContain(color)
     }
+    expect(shell.toLowerCase()).not.toContain('#20242d')
+    expect(shell.toLowerCase()).not.toContain('#303644')
     expect(shell).not.toContain('#2b2118')
     expect(shell).not.toContain('#d4a35f')
     expect(shell).not.toMatch(/data-theme|localStorage/)
@@ -353,6 +378,7 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     const retiredWhiteUtility = /(?:bg|text|border|ring|from|to|via)-(?:white)(?:\/|\[)/
     const retiredLiterals = [
       '#1a1410', '#d4890e', '#110e0a', '#2b2118', '#d4a35f', '#e8d5b0', '#a0937e', '#c0392b',
+      '#20242d', '#303644', '#3b4352', '#4d5767',
       'rgba(6,182,212', 'rgba(6, 182, 212', 'rgba(168,85,247', 'rgba(168, 85, 247',
       'rgba(212,137,14', 'rgba(212, 137, 14', 'rgba(165,243,252', 'rgba(165, 243, 252',
       'rgb(165, 243, 252)', 'rgb(250, 204, 139)', 'rgba(250, 204, 139', 'rgba(255,255,255',
@@ -373,6 +399,8 @@ describe('Night Shift boot and storage contract (#5980)', () => {
     expect(config).toContain(`textColor: '${resolveToken(tokens, '--theme-primary-action-text')}'`)
     expect(config).toContain(`borderColor: '${resolveToken(tokens, '--die-dark')}'`)
     expect(config).toContain(`backgroundColor: '${resolveToken(tokens, '--die-light')}'`)
+    expect(config).toContain(`edgeColor: '${resolveToken(tokens, '--die-edge')}'`)
     expect(config).toContain(`NIGHT_SHIFT_DIE_COLOR = 0x${resolveToken(tokens, '--die-light').slice(1)}`)
+    expect(config).toContain(`NIGHT_SHIFT_DIE_EDGE_COLOR = 0x${resolveToken(tokens, '--die-edge').slice(1)}`)
   })
 })
