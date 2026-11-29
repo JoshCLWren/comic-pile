@@ -1043,8 +1043,7 @@ fn run_label(metadata: &serde_json::Map<String, Value>, title: &str) -> Option<S
             }
         }
     }
-    let _ = title_match;
-    None
+    title_match
 }
 
 fn publisher(metadata: &serde_json::Map<String, Value>) -> Option<String> {
