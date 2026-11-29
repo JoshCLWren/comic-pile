@@ -43,7 +43,7 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -426,7 +426,7 @@ pub async fn reader_stats(
             READER_STATS_SQL,
             &[
                 &user.id(),
-                &MAX_RANGE_DAYS,
+                &days,
                 &from.as_deref(),
                 &to.as_deref(),
                 &timezone.as_str(),
