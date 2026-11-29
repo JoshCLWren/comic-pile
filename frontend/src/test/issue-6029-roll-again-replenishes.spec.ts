@@ -274,6 +274,8 @@ test.describe('Roll Again replenishes snoozed faces (#6029)', () => {
     await expectNoSeries(page, 1)
 
     await page.reload()
+    // A32: the browser owns both the snooze set and the pending selection.
+    await expect(page.getByTestId('comic-header-title')).toContainText(seriesTitle(2))
     await expectCommittedPool(page, 2, 20)
     await expectNoSeries(page, 1)
 
