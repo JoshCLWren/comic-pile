@@ -5,6 +5,11 @@
     "^/api/threads(?:/.*)?$",
     "^/api/v2/threads(?::.*|/.*)?$"
   ],
+  "vercel_generation": {
+    "retired_rewrite_srcs": [
+      "^/api/v1/threads/[^/]+/set\\-pending$"
+    ]
+  },
   "defaults": {
     "runtime": "python-fastapi",
     "status": "transitional",
@@ -240,16 +245,6 @@
       "path": "/api/v1/threads/{thread_id}/restore",
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[^/]+/restore$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/set-pending",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+/set\\-pending$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 4832

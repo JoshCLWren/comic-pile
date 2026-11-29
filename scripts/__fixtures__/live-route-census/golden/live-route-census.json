@@ -71,8 +71,8 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/set-pending",
-      "handler": "thread_lifecycle::set_pending_thread",
+      "path": "/api/v1/threads/{thread_id}/set-archived",
+      "handler": "thread_lifecycle::set_archived_thread",
       "handler_kind": "function",
       "router_line": 7,
       "version": "v1",

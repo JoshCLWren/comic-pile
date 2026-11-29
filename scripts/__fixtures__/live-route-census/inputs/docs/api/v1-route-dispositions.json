@@ -18,7 +18,7 @@
     }
   ],
   "overrides": {
-    "POST /api/v1/threads/{thread_id}/set-pending": {
+    "POST /api/v1/threads/{thread_id}/set-archived": {
       "owner_issue": 4344,
       "replacement": "retire-without-replacement",
       "rollout_status": "owner-issue-open",
