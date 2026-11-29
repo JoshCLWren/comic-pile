@@ -137,8 +137,8 @@ const bootstrap = {
   last_rolled_result: null,
   active_thread: null,
   roll_pool: [
-    { id: 1, title: 'Saga', format: 'Comic' },
-    { id: 2, title: 'X-Men', format: 'Comic' },
+    { id: 1, title: 'Saga' },
+    { id: 2, title: 'X-Men' },
   ],
   snoozed_threads: [],
   snoozed_count: 0,

@@ -7,7 +7,7 @@ for (const count of [1, 25]) {
     let pending = 1
     let resets = 0
     const thread = (id: number) => ({
-      id, title: `Daily Comic ${id}`, format: 'Comic', tags: [],
+      id, title: `Daily Comic ${id}`, tags: [],
       issues_remaining: 2, queue_position: id, issue_id: id * 10,
       issue_number: '1', next_issue_id: id * 10, next_issue_number: '1',
       total_issues: 2, reading_progress: null,

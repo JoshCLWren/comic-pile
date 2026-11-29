@@ -20,7 +20,7 @@ vi.mock('../services/api-tags', async (importOriginal) => {
   } }
 })
 vi.mock('../hooks/useThread', () => ({
-  useThread: () => ({ data: { id: 5, title: 'The Ultimates', format: 'Comics', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 } }),
+  useThread: () => ({ data: { id: 5, title: 'The Ultimates', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 } }),
   useUpdateThread: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: () => ({ data: { threads: {} } }) }))
