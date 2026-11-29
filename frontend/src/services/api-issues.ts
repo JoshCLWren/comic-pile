@@ -130,9 +130,13 @@ export async function migrateThreadToIssues(
  */
 async function listOwnedThreadIssues(client: HttpClient, threadId: number): Promise<Issue[]> {
   const { items, stopReason } = await collectAllPages({
-    fetchPage: (pageToken) => client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, {
-      params: { page_size: 100, ...(pageToken === null ? {} : { page_token: pageToken }) },
-    }),
+    fetchPage: (pageToken) => {
+      const params: { page_size: number; page_token?: string } = { page_size: 100 }
+      if (pageToken !== null) {
+        params.page_token = pageToken
+      }
+      return client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, { params })
+    },
     selectItems: (page) => page.issues,
     selectNextToken: (page) => page.next_page_token,
     maxPages: MAX_ISSUE_COLLECTION_PAGES,
@@ -145,7 +149,7 @@ async function listOwnedThreadIssues(client: HttpClient, threadId: number): Prom
 
 async function markLeadingIssuesRead(client: HttpClient, issues: Issue[]): Promise<void> {
   // The marker endpoint rejects the entire batch if any issue is already read.
-  const ids = issues.filter((issue) => issue.status === 'unread').map((issue) => issue.id)
+  const ids = issues.flatMap((issue) => (issue.status === 'unread' ? [issue.id] : []))
   for (let offset = 0; offset < ids.length; offset += BULK_READ_MARKER_CHUNK_SIZE) {
     await client.post('/v2/issue-read-markers', {
       issue_ids: ids.slice(offset, offset + BULK_READ_MARKER_CHUNK_SIZE),
