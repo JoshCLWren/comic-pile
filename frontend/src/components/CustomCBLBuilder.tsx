@@ -404,8 +404,7 @@ export default function CustomCBLBuilder({
       await refreshCommittedList(committed.target_list_id)
     },
     onError: (error) => {
-      // A stale/conflicting confirmation changes nothing server-side. Keep the
-      // review open so the reader can reopen it against the current version.
+      // A stale/conflicting confirmation changes nothing; keep the review open.
       setReplaceError(replacementErrorMessage(error))
     },
   })
@@ -796,8 +795,7 @@ export default function CustomCBLBuilder({
     commitKeyRef.current = null
     undoKeyRef.current = null
     setReplaceError(null)
-    // A retained snapshot belongs to its exact list; restore it when that list
-    // is reopened instead of dropping a still-reversible replacement.
+    // A snapshot belongs to its exact list and survives reopening it.
     setUndoSnapshot(readReplacementUndo(next))
     clearRefreshError()
     setGenericUndo(null)
