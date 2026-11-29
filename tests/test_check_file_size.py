@@ -99,33 +99,33 @@ class FileSizeRatchetTest(unittest.TestCase):
             {"src/big.py": 901},
         )
 
-    def test_shrinking_without_lowering_baseline_fails(self) -> None:
-        """Test shrinking without lowering baseline fails."""
+    def test_shrinking_without_lowering_baseline_passes(self) -> None:
+        """A file under its cap never fails; the stale cap is only a note."""
         self.baseline("src/big.py", 900)
         self.write("src/big.py", 800)
-        (problem,) = self.run_check()
-        self.assertIn("shrank to 800 lines", problem)
-
-    def test_shrinking_with_baseline_lowered_passes(self) -> None:
-        """Test shrinking with baseline lowered passes."""
-        self.write("src/big.py", 800)
-        self.baseline("src/big.py", 800)
         self.assertEqual(self.run_check(), [])
+        (note,) = check.stale_notes(check.sizes(self.root), check.read_baseline(self.root))
+        self.assertIn("can be lowered", note)
 
-    def test_dropping_under_limit_requires_record_deletion(self) -> None:
-        """Test dropping under limit requires record deletion."""
+    def test_dropping_under_limit_or_deleting_passes(self) -> None:
+        """Files at or under the limit, or deleted, never fail on a leftover record."""
         self.baseline("src/big.py", 900)
         self.write("src/big.py", 400)
-        (problem,) = self.run_check()
-        self.assertIn("delete", problem)
-        (self.root / check.BASELINE_DIR / check.record_name("src/big.py")).unlink()
+        self.baseline("src/gone.py", 900)
         self.assertEqual(self.run_check(), [])
 
-    def test_deleted_file_requires_record_deletion(self) -> None:
-        """Test deleted file requires record deletion."""
+    def test_lower_baseline_lowers_and_deletes(self) -> None:
+        """--lower lowers stale caps, deletes finished records, keeps current ones."""
+        self.baseline("src/shrunk.py", 900)
+        self.write("src/shrunk.py", 800)
+        self.baseline("src/done.py", 900)
+        self.write("src/done.py", 400)
         self.baseline("src/gone.py", 900)
-        (problem,) = self.run_check()
-        self.assertIn("delete", problem)
+        self.baseline("src/same.py", 700)
+        self.write("src/same.py", 700)
+        self.assertEqual(check.main(["--root", str(self.root), "--lower"]), 0)
+        self.assertEqual(check.read_baseline(self.root), {"src/shrunk.py": 800, "src/same.py": 700})
+        self.assertEqual(check.lower_baseline(self.root), [])
 
     def test_generated_migration_fixture_and_vendor_paths_are_ignored(self) -> None:
         """Test generated migration fixture and vendor paths are ignored."""

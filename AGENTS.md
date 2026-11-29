@@ -120,8 +120,7 @@ Source files (`.rs .ts .tsx .js .mjs .py .sql .css`) must stay at or under 500 l
 
 - A new file over 500 lines fails. Split it by responsibility instead.
 - Files that already exceeded 500 lines have a record in `.file-size-baseline/<path with / replaced by __>.txt` (two lines: the path, then the cap). A baselined file may never grow past its cap, except for growth already present on the PR's base branch (`FILE_SIZE_BASE_REF`, default `origin/main`), which the PR had to merge; any growth beyond that still fails.
-- When you shrink a baselined file, lower its record in the same PR (the check fails if the cap is stale-high). When it reaches 500 lines or fewer, delete the record. Never raise a cap; never add a record for a new file.
-- Do not edit records except for the files your PR shrinks. There is deliberately no shared index, so parallel PRs do not conflict.
+- Shrinking a baselined file never fails the check; a stale-high cap only prints a note. Do not edit records in feature PRs: caps are bot-owned and lowered (records deleted at 500 lines or fewer) post-merge by running `python3 scripts/check_file_size.py --lower`. Never raise a cap; never add a record for a new file. Parallel PRs therefore never share a file.
 - Excluded: `frontend/src/generated/`, `native/contracts/`, `native/migrate/migrations/` (append-only history), `tests/fixtures/`, `*.openapi.json`, lockfiles, vendor, dist, build output.
 
 ## MANDATORY: Frontend Visual Policy
