@@ -530,6 +530,37 @@ mod tests {
         );
     }
 
+    /// #5932: the AIP-136 reactivation custom method is a first-class v2
+    /// operation whose path, operation id and request body reach the canonical
+    /// runtime contract the generated frontend client is built from. Merging
+    /// its domain document must not overwrite the canonical typed
+    /// `ThreadResponse` with the lifecycle module's raw-`Value` ToSchema
+    /// emission: `manual_creator_credits` stays an array of objects.
+    #[test]
+    fn thread_reactivate_custom_method_is_in_runtime_contract() {
+        let doc = document();
+        let operation = &doc["paths"]["/api/v2/threads/{thread_id}:reactivate"]["post"];
+        assert_eq!(operation["operationId"], "reactivate_thread_v2");
+        assert!(operation["responses"]["200"].is_object());
+        assert_eq!(
+            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ReactivateThreadRequest"
+        );
+        assert!(doc["components"]["schemas"]["ReactivateThreadRequest"].is_object());
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadResponse"
+        );
+        let credits =
+            &doc["components"]["schemas"]["ThreadResponse"]["properties"]["manual_creator_credits"];
+        assert_eq!(
+            credits["type"], "array",
+            "credits must stay an array: {credits:?}"
+        );
+        assert!(credits["items"].is_object());
+        assert_eq!(credits["items"]["type"], "object");
+    }
+
     /// #5716: the canonical preview is an AIP-136 stateless collection custom
     /// method on the lowerCamelCase `seriesMappings` collection. It must not be
     /// published as a v1 same-path operation in the v2 contract, and it must
