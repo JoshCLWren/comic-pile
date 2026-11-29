@@ -374,6 +374,11 @@ async function installReplacementRoutes(
  * #4027: the replace review is reachable from the Reading List editor, shows
  * exact before/after IDs plus manual extras and graph impact, commits through
  * the source-aware transactional endpoint, and undoes via its list-only snapshot.
+ *
+ * Concurrent submissions at the real transaction boundary are covered by the
+ * DB-backed HTTP test sibling_commit_writers_racing_one_key_replay_one_snapshot
+ * in native/roll-service/tests/reading_list_replacement.rs, together with
+ * duplicate_commit_replays_one_snapshot_and_undo_is_stale_guarded.
  */
 test.describe('CBL replacement review', () => {
   test('replaces one owned Reading List transactionally and undoes via the retained snapshot', async ({
