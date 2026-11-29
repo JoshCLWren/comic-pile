@@ -558,4 +558,76 @@ describe('CustomCBLBuilder transactional replacement', () => {
     expect(screen.getByLabelText('Custom CBL')).toHaveValue('9')
     expect(screen.getByRole('list', { name: 'Custom CBL ordered issues' })).toHaveTextContent('Starman #55')
   })
+
+  it('discards old selection and consent when the same issue IDs return at a new version', async () => {
+    const user = userEvent.setup()
+    renderBuilder()
+    await openReview()
+
+    // Review decision #1: drop the saved manual extra and approve its removal.
+    await user.click(screen.getByTestId('toggle-30001'))
+    await user.click(within(screen.getByTestId('confirm-manual-removals')).getByRole('checkbox'))
+    expect(screen.getByTestId('confirm-replace')).toBeEnabled()
+
+    // A refetch returns the exact same ordered issue IDs but a new list version
+    // and changed saved/manual intent. The old decision must not survive it.
+    const nextVersion = '2026-11-29T00:00:00Z'
+    mocks.previewReplacement.mockResolvedValue(replacementPreview({
+      expectedUpdatedAt: nextVersion,
+      after: [
+        { issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55', gate: 'none', skipped: false, saved: true },
+        { issue_id: 30002, position: 1, series_name: 'JSA', issue_number: '1', gate: 'none', skipped: false, saved: true },
+        { issue_id: 30001, position: 2, series_name: 'All-Star Comics', issue_number: '1', gate: 'none', skipped: false, saved: true },
+      ],
+    }))
+    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    await waitFor(() => expect(screen.getByTestId('toggle-30001')).toBeChecked())
+    expect(screen.queryByTestId('confirm-manual-removals')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      expected_updated_at: nextVersion,
+      issue_ids: [26360, 30002, 30001],
+      confirm_manual_removals: false,
+    }))
+  })
+
+  it('retains the Undo affordance when the refresh after commit fails', async () => {
+    renderBuilder()
+    await openReview()
+    const readsBeforeCommit = mocks.get.mock.calls.length
+    mocks.get.mockRejectedValueOnce(new Error('Refresh unavailable'))
+
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('status')).toHaveTextContent('Replaced this Reading List')
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be reloaded')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.get.mock.calls.length).toBeGreaterThan(readsBeforeCommit)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.getByTestId('undo-replacement')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('reload-list'))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports Undo success separately when the refresh after Undo fails', async () => {
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    mocks.get.mockRejectedValueOnce(new Error('Refresh unavailable'))
+
+    fireEvent.click(screen.getByTestId('undo-replacement'))
+    expect(await screen.findByRole('status')).toHaveTextContent('Restored the previous list membership')
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be reloaded')
+    expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('reload-list'))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
+  })
 })

@@ -947,6 +947,7 @@ export default function CustomCBLBuilder({
     if (disabled || isPending) return
     setCblSubmittedQuery(cblQuery.trim())
     setCblSource(null)
+    setReviewedPreview(null)
     commitKeyRef.current = null
     setReplaceError(null)
   }
@@ -954,6 +955,7 @@ export default function CustomCBLBuilder({
     if (disabled || isPending) return
     const reload = cblSource?.id === source.id
     setCblSource(source)
+    setReviewedPreview(null)
     commitKeyRef.current = null
     setReplaceError(null)
     if (reload) void cblPreviewQuery.refetch()
@@ -962,6 +964,7 @@ export default function CustomCBLBuilder({
     if (replaceMutation.isPending) return
     setReplaceOpen(false)
     setCblSource(null)
+    setReviewedPreview(null)
     setCblSubmittedQuery('')
     setCblQuery('')
     commitKeyRef.current = null
@@ -1335,7 +1338,7 @@ export default function CustomCBLBuilder({
                           </p>
                         )}
                         <CblReplaceReviewPanel
-                          key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
+                          key={replacementReviewVersion(reviewedPreview)}
                           listName={replacement.targetListName}
                           listId={replacement.targetListId}
                           mode={mode}
@@ -1360,6 +1363,22 @@ export default function CustomCBLBuilder({
                   </div>
                 )}
 
+                {listRefreshError && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert" className="text-xs text-[var(--theme-error)]">
+                      {listRefreshError.message}
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="reload-list"
+                      onClick={() => void refreshCommittedList(listRefreshError.listId)}
+                      disabled={disabled || isPending}
+                      className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
+                    >
+                      Reload list
+                    </button>
+                  </div>
+                )}
                 {undoSnapshot && !replaceOpen && (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
