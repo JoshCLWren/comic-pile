@@ -2398,7 +2398,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/library/search": {
+    "/api/v2/library/issueMatches": {
         parameters: {
             query?: never;
             header?: never;
@@ -6740,7 +6740,7 @@ export interface components {
             thread_id: number;
             thread_title: string;
         };
-        /** @description Response for `GET /api/v2/library/search`. */
+        /** @description Response for `GET /api/v2/library/issueMatches`. */
         LibrarySearchResponse: {
             items: components["schemas"]["LibrarySearchItem"][];
             next_page_token?: string | null;

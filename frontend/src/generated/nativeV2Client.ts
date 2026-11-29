@@ -2137,7 +2137,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     librarySearch(args: LibrarySearchRequest = {}) {
       return client.get<LibrarySearchResponse>(
-        "/v2/library/search",
+        "/v2/library/issueMatches",
         { params: compactQuery(args.query) },
       )
     },

@@ -23,7 +23,7 @@ describe('librarySearchApi (issue #5959)', () => {
     expect(client.get).toHaveBeenNthCalledWith(1, '/v2/library/facets', {
       params: { q: 'Hero', limit: 12 },
     })
-    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/library/search', {
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/library/issueMatches', {
       params: { scope: 'queue', character: '11,12', tag: '4', limit: 25 },
     })
   })
