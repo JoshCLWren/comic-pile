@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
+pub(crate) const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct ReadingListEntryIntent {
@@ -244,7 +244,7 @@ async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError>
     Ok(())
 }
 
-fn validate_name(name: &str) -> Result<String, ApiError> {
+pub(crate) fn validate_name(name: &str) -> Result<String, ApiError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 200 {
         return Err(ApiError::BadRequest(
@@ -254,7 +254,7 @@ fn validate_name(name: &str) -> Result<String, ApiError> {
     Ok(name.to_string())
 }
 
-fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
+pub(crate) fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
     match mode.unwrap_or("loose") {
         "strict" => Ok("strict".to_string()),
         "loose" => Ok("loose".to_string()),
@@ -280,7 +280,7 @@ async fn owned_issue_ids(
     Ok(rows.iter().map(|row| row.get(0)).collect())
 }
 
-async fn load_entries(
+pub(crate) async fn load_entries(
     tx: &Transaction<'_>,
     list_id: i32,
 ) -> Result<Vec<ReadingListEntry>, ApiError> {
@@ -319,7 +319,7 @@ async fn load_entries(
         .collect())
 }
 
-type ReadingListRow = (
+pub(crate) type ReadingListRow = (
     i32,
     String,
     Option<String>,
@@ -334,7 +334,7 @@ type ReadingListRow = (
     Option<String>,
 );
 
-async fn load_list(
+pub(crate) async fn load_list(
     conn: &deadpool_postgres::Object,
     list_id: i32,
     user_id: i32,
@@ -378,7 +378,7 @@ fn parse_json_or_none(value: Option<String>) -> Option<serde_json::Value> {
     value.and_then(|text| serde_json::from_str(&text).ok())
 }
 
-fn list_from_row(
+pub(crate) fn list_from_row(
     row: ReadingListRow,
     user_id: i32,
     entries: Vec<ReadingListEntry>,
@@ -570,7 +570,7 @@ pub async fn create_reading_list(
     Ok((StatusCode::CREATED, Json(list)))
 }
 
-async fn graph_preflight(
+pub(crate) async fn graph_preflight(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
 ) -> Result<option_inputs::OptionInputs, ApiError> {

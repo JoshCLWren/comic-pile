@@ -518,6 +518,12 @@ fn app() -> Router {
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(native_dispatch),
         )
+        // #5960: story-arc grouping and the explicit reviewed List creation.
+        .route("/api/v2/storyArcGroups", get(native_dispatch))
+        .route(
+            "/api/v2/storyArcGroups:createReadingList",
+            post(native_dispatch),
+        )
         .route("/api/v2/analytics/metrics", get(native_dispatch))
         .route("/api/v2/issues/{issue_id}/comicvine", get(native_dispatch))
         .route("/api/v2/issues/{issue_id}", get(native_dispatch))
@@ -1719,6 +1725,38 @@ mod tests {
             assert_eq!(
                 response.headers().get("x-comicpile-api-runtime").unwrap(),
                 "rust"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn story_arc_group_ingress_reaches_rust_not_the_404_fallback() {
+        // #5960: without these entries Vercel's catch-all returns the bare
+        // Rust JSON 404 before the dispatched handler can authenticate.
+        for (method, uri) in [
+            ("GET", "/api/v2/storyArcGroups?page_size=1"),
+            ("POST", "/api/v2/storyArcGroups:createReadingList"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(
+                response.headers().get("x-comicpile-api-runtime").unwrap(),
+                "rust",
+                "{method} {uri} runtime header"
+            );
+            assert_ne!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "{method} {uri} must reach Rust dispatch, not the 404 fallback"
             );
         }
     }
