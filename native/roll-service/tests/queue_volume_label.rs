@@ -222,7 +222,7 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
         .query_one(
             "INSERT INTO external_identities
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'issue', '4000-4',
+             VALUES ('comicvine', 'issue', '4',
                      '{\"issue_number\":\"4\",\"volume\":{\"name\":\"Superman\"},\"image\":{\"original_url\":\"https://cv.example/superman-4.jpg\"}}'::json,
                      NOW(), NOW()) RETURNING id",
             &[],
