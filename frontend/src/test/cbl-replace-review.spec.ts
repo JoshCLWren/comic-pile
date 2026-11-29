@@ -438,7 +438,6 @@ test.describe('CBL replacement review', () => {
 
     await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
@@ -558,7 +557,6 @@ test.describe('CBL replacement review', () => {
 
     await page.goto(`/reading-lists/${firstListId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstListId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Same Name')
@@ -626,7 +624,6 @@ test.describe('CBL replacement review', () => {
 
     await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
@@ -713,7 +710,6 @@ test.describe('CBL replacement review', () => {
 
     await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Rated')
@@ -814,7 +810,6 @@ test.describe('CBL replacement review', () => {
 
     await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Overlap')
