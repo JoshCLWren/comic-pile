@@ -4,11 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useRate } from '../hooks/useRate'
 import { ROLL_BOOTSTRAP_RECONCILED_EVENT } from '../hooks/rollMutationReconciliation'
-import { applyRatedThreadCache } from '../query/cacheEffects'
+import { applyCommittedRollDie, applyRatedThreadCache } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
-import type { RatePayload, Thread } from '../types'
+import type { RatePayload, RateResponsePayload, Thread } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import { cast } from '../utils/cast'
 
@@ -19,13 +19,17 @@ function wrapper({ children }: { children: ReactNode }) {
 
 vi.mock('../services/protectedRollMutationApi', () => ({ protectedRollMutationApi: { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() } }))
 vi.mock('../services/rollBootstrapApi', () => ({ rollBootstrapApi: { get: vi.fn() } }))
-vi.mock('../query/cacheEffects', () => ({ applyRatedThreadCache: vi.fn() }))
+vi.mock('../query/cacheEffects', () => ({
+  applyCommittedRollDie: vi.fn(),
+  applyRatedThreadCache: vi.fn(),
+}))
 
 const mockedProtectedApi = vi.mocked(protectedRollMutationApi)
 const mockedRollBootstrapApi = vi.mocked(rollBootstrapApi)
 const mockedApplyRatedThreadCache = vi.mocked(applyRatedThreadCache)
-const thread: Thread = { id: 1, title: 'Saga', format: 'issue', issues_remaining: 3, total_issues: 10, queue_position: 2, status: 'active', is_blocked: false, blocking_reasons: [], last_activity_at: null, last_rating: null, notes: null, is_test: false, created_at: '2026-08-03T00:00:00Z' }
-const bootstrapState = (pendingThreadId: number | null, sessionId = 1): RollBootstrapResponse => ({ session_id: sessionId, user_id: 1, pending_thread_id: pendingThreadId, last_rolled_result: pendingThreadId === null ? null : 1, session_mode: { active_bandwidth: null, predicted_bandwidth: null, bandwidth_confidence: null, bandwidth_source: null, bandwidth_version: null, active_intent: null, predicted_intent: null, intent_confidence: null, intent_source: null, intent_version: null, session_mode_correction_guidance: null }, active_thread: null, roll_pool: [], snoozed_threads: [], snoozed_count: 0, skipped_thread_ids: [], skipped_threads: [] })
+const mockedApplyCommittedRollDie = vi.mocked(applyCommittedRollDie)
+const thread: RateResponsePayload = { id: 1, title: 'Saga', format: 'issue', issues_remaining: 3, total_issues: 10, queue_position: 2, status: 'active', is_blocked: false, blocking_reasons: [], last_activity_at: null, last_rating: null, notes: null, is_test: false, created_at: '2026-08-03T00:00:00Z', die_after: 12 }
+const bootstrapState = (pendingThreadId: number | null, sessionId = 1): RollBootstrapResponse => ({ session_id: sessionId, user_id: 1, pending_thread_id: pendingThreadId, last_rolled_result: pendingThreadId === null ? null : 1, session_mode: { active_bandwidth: null, predicted_bandwidth: null, bandwidth_confidence: null, bandwidth_source: null, bandwidth_version: null, active_intent: null, predicted_intent: null, intent_confidence: null, intent_source: null, intent_version: null, session_mode_correction_guidance: null }, active_thread: null, roll_pool: [], snoozed_threads: [], snoozed_count: 0 })
 
 beforeEach(() => { vi.clearAllMocks(); mockedProtectedApi.rate.mockResolvedValue(thread); mockedRollBootstrapApi.get.mockResolvedValue(bootstrapState(null)); mockedApplyRatedThreadCache.mockResolvedValue(); globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT' })
 
@@ -77,6 +81,7 @@ it('keeps a successful rating successful when the follow-up bootstrap refresh fa
   mockedRollBootstrapApi.get.mockRejectedValue(new Error('refresh unavailable'))
   const { result } = renderHook(() => useRate(), { wrapper })
   await act(async () => { await expect(result.current.mutate({ thread_id: 1, rating: 4, issue_id: 1, source: 'roll_offer' })).resolves.toEqual({ rate: thread, bootstrap: null }) })
+  expect(mockedApplyCommittedRollDie).toHaveBeenCalledWith(queryClient, 12)
   expect(result.current.isError).toBe(false)
 })
 

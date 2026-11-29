@@ -224,8 +224,6 @@ async fn every_operation_requires_authentication() {
         ("POST", "/api/v1/threads:getBlockingInfo"),
         ("GET", "/api/v1/threads/1/connected"),
         ("GET", "/api/v1/threads/1/dependency-order-check"),
-        ("GET", "/api/v1/threads/1/issues:validateOrder"),
-        ("GET", "/api/v1/threads/1/reading-orders"),
         ("GET", "/api/v2/threads/1/readingOrders"),
     ] {
         let (status, body) = send(
@@ -550,7 +548,7 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
 }
 
 #[tokio::test]
-async fn order_check_and_validate_order_report_position_conflicts() {
+async fn order_check_reports_position_conflicts() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-order").await;
     let (token2, csrf2, user2) = register_extra_user(&state, "tord-order2").await;
     let conn = state.pool.get().await.unwrap();
@@ -586,22 +584,9 @@ async fn order_check_and_validate_order_report_position_conflicts() {
         })
     );
 
-    let (status, body) = send(
-        &state,
-        get(
-            &format!("/api/v1/threads/{t}/issues:validateOrder"),
-            &token,
-            &csrf,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(
-        body,
-        json!({"warnings": ["In thread \"Ordered\", issue #2 (position 2) blocks issue #1 (position 1). Position is canonical for in-thread order."]})
-    );
-
-    for path in ["dependency-order-check", "issues:validateOrder"] {
+    // #5958: the v1 `issues:validateOrder` preview was retired without a v2
+    // successor; only the still-owned dependency-order-check remains.
+    for path in ["dependency-order-check"] {
         for (who, who_csrf, id) in [
             (&token, &csrf, 999_999),
             (&token, &csrf, foreign),
@@ -672,11 +657,7 @@ async fn thread_reading_orders_are_enriched_ordered_and_owner_scoped() {
 
     let (status, body) = send(
         &state,
-        get(
-            &format!("/api/v1/threads/{a}/reading-orders"),
-            &token,
-            &csrf,
-        ),
+        get(&format!("/api/v2/threads/{a}/readingOrders"), &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -704,7 +685,7 @@ async fn thread_reading_orders_are_enriched_ordered_and_owner_scoped() {
     let (_, body) = send(
         &state,
         get(
-            &format!("/api/v1/threads/{a}/reading-orders"),
+            &format!("/api/v2/threads/{a}/readingOrders"),
             &token2,
             &csrf2,
         ),
@@ -735,7 +716,7 @@ async fn thread_reading_orders_are_enriched_ordered_and_owner_scoped() {
 
     let (status, body) = send(
         &state,
-        get("/api/v1/threads/999999/reading-orders", &token, &csrf),
+        get("/api/v2/threads/999999/readingOrders", &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -749,7 +730,7 @@ async fn thread_reading_orders_are_enriched_ordered_and_owner_scoped() {
     assert_eq!(v2_body, json!({"reading_orders": []}));
     let (status, _) = send(
         &state,
-        get("/api/v1/threads/x/reading-orders", &token, &csrf),
+        get("/api/v2/threads/x/readingOrders", &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -1301,10 +1282,65 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
         king_reader["explanation"]["blocking_reasons"],
         king_info["blocking_reasons"]
     );
+    let mut reader_dependencies = king_reader["explanation"]["blocking_dependencies"]
+        .as_array()
+        .unwrap()
+        .clone();
+    for dependency in &mut reader_dependencies {
+        assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
+        dependency.as_object_mut().unwrap().remove("list_id");
+    }
     assert_eq!(
-        king_reader["explanation"]["blocking_dependencies"],
+        Value::Array(reader_dependencies),
         king_info["blocking_dependencies"]
     );
+
+    // A different, loose List can contain the same blocked issue. Its recovery
+    // link must still name the strict List that owns the blocking edge.
+    let loose_list_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at) \
+             VALUES ($1, 'Synthetic Loose List', 'loose', NOW(), NOW()) RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) \
+         VALUES ($1, $2, 0, NOW())",
+        &[&loose_list_id, &king[0]],
+    )
+    .await
+    .unwrap();
+    let (status, loose_reader) = send(
+        &state,
+        get(
+            &format!("/api/v2/reading-lists/{loose_list_id}/reader"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{loose_reader:?}");
+    let loose_entry = loose_reader["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["issue_id"] == json!(king[0]))
+        .unwrap();
+    assert_eq!(loose_entry["availability"], "blocked");
+    let loose_dependencies = loose_entry["explanation"]["blocking_dependencies"]
+        .as_array()
+        .unwrap();
+    assert!(!loose_dependencies.is_empty(), "{loose_entry:?}");
+    for dependency in loose_dependencies {
+        assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
+        assert!(dependency["label"]
+            .as_str()
+            .unwrap()
+            .starts_with("Strict order in Mignolaverse — Julix Comics (Unread)"));
+    }
     let available: Vec<i64> = reader_entries
         .iter()
         .filter(|entry| entry["availability"] == "available")
@@ -1648,7 +1684,9 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
         "unsnooze must restore the pending roll"
     );
 
-    let snoozed_ids: String = pool
+    // Temporary snoozes are browser-owned (#6029): neither the offer nor the
+    // unsnooze writes a server-side session snooze list.
+    let snoozed_ids: Option<String> = pool
         .query_one(
             "SELECT snoozed_thread_ids::text FROM sessions WHERE user_id = $1",
             &[&user_id],
@@ -1656,11 +1694,7 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
         .await
         .unwrap()
         .get(0);
-    let decoded: Vec<i32> = serde_json::from_str(&snoozed_ids).unwrap_or_default();
-    assert!(
-        !decoded.contains(&snoozed),
-        "unsnooze must remove the thread from snoozed_thread_ids"
-    );
+    assert_eq!(snoozed_ids, None, "no server-side snooze list");
 
     let unsnoozes: i64 = pool
         .query_one(
@@ -1738,7 +1772,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         json!(cookie_ids)
     );
 
-    for (die, count) in [(6, 4), (8, 5), (20, 16)] {
+    for (die, count) in [(6, 6), (8, 8), (20, 18)] {
         let (status, body) = send(
             &state,
             post(
@@ -1779,8 +1813,8 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
             .collect();
         let expected: Vec<_> = ids
             .iter()
-            .take(die as usize)
             .filter(|id| !snoozed.contains(id))
+            .take(die as usize)
             .copied()
             .collect();
         assert_eq!(visible.len(), count);
@@ -1815,7 +1849,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
     .await;
     assert_eq!(status, StatusCode::OK, "{offer:?}");
     let selected = offer["thread_id"].as_i64().unwrap() as i32;
-    assert!(ids[..20].contains(&selected));
+    assert!(ids.contains(&selected));
     assert!(!snoozed.contains(&selected));
 
     let (status, reset) = send(
@@ -1998,7 +2032,8 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
     let second_snoozed = second["snoozed_thread_id"].as_i64().unwrap() as i32;
     let final_pending = second["thread_id"].as_i64().unwrap() as i32;
     let (_, before_ids, before_die) = session_state(&state, user_id).await;
-    assert_eq!(before_ids, vec![first_snoozed, second_snoozed]);
+    assert!(before_ids.is_empty(), "no server-side snooze list (#6029)");
+    let _ = second_snoozed;
 
     // The older snooze (not the latest) is removed without disturbing the
     // newer pending roll or the die.
@@ -2017,7 +2052,7 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
         assert_eq!(body["restored"], json!(false), "{body:?}");
         let (pending, snoozed, die) = session_state(&state, user_id).await;
         assert_eq!(pending, Some(final_pending), "attempt {attempt}");
-        assert_eq!(snoozed, vec![second_snoozed], "attempt {attempt}");
+        assert!(snoozed.is_empty(), "attempt {attempt}");
         assert_eq!(die, before_die, "attempt {attempt}");
     }
 }
@@ -2077,7 +2112,7 @@ async fn roll_unsnooze_after_a_later_die_choice_keeps_the_explicit_die() {
 }
 
 #[tokio::test]
-async fn roll_reset_dice_clears_saved_temporary_snoozes() {
+async fn roll_reset_dice_returns_d6_and_clears_the_pending_roll() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-reset").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 3).await;
     state
@@ -2099,7 +2134,11 @@ async fn roll_reset_dice_clears_saved_temporary_snoozes() {
         Some(ids[0]),
     )
     .await;
-    assert_eq!(session_state(&state, user_id).await.1.len(), 1);
+    assert_eq!(
+        session_state(&state, user_id).await.2,
+        8,
+        "the reroll stepped the die"
+    );
     let (status, body) = send(
         &state,
         post(

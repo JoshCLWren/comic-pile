@@ -159,7 +159,7 @@ function CandidateCard({
             type="button"
             onClick={() => onConfirm(candidate.external_identity_id)}
             disabled={isConfirming || candidate.status === 'confirmed'}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[var(--theme-primary-action)] text-stone-950 hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             {candidate.status === 'confirmed'
               ? 'Confirmed'
@@ -362,7 +362,7 @@ function InboxItemCard({
 
   return (
     <div className="border border-[var(--theme-border)] rounded-xl bg-[var(--theme-bg-panel)] shadow-sm overflow-hidden">
-      <div className="w-full px-4 py-3 hover:bg-white/[0.04] transition-colors flex items-start justify-between gap-3">
+      <div className="w-full px-4 py-3 hover:bg-[var(--theme-bg-hover)] transition-colors flex items-start justify-between gap-3">
         <button
           type="button"
           onClick={() => toggleExpand(item.mapping_id)}

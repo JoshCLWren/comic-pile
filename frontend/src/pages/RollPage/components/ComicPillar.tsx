@@ -14,6 +14,7 @@ import { useComicIssueMapping } from '../../../hooks/useComicIssueMapping'
 
 interface ComicPillarProps {
   activeRatingThread: RatingThread | null
+  manual?: boolean
   /** Die size the current roll used, so the winning face can be named on the card (issue #3126). */
   currentDie?: number
   onRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void> | void
@@ -25,6 +26,7 @@ const METADATA_SEPARATOR = '\u00a0· '
 
 export function ComicPillar({
   activeRatingThread,
+  manual = false,
   currentDie,
   onRefreshThread,
 }: ComicPillarProps) {
@@ -75,7 +77,7 @@ export function ComicPillar({
   const rolledFace = activeRatingThread?.last_rolled_result ?? null
   const queuePosition = activeRatingThread?.queue_position ?? 0
   const rollResultLine =
-    rolledFace === 0
+    manual ? 'Picked manually' : rolledFace === 0
       ? `Picked manually${queuePosition > 0 ? ` · #${queuePosition} in queue` : ''}`
       : rolledFace != null && currentDie != null
         ? `Rolled ${rolledFace} of d${currentDie}${
@@ -92,7 +94,7 @@ export function ComicPillar({
   // mapping behavior.
   const correctionItems = useMemo<OverflowMenuItem[]>(() => {
     const entries: OverflowMenuItem[] = []
-    if (issueNumber != null) {
+    if (!manual && issueNumber != null) {
       entries.push({
         key: 'fix-issue-number',
         label: 'Fix issue #',
@@ -136,7 +138,7 @@ export function ComicPillar({
     }
 
     return entries
-  }, [activeRatingThread?.id, issueId, issueNumber, isLinked, mapping, needsIdentity, storyTitle, threadTitle])
+  }, [activeRatingThread?.id, issueId, issueNumber, isLinked, manual, mapping, needsIdentity, storyTitle, threadTitle])
 
   return (
     <div className="w-full space-y-4">
@@ -179,13 +181,13 @@ export function ComicPillar({
                 showStatus={false}
               />
               {storyTitle ? (
-                <p data-testid="comic-story-title" className="text-sm font-semibold leading-snug text-stone-300 break-words">
+                <p data-testid="comic-story-title" className="text-sm font-semibold leading-snug text-[var(--theme-text-primary)] break-words">
                   {storyTitle}
                 </p>
               ) : null}
-              <p
+              {!manual && <p
                 data-testid="comic-progress-line"
-                className="text-[11px] font-bold text-stone-500"
+                className="text-[11px] font-bold text-[var(--theme-text-dim)]"
               >
                 {progressItems.map((item, index) => (
                   <span key={item} className="whitespace-nowrap">
@@ -193,7 +195,7 @@ export function ComicPillar({
                     {item}
                   </span>
                 ))}
-              </p>
+              </p>}
             </div>
           </div>
 

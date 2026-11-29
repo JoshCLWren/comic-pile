@@ -1,13 +1,17 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi, RollMutationDeps } from '../services/apiTypes'
-import { invalidateCurrentSessionAfterSnooze } from '../query/cacheEffects'
+import {
+  applyCommittedRollDie,
+  applyRecoveredRollOffer,
+  invalidateRollResourcesAfterSnooze,
+} from '../query/cacheEffects'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import {
   fetchAndPublishRollBootstrap,
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
-  reconcileAmbiguousRollMutation,
+  reconcileAmbiguousRollOffer,
   recoverProtectedRollMutation,
 } from './rollMutationReconciliation'
 
@@ -42,7 +46,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
   const { protectedApi, bootstrapApi, cacheEffects } = deps
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
   const rollBootstrap = bootstrapApi
-  const invalidateSessionCache = cacheEffects?.invalidateCurrentSessionAfterSnooze ?? invalidateCurrentSessionAfterSnooze
+  const invalidateRollResources = cacheEffects?.invalidateRollResourcesAfterSnooze ?? invalidateRollResourcesAfterSnooze
   const queryClient = useQueryClient()
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
@@ -57,6 +61,9 @@ export function useSnooze(deps: RollMutationDeps = {}) {
       for (let attempt = 1; attempt <= SNOOZE_REFRESH_ATTEMPTS; attempt += 1) {
         try {
           await fetchAndPublishRollBootstrap(rollBootstrap)
+          // The header die and the board pool are scoped reads; a failure
+          // here is a failed refresh, never a silently stale "success".
+          await invalidateRollResources(queryClient)
           setRefreshError(null)
           return { refreshed: true, error: null }
         } catch (error: unknown) {
@@ -75,7 +82,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     } finally {
       refreshRequest.current = null
     }
-  }, [rollBootstrap])
+  }, [rollBootstrap, invalidateRollResources, queryClient])
 
   const retryRefresh = useCallback(async (): Promise<boolean> => {
     setIsPending(true)
@@ -100,8 +107,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
 
     const request: Promise<SnoozeMutationOutcome> = (async () => {
       try {
-        const result = await protectedRollApi.snooze()
-        await invalidateSessionCache(queryClient)
+        const result = await protectedRollApi.snooze(expectedPendingThreadId)
+        applyCommittedRollDie(queryClient, result.current_die)
         const refresh = await refreshAuthoritativeState()
         return { response: result, refreshed: refresh.refreshed, refreshError: refresh.error }
       } catch (error: unknown) {
@@ -112,12 +119,12 @@ export function useSnooze(deps: RollMutationDeps = {}) {
           try {
             const recovery = await recoverProtectedRollMutation(
               expectedPendingThreadId,
-              () => protectedRollApi.snooze(),
+              () => protectedRollApi.snooze(expectedPendingThreadId),
               undefined,
               protectedRollApi,
             )
             if (recovery.status === 'retried') {
-              await invalidateSessionCache(queryClient)
+              applyCommittedRollDie(queryClient, recovery.value.current_die)
               const refresh = await refreshAuthoritativeState()
               return {
                 response: recovery.value,
@@ -131,18 +138,45 @@ export function useSnooze(deps: RollMutationDeps = {}) {
         }
 
         if (isAmbiguousNetworkFailure(error)) {
+          // The offer may have committed and only its response was lost. The
+          // offer client keeps the unanswered idempotency key, so one replay
+          // returns the stored offer - including the passed series, which the
+          // client writes into the browser snooze cookie - and never records a
+          // second snooze or a second die step. If the replay is also lost,
+          // authoritative pending state plus the expected series id proves a
+          // commit and lets reconciliation restore the browser snooze cookie.
           try {
-            const { committed } = await reconcileAmbiguousRollMutation(
-              expectedPendingThreadId,
-              rollBootstrap,
-            )
-            if (committed) {
-              // The reconciliation already fetched and published authoritative
-              // bootstrap state, so no further refresh is needed here.
-              return { response: undefined, refreshed: true, refreshError: null }
+            const replayed = await protectedRollApi.snooze(expectedPendingThreadId)
+            applyCommittedRollDie(queryClient, replayed.current_die)
+            const refresh = await refreshAuthoritativeState()
+            return { response: replayed, refreshed: refresh.refreshed, refreshError: refresh.error }
+          } catch (replayError: unknown) {
+            if (
+              expectedPendingThreadId !== undefined
+              && isAmbiguousNetworkFailure(replayError)
+            ) {
+              try {
+                const recovered = await reconcileAmbiguousRollOffer(
+                  expectedPendingThreadId,
+                  rollBootstrap,
+                  () => applyRecoveredRollOffer(queryClient),
+                )
+                if (recovered.committed) {
+                  // The server receipt is still unanswered, but authoritative
+                  // state now proves the snooze and replacement committed.
+                  // Publish that truth instead of leaving the pre-write pool.
+                  setIsError(false)
+                  setRefreshError(null)
+                  return { response: undefined, refreshed: true, refreshError: null }
+                }
+              } catch (recoveryError: unknown) {
+                // Keep the original mutation failure as the user-visible
+                // error; the unanswered offer key remains available to retry.
+                setRefreshError(recoveryError)
+              }
             }
-          } catch (_reconciliationError: unknown) {
-            // Reconciliation failure is exposed via isError / refreshError.
+            // The unanswered key stays stored for the next attempt; the
+            // original failure is surfaced below.
           }
         }
 

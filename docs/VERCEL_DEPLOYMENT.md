@@ -102,20 +102,21 @@ than falling back to a project-level remove operation.
 ## Daily release-source sync (Vercel Cron)
 
 ComicPile runs release-source synchronization once per day through Vercel Cron.
-The same `/api/v1/cron/release-sync` URL is now served by the native Rust handler;
-it does not require a Python function, another service, or a long-running worker.
+The canonical `/api/v2/cron/release-sync` URL is served by the native Rust
+handler (#5958); it does not require a Python function, another service, or a
+long-running worker. The handler, `CRON_SECRET` bearer gate and response body
+are unchanged from the retired `/api/v1` alias.
 
 ```json
 {
   "crons": [
-    { "path": "/api/v1/cron/release-sync", "schedule": "0 9 * * *" }
+    { "path": "/api/v2/cron/release-sync", "schedule": "0 9 * * *" }
   ]
 }
 ```
 
-This snippet shows the maintained release-sync entry only; `vercel.json` also
-still declares a stale ComicVine repair cron described below, which has no
-registered native route and must not be treated as active repair.
+This is the only cron in the fragment-derived `vercel.json`. The retired
+ComicVine repair cron had no registered native route and is gone.
 
 On the Vercel Hobby tier the job may start at any point inside the `09:00` UTC
 hour. Do not add a more frequent schedule; once daily is the v1 contract.
@@ -154,6 +155,27 @@ exact issue map/remap request or the explicit authenticated `metadata:refresh`
 (Retry) request; an incomplete confirmed identity reports `needs_hydration` and
 remains recoverable without remapping. No polling or automatic retry loop remains.
 
+Each hydrating request reports a truthful, bounded outcome (#5840):
+`POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` returns
+`refreshed`, `outcome` and `retry_after_seconds`; `identity:confirm`,
+`identity:replace` and `issues:import` return the same `outcome` /
+`retry_after_seconds` pair under `metadata_hydration` (omitted when no attempt
+was made, so the frozen response shape is unchanged). `outcome` is one of
+`complete`, `no_credits` (provider legitimately lists none), `not_confirmed`
+(no confirmed identity, or it changed while the provider call was in flight, so
+nothing was written), `provider_not_configured`, `provider_unavailable`,
+`rate_limited` (with the provider's delay), `timeout`, `invalid_response` and
+`persist_failed`. A failure never changes the confirmed mapping and never
+overwrites valid stored metadata; the provider call runs outside any
+transaction or lock, and the result is persisted only if the issue is still
+confirmed to the identity that was fetched. Series imports and series-mapping
+commits persist only the confirmed roster identities and their lightweight
+provider data: they make zero per-issue provider requests and expose no enqueue,
+dispatch, queue or worker path. Deep metadata is fetched only when a
+`not_deep_fetched` exact issue is deliberately opened or a `needs_hydration`
+issue is loaded by an explicit Retry, through the single-issue path; one request
+hydrates exactly that issue.
+
 ### Concurrency and retry behavior
 
 Vercel may deliver a scheduled invocation more than once or while a previous
@@ -181,7 +203,7 @@ Use the deployment secret from your shell environment without printing it:
 ```bash
 curl --fail --silent --show-error \
   --header "Authorization: Bearer ${CRON_SECRET}" \
-  https://comic-pile.vercel.app/api/v1/cron/release-sync
+  https://comic-pile.vercel.app/api/v2/cron/release-sync
 ```
 
 A successful run returns `status: "completed"` plus secret-free counters for

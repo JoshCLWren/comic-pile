@@ -2,16 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import type { BoundaryEditorTarget, BoundaryIssue, ReadingBoundaryExplanation as Explanation } from '../services/api-reading-boundaries'
+import { readingBoundaryEditorHref } from '../utils/boundaryEditorRoutes'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import type { IssueCard } from '../services/issueCardsApi'
-
-/** Translate server-owned rule descriptors into the current editor routes. */
-function readingBoundaryEditorHref(editor: BoundaryEditorTarget): string | null {
-  if (editor.kind === 'reading_list' && editor.list_id) return `/reading-lists/${editor.list_id}`
-  if (editor.kind === 'prerequisite' && editor.thread_id) return `/thread/${editor.thread_id}?prerequisites=1`
-  if (editor.thread_id) return threadIssueRoutePath(editor.thread_id, editor.issue_id)
-  return null
-}
 
 function EditorLink({ editor }: { editor?: BoundaryEditorTarget | null }) {
   const href = editor ? readingBoundaryEditorHref(editor) : null

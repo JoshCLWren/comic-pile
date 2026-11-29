@@ -123,8 +123,8 @@ pending selection in PostgreSQL. `POST /api/v2/readingSessions` performs that
 initialization; `GET /api/v2/roll/bootstrap` is read-only and returns
 `404 No active session` until it exists. This server-session boundary is a
 recorded discrepancy, not the intended final contract. The Roll pool takes the
-top-`die` eligible window first, then removes this browser's temporary snoozes,
-with no backfill from deeper ranks.
+first `die` eligible series after excluding this browser's temporary snoozes,
+replenishing from deeper eligible queue ranks (#6029).
 
 Direct manual Read/Rate uses `PATCH /api/v2/issues/{issue_id}` with
 `source: "direct"` (or omitted). It is allowed for any exact owned issue and does

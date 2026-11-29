@@ -16,19 +16,18 @@ export function ReadingContextStatusCard({ isLoading, error }: ReadingContextSta
     return (
       <section
         aria-labelledby="reader-context-loading-heading"
-        className="rounded-2xl p-3"
-        style={{ border: '1px solid rgba(6,182,212,0.1)', backgroundColor: 'rgba(6, 182, 212, 0.04)' }}
+        className="rounded-2xl border border-[var(--theme-continuity-accent)]/10 bg-[var(--theme-continuity-accent)]/5 p-3"
         role="status"
         aria-live="polite"
       >
         <h3
           id="reader-context-loading-heading"
-          className="font-black text-stone-300"
+          className="font-black text-[var(--theme-text-primary)]"
           style={readingContextType('bodyCopy')}
         >
           Checking reading context…
         </h3>
-        <div className="mt-2 h-3 w-24 animate-pulse rounded bg-white/5" />
+        <div className="mt-2 h-3 w-24 animate-pulse rounded bg-[var(--theme-bg-hover)]" />
       </section>
     )
   }
@@ -37,18 +36,17 @@ export function ReadingContextStatusCard({ isLoading, error }: ReadingContextSta
     return (
       <section
         aria-labelledby="reader-context-unavailable-heading"
-        className="rounded-2xl p-3"
-        style={{ border: '1px solid rgba(6,182,212,0.3)', backgroundColor: 'rgba(6, 182, 212, 0.09)' }}
+        className="rounded-2xl border border-[var(--theme-error)]/30 bg-[var(--theme-error)]/10 p-3"
         role="alert"
       >
         <h3
           id="reader-context-unavailable-heading"
-          className="font-black text-rose-300"
+          className="font-black text-[var(--theme-error)]"
           style={readingContextType('sectionHeading')}
         >
           Local reading context unavailable
         </h3>
-        <p className="mt-1 text-stone-400" style={readingContextType('bodyCopy')}>
+        <p className="mt-1 text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
           {error}
         </p>
       </section>

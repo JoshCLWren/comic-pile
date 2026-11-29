@@ -167,9 +167,10 @@ function enterPendingRollRating() {
 }
 
 vi.mock('../components/DirectReadIssuePanel', () => ({
-  DirectReadIssuePanel: ({ threadTitle, onMigrate }: { threadTitle: string; onMigrate?: () => void }) =>
+  DirectReadIssuePanel: ({ threadTitle, onMigrate, onCancel }: { threadTitle: string; onMigrate?: () => void; onCancel?: () => void }) =>
     <div data-testid="direct-read-issue-panel">
       Manual issue card for {threadTitle}
+      <button type="button" onClick={onCancel}>Cancel reading</button>
       {onMigrate && <button type="button" onClick={onMigrate}>Set up issue tracking</button>}
     </div>,
 }))
@@ -219,9 +220,9 @@ describe('RollPage parent handlers', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'thread' }))
     expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
     expect(spies.setPending).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'update rating' }))
@@ -386,10 +387,35 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
     expect(spies.setPending).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'close modal' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
+  })
+
+  it('returns from an unrelated manual pick to the existing pending rating without a Roll mutation', async () => {
+    const user = userEvent.setup()
+    bootstrapData.pending_thread_id = 2
+    bootstrapData.last_rolled_result = 4
+    bootstrapData.active_thread = { id: 2, title: 'Pending Comic', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4'))
+    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    const picker = screen.getAllByRole('combobox').at(-1)!
+    await user.click(picker)
+    await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
+    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
+    expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
+    expect(screen.queryByTestId('rating-thread-metadata')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4')
+    expect(spies.setPending).not.toHaveBeenCalled()
+    expect(spies.roll).not.toHaveBeenCalled()
+    expect(spies.rate).not.toHaveBeenCalled()
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.setDie).not.toHaveBeenCalled()
+    expect(spies.snooze).not.toHaveBeenCalled()
   })
 
   it('leaves for the queue from the header chrome without dropping the pending read', async () => {

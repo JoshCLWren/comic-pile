@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingPlanAddMaterial from '../components/ReadingPlanAddMaterial'
 
@@ -33,7 +34,7 @@ describe('ReadingPlanAddMaterial', () => {
       source_repository: '/mnt/bigdata/CBL-ReadingLists',
       declared_issue_count: 228, content_hash: 'hash', revision_sha: 'revision',
     }])
-    render(<ReadingPlanAddMaterial planId={77} planName="Alpha Flight" />)
+    render(<MemoryRouter><ReadingPlanAddMaterial planId={77} planName="Alpha Flight" /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Add from CBL' }))
     const candidate = await screen.findByRole('button', { name: 'Alpha Flight 228 issues' })
     expect(candidate).toBeVisible()
@@ -145,7 +146,7 @@ describe('ReadingPlanAddMaterial', () => {
       },
     })
 
-    render(<ReadingPlanAddMaterial planId={77} planName="B.P.R.D." />)
+    render(<MemoryRouter><ReadingPlanAddMaterial planId={77} planName="B.P.R.D." /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Add from CBL' }))
 
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith('B.P.R.D.'))
@@ -174,7 +175,7 @@ describe('ReadingPlanAddMaterial', () => {
   it('shows an empty discovery result without inventing material', async () => {
     mocks.discover.mockResolvedValue([])
 
-    render(<ReadingPlanAddMaterial planId={77} planName="B.P.R.D." />)
+    render(<MemoryRouter><ReadingPlanAddMaterial planId={77} planName="B.P.R.D." /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Add from CBL' }))
 
     expect(await screen.findByText('No matching source lists found.')).toBeInTheDocument()

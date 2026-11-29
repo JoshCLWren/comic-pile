@@ -21,12 +21,6 @@ use std::sync::{
 use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
-/// One private database per test *binary*: every integration test target is a
-/// separate process with its own `DB_LOCK`, so a shared database lets parallel
-/// binaries truncate and reseed each other's rows mid-assertion. Loading the
-/// canonical Alembic fixture into a per-process database keeps schema and data
-/// deterministic without retries, timeouts or hand-written DDL.
-static PRIVATE_DB: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
@@ -36,87 +30,14 @@ const PUBLIC_SOURCE_PATH: &str = "DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const ISSUE_ID: &str = "4000-123";
 const VOLUME_ID: &str = "4050-9";
 
-/// Return a DML-role DSN for a database private to this test process. The admin
-/// DSN creates it and loads the checked-in Alembic schema once; every test in
-/// this binary then resets (truncates) only this database while holding the
-/// crate-wide `DB_LOCK`. Other binaries never touch these rows.
-async fn isolated_test_database_url() -> String {
-    PRIVATE_DB
-        .get_or_init(|| async {
-            // Provision the shared DML role and canonical schema first, so the
-            // role exists cluster-wide before the private database is granted.
-            let dml_shared = comicpile_roll_service::test_support::database_url().await;
-            let admin = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-                .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-            comicpile_roll_service::test_support::assert_safe_test_database(&admin);
-            let with_database = |dsn: &str, database: &str| -> String {
-                let (prefix, _) = dsn
-                    .rsplit_once('/')
-                    .expect("database URL must contain a database name");
-                format!("{prefix}/{database}")
-            };
-
-            // A stable name keeps at most one private database on disk; each
-            // run drops and recreates it. No other integration-test binary uses
-            // this name, so parallel binaries stay isolated from one another.
-            let db_name = "issue_identity_rust_tests".to_string();
-            let (admin_client, connection) = tokio_postgres::connect(&admin, tokio_postgres::NoTls)
-                .await
-                .unwrap();
-            tokio::spawn(async move {
-                let _ = connection.await;
-            });
-            admin_client
-                .batch_execute(&format!("DROP DATABASE IF EXISTS {db_name}"))
-                .await
-                .unwrap();
-            admin_client
-                .batch_execute(&format!("CREATE DATABASE {db_name}"))
-                .await
-                .unwrap();
-            drop(admin_client);
-
-            let admin_private = with_database(&admin, &db_name);
-            let (admin_client, connection) =
-                tokio_postgres::connect(&admin_private, tokio_postgres::NoTls)
-                    .await
-                    .unwrap();
-            tokio::spawn(async move {
-                let _ = connection.await;
-            });
-            let schema = std::fs::read_to_string(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("tests/fixtures/schema/public_schema.sql"),
-            )
-            .expect("canonical Alembic schema fixture");
-            admin_client.batch_execute(&schema).await.unwrap();
-            admin_client
-                .batch_execute(
-                    "REVOKE CREATE ON SCHEMA public FROM PUBLIC; \
-                     REVOKE CREATE ON SCHEMA public FROM roll_test_dml; \
-                     GRANT USAGE ON SCHEMA public TO roll_test_dml; \
-                     GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE \
-                         ON ALL TABLES IN SCHEMA public TO roll_test_dml; \
-                     GRANT USAGE, SELECT, UPDATE \
-                         ON ALL SEQUENCES IN SCHEMA public TO roll_test_dml;",
-                )
-                .await
-                .unwrap();
-            drop(admin_client);
-
-            with_database(&dml_shared, &db_name)
-        })
-        .await
-        .clone()
-}
-
 async fn setup() -> (
     Arc<AppState>,
     String,
     String,
     tokio::sync::MutexGuard<'static, ()>,
 ) {
-    let url = isolated_test_database_url().await;
+    // This process's private clone of the canonical schema (test_support).
+    let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
@@ -2877,7 +2798,7 @@ async fn series_mapping_preview_validation_auth_and_unavailable_scope() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/catalog/series-mappings/preview";
+    let uri = "/api/v2/seriesMappings:preview";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -3380,6 +3301,100 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     fixture.clear();
 }
 
+/// #5922: a series-mapping commit persists the confirmed roster only. Even
+/// with a provider credential configured and a 33-issue roster, no provider
+/// request may be fanned out. Deep metadata is reserved for the exact-issue
+/// open or explicit Retry path, so there is no enqueue/dispatch path to reach
+/// from interactive import either (zero provider calls means zero dispatches).
+#[tokio::test]
+async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
+    // The reset guard held by setup() serializes the process-wide API key, and
+    // this drop guard restores any pre-existing value even if an assert fails.
+    struct ScopedApiKey(Option<String>);
+    impl Drop for ScopedApiKey {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+                None => std::env::remove_var("COMICVINE_API_KEY"),
+            }
+        }
+    }
+
+    let (state, token, csrf, _guard) = setup().await;
+    let _key = ScopedApiKey(std::env::var("COMICVINE_API_KEY").ok());
+    std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
+
+    let fixture = SafeSeriesFixture::new("4050-5922", 59220, 592201);
+    fixture.install();
+    let user_id = me_id(&state, &token).await;
+    fixture.seed(&state, user_id).await;
+
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+
+    let fake = state.recording_fake().expect("recording provider");
+    let calls_before = fake.calls().len();
+    assert_eq!(
+        calls_before, 0,
+        "the fixture-backed preview must not call the provider"
+    );
+
+    let (status, committed) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5922-no-fanout", fixture.safe_row_ids()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["confirmed_issue_ids"].as_array().map(Vec::len),
+        Some(33),
+        "{committed}"
+    );
+
+    let calls = fake.calls();
+    assert!(
+        calls.is_empty(),
+        "committing 33 issues must make zero provider calls: {calls:?}"
+    );
+
+    // Every confirmed identity stores only the lightweight roster metadata.
+    let conn = state.pool.get().await.unwrap();
+    let has_deep_metadata: bool = conn
+        .query_one(
+            "SELECT EXISTS (
+                SELECT 1 FROM issue_external_identity_mappings m
+                JOIN external_identities e ON e.id = m.external_identity_id
+                WHERE m.issue_id = ANY($1::integer[])
+                  AND (jsonb_array_length(
+                           COALESCE(e.metadata_json::jsonb->'creator_credits', '[]'::jsonb)) > 0
+                       OR e.metadata_json::jsonb ? 'deep_metadata_refreshed_at'))",
+            &[&fixture.safe_issue_ids()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !has_deep_metadata,
+        "bulk import must not store hydrated credits or a deep-fetch timestamp"
+    );
+
+    fixture.clear();
+}
+
 #[tokio::test]
 async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes() {
     let (state, token, csrf, _guard) = setup().await;
@@ -3534,7 +3549,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
     .await
     .unwrap();
     drop(conn);
-    let uri = "/api/v1/continuity-plans/700/reading-orders/project-preview";
+    let uri = "/api/v2/continuityPlans/700:previewReadingOrderProjection";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -3560,7 +3575,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
         &state,
         &token,
         &csrf,
-        "/api/v1/continuity-plans/701/reading-orders/project-preview",
+        "/api/v2/continuityPlans/701:previewReadingOrderProjection",
         json!({"reading_order_id": 800}),
     )
     .await;
@@ -3599,7 +3614,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
         &state,
         &token,
         &csrf,
-        "/api/v1/continuity-plans/9999/reading-orders/project-preview",
+        "/api/v2/continuityPlans/9999:previewReadingOrderProjection",
         json!({"reading_order_id": 800}),
     )
     .await;
@@ -3618,7 +3633,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
         &state,
         &token,
         &csrf,
-        "/api/v1/continuity-plans/abc/reading-orders/project-preview",
+        "/api/v2/continuityPlans/abc:previewReadingOrderProjection",
         json!({"reading_order_id": 800}),
     )
     .await;

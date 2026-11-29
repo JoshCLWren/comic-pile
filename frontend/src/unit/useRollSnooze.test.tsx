@@ -1,10 +1,12 @@
 import { renderHook, act } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRollSnooze } from '../pages/RollPage/useRollSnooze'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'
 import type { SnoozeMutationOutcome } from '../hooks/useSnooze'
 import type { RatingThread } from '../pages/RollPage/types'
 import type { RollResponse } from '../types'
+import type { RollBootstrapResponse } from '../types/rollBootstrap'
+import { cast } from '../utils/cast'
 
 function ratingThread(id: number): RatingThread {
   return {
@@ -87,6 +89,11 @@ function renderRollSnooze(
 }
 
 describe('useRollSnooze', () => {
+  beforeEach(() => {
+    globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+    globalThis.sessionStorage.clear()
+  })
+
   it('does not refetch bootstrap after a successful snooze', async () => {
     const mutate = vi.fn().mockResolvedValue(committedOutcome())
     const { result, refetchBootstrap } = renderRollSnooze(mutate)
@@ -200,6 +207,7 @@ describe('useRollSnooze', () => {
     })
 
     expect(reroll).toHaveBeenCalledTimes(1)
+    expect(reroll).toHaveBeenCalledWith(7)
     expect(refetchBootstrap).toHaveBeenCalledTimes(1)
     expect(result.current.state.isRatingView).toBe(false)
     expect(result.current.state.activeRatingThread).toBeNull()
@@ -233,12 +241,56 @@ describe('useRollSnooze', () => {
     })
 
     expect(reroll).toHaveBeenCalledTimes(1)
+    expect(reroll).toHaveBeenCalledWith(7)
     expect(enterRatingView).toHaveBeenCalledWith(
       response.thread_id,
       response.result,
       response,
     )
     expect(refetchBootstrap).not.toHaveBeenCalled()
+  })
+
+  it('reconciles a committed Roll Again when both responses are lost', async () => {
+    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
+    const reroll = vi.fn().mockRejectedValue(timeout)
+    const active_thread = ratingThread(9)
+    // SAFETY: only the pending identity, result and active-thread metadata are read by this recovery fixture.
+    const reconciled = cast<RollBootstrapResponse>({
+      pending_thread_id: 9,
+      last_rolled_result: 1,
+      active_thread,
+    })
+    const refetchBootstrap = vi.fn().mockResolvedValue(reconciled)
+    const enterRatingView = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const snooze = useRollSnooze({
+        state,
+        snoozeMutation: { mutate: vi.fn() },
+        unsnoozeMutation: { mutate: vi.fn() },
+        rerollMutation: { mutate: reroll },
+        refetchBootstrap,
+        enterRatingView,
+      })
+      return { state, snooze }
+    })
+
+    act(() => {
+      result.current.state.setActiveRatingThread(ratingThread(7))
+      result.current.state.setIsRatingView(true)
+    })
+
+    await act(async () => {
+      await result.current.snooze.handleReroll()
+    })
+
+    expect(reroll).toHaveBeenCalledWith(7)
+    expect(refetchBootstrap).toHaveBeenCalledTimes(2)
+    expect(globalThis.document.cookie).toContain('%5B7%5D')
+    expect(enterRatingView).toHaveBeenCalledWith(9, 1, active_thread)
+    expect(result.current.state.errorMessage).toBe('')
   })
 
   it('unsnoozes through the mutation, which owns the refresh', async () => {
