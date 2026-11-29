@@ -12,6 +12,7 @@ import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rol
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
+import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
 
@@ -310,7 +311,7 @@ export function useRollActions({
           } catch (error: unknown) {
             const status = getApiErrorStatus(error)
             const detail = getApiErrorDetail(error)
-            if (status === 409) {
+            if (status === 409 || isAmbiguousNetworkFailure(error)) {
               const recovered = await recoverPendingRollConflict()
               if (!recovered) {
                 rollGuardRef.current = false

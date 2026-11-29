@@ -2,7 +2,7 @@
  * #6029 review P1: the real RollPage after a committed Roll Again whose
  * bootstrap refetch fails. The page must stay on Roll (no Session Error), keep
  * the committed winner in the rating view (a stale bootstrap must not reopen
- * the passed series), show exactly B-H after dismissing, withhold the pool when
+ * the passed series), show exactly B-I after dismissing, withhold the pool when
  * both reads fail, and recover through a refresh-only retry.
  *
  * The Roll writes (useRoll, useSetDie, useDismissPending, useResetDice,
@@ -142,8 +142,8 @@ function fakeServer() {
   const state: FakeServerState = { die: 6, pending: null, failBootstrap: false, failEligible: false }
   const committedPool = (snoozed: readonly number[]) =>
     Array.from({ length: 12 }, (_, index) => index + 1)
-      .slice(0, state.die)
       .filter((id) => !snoozed.includes(id))
+      .slice(0, state.die)
 
   const post = vi.fn(async (path: string, body?: unknown) => {
     if (path === '/v2/roll/offer') {
@@ -262,7 +262,35 @@ beforeEach(async () => {
 })
 
 describe('RollPage through a committed Roll Again with failing reads (#6029)', () => {
-  it('keeps the committed winner, shows exact B-H, withholds a pool it cannot vouch for and recovers', async () => {
+  it('reconciles a lost reroll response without reopening the passed series', async () => {
+    renderRollPage()
+    await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
+    expect(server.state.pending).toBe(1)
+
+    // The server committed d8/series 2, but the client received no offer
+    // response. Reconciliation must restore the cookie and committed view.
+    server.state.die = 8
+    server.state.pending = 2
+    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
+    server.rollApi.roll = vi.fn().mockRejectedValue(timeout)
+
+    fireEvent.click(screen.getByTestId('reroll-offer'))
+    await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 2'))
+    expect(readRollSnoozes()).toEqual([1])
+    expect(screen.getByTestId('comic-roll-result')).toHaveTextContent('d8')
+
+    fireEvent.click(screen.getByTestId('cancel-roll'))
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
+    expect(faces()).not.toContain('Series 1')
+  })
+
+  it('keeps the committed winner, shows exact B-I, withholds a pool it cannot vouch for and recovers', async () => {
     renderRollPage()
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
@@ -284,10 +312,10 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     expect(screen.queryAllByText('Series 1')).toHaveLength(0)
     expect(screen.getByTestId('reroll-offer')).toBeInTheDocument()
 
-    // Dismiss returns to the board: exactly B-H at d8, never B-F or series 1.
+    // Dismiss returns to the board: exactly B-I at d8, never B-F or series 1.
     fireEvent.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8)))
-    expect(screen.getByText('7 in play')).toBeInTheDocument()
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
     // The committed cancel left the rating view; only the refresh is reported.
@@ -308,8 +336,8 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     server.state.failBootstrap = false
     server.state.failEligible = false
     fireEvent.click(within(screen.getByTestId('roll-pool-unavailable')).getByRole('button', { name: 'Retry refresh' }))
-    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10)))
-    expect(screen.getByText('9 in play')).toBeInTheDocument()
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
+    expect(screen.getByText('10 in play')).toBeInTheDocument()
     expect(server.post.mock.calls.length).toBe(writes)
   })
 })

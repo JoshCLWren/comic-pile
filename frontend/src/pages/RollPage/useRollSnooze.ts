@@ -1,3 +1,9 @@
+import { queryClient } from '../../query/queryClient'
+import { applyRecoveredRollOffer } from '../../query/cacheEffects'
+import {
+  isAmbiguousNetworkFailure,
+  reconcileAmbiguousRollOffer,
+} from '../../hooks/rollMutationReconciliation'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RollBootstrapResponse } from '../../types/rollBootstrap'
 import type { RollResponse } from '../../types'
@@ -14,7 +20,7 @@ interface UseRollSnoozeParams {
     refreshError?: unknown
     retryRefresh?: () => Promise<boolean>
   }
-  rerollMutation?: { mutate: () => Promise<RollResponse> }
+  rerollMutation?: { mutate: (expectedPendingThreadId?: number) => Promise<RollResponse> }
   unsnoozeMutation: { mutate: (threadId: number) => Promise<RollUnsnoozeResponse> }
   enterRatingView?: (
     threadId: number | null,
@@ -75,8 +81,9 @@ export function useRollSnooze({
    */
   async function handleReroll() {
     if (!rerollMutation) return
+    const expectedPendingThreadId = state.activeRatingThread?.id ?? undefined
     try {
-      const response = await rerollMutation.mutate()
+      const response = await rerollMutation.mutate(expectedPendingThreadId)
       if (enterRatingView) {
         // Use the offer response directly so a failed background refresh cannot
         // leave the just-snoozed thread open in the rating view.
@@ -91,6 +98,47 @@ export function useRollSnooze({
       }
       setErrorMessage('')
     } catch (error: unknown) {
+      if (
+        expectedPendingThreadId !== undefined
+        && isAmbiguousNetworkFailure(error)
+      ) {
+        try {
+          const recovered = await reconcileAmbiguousRollOffer(
+            expectedPendingThreadId,
+            {
+              get: async () => {
+                const latest = await refetchBootstrap()
+                if (!latest) throw new Error('Roll state could not be reconciled')
+                return latest
+              },
+            },
+            () => applyRecoveredRollOffer(queryClient),
+          )
+          if (recovered.committed) {
+            const pendingId = recovered.bootstrap.pending_thread_id
+            if (pendingId != null && enterRatingView) {
+              await enterRatingView(
+                pendingId,
+                recovered.bootstrap.last_rolled_result,
+                recovered.bootstrap.active_thread,
+              )
+            } else {
+              setIsRolling(false)
+              setIsRatingView(false)
+              setRolledResult(null)
+              setSelectedThreadId(null)
+              setActiveRatingThread(null)
+            }
+            setErrorMessage('')
+            return
+          }
+        } catch (recoveryError: unknown) {
+          setErrorMessage(
+            `Roll Again may have committed, but its state could not be refreshed. ${getApiErrorDetail(recoveryError)}`,
+          )
+          return
+        }
+      }
       setErrorMessage(getApiErrorDetail(error))
     }
   }

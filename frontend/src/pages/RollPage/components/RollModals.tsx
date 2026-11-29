@@ -1,7 +1,6 @@
 import type { ChangeEvent, FormEvent } from 'react'
 import { useMemo, useState } from 'react'
 import Modal from '../../../components/Modal'
-import { DirectReadIssuePanel } from '../../../components/DirectReadIssuePanel'
 import MigrationDialog from '../../../components/MigrationDialog'
 import SimpleMigrationDialog from '../../../components/SimpleMigrationDialog'
 import ShuffleQueueDialog from '../../QueuePage/ShuffleQueueDialog'
@@ -112,9 +111,6 @@ interface RollModalsProps {
   resetDiceError: string
   setDiePending: boolean
   isActionSheetOpen: boolean
-  isDirectReadOpen: boolean
-  onCloseDirectRead: () => void
-  onMigrateDirectRead?: () => void
   selectedThread: RollBootstrapThread | null
   /**
    * The reading session's pending thread. The native Roll offer acts on this
@@ -167,9 +163,6 @@ export function RollModals({
   resetDiceError,
   setDiePending,
   isActionSheetOpen,
-  isDirectReadOpen,
-  onCloseDirectRead,
-  onMigrateDirectRead,
   selectedThread,
   pendingThreadId,
   onCloseActionSheet,
@@ -260,23 +253,6 @@ export function RollModals({
           </button>
         </form>
       </Modal>
-
-      {isDirectReadOpen && selectedThread && (
-        <Modal
-          isOpen={isDirectReadOpen}
-          title={`Read ${selectedThread.title}`}
-          onClose={onCloseDirectRead}
-          size="large"
-        >
-          <DirectReadIssuePanel
-            key={selectedThread.id}
-            threadId={selectedThread.id}
-            threadTitle={selectedThread.title}
-            preferredIssueId={selectedThread.issue_id}
-            onMigrate={onMigrateDirectRead}
-          />
-        </Modal>
-      )}
 
       <Modal isOpen={isDieModalOpen} title="Select Die" onClose={onCloseDieModal}>
         <p className="mb-3 text-xs text-[var(--theme-text-muted)]">
