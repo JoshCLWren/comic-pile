@@ -359,7 +359,11 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         "Roll Again snoozes the passed series"
     );
     assert_eq!(second["die_size"], 8);
-    assert_eq!(reader.snooze_events().await, 1, "one committed snooze event");
+    assert_eq!(
+        reader.snooze_events().await,
+        1,
+        "one committed snooze event"
+    );
     let b = second["thread_id"].as_i64().unwrap() as i32;
     assert_ne!(b, a);
     assert!(window(&threads, 8, &[a]).contains(&b));
