@@ -170,7 +170,12 @@ WITH bounds AS (
 ),
 scan_window AS (
     SELECT b.*,
-           GREATEST(b.from_date, b.today - $7::int) AS horizon_from,
+           -- The current streak is defined on consecutive reader-local dates
+           -- with no range qualifier (unlike the range-scoped longest streak),
+           -- so it must see the whole bounded horizon even when the reader
+           -- selects a short calendar range (#5694). Calendar, totals, series
+           -- and ratings below remain scoped to from_date..to_date.
+           b.today - $7::int AS horizon_from,
            GREATEST(b.to_date, b.today) AS horizon_to
       FROM bounds b
 ),
@@ -287,12 +292,16 @@ totals AS (
       FROM range_effective
 ),
 ratings AS (
-    SELECT DISTINCT ON (issue_id) issue_id, rating
-      FROM raw
-     WHERE type = 'rate' AND rating IS NOT NULL
-       AND context->>'dice_command_key' IS NULL
-       AND context->>'undone_by_snapshot_id' IS NULL
-     ORDER BY issue_id, timestamp DESC, id DESC
+    -- Ratings stay scoped to the selected range even though `raw` now spans
+    -- the full streak horizon, so a short range never reports stale ratings.
+    SELECT DISTINCT ON (e.issue_id) e.issue_id, e.rating
+      FROM raw e
+      CROSS JOIN scan_window w
+     WHERE e.type = 'rate' AND e.rating IS NOT NULL
+       AND e.local_day BETWEEN w.from_date AND w.to_date
+       AND e.context->>'dice_command_key' IS NULL
+       AND e.context->>'undone_by_snapshot_id' IS NULL
+     ORDER BY e.issue_id, e.timestamp DESC, e.id DESC
 ),
 rating_totals AS (
     SELECT count(*)::int AS rated_issues,

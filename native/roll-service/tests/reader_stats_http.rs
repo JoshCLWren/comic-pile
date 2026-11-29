@@ -639,3 +639,44 @@ async fn undoing_a_mark_unread_restores_state_without_fabricating_a_read() {
     assert_eq!(reads_on(&body, "2026-11-29"), 0, "{body}");
     assert_eq!(body["current_streak"], 0, "{body}");
 }
+
+#[tokio::test]
+async fn current_streak_is_not_truncated_by_a_short_selected_range() {
+    let (state, _guard) = database().await;
+    let (token, csrf, user_id) = register(&state, "stats_short_range").await;
+    let thread = insert_thread(&state, user_id, "Short Range Series").await;
+    // Eight consecutive reading days ending yesterday. All are inside the
+    // ten-year horizon but most fall outside a short selected range.
+    let today = Utc::now().date_naive();
+    for offset in [8_i64, 7, 6, 5, 4, 3, 2, 1] {
+        let date = today - chrono::Duration::days(offset);
+        let at = format!("{date}T12:00:00Z");
+        let issue_id = 700 + offset as i32;
+        insert_issue(&state, thread, issue_id).await;
+        insert_event(
+            &state,
+            user_id,
+            "issue_read",
+            &at,
+            thread,
+            issue_id,
+            None,
+            None,
+            None,
+        )
+        .await;
+    }
+
+    let auth = (token.as_str(), csrf.as_str());
+    // A four-day selection covers only the last three of those reading days.
+    let (status, body) = send(&state, auth, "/api/v2/readerStats?days=4&timezone=UTC").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total_reads"], 3, "{body}");
+    assert_eq!(body["calendar"].as_array().unwrap().len(), 4, "{body}");
+    // Totals and calendar honor the selection, but the current streak is the
+    // full active run through yesterday, not a truncated range artifact.
+    assert_eq!(body["current_streak"], 8, "{body}");
+    assert_eq!(body["today_read"], false, "{body}");
+    // Longest streak remains explicitly scoped to the selected history.
+    assert_eq!(body["longest_streak"], 3, "{body}");
+}
