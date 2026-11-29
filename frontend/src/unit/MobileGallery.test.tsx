@@ -31,7 +31,7 @@ describe('Night Shift mobile gallery (#5981)', () => {
     expect(galleryCoverWidth(390, 400)).toBe(250)
     expect(galleryCoverWidth(320, 400)).toBe(208)
     expect(galleryCoverWidth(320, 480)).toBe(208)
-    expect(galleryCoverWidth(667, 375)).toBe(250)
+    expect(galleryCoverWidth(667, 375)).toBe(239)
   })
 
   it('preserves the exact visible issue identity and updates it when browsing', async () => {

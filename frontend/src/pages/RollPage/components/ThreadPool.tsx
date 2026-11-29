@@ -307,7 +307,7 @@ export function ThreadPool({
           </div>
         ) : isMobile ? (
           <MobileGallery
-            pool={pool}
+            pool={displayPool}
             cardByIssueId={cardByIssueId}
             dieSlot={view.dieSlot}
             isRolling={view.isRolling ?? false}
@@ -316,7 +316,7 @@ export function ThreadPool({
           />
         ) : (
           <CoverBoard
-            pool={pool}
+            pool={displayPool}
             cardByIssueId={cardByIssueId}
             dieSlot={view.dieSlot}
             dieSize={dieSize ?? pool.length}
