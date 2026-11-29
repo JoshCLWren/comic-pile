@@ -18,7 +18,6 @@ interface SyntheticState {
   alias: string | null
   mappingState: string
   bulkUndoAvailable: boolean
-  bulkUndone: boolean
   duplicatePreviewed: boolean
   duplicateApplied: boolean
   duplicateUndone: boolean
@@ -618,7 +617,7 @@ test('synthetic cycle is caught before commit and authored order changes only by
   await expect(conflict).toContainText('This list places #109 before #105.')
   const rows = page.getByTestId('reading-list-reader-entry')
   await expect(rows.nth(0)).toContainText('#1')
-  await expect(rows.nth(0)).toContainText('(109)')
+  await expect(rows.nth(0)).toContainText('Provider #109')
   await expect(rows.nth(1)).toContainText('#2')
   await expect(rows.nth(1)).toContainText('(105)')
   await conflict.getByTestId('recovery-review-reading-order').focus()
