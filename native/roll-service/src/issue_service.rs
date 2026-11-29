@@ -2533,6 +2533,57 @@ mod tests {
         assert_eq!(err.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 
+    /// #6039 / A11/A26: a transaction that fails before commit must leave no
+    /// effect, and a retry with the same idempotency key must produce exactly
+    /// one rating/read event, undo snapshot and Roll effect — never a replay
+    /// of an uncertain or rolled-back commit.
+    #[tokio::test]
+    async fn rollback_before_commit_then_replay_has_exactly_one_effect() {
+        let Some((mut client, _db_guard)) = roll_offer_fixture().await else {
+            return;
+        };
+        let user = AuthenticatedUser::for_test(1);
+        let request = roll_offer(Some(4.5), "db-resilience-rollback-001");
+        {
+            let tx = client.transaction().await.unwrap();
+            let first = persist(&tx, user, 101, &request).await.unwrap();
+            assert!(!first.replayed);
+            // Simulate a failed/abandoned commit: dropping the transaction
+            // rolls it back, so no mutation is visible.
+            drop(tx);
+        }
+        let before: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rollback-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(before, 0, "an uncommitted transaction left no event");
+
+        let tx = client.transaction().await.unwrap();
+        let replay = persist(&tx, user, 101, &request).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(!replay.replayed, "the rolled-back attempt left no receipt");
+        let after: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rollback-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(after, 1, "exactly one logical rating/read event");
+        let snapshots: i64 = client
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(snapshots, 1, "exactly one undo point");
+        assert_eq!(current_die(&client, 1).await, 6);
+    }
+
     /// #6039 / A24: the exact production symptom — the first pool acquisition
     /// times out and the next succeeds — must return success in the *original*
     /// authenticated PATCH, with one logical read/rating and one undo point.
