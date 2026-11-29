@@ -680,7 +680,7 @@ export default function RollPage() {
               <div
                 className={`roll-rate-stage ${coverFlight ? 'roll-rate-stage-entering' : ''}`}
               >
-                <RatingView data={ratingViewData} />
+                <RatingView data={ratingViewData} coverUrl={ratingArtUrl} />
               </div>
             ) : null}
 

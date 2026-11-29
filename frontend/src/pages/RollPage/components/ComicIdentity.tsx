@@ -15,6 +15,7 @@ import { CreatorName } from './CreatorName'
 import { useResponsive } from '../../../utils/responsive'
 
 interface ComicIdentityProps {
+  coverUrl?: string | null
   issueId: number | null | undefined
 }
 
@@ -59,7 +60,7 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
   const relatedIssueIds = useMemo(() => {
     if (!metadata) return []
@@ -120,7 +121,7 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
     }
   }, [metadata])
 
-  const imageUrl = metadata?.image_url ?? null
+  const imageUrl = coverUrl ?? metadata?.image_url ?? null
   const coverRatio = imageUrl ? coverRatios[imageUrl] ?? null : null
   const coverAspectRatio = coverRatio ?? COVER_RATIO_FALLBACK
   const coverWidthCapVh = COVER_HEIGHT_CAP_VH * coverAspectRatio
@@ -304,106 +305,118 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
     )
   }
 
-  if (!issueId) return null
-  if (isLoading) {
-    return (
-      <div
-        data-testid="comic-cover"
-        data-cover-aspect-ratio={coverAspectRatio}
-        data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
-        data-cover-width-cap-vh={coverWidthCapVh}
-        aria-label="Loading comic details"
-        className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)] animate-pulse"
-        style={{ ...coverStyle, ...coverFrameBorder }}
-      />
-    )
-  }
-  if (isError) {
-    return (
-      <div role="alert" className="surface-panel space-y-2 rounded-xl p-3 text-sm">
-        <p className="text-[var(--theme-error)]">
-          Could not load comic details{error ? `: ${error.message}` : '.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
-        >
-          Retry comic details
-        </button>
-      </div>
-    )
-  }
-  if (!metadata) return null
+  if (!issueId || (!imageUrl && !metadata && !isLoading && !isError)) return null
 
-  const date = formatDate(metadata.store_date) ?? formatDate(metadata.cover_date)
-  const creatorsToShow = showAllCreators ? metadata.creators : metadata.creators.slice(0, CREATOR_LIMIT)
-  const hasMoreCreators = metadata.creators.length > CREATOR_LIMIT
-  const isLongSummary = metadata.description != null && metadata.description.length > SUMMARY_LONG_THRESHOLD
+  const cover = imageUrl || metadata ? (
+    <div
+      data-testid="comic-cover"
+      data-cover-aspect-ratio={coverAspectRatio}
+      data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
+      data-cover-width-cap-vh={coverWidthCapVh}
+      className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)]"
+      style={{ ...coverStyle, ...coverFrameBorder }}
+    >
+      <ComicIssueCover
+        coverImageUrl={imageUrl}
+        threadTitle={metadata?.series_name ?? 'Comic'}
+        issueNumber={metadata?.issue_number ?? '?'}
+        variant="featured"
+        frameClassName="h-full w-full"
+        frameStyle={{ aspectRatio: 'auto' }}
+        imageClassName="h-full w-full object-contain"
+        altText=""
+        placeholderTestId="cover-placeholder"
+        onImageLoad={(img) => {
+          const { naturalWidth, naturalHeight } = img
+          if (naturalWidth > 0 && naturalHeight > 0 && imageUrl) {
+            const nextRatio = naturalWidth / naturalHeight
+            setCoverRatios((previous) => {
+              if (previous[imageUrl] === nextRatio) return previous
+              return { ...previous, [imageUrl]: nextRatio }
+            })
+          }
+        }}
+      >
+        <div className="absolute bottom-2 left-2 right-2 flex justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            aria-label="View cover larger"
+            title="View larger"
+          >
+            <EyeIcon className="w-4 h-4" />
+          </button>
+          {metadata?.comicvine_url && (
+            <a
+              href={metadata.comicvine_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              aria-label="Open on ComicVine"
+              title="Open in ComicVine"
+            >
+              <ArrowTopRightOnSquareIcon className="w-4 h-4" />
+            </a>
+          )}
+        </div>
+      </ComicIssueCover>
+    </div>
+  ) : isLoading ? (
+    <div
+      data-testid="comic-cover"
+      data-cover-aspect-ratio={coverAspectRatio}
+      data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
+      data-cover-width-cap-vh={coverWidthCapVh}
+      aria-label="Loading comic details"
+      className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)] animate-pulse"
+      style={{ ...coverStyle, ...coverFrameBorder }}
+    />
+  ) : null
+
+  const coverViewer = (
+    <Modal
+      isOpen={isModalOpen}
+      title="Comic Cover"
+      onClose={() => setIsModalOpen(false)}
+      data-testid="cover-viewer-modal"
+      size="large"
+    >
+      {imageUrl && (
+        <ImageWithLoading
+          src={imageUrl}
+          alt={metadata?.name ?? 'Comic cover'}
+          className="w-full rounded-lg"
+        />
+      )}
+    </Modal>
+  )
+
+  const date = formatDate(metadata?.store_date ?? null) ?? formatDate(metadata?.cover_date ?? null)
+  const creators = metadata?.creators ?? []
+  const creatorsToShow = showAllCreators ? creators : creators.slice(0, CREATOR_LIMIT)
+  const hasMoreCreators = creators.length > CREATOR_LIMIT
+  const isLongSummary = metadata?.description != null && metadata.description.length > SUMMARY_LONG_THRESHOLD
 
   return (
     <>
-    <section
-      aria-label={metadata.name || 'Comic details'}
-      className="w-full space-y-4"
-    >
-      <div
-        data-testid="comic-cover"
-        data-cover-aspect-ratio={coverAspectRatio}
-        data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
-        data-cover-width-cap-vh={coverWidthCapVh}
-        className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)]"
-        style={{ ...coverStyle, ...coverFrameBorder }}
-      >
-        <ComicIssueCover
-          coverImageUrl={metadata.image_url}
-          threadTitle={metadata.series_name ?? 'Comic'}
-          issueNumber={metadata.issue_number ?? '?'}
-          variant="featured"
-          frameClassName="h-full w-full"
-          frameStyle={{ aspectRatio: 'auto' }}
-          imageClassName="h-full w-full object-contain"
-          altText=""
-          placeholderTestId="cover-placeholder"
-          onImageLoad={(img) => {
-            const { naturalWidth, naturalHeight } = img
-            const currentImageUrl = metadata?.image_url
-            if (naturalWidth > 0 && naturalHeight > 0 && currentImageUrl) {
-              const nextRatio = naturalWidth / naturalHeight
-              setCoverRatios((previous) => {
-                if (previous[currentImageUrl] === nextRatio) return previous
-                return { ...previous, [currentImageUrl]: nextRatio }
-              })
-            }
-          }}
-        >
-          <div className="absolute bottom-2 left-2 right-2 flex justify-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-              aria-label="View cover larger"
-              title="View larger"
-            >
-              <EyeIcon className="w-4 h-4" />
-            </button>
-            {metadata.comicvine_url && (
-              <a
-                href={metadata.comicvine_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-                aria-label="Open on ComicVine"
-                title="Open in ComicVine"
-              >
-                <ArrowTopRightOnSquareIcon className="w-4 h-4" />
-              </a>
-            )}
-          </div>
-        </ComicIssueCover>
-      </div>
-
-      <div className="space-y-3">
+    <section aria-label={metadata?.name || 'Comic details'} className="w-full space-y-4">
+      {cover}
+      {isError && (
+        <div role="alert" className="surface-panel space-y-2 rounded-xl p-3 text-sm">
+          <p className="text-[var(--theme-error)]">
+            Could not load comic details{error ? `: ${error.message}` : '.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+          >
+            Retry comic details
+          </button>
+        </div>
+      )}
+      {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-dim)]">{date}</p>
         )}
@@ -666,7 +679,7 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
             View issue on ComicVine
           </a>
         )}
-      </div>
+      </div>}
     </section>
     {addDialogData && (
       <AddToComicPileDialog
@@ -684,21 +697,8 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
         }}
       />
     )}
-    <Modal
-      isOpen={isModalOpen}
-      title="Comic Cover"
-      onClose={() => setIsModalOpen(false)}
-      data-testid="cover-viewer-modal"
-      size="large"
-    >
-      {metadata.image_url && (
-        <ImageWithLoading
-          src={metadata.image_url}
-          alt={metadata.name ?? 'Comic cover'}
-          className="w-full rounded-lg"
-        />
-      )}
-    </Modal>
+
+    {coverViewer}
     </>
   )
 }

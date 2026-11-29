@@ -479,6 +479,25 @@ describe('ComicIdentity', () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 
+  it('keeps the issue-card cover visible while Comic Vine details load and fail', async () => {
+    const coverUrl = 'https://images.example/issue-card.jpg'
+    getIntelligence
+      .mockRejectedValueOnce(Object.assign(new Error('metadata unavailable'), {
+        response: { status: 400 },
+      }))
+      .mockResolvedValueOnce(null)
+
+    renderWithToast(<ComicIdentity issueId={902} coverUrl={coverUrl} />)
+    const cover = screen.getByTestId('comic-cover').querySelector('img')
+    expect(cover).toHaveAttribute('src', coverUrl)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('metadata unavailable')
+    expect(cover).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry comic details' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(cover).toBeVisible()
+  })
+
   it('ignores a response that arrives after the component unmounts', async () => {
     let resolveRequest: ((value: null) => void) | undefined
     getIntelligence.mockImplementation(() => new Promise((resolve) => {
