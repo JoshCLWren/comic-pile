@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-29T10:52:36+00:00",
+  "generated_at": "2026-11-29T10:54:44+00:00",
   "models": [
     {
       "health": {
@@ -23732,7 +23732,7 @@
   },
   "counts_generated_at": "2026-11-29T10:34:37.162767+00:00",
   "model_exclusions": {
-    "generated_at": "2026-11-29T10:52:37Z",
+    "generated_at": "2026-11-29T10:54:45Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -23754,8 +23754,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-11-29T10:52:37.434380+00:00",
-    "days_elapsed": 28.453,
+    "checked_at": "2026-11-29T10:54:45.873586+00:00",
+    "days_elapsed": 28.455,
     "days_in_month": 30.0,
     "days_left": 1.55,
     "in_use": true,
@@ -23776,8 +23776,8 @@
         "database": 87556983,
         "organization": 87556983,
         "owner_target": 50000000,
-        "projected_database": 92317488,
-        "projected_organization": 92317488,
+        "projected_database": 92310999,
+        "projected_organization": 92310999,
         "projected_share": 0.1846,
         "share_used": 0.1751
       },
@@ -23786,18 +23786,18 @@
         "database": 301358,
         "organization": 301358,
         "owner_target": 1000000,
-        "projected_database": 317743,
-        "projected_organization": 317743,
+        "projected_database": 317721,
+        "projected_organization": 317721,
         "projected_share": 0.0318,
         "share_used": 0.0301
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 30142464,
-        "organization": 30142464,
+        "database": 30138368,
+        "organization": 30138368,
         "owner_target": 250000000,
-        "projected_database": 30142464,
-        "projected_organization": 30142464,
+        "projected_database": 30138368,
+        "projected_organization": 30138368,
         "projected_share": 0.006,
         "share_used": 0.006
       }
@@ -23815,7 +23815,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-11-29T10:52:40+00:00",
+    "checked_at": "2026-11-29T10:54:48+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -24003,7 +24003,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-11-29T10:52:40Z",
+    "generated_at": "2026-11-29T10:54:49Z",
     "groups": [
       {
         "count": 6,
@@ -24087,7 +24087,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-11-29T10:50:29+00:00",
+    "generated_at": "2026-11-29T10:53:27+00:00",
     "items": [
       {
         "action": "review",
@@ -24110,17 +24110,8 @@
       {
         "action": "merge-conflict",
         "lane": 3,
-        "priority": 2,
-        "rank": 3,
-        "stage": "factory:review",
-        "target": "pr:6084",
-        "title": "CBL replacement UI: connect reviewed screen to transactional source-aware replace and Undo"
-      },
-      {
-        "action": "merge-conflict",
-        "lane": 3,
         "priority": 0,
-        "rank": 4,
+        "rank": 3,
         "stage": "factory:changes-requested",
         "target": "pr:6075",
         "title": "refactor(roll-service): retire the Option E rollout flag and execution_mode (#5989)"
@@ -24129,7 +24120,7 @@
         "action": "merge-conflict",
         "lane": 3,
         "priority": 0,
-        "rank": 5,
+        "rank": 4,
         "stage": "factory:changes-requested",
         "target": "pr:6080",
         "title": "Add canonical v2 bugReports Create (#5954)"
@@ -24138,7 +24129,7 @@
         "action": "merge-conflict",
         "lane": 3,
         "priority": 0,
-        "rank": 6,
+        "rank": 5,
         "stage": "factory:review",
         "target": "pr:6085",
         "title": "feat(roll): unify exact-issue candidate actions"
@@ -24147,7 +24138,7 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 7,
+        "rank": 6,
         "stage": "factory:review",
         "target": "pr:6086",
         "title": "Add comic-faced Three.js solids for Roll (#6044)"
@@ -24155,48 +24146,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-11-29T10:52:40Z",
+    "generated_at": "2026-11-29T10:54:50Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1795948105,
-          "buckets": {
-            "reader": 8,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 2383,
-            "reset": 1795948210
-          },
-          "cache_hits": 0,
-          "github": 13,
-          "label": "dispatch pr:6071",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ],
-            [
-              "api GET repos/R/commits/main/check-runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1795948239,
           "buckets": {
@@ -24625,48 +24577,48 @@
             ]
           ],
           "writes": 13
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1795946437,
+          "at": 1795949608,
           "buckets": {
-            "reader": 27,
-            "workflow": 8
+            "reader": 85,
+            "workflow": 32
           },
           "budget": {
             "limit": 5000,
-            "remaining": 3688,
-            "reset": 1795948210
+            "remaining": 4131,
+            "reset": 1795951816
           },
-          "cache_hits": 0,
-          "github": 35,
-          "label": "merge drain",
-          "paginated": 18,
+          "cache_hits": 2,
+          "github": 117,
+          "label": "dispatch roster",
+          "paginated": 23,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              12
+              "api GET repos/R/pulls/N",
+              24
             ],
             [
-              "api GET repos/R/pulls paginate",
-              3
+              "api GET repos/R/issues/N",
+              17
             ],
             [
               "api GET repos/R/issues",
-              2
+              15
             ],
             [
-              "gh pr list",
-              2
+              "api GET repos/R/issues/N/comments paginate",
+              14
             ],
             [
-              "api GET repos/R/pulls",
-              1
+              "api POST graphql",
+              12
             ]
           ],
-          "writes": 2
-        },
+          "writes": 15
+        }
+      ],
+      "merge": [
         {
           "at": 1795946695,
           "buckets": {
@@ -25095,6 +25047,45 @@
             ]
           ],
           "writes": 2
+        },
+        {
+          "at": 1795949686,
+          "buckets": {
+            "reader": 69,
+            "workflow": 23
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3961,
+            "reset": 1795951816
+          },
+          "cache_hits": 0,
+          "github": 92,
+          "label": "merge drain",
+          "paginated": 27,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              16
+            ],
+            [
+              "gh pr view",
+              13
+            ],
+            [
+              "api GET repos/R/pulls/N",
+              5
+            ],
+            [
+              "api GET repos/R/pulls/N/files paginate",
+              4
+            ],
+            [
+              "gh pr list",
+              3
+            ]
+          ],
+          "writes": 10
         }
       ]
     }
