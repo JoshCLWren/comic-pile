@@ -4,7 +4,7 @@ import test from 'node:test';
 import {_generateVercelDocument, _loadRouteFragments} from './generate_route_burndown.mjs';
 import {slimNativeRollRoutes, parseSegments, routesMayOverlap} from './vercel_slim_routes.mjs';
 
-const ROLL = '/api/native_roll.rs';
+const ROLL = '/api/native_api.rs';
 const SHADOW = '/api/shadow.ingress';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -38,7 +38,7 @@ test('slim vercel routes resolve identically to the full route list', () => {
   const previous = json('vercel.json');
   const full = _generateVercelDocument(previous, fragments, {slim: false}).routes;
   const slim = _generateVercelDocument(previous, fragments, {slim: true}).routes;
-  assert.ok(slim.length < full.length, 'slim list must drop redundant native_roll routes');
+  assert.ok(slim.length < full.length, 'slim list must drop redundant native_api routes');
   const inventory = json('docs/api/v2-route-inventory.json');
   const templates = allTemplates(inventory, fragments);
   let checked = 0;
@@ -86,22 +86,19 @@ test('synthetic: a roll route is dropped unless a later non-native route overlap
   assert.deepEqual(out, [shadowed, shadow, shadowOther, catchAll, spa]);
 });
 
-test('the future native_api spelling is slimmed exactly like the canonical destination', () => {
-  const future = '/api/native_api.rs';
-  const free = {src: '^/api/v2/free$', methods: ['GET'], dest: future};
-  const needed = {src: '^/api/v2/needed$', methods: ['GET'], dest: future};
+test('the canonical native_api destination is slimmed and the removed spelling is not', () => {
+  const free = {src: '^/api/v2/free$', methods: ['GET'], dest: ROLL};
+  const needed = {src: '^/api/v2/needed$', methods: ['GET'], dest: ROLL};
   const shadow = {src: '^/api/v2/needed$', methods: ['GET'], dest: SHADOW};
-  const catchAll = {src: '/api(?:/.*)?', dest: future};
-  const routes = [free, needed, shadow, catchAll];
+  const catchAll = {src: '/api(?:/.*)?', dest: ROLL};
   assert.deepEqual(
-    slimNativeRollRoutes(routes, new Set([free, needed])),
+    slimNativeRollRoutes([free, needed, shadow, catchAll], new Set([free, needed])),
     [needed, shadow, catchAll],
   );
-  // Non-native routes are never treated as the native ingress.
-  const shadowOnly = {src: '^/api/v2/only-shadow$', methods: ['GET'], dest: SHADOW};
+  const legacy = {src: '^/api/v2/legacy$', methods: ['GET'], dest: '/api/native_roll.rs'};
   assert.deepEqual(
-    slimNativeRollRoutes([shadowOnly, catchAll], new Set([shadowOnly])),
-    [shadowOnly, catchAll],
+    slimNativeRollRoutes([legacy, catchAll], new Set([legacy])),
+    [legacy, catchAll],
   );
 });
 

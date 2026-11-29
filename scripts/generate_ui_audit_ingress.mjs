@@ -9,8 +9,8 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {canonicalNativeDest, RUST_DEST} from './vercel_builds.mjs';
 
-// The whole /api surface is served by the single native Rust ingress, whether
-// the manifest spells it with the legacy or the future entrypoint name.
+// The whole /api surface is served by the single canonical native Rust ingress.
+// The temporary entrypoint alias is gone, so every other destination is retired.
 const RUST = {has: dest => canonicalNativeDest(dest) === RUST_DEST};
 const FALLBACK = '/api(?:/.*)?';
 const ALL_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
