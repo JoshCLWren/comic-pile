@@ -310,7 +310,7 @@
         "query",
         "transactional-mutation"
       ],
-      "route_count": 23,
+      "route_count": 22,
       "sample_routes": [
         "POST /api/bug-reports/",
         "GET /api/threads/{thread_id}",
@@ -538,8 +538,8 @@
     }
   ],
   "summary": {
-    "live_routes": 219,
-    "covered_routes": 219,
+    "live_routes": 218,
+    "covered_routes": 218,
     "family_count": 11
   }
 }

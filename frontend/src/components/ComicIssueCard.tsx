@@ -21,6 +21,7 @@ interface ComicIssueCoverArtworkProps {
   imageClassName: string
   altText?: string
   onImageLoad?: (img: HTMLImageElement) => void
+  onImageError?: () => void
   placeholderTestId: string
   children?: ReactNode
 }
@@ -33,6 +34,7 @@ function ComicIssueCoverArtwork({
   imageClassName,
   altText,
   onImageLoad,
+  onImageError,
   placeholderTestId,
   children,
 }: ComicIssueCoverArtworkProps) {
@@ -49,7 +51,10 @@ function ComicIssueCoverArtwork({
           loading={eager ? 'eager' : 'lazy'}
           className={imageClassName}
           onLoad={onImageLoad}
-          onError={() => setFailedUrl(coverImageUrl)}
+          onError={() => {
+            setFailedUrl(coverImageUrl)
+            onImageError?.()
+          }}
         />
       ) : (
         <div
@@ -85,6 +90,7 @@ export function ComicIssueCover({
   testId = 'comic-issue-cover',
   placeholderTestId = 'comic-issue-cover-placeholder',
   onImageLoad,
+  onImageError,
   children,
 }: {
   coverImageUrl: string | null
@@ -100,6 +106,7 @@ export function ComicIssueCover({
   testId?: string
   placeholderTestId?: string
   onImageLoad?: (img: HTMLImageElement) => void
+  onImageError?: () => void
   children?: ReactNode
 }) {
   const sizeClass =
@@ -126,6 +133,7 @@ export function ComicIssueCover({
         imageClassName={imageClassName}
         altText={altText}
         onImageLoad={onImageLoad}
+        onImageError={onImageError}
         placeholderTestId={placeholderTestId}
       >
         {children}
