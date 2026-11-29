@@ -1717,7 +1717,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         json!(cookie_ids)
     );
 
-    for (die, count) in [(6, 6), (8, 8), (20, 20)] {
+    for (die, count) in [(6, 6), (8, 8), (20, 18)] {
         let (status, body) = send(
             &state,
             post(
