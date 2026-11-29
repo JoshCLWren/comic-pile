@@ -113,12 +113,15 @@ for (const count of [1, 25]) {
       await page.getByRole('button', { name: 'Cancel roll', exact: true }).click()
       const pool = page.locator('[data-roll-pool]')
       await expect(pool).toBeVisible()
-      await expect(pool.getByText('Daily Comic 1', { exact: true })).toHaveCount(0)
-      await expect(pool.getByText('Daily Comic 21', { exact: true })).toBeAttached()
+      // The cover-first face carries the series identity in its accessible
+      // name, not as standalone text; assert the face, not a text node.
+      await expect(pool.getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
+      await expect(pool.getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
       await page.reload()
       await expect(page.locator('[data-roll-pool]')).toBeVisible()
-      await expect(page.locator('[data-roll-pool]').getByText('Daily Comic 1', { exact: true })).toHaveCount(0)
-      await expect(page.locator('[data-roll-pool]').getByText('Daily Comic 21', { exact: true })).toBeAttached()
+      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
+      // After reload the committed d20 and its snoozed-cookie pool must survive.
+      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
     }
   })
 }
