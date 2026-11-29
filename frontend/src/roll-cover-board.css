@@ -68,6 +68,10 @@
   height: 100%;
   display: block;
   object-fit: contain;
+  /* A provider cover is artwork, not a draggable object: native image drag
+     otherwise swallows the pointer gesture that browses carousel faces. */
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .roll-cover-face {
