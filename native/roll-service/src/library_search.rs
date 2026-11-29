@@ -35,7 +35,8 @@ use axum::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use utoipa::ToSchema;
 
 /// Facet kinds published by this resource, in stable wire order.
 pub const FACET_KINDS: [&str; 4] = ["character", "team", "creator", "story_arc"];
