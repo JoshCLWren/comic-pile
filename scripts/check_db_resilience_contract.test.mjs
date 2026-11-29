@@ -160,3 +160,28 @@ test('the guard rejects an early acquisition exit in recover() (A6)', t => {
   const findings = checkDbResilienceContract(root);
   assert(findings.some(f => f.includes('exits on a transient acquisition error')));
 });
+
+test('findBypasses catches direct connect/builder bypass patterns and honors documented files', () => {
+  const findings = findBypasses(
+    [
+      'pub async fn h() {',
+      '  let _ = tokio_postgres::connect("x", tokio_postgres::NoTls).await;',
+      '  let _ = state.pool.try_get().await;',
+      '  let _ = state.pool.get_owned().await;',
+      '  let _ = deadpool_postgres::Pool::builder(mgr).build().unwrap();',
+      '}',
+    ].join('\n'),
+    'native/roll-service/src/example.rs',
+  );
+  assert(findings.some(f => f.includes('tokio_postgres::connect')));
+  assert(findings.some(f => f.includes('pool.try_get')));
+  assert(findings.some(f => f.includes('pool.get_owned')));
+  assert(findings.some(f => f.includes('Pool::builder')));
+  assert.deepEqual(
+    findBypasses(
+      'pub fn build() { let _ = deadpool_postgres::Pool::builder(mgr).build(); }\n',
+      'native/roll-service/src/lib.rs',
+    ),
+    [],
+  );
+});
