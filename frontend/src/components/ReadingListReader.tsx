@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
-import { customCBLApi } from '../services/api-custom-cbl'
+import { customCBLApi, type ReadingListReader as ReaderView } from '../services/api-custom-cbl'
+import type { IssueCard } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
 import { EligibilityExplanation } from './EligibilityExplanation'
 import { ReaderIssueActions } from './ReaderIssueActions'
 import { CblReadingListFinder } from './CblSourceFinder'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { RecoveryActionLinks } from './RecoveryActionLinks'
-import { readingRecoveryLinks } from '../utils/recoveryActions'
+import { readingRecoveryLinks, type RecoveryContext } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
+import { findBulkReadReceipt } from '../hooks/useBulkReadOperations'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -22,6 +24,35 @@ function availabilityLabel(availability: string): string {
   // schema types availability as plain string, so indexing needs this narrowing assertion. An unexpected
   // value falls back to the raw string instead of rendering undefined.
   return AVAILABILITY[availability as keyof typeof AVAILABILITY] ?? availability
+}
+
+/** One recovery vocabulary for the first-actionable banner and every list row. */
+function recoveryContext(
+  listId: number,
+  entry: NonNullable<ReaderView['entries']>[number],
+  card: IssueCard | undefined,
+): RecoveryContext {
+  return {
+    listId,
+    threadId: entry.thread_id,
+    issueId: entry.issue_id,
+    authoredIssueNumber: entry.issue_number,
+    mappingState: card?.mapping_state,
+    hasConfirmedIdentity: card?.has_confirmed_identity,
+    issueNumberAlias: card?.issue_number_alias,
+    providerIssueNumber: card?.provider_issue_number,
+    reasons: entry.explanation?.blocking_reasons,
+    blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
+      label: dependency.label,
+      threadId: dependency.thread_id,
+      issueId: dependency.issue_id,
+      listId: dependency.list_id,
+    })),
+    // A bulk-read receipt is the owner's local record of an undoable change in
+    // this series. The History surface authoritatively confirms it before an
+    // undo is applied, so the reader only needs to offer the existing link.
+    undoAvailable: findBulkReadReceipt(entry.thread_id) !== null,
+  }
 }
 
 /** Current authored membership, never the shorter historical plan copy. */
