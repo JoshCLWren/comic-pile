@@ -51,7 +51,6 @@ body {
   /* Dice faces keep the approved Night Shift highlight and shadow pair. */
   --die-light: #c2e9f1;
   --die-dark: #658e97;
-
   --bg-glow: var(--theme-bg-panel);
   --bg-main: var(--theme-bg-page);
   --bg-darker: var(--theme-bg-panel);
@@ -181,6 +180,47 @@ body {
   justify-content: center;
   font-weight: 800;
   color: var(--text-primary);
+}
+
+/* WebGL-unavailable and context-loss fallback keeps the exact face identity. */
+.dice-3d-fallback-surface {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: var(--theme-bg-panel);
+  color: var(--theme-text-primary);
+}
+
+.dice-3d-fallback-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dice-3d-fallback-label,
+.dice-3d-fallback-identity {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-align: center;
+  background: var(--theme-bg-page);
+}
+
+.dice-3d-fallback-label {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.dice-3d-fallback-identity {
+  bottom: 0;
+  color: var(--theme-comic-accent);
 }
 
 .explosion-wrap {
