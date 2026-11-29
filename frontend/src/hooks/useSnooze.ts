@@ -142,9 +142,9 @@ export function useSnooze(deps: RollMutationDeps = {}) {
           // offer client keeps the unanswered idempotency key, so one replay
           // returns the stored offer - including the passed series, which the
           // client writes into the browser snooze cookie - and never records a
-          // second snooze or a second die step. A pending-pointer comparison
-          // could not recover the passed series: the cookie is the only snooze
-          // store (#6029).
+          // second snooze or a second die step. If the replay is also lost,
+          // authoritative pending state plus the expected series id proves a
+          // commit and lets reconciliation restore the browser snooze cookie.
           try {
             const replayed = await protectedRollApi.snooze(expectedPendingThreadId)
             applyCommittedRollDie(queryClient, replayed.current_die)

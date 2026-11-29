@@ -262,6 +262,34 @@ beforeEach(async () => {
 })
 
 describe('RollPage through a committed Roll Again with failing reads (#6029)', () => {
+  it('reconciles a lost reroll response without reopening the passed series', async () => {
+    renderRollPage()
+    await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
+    expect(server.state.pending).toBe(1)
+
+    // The server committed d8/series 2, but the client received no offer
+    // response. Reconciliation must restore the cookie and committed view.
+    server.state.die = 8
+    server.state.pending = 2
+    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
+    server.rollApi.roll = vi.fn().mockRejectedValue(timeout)
+
+    fireEvent.click(screen.getByTestId('reroll-offer'))
+    await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 2'))
+    expect(readRollSnoozes()).toEqual([1])
+    expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel roll', exact: true }))
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
+    expect(faces()).not.toContain('Series 1')
+  })
+
   it('keeps the committed winner, shows exact B-I, withholds a pool it cannot vouch for and recovers', async () => {
     renderRollPage()
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
