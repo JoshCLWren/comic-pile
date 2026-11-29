@@ -164,6 +164,183 @@ WITH auth AS (
            jsonb_build_array(jsonb_build_object('id',a.arc_id)))
        )) AS total
   FROM arc_refs a
+), character_refs AS (
+  SELECT entity_id, reference, ordinality FROM (
+    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
+           (ref.value->>'id')::bigint AS entity_id,
+           ref.value AS reference, ref.ordinality
+    FROM mapped m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'character_credits',m.metadata->'characters'))='array'
+      THEN COALESCE(m.metadata->'character_credits',m.metadata->'characters')
+      ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS ref(value, ordinality)
+    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
+    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
+  ) distinct_refs
+  ORDER BY ordinality LIMIT 10
+), character_related AS (
+  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
+         e.metadata_json::jsonb AS metadata
+  FROM character_refs a
+  CROSS JOIN mapped m
+  JOIN LATERAL (
+    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
+    FROM external_identities ei
+    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id<>m.external_id AND (
+        ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+        OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+      )
+    ORDER BY ei.external_id, ei.id LIMIT 60
+  ) e ON true
+), character_related_projected AS (
+  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
+        'issue_number', i.issue_number, 'status', i.status)
+        ORDER BY t.title, i.position, i.id)
+      FROM issue_external_identity_mappings em
+      JOIN issues i ON i.id=em.issue_id
+      JOIN threads t ON t.id=i.thread_id
+      JOIN me ON me.user_id=t.user_id
+      WHERE em.external_identity_id=r.identity_id AND em.status='confirmed'
+    ), '[]'::jsonb) AS comicpile_matches
+  FROM character_related r
+), character_totals AS (
+  SELECT a.entity_id,
+    (SELECT count(DISTINCT ei.external_id)::int
+     FROM external_identities ei
+     CROSS JOIN mapped m
+     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id<>m.external_id AND (
+         ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+         OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+       )) AS total
+  FROM character_refs a
+), team_refs AS (
+  SELECT entity_id, reference, ordinality FROM (
+    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
+           (ref.value->>'id')::bigint AS entity_id,
+           ref.value AS reference, ref.ordinality
+    FROM mapped m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'team_credits',m.metadata->'teams'))='array'
+      THEN COALESCE(m.metadata->'team_credits',m.metadata->'teams')
+      ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS ref(value, ordinality)
+    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
+    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
+  ) distinct_refs
+  ORDER BY ordinality LIMIT 10
+), team_related AS (
+  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
+         e.metadata_json::jsonb AS metadata
+  FROM team_refs a
+  CROSS JOIN mapped m
+  JOIN LATERAL (
+    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
+    FROM external_identities ei
+    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id<>m.external_id AND (
+        ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+        OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+      )
+    ORDER BY ei.external_id, ei.id LIMIT 60
+  ) e ON true
+), team_related_projected AS (
+  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
+        'issue_number', i.issue_number, 'status', i.status)
+        ORDER BY t.title, i.position, i.id)
+      FROM issue_external_identity_mappings em
+      JOIN issues i ON i.id=em.issue_id
+      JOIN threads t ON t.id=i.thread_id
+      JOIN me ON me.user_id=t.user_id
+      WHERE em.external_identity_id=r.identity_id AND em.status='confirmed'
+    ), '[]'::jsonb) AS comicpile_matches
+  FROM team_related r
+), team_totals AS (
+  SELECT a.entity_id,
+    (SELECT count(DISTINCT ei.external_id)::int
+     FROM external_identities ei
+     CROSS JOIN mapped m
+     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id<>m.external_id AND (
+         ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+         OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+       )) AS total
+  FROM team_refs a
+), creator_refs AS (
+  SELECT entity_id, reference, ordinality FROM (
+    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
+           (ref.value->>'id')::bigint AS entity_id,
+           ref.value AS reference, ref.ordinality
+    FROM mapped m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits'))='array'
+      THEN COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits')
+      ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS ref(value, ordinality)
+    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
+    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
+  ) distinct_refs
+  ORDER BY ordinality LIMIT 10
+), creator_related AS (
+  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
+         e.metadata_json::jsonb AS metadata
+  FROM creator_refs a
+  CROSS JOIN mapped m
+  JOIN LATERAL (
+    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
+    FROM external_identities ei
+    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id<>m.external_id AND (
+        ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+        OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+      )
+    ORDER BY ei.external_id, ei.id LIMIT 60
+  ) e ON true
+), creator_related_projected AS (
+  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
+        'issue_number', i.issue_number, 'status', i.status)
+        ORDER BY t.title, i.position, i.id)
+      FROM issue_external_identity_mappings em
+      JOIN issues i ON i.id=em.issue_id
+      JOIN threads t ON t.id=i.thread_id
+      JOIN me ON me.user_id=t.user_id
+      WHERE em.external_identity_id=r.identity_id AND em.status='confirmed'
+    ), '[]'::jsonb) AS comicpile_matches
+  FROM creator_related r
+), creator_totals AS (
+  SELECT a.entity_id,
+    (SELECT count(DISTINCT ei.external_id)::int
+     FROM external_identities ei
+     CROSS JOIN mapped m
+     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id<>m.external_id AND (
+         ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+         OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+       )) AS total
+  FROM creator_refs a
 )
 SELECT jsonb_build_object(
  'auth', (SELECT jsonb_build_object('password_epoch',password_epoch,'revoked',revoked) FROM auth),
@@ -177,7 +354,28 @@ SELECT jsonb_build_object(
  'related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'arc_id',arc_id,'external_id',external_id,'external_url',external_url,
    'metadata',metadata,'comicpile_matches',comicpile_matches))
-   FROM related_projected),'[]'::jsonb)
+   FROM related_projected),'[]'::jsonb),
+ 'character_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'id',entity_id,'reference',reference,'total',(SELECT total FROM character_totals t WHERE t.entity_id=a.entity_id))
+   ORDER BY ordinality) FROM character_refs a),'[]'::jsonb),
+ 'character_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
+   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   FROM character_related_projected),'[]'::jsonb),
+ 'team_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'id',entity_id,'reference',reference,'total',(SELECT total FROM team_totals t WHERE t.entity_id=a.entity_id))
+   ORDER BY ordinality) FROM team_refs a),'[]'::jsonb),
+ 'team_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
+   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   FROM team_related_projected),'[]'::jsonb),
+ 'creator_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'id',entity_id,'reference',reference,'total',(SELECT total FROM creator_totals t WHERE t.entity_id=a.entity_id))
+   ORDER BY ordinality) FROM creator_refs a),'[]'::jsonb),
+ 'creator_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
+   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   FROM creator_related_projected),'[]'::jsonb)
 )::text
 "#;
 
