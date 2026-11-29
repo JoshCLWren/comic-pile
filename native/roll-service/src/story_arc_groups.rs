@@ -235,20 +235,18 @@ fn trimmed(value: Option<String>) -> Option<String> {
     })
 }
 
+/// Only an explicit numeric arc position is accepted as order evidence.
+///
+/// Cover dates and series issue numbers describe publication, not arc order;
+/// treating them as a position would be automatic ordering from ambiguous
+/// metadata, which this resource explicitly refuses.
 fn order_key(member: &WireMember) -> Option<String> {
-    if let Some(number) = trimmed(member.story_arc_number.clone()) {
-        if number.chars().all(|ch| ch.is_ascii_digit()) {
-            let numeric = number.parse::<i64>().unwrap_or(i64::MAX);
-            return Some(format!("a{numeric:020}"));
-        }
+    let number = trimmed(member.story_arc_number.clone())?;
+    if !number.chars().all(|ch| ch.is_ascii_digit()) {
+        return None;
     }
-    match (
-        trimmed(member.cover_date.clone()),
-        trimmed(member.issue_number.clone()),
-    ) {
-        (Some(cover_date), Some(issue_number)) => Some(format!("b{cover_date}|{issue_number}")),
-        _ => None,
-    }
+    let numeric = number.parse::<i64>().unwrap_or(i64::MAX);
+    Some(format!("a{numeric:020}"))
 }
 
 fn revision(arc_id: i32, members: &[(i32, Option<String>)]) -> String {
