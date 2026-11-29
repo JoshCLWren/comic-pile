@@ -40,14 +40,12 @@ const pool: RollBootstrapThread[] = [
   {
     id: 1,
     title: 'The Amazing Spider-Man',
-    format: 'Mainline',
     issue_number: '1',
     route_labels: [],
   },
   {
     id: 2,
     title: 'Batman',
-    format: 'DC',
     issue_number: '1',
     route_labels: [],
   },
