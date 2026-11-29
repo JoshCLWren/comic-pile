@@ -3,7 +3,7 @@
  * Generate deterministic TypeScript API types from ComicPile's OpenAPI contracts.
  *
  * Node port of scripts/generate_openapi_types.py (#5431). Pipeline: merge the
- * checked-in contracts into frontend/src/generated/openapi.json, render
+ * generated contracts into frontend/src/generated/openapi.json, render
  * openapi.ts with the pinned openapi-typescript, then render the native v2
  * request client. `--check` verifies everything is current without writing.
  */
@@ -87,7 +87,7 @@ export function main(argv = process.argv.slice(2)) {
   }
   console.log(
     `Generated TypeScript API artifacts are stale:\n  ${output}\n  ${defaultOutputs ? CLIENT_OUTPUT : 'native v2 client skipped'}\n` +
-      'Run `node scripts/generate_openapi_types.mjs` and commit both generated artifacts.',
+      'Run `node scripts/generate_api_artifacts.mjs` (generated files are gitignored build outputs).',
   );
   return 1;
 }

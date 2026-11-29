@@ -109,6 +109,10 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 
 Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (excluding `docs/api/route-fragments/vercel-rewrites.json`). Never hand-edit `vercel.json`, `docs/api/v2-route-inventory.json`, the `<!-- route-burndown -->` section above, or `docs/api/route-fragments/vercel-rewrites.json`. Those files are bot-owned and regenerated post-merge by `.github/workflows/regenerate-routes.yml` (runs `node scripts/generate_route_burndown.mjs` then `node scripts/generate_vercel_routes.mjs`, then the burndown generator again so burndown enrichment is preserved; both `--check` gates must pass). `vercel.json` stays on `main` for Vercel deploy (do not gitignore it); the previous `main` truth remains valid until the bot lands.
 
+### Generated API artifacts (never committed)
+
+`native/contracts/v2-runtime.openapi.json`, `native/contracts/same-path-runtime.openapi.json`, `native/contracts/threads-v2.openapi.json` and everything under `frontend/src/generated/` (`openapi.json`, `openapi.ts`, `frontend/src/generated/nativeV2Client.ts`) are gitignored build outputs. Parallel PRs must not share generated files (owner rule), so never `git add -f` them and never hand-edit them. `node scripts/generate_api_artifacts.mjs` produces them (Rust examples, then the Node schema/types/client generators); the frontend `pre*` pnpm hooks run it automatically. CI's `rust-ingress` job generates them (a failing generator fails the build), uploads them with the resolved ingress, and the frontend typecheck, tests, UI audit and Docker image consume that artifact; production deploy generates them before `vercel deploy`. A Rust DTO/route PR therefore changes only Rust source and fragments.
+
 ## MANDATORY: Frontend Visual Policy
 
 **Any task that changes frontend code, UI behavior, layout, styling, or visual treatment MUST read `docs/FRONTEND_VISUAL_GRAMMAR.md` before making changes.**

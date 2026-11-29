@@ -148,15 +148,6 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
 mod tests {
     use super::*;
 
-    #[test]
-    fn checked_in_contract_is_current() {
-        let expected = include_str!("../../contracts/same-path-runtime.openapi.json");
-        let generated = same_path_openapi()
-            .to_pretty_json()
-            .expect("serializable contract");
-        assert_eq!(expected.trim_end(), generated.trim_end());
-    }
-
     /// #4549: retired auth aliases must not be published in any generated
     /// contract, while every canonical v2 auth operation stays documented.
     #[test]

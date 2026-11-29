@@ -178,6 +178,26 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Generated API contracts/types are gitignored build outputs. Vercel's
+      # remote build cannot run cargo (and .vercelignore drops root scripts/),
+      # so generate them here; `vercel deploy` uploads the working tree and the
+      # frontend pre-build hook only verifies them.
+      - name: Enable pnpm for the generator
+        run: corepack enable
+
+      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+        run: |
+          set -euo pipefail
+          node scripts/generate_api_artifacts.mjs
+          for f in \
+            native/contracts/v2-runtime.openapi.json \
+            native/contracts/same-path-runtime.openapi.json \
+            frontend/src/generated/openapi.json \
+            frontend/src/generated/openapi.ts \
+            frontend/src/generated/nativeV2Client.ts; do
+            test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
+          done
+
       - name: Build the Rust migration runner
         run: cargo build --release --locked -p comicpile-migrate
 
