@@ -58,6 +58,7 @@ pub(crate) mod python_text;
 pub mod queue;
 pub mod queue_exclusions;
 pub mod reader_context;
+pub mod reader_stats;
 pub mod reading_blocker_projection;
 pub mod reading_boundary;
 pub mod reading_constraints;
@@ -1066,6 +1067,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             patch(legacy_dependencies::update),
         )
         .route("/api/v2/activity", get(activity::list_activity))
+        .route("/api/v2/readerStats", get(reader_stats::reader_stats))
         .route("/api/v2/identity-inbox", get(identity_inbox::list_inbox))
         .route(
             "/api/v2/identity-inbox/issue-matches",

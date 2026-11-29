@@ -1142,7 +1142,7 @@ export default function Dice3D({
           ) : (
             <span className="dice-3d-fallback-label">
               {faceArt !== null && winningFace.state === 'missing-art'
-                ? 'Artwork unavailable'
+                ? `Die face ${winningFace.face}`
                 : `Die face ${winningFace.face}`}
             </span>
           )}

@@ -133,7 +133,6 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   })
 
   it('inserts at position 84, moves tail to position 83, saves, reopens, and undoes without altering read status', async () => {
-    const user = userEvent.setup()
     const saved = {
       ...julixList,
       updated_at: '2026-11-20T00:05:00Z',
@@ -153,8 +152,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     mocks.update.mockResolvedValueOnce(saved).mockResolvedValueOnce(julixList)
 
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '2')
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '2' } })
     await screen.findAllByTestId('reading-list-entry')
 
     // Jump to position 84 (1-based in UI)
@@ -163,24 +162,24 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
 
     const entry84 = screen.getAllByTestId('reading-list-entry').find((el) => within(el).getByTestId('reading-list-entry-title').textContent?.includes('#84'))
     if (!entry84) throw new Error('Expected to find Julix entry #84 after jumping to position 84')
-    await user.click(within(entry84).getByRole('button', { name: /Show settings for/ }))
-    await user.click(within(entry84).getByRole('button', { name: 'Insert before' }))
+    fireEvent.click(within(entry84).getByRole('button', { name: /Show settings for/ }))
+    fireEvent.click(within(entry84).getByRole('button', { name: 'Insert before' }))
 
-    await user.type(screen.getByLabelText('Search issues for custom CBL'), 'JLA Classified')
-    await user.click(screen.getByRole('button', { name: 'Find issues' }))
-    await user.click(await screen.findByRole('button', { name: /JLA Classified #1/ }))
+    fireEvent.change(screen.getByLabelText('Search issues for custom CBL'), { target: { value: 'JLA Classified' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find issues' }))
+    fireEvent.click(await screen.findByRole('button', { name: /JLA Classified #1/ }))
 
     // Move tail (position 467 now, original 466) to position 83
     fireEvent.change(screen.getByLabelText('Jump to reading list position'), { target: { value: '467' } })
     fireEvent.click(screen.getByRole('button', { name: 'Go to position' }))
     const tailEntry = screen.getAllByTestId('reading-list-entry').find((el) => within(el).getByTestId('reading-list-entry-title').textContent?.includes('#466'))
     if (!tailEntry) throw new Error('Expected to find the original tail entry #466 after insertion')
-    await user.click(within(tailEntry).getByRole('button', { name: /Show settings for/ }))
+    fireEvent.click(within(tailEntry).getByRole('button', { name: /Show settings for/ }))
     const moveInput = within(tailEntry).getByLabelText(/Move .* to position/)
     fireEvent.change(moveInput, { target: { value: '83' } })
-    await user.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
+    fireEvent.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
 
-    await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalled())
     const payload = mocks.update.mock.calls[0][1]
     expect(payload.issue_ids).toHaveLength(467)
@@ -194,10 +193,10 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
 
     // Reopen: simulate by changing get to saved and reselecting
     mocks.get.mockResolvedValue(saved)
-    await user.selectOptions(screen.getByLabelText('Custom CBL'), '2')
+    fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '2' } })
     await screen.findByText('JLA Classified #1')
 
-    await user.click(screen.getByRole('button', { name: 'Undo last save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
     const undoPayload = mocks.update.mock.calls[1][1]
     expect(undoPayload.issue_ids).toHaveLength(466)
@@ -296,7 +295,6 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   // move the strict Roll/Queue frontier (first unread, unskipped entry) while
   // ratings and read history stay byte-for-byte unchanged.
   it('moves the strict Roll/Queue frontier through insert 84, move tail to 83, save/reopen/Undo without changing ratings or reads', async () => {
-    const user = userEvent.setup()
     const { tail, inserted, afterMove } = edit4233Entries()
     const saved = {
       ...julixList,
@@ -307,8 +305,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     mocks.update.mockResolvedValueOnce(saved).mockResolvedValueOnce(julixList)
 
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '2')
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '2' } })
     await screen.findAllByTestId('reading-list-entry')
 
     // Strict frontier before the edit: #121 is the first unread entry.
@@ -324,11 +322,11 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go to position' }))
     const entry84 = screen.getAllByTestId('reading-list-entry').find((el) => within(el).getByTestId('reading-list-entry-title').textContent?.includes('#84'))
     if (!entry84) throw new Error('Expected Julix entry #84 after jumping')
-    await user.click(within(entry84).getByRole('button', { name: /Show settings for/ }))
-    await user.click(within(entry84).getByRole('button', { name: 'Insert before' }))
-    await user.type(screen.getByLabelText('Search issues for custom CBL'), 'JLA Classified')
-    await user.click(screen.getByRole('button', { name: 'Find issues' }))
-    await user.click(await screen.findByRole('button', { name: /JLA Classified #1/ }))
+    fireEvent.click(within(entry84).getByRole('button', { name: /Show settings for/ }))
+    fireEvent.click(within(entry84).getByRole('button', { name: 'Insert before' }))
+    fireEvent.change(screen.getByLabelText('Search issues for custom CBL'), { target: { value: 'JLA Classified' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find issues' }))
+    fireEvent.click(await screen.findByRole('button', { name: /JLA Classified #1/ }))
 
     expect(frontierOf([...julixList.entries.slice(0, 83), inserted, ...julixList.entries.slice(83)])).toMatchObject({
       position: 84,
@@ -342,10 +340,10 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go to position' }))
     const tailEntry = screen.getAllByTestId('reading-list-entry').find((el) => within(el).getByTestId('reading-list-entry-title').textContent?.includes('#466'))
     if (!tailEntry) throw new Error('Expected original tail entry #466 after insertion')
-    await user.click(within(tailEntry).getByRole('button', { name: /Show settings for/ }))
+    fireEvent.click(within(tailEntry).getByRole('button', { name: /Show settings for/ }))
     const moveInput = within(tailEntry).getByLabelText(/Move .* to position/)
     fireEvent.change(moveInput, { target: { value: '83' } })
-    await user.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
+    fireEvent.click(within(tailEntry).getByRole('button', { name: 'Move here' }))
 
     expect(frontierOf(afterMove)).toMatchObject({ position: 83, entry: { issue_id: tail.issue_id, status: 'unread' } })
     expect(screen.getByText(/Current position: next unread is #83 · Justice League #466 \(unread\)\./)).toBeInTheDocument()
@@ -357,7 +355,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     const unreadWaits = (strictWaits.get(lastUnread.issue_id) ?? []).filter((id) => statusById.get(id) === 'unread')
     expect(unreadWaits[0]).toBe(tail.issue_id)
 
-    await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalled())
     const payload = mocks.update.mock.calls[0][1]
     expect(payload.issue_ids).toHaveLength(467)
@@ -383,11 +381,11 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     )
 
     mocks.get.mockResolvedValue(saved)
-    await user.selectOptions(screen.getByLabelText('Custom CBL'), '2')
+    fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '2' } })
     await screen.findByText('JLA Classified #1')
     expect(screen.getByRole('button', { name: 'Go to next unread · #83' })).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: 'Undo last save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
     const undoPayload = mocks.update.mock.calls[1][1]
     expect(undoPayload.issue_ids).toHaveLength(466)
