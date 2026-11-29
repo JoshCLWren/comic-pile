@@ -21293,6 +21293,15 @@
               "format": "int32",
               "type": "integer"
             }
+          },
+          {
+            "description": "Explicitly load related comic discovery; defaults to false",
+            "in": "query",
+            "name": "include_related",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
