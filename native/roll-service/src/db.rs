@@ -861,8 +861,7 @@ mod tests {
             let started = Instant::now();
             let error = checkout(&state)
                 .await
-                .err()
-                .expect("a missing database cannot be acquired");
+                .expect_err("a missing database cannot be acquired");
             assert_eq!(
                 error.status(),
                 StatusCode::INTERNAL_SERVER_ERROR,
