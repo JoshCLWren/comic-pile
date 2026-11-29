@@ -357,8 +357,12 @@ async function installReplacementRoutes(
       const request = route.request()
       if (request.method() !== 'POST') return route.continue()
       const listId = Number(request.url().match(/reading-lists\/(\d+)/)?.[1])
+      // SAFETY: postDataJSON() returns the JSON object the browser submitted to
+      // POST /api/v2/reading-lists/{list_id}/replacements:undo; these are its wire fields.
       const body = request.postDataJSON() as ReplacementUndoBody
       const response = await route.fetch()
+      // SAFETY: route.fetch() returns the intercepted upstream JSON response;
+      // this route targets only the replacements:undo endpoint's response shape.
       const responseBody = await response.json() as UndoCapture['response']
       undos.push({ listId, method: request.method(), url: request.url(), body, response: responseBody })
       await route.fulfill({ response, json: responseBody })
@@ -432,8 +436,8 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: created.updated_at,
     }, commits, undos)
 
-    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Replace Review')
@@ -475,8 +479,8 @@ test.describe('CBL replacement review', () => {
     expect(afterCommit.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId])
 
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
-    await page.waitForResponse((response) => response.url().includes('replacements:undo') && response.request().method() === 'POST')
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    expect(undos).toHaveLength(1)
     expect(undos[0]!.listId).toBe(listId)
     expect(undos[0]!.method).toBe('POST')
     expect(undos[0]!.url).toMatch(/\/api\/v2\/reading-lists\/\d+\/replacements:undo(?:\?|$)/)
@@ -551,14 +555,15 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: (await getReadingList(page, firstListId)).updated_at,
     }, commits, undos)
 
-    await page.goto(`/reading-lists/${firstListId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstListId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Same Name')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Same Name Source/ }).click()
     await expect(page.getByTestId('cbl-replace-review')).toContainText(`Reading List #${firstListId}`)
+    await page.getByTestId('confirm-manual-removals').locator('input').check()
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
@@ -596,13 +601,6 @@ test.describe('CBL replacement review', () => {
     }
     const commits: CommitCapture[] = []
     const undos: UndoCapture[] = []
-    seedCblSourceFixture({
-      source,
-      issues: [
-        { issueId: firstIssueId, seriesName: firstTitle, issueNumber: '1', comicvineIssueId: '4053-1', comicvineSeriesId: '4053' },
-        { issueId: secondIssueId, seriesName: secondTitle, issueNumber: '1', comicvineIssueId: '4053-2', comicvineSeriesId: '4053' },
-      ],
-    })
     const state: ReplacementState = {
       source,
       targetListId: listId,
@@ -624,8 +622,8 @@ test.describe('CBL replacement review', () => {
     }
     await installReplacementRoutes(page, state, commits, undos)
 
-    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
@@ -710,8 +708,8 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: created.updated_at,
     }, commits, undos)
 
-    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Rated')
@@ -722,8 +720,8 @@ test.describe('CBL replacement review', () => {
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
-    await page.waitForResponse((response) => response.url().includes('replacements:undo') && response.request().method() === 'POST')
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    expect(undos).toHaveLength(1)
     const threadAfterUndo = await page.request.get(`/api/v1/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the thread detail response carries the last_rating asserted below.
@@ -810,8 +808,8 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: created.updated_at,
     }, commits, undos)
 
-    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Overlap')
