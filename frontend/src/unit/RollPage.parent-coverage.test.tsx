@@ -167,9 +167,10 @@ function enterPendingRollRating() {
 }
 
 vi.mock('../components/DirectReadIssuePanel', () => ({
-  DirectReadIssuePanel: ({ threadTitle, onMigrate }: { threadTitle: string; onMigrate?: () => void }) =>
+  DirectReadIssuePanel: ({ threadTitle, onMigrate, onCancel }: { threadTitle: string; onMigrate?: () => void; onCancel?: () => void }) =>
     <div data-testid="direct-read-issue-panel">
       Manual issue card for {threadTitle}
+      <button type="button" onClick={onCancel}>Cancel reading</button>
       {onMigrate && <button type="button" onClick={onMigrate}>Set up issue tracking</button>}
     </div>,
 }))
@@ -219,9 +220,9 @@ describe('RollPage parent handlers', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'thread' }))
     expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
-    expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
     expect(spies.setPending).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'update rating' }))
@@ -229,7 +230,7 @@ describe('RollPage parent handlers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /^Pick manually$/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
     fireEvent.click(screen.getByRole('button', { name: 'shuffle pool' }))
     fireEvent.click(screen.getByRole('button', { name: 'toggle snoozed' }))
     fireEvent.click(screen.getByTestId('confirm-shuffle-queue'))
@@ -386,7 +387,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
     expect(spies.setPending).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'close modal' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
     enterPendingRollRating()
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
@@ -572,7 +573,7 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel reading' }))
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
     sessionData.snoozed_threads = []
@@ -1209,7 +1210,7 @@ describe('RollPage parent handlers', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     const autoModal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!
     expect(within(autoModal).queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel reading' }))
 
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     const dieModal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!

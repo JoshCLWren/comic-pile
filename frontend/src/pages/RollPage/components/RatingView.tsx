@@ -10,9 +10,10 @@ import { OptionalReadingCards } from './OptionalReadingCards'
 
 interface RatingViewProps {
   data: RatingViewData
+  manual?: boolean
 }
 
-export function RatingView({ data }: RatingViewProps) {
+export function RatingView({ data, manual = false }: RatingViewProps) {
   const {
     activeRatingThread,
     currentDie,
@@ -33,7 +34,7 @@ export function RatingView({ data }: RatingViewProps) {
   } = data
   // Local card open state resets with each rated issue so an opened surface
   // can never leak into the next rating session.
-  const optionalCardsKey = data.activeRatingThread?.id ?? 'none'
+  const optionalCardsKey = data.activeRatingThread?.issue_id ?? data.activeRatingThread?.id ?? 'none'
 
     return (
       <div
@@ -50,6 +51,7 @@ export function RatingView({ data }: RatingViewProps) {
           <ComicPillar
             activeRatingThread={activeRatingThread}
             currentDie={currentDie}
+            manual={manual}
             onRefreshThread={onRefreshThread}
           />
         </div>
@@ -58,6 +60,7 @@ export function RatingView({ data }: RatingViewProps) {
           <DecisionCard
             activeRatingThread={activeRatingThread}
             currentDie={currentDie}
+            manual={manual}
             rating={rating}
             predictedDie={predictedDie}
             errorMessage={errorMessage}

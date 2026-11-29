@@ -12,6 +12,7 @@ import type { RatingThread } from '../types'
 
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
+  manual?: boolean
   currentDie: number
   rating: number
   predictedDie: number
@@ -36,6 +37,7 @@ interface DecisionCardProps {
  */
 export function DecisionCard({
   activeRatingThread,
+  manual = false,
   currentDie,
   rating,
   predictedDie,
@@ -50,7 +52,7 @@ export function DecisionCard({
   onResetDice,
 }: DecisionCardProps) {
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
-  const isLastIssue = issuesRemaining === 1
+  const isLastIssue = !manual && issuesRemaining === 1
   const threadTitle = activeRatingThread?.title ?? null
   const issueNumber = activeRatingThread?.next_issue_number ?? activeRatingThread?.issue_number ?? null
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -124,7 +126,7 @@ export function DecisionCard({
             {rating.toFixed(1)}
           </p>
           <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
-            <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>
+            {manual ? `d${currentDie} stays unchanged` : <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>}
           </p>
         </div>
       </div>
@@ -139,7 +141,7 @@ export function DecisionCard({
       />
 
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
-        {rating >= RATING_THRESHOLD
+        {manual ? 'Keeps your queue position and any pending roll unchanged.' : rating >= RATING_THRESHOLD
           ? 'Moves this series to the front of the queue.'
           : 'Moves this series beyond the next roll range.'}
       </p>
@@ -195,11 +197,11 @@ export function DecisionCard({
           <button
             type="button"
             onClick={onCancel}
-            disabled={dismissIsPending}
+            disabled={dismissIsPending || (manual && rateIsPending)}
             data-testid="cancel-roll"
             className={rollSecondaryActionClass}
           >
-            Cancel roll
+            {manual ? 'Cancel reading' : 'Cancel roll'}
           </button>
         </div>
       </div>

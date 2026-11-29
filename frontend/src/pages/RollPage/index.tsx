@@ -37,6 +37,8 @@ import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
+import { ManualRatingView } from './components/ManualRatingView'
+import { DirectReadIssuePanel } from '../../components/DirectReadIssuePanel'
 import { PostRateCopyPrompt } from './components/PostRateCopyPrompt'
 import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
@@ -82,6 +84,8 @@ function prefersReducedMotion(): boolean {
  */
 export default function RollPage() {
   const state = useRollPageState()
+  const manualReadOpen = state.isDirectReadOpen && state.selectedThread != null
+  const rateWorkspaceOpen = state.isRatingView || manualReadOpen
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Manual issue-tracking setup is not a random Roll offer migration.
@@ -259,7 +263,7 @@ export default function RollPage() {
     latestUndoSnapshot != null && latestUndoSnapshot.description !== 'Session start'
 
   const { mainDieRef, ratingViewTopRef } = useRollViewport({
-    isRatingView: state.isRatingView,
+    isRatingView: rateWorkspaceOpen,
   })
 
   // Presentation-only transition state. The roll mutation and its authoritative
@@ -307,9 +311,9 @@ export default function RollPage() {
   // pending-session hydration) is covered by one effect instead of a
   // per-caller timer (#3147).
   useEffect(() => {
-    if (!state.isRatingView) return
+    if (!rateWorkspaceOpen) return
     ratingViewTopRef.current?.focus()
-  }, [state.isRatingView, ratingViewTopRef])
+  }, [rateWorkspaceOpen, manualReadOpen, ratingViewTopRef])
 
   const snooze = useRollSnooze({
     state,
@@ -560,7 +564,7 @@ export default function RollPage() {
         displayDie={displayDie}
         snoozedThreads={snoozedThreads}
         pool={pool}
-        isRatingView={state.isRatingView}
+        isRatingView={rateWorkspaceOpen}
         setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
@@ -581,10 +585,10 @@ export default function RollPage() {
             workspace keeps its own region framing (issue #2712). */}
         <div
           data-testid="roll-workspace"
-          className={`flex-1 flex flex-col relative ${state.isRatingView ? '' : 'md:surface-panel md:rounded-xl'}`}
+          className={`flex-1 flex flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
-          {state.isRatingView && ratingArtUrl ? (
+          {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
             <div className="roll-rate-backdrop" aria-hidden="true">
               <div className="roll-rate-art">
                 <ImageWithLoading
@@ -597,11 +601,54 @@ export default function RollPage() {
               <div className="roll-rate-scrim" />
             </div>
           ) : null}
-          {state.isRatingView && coverFlight ? (
+          {state.isRatingView && !manualReadOpen && coverFlight ? (
             <CoverFlight flight={coverFlight} onDone={finishCoverFlight} />
           ) : null}
           <div className="flex-1 flex flex-col">
-            {state.isRatingView ? (
+            {manualReadOpen && state.selectedThread ? (
+              <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
+                <DirectReadIssuePanel
+                  key={state.selectedThread.id}
+                  threadId={state.selectedThread.id}
+                  threadTitle={state.selectedThread.title}
+                  preferredIssueId={state.selectedThread.issue_id}
+                  onCancel={() => state.setIsDirectReadOpen(false)}
+                  renderEditor={(issue, card, setBusy) => (
+                    <ManualRatingView
+                      key={issue.id}
+                      issue={issue}
+                      card={card}
+                      threadTitle={state.selectedThread?.title ?? ''}
+                      currentDie={selectedDie}
+                      onClose={() => state.setIsDirectReadOpen(false)}
+                      onBusy={setBusy}
+                    />
+                  )}
+                  onMigrate={() => {
+                    if (!state.selectedThread) return
+                    directMigrationRef.current = true
+                    // MigrationDialog reads only id/title. These other RatingThread
+                    // fields are placeholders, never handed to the Roll rating flow.
+                    state.setThreadToMigrate({
+                      id: state.selectedThread.id,
+                      title: state.selectedThread.title,
+                      format: state.selectedThread.format,
+                      issues_remaining: 0,
+                      queue_position: 0,
+                      total_issues: null,
+                      reading_progress: null,
+                      issue_id: state.selectedThread.issue_id ?? null,
+                      issue_number: state.selectedThread.issue_number ?? null,
+                      next_issue_id: null,
+                      next_issue_number: null,
+                      last_rolled_result: null,
+                    })
+                    state.setIsDirectReadOpen(false)
+                    state.setShowMigrationDialog(true)
+                  }}
+                        />
+              </div>
+            ) : state.isRatingView ? (
               <div
                 className={`roll-rate-stage ${coverFlight ? 'roll-rate-stage-entering' : ''}`}
               >
@@ -609,7 +656,7 @@ export default function RollPage() {
               </div>
             ) : null}
 
-            {!state.isRatingView &&
+            {!rateWorkspaceOpen &&
               (lastRead ? (
                 showLastRead ? (
                   <LastReadStrip
@@ -631,7 +678,7 @@ export default function RollPage() {
                 />
               ))}
 
-            {!state.isRatingView && (
+            {!rateWorkspaceOpen && (
               <TasteDiscoveryCard
                 discovery={tasteDiscoveries.current}
                 onRespond={tasteDiscoveries.respond}
@@ -639,7 +686,7 @@ export default function RollPage() {
               />
             )}
 
-            <ThreadPool
+            {!manualReadOpen && <ThreadPool
               pool={pool}
               dieSize={dieSize}
               isRatingView={state.isRatingView}
@@ -683,13 +730,13 @@ export default function RollPage() {
                   />
                 ),
               }}
-            />
+            />}
           </div>
         </div>
 
         <div id="explosion-layer" className="explosion-wrap"></div>
 
-        {state.isRatingView && <RollFooter />}
+        {rateWorkspaceOpen && <RollFooter />}
 
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
@@ -746,30 +793,6 @@ export default function RollPage() {
           resetDiceError={resetDiceError}
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
-          isDirectReadOpen={state.isDirectReadOpen}
-          onCloseDirectRead={() => state.setIsDirectReadOpen(false)}
-          onMigrateDirectRead={() => {
-            if (!state.selectedThread) return
-            directMigrationRef.current = true
-            // MigrationDialog reads only id/title. These other RatingThread
-            // fields are placeholders, never handed to the Roll rating flow.
-            state.setThreadToMigrate({
-              id: state.selectedThread.id,
-              title: state.selectedThread.title,
-              format: state.selectedThread.format,
-              issues_remaining: 0,
-              queue_position: 0,
-              total_issues: null,
-              reading_progress: null,
-              issue_id: state.selectedThread.issue_id ?? null,
-              issue_number: state.selectedThread.issue_number ?? null,
-              next_issue_id: null,
-              next_issue_number: null,
-              last_rolled_result: null,
-            })
-            state.setIsDirectReadOpen(false)
-            state.setShowMigrationDialog(true)
-          }}
           selectedThread={state.selectedThread}
           pendingThreadId={bootstrap.pending_thread_id}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}

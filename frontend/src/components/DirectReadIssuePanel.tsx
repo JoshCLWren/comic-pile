@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard } from './ComicIssueCard'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
+import type { IssueCard } from '../services/issueCardsApi'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useComicVineIssueIntelligence } from '../hooks/useComicVineIssueIntelligence'
 import { issuesApi } from '../services/api-issues'
@@ -20,6 +21,8 @@ interface DirectReadIssuePanelProps {
   /** Counter-based legacy series can have unread comics but no Issue rows. */
   issuesRemaining?: number | null
   onMigrate?: () => void
+  renderEditor?: (issue: Issue, card: IssueCard | null, setBusy: (busy: boolean) => void) => ReactNode
+  onCancel?: () => void
 }
 
 /**
@@ -42,9 +45,12 @@ export function DirectReadIssuePanel({
   preferredIssueId,
   issuesRemaining,
   onMigrate,
+  renderEditor,
+  onCancel,
 }: DirectReadIssuePanelProps) {
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
+  const [editorBusy, setEditorBusy] = useState(false)
 
   const nextUnread = useQuery({
     queryKey: queryKeys.thread.nextUnreadIssue(threadId),
@@ -161,6 +167,7 @@ export function DirectReadIssuePanel({
                 : 'Saved rating details are unavailable. Retry details before editing.'}
             </p>
           )}
+          {renderEditor ? (canShowEditor && renderEditor(issue, card, setEditorBusy)) : (
           <div className="space-y-4" data-testid="direct-read-comic-details">
             {/* Roll parity (#5751): provider details and tags are independent
                 of the saved-rating projection, so a card failure cannot hide
@@ -186,6 +193,7 @@ export function DirectReadIssuePanel({
               />
             )}
           </div>
+          )}
         </>
       )}
       {!lookup.isPending && !lookup.isError && !issue && (
@@ -211,6 +219,10 @@ export function DirectReadIssuePanel({
           </p>
         )
       )}
+      {onCancel && (!issue || wrongThread || !canShowEditor) && (
+        <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
+      )}
+      <fieldset disabled={editorBusy} className="min-w-0 space-y-2">
       <button
         type="button"
         aria-expanded={browseOpen}
@@ -269,6 +281,7 @@ export function DirectReadIssuePanel({
           )}
         </div>
       )}
+      </fieldset>
     </section>
   )
 }
