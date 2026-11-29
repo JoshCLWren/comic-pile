@@ -60,8 +60,11 @@ export function RollCandidateActionsModal({
 
   const resolvedIssue = knownIssueId == null ? nextUnread.data ?? null : null
   const issueId = knownIssueId ?? resolvedIssue?.id ?? null
-  const issueNumber = thread?.issue_number
-    ?? (resolvedIssue?.issue_number != null ? String(resolvedIssue.issue_number) : '')
+  // A lookup-resolved issue is authoritative over the picker's projected number;
+  // pairing the resolved id with the picker number would misidentify the issue.
+  const issueNumber = resolvedIssue?.issue_number != null
+    ? String(resolvedIssue.issue_number)
+    : (thread?.issue_number ?? '')
   const status = (issueCard?.status ?? resolvedIssue?.status) === 'read' ? 'read' : 'unread'
   const matchingCard = issueCard?.issue_id === issueId ? issueCard : null
   const cards = useIssueCards(matchingCard || issueId == null ? [] : [issueId], {
@@ -110,13 +113,9 @@ export function RollCandidateActionsModal({
             Loading the exact unread issue…
           </p>
         )}
-        {issueId == null && (
+        {issueId == null && !lookupPending && (
           <div role="alert" className="space-y-2 text-sm">
-            {lookupPending ? (
-              <p className="text-[var(--theme-text-muted)]">
-                Resolving the exact owned issue for {thread.title}…
-              </p>
-            ) : lookupError ? (
+            {lookupError ? (
               <p className="text-[var(--theme-danger)]">
                 Could not resolve the exact owned issue: {getApiErrorDetail(lookupError)}
               </p>

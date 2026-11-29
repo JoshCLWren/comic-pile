@@ -125,6 +125,38 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(screen.queryByText('Rated 5')).not.toBeInTheDocument()
   })
 
+  it('prefers the lookup-resolved issue number over the picker projection in the identity line', async () => {
+    listIssues.mockResolvedValue(issueList([{ id: 88, issue_number: '7', status: 'unread' }]))
+    fetchCards.mockResolvedValue([{ ...issueCard, issue_number: '7' }])
+    setup(modal(pickerThread))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('roll-candidate-exact-identity')).toHaveTextContent(
+        'Exact issue: Saga #7 · issue id 88',
+      )
+    })
+  })
+
+  it('shows one status loader and no urgent alert while the bounded lookup is pending', async () => {
+    let resolveList: (value: Awaited<ReturnType<typeof issuesApi.list>>) => void = () => {}
+    listIssues.mockImplementation(
+      () => new Promise<Awaited<ReturnType<typeof issuesApi.list>>>((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    setup(modal(pickerThread))
+
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Loading the exact unread issue…')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Read Now' })).not.toBeInTheDocument()
+
+    resolveList(issueList([]))
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('no substitute issue is created here')
+    })
+  })
+
   it('offers a bounded retry when exact issue lookup fails without fabricating an issue', async () => {
     listIssues
       .mockRejectedValueOnce(new Error('Issue lookup failed'))
