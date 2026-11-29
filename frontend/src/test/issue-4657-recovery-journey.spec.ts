@@ -588,7 +588,7 @@ test('synthetic cycle is caught before commit and authored order changes only by
 
   const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
   await expect(builder).toBeVisible()
-  await builder.getByLabel('Name').fill('Synthetic List Reviewed')
+  await builder.getByLabel('Name', { exact: true }).fill('Synthetic List Reviewed')
   state.cycleErrorArmed = true
   await builder.getByRole('button', { name: 'Save custom CBL' }).click()
 
