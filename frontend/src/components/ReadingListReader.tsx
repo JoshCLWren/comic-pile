@@ -10,6 +10,7 @@ import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { RecoveryActionLinks } from './RecoveryActionLinks'
 import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
+import { threadIssueRoutePath } from '../utils/threadRoutes'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -44,8 +45,11 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = query.data
   const cardsByIssue = indexIssueCards(issueCards.data)
-  const available = entries.filter((entry) => entry.availability === 'available' && entry.status !== 'read')
-  const firstActionable = available[0] ?? entries.find((entry) => entry.availability === 'blocked')
+  const available = entries.filter(
+    (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
+  )
+  const firstActionable =
+    available[0] ?? entries.find((entry) => entry.availability === 'blocked' && !entry.skipped)
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <h4 className="text-base font-bold text-[var(--theme-text-primary)]">{view.name} · {view.mode === 'strict' ? 'Strict order' : 'Loose order'}</h4>
@@ -69,7 +73,10 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
       <div className="surface-panel rounded-xl p-3" data-testid="reading-list-first-actionable">
         <p className="text-sm font-bold text-[var(--theme-text-primary)]">
           Nothing available right now. Start here:{' '}
-          <Link to={`/thread/${firstActionable.thread_id}`} className="text-[var(--theme-continuity-accent)] underline">
+          <Link
+            to={threadIssueRoutePath(firstActionable.thread_id, firstActionable.issue_id)}
+            className="text-[var(--theme-continuity-accent)] underline"
+          >
             {firstActionable.series_name} #{firstActionable.issue_number}
           </Link>
         </p>

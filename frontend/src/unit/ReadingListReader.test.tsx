@@ -296,6 +296,7 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
         series_name: 'King of Fear',
         issue_number: '1',
         availability: 'blocked',
+        skipped: false,
         explanation: {
           is_blocked: true,
           blocking_reasons: ['Strict order in Julix: waiting on The Dead Remembered #2'],
@@ -310,6 +311,9 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
   const banner = await screen.findByTestId('reading-list-first-actionable')
   expect(banner).toBeVisible()
   expect(banner).toHaveTextContent('King of Fear #1')
+  expect(within(banner).getByRole('link', { name: 'King of Fear #1' })).toHaveAttribute(
+    'href', '/thread/2?issue=20#issue-20',
+  )
   expect(banner).toHaveTextContent('Strict order in Julix')
   expect(within(banner).getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
   expect(within(banner).queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
