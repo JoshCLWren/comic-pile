@@ -132,7 +132,7 @@ describe('History exact-issue actions (#4445)', () => {
     expect(card).toHaveAttribute('aria-label', 'Issue Saga #4')
     expect(within(card).getByRole('img', { name: 'Cover for Saga #4' })).toHaveAttribute(
       'src',
-      sagaCard.cover_image_url,
+      'https://comicvine.gamespot.com/a/uploads/scale_small/saga4.jpg',
     )
     // The common direct action is present and never routes through Roll.
     expect(within(card).getByRole('button', { name: 'Edit rating' })).toBeEnabled()
