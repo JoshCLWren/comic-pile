@@ -776,13 +776,12 @@ mod tests {
     }
 
     #[test]
-    fn snoozes_never_backfill_below_the_die_window() {
+    fn snoozes_replenish_from_deeper_eligible_ranks() {
         let candidates: Vec<_> = (1..=4).map(frontier).collect();
         let excluded = HashSet::from([2, 3]);
         let pool = offer_frontiers(&candidates, &excluded, 2);
-        // The d2 window is chosen first; snoozed faces are not replaced by
-        // deeper-ranked candidates.
-        assert_eq!(ids(&pool), vec![1]);
+        // Ranks 2 and 3 are excluded before the d2 limit.
+        assert_eq!(ids(&pool), vec![1, 4]);
 
         let excluded = HashSet::from([3]);
         let pool = offer_frontiers(&candidates, &excluded, 4);
