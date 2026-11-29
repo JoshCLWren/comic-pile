@@ -92,10 +92,11 @@ function cacheKey(src: string, forCanvas: boolean): string {
 /**
  * Load a die-texture cover through the authenticated image proxy (#6104).
  *
- * The proxy needs the bearer token, which an `<img src>` cannot send, so the
- * bytes go through the shared API client (auth and refresh) and the image gets
- * a same-origin blob URL. The texture is never tainted, so no `crossOrigin` and
- * no direct provider `src` is used. A failed fetch dispatches `error`.
+ * The proxy needs the bearer token, which a plain HTML image element cannot
+ * send, so the bytes go through the shared API client (auth and refresh) and
+ * the image gets a same-origin blob URL. The texture is never tainted, so no
+ * `crossOrigin` and no direct provider `src` is used. A failed fetch dispatches
+ * `error`.
  */
 function loadProxiedCover(image: HTMLImageElement, key: string, src: string): void {
   defaultHttpClient()
