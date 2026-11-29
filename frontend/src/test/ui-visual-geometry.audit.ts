@@ -238,6 +238,7 @@ async function assertDeterministicRollArtwork(
   }
   expect(fallbackFaces).toBe(1)
 
+  const initialActiveId = await gallery.locator('.roll-cover-center').getAttribute('data-roll-thread-id')
   const activeImage = gallery.locator('.roll-cover-center img.roll-cover-art')
   await expect(activeImage).toBeVisible()
   const activeBox = await activeImage.boundingBox()
@@ -246,6 +247,25 @@ async function assertDeterministicRollArtwork(
   const candidateTitle = activeLabel.replace(/^Die face \d+:\s*/, '').split(',')[0].trim()
   expect(candidateTitle.length).toBeGreaterThan(0)
   expect(await activeImage.getAttribute('alt')).toContain(candidateTitle)
+
+  // Bring the retained fallback into the center and prove it is painted, then
+  // advance once so the captured state shows real artwork again.
+  const missingThreadId = faceIds.find((id) => fixture.coverUrlByThreadId.get(id) == null)
+  expect(missingThreadId).toBeDefined()
+  const next = gallery.getByRole('button', { name: 'Next comic' })
+  for (let step = 0; step < faceIds.length; step += 1) {
+    const activeId = await gallery.locator('.roll-cover-center').getAttribute('data-roll-thread-id')
+    if (Number(activeId) === missingThreadId) break
+    await next.click()
+  }
+  await expect(
+    gallery.locator('.roll-cover-center').getByTestId('comic-issue-cover-placeholder'),
+  ).toBeVisible()
+  for (let step = 0; step < faceIds.length; step += 1) {
+    const activeId = await gallery.locator('.roll-cover-center').getAttribute('data-roll-thread-id')
+    if (activeId === initialActiveId) break
+    await next.click()
+  }
 }
 
 async function settleRender(page: Page): Promise<void> {
