@@ -920,7 +920,7 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
                 body["detail"].as_str().unwrap().contains("Reset Dice"),
                 "exhaustion explains the recovery: {body}"
             );
-            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
             assert_eq!(reader.snooze_events().await, snoozes_before_exhaust);
             assert_eq!(reader.roll_events().await, rolls_before_exhaust);
             assert_eq!(reader.pending().await, pending_before_exhaust);
