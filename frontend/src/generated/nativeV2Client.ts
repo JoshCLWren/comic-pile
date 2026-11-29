@@ -611,6 +611,14 @@ export type GetThreadIssueDependenciesResponse = components['schemas']['ThreadIs
 
 export type GetUserPreferencesResponse = components['schemas']['UserPreferencesResponse']
 
+export interface ImageProxyRequest {
+  query: {
+    url: string
+  }
+}
+
+export type ImageProxyResponse = void
+
 export interface ImportIssueRequest {
   body: components['schemas']['ImportIssueRequest']
 }
@@ -638,6 +646,9 @@ export type IssueCardsResponse = components['schemas']['IssueCardsResponse']
 export interface IssueIntelligenceDocsRequest {
   path: {
     issue_id: number
+  }
+  query?: {
+    include_related?: boolean
   }
 }
 
@@ -1530,6 +1541,7 @@ export interface NativeV2Client {
   getThreadDependencies(args: GetThreadDependenciesRequest): Promise<GetThreadDependenciesResponse>
   getThreadIssueDependencies(args: GetThreadIssueDependenciesRequest): Promise<GetThreadIssueDependenciesResponse>
   getUserPreferences(): Promise<GetUserPreferencesResponse>
+  imageProxy(args: ImageProxyRequest): Promise<ImageProxyResponse>
   importIssue(args: ImportIssueRequest): Promise<ImportIssueResponse>
   importSeries(args: ImportSeriesRequest): Promise<ImportSeriesResponse>
   initializeSession(args: InitializeSessionRequest): Promise<InitializeSessionResponse>
@@ -2057,6 +2069,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     getUserPreferences() {
       return client.get<GetUserPreferencesResponse>("/v2/users/me/preferences")
     },
+    imageProxy(args: ImageProxyRequest) {
+      return client.get<ImageProxyResponse>(
+        "/v2/images/proxy",
+        { params: compactQuery(args.query) },
+      )
+    },
     importIssue(args: ImportIssueRequest) {
       return client.post<ImportIssueResponse, ImportIssueRequest['body']>(
         "/v2/comicvine/issues:import",
@@ -2084,6 +2102,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     issueIntelligenceDocs(args: IssueIntelligenceDocsRequest) {
       return client.get<IssueIntelligenceDocsResponse>(
         `/v2/issues/${encodeURIComponent(String(args.path.issue_id))}/comicvine`,
+        { params: compactQuery(args.query) },
       )
     },
     issueOrder(args: IssueOrderRequest) {

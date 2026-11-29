@@ -204,6 +204,7 @@ scripts/clone_prod_users.sh
 !dogfood-output/screenshots/*.png
 !docs/testing/*.png
 !docs/images/*.png
+!docs/evidence/night-shift-a1/**/*.png
 
 # Dogfood/test output
 dogfood-output/

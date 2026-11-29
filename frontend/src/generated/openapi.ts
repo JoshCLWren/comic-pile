@@ -2120,6 +2120,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/images/proxy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** OpenAPI declaration. */
+        get: operations["image_proxy_documentation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/issue-duplicate-reconciliation/apply": {
         parameters: {
             query?: never;
@@ -11269,7 +11286,10 @@ export interface operations {
     };
     issue_intelligence_docs___api_v1_issues__issue_id__comicvine: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly load related comic discovery; defaults to false */
+                include_related?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Owner-scoped ComicPile issue id */
@@ -15762,6 +15782,57 @@ export interface operations {
             };
         };
     };
+    image_proxy_documentation: {
+        parameters: {
+            query: {
+                /** @description Allowlisted ComicVine https cover URL */
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cover image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            /** @description URL is not an allowlisted https cover URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many image fetches in flight */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Upstream failed, redirected, was not an image or was too large */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     issue_duplicate_reconciliation_apply: {
         parameters: {
             query?: never;
@@ -16325,7 +16396,10 @@ export interface operations {
     };
     issue_intelligence_docs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly load related comic discovery; defaults to false */
+                include_related?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Owner-scoped ComicPile issue id */

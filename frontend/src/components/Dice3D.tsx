@@ -73,6 +73,7 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     textColor,
     borderColor,
     backgroundColor,
+    edgeColor,
     fontFamily,
     fontWeight,
     triangleUvRadius,
@@ -88,6 +89,10 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
   const canvas = document.createElement('canvas')
   const cols = Math.ceil(Math.sqrt(maxNumber))
   const rows = Math.ceil(maxNumber / cols)
+  // Every tile keeps an unpainted margin outside the face UV inset. That
+  // margin is the canonical edge material sampled by the d2 rim; keep a thin
+  // margin even if a custom render config asks for no UV inset.
+  const faceInset = Math.max(uvInset, 0.01)
 
   canvas.width = tileSize * cols;
   canvas.height = tileSize * rows;
@@ -96,7 +101,9 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     throw new Error('Unable to create 2D canvas context for dice texture atlas')
   }
 
-  ctx.fillStyle = backgroundColor;
+  // Reserve the whole atlas for the edge material first. Only the face inset
+  // of each tile is repainted with the lit face background below.
+  ctx.fillStyle = edgeColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   for (let i = 1; i <= maxNumber; i++) {
@@ -104,9 +111,10 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     const row = Math.floor((i - 1) / cols);
     const x = col * tileSize;
     const y = row * tileSize;
+    const faceWidth = tileSize * (1 - 2 * faceInset);
 
     ctx.fillStyle = backgroundColor;
-    ctx.fillRect(x, y, tileSize, tileSize);
+    ctx.fillRect(x + tileSize * faceInset, y + tileSize * faceInset, faceWidth, faceWidth);
 
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = borderWidth;
@@ -142,7 +150,7 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     texture,
     cols,
     rows,
-    uvInset,
+    uvInset: faceInset,
     triangleUvRadius,
     d12UvRadius,
     d10UvPadding,
@@ -221,11 +229,12 @@ function createD2Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   const rimRadius = 0.96
   const faceZ = 0.15
   const rimZ = 0.075
-  const tile1 = getUVForNumber(1, cols, rows, uvInset)
-  // Sample the plain background in a corner of tile 1 for the metallic edge.
+  // Sample the unpainted margin of tile 1 (halfway through its inset) for the
+  // canonical edge material. A tile interior always carries the lit face
+  // background, so a fixed corner UV cannot represent the rim.
   const edgeUv: Vector2Tuple = [
-    tile1.u0 + (tile1.u1 - tile1.u0) * 0.08,
-    tile1.v0 + (tile1.v1 - tile1.v0) * 0.08,
+    uvInset / (2 * cols),
+    1 - uvInset / (2 * rows),
   ]
 
   function point(radius: number, z: number, angle: number): Vector3Tuple {

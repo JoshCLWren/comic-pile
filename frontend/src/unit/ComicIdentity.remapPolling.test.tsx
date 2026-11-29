@@ -46,7 +46,7 @@ function intelligence(overrides: Partial<ComicVineIssueIntelligence> = {}) {
     store_date: null,
     creators: [],
     story_arcs: [],
-    metadata_status: 'needs_hydration',
+    metadata_status: 'refresh_pending',
     refresh_retry_after_seconds: null,
     ...overrides,
   }
@@ -153,7 +153,7 @@ describe('ComicIdentity remapped issue metadata (#5841)', () => {
     getIntelligence.mockImplementation((issueId: number) => Promise.resolve(
       intelligence({
         comicvine_issue_id: issueId === 1 ? 'A' : 'B',
-        metadata_status: 'needs_hydration',
+        metadata_status: 'refresh_pending',
       }),
     ))
 

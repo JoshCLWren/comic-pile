@@ -6,11 +6,14 @@ dispatch, cron, drain or polling loop.
 
 ## Current flow
 
-1. `GET /api/v2/issues/{issue_id}/comicvine` reads the stored projection and
-   derives `metadata_status` from metadata freshness alone. An incomplete
-   confirmed identity reports `needs_hydration`; the read never writes an
-   enqueue row. The retained `/api/v1/issues/{issue_id}/comicvine` path is a
-   native compatibility alias, not a Python runtime.
+1. `GET /api/v2/issues/{issue_id}/comicvine` reads the owner-scoped, exact
+   confirmed identity and its stored metadata. It does not scan related
+   issues or call the provider. An incomplete confirmed identity reports
+   `needs_hydration`; a deliberate exact-issue open with missing eligible
+   credits awaits one refresh through the existing action in step 4.
+   Valid cached credits render without provider I/O. The optional related
+   comic discovery query (`include_related=true`) is requested separately
+   by the reader and never blocks the core metadata projection.
 2. `native/roll-service/src/comicvine_provider.rs` owns the shared transport,
    credential boundary, normalization and freshness policy. Provider 420/429
    responses are surfaced as bounded, truthful outcomes for the current request;
@@ -19,8 +22,8 @@ dispatch, cron, drain or polling loop.
    fetch after the mapping transaction commits. A provider failure, timeout,
    invalid response or missing credits preserves the confirmed mapping and any
    valid already-stored metadata.
-4. `POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` is the explicit
-   Retry path: it rechecks ownership, targets only the currently confirmed
+4. `POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` serves one
+   exact-issue open hydration or explicit Retry: it rechecks ownership, targets only the currently confirmed
    identity, awaits a fresh bounded hydration and never remaps or changes
    reading state, ratings, order or ownership.
 
