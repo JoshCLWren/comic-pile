@@ -564,6 +564,61 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
 }
 
 #[tokio::test]
+async fn a_provider_identity_confirmed_by_another_reader_stays_unowned_and_uninsertable() {
+    let (state, _guard) = database().await;
+    let reader = register(&state, "arc-owner-scope").await;
+    let outsider = register(&state, "arc-foreign").await;
+    let owned_issue = seed_issue(&state, reader.id, "1").await;
+    let foreign_issue = seed_issue(&state, outsider.id, "2").await;
+    let identity_one = seed_identity(&state, "7000-1", 70, "Arc Seventy", Some("1"), None).await;
+    let identity_two = seed_identity(&state, "7000-2", 70, "Arc Seventy", Some("2"), None).await;
+    confirm(&state, owned_issue, identity_one).await;
+    confirm(&state, foreign_issue, identity_two).await;
+
+    let (status, page) = authed(&state, "GET", "/api/v2/storyArcGroups", &reader, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let group = &page["groups"][0];
+    assert_eq!(group["comicvine_arc_id"], 70, "{group}");
+    assert_eq!(group["owned_reference_count"], 1, "{group}");
+    assert_eq!(group["unowned_reference_count"], 1, "{group}");
+    let foreign = group["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|value| value["comicvine_issue_id"] == "7000-2")
+        .expect("provider reference is still projected");
+    assert!(
+        foreign["issue_id"].is_null(),
+        "foreign issue id leaked: {foreign}"
+    );
+    assert!(
+        foreign["thread_id"].is_null(),
+        "foreign thread id leaked: {foreign}"
+    );
+    let revision = group["revision"].as_str().unwrap().to_owned();
+
+    // The reviewed order must contain exactly this reader's owned issues.
+    let (status, body) = authed(
+        &state,
+        "POST",
+        "/api/v2/storyArcGroups:createReadingList",
+        &reader,
+        Some(json!({
+            "comicvine_arc_id": 70,
+            "confirm": true,
+            "expected_revision": revision,
+            "issue_ids": [foreign_issue, owned_issue],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(
+        body["detail"]["code"], "story_arc_reviewed_order_invalid",
+        "{body}"
+    );
+}
+
+#[tokio::test]
 async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
     let (state, _guard) = database().await;
     let reader = register(&state, "arc-validation").await;
