@@ -31,7 +31,7 @@ import type { ManualCreatorCredit, Thread } from '../types'
 import { getCreatorDisplayText } from '../utils/creatorUtils'
 import { DEFAULT_CREATE_STATE, type EditThreadData, type QueueFormState } from '../pages/QueuePage/types'
 import DependencyBuilder from '../components/DependencyBuilder'
-import Breadcrumbs from '../components/Breadcrumbs'
+import SeriesDetailHero from './SeriesDetailHero'
 import { TagEditor } from '../components/Tags/TagEditor'
 import { TagSection } from '../components/Tags/TagSection'
 import { IssueTagRowChips } from '../components/Tags/IssueTagRowChips'
@@ -530,29 +530,29 @@ export default function ThreadDetailView() {
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      <header className="flex justify-between items-start px-2 gap-2 md:gap-4">
-        <div className="flex-1 min-w-0">
-          <Breadcrumbs items={[{ label: 'Queue', to: '/queue' }, { label: 'Thread' }]} />
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase truncate">
-            {thread.title}
-          </h1>
-          <p className="text-sm font-medium text-[var(--theme-text-dim)]">
-            {thread.format}
-            {thread.last_rating != null && (
-              <span className="ml-2 text-[var(--theme-personal-accent)]">
-                Last rating {thread.last_rating.toFixed(1)}/5
-              </span>
-            )}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openEditModal}
-          className="h-9 md:h-12 px-4 md:px-5 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] whitespace-nowrap hover:text-[var(--theme-text-primary)] transition-colors shrink-0"
-        >
-          Edit
-        </button>
-      </header>
+      {/*
+       * The cover-led header (#6033) sources its art from the canonical next
+       * issue card already fetched in the bounded `useIssueCards` batch below.
+       * It never fetches per cover, never invents an issue identity for an
+       * unmapped series, and leaves every existing edit, prerequisite, tag and
+       * exact-issue action in this page exactly where they were. Progress is
+       * the shared `evaluateReadingProgress` result, so an inconsistent counter
+       * pair cannot turn into a rendered percentage here either. Breadcrumbs
+       * and the Edit affordance stay in the hero for existing selectors.
+       */}
+      <SeriesDetailHero
+        threadId={thread.id}
+        title={thread.title}
+        format={thread.format}
+        coverImageUrl={nextBoundaryIssueId != null ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null) : null}
+        lastRating={thread.last_rating ?? null}
+        readCount={progress.status === 'known' ? progress.readCount : null}
+        totalIssues={progress.status === 'known' ? progress.totalIssues : null}
+        percentage={progress.status === 'known' ? progress.percentage : null}
+        nextIssueNumber={thread.next_unread_issue_number ?? null}
+        issuesRemaining={thread.issues_remaining}
+        onEdit={openEditModal}
+      />
 
       <div className="px-2">
         <ReadingGraphProblemCard />
