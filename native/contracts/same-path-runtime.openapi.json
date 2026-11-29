@@ -18433,7 +18433,7 @@
         "properties": {
           "actionable_reader_prerequisites": {
             "type": "integer",
-            "description": "Reader-authored prerequisites currently loaded with execution authority.",
+            "description": "Enforced prerequisites currently loaded with execution authority\n(reader-authored and unknown-historical).",
             "minimum": 0
           },
           "findings": {
@@ -18477,6 +18477,17 @@
           "note": {
             "type": "string",
             "description": "Report-only disclaimer; the audit is never an execution input."
+          },
+          "unknown_provenance_fingerprint": {
+            "type": "string",
+            "description": "Stable fingerprint of `unknown_provenance_prerequisites` for the preflight receipt."
+          },
+          "unknown_provenance_prerequisites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnknownProvenancePrerequisite"
+            },
+            "description": "Remaining unknown-provenance prerequisites still enforced without fabricated\nreader origins. This is the official planner preflight receipt input."
           },
           "unprotected_frontiers": {
             "type": "integer",
@@ -28454,6 +28465,40 @@
             "items": {
               "$ref": "#/components/schemas/UndoSnapshotItem"
             }
+          }
+        }
+      },
+      "UnknownProvenancePrerequisite": {
+        "type": "object",
+        "description": "A remaining unknown-provenance prerequisite included in the preflight receipt.",
+        "required": [
+          "prerequisite_id",
+          "source_issue_id",
+          "target_issue_id",
+          "origin",
+          "provenance"
+        ],
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "prerequisite_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_issue_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target_issue_id": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

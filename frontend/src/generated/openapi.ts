@@ -6140,7 +6140,10 @@ export interface components {
         };
         /** @description The complete read-only audit response for one owner. */
         FrontierAuditReport: {
-            /** @description Reader-authored prerequisites currently loaded with execution authority. */
+            /**
+             * @description Enforced prerequisites currently loaded with execution authority
+             *     (reader-authored and unknown-historical).
+             */
             actionable_reader_prerequisites: number;
             /** @description The gap findings, bounded at [`MAX_REPORTED_FINDINGS`]. */
             findings: components["schemas"]["FrontierAuditFinding"][];
@@ -6161,6 +6164,13 @@ export interface components {
             inert_evidence_rows: number;
             /** @description Report-only disclaimer; the audit is never an execution input. */
             note: string;
+            /** @description Stable fingerprint of `unknown_provenance_prerequisites` for the preflight receipt. */
+            unknown_provenance_fingerprint?: string;
+            /**
+             * @description Remaining unknown-provenance prerequisites still enforced without fabricated
+             *     reader origins. This is the official planner preflight receipt input.
+             */
+            unknown_provenance_prerequisites?: components["schemas"]["UnknownProvenancePrerequisite"][];
             /**
              * @description Examined frontiers with no actionable Option E constraint while inert
              *     legacy evidence records possible reader intent: the reported gaps.
@@ -10260,6 +10270,17 @@ export interface components {
             /** Format: int32 */
             session_id: number;
             snapshots: components["schemas"]["UndoSnapshotItem"][];
+        };
+        /** @description A remaining unknown-provenance prerequisite included in the preflight receipt. */
+        UnknownProvenancePrerequisite: {
+            origin: string;
+            /** Format: int32 */
+            prerequisite_id: number;
+            provenance: string[];
+            /** Format: int32 */
+            source_issue_id: number;
+            /** Format: int32 */
+            target_issue_id: number;
         };
         /** @description Request body for unsnoozing a thread. */
         UnsnoozeRequest: {
