@@ -39,7 +39,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5718,
       "needs_owner_issue": false,
@@ -58,7 +58,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -77,7 +77,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
       "needs_owner_issue": false,
@@ -99,7 +99,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5718,
       "needs_owner_issue": false,
@@ -120,7 +120,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5712,
       "needs_owner_issue": false,
@@ -141,7 +141,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5712,
       "needs_owner_issue": false,
@@ -162,7 +162,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5712,
       "needs_owner_issue": false,
@@ -183,7 +183,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5713,
       "needs_owner_issue": false,
@@ -204,7 +204,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5712,
       "needs_owner_issue": false,
@@ -225,7 +225,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5712,
       "needs_owner_issue": false,
@@ -246,7 +246,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5714,
       "needs_owner_issue": false,
@@ -267,7 +267,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5714,
       "needs_owner_issue": false,
@@ -288,7 +288,7 @@
         "frontend/src/services/api-reading-graph.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5714,
       "needs_owner_issue": false,
@@ -309,7 +309,7 @@
         "frontend/src/services/api-cbl-sources.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5713,
       "needs_owner_issue": false,
@@ -332,7 +332,7 @@
         "frontend/src/unit/api-taste.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5717,
       "needs_owner_issue": false,
@@ -354,7 +354,7 @@
         "frontend/src/unit/api-taste.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5717,
       "needs_owner_issue": false,
@@ -376,7 +376,7 @@
         "frontend/src/services/api-threads.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
       "needs_owner_issue": false,
@@ -400,7 +400,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
       "needs_owner_issue": false,
@@ -426,7 +426,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx"
       ],
       "caller_count": 10,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
       "needs_owner_issue": false,
@@ -448,7 +448,7 @@
         "frontend/src/services/api-threads.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
       "needs_owner_issue": false,
@@ -470,7 +470,7 @@
         "frontend/src/services/api-threads.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
       "needs_owner_issue": false,
@@ -493,7 +493,7 @@
         "frontend/src/test/cbl-replace-review.spec.ts"
       ],
       "caller_count": 7,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
       "needs_owner_issue": false,
@@ -521,7 +521,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 27,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
       "needs_owner_issue": false,
@@ -549,7 +549,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 25,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5707,
       "needs_owner_issue": false,
@@ -577,7 +577,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 25,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
       "needs_owner_issue": false,
@@ -605,7 +605,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 25,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
       "needs_owner_issue": false,
@@ -627,7 +627,7 @@
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
       "needs_owner_issue": false,
@@ -650,7 +650,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
       "needs_owner_issue": false,
@@ -669,7 +669,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
       "needs_owner_issue": false,
@@ -691,7 +691,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
       "needs_owner_issue": false,
@@ -712,7 +712,7 @@
         "frontend/src/services/api-dependencies.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
       "needs_owner_issue": false,
@@ -734,7 +734,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
       "needs_owner_issue": false,
@@ -758,7 +758,7 @@
         "frontend/src/test/issue-1885-roll-target-sizes.spec.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4344,
       "needs_owner_issue": false,
@@ -781,7 +781,7 @@
         "frontend/src/unit/useReadingBoundaries.request-budget.test.tsx"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
       "needs_owner_issue": false,
@@ -800,7 +800,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5717,
       "needs_owner_issue": false,
@@ -822,7 +822,7 @@
         "frontend/src/unit/api-taste.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5717,
       "needs_owner_issue": false,
@@ -849,7 +849,7 @@
         "frontend/src/unit/ui-audit-stabilize.test.ts"
       ],
       "caller_count": 11,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4822,
       "needs_owner_issue": false,
@@ -896,7 +896,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 31,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -923,7 +923,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 7,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -960,7 +960,7 @@
         "frontend/src/unit/uncovered-pages.test.tsx"
       ],
       "caller_count": 21,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -984,7 +984,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -1023,7 +1023,7 @@
         "frontend/src/unit/ui-audit-stabilize.test.ts"
       ],
       "caller_count": 36,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -1055,7 +1055,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 23,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -1084,7 +1084,7 @@
         "frontend/src/unit/uncovered-pages.test.tsx"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -1110,7 +1110,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
       "needs_owner_issue": false,
@@ -1131,7 +1131,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1152,7 +1152,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1173,7 +1173,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1194,7 +1194,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1215,7 +1215,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1236,7 +1236,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1257,7 +1257,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1279,7 +1279,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1301,7 +1301,7 @@
         "frontend/src/unit/api-comicvine.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1323,7 +1323,7 @@
         "frontend/src/unit/api-comicvine.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1346,7 +1346,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1368,7 +1368,7 @@
         "frontend/src/unit/api-comicvine.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1391,7 +1391,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
       "needs_owner_issue": false,
@@ -1415,7 +1415,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1445,7 +1445,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 16,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1468,7 +1468,7 @@
         "frontend/src/unit/api-reading-orders.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1490,7 +1490,7 @@
         "frontend/src/unit/api-continuity-plans.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1511,7 +1511,7 @@
         "frontend/src/services/api-continuity-plans.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1532,7 +1532,7 @@
         "frontend/src/services/api-continuity-plans.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1556,7 +1556,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1580,7 +1580,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1604,7 +1604,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1626,7 +1626,7 @@
         "frontend/src/services/api-reading-orders.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1648,7 +1648,7 @@
         "frontend/src/services/api-reading-orders.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1670,7 +1670,7 @@
         "frontend/src/services/api-reading-orders.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1695,7 +1695,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -1717,7 +1717,7 @@
         "frontend/src/unit/api-reading-orders.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1738,7 +1738,7 @@
         "frontend/src/services/api-reading-plan-recovery.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -1759,7 +1759,7 @@
         "frontend/src/services/api-reading-plan-recovery.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -1781,7 +1781,7 @@
         "frontend/src/services/api-reading-orders.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1802,7 +1802,7 @@
         "frontend/src/services/api-continuity-plans.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -1824,7 +1824,7 @@
         "frontend/src/unit/api-reading-orders.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -1848,7 +1848,7 @@
         "frontend/src/unit/api-creators.test.ts"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -1872,7 +1872,7 @@
         "frontend/src/unit/api-creator-comparison.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -1894,7 +1894,7 @@
         "frontend/src/services/creatorDiscoveryApi.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -1917,7 +1917,7 @@
         "frontend/src/unit/api-creators.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -1940,7 +1940,7 @@
         "frontend/src/unit/creatorTeamChemistryApi.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -1970,7 +1970,7 @@
         "frontend/src/unit/creatorTeamChemistryApi.test.ts"
       ],
       "caller_count": 18,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -1996,7 +1996,7 @@
         "frontend/src/services/creatorsApi.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -2022,7 +2022,7 @@
         "frontend/src/services/creatorsApi.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -2048,7 +2048,7 @@
         "frontend/src/services/creatorsApi.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -2070,7 +2070,7 @@
         "frontend/src/unit/creatorMetricDrilldownApi.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -2092,7 +2092,7 @@
         "frontend/src/unit/api-creators.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4836,
       "needs_owner_issue": false,
@@ -2111,7 +2111,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
       "needs_owner_issue": false,
@@ -2132,7 +2132,7 @@
         "frontend/src/unit/api-demo.test.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4855,
       "needs_owner_issue": false,
@@ -2159,7 +2159,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 11,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -2182,7 +2182,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -2205,7 +2205,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -2228,7 +2228,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4838,
       "needs_owner_issue": false,
@@ -2252,7 +2252,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 7,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -2271,7 +2271,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2290,7 +2290,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2309,7 +2309,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2328,7 +2328,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2347,7 +2347,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2366,7 +2366,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2391,7 +2391,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2413,7 +2413,7 @@
         "frontend/src/unit/api-identity.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2435,7 +2435,7 @@
         "frontend/src/unit/api-identity.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2458,7 +2458,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2480,7 +2480,7 @@
         "frontend/src/unit/api-identity.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2502,7 +2502,7 @@
         "frontend/src/unit/api-identity.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2524,7 +2524,7 @@
         "frontend/src/unit/api-identity.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2546,7 +2546,7 @@
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
       "needs_owner_issue": false,
@@ -2568,7 +2568,7 @@
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
       "needs_owner_issue": false,
@@ -2590,7 +2590,7 @@
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
       "needs_owner_issue": false,
@@ -2612,7 +2612,7 @@
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
       "needs_owner_issue": false,
@@ -2634,7 +2634,7 @@
         "frontend/src/unit/api-threads.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2658,7 +2658,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 12,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2679,7 +2679,7 @@
         "frontend/src/services/api-issues.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2700,7 +2700,7 @@
         "frontend/src/services/api-issues.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -2732,7 +2732,7 @@
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
       "caller_count": 14,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4443,
       "needs_owner_issue": false,
@@ -2763,7 +2763,7 @@
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
       "caller_count": 23,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2796,7 +2796,7 @@
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
       "caller_count": 26,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4443,
       "needs_owner_issue": false,
@@ -2827,7 +2827,7 @@
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
       "caller_count": 22,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -2848,7 +2848,7 @@
         "frontend/src/services/api-comicvine.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4623,
       "needs_owner_issue": false,
@@ -2871,7 +2871,7 @@
         "frontend/src/test/p0-dependencies-reading-order.spec.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2893,7 +2893,7 @@
         "frontend/src/unit/api-issues-coverage.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2917,7 +2917,7 @@
         "frontend/src/unit/api-issues-coverage.test.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2939,7 +2939,7 @@
         "frontend/src/services/api-reader-context.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2963,7 +2963,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 12,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -2987,7 +2987,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 12,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3008,7 +3008,7 @@
         "frontend/src/services/api-threads.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
       "needs_owner_issue": false,
@@ -3029,7 +3029,7 @@
         "frontend/src/services/api-threads.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
       "needs_owner_issue": false,
@@ -3050,7 +3050,7 @@
         "frontend/src/services/api-threads.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
       "needs_owner_issue": false,
@@ -3072,7 +3072,7 @@
         "frontend/src/unit/api-threads.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
       "needs_owner_issue": false,
@@ -3095,7 +3095,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3116,7 +3116,7 @@
         "frontend/src/test/issue-5694-reader-stats.spec.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -3141,7 +3141,7 @@
         "frontend/src/unit/useReadingBoundaries.request-budget.test.tsx"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3166,7 +3166,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3187,7 +3187,7 @@
         "frontend/src/services/api-reading-graph.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3212,7 +3212,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3241,7 +3241,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 12,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3267,7 +3267,7 @@
         "frontend/src/unit/api-custom-cbl.test.ts"
       ],
       "caller_count": 14,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3289,7 +3289,7 @@
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts"
       ],
       "caller_count": 7,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
       "needs_owner_issue": false,
@@ -3316,7 +3316,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 19,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3341,7 +3341,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 16,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3365,7 +3365,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 15,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3387,7 +3387,7 @@
         "frontend/src/unit/api-cbl-sources.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3409,7 +3409,7 @@
         "frontend/src/unit/api-custom-cbl.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3430,7 +3430,7 @@
         "frontend/src/services/api-custom-cbl.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3451,7 +3451,7 @@
         "frontend/src/services/api-custom-cbl.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3472,7 +3472,7 @@
         "frontend/src/services/api-custom-cbl.ts"
       ],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3495,7 +3495,7 @@
         "frontend/src/test/reading-plan-reader.spec.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -3517,7 +3517,7 @@
         "frontend/src/unit/api-cbl-sources.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3540,7 +3540,7 @@
         "frontend/src/unit/api-custom-cbl.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -3559,7 +3559,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -3578,7 +3578,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -3597,7 +3597,7 @@
       "runtime_source": "native-router",
       "consumers": [],
       "caller_count": 0,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -3622,7 +3622,7 @@
         "frontend/src/unit/readingMode.service.test.ts"
       ],
       "caller_count": 10,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3647,7 +3647,7 @@
         "frontend/src/unit/readingMode.service.test.ts"
       ],
       "caller_count": 10,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3670,7 +3670,7 @@
         "frontend/src/unit/readingMode.service.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3693,7 +3693,7 @@
         "frontend/src/unit/readingMode.service.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -3716,7 +3716,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
       "needs_owner_issue": false,
@@ -3741,7 +3741,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
       "needs_owner_issue": false,
@@ -3763,7 +3763,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
       "needs_owner_issue": false,
@@ -3784,7 +3784,7 @@
         "frontend/src/services/api-dependency-groups.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
       "needs_owner_issue": false,
@@ -3808,7 +3808,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
       "needs_owner_issue": false,
@@ -3830,7 +3830,7 @@
         "frontend/src/unit/api-reading-orders.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4851,
       "needs_owner_issue": false,
@@ -3852,7 +3852,7 @@
         "frontend/src/unit/api-reading-orders.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4851,
       "needs_owner_issue": false,
@@ -3873,7 +3873,7 @@
         "frontend/src/services/api-continuity-plans.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4851,
       "needs_owner_issue": false,
@@ -3894,7 +3894,7 @@
         "frontend/src/services/api-continuity-plans.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4851,
       "needs_owner_issue": false,
@@ -3919,7 +3919,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 11,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5710,
       "needs_owner_issue": false,
@@ -3947,7 +3947,7 @@
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
       "caller_count": 14,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5710,
       "needs_owner_issue": false,
@@ -3969,7 +3969,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5710,
       "needs_owner_issue": false,
@@ -3991,7 +3991,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5710,
       "needs_owner_issue": false,
@@ -4013,7 +4013,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5710,
       "needs_owner_issue": false,
@@ -4040,7 +4040,7 @@
         "frontend/src/unit/rollBootstrapTimezone.test.ts"
       ],
       "caller_count": 18,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
       "needs_owner_issue": false,
@@ -4068,7 +4068,7 @@
         "frontend/src/unit/rollBootstrapTimezone.test.ts"
       ],
       "caller_count": 19,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
       "needs_owner_issue": false,
@@ -4089,7 +4089,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
       "needs_owner_issue": false,
@@ -4111,7 +4111,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
       "needs_owner_issue": false,
@@ -4133,7 +4133,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
       "needs_owner_issue": false,
@@ -4158,7 +4158,7 @@
         "frontend/src/unit/api-releases.test.ts"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4849,
       "needs_owner_issue": false,
@@ -4193,7 +4193,7 @@
         "frontend/src/unit/rollBootstrapTimezone.test.ts"
       ],
       "caller_count": 34,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4299,
       "needs_owner_issue": false,
@@ -4217,7 +4217,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4240,7 +4240,7 @@
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4595,
       "needs_owner_issue": false,
@@ -4262,7 +4262,7 @@
         "frontend/src/unit/RollPage.committed-roll-again.test.tsx"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4850,
       "needs_owner_issue": false,
@@ -4285,7 +4285,7 @@
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4595,
       "needs_owner_issue": false,
@@ -4312,7 +4312,7 @@
         "frontend/src/unit/rollApi.queueSnooze.test.ts"
       ],
       "caller_count": 11,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4335,7 +4335,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4356,7 +4356,7 @@
         "frontend/src/services/rollBootstrapApi.ts"
       ],
       "caller_count": 1,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4850,
       "needs_owner_issue": false,
@@ -4378,7 +4378,7 @@
         "frontend/src/unit/rollApi.queueSnooze.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4850,
       "needs_owner_issue": false,
@@ -4400,7 +4400,7 @@
         "frontend/src/unit/api-series-mapping.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
       "needs_owner_issue": false,
@@ -4423,7 +4423,7 @@
         "frontend/src/unit/api-series-mapping.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5716,
       "needs_owner_issue": false,
@@ -4450,7 +4450,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 20,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4477,7 +4477,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 20,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4500,7 +4500,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4525,7 +4525,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 6,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4550,7 +4550,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 7,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4574,7 +4574,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4597,7 +4597,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4620,7 +4620,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4643,7 +4643,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4666,7 +4666,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4689,7 +4689,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4712,7 +4712,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4735,7 +4735,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4758,7 +4758,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -4792,7 +4792,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 27,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4342,
       "needs_owner_issue": false,
@@ -4815,7 +4815,7 @@
         "frontend/src/unit/api-threads.test.ts"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5703,
       "needs_owner_issue": false,
@@ -4838,7 +4838,7 @@
         "frontend/src/unit/api-issues-coverage.test.ts"
       ],
       "caller_count": 4,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5706,
       "needs_owner_issue": false,
@@ -4860,7 +4860,7 @@
         "frontend/src/unit/api-issues-coverage.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -4888,7 +4888,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 23,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
       "needs_owner_issue": false,
@@ -4910,7 +4910,7 @@
         "frontend/src/unit/api-issues-coverage.test.ts"
       ],
       "caller_count": 5,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -4931,7 +4931,7 @@
         "frontend/src/services/api-issues.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
       "needs_owner_issue": false,
@@ -4953,7 +4953,7 @@
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
       "caller_count": 2,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
       "needs_owner_issue": false,
@@ -4976,7 +4976,7 @@
         "frontend/src/unit/api.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5715,
       "needs_owner_issue": false,
@@ -4998,7 +4998,7 @@
         "frontend/src/unit/api-threads.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5705,
       "needs_owner_issue": false,
@@ -5021,7 +5021,7 @@
         "frontend/src/unit/retired-session-callers.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4839,
       "needs_owner_issue": false,
@@ -5044,7 +5044,7 @@
         "frontend/src/unit/retired-session-callers.test.ts"
       ],
       "caller_count": 3,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4839,
       "needs_owner_issue": false,
@@ -5069,7 +5069,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 9,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
@@ -5093,7 +5093,7 @@
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
       "caller_count": 8,
-      "ingress_destination": "/api/native_roll.rs",
+      "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
       "needs_owner_issue": false,
