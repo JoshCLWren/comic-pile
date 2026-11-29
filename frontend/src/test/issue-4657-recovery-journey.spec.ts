@@ -211,8 +211,8 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       }))
     }
     if (path === `/api/v2/issues/${ARC_LOCAL_ISSUE}` && method === 'PATCH') {
-      const body = route.request().postDataJSON() as { issueNumberAlias?: string | null }
-      state.alias = body.issueNumberAlias ?? null
+      const body = route.request().postDataJSON() as { issue_number_alias?: string | null }
+      state.alias = body.issue_number_alias ?? null
       return route.fulfill(json({
         issue: syntheticCard(ARC_LOCAL_ISSUE, state),
         thread: await syntheticThreadResponse(),
@@ -359,8 +359,8 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   const editor = page.getByTestId('comic-issue-alias-editor')
   await expect(editor.getByRole('button', { name: 'Save alias' })).toBeVisible()
   await editor.getByRole('textbox').fill('109')
-  const aliasWrite = page.waitForRequest(
-    (request) => request.url().includes(`/api/v2/issues/${ARC_LOCAL_ISSUE}`) && request.method() === 'PATCH',
+  const aliasWrite = page.waitForResponse(
+    (response) => response.url().includes(`/api/v2/issues/${ARC_LOCAL_ISSUE}`) && response.request().method() === 'PATCH',
     { timeout: 5000 },
   ).catch(() => null)
   await editor.getByRole('button', { name: 'Save alias' }).click()
