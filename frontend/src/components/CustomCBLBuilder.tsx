@@ -347,9 +347,7 @@ export default function CustomCBLBuilder({
       }
       // Carry the source-linked Add/Update choices forward, then apply the
       // exact per-occurrence outcome of this review by stable cbl_entry_id.
-      const decisions = committedReplacementDecisions(
-        draftBaseline?.id === selectedId ? draftBaseline : null,
-      )
+      const decisions = committedReplacementDecisions(draftBaseline?.id === selectedId ? draftBaseline : null)
       const entryDecisions = { ...decisions.entry_decisions } satisfies CblDecisionMap
       for (const [issueId, adoption] of replacement?.adoptionByIssue ?? []) {
         entryDecisions[String(adoption.cbl_entry_id)] = selected.has(issueId)
@@ -429,10 +427,7 @@ export default function CustomCBLBuilder({
     },
     onError: (error) => {
       const detail = decodeCustomCBLError(error)
-      if (
-        detail.code === 'replacement_undo_stale'
-        || detail.code === 'replacement_snapshot_not_found'
-      ) {
+      if (detail.code === 'replacement_undo_stale' || detail.code === 'replacement_snapshot_not_found') {
         forgetReplacementUndo(undoSnapshot?.listId ?? null)
         setUndoSnapshot(null)
         undoKeyRef.current = null
