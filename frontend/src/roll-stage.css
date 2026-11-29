@@ -1,38 +1,132 @@
 /*
- * Night Shift Roll presentation (issue #5981).
+ * Night Shift Roll stage (issue #6045).
  *
- * Product colors come from the canonical semantic tokens in styles.css. Raw
- * values here are limited to geometry (cover aspect ratio, transform steps and
- * the local scrim gradient) that no semantic role can express.
+ * The comic-faced die is the single centerpiece on every viewport. The retired
+ * cover board and wraparound carousel layout are intentionally absent here;
+ * product colors still come from the semantic tokens in styles.css, and the raw
+ * values below are limited to geometry and the rate scrim that no semantic role
+ * can express.
  */
 
-.roll-cover-board {
-  --roll-cover-w: 105px;
-  --roll-gap: 12px;
-  --roll-die-w: 110px;
+/* One die stage, sized from measured available space rather than a breakpoint. */
+.roll-stage {
+  --roll-hero-size: 320px;
+  position: relative;
   display: flex;
   flex: 1;
-  min-height: 320px;
+  min-height: calc(160px + 24px);
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--roll-gap);
-  min-width: 0;
+  gap: 4px;
 }
 
-.roll-cover-row {
+.roll-die-hero {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  place-items: center;
+}
+
+.roll-die-hero .roll-dice-zone {
+  position: relative;
+  width: var(--roll-hero-size);
+  height: var(--roll-hero-size);
+  max-width: 100%;
+  max-height: 100%;
+  gap: 0;
+}
+
+.roll-die-hero .roll-dice-button {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.roll-die-hero .roll-dice-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.roll-die-hero .roll-dice-hint {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 1;
+  padding: 2px 8px;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--theme-bg-page) 82%, transparent);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.roll-stage-meta {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: var(--roll-gap);
+}
+
+.roll-dice-zone {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   min-width: 0;
 }
 
+.roll-dice-button {
+  display: block;
+  aspect-ratio: 1;
+  padding: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 7px 8px rgb(0 0 0 / 45%));
+  transition: transform 150ms ease;
+}
+
+.roll-dice-button:hover:not(:disabled) {
+  transform: scale(1.03);
+}
+
+.roll-dice-button:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 3px;
+}
+
+.roll-dice-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.roll-dice-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.roll-dice-hint {
+  color: var(--theme-text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* Legacy exact-issue cover card. The permanent board/carousel that used to
+   mount these is retired; the card remains available to the shared candidate
+   action surface owned by #6032. */
 .roll-cover {
   position: relative;
   display: block;
   flex: none;
-  width: var(--roll-cover-w);
   aspect-ratio: 2 / 3;
   border-radius: 5px;
   outline: none;
@@ -105,8 +199,6 @@
   z-index: 3;
 }
 
-/* The shared exact-issue trigger remains reachable, but its chrome stays out
-   of the artwork until the cover is hovered or focused. */
 .roll-cover-actions {
   position: absolute;
   right: 0;
@@ -137,142 +229,6 @@
 .roll-cover-far {
   visibility: hidden;
   pointer-events: none;
-}
-
-.roll-dice-zone {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: var(--roll-die-w, 110px);
-}
-
-.roll-dice-button {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  padding: 3px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-  filter: drop-shadow(0 7px 8px rgb(0 0 0 / 45%));
-  transition: transform 150ms ease;
-}
-
-.roll-dice-button:hover:not(:disabled) {
-  transform: scale(1.05);
-}
-
-.roll-dice-button:focus-visible {
-  outline: 2px solid var(--theme-focus-ring);
-  outline-offset: 3px;
-}
-
-.roll-dice-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-
-.roll-dice-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.roll-dice-hint {
-  color: var(--theme-text-muted);
-  font-size: 10px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-/* Mobile gallery: one dominant cover, wraparound neighbors, no page overflow. */
-.roll-mobile-gallery-wrap {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-}
-
-.roll-mobile-gallery-wrap .roll-dice-zone {
-  width: 88px;
-  margin-bottom: 12px;
-}
-
-.roll-gallery {
-  position: relative;
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  touch-action: pan-y;
-  cursor: grab;
-}
-
-.roll-gallery:active {
-  cursor: grabbing;
-}
-
-.roll-gallery:focus-visible {
-  outline: 2px solid var(--theme-focus-ring);
-  outline-offset: 2px;
-}
-
-.roll-gallery-track {
-  /* Keep the measured track in flow so the clipping gallery reserves its height. */
-  position: relative;
-  top: 9px;
-}
-
-.roll-gallery-cover {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: var(--gallery-cover-w, 210px);
-  transition:
-    transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 300ms ease;
-}
-
-.roll-gallery-nav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-}
-
-.roll-gallery-arrow {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid var(--theme-border);
-  border-radius: 50%;
-  background: var(--theme-bg-panel);
-  color: var(--theme-text-primary);
-  font-size: 19px;
-}
-
-.roll-gallery-arrow:focus-visible {
-  outline: 2px solid var(--theme-focus-ring);
-  outline-offset: 2px;
-}
-
-.roll-gallery-count {
-  min-width: 70px;
-  color: var(--theme-text-primary);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.roll-gallery-caption {
-  margin: 8px 0 0;
-  color: var(--theme-text-muted);
-  font-size: 11px;
-  text-align: center;
 }
 
 /* Rate workspace: artwork behind a separate scrim so every control stays
@@ -356,7 +312,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .roll-cover,
-  .roll-gallery-cover,
   .roll-dice-button,
   .roll-rate-stage,
   .roll-cover-actions {

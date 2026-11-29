@@ -852,6 +852,7 @@ export default function Dice3D({
   onRollComplete = null,
   renderConfig = null,
   faceArt = null,
+  cameraDistance = 4,
 }: Dice3DProps) {
   const [showArtFallback, setShowArtFallback] = useState(false)
   const [artReady, setArtReady] = useState(false)
@@ -870,10 +871,12 @@ export default function Dice3D({
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
   const faceArtRef = useRef(faceArt)
+  const cameraDistanceRef = useRef(cameraDistance)
   const faceArtSignature = serializeDiceFaceArt(faceArt)
   isRollingRef.current = isRolling;
   onRollCompleteRef.current = onRollComplete;
   faceArtRef.current = faceArt;
+  cameraDistanceRef.current = cameraDistance;
 
   // Sync ref in layout so the animation loop sees it before the next frame.
   useLayoutEffect(() => {
@@ -892,7 +895,7 @@ export default function Dice3D({
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000);
-    camera.position.set(0, 0, 4);
+    camera.position.set(0, 0, Math.max(1.5, Math.min(12, cameraDistanceRef.current)));
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -973,6 +976,16 @@ export default function Dice3D({
       renderer.dispose();
     };
   }, []);
+
+  // Hero framing can change when the reader switches denomination. Camera
+  // distance is presentation only: geometry, face mapping and the authoritative
+  // value are untouched (issue #6045).
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    camera.position.set(0, 0, Math.max(1.5, Math.min(12, cameraDistance)));
+    camera.updateProjectionMatrix();
+  }, [cameraDistance]);
 
   useEffect(() => {
     if (!sceneRef.current) return;

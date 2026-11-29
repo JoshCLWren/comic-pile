@@ -126,6 +126,11 @@ function renderRollPage() {
   )
 }
 
+/** The retired board/gallery is replaced by a compact candidate picker (#6045). */
+function openCandidates() {
+  fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   writeRollSnoozes([])
@@ -168,6 +173,7 @@ it('renders the bounded bootstrap pool without Collections state', () => {
   renderRollPage()
 
   expect(screen.getByText('Roll')).toBeInTheDocument()
+  openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
@@ -185,6 +191,7 @@ it('renders the scoped eligible order and passes browser snoozes to the resource
   // The scoped endpoint owns which bootstrap faces are in play and their
   // order. Bootstrap still supplies each face's title/metadata.
   expect(mockedUseRollEligibleIssueIds).toHaveBeenCalledWith([99])
+  openCandidates()
   expect(screen.getByLabelText(/1 in play, 1 mapped result/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Die face \d+: Saga/i })).not.toBeInTheDocument()
@@ -215,6 +222,7 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
 
   // Scoped die 2 bounds the visible pool even though bootstrap reports d20,
   // and both rendered dice use the scoped sides.
+  openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
@@ -262,6 +270,7 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
 
   renderRollPage()
 
+  openCandidates()
   expect(mockedUseRollIssueCards).toHaveBeenCalledWith([11])
   expect(
     screen.getByRole('button', { name: /Die face \d+: Canonical card title, issue 9/i }),
@@ -321,6 +330,7 @@ it('opens the retained thread action sheet from a bootstrap pool item', async ()
   const user = userEvent.setup()
   renderRollPage()
 
+  openCandidates()
   await user.click(screen.getByRole('button', { name: /Die face \d+: Saga/i }))
 
   expect(screen.getByText('Read Now')).toBeInTheDocument()
@@ -539,6 +549,8 @@ it('recovers the real reset flow from browser-only snoozes at zero choice withou
 
   fireEvent.click(resetButton)
 
+  await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).toBeInTheDocument())
+  openCandidates()
   await waitFor(() => expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument())
   expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument()
   expectRealResetEffects(harness)
@@ -548,6 +560,7 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   const harness = await setupRealResetHarness(false)
 
   renderRollPage()
+  openCandidates()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()
 
