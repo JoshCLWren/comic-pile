@@ -162,56 +162,17 @@ export function QueueList({
   }
 
   if (isSearching && filteredThreads.length === 0) {
-    const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
     return (
       <div className="text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
         <p>No active series match your search.</p>
-        {hasOtherMatches ? (
-          <div className="space-y-3 text-left max-w-xl mx-auto">
-            <p className="text-sm text-[var(--theme-text-muted)]">
-              Found in completed or removed series:
-            </p>
-            {completedMatches.map((match) => (
-              <div key={`completed-${match.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2">
-                <div>
-                  <p className="text-sm font-semibold text-[var(--theme-text-primary)]">{match.title}</p>
-                  <p className="text-xs text-[var(--theme-text-dim)]">Completed</p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
-                    onClick={() => onOpenCompletedSeries?.(match.id)}
-                  >
-                    Review reads
-                  </button>
-                  <button
-                    type="button"
-                    className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
-                    onClick={() => onRestoreCompletedSeries?.(match.id)}
-                  >
-                    Restore unread
-                  </button>
-                </div>
-              </div>
-            ))}
-            {excludedMatches.map((match) => (
-              <div key={`excluded-${match.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2">
-                <div>
-                  <p className="text-sm font-semibold text-[var(--theme-text-primary)]">{match.title}</p>
-                  <p className="text-xs text-[var(--theme-text-dim)]">Removed</p>
-                </div>
-                <button
-                  type="button"
-                  className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
-                  onClick={() => onOpenExcludedSeries?.(match.id)}
-                >
-                  Open removed
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
+        <QueueOtherMatches
+          completedMatches={completedMatches}
+          excludedMatches={excludedMatches}
+          onOpenCompletedSeries={onOpenCompletedSeries}
+          onRestoreCompletedSeries={onRestoreCompletedSeries}
+          onOpenExcludedSeries={onOpenExcludedSeries}
+        />
+        {completedMatches.length === 0 && excludedMatches.length === 0 && (
           <p className="text-sm text-[var(--theme-text-muted)]">
             No completed or removed series match this search either.
           </p>
@@ -259,6 +220,17 @@ export function QueueList({
           data-testid="queue-reorder-error"
         >
           {reorderError}
+        </div>
+      )}
+      {isSearching && (
+        <div className="mb-3" data-testid="queue-other-matches-inline">
+          <QueueOtherMatches
+            completedMatches={completedMatches}
+            excludedMatches={excludedMatches}
+            onOpenCompletedSeries={onOpenCompletedSeries}
+            onRestoreCompletedSeries={onRestoreCompletedSeries}
+            onOpenExcludedSeries={onOpenExcludedSeries}
+          />
         </div>
       )}
       <VirtualizedThreadList
