@@ -1,15 +1,17 @@
 //! Bounded database reads. All reading-domain lookups require verified ownership.
 use crate::{auth::AuthenticatedUser, ApiError, AppState};
 use axum::http::StatusCode;
-use deadpool_postgres::Object;
+use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
 
 /// Physical connections one checkout may try before reporting unavailability.
 ///
 /// A single idle socket is the production failure (#4732); a few attempts also
-/// cover a small pool whose sockets all died in the same freeze. The bound keeps
-/// recovery from turning into an unbounded connect loop.
+/// cover a small pool whose sockets all died in the same freeze, or a first
+/// acquisition that times out before the dependency comes back (#6039). The
+/// bound is shared by acquisition and probing so recovery cannot turn into an
+/// unbounded connect loop or reset a fresh budget at every phase.
 const CHECKOUT_ATTEMPTS: usize = 3;
 
 /// A live database answers `SELECT 1` in milliseconds; a half-open socket hangs.
@@ -18,6 +20,89 @@ const CHECKOUT_ATTEMPTS: usize = 3;
 /// deadline instead of letting the outer middleware turn it into a generic
 /// request timeout.
 const MAX_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Base and ceiling of the full-jitter backoff between recovery attempts (#6039).
+///
+/// Tens of milliseconds are enough to let a frozen socket or a briefly
+/// saturated pool recover without a retry storm; the cap keeps the whole loop
+/// inside the shared request budget.
+const BACKOFF_BASE: Duration = Duration::from_millis(10);
+const BACKOFF_CAP: Duration = Duration::from_millis(50);
+
+/// Secret-free classification of a database failure, used for retry decisions,
+/// structured warning logs and the CI recovery matrix (#6039).
+///
+/// Only the transient classes are eligible for bounded recovery before a
+/// handler runs. Configuration, authentication, schema, syntax and application
+/// defects are permanent; a spent request budget is never retried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DbFailureClass {
+    /// Waiting for a free pool slot timed out (saturation).
+    Wait,
+    /// Creating a new physical connection timed out.
+    Create,
+    /// Recycling an existing physical connection timed out.
+    Recycle,
+    /// A new connection could not be established (DNS/TCP/TLS/transport).
+    Connect,
+    /// A checked-out socket could not carry the read-only probe (stale/half-open).
+    Probe,
+    /// Configuration, auth, schema or application defect. Never retried.
+    Permanent,
+    /// The shared monotonic request budget is gone. Never retried.
+    Deadline,
+}
+
+impl DbFailureClass {
+    /// Stable log/matrix label. No error text, SQLSTATE payload or reader data.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Wait => "wait",
+            Self::Create => "create",
+            Self::Recycle => "recycle",
+            Self::Connect => "connect",
+            Self::Probe => "probe",
+            Self::Permanent => "permanent",
+            Self::Deadline => "deadline",
+        }
+    }
+}
+
+/// Outcome of one database phase before it is mapped to the public contract.
+///
+/// `ApiError` alone cannot tell a retryable wait timeout from a permanent
+/// configuration error: both are 503 today. Recovery therefore carries the
+/// class until the [`checkout`] boundary, where the wire contract is preserved.
+#[derive(Debug)]
+pub(crate) enum DbPhaseError {
+    /// Eligible for another bounded attempt before any handler mutation.
+    Transient(DbFailureClass),
+    /// Must be reported immediately with the existing wire error.
+    Permanent(ApiError),
+    /// The shared request deadline expired; no more attempts are honest.
+    Deadline,
+}
+
+impl DbPhaseError {
+    fn api(self) -> ApiError {
+        match self {
+            Self::Transient(_) | Self::Deadline => request_deadline_error(),
+            Self::Permanent(error) => error,
+        }
+    }
+
+    fn class(&self) -> DbFailureClass {
+        match self {
+            Self::Transient(class) => *class,
+            Self::Permanent(_) => DbFailureClass::Permanent,
+            Self::Deadline => DbFailureClass::Deadline,
+        }
+    }
+
+    fn retryable(&self) -> bool {
+        matches!(self, Self::Transient(_))
+    }
+}
 
 /// Remaining wall-clock budget for one database phase of the current request.
 ///
@@ -69,8 +154,9 @@ fn request_deadline_error() -> ApiError {
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
     if !state.connection_recovery {
-        return acquire(state).await;
+        return acquire(state).await.map_err(DbPhaseError::api);
     }
+    let started = Instant::now();
     tokio::time::timeout(db_budget(state), recover(state))
         .await
         .unwrap_or_else(|e| {
@@ -78,49 +164,194 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(request_deadline_error())
+            // The outer budget is a single warning-level exhaustion event, not
+            // a per-request debug breadcrumb (#6039 / A17).
+            tracing::warn!(
+                operation = "database.checkout",
+                stage = "checkout",
+                class = DbFailureClass::Deadline.as_str(),
+                attempts = CHECKOUT_ATTEMPTS,
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                remaining_ms = 0,
+                "database checkout exhausted the shared request budget"
+            );
+            Err(DbPhaseError::Deadline)
         })
+        .map_err(DbPhaseError::api)
 }
 
-/// Replace pooled sockets that cannot carry a statement, bounded to
-/// [`CHECKOUT_ATTEMPTS`].
-async fn recover(state: &AppState) -> Result<Object, ApiError> {
-    let mut attempt = 1;
+/// A timeout is transient only while the shared request budget still has room.
+/// Once the request deadline itself passed, the honest outcome is the ingress
+/// deadline error, not a fresh retryable availability failure.
+fn timeout_phase_error(operation: &'static str) -> DbPhaseError {
+    tracing::debug!(operation, "preserved underlying error before mapping");
+    match request_deadline() {
+        Some(deadline) if deadline <= Instant::now() => DbPhaseError::Deadline,
+        _ => DbPhaseError::Transient(DbFailureClass::Wait),
+    }
+}
+
+/// Full-jitter exponential backoff, always inside [`BACKOFF_CAP`].
+///
+/// Jitter spreads concurrent retrying requests so a briefly saturated pool is
+/// not hit by a synchronized second wave. The delay is never longer than the
+/// cap and is further clipped to the remaining request budget by
+/// [`sleep_within_budget`].
+fn recovery_backoff(attempt: usize) -> Duration {
+    let shift = attempt.min(4) as u32;
+    let ceiling = BACKOFF_BASE
+        .checked_mul(1u32 << shift)
+        .unwrap_or(BACKOFF_CAP)
+        .min(BACKOFF_CAP);
+    let nanos = u64::try_from(ceiling.as_nanos()).unwrap_or(u64::MAX).max(1);
+    Duration::from_nanos(rand::random::<u64>() % nanos)
+}
+
+/// Sleep no longer than the budget actually left; false means it is spent.
+async fn sleep_within_budget(delay: Duration, deadline: Instant) -> bool {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return false;
+    }
+    tokio::time::sleep(delay.min(remaining)).await;
+    deadline > Instant::now()
+}
+
+/// One warning per failed recovery attempt, with stage, class, attempt count,
+/// elapsed time and remaining budget and no reader data (#6039 / A17).
+fn warn_recovery(
+    stage: &'static str,
+    class: DbFailureClass,
+    attempt: usize,
+    started: Instant,
+    deadline: Instant,
+    exhausted: bool,
+) {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    tracing::warn!(
+        operation = "database.checkout",
+        stage,
+        class = class.as_str(),
+        attempt,
+        max_attempts = CHECKOUT_ATTEMPTS,
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        remaining_ms = if exhausted { 0 } else { remaining.as_millis() as u64 },
+        if exhausted {
+            "database recovery exhausted within the shared request budget"
+        } else {
+            "database recovery retrying within the shared request budget"
+        }
+    );
+}
+
+/// Replace pooled sockets that cannot carry a statement and recover transient
+/// acquisition failures, bounded to one shared [`CHECKOUT_ATTEMPTS`] budget.
+///
+/// Both `acquire` and `probe` failures re-enter this loop; the acquisition
+/// timeout is no longer an early `?` exit. Only transient classes retry, and
+/// every attempt draws from the same monotonic request deadline (#6039 / A6).
+async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
+    let started = Instant::now();
+    let deadline = started.checked_add(db_budget(state)).unwrap_or(started);
+    let mut attempt = 1usize;
     loop {
-        let connection = acquire(state).await?;
+        if deadline <= Instant::now() {
+            return Err(DbPhaseError::Deadline);
+        }
+        let connection = match acquire(state).await {
+            Ok(connection) => connection,
+            Err(error) => {
+                let class = error.class();
+                if !error.retryable() {
+                    warn_recovery("acquire", class, attempt, started, deadline, true);
+                    return Err(error);
+                }
+                if attempt >= CHECKOUT_ATTEMPTS {
+                    warn_recovery("acquire", class, attempt, started, deadline, true);
+                    return Err(error);
+                }
+                warn_recovery("acquire", class, attempt, started, deadline, false);
+                if !sleep_within_budget(recovery_backoff(attempt), deadline).await {
+                    return Err(DbPhaseError::Deadline);
+                }
+                attempt += 1;
+                continue;
+            }
+        };
         match probe(state, connection).await {
             Ok(connection) => return Ok(connection),
-            Err(error) if error.is_database_unavailable() && attempt < CHECKOUT_ATTEMPTS => {
-                tracing::warn!(
-                    attempt,
-                    max_attempts = CHECKOUT_ATTEMPTS,
-                    "discarding a pooled connection that could not carry its first statement"
-                );
+            Err(error) => {
+                let class = error.class();
+                if !error.retryable() {
+                    warn_recovery("probe", class, attempt, started, deadline, true);
+                    return Err(error);
+                }
+                if attempt >= CHECKOUT_ATTEMPTS {
+                    warn_recovery("probe", class, attempt, started, deadline, true);
+                    return Err(error);
+                }
+                warn_recovery("probe", class, attempt, started, deadline, false);
+                if !sleep_within_budget(recovery_backoff(attempt), deadline).await {
+                    return Err(DbPhaseError::Deadline);
+                }
                 attempt += 1;
             }
-            Err(error) => return Err(error),
         }
     }
 }
 
 /// Bounded pool acquisition; no unbounded retry loop.
-async fn acquire(state: &AppState) -> Result<Object, ApiError> {
-    tokio::time::timeout(db_budget(state), state.pool.get())
-        .await
-        .map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            request_deadline_error()
-        })?
-        .map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::database_unavailable()
-        })
+///
+/// The driver's own wait/create/recycle timeouts are classified separately
+/// from permanent pool/configuration failures and from an exhausted shared
+/// budget. Tests can inject a transient fault at exactly this seam so the
+/// rating-incident regression is deterministic (#6039 / A24).
+async fn acquire(state: &AppState) -> Result<Object, DbPhaseError> {
+    #[cfg(test)]
+    if let Some(fault) = test_faults::next_acquire() {
+        return Err(match fault {
+            test_faults::AcquireFault::Wait => {
+                DbPhaseError::Transient(DbFailureClass::Wait)
+            }
+            test_faults::AcquireFault::Connect => {
+                DbPhaseError::Transient(DbFailureClass::Connect)
+            }
+            test_faults::AcquireFault::Permanent => {
+                DbPhaseError::Permanent(ApiError::database_unavailable())
+            }
+        });
+    }
+    match tokio::time::timeout(db_budget(state), state.pool.get()).await {
+        Err(_) => Err(timeout_phase_error("database.acquire")),
+        Ok(Err(PoolError::Timeout(TimeoutType::Wait))) => {
+            Err(DbPhaseError::Transient(DbFailureClass::Wait))
+        }
+        Ok(Err(PoolError::Timeout(TimeoutType::Create))) => {
+            Err(DbPhaseError::Transient(DbFailureClass::Create))
+        }
+        Ok(Err(PoolError::Timeout(TimeoutType::Recycle))) => {
+            Err(DbPhaseError::Transient(DbFailureClass::Recycle))
+        }
+        Ok(Err(PoolError::Backend(error))) => {
+            if is_transport_failure(&error) {
+                return Err(DbPhaseError::Transient(DbFailureClass::Connect));
+            }
+            let api = query_error_for("database.acquire", error);
+            if api.is_database_unavailable() {
+                Err(DbPhaseError::Transient(DbFailureClass::Connect))
+            } else {
+                Err(DbPhaseError::Permanent(api))
+            }
+        }
+        Ok(Err(PoolError::Closed))
+        | Ok(Err(PoolError::NoRuntimeSpecified))
+        | Ok(Err(PoolError::PostCreateHook(_))) => {
+            // A closed pool or missing runtime is a configuration defect. The
+            // wire contract stays 503, but it is never retried.
+            Err(DbPhaseError::Permanent(ApiError::database_unavailable()))
+        }
+        Ok(Ok(connection)) => Ok(connection),
+    }
 }
 
 /// Prove a checked-out connection can carry a statement.
@@ -128,7 +359,7 @@ async fn acquire(state: &AppState) -> Result<Object, ApiError> {
 /// Dropping the probe future (timeout or outer request cancellation) discards
 /// the physical connection, because PostgreSQL may still be executing work on
 /// it. A failed or cancelled probe is never returned to the pool.
-async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError> {
+async fn probe(state: &AppState, connection: Object) -> Result<Object, DbPhaseError> {
     struct Pending(Option<Object>);
     impl Drop for Pending {
         fn drop(&mut self) {
@@ -138,6 +369,15 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError>
         }
     }
     let mut pending = Pending(Some(connection));
+    #[cfg(test)]
+    if let Some(fault) = test_faults::next_probe() {
+        return Err(match fault {
+            test_faults::ProbeFault::Stale => DbPhaseError::Transient(DbFailureClass::Probe),
+            test_faults::ProbeFault::Permanent => {
+                DbPhaseError::Permanent(ApiError::database_unavailable())
+            }
+        });
+    }
     #[allow(clippy::expect_used)]
     let result = tokio::time::timeout(
         db_budget(state).min(MAX_PROBE_TIMEOUT),
@@ -149,16 +389,108 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError>
     )
     .await;
     match result {
-        Err(e) => {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            Err(request_deadline_error())
-        }
+        Err(_) => Err(timeout_phase_error("database.probe")),
         #[allow(clippy::expect_used)]
         Ok(Ok(_)) => Ok(pending.0.take().expect("checked-out PostgreSQL client")),
-        Ok(Err(error)) => Err(query_error_for("database.checkout_probe", error)),
+        Ok(Err(error)) => {
+            let api = query_error_for("database.checkout_probe", error);
+            if api.is_database_unavailable() {
+                Err(DbPhaseError::Transient(DbFailureClass::Probe))
+            } else {
+                Err(DbPhaseError::Permanent(api))
+            }
+        }
+    }
+}
+
+/// Deterministic fault injection available to crate tests only.
+///
+/// Faults are task-local so concurrent tests and requests never share them;
+/// the handler task installed by `bound_request` sees the same scope. The
+/// attempt counter lets tests assert that permanent errors are *not* retried.
+#[cfg(test)]
+pub(crate) mod test_faults {
+    use super::{DbFailureClass, DbPhaseError};
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::future::Future;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// Transient acquisition faults mirroring the production classes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum AcquireFault {
+        /// Pool wait timeout (saturation).
+        Wait,
+        /// New connection could not be established.
+        Connect,
+        /// Permanent configuration/acquisition failure.
+        Permanent,
+    }
+
+    /// Probe faults mirroring a stale socket and a permanent failure.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum ProbeFault {
+        /// Stale/half-open socket; the connection must be discarded.
+        Stale,
+        /// Permanent probe failure.
+        Permanent,
+    }
+
+    struct Faults {
+        acquire: RefCell<VecDeque<AcquireFault>>,
+        probe: RefCell<VecDeque<ProbeFault>>,
+        attempts: Arc<AtomicUsize>,
+    }
+
+    tokio::task_local! {
+        static INJECTED: Faults;
+    }
+
+    /// Run `future` with ordered acquire/probe faults injected at the shared
+    /// seams. Every acquisition counts toward `attempts`, including successes.
+    pub(crate) async fn scope<F: Future>(
+        acquire: Vec<AcquireFault>,
+        probe: Vec<ProbeFault>,
+        attempts: Arc<AtomicUsize>,
+        future: F,
+    ) -> F::Output {
+        INJECTED
+            .scope(
+                Faults {
+                    acquire: RefCell::new(acquire.into()),
+                    probe: RefCell::new(probe.into()),
+                    attempts,
+                },
+                future,
+            )
+            .await
+    }
+
+    pub(super) fn next_acquire() -> Option<AcquireFault> {
+        INJECTED
+            .try_with(|faults| {
+                faults.attempts.fetch_add(1, Ordering::SeqCst);
+                faults.acquire.borrow_mut().pop_front()
+            })
+            .ok()
+            .flatten()
+    }
+
+    pub(super) fn next_probe() -> Option<ProbeFault> {
+        INJECTED
+            .try_with(|faults| faults.probe.borrow_mut().pop_front())
+            .ok()
+            .flatten()
+    }
+
+    /// Map an injected fault through the same boundaries as production code.
+    pub(crate) fn as_phase_error(fault: AcquireFault) -> DbPhaseError {
+        match fault {
+            AcquireFault::Wait => DbPhaseError::Transient(DbFailureClass::Wait),
+            AcquireFault::Connect => DbPhaseError::Transient(DbFailureClass::Connect),
+            AcquireFault::Permanent => DbPhaseError::Permanent(crate::ApiError::database_unavailable()),
+        }
     }
 }
 
