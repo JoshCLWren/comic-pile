@@ -245,7 +245,7 @@ export default function ReaderStatsPage() {
               {data.coverage_note}
             </p>
           ) : null}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={isFetching}>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-busy={isFetching}>
             <Stat
               label="Current streak"
               value={`${data.current_streak} ${data.current_streak === 1 ? 'day' : 'days'}`}

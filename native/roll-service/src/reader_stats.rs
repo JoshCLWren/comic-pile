@@ -18,10 +18,12 @@
 //!   read.
 //!
 //! A snapshot undo marks the undone `rate` rows with
-//! `context.undone_by_snapshot_id`; a bulk-operation undo writes compensating
-//! `issue_unread` rows. Both are honoured below. Repeated idempotent rows are
-//! collapsed by `issue_command_key` (or by instant for legacy bulk rows) while
-//! genuine later re-reads remain separate actions.
+//! `context.undone_by_snapshot_id`; those rows are excluded entirely. A
+//! mark-unread writes a compensating `issue_unread` row: it cancels the
+//! issue's current read state but does not erase the historical read action,
+//! so a legitimate later re-read stays a separate event. Repeated idempotent
+//! rows are collapsed by `issue_command_key` (or by instant for legacy bulk
+//! rows) while genuine later re-reads remain separate actions.
 //!
 //! ## Calendar days and time zone
 //!
