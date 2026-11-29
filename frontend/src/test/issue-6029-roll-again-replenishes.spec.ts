@@ -222,6 +222,12 @@ async function stubRollApi(page: Page, state: RollState): Promise<void> {
   })
 }
 
+async function expectCommittedDie(page: Page, die: number): Promise<void> {
+  // The rating view hides the die selector, so assert the committed readout on
+  // the active roll instead of a button that only exists outside rating view.
+  await expect(page.getByText(new RegExp(`Rolled 1 of d${die}\\b`))).toBeVisible()
+}
+
 async function expectCommittedPool(page: Page, firstSeries: number, die: number): Promise<void> {
   const pool = page.locator('[data-roll-pool]')
   await expect(pool).toBeVisible()
@@ -257,8 +263,13 @@ test.describe('Roll Again replenishes snoozed faces (#6029)', () => {
     // The reported path: Roll Again without reading the pending comic.
     await page.getByTestId('reroll-offer').click()
     await expect(page.getByTestId('comic-header-title')).toContainText(seriesTitle(2))
-    await expect(page.getByRole('button', { name: 'd8', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expectCommittedDie(page, 8)
     expect(state.offerExclusions).toEqual([[]])
+
+    // The pending selection and committed die survive reload before any cancel.
+    await page.reload()
+    await expect(page.getByTestId('comic-header-title')).toContainText(seriesTitle(2))
+    await expectCommittedDie(page, 8)
 
     await page.getByRole('button', { name: 'Cancel roll', exact: true }).click()
     // d8 holds B-I: the snoozed A is replaced from rank 9, not dropped.
@@ -274,8 +285,8 @@ test.describe('Roll Again replenishes snoozed faces (#6029)', () => {
     await expectNoSeries(page, 1)
 
     await page.reload()
-    // A32: the browser owns both the snooze set and the pending selection.
-    await expect(page.getByTestId('comic-header-title')).toContainText(seriesTitle(2))
+    // A32: the browser owns the snooze set across reloads; canceling the pending
+    // roll above intentionally leaves no rating-view selection to restore.
     await expectCommittedPool(page, 2, 20)
     await expectNoSeries(page, 1)
 
@@ -305,10 +316,7 @@ test.describe('Roll Again replenishes snoozed faces (#6029)', () => {
     for (const [winner, die] of [[2, 8], [3, 10], [4, 12]] as const) {
       await page.getByTestId('reroll-offer').click()
       await expect(page.getByTestId('comic-header-title')).toContainText(seriesTitle(winner))
-      await expect(page.getByRole('button', { name: `d${die}`, exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      )
+      await expectCommittedDie(page, die)
     }
     // Each offer carries every earlier snooze; none is reinstated or double-recorded.
     expect(state.offerExclusions).toEqual([[], [1], [1, 2]])
