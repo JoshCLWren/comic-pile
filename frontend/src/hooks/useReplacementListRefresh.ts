@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { CustomCBL } from '../services/api-custom-cbl'
 
 /** A failed presentation read after a write that already succeeded. */
 export interface ReplacementListRefreshError {
@@ -14,7 +15,7 @@ export interface ReplacementListRefreshError {
  * repeat of the successful write or be reported as a mutation failure.
  */
 export function useReplacementListRefresh(
-  adopt: (listId: number) => Promise<unknown>,
+  adopt: (listId: number) => Promise<CustomCBL>,
 ) {
   const [refreshError, setRefreshError] = useState<ReplacementListRefreshError | null>(null)
 

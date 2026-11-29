@@ -333,7 +333,7 @@ export default function CustomCBLBuilder({
       if (replacementReviewVersion(preview) !== liveReviewVersion) {
         throw new Error('This replacement review changed. Review it again before confirming.')
       }
-      setListRefreshError(null)
+      clearRefreshError()
       const selected = new Set(selectedIssueIds)
       const entryIntents: Record<string, ReplacementEntryIntentPayload> = {}
       for (const entry of preview.after) {
@@ -405,7 +405,7 @@ export default function CustomCBLBuilder({
   const undoReplacementMutation = useMutation({
     mutationFn: async () => {
       if (!undoSnapshot) throw new Error('No reversible replacement snapshot is available.')
-      setListRefreshError(null)
+      clearRefreshError()
       const idempotencyKey = undoKeyRef.current ?? newIdempotencyKey()
       undoKeyRef.current = idempotencyKey
       const payload: ReplacementUndoPayload = {
@@ -788,7 +788,7 @@ export default function CustomCBLBuilder({
     undoKeyRef.current = null
     setReplaceError(null)
     setUndoSnapshot(null)
-    setListRefreshError(null)
+    clearRefreshError()
     setGenericUndo(null)
     setSelectedId(next)
     setEntrySearch('')
