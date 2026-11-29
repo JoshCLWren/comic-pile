@@ -1,6 +1,7 @@
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollBootstrapThread } from '../../../types/rollBootstrap'
 
@@ -39,6 +40,9 @@ export function RollCover({
 }: RollCoverProps) {
   const displayTitle = card?.thread_title ?? thread.title
   const issueNumber = card?.issue_number ?? thread.issue_number
+  // The bounded projection covers most faces. If a stale pool snapshot omitted
+  // a face, its cover is still available from the shared per-issue cache.
+  const cachedCover = useIssueCover(thread.issue_id ?? null)
   const tagNames = (thread.tags ?? []).map((tag) => tag.name).filter(Boolean)
   const routeLabels = (thread.route_labels ?? []).filter(Boolean)
   const label = `Die face ${face}: ${displayTitle}${issueNumber ? `, issue ${issueNumber}` : ''}${
@@ -89,7 +93,8 @@ export function RollCover({
       onKeyDown={handleKeyDown}
     >
       <ComicIssueCover
-        coverImageUrl={card?.cover_image_url ?? null}
+        coverImageUrl={card?.cover_image_url ?? cachedCover}
+        issueId={thread.issue_id}
         threadTitle={displayTitle}
         issueNumber={issueNumber ?? ''}
         variant="compact"

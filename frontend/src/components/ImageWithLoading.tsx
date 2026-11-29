@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadingSpinner from './LoadingSpinner'
+import { preloadCoverImage } from '../utils/coverImageSource'
 
 export interface ImageSource {
   /** `srcset` for this source variant (e.g. a WebP or AVIF transform). */
@@ -102,6 +103,13 @@ function ImageRequest({
     setIsLoaded(true)
     onError?.()
   }, [onError, requestOf])
+
+  useEffect(() => {
+    // #6111: warm the exact URL once per session. Two surfaces rendering the
+    // same cover share one browser image load; switching variants creates a new
+    // request only when the display size genuinely requires a different one.
+    if (src) void preloadCoverImage(src)
+  }, [src])
 
   useEffect(() => {
     // A complete image with intrinsic dimensions is a cache-hit success. A lazy

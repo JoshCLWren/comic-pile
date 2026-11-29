@@ -2542,8 +2542,8 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/components/diceComicAtlas.ts",
-        "frontend/src/unit/Dice3D.test.tsx"
+        "frontend/src/unit/Dice3D.test.tsx",
+        "frontend/src/utils/coverImageSource.ts"
       ],
       "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",

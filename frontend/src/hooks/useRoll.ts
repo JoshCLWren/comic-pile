@@ -1,10 +1,15 @@
 import { useMutation } from '@tanstack/react-query'
 import { rollApi } from '../services/api-roll'
 import type { RollApi } from '../services/apiTypes'
-import { applyCommittedRollDie, invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
+import {
+  applyCommittedRollDie,
+  invalidateAfterRollDieModeUpdate,
+  markRollSilentRefresh,
+} from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
 import type { RollResponse } from '../types'
+import { cast } from '../utils/cast'
 
 /**
  * Submit one Roll / Roll Again offer, replaying its idempotency key once when
@@ -26,6 +31,9 @@ function getRollApi(api?: RollApi): RollApi {
   return api ?? rollApi
 }
 
+/** The offer client adds the passed series to the public Roll response. */
+type RollOfferResult = RollResponse & { snoozed_thread_id?: number | null }
+
 export function useRoll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
@@ -35,6 +43,14 @@ export function useRoll(api?: RollApi) {
       // Roll Again commits the stepped die; publish it before the refetch so a
       // slow or failed die-state read can never show the pre-roll die (#6029).
       applyCommittedRollDie(queryClient, response.die_size)
+      // A roll that passed no series leaves the pool unchanged. Mark that write
+      // so the board can hold its last faces while the reads refresh instead of
+      // replacing them with a status screen (#6107). A snoozing roll changes the
+      // pool and deliberately gets no marker, so stale faces stay withheld.
+      // SAFETY: the offer client returns this extra field; the shared RollApi
+      // type keeps the narrower contract for non-offer callers.
+      const passedSeries = cast<RollOfferResult>(response).snoozed_thread_id
+      if (passedSeries == null) markRollSilentRefresh(queryClient)
       // The Rust offer moves the event-derived die and pending pointer, so the
       // retained bootstrap projection must refresh instead of showing the
       // pre-roll die until the next navigation.

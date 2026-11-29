@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { getSquareCoverCrop, resolveDiceFaceArt } from './diceFaceArt'
 import type { DiceFaceArt, DiceRenderGlobalConfig } from './diceTypes'
-import { defaultHttpClient } from '../services/httpClient'
+import { coverUrlForDisplay, getCoverImage } from '../utils/coverImageSource'
 
 type Vector3Tuple = [number, number, number]
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
@@ -56,52 +56,7 @@ function getComicSeamColor(): string {
   return token || COMIC_SEAM_FALLBACK
 }
 
-/** Bounded decoded-image cache: only the live die's faces are ever requested. */
-const COVER_IMAGE_CACHE_LIMIT = 48
-const coverImageCache = new Map<string, HTMLImageElement>()
 const COMIC_SEAM_INSET = 0.035
-
-/**
- * Load a provider cover through the authenticated image proxy (#6104).
- *
- * The proxy needs the bearer token, which an `<img src>` cannot send, so the
- * bytes are fetched through the shared API client (same-origin, with auth and
- * refresh) and handed to the image as a blob URL. A blob URL is same-origin, so
- * the texture is never tainted and no CORS header is involved. A failed fetch
- * dispatches `error`, which keeps the numeric face fallback.
- */
-function loadProxiedCover(image: HTMLImageElement, url: string): void {
-  defaultHttpClient()
-    .get<Blob>('/v2/images/proxy', { params: { url }, responseType: 'blob' })
-    .then((blob) => {
-      const objectUrl = URL.createObjectURL(blob)
-      const release = () => URL.revokeObjectURL(objectUrl)
-      image.addEventListener('load', release, { once: true })
-      image.addEventListener('error', release, { once: true })
-      image.src = objectUrl
-    })
-    .catch(() => {
-      // Evict so a later attach retries instead of waiting on a dead image.
-      if (coverImageCache.get(url) === image) coverImageCache.delete(url)
-      image.dispatchEvent(new Event('error'))
-    })
-}
-
-function getCoverImage(url: string): HTMLImageElement | null {
-  if (typeof Image === 'undefined') return null
-  let image = coverImageCache.get(url)
-  if (!image) {
-    image = new Image()
-    image.decoding = 'async'
-    loadProxiedCover(image, url)
-    coverImageCache.set(url, image)
-    if (coverImageCache.size > COVER_IMAGE_CACHE_LIMIT) {
-      const oldest = coverImageCache.keys().next().value
-      if (oldest) coverImageCache.delete(oldest)
-    }
-  }
-  return image
-}
 
 export function createComicTextureAtlas(
   maxNumber: number,
@@ -201,7 +156,7 @@ export function createComicTextureAtlas(
     // fallback rather than leaving stale loading text.
     drawFaceNumber(faceNumber, x, y, size)
 
-    const image = getCoverImage(url)
+    const image = getCoverImage(coverUrlForDisplay(url, 'compact') ?? url, true)
     if (!image) {
       settleCover()
       return

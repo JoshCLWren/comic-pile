@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { threadsApi } from '../services/api-threads'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToast: vi.fn(), removeToast: vi.fn() }) }))
 
 const spies = vi.hoisted(() => ({
@@ -1191,13 +1193,13 @@ describe('RollPage parent handlers', () => {
     }
     eligibleHook.value = { data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' } }
     const coverUrl = 'https://images.example/pending-issue.jpg'
-    spies.fetchRatingCard.mockImplementation((issueIds) => ({
-      data: issueIds.includes(10) ? [{ issue_id: 10, cover_image_url: coverUrl }] : undefined,
-    }))
+    // A restored offer outside the eligible batch reuses the cover another
+    // surface already cached; it must not issue a second issue-card request.
+    queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
-    expect(spies.fetchRatingCard).toHaveBeenCalledWith([10])
+    expect(spies.fetchRatingCard).not.toHaveBeenCalledWith([10])
     expect(screen.getByRole('img', { name: 'Rating cover' })).toHaveAttribute('src', coverUrl)
     cleanup()
     bootstrapHook.value = null

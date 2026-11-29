@@ -739,7 +739,7 @@ it('fetches covers through the authenticated proxy, never directly from the prov
     <Dice3D sides={6} value={1} faceArt={[{ face: 1, issueId: 0, threadId: 1, coverUrl, identityLabel: 'Fixture issue #0' }]} />,
   )
   expect(proxyClient.get).toHaveBeenCalledWith('/v2/images/proxy', expect.objectContaining({
-    params: { url: coverUrl },
+    params: { url: coverUrl.replace('scale_large', 'scale_small') },
     responseType: 'blob',
   }))
   expect(images.instances[0]?.crossOrigin).toBe('')
