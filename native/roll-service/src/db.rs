@@ -453,8 +453,8 @@ pub(crate) mod test_faults {
     }
 
     struct Faults {
-        acquire: RefCell<VecDeque<AcquireFault>>,
-        probe: RefCell<VecDeque<ProbeFault>>,
+        acquire: RefCell<VecDeque<Option<AcquireFault>>>,
+        probe: RefCell<VecDeque<Option<ProbeFault>>>,
         attempts: Arc<AtomicUsize>,
     }
 
@@ -486,7 +486,7 @@ pub(crate) mod test_faults {
         INJECTED
             .try_with(|faults| {
                 faults.attempts.fetch_add(1, Ordering::SeqCst);
-                faults.acquire.borrow_mut().pop_front().and_then(|fault| fault)
+                faults.acquire.borrow_mut().pop_front().flatten()
             })
             .ok()
             .flatten()
@@ -494,7 +494,7 @@ pub(crate) mod test_faults {
 
     pub(super) fn next_probe() -> Option<ProbeFault> {
         INJECTED
-            .try_with(|faults| faults.probe.borrow_mut().pop_front().and_then(|fault| fault))
+            .try_with(|faults| faults.probe.borrow_mut().pop_front().flatten())
             .ok()
             .flatten()
     }
