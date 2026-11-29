@@ -7,6 +7,7 @@ vi.mock('../contexts/useToast', () => ({ useToast: () => ({ toasts: [], showToas
 
 const spies = vi.hoisted(() => ({
   navigate: vi.fn(),
+  fetchRatingCard: vi.fn<(issueIds: number[]) => { data?: Array<{ issue_id: number; cover_image_url: string }> }>(),
   refetch: vi.fn().mockResolvedValue({}),
   invalidateRollBootstrapOnNavigation: vi.fn().mockResolvedValue({}),
   setDie: vi.fn().mockResolvedValue({}),
@@ -43,6 +44,7 @@ interface BootstrapData {
 
 const sessionHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const bootstrapHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
+const eligibleHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const dieStateHook = vi.hoisted((): HoistedMockValue => ({ value: null }))
 const relatedApi = vi.hoisted(() => ({ readingOrders: vi.fn(), connectedThreads: vi.fn(), blockingInfo: vi.fn(), batchBlockingInfo: vi.fn() }))
 const sessionData: SessionData = { current_die: 6, snoozed_threads: [] }
@@ -72,8 +74,12 @@ vi.mock('../hooks/useSession', () => ({ useSession: () => sessionHook.value ?? (
 vi.mock('../hooks/useRollBootstrap', () => ({ useRollBootstrap: () => bootstrapHook.value ?? ({ data: bootstrapData, refetch: spies.refetch, isPending: false, isError: false, error: null }) }))
 vi.mock('../hooks/useRollResources', () => ({
   useRollDieState: () => dieStateHook.value ?? ({ data: undefined, isError: false }),
-  useRollEligibleIssueIds: () => ({ data: undefined }),
+  useRollEligibleIssueIds: () => eligibleHook.value ?? ({ data: undefined }),
   useRollIssueCards: () => ({ data: undefined }),
+}))
+vi.mock('../hooks/useIssueCards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../hooks/useIssueCards')>()),
+  useIssueCards: spies.fetchRatingCard,
 }))
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: () => ({ data: staleData, refetch: spies.refetch }) }))
 vi.mock('../hooks/useRoll', () => ({
@@ -140,12 +146,13 @@ interface RatingViewMockData {
   onCancel: () => void
   onRefreshThread: () => void
 }
-vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: (props: { data?: RatingViewMockData }) => {
+vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: (props: { data?: RatingViewMockData; coverUrl?: string | null }) => {
   const data = props.data
   const thread = data?.activeRatingThread ?? null
   // SAFETY: RatingView now receives one colocated data object (see useRatingView); the mock reads thread metadata and handler callbacks from data so firing them here triggers the real RollPage handlers with their declared argument shapes.
   return <div>
     <span data-testid="rating-thread-metadata">{thread?.title ?? 'missing'}:{thread?.issue_number ?? 'none'}</span>
+    {props.coverUrl && <img alt="Rating cover" src={props.coverUrl} />}
     {data?.errorMessage ? <span>{data.errorMessage}</span> : null}
     <button onClick={() => { data?.onUpdateRating('5') }}>update rating</button><button onClick={() => { data?.onUpdateRating('4') }}>threshold rating</button><button onClick={() => { data?.onUpdateRating('1') }}>update low rating</button><button onClick={() => { data?.onSubmitRating(false) }}>save rating</button><button onClick={() => { data?.onSubmitRating(true) }}>finish rating</button><button onClick={() => { data?.onSnooze() }}>snooze rating</button><button onClick={() => { data?.onCancel() }}>cancel rating</button><button onClick={() => { data?.onRefreshThread() }}>refresh rating</button>
   </div>
@@ -183,6 +190,8 @@ describe('RollPage parent handlers', () => {
     sessionHook.value = null
     bootstrapHook.value = null
     dieStateHook.value = null
+    eligibleHook.value = null
+    spies.fetchRatingCard.mockReturnValue({ data: undefined })
     relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
     relatedApi.connectedThreads.mockResolvedValue({ connected_threads: [] })
     relatedApi.blockingInfo.mockResolvedValue({ blocking_reasons: ['Read the prerequisite first'] })
@@ -1184,9 +1193,16 @@ describe('RollPage parent handlers', () => {
       isError: false,
       error: null,
     }
+    eligibleHook.value = { data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' } }
+    const coverUrl = 'https://images.example/pending-issue.jpg'
+    spies.fetchRatingCard.mockImplementation((issueIds) => ({
+      data: issueIds.includes(10) ? [{ issue_id: 10, cover_image_url: coverUrl }] : undefined,
+    }))
     render(<RollPage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
+    expect(spies.fetchRatingCard).toHaveBeenCalledWith([10])
+    expect(screen.getByRole('img', { name: 'Rating cover' })).toHaveAttribute('src', coverUrl)
     cleanup()
     bootstrapHook.value = null
     render(<RollPage />)

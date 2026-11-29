@@ -134,6 +134,14 @@ for (const count of [1, 25]) {
       await expect(secondTab.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
       await expect(secondTab.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
       await secondTab.close()
+
+      // Same browser session, different route: the cookie-owned snooze must
+      // survive navigation away and back (#6029 acceptance).
+      await page.goto('/queue')
+      await page.goto('/')
+      await expect(page.locator('[data-roll-pool]')).toBeVisible()
+      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
+      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
     }
   })
 }

@@ -900,3 +900,84 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
         window(&threads, 6, &[])
     );
 }
+
+#[tokio::test]
+async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces() {
+    let (reader, threads) = reader_with_series(22).await;
+    reader.bootstrap(&[]).await;
+    reader.manual(20).await;
+
+    // N-1 eligible non-snoozed series for a d20: 3 snoozes over 22 leaves 19.
+    let snoozed_n_minus_one = vec![threads[0], threads[1], threads[2]];
+    let eligible_n_minus_one = reader.eligible(&snoozed_n_minus_one).await;
+    let ids_n_minus_one = ints(&eligible_n_minus_one, "thread_ids");
+    assert_eq!(ids_n_minus_one.len(), 19, "N-1 scarcity reports 19 faces");
+    assert_eq!(
+        ids_n_minus_one,
+        window(&threads, 20, &snoozed_n_minus_one),
+        "N-1 faces are the replenished queue order"
+    );
+    assert!(
+        snoozed_n_minus_one
+            .iter()
+            .all(|id| !ids_n_minus_one.contains(id)),
+        "no snoozed series is restored"
+    );
+
+    // Exactly one remaining eligible comic: snooze 21 of 22 at d20.
+    let snoozed_one: Vec<i32> = threads[..21].to_vec();
+    let only_one = threads[21];
+    let eligible_one = reader.eligible(&snoozed_one).await;
+    let ids_one = ints(&eligible_one, "thread_ids");
+    assert_eq!(ids_one, vec![only_one], "exactly one remaining comic");
+    let (status, offer_one) = reader
+        .offer_with_key(&snoozed_one, &key("roll-offer-"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "one remaining: {offer_one}");
+    assert_eq!(offer_one["thread_id"], only_one);
+    assert_eq!(
+        offer_one["die_size"], 20,
+        "logical die stays at d20 under scarcity"
+    );
+
+    // Zero eligible non-snoozed series: every series snoozed.
+    let snoozed_all: Vec<i32> = threads.clone();
+    let eligible_zero = reader.eligible(&snoozed_all).await;
+    assert!(
+        ints(&eligible_zero, "thread_ids").is_empty(),
+        "zero eligible"
+    );
+    assert_eq!(
+        eligible_zero["pool_reason"], "ready",
+        "an all-snoozed pool is still ready, not blocked/completed"
+    );
+    let (status, exhausted) = reader
+        .offer_with_key(&snoozed_all, &key("roll-offer-"))
+        .await;
+    assert_ne!(
+        status,
+        StatusCode::OK,
+        "zero eligible must not offer: {exhausted}"
+    );
+    assert!(
+        exhausted["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Reset Dice"),
+        "exhaustion explains recovery: {exhausted}"
+    );
+    assert_eq!(
+        reader.die().await,
+        20,
+        "die unchanged by failed scarcity offer"
+    );
+
+    // Unsnoozing restores eligibility without phantom faces.
+    let snoozed_after_unsnooze: Vec<i32> = threads[..20].to_vec();
+    let recovered = reader.eligible(&snoozed_after_unsnooze).await;
+    assert_eq!(
+        ints(&recovered, "thread_ids"),
+        window(&threads, 20, &snoozed_after_unsnooze),
+        "removing snoozes restores only real eligible series"
+    );
+}
