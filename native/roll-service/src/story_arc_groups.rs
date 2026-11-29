@@ -17,7 +17,7 @@ use crate::{
     ApiError, AppState,
 };
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Query, State},
     http::StatusCode,
     Json,
 };
@@ -181,6 +181,8 @@ pub struct StoryArcGroupList {
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StoryArcReadingListCreate {
+    /// Stable ComicVine arc id the reader reviewed.
+    pub comicvine_arc_id: i32,
     /// Explicit reviewed-creation signal. No list is written unless true.
     #[serde(default)]
     pub confirm: bool,
@@ -481,13 +483,13 @@ async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError>
     Ok(())
 }
 
-/// `POST /api/v2/story-arc-groups/{arc_id}/reading-list:create`
+/// `POST /api/v2/storyArcGroups:createReadingList`
 pub async fn create_reading_list_from_story_arc(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    Path(arc_id): Path<i32>,
     Json(request): Json<StoryArcReadingListCreate>,
 ) -> Result<(StatusCode, Json<ReadingList>), ApiError> {
+    let arc_id = request.comicvine_arc_id;
     let mut groups = load_groups(&state, user.id(), Some(arc_id), 0, 2).await?;
     if groups.is_empty() {
         return Err(ApiError::NotFound("Story arc not found".to_string()));
