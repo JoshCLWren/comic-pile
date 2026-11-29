@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
-import {buildInventory, INVENTORY_PATH} from './generate_db_resilience_inventory.mjs';
+import {buildInventory, INVENTORY_LABEL} from './generate_db_resilience_inventory.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = path.join('native', 'roll-service', 'src');
@@ -188,27 +188,16 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
   }
 
   // API-wide coverage evidence (A9/A10/A11/A19): the inventory must be derived
-  // from the live census and every family must inherit identical guarantees.
-  const inventoryFile = path.join(root, INVENTORY_PATH);
+  // from the live native router and every family must inherit identical guarantees.
   let inventory;
   try {
-    inventory = JSON.parse(fs.readFileSync(inventoryFile, 'utf8'));
+    inventory = buildInventory(root);
   } catch {
-    findings.push(`${INVENTORY_PATH}: missing or invalid route-family inventory`);
+    findings.push(`${INVENTORY_LABEL}: native router routes are missing or invalid`);
     return findings;
-  }
-  let expected;
-  try {
-    expected = buildInventory(root);
-  } catch {
-    findings.push(`${INVENTORY_PATH}: live route census is missing or invalid`);
-    return findings;
-  }
-  if (JSON.stringify(inventory) !== JSON.stringify(expected)) {
-    findings.push(`${INVENTORY_PATH}: stale; regenerate from the live route census`);
   }
   if (inventory.summary?.covered_routes !== inventory.summary?.live_routes) {
-    findings.push(`${INVENTORY_PATH}: a live database-backed route is not covered by a family`);
+    findings.push(`${INVENTORY_LABEL}: a live database-backed route is not covered by a family`);
   }
   const canonical = JSON.stringify(inventory.canonical_guarantees);
   const documented = new Set(
@@ -216,28 +205,28 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
   );
   for (const required of ['db::checkout(', 'db::db_budget(']) {
     if (!documented.has(required)) {
-      findings.push(`${INVENTORY_PATH}: documented_equivalents must include ${required}`);
+      findings.push(`${INVENTORY_LABEL}: documented_equivalents must include ${required}`);
     }
   }
   for (const family of inventory.route_families ?? []) {
     if (JSON.stringify(family.guarantees) !== canonical) {
-      findings.push(`${INVENTORY_PATH}: ${family.family} does not inherit identical guarantees`);
+      findings.push(`${INVENTORY_LABEL}: ${family.family} does not inherit identical guarantees`);
     }
     if (!Array.isArray(family.operation_semantics) || family.operation_semantics.length === 0) {
-      findings.push(`${INVENTORY_PATH}: ${family.family} has no operation semantics`);
+      findings.push(`${INVENTORY_LABEL}: ${family.family} has no operation semantics`);
     }
     if (!Array.isArray(family.handler_modules) || family.handler_modules.length === 0) {
-      findings.push(`${INVENTORY_PATH}: ${family.family} missing source-derived handler_modules`);
+      findings.push(`${INVENTORY_LABEL}: ${family.family} missing source-derived handler_modules`);
     }
     const observed = family.observed_access_patterns ?? [];
     if (!Array.isArray(observed)) {
-      findings.push(`${INVENTORY_PATH}: ${family.family} observed_access_patterns must be an array`);
+      findings.push(`${INVENTORY_LABEL}: ${family.family} observed_access_patterns must be an array`);
       continue;
     }
     for (const pattern of observed) {
       if (String(pattern).startsWith('DIRECT:')) {
         findings.push(
-          `${INVENTORY_PATH}: ${family.family} has undocumented direct DB access ${pattern}`,
+          `${INVENTORY_LABEL}: ${family.family} has undocumented direct DB access ${pattern}`,
         );
       }
     }
@@ -251,20 +240,20 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
   ]) {
     const row = classes.get(name);
     if (!row || row.transient !== transient || !row.recovery) {
-      findings.push(`${INVENTORY_PATH}: incomplete failure-class row ${name}`);
+      findings.push(`${INVENTORY_LABEL}: incomplete failure-class row ${name}`);
     }
   }
   const phases = new Set((inventory.retry_boundaries ?? []).map(row => row.phase));
   for (const phase of ['acquire', 'probe', 'statement-read', 'transaction-write', 'ambiguous-commit']) {
     if (!phases.has(phase)) {
-      findings.push(`${INVENTORY_PATH}: missing operation-semantic retry boundary ${phase}`);
+      findings.push(`${INVENTORY_LABEL}: missing operation-semantic retry boundary ${phase}`);
     }
   }
   const writeBoundaries = (inventory.retry_boundaries ?? []).filter(
     row => row.phase === 'transaction-write' || row.phase === 'ambiguous-commit',
   );
   if (writeBoundaries.some(row => row.replays_handler_sql !== false)) {
-    findings.push(`${INVENTORY_PATH}: write replay must never be allowed`);
+    findings.push(`${INVENTORY_LABEL}: write replay must never be allowed`);
   }
   return findings;
 }

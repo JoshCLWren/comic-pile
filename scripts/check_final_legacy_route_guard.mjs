@@ -2,7 +2,7 @@
 /**
  * Final legacy-route guard for the API cutover (#5958).
  *
- * The live route census guards new first-party callers and inner-router
+ * The live route census check (generate_live_route_census.mjs --check) guards new first-party callers and inner-router
  * registrations. This guard covers the remaining deployment surfaces it does
  * not inspect: the separate Vercel ingress router (regenerated in memory from
  * the owned fragments), route-fragment operations, fragment-declared crons and
