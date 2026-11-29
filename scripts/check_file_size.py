@@ -86,9 +86,7 @@ def read_baseline(root: Path = ROOT) -> dict[str, int]:
     return baseline
 
 
-def base_line_counts(
-    root: Path, ref: str, paths: Iterable[str]
-) -> dict[str, int]:
+def base_line_counts(root: Path, ref: str, paths: Iterable[str]) -> dict[str, int]:
     """Line counts of baselined files on the base branch.
 
     A PR must merge the base branch, so growth that already landed there is not
@@ -130,9 +128,7 @@ def problems(
         if path in baseline:
             cap = max(baseline[path], upstream.get(path, 0))
             if lines > cap:
-                out.append(
-                    f"{path}: {lines} lines, grew past its baseline of {cap}; split it"
-                )
+                out.append(f"{path}: {lines} lines, grew past its baseline of {cap}; split it")
         else:
             out.append(f"{path}: {lines} lines, over the {LIMIT}-line limit; split it")
     return out
