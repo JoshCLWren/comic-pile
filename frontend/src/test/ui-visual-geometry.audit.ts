@@ -319,8 +319,9 @@ async function assertPopulatedRollCockpit(
   viewport: AuditViewport,
   artwork: RollArtworkFixture,
 ): Promise<void> {
-  // Five faces in play on d6 plus a long title exercise the owner-reported
-  // wrapping and partial-pool case at every viewport class.
+  // Three fixture threads plus these three make a full six-face d6 pool. The
+  // long title exercises wrapping, Gallery Five keeps the NO COVER fallback,
+  // and the remaining faces exercise deterministic loaded artwork.
   await createThread(page, {
     title: 'Long comic title with an extended subtitle for wrapping',
     format: 'Comic',
@@ -328,7 +329,13 @@ async function assertPopulatedRollCockpit(
     total_issues: 2,
   })
   await createThread(page, {
-    title: 'Gallery Five',
+    title: MISSING_ART_TITLE,
+    format: 'Comic',
+    issues_remaining: 2,
+    total_issues: 2,
+  })
+  await createThread(page, {
+    title: 'Gallery Six',
     format: 'Comic',
     issues_remaining: 2,
     total_issues: 2,
@@ -336,7 +343,7 @@ async function assertPopulatedRollCockpit(
   await gotoRollPage(page)
   await waitForRollPageReady(page)
 
-  if (viewport.width >= 768) {
+  if (viewport.width >= MOBILE_BREAKPOINT) {
     // Tablet/desktop keep the cover board and its own geometry contract.
     await assertPopulatedCoverBoardGeometry(page, viewport)
     return
@@ -358,7 +365,8 @@ async function assertPopulatedRollCockpit(
 
   const counter = gallery.locator('.roll-gallery-count')
   const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
-  expect(total).toBeGreaterThanOrEqual(5)
+  expect(total).toBe(6)
+  await assertDeterministicRollArtwork(gallery, artwork)
   const active = gallery.locator('.roll-cover-center')
   const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
   const expectedThreadIds = await gallery.locator('[data-roll-face]').evaluateAll((faces) =>
@@ -391,11 +399,42 @@ async function assertPopulatedRollCockpit(
   await track.press('ArrowRight')
   await expect(counter).toHaveText(`1 / ${total}`)
 
+  // A11 action matrix in the CI-matched audit: die selection, Shuffle
+  // confirmation, Reset Dice mutation and the overflow disclosure. Each action
+  // must settle back to a mapped six-face d6 pool.
+  const dieButton = page.getByRole('button', { name: /^Current die d\d+$/ })
+  const dieDialog = page.getByRole('dialog', { name: 'Select Die' })
+  await dieButton.click()
+  await expect(dieDialog).toBeVisible()
+  await dieDialog.getByRole('button', { name: 'd8', exact: true }).click()
+  await expect(dieDialog).toBeHidden()
+  await expect(page.getByText('6 of 8 faces in play')).toBeVisible()
+  await dieButton.click()
+  await expect(dieDialog).toBeVisible()
+  await dieDialog.getByRole('button', { name: 'd6', exact: true }).click()
+  await expect(dieDialog).toBeHidden()
+  await expect(page.getByText('6 in play', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Shuffle queue' }).click()
+  const shuffleDialog = page.getByTestId('shuffle-queue-dialog')
+  await expect(shuffleDialog).toBeVisible()
+  await shuffleDialog.getByTestId('confirm-shuffle-queue').click()
+  await expect(shuffleDialog).toBeHidden()
+  await expect(page.getByTestId('shuffle-queue-error')).toHaveCount(0)
+  await expect.poll(async () => /^\d+ \/ 6$/.test((await counter.textContent()) ?? '')).toBe(true)
+
   const overflow = page.getByLabel('More Roll actions')
   await overflow.click()
   await expect(page.getByRole('menuitem', { name: 'Reset Dice', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(overflow).toBeFocused()
+  await overflow.click()
+  await page.getByRole('menuitem', { name: 'Reset Dice', exact: true }).click()
+  await expect(dieDialog).toBeVisible()
+  await dieDialog.getByTestId('reset-dice').click()
+  await expect(dieDialog).toBeHidden()
+  await expect.poll(async () => /^\d+ \/ 6$/.test((await counter.textContent()) ?? '')).toBe(true)
+  await assertDeterministicRollArtwork(gallery, artwork)
 
   // Synthetic insets are injected by the test; shipped CSS keeps only env().
   const removeSafeArea = await installSyntheticSafeArea(page, { top: 24, bottom: 34 })
@@ -409,6 +448,16 @@ async function assertPopulatedRollCockpit(
   } finally {
     await removeSafeArea()
   }
+
+  // The landscape check is not the last viewport change: restore the requested
+  // phone viewport before the caller writes metadata or captures screenshots.
+  await page.setViewportSize({ width: viewport.width, height: viewport.height })
+  await expect(gallery).toBeVisible()
+  await expect(page.getByTestId('roll-cover-board')).toHaveCount(0)
+  await expect.poll(async () => page.evaluate(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }))).toEqual({ width: viewport.width, height: viewport.height })
 }
 
 const SCENARIOS: Scenario[] = [
@@ -489,6 +538,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
       const viewportResults: AuditPageResult[] = []
 
       await installStableAuditResponses(page)
+      const artwork = await installDeterministicRollArtwork(page)
       await page.addInitScript({
         content: `(() => {
           const fixedNow = Date.parse(${JSON.stringify(AUDIT_FIXED_NOW)});
@@ -522,37 +572,44 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
         // Issue #6027: the CI-matched audit observes populated Roll geometry
         // and interactions at the exact head for phone, tablet and desktop —
         // not only in the Night Shift spec, which normal CI does not run.
+        const matchedPair = scenario.name === 'roll'
+          && (viewport.name === 'phone' || viewport.name === 'desktop')
+        let baseline: { screenshot: Buffer; metrics: RollComparisonMetrics } | null = null
+        let details: { userAgent: string; viewport: { width: number; height: number }; deviceScaleFactor: number } | null = null
         if (scenario.name === 'roll') {
-          await assertPopulatedRollCockpit(page, viewport)
-          const details = await page.evaluate(() => ({
+          await assertPopulatedRollCockpit(page, viewport, artwork)
+          details = await page.evaluate(() => ({
             userAgent: navigator.userAgent,
             viewport: { width: window.innerWidth, height: window.innerHeight },
             deviceScaleFactor: window.devicePixelRatio,
           }))
-          const metadata = [
-            `head=${resolveExactHeadSha()}`,
-            `browser=${browserName}`,
-            `userAgent=${details.userAgent}`,
-            `viewport=${JSON.stringify(details.viewport)}`,
-            `deviceScaleFactor=${details.deviceScaleFactor}`,
-            `viewportClass=${viewport.name}`,
-            'before-state: owner report in issue #6027; after-state: this exact head',
-          ].join('\n')
-          await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
-          await writeFile(
-            join(SCREENSHOT_DIRECTORY, `roll-cockpit-browser-viewport-details-${viewport.name}.txt`),
-            metadata,
-          )
-          await testInfo.attach(`roll-cockpit-browser-viewport-details-${viewport.name}`, {
-            body: metadata,
-            contentType: 'text/plain',
-          })
+          // Nothing may write evidence at a viewport other than the requested
+          // one: the landscape resize must already have been undone.
+          expect(details.viewport).toEqual({ width: viewport.width, height: viewport.height })
+          if (matchedPair) {
+            const beforeCanvas = page.locator('#main-die-3d canvas')
+            const beforeMask = (await beforeCanvas.count()) > 0 ? [beforeCanvas] : []
+            const baselineStyle = await page.addStyleTag({ content: BASE_ROLL_LAYOUT_CSS })
+            await settleRender(page)
+            baseline = {
+              screenshot: await page.screenshot({
+                animations: 'disabled',
+                caret: 'hide',
+                mask: beforeMask,
+                maskColor: '#1c1917',
+              }),
+              metrics: await readRollComparisonMetrics(page),
+            }
+            await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
+            await writeFile(
+              join(SCREENSHOT_DIRECTORY, `roll-cockpit-before-${viewport.name}.png`),
+              baseline.screenshot,
+            )
+            await baselineStyle.evaluate((node) => node.parentNode?.removeChild(node))
+            await settleRender(page)
+          }
         }
-        await page.evaluate(async () => {
-          await document.fonts.ready
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-        })
+        await settleRender(page)
 
         const fileStem = `${scenario.name}-${viewport.name}-${viewport.width}x${viewport.height}`
         const screenshotRelativePath = `screenshots/${fileStem}.png`
@@ -572,10 +629,69 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
           mask: screenshotMask,
           maskColor: '#1c1917',
         })
-        if (scenario.name === 'roll' && (viewport.name === 'phone' || viewport.name === 'desktop')) {
+        if (scenario.name === 'roll' && details) {
+          const screenshotSize = pngDimensions(screenshot)
+          expect(screenshotSize.width).toBe(viewport.width)
+          if (viewport.name === 'phone') {
+            expect(screenshotSize.height).toBe(viewport.height)
+          } else {
+            expect(screenshotSize.height).toBeGreaterThanOrEqual(viewport.height)
+          }
+          const metadata = [
+            `head=${resolveExactHeadSha()}`,
+            `base=${resolveBaseSha()}`,
+            `baseline=pre-6027 layout constraints reapplied to the exact-head bundle in the same authenticated browser`,
+            `browser=${browserName}`,
+            `userAgent=${details.userAgent}`,
+            `viewport=${JSON.stringify(details.viewport)}`,
+            `screenshot=${JSON.stringify(screenshotSize)}`,
+            `deviceScaleFactor=${details.deviceScaleFactor}`,
+            `viewportClass=${viewport.name}`,
+            `before=roll-cockpit-before-${viewport.name}.png`,
+            `after=roll-cockpit-after-${viewport.name}.png`,
+            'owner defect report: issue #6027; before image reproduces its removed layout constraints',
+          ].join('\n')
+          await mkdir(SCREENSHOT_DIRECTORY, { recursive: true })
+          await writeFile(
+            join(SCREENSHOT_DIRECTORY, `roll-cockpit-browser-viewport-details-${viewport.name}.txt`),
+            metadata,
+          )
+          await testInfo.attach(`roll-cockpit-browser-viewport-details-${viewport.name}`, {
+            body: metadata,
+            contentType: 'text/plain',
+          })
+        }
+        if (matchedPair && baseline) {
+          const afterMetrics = await readRollComparisonMetrics(page)
+          const comparison = {
+            head: resolveExactHeadSha(),
+            base: resolveBaseSha(),
+            browser: browserName,
+            viewport: { width: viewport.width, height: heightOf(viewport) },
+            baselineLabel: 'pre-6027 layout constraints reapplied to the exact-head bundle',
+            before: baseline.metrics,
+            after: afterMetrics,
+            result: afterMetrics.coverAboveNav && !baseline.metrics.coverAboveNav
+              ? 'head keeps the active cover above navigation where the reproduced base layout did not'
+              : afterMetrics.document.scrollHeight <= baseline.metrics.document.scrollHeight
+                ? 'head does not increase document scroll height relative to the reproduced base layout'
+                : 'head increased document scroll height relative to the reproduced base layout',
+          }
+          await writeFile(
+            join(SCREENSHOT_DIRECTORY, `roll-cockpit-comparison-${viewport.name}.json`),
+            `${JSON.stringify(comparison, null, 2)}\n`,
+          )
+          await testInfo.attach(`roll-cockpit-before-${viewport.name}`, {
+            body: baseline.screenshot,
+            contentType: 'image/png',
+          })
           await testInfo.attach(`roll-cockpit-after-${viewport.name}`, {
             body: screenshot,
             contentType: 'image/png',
+          })
+          await testInfo.attach(`roll-cockpit-comparison-${viewport.name}`, {
+            body: JSON.stringify(comparison, null, 2),
+            contentType: 'application/json',
           })
         }
         const result = { ...captured, screenshot: screenshotRelativePath }
