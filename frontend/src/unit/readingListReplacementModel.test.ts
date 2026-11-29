@@ -14,7 +14,7 @@ interface PreviewFixtureFields {
   after?: object[]
   omitted_manual_issue_ids?: number[]
   unresolved_count?: number
-  adoption_entries?: object[]
+  adoption_entries?: object[] | null
   overlap_decisions?: unknown
 }
 
