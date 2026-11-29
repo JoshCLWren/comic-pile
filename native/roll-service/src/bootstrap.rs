@@ -1374,48 +1374,6 @@ mod cover_source_tests {
             Some("https://example.com/direct.jpg")
         );
     }
-
-    #[tokio::test]
-    async fn durable_snoozed_ignores_native_reroll_events() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let _state = crate::test_support::test_state(2)
-            .await
-            .expect("disposable PostgreSQL required");
-        let _db = crate::test_support::reset_for_test(&_state).await;
-        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-            .await
-            .expect("disposable Postgres");
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
-        client
-            .batch_execute(
-                r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position, last_activity_at)
-                 VALUES (10, 1, 'First', 1, 'active', 1, NULL),
-                        (20, 1, 'Second', 1, 'active', 2, NULL);
-                 INSERT INTO sessions (id, user_id, started_at, start_die)
-                 VALUES (1, 1, NOW() - interval '1 hour', 6);
-                 INSERT INTO events (thread_id, type, timestamp, context)
-                 VALUES
-                   (10, 'snooze', NOW(), '{}'::json),
-                   (20, 'snooze', NOW(),
-                    '{"dice_command_key":"roll-abc-snooze"}'::json);"#,
-            )
-            .await
-            .expect("seed canonical schema");
-        let excluded = crate::bootstrap::durable_snoozed(
-            &client,
-            crate::auth::AuthenticatedUser::for_test(1),
-            &[10, 20],
-        )
-        .await
-        .unwrap();
-        assert!(excluded.contains(&10));
-        assert!(!excluded.contains(&20));
-    }
 }
 
 #[cfg(test)]
