@@ -1017,8 +1017,8 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     renderIdentity()
     await waitForLoaded()
 
-    expect(screen.getByTestId('creator-status-not_hydrated')).toHaveTextContent('Creator credits not yet fetched')
-    expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeEnabled()
+    // While the one bounded request is in flight a real loading state is shown;
+    // a fabricated queued state is never invented (#5841).
     expect(screen.queryByText(/queued for fetch/)).not.toBeInTheDocument()
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledWith(1))
@@ -1153,7 +1153,11 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByTestId('creator-status-rate_limited')).toHaveTextContent('in 30s'))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
+    // The provider delay now gates the control itself: it is disabled and its
+    // label reports the remaining wait, so a second click cannot be issued.
+    const lockedButton = screen.getByRole('button', { name: 'Retry in 30s' })
+    expect(lockedButton).toBeDisabled()
+    fireEvent.click(lockedButton)
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     expect(screen.getByTestId('creator-status-rate_limited')).toHaveTextContent('in 30s')
   })
@@ -1180,13 +1184,16 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await act(async () => {
       resolveRetry?.(refreshResult('complete', { refreshed: true }))
     })
-    await waitFor(() => expect(button).toBeEnabled())
+    // A completed refresh is terminal success, not a retryable failure: the
+    // Retry control is retired and its truthful success copy is shown instead.
+    await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument()
   })
 
   it.each([
     ['timeout', 'timeout', 'did not answer in time'],
     ['invalid_response', 'invalid_response', 'invalid response'],
-    ['persist_failed', 'failed', 'Creator credits could not be loaded'],
+    ['persist_failed', 'persist_failed', 'could not be saved on this server'],
   ] as const)('reports %s as a truthful retryable outcome', async (outcome, presentation, expected) => {
     getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
     refreshMetadata.mockResolvedValue(refreshResult(outcome))
