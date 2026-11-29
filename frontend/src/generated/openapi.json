@@ -13567,6 +13567,14 @@
           "label": {
             "type": "string"
           },
+          "list_id": {
+            "description": "Reading List that owns an order/hold blocker, when one exists.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "thread_id": {
             "format": "int32",
             "type": "integer"

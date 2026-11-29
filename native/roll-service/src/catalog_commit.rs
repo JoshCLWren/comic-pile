@@ -382,6 +382,10 @@ pub async fn commit_series_mapping_handler(
         plan.get("provider_series"),
     )
     .await?;
+    // The commit is durable. Do not hold this pooled connection while the
+    // post-commit hydration checks out its own and awaits the provider: on a
+    // small pool that would starve the hydrator.
+    drop(conn);
 
     // Mirror Python's request-relative inline hydration deadline (#3776).
     // No detached serverless work, and no provider error can roll back identity.

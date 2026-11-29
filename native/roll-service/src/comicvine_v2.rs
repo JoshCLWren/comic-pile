@@ -1073,7 +1073,7 @@ async fn lock_owned_issue(tx: &Transaction<'_>, user: i32, issue_id: i32) -> Res
 async fn upsert_issue_identity(
     tx: &Transaction<'_>,
     comicvine_issue_id: i32,
-) -> Result<i32, ApiError> {
+) -> Result<(i32, String), ApiError> {
     let external_id = comicvine_issue_id.to_string();
     let external_url = format!("https://comicvine.gamespot.com/issue/4000-{comicvine_issue_id}/");
     let row = tx
@@ -1088,7 +1088,10 @@ async fn upsert_issue_identity(
         )
         .await
         .map_err(db::query_error)?;
-    Ok(row.get(0))
+    // Hand back the identity the mapping transaction actually resolved. The
+    // hydration guard must compare against that value, never a freshly parsed
+    // copy of the request, so a response can only report the identity it wrote.
+    Ok((row.get(0), external_id))
 }
 
 /// Python `link_issue_external_identity(status="confirmed")` for an issue row
@@ -1100,8 +1103,8 @@ async fn link_with_source(
     issue_id: i32,
     comicvine_issue_id: i32,
     evidence_source: &str,
-) -> Result<i32, ApiError> {
-    let identity_id = upsert_issue_identity(tx, comicvine_issue_id).await?;
+) -> Result<(i32, String), ApiError> {
+    let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
     let conflicting = tx
         .query_opt(
             "SELECT m.id FROM issue_external_identity_mappings m \
@@ -1130,19 +1133,22 @@ async fn link_with_source(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(identity_id)
+    Ok((identity_id, external_id))
 }
 
 /// Confirm one user-selected identity. There is no enqueue or side-effect
 /// scheduling: hydration is request-driven and runs after commit in the
-/// handler (or explicitly through `metadata:refresh` / Retry).
+/// handler (or explicitly through `metadata:refresh` / Retry). Returns the
+/// external id resolved by the mapping transaction so hydration can bind to
+/// exactly the identity this response confirms.
 async fn link_confirmed(
     tx: &Transaction<'_>,
     issue_id: i32,
     comicvine_issue_id: i32,
-) -> Result<(), ApiError> {
-    link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
-    Ok(())
+) -> Result<String, ApiError> {
+    let (_identity_id, external_id) =
+        link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
+    Ok(external_id)
 }
 
 // ---------------------------------------------------------------------------
@@ -1336,13 +1342,12 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
     // on a small pool the handler holding it would starve the hydrator.
     drop(connection);
-    let expected = request.comicvine_issue_id.to_string();
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
         &state,
         user.id(),
@@ -1420,11 +1425,10 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
-    let expected = request.comicvine_issue_id.to_string();
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
         &state,
         user.id(),
@@ -1844,7 +1848,7 @@ pub async fn import_issue(
         .map_err(db::query_error)?;
     let issue_id: i32 = issue_row.get(0);
     // Hydration for the exact imported issue runs after the commit below.
-    let external_identity_id =
+    let (external_identity_id, expected) =
         link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
     let mut response = ImportIssueResponse {
         thread_id,
@@ -1884,7 +1888,6 @@ pub async fn import_issue(
     // after the commit, outside any transaction or lock, and a failure never
     // undoes the import. (Series import deliberately does not fan out.)
     drop(connection);
-    let expected = request.comicvine_issue_id.to_string();
     // `None` means no credential, so no attempt was made: keep the original
     // wire shape instead of inventing a `provider_not_configured` result.
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
