@@ -359,11 +359,10 @@ tag_source AS (
 ),
 "#;
 
-const FACETS_SQL: &str = concat!(
-    OWNED_CTE,
-    FACET_REFS_CTE,
-    TAG_SOURCE_CTE,
-    r#"
+static FACETS_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{OWNED_CTE}{FACET_REFS_CTE}{TAG_SOURCE_CTE}{}",
+        r#"
 all_refs AS (
   SELECT issue_id, kind, value, name FROM facet_refs
   UNION ALL
@@ -386,13 +385,13 @@ ranked AS (
 SELECT kind, value, name, count FROM ranked WHERE rn <= $3
 ORDER BY kind, count DESC, name
 "#
-);
+    )
+});
 
-const SEARCH_SQL: &str = concat!(
-    OWNED_CTE,
-    FACET_REFS_CTE,
-    TAG_SOURCE_CTE,
-    r#"
+static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{OWNED_CTE}{FACET_REFS_CTE}{TAG_SOURCE_CTE}{}",
+        r#"
 requested_facets AS (
   SELECT k AS kind, v AS value
   FROM unnest($5::text[], $6::text[]) AS r(k, v)
@@ -457,7 +456,8 @@ SELECT id, thread_id, thread_title, issue_number, status, position,
        image_url, tags_json, facets_json
 FROM page
 "#
-);
+    )
+});
 
 /// `GET /api/v2/library/facets` — owner-scoped metadata and tag vocabulary.
 pub async fn facets(
@@ -468,7 +468,10 @@ pub async fn facets(
     let filters = normalize_facets(&query)?;
     let connection = db::checkout(&state).await?;
     let rows = connection
-        .query(FACETS_SQL, &[&user.id(), &filters.pattern, &filters.limit])
+        .query(
+            &*FACETS_SQL,
+            &[&user.id(), &filters.pattern, &filters.limit],
+        )
         .await
         .map_err(db::query_error)?;
 
@@ -515,7 +518,7 @@ pub async fn search(
     let connection = db::checkout(&state).await?;
     let rows = connection
         .query(
-            SEARCH_SQL,
+            &*SEARCH_SQL,
             &[
                 &user.id(),
                 &filters.pattern,
@@ -531,7 +534,7 @@ pub async fn search(
         .map_err(db::query_error)?;
 
     let has_more = rows.len() > filters.limit as usize;
-    let mut items: Vec<LibrarySearchItem> = rows
+    let items: Vec<LibrarySearchItem> = rows
         .iter()
         .take(filters.limit as usize)
         .map(|row| LibrarySearchItem {
@@ -673,7 +676,7 @@ mod tests {
 
     #[test]
     fn sql_is_owner_scoped_and_uses_one_statement_per_request() {
-        for sql in [FACETS_SQL, SEARCH_SQL] {
+        for sql in [&*FACETS_SQL, &*SEARCH_SQL] {
             assert!(sql.contains("t.user_id = $1"), "owner join missing");
             assert!(
                 sql.contains("iem.status = 'confirmed'"),
