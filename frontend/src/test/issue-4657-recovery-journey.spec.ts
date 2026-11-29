@@ -202,9 +202,13 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
         next_page_token: null,
       }))
     }
+    if (/^\/api\/v2\/tags\/effective\/threads\/\d+\/issues$/.test(path)) {
+      return route.fulfill(json({ thread_id: THREAD_ID, issues: [] }))
+    }
     if (path.includes('/tags/effective/threads/')) {
-      const threadId = path.split('/')[4]
-      return route.fulfill(json({ thread_id: Number(threadId), issues: [] }))
+      return route.fulfill(json({
+        target_type: 'Thread', target_id: THREAD_ID, direct_tags: [], effective_tags: [],
+      }))
     }
     if (path === `/api/v2/issues/${ARC_LOCAL_ISSUE}` && method === 'PATCH') {
       const body = route.request().postDataJSON() as { issueNumberAlias?: string | null }
