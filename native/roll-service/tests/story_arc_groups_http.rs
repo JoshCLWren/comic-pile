@@ -207,7 +207,7 @@ async fn seed_history(state: &Arc<AppState>, user_id: i32) -> i32 {
     .get(0)
 }
 
-fn member<'a>(group: &'a Value, issue_id: i32) -> Option<&'a Value> {
+fn member(group: &Value, issue_id: i32) -> Option<&Value> {
     group["members"]
         .as_array()
         .unwrap()
