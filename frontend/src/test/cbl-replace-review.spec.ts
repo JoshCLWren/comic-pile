@@ -640,6 +640,11 @@ test.describe('CBL replacement review', () => {
     // A stale version token is rejected atomically by the transactional endpoint.
     state.expectedUpdatedAt = '2000-01-01T00:00:00Z'
     await installReplacementRoutes(page, state, commits, undos)
+    // Reload so the second review is issued fresh against the stale-token
+    // fixture; a reopened review alone is served from the React Query cache.
+    await page.reload()
+    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()

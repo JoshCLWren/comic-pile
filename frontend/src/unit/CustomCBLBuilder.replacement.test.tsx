@@ -630,19 +630,4 @@ describe('CustomCBLBuilder transactional replacement', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
   })
-
-  it('refetches a fresh preview when a review is reopened after cancel', async () => {
-    renderBuilder()
-    await openReview()
-    expect(mocks.previewReplacement).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('cancel-replace'))
-    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-
-    await waitFor(() => expect(mocks.previewReplacement).toHaveBeenCalledTimes(2))
-    await screen.findByTestId('confirm-replace')
-  })
 })

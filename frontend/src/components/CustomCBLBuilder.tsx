@@ -851,17 +851,12 @@ export default function CustomCBLBuilder({
   }
   const chooseCblSource = (source: CBLSourceListDiscoveryItem) => {
     if (disabled || isPending) return
-    // Every review needs a server-issued version/source token for the current
-    // owned list. A cached preview from an earlier review can pass the client
-    // check while carrying a stale expected_updated_at, so mark it stale before
-    // the source is selected and let the enabled query refetch it.
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.customCBLs.replacementPreview(selectedId ?? 0, source.id),
-    })
+    const reload = cblSource?.id === source.id
     setCblSource(source)
     setReviewedPreview(null)
     commitKeyRef.current = null
     setReplaceError(null)
+    if (reload) void cblPreviewQuery.refetch()
   }
   const closeReplaceReview = () => {
     if (replaceMutation.isPending) return
