@@ -119,8 +119,8 @@ async fn insert_issue(state: &Arc<AppState>, thread_id: i32, issue_id: i32) {
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES ($1, $2, $3::text, 'unread', now(), $3) ON CONFLICT (id) DO NOTHING",
-        &[&issue_id, &thread_id, &issue_id],
+         VALUES ($1, $2, $3::text, 'unread', now(), $1) ON CONFLICT (id) DO NOTHING",
+        &[&issue_id, &thread_id, &issue_id.to_string()],
     )
     .await
     .unwrap();

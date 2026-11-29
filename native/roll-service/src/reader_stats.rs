@@ -155,7 +155,7 @@ WITH bounds AS (
            END AS to_date,
            (now() AT TIME ZONE $5::text)::date AS today
 ),
-window AS (
+scan_window AS (
     SELECT b.*,
            GREATEST(b.from_date, b.today - $7::int) AS horizon_from,
            GREATEST(b.to_date, b.today) AS horizon_to
@@ -166,7 +166,7 @@ raw AS (
            e.context, COALESCE(e.issues_read, 0) AS issues_read,
            (e.timestamp AT TIME ZONE $5::text)::date AS local_day
       FROM events e
-      CROSS JOIN window w
+      CROSS JOIN scan_window w
      WHERE e.user_id = $1
        AND e.timestamp >= (w.horizon_from::timestamp AT TIME ZONE $5::text)
        AND e.timestamp < ((w.horizon_to + 1)::timestamp AT TIME ZONE $5::text)
@@ -222,7 +222,7 @@ effective AS (
     SELECT * FROM balances WHERE delta = 1 AND balance > 0
 ),
 range_effective AS (
-    SELECT e.* FROM effective e CROSS JOIN window w
+    SELECT e.* FROM effective e CROSS JOIN scan_window w
      WHERE e.local_day BETWEEN w.from_date AND w.to_date
 ),
 day_counts AS (
@@ -235,7 +235,7 @@ calendar_json AS (
                'weekday', to_char(d.day, 'Dy'),
                'reads', COALESCE(c.reads, 0)
            ) ORDER BY d.day) AS value
-      FROM window w
+      FROM scan_window w
       CROSS JOIN LATERAL generate_series(w.from_date, w.to_date, interval '1 day') g(d)
       LEFT JOIN day_counts c ON c.day = g.d::date
 ),
@@ -273,7 +273,7 @@ series_json AS (
 ),
 legacy AS (
     SELECT count(*)::int AS value
-      FROM events e CROSS JOIN window w
+      FROM events e CROSS JOIN scan_window w
      WHERE e.user_id = $1
        AND e.timestamp >= (w.horizon_from::timestamp AT TIME ZONE $5::text)
        AND e.timestamp < ((w.horizon_to + 1)::timestamp AT TIME ZONE $5::text)
@@ -301,7 +301,7 @@ SELECT jsonb_build_object(
            'top_series', (SELECT value FROM series_json),
            'undated_reads', (SELECT value FROM legacy)
        ) AS payload
-  FROM window w
+  FROM scan_window w
 "#;
 
 fn bad_request(detail: impl Into<String>) -> ApiError {
