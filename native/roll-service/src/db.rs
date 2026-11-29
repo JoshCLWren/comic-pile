@@ -185,7 +185,7 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
 /// deadline error, not a fresh retryable availability failure.
 fn timeout_phase_error(operation: &'static str) -> DbPhaseError {
     tracing::debug!(operation, "preserved underlying error before mapping");
-    match request_deadline() {
+    match crate::request_deadline() {
         Some(deadline) if deadline <= Instant::now() => DbPhaseError::Deadline,
         _ => DbPhaseError::Transient(DbFailureClass::Wait),
     }
@@ -228,20 +228,35 @@ fn warn_recovery(
     exhausted: bool,
 ) {
     let remaining = deadline.saturating_duration_since(Instant::now());
-    tracing::warn!(
-        operation = "database.checkout",
-        stage,
-        class = class.as_str(),
-        attempt,
-        max_attempts = CHECKOUT_ATTEMPTS,
-        elapsed_ms = started.elapsed().as_millis() as u64,
-        remaining_ms = if exhausted { 0 } else { remaining.as_millis() as u64 },
-        if exhausted {
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let remaining_ms = if exhausted {
+        0
+    } else {
+        remaining.as_millis() as u64
+    };
+    if exhausted {
+        tracing::warn!(
+            operation = "database.checkout",
+            stage,
+            class = class.as_str(),
+            attempt,
+            max_attempts = CHECKOUT_ATTEMPTS,
+            elapsed_ms,
+            remaining_ms,
             "database recovery exhausted within the shared request budget"
-        } else {
+        );
+    } else {
+        tracing::warn!(
+            operation = "database.checkout",
+            stage,
+            class = class.as_str(),
+            attempt,
+            max_attempts = CHECKOUT_ATTEMPTS,
+            elapsed_ms,
+            remaining_ms,
             "database recovery retrying within the shared request budget"
-        }
-    );
+        );
+    }
 }
 
 /// Replace pooled sockets that cannot carry a statement and recover transient
