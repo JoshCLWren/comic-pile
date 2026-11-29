@@ -140,6 +140,6 @@
 
 **Setup:** QA series with an unread issue, outside any Roll offer.
 
-**Test:** Use Mark Read from a Thread/Issue card; the rating slider defaults to 3.5; save with several ratings including below 4.0. Repeat on a blocked issue.
+**Test:** Use Mark Read from a Thread/Issue card; the rating slider defaults to 3.5; save with several ratings including below 4.0. Repeat on a blocked issue. On Roll, use Read Now or Pick manually at desktop and mobile widths. Confirm that the exact issue opens in the same page-level Rate workspace (not a dialog), with cover, mapping, rating and optional reading context. Cancel without writing, then choose a non-frontier issue and save once. Repeat while a different roll is pending; cancel and save must return to that pending selection without consuming it.
 
 **Expected:** A rating is always recorded (default 3.5 or edited), durable read progress is saved, and neither the die nor the queue position changes regardless of the chosen rating. Direct reading and rating of an owned issue is never vetoed by eligibility, queue rank, holds or prerequisites (manual read allowed even when blocked, #4708). A Roll-flow rating (threshold 4.0) does move the die and then rolls the next comic. Source: #4405; direct Read/Rate wording reconciled with #5751/#5756.

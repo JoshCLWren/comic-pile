@@ -129,7 +129,7 @@ export function DirectReadIssuePanel({
   )
 
   return (
-    <section className="space-y-3" data-testid="direct-read-issue-panel">
+    <section className="relative space-y-3" data-testid="direct-read-issue-panel">
       <p className="text-xs text-[var(--theme-text-muted)]">
         Choose an owned issue to read or rate. Automatic Roll prerequisites are advisory only.
         Nothing is saved until you select Save; your pending Roll and die are preserved.

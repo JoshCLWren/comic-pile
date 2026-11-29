@@ -11,9 +11,10 @@ import { OptionalReadingCards } from './OptionalReadingCards'
 interface RatingViewProps {
   data: RatingViewData
   manual?: boolean
+  alreadyRead?: boolean
 }
 
-export function RatingView({ data, manual = false }: RatingViewProps) {
+export function RatingView({ data, manual = false, alreadyRead = false }: RatingViewProps) {
   const {
     activeRatingThread,
     currentDie,
@@ -61,6 +62,7 @@ export function RatingView({ data, manual = false }: RatingViewProps) {
             activeRatingThread={activeRatingThread}
             currentDie={currentDie}
             manual={manual}
+            alreadyRead={alreadyRead}
             rating={rating}
             predictedDie={predictedDie}
             errorMessage={errorMessage}

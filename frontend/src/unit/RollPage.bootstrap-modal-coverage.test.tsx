@@ -139,7 +139,7 @@ describe('RollPage bootstrap modal coverage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Pick manually' }))
     expect(screen.getByRole('button', { name: 'Open issue card' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    await user.click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /^current die d6$/i }))

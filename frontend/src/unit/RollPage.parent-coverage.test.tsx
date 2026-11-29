@@ -230,7 +230,7 @@ describe('RollPage parent handlers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'save rating' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'save rating' })).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /^Pick manually$/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }))
     fireEvent.click(screen.getByRole('button', { name: 'shuffle pool' }))
     fireEvent.click(screen.getByRole('button', { name: 'toggle snoozed' }))
     fireEvent.click(screen.getByTestId('confirm-shuffle-queue'))
@@ -573,7 +573,7 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByText('offset active')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     expect(screen.getByRole('heading', { name: 'Select Die' })).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel reading' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
     expect(screen.getByRole('button', { name: 'toggle snoozed' })).toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
     sessionData.snoozed_threads = []
@@ -1210,7 +1210,7 @@ describe('RollPage parent handlers', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     const autoModal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!
     expect(within(autoModal).queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel reading' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'close modal' }))
 
     await userEvent.setup().click(screen.getByRole('button', { name: /^current die d6$/i }))
     const dieModal = screen.getByRole('heading', { name: 'Select Die' }).closest('section')!

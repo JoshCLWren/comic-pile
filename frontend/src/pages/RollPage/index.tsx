@@ -565,6 +565,7 @@ export default function RollPage() {
         snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
+        manualRead={manualReadOpen}
         setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
@@ -646,7 +647,7 @@ export default function RollPage() {
                     state.setIsDirectReadOpen(false)
                     state.setShowMigrationDialog(true)
                   }}
-                        />
+                />
               </div>
             ) : state.isRatingView ? (
               <div

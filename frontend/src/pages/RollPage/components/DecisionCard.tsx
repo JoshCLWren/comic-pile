@@ -13,6 +13,7 @@ import type { RatingThread } from '../types'
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
   manual?: boolean
+  alreadyRead?: boolean
   currentDie: number
   rating: number
   predictedDie: number
@@ -38,6 +39,7 @@ interface DecisionCardProps {
 export function DecisionCard({
   activeRatingThread,
   manual = false,
+  alreadyRead = false,
   currentDie,
   rating,
   predictedDie,
@@ -176,7 +178,7 @@ export function DecisionCard({
           data-testid="save-and-continue"
           className={rollPrimaryActionClass}
         >
-          {rateIsPending ? 'Saving…' : isLastIssue ? 'Mark read & complete' : 'Mark read & save'}
+          {rateIsPending ? 'Saving…' : alreadyRead ? 'Save rating' : isLastIssue ? 'Mark read & complete' : 'Mark read & save'}
         </button>
 
         <div

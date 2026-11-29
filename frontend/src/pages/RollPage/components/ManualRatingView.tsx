@@ -72,7 +72,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
           <div className="roll-rate-scrim" />
         </div>
       )}
-      <RatingView manual data={{
+      <RatingView manual alreadyRead={issue.status === 'read'} data={{
         activeRatingThread,
         currentDie,
         rolledResult: null,
@@ -84,7 +84,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
         onUpdateRating: (value) => setRating(Number(value)),
         onSubmitRating: () => { void save() },
         onCancel: () => { if (!saving.current) onClose() },
-        onRefreshThread: () => undefined,
+        onRefreshThread: () => { if (readingContextRequested) context.refetch() },
         readerContext: context.context,
         isReaderContextLoading: context.isLoading,
         readerContextError: context.error,
