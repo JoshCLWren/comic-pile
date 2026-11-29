@@ -167,7 +167,7 @@ pub(crate) async fn query_one_optional(
     let mut pending = Pending(Some(connection));
     #[allow(clippy::unwrap_used)]
     let deref = pending.0.as_ref().unwrap();
-    let result = tokio::time::timeout(state.request_timeout, deref.query_opt(sql, params)).await;
+    let result = tokio::time::timeout(db_budget(state), deref.query_opt(sql, params)).await;
     match result {
         Err(e) => {
             tracing::debug!(
@@ -399,5 +399,59 @@ mod tests {
             .ok()
             .unwrap()
             .is_some());
+    }
+
+    /// #6039: all database phases of one request draw from a single monotonic
+    /// budget. A phase that spends time must leave less for the next one instead
+    /// of handing it a fresh full timeout.
+    #[tokio::test]
+    async fn database_budget_shrinks_with_the_shared_request_deadline() {
+        let cap = Duration::from_secs(10);
+        // Outside a request task (startup, tooling, direct unit tests) the
+        // configured cap is still the budget.
+        assert_eq!(remaining_request_timeout(cap), cap);
+
+        let deadline = Instant::now() + Duration::from_millis(80);
+        crate::REQUEST_DEADLINE
+            .scope(deadline, async {
+                let first = remaining_request_timeout(cap);
+                assert!(first <= Duration::from_millis(80), "{first:?}");
+                assert!(first > Duration::ZERO, "{first:?}");
+                tokio::time::sleep(Duration::from_millis(25)).await;
+                let second = remaining_request_timeout(cap);
+                assert!(
+                    second < first,
+                    "budget must shrink, not reset: {first:?} -> {second:?}"
+                );
+            })
+            .await;
+        // Leaving the request scope restores the configured cap.
+        assert_eq!(remaining_request_timeout(cap), cap);
+    }
+
+    #[tokio::test]
+    async fn database_budget_never_exceeds_the_configured_cap() {
+        let long_request = Instant::now() + Duration::from_secs(60);
+        crate::REQUEST_DEADLINE
+            .scope(long_request, async {
+                assert_eq!(
+                    remaining_request_timeout(Duration::from_millis(5)),
+                    Duration::from_millis(5)
+                );
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn expired_request_deadline_leaves_no_database_budget() {
+        let expired = Instant::now() - Duration::from_secs(1);
+        crate::REQUEST_DEADLINE
+            .scope(expired, async {
+                assert_eq!(
+                    remaining_request_timeout(Duration::from_secs(10)),
+                    Duration::ZERO
+                );
+            })
+            .await;
     }
 }

@@ -1857,6 +1857,45 @@ mod tests {
         assert_eq!(&body[..], b"{\"detail\":\"User not found\"}");
     }
 
+    /// #6039: the request middleware installs the single deadline that every
+    /// database phase reads. Handler tasks must see it; unrelated tasks must not.
+    #[tokio::test]
+    async fn bound_request_installs_the_shared_database_deadline() {
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some("postgres://reader@localhost/comic_pile".to_string()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".to_string()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("250".to_string()),
+            _ => None,
+        })
+        .unwrap();
+        let state = Arc::new(AppState::new(config).unwrap());
+
+        async fn probe(State(state): State<Arc<AppState>>) -> Response {
+            let budget = db::db_budget(&state);
+            Json(serde_json::json!({
+                "installed": request_deadline().is_some(),
+                "budget_ms": budget.as_millis(),
+            }))
+            .into_response()
+        }
+
+        let app = Router::new()
+            .route("/probe", get(probe))
+            .layer(middleware::from_fn_with_state(state.clone(), bound_request))
+            .with_state(state);
+        let response = app
+            .oneshot(Request::builder().uri("/probe").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["installed"], serde_json::json!(true));
+        assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 250);
+        // Task-local scope ends with the request; other work keeps no deadline.
+        assert!(request_deadline().is_none());
+    }
+
     #[tokio::test]
     async fn panic_maps_to_standard_500_json_without_leaking_payload() {
         async fn panicking() -> Response {
