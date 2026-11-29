@@ -143,17 +143,17 @@ per-owner ownership rules still apply.
 
 ### ComicVine metadata hydration (retired background repair)
 
-ComicVine issue hydration is no longer a scheduled job. The ComicVine
-metadata-repair GitHub Actions workflow (schedule, repository dispatch and
-manual run), the maintenance drain/backfill endpoints and the repair-dispatch
-token are removed. `vercel.json` still declares a legacy daily
-`/api/v2/maintenance/comicvine-metadata-repairs` cron, but no native route is
-registered for that path, so the invocation falls through to the Rust 404; it is
-inert configuration, not an active repair path. `CRON_SECRET` is still required
-only by the unrelated release-sync cron above. Hydration happens inside the
-exact issue map/remap request or the explicit authenticated `metadata:refresh`
-(Retry) request; an incomplete confirmed identity reports `needs_hydration` and
-remains recoverable without remapping. No polling or automatic retry loop remains.
+ComicVine issue hydration is request/response work, not a scheduled job (#5840).
+The ComicVine metadata-repair GitHub Actions workflow (schedule, repository
+dispatch and manual run), the maintenance drain/backfill endpoints, the
+repair-dispatch token and the repair ledger are removed. The generated
+`vercel.json` declares exactly one cron — `GET /api/v2/cron/release-sync` — and
+no ComicVine metadata path is scheduled at all. `CRON_SECRET` is required only by
+that unrelated release-sync cron above. Hydration completes inside the exact
+issue map/remap request or the explicit authenticated `metadata:refresh` (Retry)
+request; an incomplete confirmed identity reports `needs_hydration` and remains
+recoverable without remapping. There is no enqueue, dispatch, poll, worker,
+feature flag or automatic retry loop.
 
 Each hydrating request reports a truthful, bounded outcome (#5840):
 `POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` returns
@@ -175,6 +175,53 @@ dispatch, queue or worker path. Deep metadata is fetched only when a
 `not_deep_fetched` exact issue is deliberately opened or a `needs_hydration`
 issue is loaded by an explicit Retry, through the single-issue path; one request
 hydrates exactly that issue.
+
+### Authenticated production hydration acceptance (#5924)
+
+The implementation children (#5919, #5920, #5921, #5922) ship the synchronous
+contract above; merges and mocks do not prove it against the live deployment.
+The final gate is an **owner-authorized** production session. An agent must
+never use, print or persist credentials, and must never touch the production
+database directly: verification goes only through deployed v2 HTTP endpoints.
+
+`scripts/verify_production_hydration.py` is the exact read-only verification
+script for that session. It takes credentials from environment variables (never
+command-line arguments), uses a real authenticated map or remap followed by the
+reader's explicit Retry, and writes an allow-listed, redacted evidence file:
+
+```bash
+# Owner-authorized production session only.
+COMICPILE_BASE_URL=https://comic-pile.vercel.app \
+COMICPILE_USERNAME=<owner-approved-account> \
+COMICPILE_PASSWORD=<from-owner-session> \
+COMICPILE_ISSUE_ID=<affected-issue-id> \
+python3 scripts/verify_production_hydration.py \
+  --i-have-owner-authorization \
+  --evidence .cache/production-hydration-evidence.json
+```
+
+The script confirms the identity (`identity:confirm`) or remaps it
+(`identity:replace`) when `COMICPILE_COMICVINE_ISSUE_ID` and
+`COMICPILE_IDENTITY_ACTION` are supplied, issues the explicit
+`metadata:refresh` retry, then reloads the confirmed identity and
+`GET /api/v2/issues/{issue_id}/comicvine`. It checks that the cover (`image_url`),
+creator names and roles (`creators`) and available deep metadata
+(`description`, `story_arcs`, `metadata_status: complete`) survive the reload,
+that the Retry did not remap the confirmed identity, and that the outcome was
+returned inside the HTTP request with no scheduler wait. The exact deployed SHA
+is read from `GET /api/v2/health` (`build.revision`) and compared with
+`COMICPILE_EXPECTED_SHA` when supplied.
+
+Evidence is allow-listed and redacted: no password, access/refresh token, CSRF
+token, cookie, API key, or credential-bearing URL is written, including provider
+URLs carrying an `api_key` query parameter. When the Retry outcome is
+`provider_unavailable`, the script does **not** claim the class is cleared; it
+records a precise redacted diagnostic handoff with the outcome, deployed SHA and
+timestamp for the owner. A truthful `rate_limited`, `timeout`,
+`provider_unavailable` or `persist_failed` outcome preserves the mapping and any
+valid stored metadata and is reported as-is rather than retried automatically.
+The acceptance gate is satisfied only by that real authenticated evidence, not
+by a merge, a mock success or a documentation change.
 
 ### Concurrency and retry behavior
 
