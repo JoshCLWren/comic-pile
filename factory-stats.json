@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-29T13:19:38+00:00",
+  "generated_at": "2026-11-29T13:24:37+00:00",
   "models": [
     {
       "health": {
@@ -23750,7 +23750,7 @@
   },
   "counts_generated_at": "2026-11-29T12:57:27.520621+00:00",
   "model_exclusions": {
-    "generated_at": "2026-11-29T13:19:39Z",
+    "generated_at": "2026-11-29T13:24:39Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -23775,8 +23775,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-11-29T13:19:39.857131+00:00",
-    "days_elapsed": 28.555,
+    "checked_at": "2026-11-29T13:24:39.246629+00:00",
+    "days_elapsed": 28.559,
     "days_in_month": 30.0,
     "days_left": 1.44,
     "in_use": true,
@@ -23794,31 +23794,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 88971137,
-        "organization": 88971137,
+        "database": 89038761,
+        "organization": 89038761,
         "owner_target": 50000000,
-        "projected_database": 93473441,
-        "projected_organization": 93473441,
-        "projected_share": 0.1869,
-        "share_used": 0.1779
+        "projected_database": 93531385,
+        "projected_organization": 93531385,
+        "projected_share": 0.1871,
+        "share_used": 0.1781
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 305432,
-        "organization": 305432,
+        "database": 305744,
+        "organization": 305744,
         "owner_target": 1000000,
-        "projected_database": 320888,
-        "projected_organization": 320888,
+        "projected_database": 321171,
+        "projected_organization": 321171,
         "projected_share": 0.0321,
-        "share_used": 0.0305
+        "share_used": 0.0306
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 30437376,
-        "organization": 30437376,
+        "database": 30453760,
+        "organization": 30453760,
         "owner_target": 250000000,
-        "projected_database": 30437376,
-        "projected_organization": 30437376,
+        "projected_database": 30453760,
+        "projected_organization": 30453760,
         "projected_share": 0.0061,
         "share_used": 0.0061
       }
@@ -23836,7 +23836,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-11-29T13:19:43+00:00",
+    "checked_at": "2026-11-29T13:24:42+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -24024,7 +24024,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-11-29T13:19:43Z",
+    "generated_at": "2026-11-29T13:24:42Z",
     "groups": [
       {
         "count": 9,
@@ -24109,71 +24109,104 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-11-29T13:17:30+00:00",
+    "generated_at": "2026-11-29T13:24:42+00:00",
     "items": [
       {
-        "action": "review",
+        "action": "implement",
         "lane": 3,
-        "priority": 3,
+        "priority": 2,
         "rank": 1,
-        "stage": "factory:review",
-        "target": "pr:6072",
-        "title": "RETIRE: legacy set-pending thread operation"
+        "stage": "new",
+        "target": "issue:5962",
+        "title": "Add reader-owned tag inclusion and exclusion filters to the canonical Roll pool"
       },
       {
-        "action": "review-findings",
+        "action": "implement",
         "lane": 3,
-        "priority": 0,
+        "priority": 2,
         "rank": 2,
-        "stage": "factory:changes-requested",
-        "target": "pr:6075",
-        "title": "refactor(roll-service): retire the Option E rollout flag and execution_mode (#5989)"
+        "stage": "new",
+        "target": "issue:6032",
+        "title": "Unify cover activation into one exact-issue comic action surface on Roll"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 3,
+        "stage": "new",
+        "target": "issue:6033",
+        "title": "Night Shift: redesign Queue and series details as a responsive cover-first collection"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 4,
+        "stage": "new",
+        "target": "issue:6034",
+        "title": "Night Shift: redesign canonical Reading Lists and CBL source browsing/adoption"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 5,
+        "stage": "new",
+        "target": "issue:6035",
+        "title": "Night Shift: redesign activity History and creator discovery/detail/comparison"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 6,
+        "stage": "new",
+        "target": "issue:6036",
+        "title": "Night Shift: consolidate application navigation, collection search and settings presentation"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 7,
+        "stage": "new",
+        "target": "issue:6037",
+        "title": "Night Shift: redesign identity, duplicate reconciliation and public/support screens"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 8,
+        "stage": "new",
+        "target": "issue:6045",
+        "title": "Roll B2: replace cover board with viewport-filling comic die and compact controls"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 2,
+        "rank": 9,
+        "stage": "new",
+        "target": "issue:6046",
+        "title": "Roll B3: idle rotation and authoritative spin/flip to the exact winning face"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 1,
+        "rank": 10,
+        "stage": "new",
+        "target": "issue:2407",
+        "title": "anti-slop: fix all `no-module-mocking` findings, then enforce the rule (455)"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-11-29T13:19:45Z",
+    "generated_at": "2026-11-29T13:24:44Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1795956355,
-          "buckets": {
-            "reader": 15,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4418,
-            "reset": 1795959030
-          },
-          "cache_hits": 0,
-          "github": 20,
-          "label": "dispatch pr:6074",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls/N",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1795956633,
           "buckets": {
@@ -24602,48 +24635,48 @@
             ]
           ],
           "writes": 15
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1795955306,
+          "at": 1795958518,
           "buckets": {
-            "reader": 26,
-            "workflow": 8
+            "reader": 165,
+            "workflow": 59
           },
           "budget": {
             "limit": 5000,
-            "remaining": 3089,
-            "reset": 1795955427
+            "remaining": 3053,
+            "reset": 1795959030
           },
-          "cache_hits": 0,
-          "github": 34,
-          "label": "merge drain",
-          "paginated": 17,
+          "cache_hits": 2,
+          "github": 224,
+          "label": "dispatch roster",
+          "paginated": 30,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              12
+              "api GET repos/R/issues/N",
+              56
             ],
             [
               "api GET repos/R/issues",
-              2
+              25
             ],
             [
-              "gh pr list",
-              2
+              "api GET repos/R/pulls/N",
+              22
             ],
             [
-              "api GET repos/R/pulls paginate",
-              2
+              "api GET repos/R/issues/N/comments paginate",
+              14
             ],
             [
-              "api GET repos/R/pulls",
-              1
+              "api POST graphql",
+              13
             ]
           ],
-          "writes": 2
-        },
+          "writes": 24
+        }
+      ],
+      "merge": [
         {
           "at": 1795955434,
           "buckets": {
@@ -25069,6 +25102,45 @@
             [
               "api GET repos/R/pulls paginate",
               2
+            ]
+          ],
+          "writes": 2
+        },
+        {
+          "at": 1795958475,
+          "buckets": {
+            "reader": 26,
+            "workflow": 8
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3073,
+            "reset": 1795959030
+          },
+          "cache_hits": 0,
+          "github": 34,
+          "label": "merge drain",
+          "paginated": 17,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              12
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "gh pr list",
+              2
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
             ]
           ],
           "writes": 2
