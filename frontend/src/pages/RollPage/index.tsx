@@ -48,12 +48,7 @@ import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
-import {
-  useCommittedRollWriteAt,
-  useIsRollBootstrapCurrent,
-  useRollCommittedPool,
-  useRollSilentRefreshAt,
-} from './useRollCommittedPool'
+import { useCommittedRollWriteAt, useIsRollBootstrapCurrent, useRollCommittedPool } from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -469,7 +464,6 @@ export default function RollPage() {
     bootstrapIsError: isBootstrapError,
     bootstrapIsCurrent,
     committedWriteAt,
-    silentRefreshAt: useRollSilentRefreshAt(),
     committedDie: dieSize,
     eligible: eligibleRead,
     cards: cardItems,

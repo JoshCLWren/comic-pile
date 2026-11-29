@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import type { EligibleIssueIdsResponse } from '../../services/rollResourcesApi'
@@ -15,19 +15,6 @@ export type RollPoolStatus = 'ready' | 'updating' | 'unavailable'
 export function useCommittedRollWriteAt(): number {
   const { data } = useQuery<number>({
     queryKey: queryKeys.roll.committedWriteAt(),
-    queryFn: skipToken,
-  })
-  return data ?? 0
-}
-
-/**
- * When the latest pool-preserving write happened (0 for none). Reads after a
- * plain roll may keep showing the last ready faces until they refresh; a newer
- * committed pool write makes this marker stale (#6107).
- */
-export function useRollSilentRefreshAt(): number {
-  const { data } = useQuery<number>({
-    queryKey: queryKeys.roll.silentRefreshAt(),
     queryFn: skipToken,
   })
   return data ?? 0
@@ -52,7 +39,7 @@ interface EligibleRead {
   isFetching?: boolean
 }
 
-export interface UseRollCommittedPoolParams {
+interface UseRollCommittedPoolParams {
   /** Bootstrap `roll_pool`: server-built from the committed die and the cookie at fetch time. */
   bootstrapPool: RollBootstrapThread[]
   bootstrapIsError: boolean
@@ -60,8 +47,6 @@ export interface UseRollCommittedPoolParams {
   bootstrapIsCurrent: boolean
   /** From `useCommittedRollWriteAt`. */
   committedWriteAt: number
-  /** From `useRollSilentRefreshAt`; only this write may reuse the last faces. */
-  silentRefreshAt?: number
   /** The committed logical die (seeded by every committed die write). */
   committedDie: number
   eligible: EligibleRead
@@ -78,18 +63,14 @@ export interface UseRollCommittedPoolParams {
  * mixing them showed a window that matched neither. A read only counts when it
  * was fetched after the latest committed write (and, for the eligible ids, for
  * the committed die): the eligible ids first, else the bootstrap window. When
- * neither is current the pool is `updating` (a refetch is in flight) or
- * `unavailable` (the refetches failed). Only a marked pool-preserving write
- * keeps the last committed window while it refreshes, so a plain roll is silent;
- * a snooze, die change, failed refresh or moved issue never shows stale faces
- * (#6029/#6107).
+ * neither is current the pool is withheld as `updating` (a refetch is in
+ * flight) or `unavailable` (the refetches failed); it is never shown stale.
  */
 export function useRollCommittedPool({
   bootstrapPool,
   bootstrapIsError,
   bootstrapIsCurrent,
   committedWriteAt,
-  silentRefreshAt = 0,
   committedDie,
   eligible,
   cards,
@@ -99,13 +80,6 @@ export function useRollCommittedPool({
   const eligibleUpdatedAt = eligible.dataUpdatedAt
   const eligibleIsError = eligible.isError
   const eligibleIsFetching = eligible.isFetching
-  // The last ready window is the silent refresh snapshot (#6107). A committed
-  // write makes both reads stale until they refetch, but a plain roll leaves the
-  // pool unchanged: holding its faces avoids replacing the board with a status
-  // screen. The marker is only published by that write, so a snooze, die step or
-  // reset cannot show faces the committed state no longer maps (#6029).
-  const lastReady = useRef<{ die: number; pool: RollBootstrapThread[] } | null>(null)
-  const silentRefresh = silentRefreshAt > 0 && silentRefreshAt >= committedWriteAt
   // Callers rebuild their wrapper objects (and sometimes the empty card
   // fallback array) on every render. Depending on the stable source values
   // keeps the pool's identity until a read actually changes: the die's
@@ -152,7 +126,6 @@ export function useRollCommittedPool({
               issue_number: card.issue_number,
             })
       }
-      lastReady.current = { die: committedDie, pool }
       return { status: 'ready', pool }
     }
 
@@ -160,24 +133,16 @@ export function useRollCommittedPool({
       // The server built this window from the committed die and the snooze
       // cookie it was sent. A snooze recorded since is a committed write, which
       // makes this read older than `writtenAt` and lands in the branch below.
-      const pool = bootstrapPool.slice(0, committedDie)
-      lastReady.current = { die: committedDie, pool }
-      return { status: 'ready', pool }
+      return { status: 'ready', pool: bootstrapPool.slice(0, committedDie) }
     }
 
     const failed = (eligibleIsError === true && eligibleIsFetching !== true) || bootstrapIsError
-    if (failed) return { status: 'unavailable', pool: [] }
-    const snapshot = lastReady.current
-    return {
-      status: 'updating',
-      pool: silentRefresh && snapshot?.die === committedDie ? snapshot.pool : [],
-    }
+    return { status: failed ? 'unavailable' : 'updating', pool: [] }
   }, [
     bootstrapPool,
     bootstrapIsError,
     bootstrapIsCurrent,
     committedWriteAt,
-    silentRefresh,
     committedDie,
     eligibleData,
     eligibleUpdatedAt,

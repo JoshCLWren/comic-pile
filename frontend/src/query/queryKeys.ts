@@ -176,13 +176,6 @@ export const queryKeys = {
      * describes the pre-write pool and must not be shown as current (#6029).
      */
     committedWriteAt: () => ['roll', 'committed-write-at'] as const,
-    /**
-     * Timestamp of the latest committed write that leaves the pool unchanged
-     * (a plain roll with no passed series). Only that write may reuse the last
-     * ready faces while its reads refresh; snoozes, die changes and other pool
-     * writes must withhold them (#6029/#6107).
-     */
-    silentRefreshAt: () => ['roll', 'silent-refresh-at'] as const,
     eligibleIssueIds: (snoozedThreadIds: readonly number[] = []) =>
       ['roll', 'eligible-issue-ids', [...new Set(snoozedThreadIds)].sort((a, b) => a - b)] as const,
     /**
