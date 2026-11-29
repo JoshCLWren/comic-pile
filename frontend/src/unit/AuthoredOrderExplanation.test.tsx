@@ -37,6 +37,24 @@ describe('#4657 authored-order conflict explanation', () => {
     expect(findAuthoredOrderConflicts([entry(10, 'Annual', 1), entry(11, '109', 2)])).toEqual([])
   })
 
+  it('uses provider numbering or the overall alias when comparing publication order', () => {
+    const providerConflict = findAuthoredOrderConflicts([
+      { ...entry(10, '1', 1), provider_issue_number: '109' },
+      { ...entry(11, '2', 2), provider_issue_number: '105' },
+    ])
+    expect(providerConflict[0].message).toBe('This list places #109 before #105.')
+
+    const aliasConflict = findAuthoredOrderConflicts([
+      { ...entry(10, '1', 1), issue_number_alias: '109' },
+      { ...entry(11, '2', 2), issue_number_alias: '105' },
+    ])
+    expect(aliasConflict[0].message).toBe('This list places #109 before #105.')
+    expect(findAuthoredOrderConflicts([
+      { ...entry(10, '109', 1), provider_issue_number: '105' },
+      { ...entry(11, '105', 2), provider_issue_number: '109' },
+    ])).toEqual([])
+  })
+
   it('compares only consecutive placements from the same series', () => {
     const otherSeries = { ...entry(12, '1', 2), thread_id: 4, series_name: 'Other Synthetic Series' }
     expect(findAuthoredOrderConflicts([

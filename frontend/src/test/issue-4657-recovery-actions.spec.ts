@@ -176,8 +176,9 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/thread\/4102\?prerequisites=1$/)
   await page.goBack()
-  await expect(page).toHaveURL(new RegExp(`/reading-lists/${list.id}$`))
-  await page.getByRole('button', { name: 'Read this list' }).click()
+  await expect(page).toHaveURL(new RegExp(`/reading-lists/${list.id}\\?view=reader$`))
+  await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
 
   // Phone width keeps the explanatory copy and deep links reachable.

@@ -102,9 +102,6 @@ export default function CustomCBLBuilder({
   const [readerOpen, setReaderOpen] = useState(
     initialListId !== undefined && searchParams.get('view') === 'reader',
   )
-  useEffect(() => {
-    if (initialListId !== undefined) setReaderOpen(searchParams.get('view') === 'reader')
-  }, [initialListId, searchParams])
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
   const [loadedListId, setLoadedListId] = useState<number | null>(null)

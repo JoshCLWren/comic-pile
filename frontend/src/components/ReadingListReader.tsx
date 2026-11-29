@@ -108,6 +108,8 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
         thread_id: entry.thread_id,
         series_name: entry.series_name,
         position: entry.position,
+        provider_issue_number: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
+        issue_number_alias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
       }))}
       listId={listId}
     />

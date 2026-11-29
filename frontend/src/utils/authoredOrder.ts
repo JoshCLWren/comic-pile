@@ -12,6 +12,8 @@ export interface AuthoredOrderEntry {
   thread_id: number
   series_name?: string
   position?: number
+  provider_issue_number?: string | null
+  issue_number_alias?: string | null
 }
 
 export interface AuthoredOrderConflict {
@@ -30,6 +32,10 @@ export function numericIssueNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+function publicationNumber(entry: AuthoredOrderEntry): string {
+  return entry.provider_issue_number?.trim() || entry.issue_number_alias?.trim() || entry.issue_number
+}
+
 /**
  * Find consecutive placements within each series where a higher number
  * precedes a lower one. Provider numbering may refine the comparison but never
@@ -44,8 +50,10 @@ export function findAuthoredOrderConflicts(
     const earlier = previousByThread.get(later.thread_id)
     previousByThread.set(later.thread_id, later)
     if (!earlier) continue
-    const earlierNumber = numericIssueNumber(earlier.issue_number)
-    const laterNumber = numericIssueNumber(later.issue_number)
+    const earlierLabel = publicationNumber(earlier)
+    const laterLabel = publicationNumber(later)
+    const earlierNumber = numericIssueNumber(earlierLabel)
+    const laterNumber = numericIssueNumber(laterLabel)
     if (earlierNumber == null || laterNumber == null) continue
     if (earlierNumber <= laterNumber) continue
     conflicts.push({
@@ -53,7 +61,7 @@ export function findAuthoredOrderConflicts(
       later,
       earlierNumber,
       laterNumber,
-      message: `This list places #${earlier.issue_number} before #${later.issue_number}.`,
+      message: `This list places #${earlierLabel} before #${laterLabel}.`,
     })
   }
   return conflicts
