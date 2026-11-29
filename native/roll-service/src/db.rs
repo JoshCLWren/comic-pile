@@ -1364,25 +1364,28 @@ mod resilience_matrix_tests {
         let state = test_support::test_state(1).await.unwrap();
         let _guard = test_support::reset_for_test(&state).await;
         let phases = [
-            ("auth_lookup", "SELECT pg_sleep(5)"),
+            (
+                "auth_lookup",
+                "SELECT pg_sleep(5), (SELECT COUNT(*) FROM users)",
+            ),
             (
                 "read_query",
-                "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM issues)",
+                "SELECT pg_sleep(5), (SELECT COUNT(*) FROM issues)",
             ),
             (
                 "mutation",
-                "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM sessions)",
+                "SELECT pg_sleep(5), (SELECT COUNT(*) FROM sessions)",
             ),
-            ("transaction_probe", "BEGIN"),
+            (
+                "transaction_probe",
+                "SELECT pg_sleep(5), (SELECT COUNT(*) FROM events)",
+            ),
         ];
         for (phase, sql) in phases {
             let connection = checkout(&state).await.expect("fresh connection");
-            if phase == "transaction_probe" {
-                connection.batch_execute(sql).await.unwrap();
-            }
             let cancelled = tokio::time::timeout(
                 std::time::Duration::from_millis(20),
-                super::query_one_optional(&state, connection, "SELECT pg_sleep(5)", &[]),
+                super::query_one_optional(&state, connection, sql, &[]),
             )
             .await;
             assert!(
