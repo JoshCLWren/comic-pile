@@ -681,6 +681,9 @@ fn app() -> Router {
             get(native_dispatch),
         )
         .route("/api/v2/releases", get(native_dispatch))
+        // #5959: read-only metadata facets and bounded owned-library search.
+        .route("/api/v2/library/facets", get(native_dispatch))
+        .route("/api/v2/library/search", get(native_dispatch))
         // #5958: the release-writer v1 aliases are retired; release writing is
         // owned by the release-writer workflow, not a public API alias.
         .route(
@@ -1630,6 +1633,9 @@ mod tests {
             ("POST", "/api/v2/roll/dismiss-pending"),
             ("POST", "/api/v2/roll/switch-prerequisite"),
             ("GET", "/api/v2/releases"),
+            // #5959 must reach the native handler, never the catch-all 404.
+            ("GET", "/api/v2/library/facets"),
+            ("GET", "/api/v2/library/search"),
         ] {
             let mut router = app();
             let response = router
