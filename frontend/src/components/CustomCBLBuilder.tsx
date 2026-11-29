@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
+import { useReplacementListRefresh } from '../hooks/useReplacementListRefresh'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
@@ -126,11 +127,6 @@ export default function CustomCBLBuilder({
   // Commit only against the immutable preview the reader actually reviewed.
   const [reviewedPreview, setReviewedPreview] = useState<ReplacementPreviewResponse | null>(null)
   const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
-  // A failed follow-up read stays separate from a successful write outcome.
-  const [listRefreshError, setListRefreshError] = useState<{
-    listId: number
-    message: string
-  } | null>(null)
   // Pre-existing generic-save Undo remains separate from the server-owned
   // replacement snapshot; its payload is never used as a replacement guard.
   const [genericUndo, setGenericUndo] = useState<{
@@ -317,18 +313,11 @@ export default function CustomCBLBuilder({
     setLoadedListId(fresh.id)
     return fresh
   }, [queryClient])
-  const refreshCommittedList = useCallback(async (listId: number) => {
-    try {
-      await adoptCommittedList(listId)
-      setListRefreshError(null)
-    } catch {
-      // Only the read is retried; the write already succeeded.
-      setListRefreshError({
-        listId,
-        message: 'The latest Reading List state could not be reloaded. Retry to refresh it; the saved write and its Undo are unchanged.',
-      })
-    }
-  }, [adoptCommittedList])
+  const {
+    refreshError: listRefreshError,
+    refreshCommittedList,
+    clearRefreshError,
+  } = useReplacementListRefresh(adoptCommittedList)
   const replaceMutation = useMutation({
     mutationFn: async ({
       issueIds: selectedIssueIds,
@@ -387,8 +376,7 @@ export default function CustomCBLBuilder({
       }
     },
     onSuccess: async ({ committed, sourceLabel }) => {
-      // The server owns the reversible snapshot. Record the successful write
-      // before the follow-up read so a read failure cannot hide the Undo path.
+      // Record the server-owned snapshot before the follow-up read.
       setUndoSnapshot({
         listId: committed.target_list_id,
         snapshotId: committed.snapshot_id,
@@ -428,8 +416,7 @@ export default function CustomCBLBuilder({
       return customCBLApi.undoReplacement(undoSnapshot.listId, payload)
     },
     onSuccess: async (undone) => {
-      // Undo has already succeeded; clear its affordance before refreshing so a
-      // failed read cannot turn a completed restore into a reported write error.
+      // Undo already succeeded; a failed refresh must not report a write error.
       setUndoSnapshot(null)
       undoKeyRef.current = null
       setReplaceError(null)
