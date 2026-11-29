@@ -819,14 +819,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/threads",
             get(threads::list_threads).post(thread_lifecycle::create_thread_v2),
         )
-        // #5932: AIP-136 custom methods on the v2 Thread resource are
-        // dispatched on the `:{action}` suffix because matchit rejects a
-        // parameter followed by literal text. This POST is merged with the
-        // PATCH/DELETE resource methods registered below.
-        .route(
-            "/api/v2/threads/{thread_id}",
-            post(threads_v2::post_thread_v2_action),
-        )
         // #5705: AIP-136 advisory collection custom method. It is registered
         // separately from `GET /v2/threads` so the list/filter contract stays
         // untouched, and the Vercel entry has a matching outer route.
@@ -834,9 +826,15 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/threads:checkDuplicates",
             post(thread_lifecycle::check_potential_duplicates_v2),
         )
+        // #5932: AIP-136 custom methods on the v2 Thread resource are
+        // dispatched on the `:{action}` suffix because matchit rejects a
+        // parameter followed by literal text. The POST action dispatcher is
+        // merged with the PATCH/DELETE resource methods on the same path.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(thread_lifecycle::patch_thread).delete(thread_lifecycle::delete_thread_v2),
+            post(threads_v2::post_thread_v2_action)
+                .patch(thread_lifecycle::patch_thread)
+                .delete(thread_lifecycle::delete_thread_v2),
         )
         .route(
             "/api/v1/threads/{thread_id}",
