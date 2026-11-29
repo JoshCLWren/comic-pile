@@ -6769,6 +6769,173 @@
         ]
       }
     },
+    "/api/v2/library/facets": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "library_facets_documentation",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive literal suggestion filter over facet and tag names",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum values per group (1-50)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-scoped metadata facet and tag vocabulary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacetsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid facet filter"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/library/issueMatches": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "library_search_documentation",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Literal case-insensitive series title or issue number search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "library (all owned issues) or queue (active queued series)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Comma-separated effective tag ids; values in this group are OR-ed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "character",
+            "in": "query",
+            "description": "Comma-separated ComicVine character identity ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Comma-separated ComicVine team identity ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "creator",
+            "in": "query",
+            "description": "Comma-separated ComicVine creator identity ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "story_arc",
+            "in": "query",
+            "description": "Comma-separated ComicVine story arc identity ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum rows per page (1-100)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "description": "Opaque continuation token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded owner-scoped library page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarySearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page token"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/queue-entries/{thread_id}": {
       "get": {
         "tags": [
@@ -18154,6 +18321,76 @@
           }
         }
       },
+      "FacetGroup": {
+        "type": "object",
+        "description": "A single facet group. Groups are always present, even when empty.",
+        "required": [
+          "kind",
+          "values"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            }
+          }
+        }
+      },
+      "FacetValue": {
+        "type": "object",
+        "description": "One distinct facet identity or viewer-visible tag.",
+        "required": [
+          "kind",
+          "value",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of owned issues carrying this identity."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`character`, `team`, `creator`, `story_arc`, or `tag`."
+          },
+          "name": {
+            "type": "string",
+            "description": "Reader-facing label."
+          },
+          "value": {
+            "type": "string",
+            "description": "Provider external id (or tag id as text) — the stable identity."
+          }
+        }
+      },
+      "FacetsResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/v2/library/facets`.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetGroup"
+            }
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Echo of the applied suggestion filter, trimmed."
+          }
+        }
+      },
       "ForgotPasswordRequest": {
         "type": "object",
         "description": "Request body for an enumeration-safe password-recovery email.",
@@ -20026,6 +20263,88 @@
           "thread_id": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "LibrarySearchItem": {
+        "type": "object",
+        "description": "One owned issue returned by the bounded library/Queue search.",
+        "required": [
+          "issue_id",
+          "thread_id",
+          "thread_title",
+          "issue_number",
+          "status",
+          "position",
+          "effective_tags",
+          "facets"
+        ],
+        "properties": {
+          "effective_tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchTag"
+            }
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchFacetRef"
+            }
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Provider CDN URL copied verbatim; `null` when metadata has no cover."
+          },
+          "issue_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issue_number": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "thread_title": {
+            "type": "string"
+          }
+        }
+      },
+      "LibrarySearchResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/v2/library/issueMatches`.",
+        "required": [
+          "items",
+          "scope"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibrarySearchItem"
+            }
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "description": "Echo of the resolved scope (`library` or `queue`)."
           }
         }
       },
@@ -25410,6 +25729,47 @@
             "format": "int32"
           },
           "target_thread_title": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchFacetRef": {
+        "type": "object",
+        "description": "A metadata facet reference attached to a search hit.",
+        "required": [
+          "kind",
+          "value",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchTag": {
+        "type": "object",
+        "description": "A tag attached to a search hit through direct assignment or inheritance.",
+        "required": [
+          "id",
+          "name",
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
             "type": "string"
           }
         }
