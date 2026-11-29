@@ -1,7 +1,7 @@
 import { ReadingListReader } from './ReadingListReader'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
@@ -84,6 +84,7 @@ export default function CustomCBLBuilder({
   onPendingChange,
 }: CustomCBLBuilderProps) {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   // A Thread rename committed in another tab must reach this open editor before
   // the 30s staleTime expires (#5862). The reader query is refreshed by the
   // same cache invalidation; the draft below reconciles only its series titles.
@@ -98,7 +99,12 @@ export default function CustomCBLBuilder({
   const currentUnreadIssueRef = useRef<HTMLLIElement>(null)
   const pendingProgressRevealRef = useRef<number | null>(null)
   const pendingUnreadRevealRef = useRef<number | null>(null)
-  const [readerOpen, setReaderOpen] = useState(false)
+  const [readerOpen, setReaderOpen] = useState(
+    initialListId !== undefined && searchParams.get('view') === 'reader',
+  )
+  useEffect(() => {
+    if (initialListId !== undefined) setReaderOpen(searchParams.get('view') === 'reader')
+  }, [initialListId, searchParams])
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
@@ -1031,7 +1037,22 @@ export default function CustomCBLBuilder({
               {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom CBL is empty. Search for issues above to build it.</p>}
               <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue here ignores it only in this list. It stays in your collection and other lists. Use your collection exclusions to remove a comic everywhere.</p>
 
-              <button type="button" onClick={() => setReaderOpen((value) => !value)} aria-expanded={readerOpen} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-semibold text-[var(--theme-text-primary)]">{readerOpen ? 'Close list reader' : 'Read this list'}</button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !readerOpen
+                  setReaderOpen(nextOpen)
+                  if (initialListId === undefined) return
+                  const nextParams = new URLSearchParams(searchParams)
+                  if (nextOpen) nextParams.set('view', 'reader')
+                  else nextParams.delete('view')
+                  setSearchParams(nextParams, { replace: true })
+                }}
+                aria-expanded={readerOpen}
+                className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-semibold text-[var(--theme-text-primary)]"
+              >
+                {readerOpen ? 'Close list reader' : 'Read this list'}
+              </button>
               {readerOpen && selectedId && <ReadingListReader key={selectedId} listId={selectedId} backTo={planId ? `/continuity-plans/${planId}` : `/reading-lists/${selectedId}`} />}
 
               <div className="space-y-3 rounded-xl border border-[var(--theme-border)] p-3">

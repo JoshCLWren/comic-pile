@@ -319,6 +319,22 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
   expect(within(banner).queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
 })
 
+it('#4657 does not recommend an entry skipped in this list as the first actionable comic', async () => {
+  const available = (view.entries ?? [])[0]
+  const blocked = (view.entries ?? [])[1]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [
+      { ...available, skipped: true, availability: 'available' },
+      { ...blocked, skipped: true, availability: 'blocked' },
+    ],
+  })
+  mount()
+  await screen.findByText('Julix · Strict order')
+  expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
+  expect(screen.getAllByText(/Skipped only in this list/)).toHaveLength(2)
+})
+
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {
   const first = (view.entries ?? [])[0]
   vi.mocked(customCBLApi.getReader).mockResolvedValue({

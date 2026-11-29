@@ -144,6 +144,9 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   const banner = page.getByTestId('reading-list-first-actionable')
   await expect(banner).toBeVisible()
   await expect(banner).toContainText('Synthetic Series #109')
+  await expect(banner.getByRole('link', { name: 'Synthetic Series #109' })).toHaveAttribute(
+    'href', `/thread/4101?issue=${EARLIER_ISSUE}#issue-${EARLIER_ISSUE}`,
+  )
   await expect(banner).toContainText('Strict order in Synthetic List')
   await expect(banner.getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute(
     'href', '/thread/4102?prerequisites=1',
