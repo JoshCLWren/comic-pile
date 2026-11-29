@@ -2201,19 +2201,6 @@ impl OutboundHttp for PersistFailureOutbound {
 #[tokio::test]
 async fn metadata_refresh_reports_persist_failed_and_preserves_state() {
     let external_id = "4444";
-    // The suffix is numeric, so the identifier cannot inject SQL.
-    let trigger = format!("cv_persist_fail_{}_{}", std::process::id(), unique_suffix());
-    let ddl = format!(
-        "CREATE FUNCTION {trigger}() RETURNS trigger AS $$ \
-             BEGIN RAISE EXCEPTION 'injected persist failure'; END; $$ LANGUAGE plpgsql; \
-         CREATE TRIGGER {trigger} BEFORE UPDATE ON external_identities \
-             FOR EACH ROW WHEN (NEW.external_id = '{external_id}') \
-             EXECUTE FUNCTION {trigger}();"
-    );
-    let cleanup = format!(
-        "DROP TRIGGER IF EXISTS {trigger} ON external_identities; \
-         DROP FUNCTION IF EXISTS {trigger}();"
-    );
     let body = json!({
         "status_code": 1,
         "error": "OK",
@@ -2235,13 +2222,12 @@ async fn metadata_refresh_reports_persist_failed_and_preserves_state() {
     .to_string();
     let outbound = Arc::new(PersistFailureOutbound {
         pool: std::sync::Mutex::new(None),
-        ddl,
         body: Bytes::from(body),
         calls: AtomicUsize::new(0),
     });
     let (state, token, csrf, user_id, _guard) = setup_user_with(
         "cvv2-refresh-persist",
-        4,
+        2,
         Some(outbound.clone() as Arc<dyn OutboundHttp>),
     )
     .await;
@@ -2267,8 +2253,6 @@ async fn metadata_refresh_reports_persist_failed_and_preserves_state() {
         ),
     )
     .await;
-    // Drop the injected failure before any assertion can unwind the test.
-    conn.batch_execute(&cleanup).await.unwrap();
 
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["outcome"], "persist_failed");
