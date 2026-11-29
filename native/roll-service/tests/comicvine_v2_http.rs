@@ -1015,8 +1015,8 @@ type Conn = deadpool_postgres::Object;
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
     conn.query_one(
-        "INSERT INTO threads (title, format, issues_remaining, total_issues, queue_position, \
-         status, user_id) VALUES ($1, 'Comic', 1, 1, 1, 'active', $2) RETURNING id",
+        "INSERT INTO threads (title, issues_remaining, total_issues, queue_position, \
+         status, user_id) VALUES ($1, 1, 1, 1, 'active', $2) RETURNING id",
         &[&title, &user_id],
     )
     .await
@@ -3705,6 +3705,12 @@ async fn import_worker_and_roll_issue_read_show_hydrated_creators() {
     assert_eq!(after["creators"][0]["creator_id"], 77);
     assert_eq!(after["creators"][0]["name"], "Roll Writer");
     assert_eq!(after["creators"][0]["roles"], json!(["writer"]));
+    assert_eq!(after["related_creators"], json!([]));
+    let related_path = format!("{intelligence_path}?include_related=true");
+    let (status, discovery) = send(&state, get(&related_path, &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{discovery:?}");
+    assert_eq!(discovery["creators"], after["creators"]);
+    assert_eq!(discovery["related_creators"][0]["name"], "Roll Writer");
     let singular_calls = fake(&state)
         .calls()
         .iter()
@@ -4429,8 +4435,8 @@ async fn import_issue_matches_responses_captured_from_python() {
         for (pos, title) in [(1, "A"), (2, "B")] {
             let id: i32 = conn
                 .query_one(
-                    "INSERT INTO threads (title, format, issues_remaining, total_issues, \
-                     queue_position, status, user_id) VALUES ($1, 'Comic', 1, 1, $2, 'active', $3) \
+                    "INSERT INTO threads (title, issues_remaining, total_issues, \
+                     queue_position, status, user_id) VALUES ($1, 1, 1, $2, 'active', $3) \
                      RETURNING id",
                     &[&title, &pos, &user_id],
                 )
@@ -4599,8 +4605,8 @@ async fn import_series_matches_responses_captured_from_python() {
         for (pos, title) in [(1, "A"), (2, "B")] {
             let id: i32 = conn
                 .query_one(
-                    "INSERT INTO threads (title, format, issues_remaining, total_issues, \
-                     queue_position, status, user_id) VALUES ($1, 'Comic', 1, 1, $2, 'active', $3) \
+                    "INSERT INTO threads (title, issues_remaining, total_issues, \
+                     queue_position, status, user_id) VALUES ($1, 1, 1, $2, 'active', $3) \
                      RETURNING id",
                     &[&title, &pos, &user_id],
                 )

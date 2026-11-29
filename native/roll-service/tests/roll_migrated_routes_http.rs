@@ -141,8 +141,8 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
     let connection = state.pool.get().await.unwrap();
     connection
         .batch_execute(&format!(
-            "INSERT INTO threads (id, user_id, title, format, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
-             VALUES (9711, {owner_id}, 'Owned Comic', 'Comic', 2, 2, NULL, 1, 'active', false);
+            "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
+             VALUES (9711, {owner_id}, 'Owned Comic', 2, 2, NULL, 1, 'active', false);
              INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, manual_die, reading_mode_suggested, snoozed_thread_ids)
              VALUES (9701, {owner_id}, NOW(), NULL, 6, NULL, false, '[]'::json),
                     (9702, {foreign_id}, NOW(), NULL, 6, NULL, false, '[]'::json);

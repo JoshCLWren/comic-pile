@@ -64,6 +64,7 @@ describe('ThreadPool diagnostic removal (#4441)', () => {
     )
     expect(screen.queryByText(/waiting for earlier issues/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/out of the roll pool/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
     expect(screen.getByRole('button', { name: /Die face 1: Saga/i })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /Die face 1: Saga/i }))
     expect(actions.onThreadClick).toHaveBeenCalledWith(thread)

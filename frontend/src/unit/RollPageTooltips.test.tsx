@@ -177,11 +177,10 @@ it('renders tooltip for die indicator', async () => {
     </ToastProvider>
   )
 
- // Check that the Die indicator is rendered with tooltip
- expect(screen.getByText('Die')).toBeInTheDocument()
-
- // Check that the Die text has the cursor-help class (indicating tooltip)
- const dieText = screen.getByText('Die')
+ // The tiny header miniature die is retired (#6045); the compact die readout
+ // keeps the same glossary tooltip affordance.
+ const dieText = screen.getAllByText(/^d6$/).find((node) => node.classList.contains('cursor-help'))
+ expect(dieText).toBeDefined()
  expect(dieText).toHaveClass('cursor-help')
  expect(dieText).toHaveClass('border-b')
  expect(dieText).toHaveClass('border-dashed')

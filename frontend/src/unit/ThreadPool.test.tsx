@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import type { RollBootstrapThread } from '../types/rollBootstrap'
@@ -43,9 +43,15 @@ function renderPool(overrides: Partial<ThreadPoolProps> = {}) {
   )
 }
 
+/** The retired board/gallery is replaced by a compact candidate picker (#6045). */
+function openCandidates() {
+  fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+}
+
 describe('ThreadPool Component', () => {
   it('renders no raw identifiers in die faces', () => {
     renderPool()
+    openCandidates()
 
     const dieFaces = screen.getAllByRole('button', { name: /die face/i })
     expect(dieFaces.length).toBe(mockPool.length)
@@ -59,6 +65,7 @@ describe('ThreadPool Component', () => {
 
   it('uses one vocabulary term and shows comic titles instead of IDs', () => {
     renderPool()
+    openCandidates()
 
     const dieFaces = screen.getAllByRole('button', { name: /die face/i })
     dieFaces.forEach((element) => {
@@ -74,21 +81,23 @@ describe('ThreadPool Component', () => {
 
   it('shows the eligibility section with a populated pool', () => {
     renderPool()
+    openCandidates()
 
-    expect(screen.getByText(/in play/i)).toBeInTheDocument()
+    expect(screen.getByText('2 in play')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /die face/i }).length).toBeGreaterThan(0)
   })
 
-  it('signals the whole-queue shuffle as a destructive action (#3261)', () => {
+  it('keeps the whole-queue shuffle confirmation reachable without danger styling (#3261/#6045)', () => {
     renderPool()
 
     const shuffle = screen.getByRole('button', { name: /shuffle queue/i })
-    expect(shuffle.className).toContain('var(--theme-danger)')
+    expect(shuffle.className).not.toContain('var(--theme-danger)')
     expect(shuffle).toHaveAccessibleDescription(/randomizes the complete active queue/i)
   })
 
   it('never displays retired blocked, stale or out-of-pool diagnostic panels', () => {
     renderPool()
+    openCandidates()
 
     expect(screen.getAllByRole('button', { name: /die face/i })).toHaveLength(2)
     for (const text of [
@@ -131,8 +140,9 @@ describe('ThreadPool Component', () => {
       ],
     })
 
-    // Tags stay attached to the die face's accessible name; the cover-first
-    // board does not render a text-only tag row beneath each cover (#5981).
+    openCandidates()
+    // Tags stay attached to the candidate's accessible name; no permanent
+    // board renders a text-only tag row beneath each cover (#6045).
     expect(
       screen.getByRole('button', {
         name: /Die face 1: Amazing Spider-Man, tagged Physical\. Open series actions\./,
@@ -176,6 +186,7 @@ describe('ThreadPool Component', () => {
       ],
     })
 
+    openCandidates()
     expect(
       screen.getByRole('button', {
         name: /Die face 1: Amazing Spider-Man, tagged Physical, Annual\. Open series actions\./,

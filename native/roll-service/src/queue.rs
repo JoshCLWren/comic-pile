@@ -34,7 +34,7 @@
 //! recover the recorded revision instead of re-shuffling.
 //!
 //! Pool use is bounded per request. The reposition handler evaluates its
-//! Option E grouping inside the advisory-locked write transaction it already
+//! Reading List grouping inside the advisory-locked write transaction it already
 //! holds, so a move never needs a second pooled connection; the read path
 //! releases its row connection before it evaluates the same grouping.
 
@@ -155,7 +155,7 @@ pub(crate) async fn move_to_back(
 /// mirroring `comic_pile.queue.move_to_safe_position`.
 ///
 /// Only threads the next roll could actually select are counted, so `eligible`
-/// is the Option E authority and `excluded` the complete rating-time exclusion
+/// is the Reading List authority and `excluded` the complete rating-time exclusion
 /// set (session snoozes, session skips, durable backoff and durable removals).
 /// The target is seated at the rank of the `die_size`-th rollable thread other
 /// than itself, which is the position immediately after that thread once the
@@ -290,10 +290,8 @@ fn not_found(thread_id: i32) -> ApiError {
 
 /// Return the eligible-thread authority used by the read path.
 ///
-/// Production defaults to the stored `threads.is_blocked` flag, matching the
-/// legacy authority Python uses when Option E is disabled. When Option E is
-/// explicitly enabled, ordering follows the same evaluated eligibility graph
-/// instead of silently reverting to the stored flag.
+/// Ordering follows the evaluated Reading List eligibility graph; the stored
+/// `threads.is_blocked` flag is never consulted.
 ///
 /// This variant checks out its own pooled connection, so the read path resolves
 /// it only after releasing its row-read connection. The reposition path
@@ -302,15 +300,12 @@ fn not_found(thread_id: i32) -> ApiError {
 async fn eligible_thread_ids(
     state: &AppState,
     user: AuthenticatedUser,
-) -> Result<Option<std::collections::HashSet<i32>>, ApiError> {
-    if !state.option_e {
-        return Ok(None);
-    }
+) -> Result<std::collections::HashSet<i32>, ApiError> {
     let validated = crate::option_inputs::load_option_inputs_contained(state, user).await?;
-    Ok(Some(evaluated_eligible_ids(&validated)?))
+    evaluated_eligible_ids(&validated)
 }
 
-/// Reduce validated Option E inputs to the eligible thread ids.
+/// Reduce validated reading inputs to the eligible thread ids.
 ///
 /// Shares one authority and one error surface between the pool-based read path,
 /// the in-transaction write path, and rating-time queue placement.
@@ -338,7 +333,7 @@ where
 {
     let rows = client
         .query(
-            "SELECT id, queue_position, is_blocked FROM threads \
+            "SELECT id, queue_position FROM threads \
              WHERE user_id = $1::int AND status = 'active' AND queue_position >= 1",
             &[&user_id],
         )
@@ -349,7 +344,7 @@ where
         .map(|row| OrderedEntry {
             thread_id: row.get(0),
             queue_position: row.get(1),
-            is_blocked: row.get(2),
+            is_blocked: false,
         })
         .collect())
 }
@@ -363,12 +358,10 @@ where
 /// checkout happens here.
 fn order_display_rows(
     mut entries: Vec<OrderedEntry>,
-    eligible: Option<&std::collections::HashSet<i32>>,
+    eligible: &std::collections::HashSet<i32>,
 ) -> Vec<OrderedEntry> {
-    if let Some(eligible) = eligible {
-        for entry in &mut entries {
-            entry.is_blocked = !eligible.contains(&entry.thread_id);
-        }
+    for entry in &mut entries {
+        entry.is_blocked = !eligible.contains(&entry.thread_id);
     }
     entries.sort_by_key(|entry| (entry.is_blocked, entry.queue_position, entry.thread_id));
     entries
@@ -424,7 +417,7 @@ pub async fn get_queue_entry(
     };
     pending.release();
     let eligible = eligible_thread_ids(&state, user).await?;
-    let entries = order_display_rows(rows, eligible.as_ref());
+    let entries = order_display_rows(rows, &eligible);
     let position = ordinal_of(&entries, thread_id).ok_or_else(|| not_found(thread_id))?;
     Ok(Json(QueueEntryResponse {
         thread_id,
@@ -526,19 +519,14 @@ async fn reposition(
         .map_err(|error| db::query_error_for("queue.reposition.lock", error))?;
 
     let rows = load_queue_rows(&*transaction, user_id).await?;
-    // Evaluate Option E grouping on the already-locked write transaction. This
-    // keeps the grouping consistent with the serialized move and avoids a second
-    // pool checkout while this request holds its write connection.
-    let eligible = if state.option_e {
-        let validated =
-            crate::option_inputs::load_validated_contained_in_transaction(&transaction, user)
-                .await?;
-        Some(evaluated_eligible_ids(&validated)?)
-    } else {
-        None
-    };
+    // Evaluate grouping on the already-locked write transaction. This keeps the
+    // grouping consistent with the serialized move and avoids a second pool
+    // checkout while this request holds its write connection.
+    let validated =
+        crate::option_inputs::load_validated_contained_in_transaction(&transaction, user).await?;
+    let eligible = evaluated_eligible_ids(&validated)?;
 
-    let entries = order_display_rows(rows, eligible.as_ref());
+    let entries = order_display_rows(rows, &eligible);
     let current = ordinal_of(&entries, thread_id).ok_or_else(|| not_found(thread_id))?;
     let total = entries.len();
     // A rank beyond the end expresses "back" without a custom action method.
@@ -613,7 +601,7 @@ async fn reposition(
         .any(|row| row.get::<_, i32>(1) != row.get::<_, i32>(2));
     // Rebuild the reader's post-move display order so the response reports the
     // position and order revision the next read will observe. Blocked grouping
-    // comes from the same pre-move snapshot the clamp used, so Option E
+    // comes from the same pre-move snapshot the clamp used, so Reading List
     // eligibility stays authoritative instead of the stored flag alone.
     let blocked_by_thread: std::collections::HashMap<i32, bool> = entries
         .iter()
@@ -914,32 +902,10 @@ mod tests {
         pool_size: usize,
         connection_recovery: bool,
     ) -> Arc<AppState> {
-        state_with_option_e_values(url, pool_size, connection_recovery, None, None)
-    }
-
-    /// Build a state whose Option E setting is effective-enabled.
-    ///
-    /// The setting is injected through the config lookup; no test mutates the
-    /// process environment, so tests stay deterministic under parallel runs.
-    async fn state_with_option_e(pool_size: usize) -> Arc<AppState> {
-        let url = test_database_url().await;
-        state_with_option_e_values(&url, pool_size, true, Some("true"), Some("queue-unit-test"))
-    }
-
-    /// Build a state from raw `OPTION_E_*` values, exercising the real parser.
-    fn state_with_option_e_values(
-        url: &str,
-        pool_size: usize,
-        connection_recovery: bool,
-        enabled: Option<&str>,
-        approval: Option<&str>,
-    ) -> Arc<AppState> {
         let config = Config::from_lookup(|name| match name {
             "RUST_ROLL_DATABASE_URL" => Some(url.to_string()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-queue-test".into()),
             "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
-            "OPTION_E_ENABLED" => enabled.map(str::to_string),
-            "OPTION_E_APPROVED_PREVIEW" => approval.map(str::to_string),
             _ => None,
         })
         .expect("queue test config");
@@ -965,13 +931,33 @@ mod tests {
         for (id, position, blocked) in ids {
             connection
                 .execute(
-                    "INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                    "INSERT INTO threads (id, user_id, title, issues_remaining, status, \
                      queue_position, is_blocked) \
-                     VALUES ($1, $2, $3, 'Comic', 1, 'active', $4, $5)",
+                     VALUES ($1, $2, $3, 1, 'active', $4, $5)",
                     &[id, &user_id, &format!("Thread {id}"), position, blocked],
                 )
                 .await
                 .expect("seed thread");
+            if !blocked {
+                // The evaluator offers a thread only while it has an unread
+                // issue; stored `is_blocked` is not consulted.
+                let issue_id = 100_000 + id;
+                connection
+                    .execute(
+                        "INSERT INTO issues (id, thread_id, position, status, issue_number, created_at) \
+                         VALUES ($1, $2, 1, 'unread', '1', now())",
+                        &[&issue_id, id],
+                    )
+                    .await
+                    .expect("seed unread issue");
+                connection
+                    .execute(
+                        "UPDATE threads SET next_unread_issue_id = $1 WHERE id = $2",
+                        &[&issue_id, id],
+                    )
+                    .await
+                    .expect("link unread issue");
+            }
         }
         drop(Object::take(connection));
     }
@@ -1033,8 +1019,8 @@ mod tests {
         rows.iter().map(|row| row.get(0)).collect()
     }
 
-    /// Seed one active Option E thread and, optionally, its unread issue.
-    async fn seed_option_e_thread(
+    /// Seed one active thread and, optionally, its unread issue.
+    async fn seed_reading_thread(
         db: &AppState,
         user_id: i32,
         thread_id: i32,
@@ -1042,29 +1028,31 @@ mod tests {
         stored_blocked: bool,
         issue_id: Option<i32>,
     ) {
-        let connection = db::checkout(db).await.expect("option e seed connection");
+        let connection = db::checkout(db)
+            .await
+            .expect("reading list seed connection");
         connection
             .execute(
                 "INSERT INTO users (id, username) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
                 &[&user_id, &format!("queue-reader-{user_id}")],
             )
             .await
-            .expect("seed option e reader");
+            .expect("seed reading list reader");
         connection
             .execute(
-                "INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                "INSERT INTO threads (id, user_id, title, issues_remaining, status, \
                  queue_position, is_blocked) \
-                 VALUES ($1, $2, $3, 'Comic', 1, 'active', $4, $5)",
+                 VALUES ($1, $2, $3, 1, 'active', $4, $5)",
                 &[
                     &thread_id,
                     &user_id,
-                    &format!("Option E thread {thread_id}"),
+                    &format!("Reading List thread {thread_id}"),
                     &queue_position,
                     &stored_blocked,
                 ],
             )
             .await
-            .expect("seed option e thread");
+            .expect("seed reading list thread");
         if let Some(issue_id) = issue_id {
             connection
                 .execute(
@@ -1073,152 +1061,16 @@ mod tests {
                     &[&issue_id, &thread_id, &issue_id.to_string()],
                 )
                 .await
-                .expect("seed option e issue");
+                .expect("seed reading list issue");
             connection
                 .execute(
                     "UPDATE threads SET next_unread_issue_id = $1 WHERE id = $2",
                     &[&issue_id, &thread_id],
                 )
                 .await
-                .expect("link option e thread issue");
+                .expect("link reading list thread issue");
         }
         drop(Object::take(connection));
-    }
-
-    fn unix_micros() -> u128 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_micros()
-    }
-
-    /// Production-sized measurement fixture for the three v2 queue operations.
-    ///
-    /// Ignored because it prints environment-specific timings. Each pooled
-    /// connection logs `log_min_duration_statement = 0`, so the printed
-    /// `window_us` ranges let an external `docker logs` capture count the exact
-    /// issued statements and sum DB execution time per request. Run with:
-    ///
-    /// ```text
-    /// RUST_ROLL_TEST_DATABASE_URL=postgresql://... cargo test --lib \
-    ///   measure_queue_db_work -- --ignored --nocapture
-    /// ```
-    #[tokio::test]
-    #[ignore]
-    async fn measure_queue_db_work() {
-        const QUEUE_SIZE: i32 = 300;
-        const BLOCKED: i32 = 50;
-        let _guard = DB_LOCK.lock().await;
-        let base = crate::test_support::database_url().await;
-        let separator = if base.contains('?') { '&' } else { '?' };
-        let url = format!(
-            "{base}{separator}options=-csearch_path%3Dqueue_unit_test%2Cpublic%20-c%20log_min_duration_statement%3D0"
-        );
-        let measurement_state = |option_e: bool| {
-            let config = Config::from_lookup(|name| match name {
-                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-                "RUST_ROLL_JWT_SECRET" => Some("synthetic-queue-test".into()),
-                "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-                "OPTION_E_ENABLED" if option_e => Some("true".into()),
-                "OPTION_E_APPROVED_PREVIEW" if option_e => Some("measurement".into()),
-                _ => None,
-            })
-            .expect("measurement config");
-            Arc::new(AppState::new(config).expect("measurement state"))
-        };
-        let state = measurement_state(false);
-        reset(&state).await;
-        let connection = db::checkout(&state)
-            .await
-            .expect("measurement seed connection");
-        connection
-            .execute(
-                "INSERT INTO threads (id, user_id, status, queue_position, is_blocked) \
-                 SELECT g, 7, 'active', g, g > $1 FROM generate_series(1, $2) g",
-                &[&(QUEUE_SIZE - BLOCKED), &QUEUE_SIZE],
-            )
-            .await
-            .expect("measurement seed");
-        drop(Object::take(connection));
-
-        let user = AuthenticatedUser::for_test(7);
-        for (mode, enabled) in [("legacy", false), ("option_e", true)] {
-            let state = measurement_state(enabled);
-            // Warm the pool so the timed requests show steady-state reuse.
-            let _ = get_queue_entry(State(state.clone()), user, Path(150))
-                .await
-                .expect("warm get");
-            println!("MEASURE mode={mode} rows={QUEUE_SIZE} blocked={BLOCKED}");
-
-            let t0 = unix_micros();
-            let started = std::time::Instant::now();
-            let entry = get_queue_entry(State(state.clone()), user, Path(150))
-                .await
-                .expect("measure get")
-                .0;
-            let bytes = serde_json::to_vec(&entry).expect("entry json").len();
-            println!(
-                "MEASURE {mode} get_entry wall_us={} payload_bytes={bytes} window_us={t0}-{}",
-                started.elapsed().as_micros(),
-                unix_micros()
-            );
-
-            let t0 = unix_micros();
-            let started = std::time::Instant::now();
-            let moved = update_queue_entry(
-                State(state.clone()),
-                user,
-                Path(300),
-                Json(QueueEntryPatch { position: 2 }),
-            )
-            .await
-            .expect("measure patch")
-            .0;
-            let bytes = serde_json::to_vec(&moved).expect("moved json").len();
-            println!(
-                "MEASURE {mode} patch_move wall_us={} payload_bytes={bytes} window_us={t0}-{}",
-                started.elapsed().as_micros(),
-                unix_micros()
-            );
-
-            let t0 = unix_micros();
-            let started = std::time::Instant::now();
-            let shuffled = create_queue_order(
-                State(state.clone()),
-                user,
-                Json(QueueOrderRequest {
-                    idempotency_key: Some(format!("measure-key-{mode}")),
-                }),
-            )
-            .await
-            .expect("measure shuffle");
-            let bytes = serde_json::to_vec(&shuffled.1 .0)
-                .expect("shuffle json")
-                .len();
-            println!(
-                "MEASURE {mode} post_shuffle wall_us={} payload_bytes={bytes} window_us={t0}-{}",
-                started.elapsed().as_micros(),
-                unix_micros()
-            );
-
-            let t0 = unix_micros();
-            let started = std::time::Instant::now();
-            let replay = create_queue_order(
-                State(state.clone()),
-                user,
-                Json(QueueOrderRequest {
-                    idempotency_key: Some(format!("measure-key-{mode}")),
-                }),
-            )
-            .await
-            .expect("measure replay");
-            let bytes = serde_json::to_vec(&replay.1 .0).expect("replay json").len();
-            println!(
-                "MEASURE {mode} post_shuffle_replay wall_us={} payload_bytes={bytes} window_us={t0}-{}",
-                started.elapsed().as_micros(),
-                unix_micros()
-            );
-        }
     }
 
     #[tokio::test]
@@ -1662,47 +1514,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn option_e_grouping_authority_is_shared_by_get_and_patch() {
+    async fn reading_grouping_authority_is_shared_by_get_and_patch() {
         let _guard = DB_LOCK.lock().await;
-        let state = state_with_option_e(2).await;
+        let state = state_with_pool_size(2).await;
         reset(&state).await;
         let user = AuthenticatedUser::for_test(7);
         // 1: stored readable, but no unread issue -> evaluated blocked.
-        seed_option_e_thread(&state, 7, 1, 1, false, None).await;
+        seed_reading_thread(&state, 7, 1, 1, false, None).await;
         // 2: unread issue, no prerequisites -> evaluated readable.
-        seed_option_e_thread(&state, 7, 2, 2, false, Some(20)).await;
-        // 3: stored blocked, but Option E evaluates it readable.
-        seed_option_e_thread(&state, 7, 3, 3, true, Some(30)).await;
+        seed_reading_thread(&state, 7, 2, 2, false, Some(20)).await;
+        // 3: stored blocked, but Reading List evaluates it readable.
+        seed_reading_thread(&state, 7, 3, 3, true, Some(30)).await;
         // 4: unread issue behind an unsatisfied prerequisite -> evaluated blocked.
-        seed_option_e_thread(&state, 7, 4, 4, false, Some(40)).await;
+        seed_reading_thread(&state, 7, 4, 4, false, Some(40)).await;
         let connection = db::checkout(&state).await.expect("prerequisite connection");
         connection
             .execute(
                 "INSERT INTO dependencies \
                      (id, created_at, source_issue_id, target_issue_id, origin, classification, provenance) \
-                 VALUES (1, now(), 20, 40, 'reader', 'A', 'option-e-queue-test')",
+                 VALUES (1, now(), 20, 40, 'reader', 'A', 'reading-queue-test')",
                 &[],
             )
             .await
             .expect("seed prerequisite");
         drop(Object::take(connection));
 
-        // Option E groups readable 2,3 before blocked 1,4 even though thread 1 is
+        // Reading List groups readable 2,3 before blocked 1,4 even though thread 1 is
         // stored readable and thread 3 is stored blocked.
         for (thread_id, expected) in [(2, 1), (3, 2), (1, 3), (4, 4)] {
             assert_eq!(
                 get_queue_entry(State(state.clone()), user, Path(thread_id))
                     .await
-                    .expect("option e entry")
+                    .expect("reading list entry")
                     .0
                     .position,
                 expected,
-                "option e GET ordinal for thread {thread_id}"
+                "reading list GET ordinal for thread {thread_id}"
             );
         }
         let before = get_queue_entry(State(state.clone()), user, Path(1))
             .await
-            .expect("option e entry")
+            .expect("reading list entry")
             .0
             .ordering_version;
 
@@ -1715,7 +1567,7 @@ mod tests {
             Json(QueueEntryPatch { position: 1 }),
         )
         .await
-        .expect("option e clamped move")
+        .expect("reading list clamped move")
         .0;
         assert_eq!(clamped.position, 3);
         assert_eq!(clamped.ordering_version, before);
@@ -1734,7 +1586,7 @@ mod tests {
             Json(QueueEntryPatch { position: 1 }),
         )
         .await
-        .expect("option e readable move")
+        .expect("reading list readable move")
         .0;
         assert_eq!(readable.position, 1);
         assert_ne!(readable.ordering_version, before);
@@ -1746,54 +1598,12 @@ mod tests {
             assert_eq!(
                 get_queue_entry(State(state.clone()), user, Path(thread_id))
                     .await
-                    .expect("option e entry after move")
+                    .expect("reading list entry after move")
                     .0
                     .position,
                 expected,
-                "option e GET ordinal after move for thread {thread_id}"
+                "reading list GET ordinal after move for thread {thread_id}"
             );
-        }
-    }
-
-    /// Every env combination resolves through the one shared accessor: only an
-    /// enabled switch plus a non-blank approval changes ordering authority, all
-    /// other combinations keep the stored legacy grouping with identical results.
-    #[tokio::test]
-    async fn option_e_setting_combinations_select_one_grouping_authority() {
-        let _guard = DB_LOCK.lock().await;
-        let state = state().await;
-        reset(&state).await;
-        let url = test_database_url().await;
-        let user = AuthenticatedUser::for_test(7);
-        seed_option_e_thread(&state, 7, 1, 1, false, None).await;
-        seed_option_e_thread(&state, 7, 2, 2, false, Some(20)).await;
-        seed_option_e_thread(&state, 7, 3, 3, true, Some(30)).await;
-
-        // Stored: 1,2 readable then 3 blocked. Evaluated: 2,3 readable then 1.
-        let legacy = [(1, 1), (2, 2), (3, 3)];
-        let evaluated = [(1, 3), (2, 1), (3, 2)];
-        type Case<'a> = (Option<&'a str>, Option<&'a str>, [(i32, i32); 3]);
-        let cases: [Case<'_>; 7] = [
-            (None, None, legacy),
-            (Some("true"), None, legacy),
-            (Some("true"), Some("   "), legacy),
-            (None, Some("ref"), legacy),
-            (Some("false"), Some("ref"), legacy),
-            (Some("TRUE"), Some("ref"), evaluated),
-            (Some("1"), Some("ref"), evaluated),
-        ];
-        for (enabled, approval, expected) in cases {
-            // The real startup parser resolves the injected values; no env mutation.
-            let case_state = state_with_option_e_values(&url, 2, true, enabled, approval);
-            for (thread_id, position) in expected {
-                let entry = get_queue_entry(State(case_state.clone()), user, Path(thread_id))
-                    .await
-                    .expect("queue entry");
-                assert_eq!(
-                    entry.0.position, position,
-                    "enabled={enabled:?} approval={approval:?} thread {thread_id}"
-                );
-            }
         }
     }
 
@@ -2003,9 +1813,9 @@ mod tests {
     /// Nested pooled checkout removed during the #4535 investigation (root cause
     /// unproven): a reposition must not need a second pooled connection.
     ///
-    /// Production runs Option E with a bounded pool. The reposition handler used
+    /// Production runs Reading List with a bounded pool. The reposition handler used
     /// to keep its write transaction's connection checked out and then ask for a
-    /// second one to evaluate Option E, so a concurrent Queue read burst could
+    /// second one to evaluate Reading List, so a concurrent Queue read burst could
     /// starve the write path into the pool wait timeout (HTTP 503) and the move
     /// never committed. A single-slot pool makes that regression deterministic:
     /// the old code waits for the pool timeout and fails, while evaluating the
@@ -2015,20 +1825,20 @@ mod tests {
     /// the in-transaction evaluation covers blocked grouping, readable moves and
     /// a blocked clamp, not just the all-readable case.
     #[tokio::test]
-    async fn option_e_reposition_needs_only_one_pooled_connection_at_a_time() {
+    async fn reposition_needs_only_one_pooled_connection_at_a_time() {
         let _guard = DB_LOCK.lock().await;
-        let state = state_with_option_e(1).await;
+        let state = state_with_pool_size(1).await;
         reset(&state).await;
         let user = AuthenticatedUser::for_test(7);
-        seed_option_e_thread(&state, 7, 1, 1, false, Some(10)).await;
-        seed_option_e_thread(&state, 7, 2, 2, false, Some(20)).await;
-        seed_option_e_thread(&state, 7, 3, 3, false, Some(30)).await;
+        seed_reading_thread(&state, 7, 1, 1, false, Some(10)).await;
+        seed_reading_thread(&state, 7, 2, 2, false, Some(20)).await;
+        seed_reading_thread(&state, 7, 3, 3, false, Some(30)).await;
         let connection = db::checkout(&state).await.expect("prerequisite connection");
         connection
             .execute(
                 "INSERT INTO dependencies \
                      (id, created_at, source_issue_id, target_issue_id, origin, classification, provenance) \
-                 VALUES (1, now(), 10, 30, 'reader', 'A', 'option-e-lock-test')",
+                 VALUES (1, now(), 10, 30, 'reader', 'A', 'reading-lock-test')",
                 &[],
             )
             .await
@@ -2038,7 +1848,7 @@ mod tests {
         // Read path: readable 1 and 2 ahead of prerequisite-blocked 3.
         let before = get_queue_entry(State(state.clone()), user, Path(3))
             .await
-            .expect("Option E entry read")
+            .expect("Reading List entry read")
             .0;
         assert_eq!(before.position, 3);
 
@@ -2051,7 +1861,7 @@ mod tests {
             Json(QueueEntryPatch { position: 2 }),
         )
         .await
-        .expect("Option E reposition must complete with one pooled connection")
+        .expect("Reading List reposition must complete with one pooled connection")
         .0;
         assert_eq!(moved.position, 2);
         assert_ne!(moved.ordering_version, before.ordering_version);
@@ -2068,7 +1878,7 @@ mod tests {
             Json(QueueEntryPatch { position: 1 }),
         )
         .await
-        .expect("Option E blocked clamp")
+        .expect("Reading List blocked clamp")
         .0;
         assert_eq!(clamped.position, 3);
         assert_eq!(clamped.ordering_version, moved.ordering_version);
@@ -2076,21 +1886,21 @@ mod tests {
         assert_eq!(event_count(&state, "reorder").await, 1);
     }
 
-    /// Two concurrent Option E repositions each need only their own connection.
+    /// Two concurrent Reading List repositions each need only their own connection.
     ///
     /// Both requests take the queue advisory lock, so they serialize, and each
-    /// evaluates Option E on its own locked transaction. With a two-slot pool a
+    /// evaluates Reading List on its own locked transaction. With a two-slot pool a
     /// nested second checkout would need four slots and time out; this asserts
     /// the dense rewrite and both reorder revisions instead.
     #[tokio::test]
-    async fn concurrent_option_e_repositions_serialize_without_extra_pool_slots() {
+    async fn concurrent_repositions_serialize_without_extra_pool_slots() {
         let _guard = DB_LOCK.lock().await;
-        let state = state_with_option_e(2).await;
+        let state = state_with_pool_size(2).await;
         reset(&state).await;
         let user = AuthenticatedUser::for_test(7);
-        seed_option_e_thread(&state, 7, 1, 1, false, Some(10)).await;
-        seed_option_e_thread(&state, 7, 2, 2, false, Some(20)).await;
-        seed_option_e_thread(&state, 7, 3, 3, false, Some(30)).await;
+        seed_reading_thread(&state, 7, 1, 1, false, Some(10)).await;
+        seed_reading_thread(&state, 7, 2, 2, false, Some(20)).await;
+        seed_reading_thread(&state, 7, 3, 3, false, Some(30)).await;
 
         let first = update_queue_entry(
             State(state.clone()),
@@ -2105,8 +1915,8 @@ mod tests {
             Json(QueueEntryPatch { position: 2 }),
         );
         let (first, second) = tokio::join!(first, second);
-        assert!(first.is_ok(), "first concurrent Option E move failed");
-        assert!(second.is_ok(), "second concurrent Option E move failed");
+        assert!(first.is_ok(), "first concurrent Reading List move failed");
+        assert!(second.is_ok(), "second concurrent Reading List move failed");
 
         let mut ranks: Vec<i32> = positions(&state, 7)
             .await
@@ -2384,7 +2194,7 @@ mod tests {
         let user = AuthenticatedUser::for_test(7);
         seed_production_shape(&state, 7, 330, 247).await;
 
-        // Stored-authority phase: the blocked tail keeps its grouping authority.
+        // The threads without an unread issue are evaluated blocked and form the tail.
         let moved = update_queue_entry(
             State(state.clone()),
             user,
@@ -2413,18 +2223,17 @@ mod tests {
             "the trigger-accepted reorder event carries the owner"
         );
 
-        // Option E phase: eligibility evaluated inside the locked transaction,
+        // A second move: eligibility is evaluated inside the locked transaction,
         // still against the canonical NOT NULL/trigger/deferred-key shape.
         {
-            let option_e_state = state_with_option_e(2).await;
             let clamped = update_queue_entry(
-                State(option_e_state.clone()),
+                State(state.clone()),
                 user,
                 Path(4),
                 Json(QueueEntryPatch { position: 2 }),
             )
             .await
-            .expect("Option E reposition against the production-shaped schema")
+            .expect("Reading List reposition against the production-shaped schema")
             .0;
             assert_eq!(clamped.position, 2);
             assert_eq!(
@@ -2450,9 +2259,9 @@ mod tests {
         // thread rows land with a NULL frontier and are linked after the issues.
         connection
             .execute(
-                "INSERT INTO threads (id, title, format, issues_remaining, queue_position, \
+                "INSERT INTO threads (id, title, issues_remaining, queue_position, \
                  status, created_at, user_id, is_blocked) \
-                 SELECT g, 'Series ' || g, 'series', 5, g, 'active', now(), $1, g > $2 \
+                 SELECT g, 'Series ' || g, 5, g, 'active', now(), $1, g > $2 \
                  FROM generate_series(1, $3) g",
                 &[&user_id, &(total - blocked), &total],
             )
@@ -2463,14 +2272,15 @@ mod tests {
                 "INSERT INTO issues (id, thread_id, position, status, issue_number, created_at) \
                  SELECT 100000 + g, g, 1, 'unread', '1', now() \
                  FROM generate_series(1, $1) g",
-                &[&total],
+                &[&(total - blocked)],
             )
             .await
             .expect("seed issue frontiers");
         connection
             .execute(
-                "UPDATE threads SET next_unread_issue_id = 100000 + id WHERE user_id = $1",
-                &[&user_id],
+                "UPDATE threads SET next_unread_issue_id = 100000 + id \
+                 WHERE user_id = $1 AND id <= $2",
+                &[&user_id, &(total - blocked)],
             )
             .await
             .expect("link issue frontiers");

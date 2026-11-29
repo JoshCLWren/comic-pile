@@ -209,6 +209,10 @@ function fakeServer() {
 }
 
 function faces(): string[] {
+  const trigger = screen.queryByTestId('roll-candidates-trigger')
+  if (trigger != null && !trigger.hasAttribute('disabled') && !screen.queryByTestId('roll-candidates-dialog')) {
+    fireEvent.click(trigger)
+  }
   return screen
     .queryAllByLabelText(/^Die face \d+: Series \d+/)
     .map((face) => /Series \d+/.exec(face.getAttribute('aria-label') ?? '')?.[0] ?? '')

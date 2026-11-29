@@ -36,8 +36,6 @@ fn state(url: &str) -> Arc<AppState> {
             "RUST_ROLL_DATABASE_URL" => Some(url.into()),
             "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
             "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-            "OPTION_E_ENABLED" => Some("true".into()),
-            "OPTION_E_APPROVED_PREVIEW" => Some("issue-4255-verification".into()),
             _ => None,
         })
         .expect("canonical test config"),
@@ -170,8 +168,8 @@ async fn seed_series(
     let thread: i32 = conn
         .query_one(
             "INSERT INTO threads
-               (title, format, issues_remaining, queue_position, status, user_id, created_at)
-             VALUES ($1,'comic',0,$2,'active',$3,NOW()) RETURNING id",
+               (title, issues_remaining, queue_position, status, user_id, created_at)
+             VALUES ($1,0,$2,'active',$3,NOW()) RETURNING id",
             &[&title, &queue, &owner],
         )
         .await
@@ -554,7 +552,6 @@ async fn explicit_owned_list_link_is_authority_and_plan_only_issue_is_not_copied
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(reader["execution_mode"], "option_e", "{reader}");
     // The saved display mode stays the Plan's own intent; execution is List's.
     assert_eq!(reader["ordering_mode"], "strict_sequential", "{reader}");
     assert_eq!(
@@ -598,7 +595,7 @@ async fn explicit_owned_list_link_is_authority_and_plan_only_issue_is_not_copied
 }
 
 /// Canonical membership order, strict mode, frontier and blockers come from
-/// one Option E evaluation shared by the List reader and Plan reader.
+/// one Reading List evaluation shared by the List reader and Plan reader.
 #[tokio::test]
 async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     let (state, _db) = database().await;
@@ -654,7 +651,6 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     .await;
     assert_eq!(status, StatusCode::OK, "{list_reader}");
     assert_eq!(list_reader["mode"], "strict", "{list_reader}");
-    assert_eq!(list_reader["execution_mode"], "option_e", "{list_reader}");
     assert_eq!(
         list_entry_ids(&list_reader),
         vec![first[0] as i64, first[1] as i64, crossover[0] as i64],
@@ -691,7 +687,6 @@ async fn list_and_plan_readers_share_membership_order_frontier_and_blockers() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{plan_reader}");
-    assert_eq!(plan_reader["execution_mode"], "option_e", "{plan_reader}");
     assert_eq!(
         issue_ids(&plan_reader),
         list_entry_ids(&list_reader),

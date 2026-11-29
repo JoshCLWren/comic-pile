@@ -38,7 +38,7 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
     // The recovery screen explicitly offers authoring as an alternative to
     // relinking an orphaned plan. That link opts into the legacy editor, which
     // loads the owned Plan directly and can save a fresh authored order. A
-    // linked Option E plan still resolves below and is sent to its List.
+    // linked Reading List plan still resolves below and is sent to its List.
     if (authoring && recovery.isPending) {
       return <p role="status">Checking Reading Plan recovery state…</p>
     }
@@ -53,17 +53,10 @@ export default function ReadingPlanEditRoute({ legacyEditor }: { legacyEditor: R
     )
   }
 
-  if (reader.data.execution_mode === 'legacy') {
+  // A Plan that never had an authoritative Reading List stays editable in the
+  // Plan editor.
+  if (reader.data.reading_list_id == null) {
     return <>{legacyEditor}</>
-  }
-
-  if (reader.data.execution_mode !== 'option_e') {
-    return (
-      <div role="alert">
-        The Reading Plan's execution mode could not be verified. The obsolete Plan editor is unavailable.{' '}
-        <Link to={'/continuity-plans/' + planId}>Return to Reading Plan</Link>
-      </div>
-    )
   }
 
   // The reader only supplies display_name for an owned List source. Never

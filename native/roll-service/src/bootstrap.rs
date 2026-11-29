@@ -1,4 +1,4 @@
-//! Authenticated Roll v2 bootstrap using the already merged native session and Option E loaders.
+//! Authenticated Roll v2 bootstrap using the already merged native session and Reading List loaders.
 //! No Python hop and no synthetic "success" values for missing database rows.
 use crate::{
     auth::AuthenticatedUser,
@@ -46,7 +46,6 @@ pub struct BootstrapTag {
 pub struct BootstrapThreadSummary {
     pub id: i32,
     pub title: String,
-    pub format: String,
     pub last_activity_at: Option<String>,
     pub tags: Vec<BootstrapTag>,
 }
@@ -130,7 +129,6 @@ pub struct BootstrapBandwidth {
 pub struct BootstrapActiveThread {
     pub id: i32,
     pub title: String,
-    pub format: String,
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub last_rolled_result: Option<i32>,
@@ -214,12 +212,10 @@ pub struct ReadingSessionCreatedResponse {
 fn thread_value(row: &tokio_postgres::Row) -> Result<BootstrapThreadSummary, ApiError> {
     let id: i32 = row.try_get(0).map_err(db::query_error)?;
     let title: String = row.try_get(1).map_err(db::query_error)?;
-    let format: String = row.try_get(2).map_err(db::query_error)?;
-    let last_activity_at: Option<String> = row.try_get(3).map_err(db::query_error)?;
+    let last_activity_at: Option<String> = row.try_get(2).map_err(db::query_error)?;
     Ok(BootstrapThreadSummary {
         id,
         title,
-        format,
         last_activity_at,
         tags: Vec::new(),
     })
@@ -298,21 +294,21 @@ fn extract_cover_source(metadata: &Value) -> Option<&str> {
 
 fn candidate_item(row: &tokio_postgres::Row) -> Result<(i32, BootstrapRollableItem), ApiError> {
     let thread_id: i32 = row.try_get(0).map_err(db::query_error)?;
-    let issue_id: i32 = row.try_get(4).map_err(db::query_error)?;
-    let issue_number: String = row.try_get(5).map_err(db::query_error)?;
-    let metadata: Option<String> = row.try_get(6).map_err(db::query_error)?;
-    let mapping_status: Option<String> = row.try_get(7).map_err(db::query_error)?;
-    let _series_mapping_status: Option<String> = row.try_get(8).map_err(db::query_error)?;
-    let read_count: i64 = row.try_get(9).map_err(db::query_error)?;
-    let issue_count: i64 = row.try_get(10).map_err(db::query_error)?;
-    let latest_rating: Option<f64> = row.try_get(11).map_err(db::query_error)?;
-    let average_rating: Option<f64> = row.try_get(12).map_err(db::query_error)?;
-    let rating_count: i64 = row.try_get(13).map_err(db::query_error)?;
-    let routes: Vec<String> = row.try_get(14).map_err(db::query_error)?;
-    let issue_confirmed: i64 = row.try_get(15).map_err(db::query_error)?;
-    let issue_candidates: i64 = row.try_get(16).map_err(db::query_error)?;
-    let series_confirmed: i64 = row.try_get(17).map_err(db::query_error)?;
-    let series_candidates: i64 = row.try_get(18).map_err(db::query_error)?;
+    let issue_id: i32 = row.try_get(3).map_err(db::query_error)?;
+    let issue_number: String = row.try_get(4).map_err(db::query_error)?;
+    let metadata: Option<String> = row.try_get(5).map_err(db::query_error)?;
+    let mapping_status: Option<String> = row.try_get(6).map_err(db::query_error)?;
+    let _series_mapping_status: Option<String> = row.try_get(7).map_err(db::query_error)?;
+    let read_count: i64 = row.try_get(8).map_err(db::query_error)?;
+    let issue_count: i64 = row.try_get(9).map_err(db::query_error)?;
+    let latest_rating: Option<f64> = row.try_get(10).map_err(db::query_error)?;
+    let average_rating: Option<f64> = row.try_get(11).map_err(db::query_error)?;
+    let rating_count: i64 = row.try_get(12).map_err(db::query_error)?;
+    let routes: Vec<String> = row.try_get(13).map_err(db::query_error)?;
+    let issue_confirmed: i64 = row.try_get(14).map_err(db::query_error)?;
+    let issue_candidates: i64 = row.try_get(15).map_err(db::query_error)?;
+    let series_confirmed: i64 = row.try_get(16).map_err(db::query_error)?;
+    let series_candidates: i64 = row.try_get(17).map_err(db::query_error)?;
     let meta: Value = metadata
         .as_deref()
         .and_then(|m| serde_json::from_str(m).ok())
@@ -383,7 +379,7 @@ fn candidate_item(row: &tokio_postgres::Row) -> Result<(i32, BootstrapRollableIt
 }
 
 const CANDIDATES: &str = r#"
-SELECT t.id, t.title, t.format, t.last_activity_at::text, i.id, i.issue_number,
+SELECT t.id, t.title, t.last_activity_at::text, i.id, i.issue_number,
  mapping.metadata::text, mapping.status, series_mapping.status,
  (SELECT count(*) FROM issues owned WHERE owned.thread_id=t.id AND owned.status='read' AND owned.merged_into_issue_id IS NULL),
  (SELECT count(*) FROM issues owned WHERE owned.thread_id=t.id AND owned.merged_into_issue_id IS NULL),
@@ -488,7 +484,6 @@ async fn current_active_thread(
     user: AuthenticatedUser,
     session_id: i32,
     pending_thread_id: Option<i32>,
-    option_e: bool,
     candidates: Vec<i32>,
 ) -> Result<Option<BootstrapActiveThread>, ApiError> {
     let Some(thread_id) = pending_thread_id else {
@@ -497,9 +492,9 @@ async fn current_active_thread(
     // The pending Roll view must show the same canonical display position as
     // the Queue list, Thread Detail and Roll offer, not the raw stored
     // `queue_position` (issue #5263).
-    let position = crate::threads::display_position_expr("$3", "$1", "$4", "$5");
+    let position = crate::threads::display_position_expr("$3", "$1", "$4");
     let sql = format!(
-        "SELECT t.id,t.title,t.format,t.issues_remaining,t.queue_position,
+        "SELECT t.id,t.title,t.issues_remaining,t.queue_position,
                t.total_issues,t.reading_progress,t.last_rating,t.next_unread_issue_id,
                i.issue_number,
                NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias,
@@ -525,31 +520,27 @@ async fn current_active_thread(
          WHERE t.id=$1 AND t.user_id=$3",
     );
     let row = conn
-        .query_opt(
-            &sql,
-            &[&thread_id, &session_id, &user.id(), &option_e, &candidates],
-        )
+        .query_opt(&sql, &[&thread_id, &session_id, &user.id(), &candidates])
         .await
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::Internal("Invalid native Roll response".to_string()))?;
     let id: i32 = row.try_get(0).map_err(db::query_error)?;
     let title: String = row.try_get(1).map_err(db::query_error)?;
-    let format: String = row.try_get(2).map_err(db::query_error)?;
-    let issues_remaining: i32 = row.try_get(3).map_err(db::query_error)?;
+    let issues_remaining: i32 = row.try_get(2).map_err(db::query_error)?;
     // SQL NULL means the thread is outside the active queue; fall back to the
     // stored value instead of panicking on a NULL -> i32 read.
-    let computed_position: Option<i32> = row.try_get(14).map_err(db::query_error)?;
-    let stored_position: i32 = row.try_get(4).map_err(db::query_error)?;
+    let computed_position: Option<i32> = row.try_get(13).map_err(db::query_error)?;
+    let stored_position: i32 = row.try_get(3).map_err(db::query_error)?;
     let queue_position = computed_position.unwrap_or(stored_position);
-    let total_issues: Option<i32> = row.try_get(5).map_err(db::query_error)?;
-    let reading_progress: Option<String> = row.try_get(6).map_err(db::query_error)?;
-    let last_rating: Option<f64> = row.try_get(7).map_err(db::query_error)?;
-    let next_issue_id: Option<i32> = row.try_get(8).map_err(db::query_error)?;
-    let next_issue_number: Option<String> = row.try_get(9).map_err(db::query_error)?;
-    let issue_number_alias: Option<String> = row.try_get(10).map_err(db::query_error)?;
-    let provider_issue_number: Option<String> = row.try_get(11).map_err(db::query_error)?;
-    let issues_read: i32 = row.try_get(12).map_err(db::query_error)?;
-    let last_rolled_result: Option<i32> = row.try_get(13).map_err(db::query_error)?;
+    let total_issues: Option<i32> = row.try_get(4).map_err(db::query_error)?;
+    let reading_progress: Option<String> = row.try_get(5).map_err(db::query_error)?;
+    let last_rating: Option<f64> = row.try_get(6).map_err(db::query_error)?;
+    let next_issue_id: Option<i32> = row.try_get(7).map_err(db::query_error)?;
+    let next_issue_number: Option<String> = row.try_get(8).map_err(db::query_error)?;
+    let issue_number_alias: Option<String> = row.try_get(9).map_err(db::query_error)?;
+    let provider_issue_number: Option<String> = row.try_get(10).map_err(db::query_error)?;
+    let issues_read: i32 = row.try_get(11).map_err(db::query_error)?;
+    let last_rolled_result: Option<i32> = row.try_get(12).map_err(db::query_error)?;
     let tag_rows = conn
         .query(
             "SELECT row_to_json(tag)::text FROM tag_assignments assignment
@@ -577,7 +568,6 @@ async fn current_active_thread(
     Ok(Some(BootstrapActiveThread {
         id,
         title,
-        format,
         issues_remaining,
         queue_position,
         last_rolled_result,
@@ -1061,7 +1051,7 @@ pub async fn bootstrap_v2(
         Vec::new()
     } else {
         conn.query(
-            "SELECT id,title,format,last_activity_at::text FROM threads
+            "SELECT id,title,last_activity_at::text FROM threads
              WHERE user_id=$1 AND id=ANY($2::int[])",
             &[&user.id(), &display_ids],
         )
@@ -1093,18 +1083,12 @@ pub async fn bootstrap_v2(
         &excluded,
         &candidates,
     )?;
-    let option_e = state.option_e;
-    let eligible_candidate_ids = if option_e {
-        crate::threads::eligible_candidate_ids(&validated)?
-    } else {
-        Vec::new()
-    };
+    let eligible_candidate_ids = crate::threads::eligible_candidate_ids(&validated)?;
     let active_thread = current_active_thread(
         &conn,
         user,
         session.id,
         session.pending_thread_id,
-        option_e,
         eligible_candidate_ids,
     )
     .await?;
@@ -1424,7 +1408,7 @@ mod pool_parity_tests {
     }
 
     /// A legacy session can carry skip/snooze arrays and durable snooze
-    /// history while the Option E frontier still contains those threads.
+    /// history while the Reading List frontier still contains those threads.
     /// Bootstrap must display the same top-die faces the offer draws from;
     /// temporary exclusions are applied before the die bound.
     #[tokio::test]
@@ -1445,9 +1429,9 @@ mod pool_parity_tests {
             .batch_execute(
                 r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
                  INSERT INTO threads
-                     (id, user_id, title, format, issues_remaining, status,
+                     (id, user_id, title, issues_remaining, status,
                       queue_position, last_activity_at)
-                 SELECT id, 1, 'Thread ' || id, 'Comic', 1, 'active', id, NULL
+                 SELECT id, 1, 'Thread ' || id, 1, 'active', id, NULL
                  FROM generate_series(1, 12) AS id;
                  INSERT INTO sessions (id, user_id, started_at, start_die)
                  VALUES (1, 1, now() - interval '1 day', 6);
@@ -1477,7 +1461,7 @@ mod pool_parity_tests {
         assert_eq!(
             bootstrap_ids,
             (1..=10).collect::<Vec<_>>(),
-            "bootstrap must show the full Option E d10 pool"
+            "bootstrap must show the full Reading List d10 pool"
         );
         assert_eq!(
             bootstrap_ids, offer_ids,

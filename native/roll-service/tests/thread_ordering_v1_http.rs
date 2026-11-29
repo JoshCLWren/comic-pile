@@ -40,28 +40,12 @@ async fn setup_user(
     i32,
     tokio::sync::MutexGuard<'static, ()>,
 ) {
-    setup_user_with(prefix, false).await
-}
-
-/// `option_e` is injected into the state's config; nothing touches the process env.
-async fn setup_user_with(
-    prefix: &str,
-    option_e: bool,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            "OPTION_E_ENABLED" if option_e => Some("true".into()),
-            "OPTION_E_APPROVED_PREVIEW" if option_e => Some("injected-by-test".into()),
             _ => None,
         })
         .unwrap(),
@@ -160,8 +144,8 @@ type Conn = deadpool_postgres::Object;
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
     conn.query_one(
-        "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id) \
-         VALUES ($1, 'Comic', 0, 1, 'active', $2) RETURNING id",
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+         VALUES ($1, 0, 1, 'active', $2) RETURNING id",
         &[&title, &user_id],
     )
     .await
@@ -261,7 +245,13 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     dependency(&conn, blocker_issue, blocked_issue, None).await;
     // Historical cbl-order rows are inert and a read source is satisfied.
     let inert_source = issue(&conn, free, "2", 2, "unread").await;
-    dependency(&conn, inert_source, blocked_issue, Some("cbl-order:legacy")).await;
+    let inert = dependency(&conn, inert_source, blocked_issue, Some("cbl-order:legacy")).await;
+    conn.execute(
+        "UPDATE dependencies SET origin = NULL WHERE id = $1",
+        &[&inert],
+    )
+    .await
+    .unwrap();
     let foreign = thread(&conn, user2, "Foreign Series").await;
 
     let (status, body) = send(
@@ -279,13 +269,13 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
         body,
         json!({
             "is_blocked": true,
-            "blocking_reasons": ["Blocked by Blocker Series: #12"],
+            "blocking_reasons": ["Reader prerequisite: waiting on Blocker Series #12"],
             "blocking_dependencies": [{
                 "thread_id": blocker,
                 "thread_title": "Blocker Series",
                 "issue_number": "12",
-                "label": "Blocked by Blocker Series: #12",
-                "issue_id": null
+                "label": "Reader prerequisite: waiting on Blocker Series #12",
+                "issue_id": blocker_issue
             }]
         })
     );
@@ -359,8 +349,8 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
 }
 
 #[tokio::test]
-async fn blocking_info_contains_option_e_cycles_and_preserves_healthy_threads() {
-    let (state, token, csrf, user_id, _guard) = setup_user_with("tord-cycle", true).await;
+async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-cycle").await;
     let conn = state.pool.get().await.unwrap();
     let a = thread(&conn, user_id, "Series A").await;
     let b = thread(&conn, user_id, "Series B").await;
@@ -441,7 +431,7 @@ async fn batch_blocking_info_preserves_request_order_and_validates() {
     assert_eq!(body["threads"][b.to_string()]["is_blocked"], true, "{text}");
     assert_eq!(
         body["threads"][b.to_string()]["blocking_reasons"],
-        json!(["Blocked by Alpha: #1"])
+        json!(["Reader prerequisite: waiting on Alpha #1"])
     );
     assert_eq!(body["threads"][a.to_string()]["is_blocked"], false);
     let first = text.find(&format!("\"{b}\":")).unwrap();
@@ -884,11 +874,11 @@ async fn thread_detail_completed_thread_keeps_stored_position() {
 }
 
 #[tokio::test]
-async fn thread_detail_blocked_order_matches_queue_list_under_option_e() {
-    // With the Option E preview active the Queue list groups by evaluated
+async fn thread_detail_blocked_order_matches_queue_list_() {
+    // With the Reading List preview active the Queue list groups by evaluated
     // eligibility, not the stored is_blocked flag. Thread Detail must use that
     // same expression or the two views disagree for the same thread.
-    let (state, token, csrf, user_id, _guard) = setup_user_with("tord-blk", true).await;
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-blk").await;
     let conn = state.pool.get().await.unwrap();
 
     // Stored blocked, but actually eligible (has an unread issue).
@@ -913,7 +903,7 @@ async fn thread_detail_blocked_order_matches_queue_list_under_option_e() {
     .await
     .unwrap();
 
-    // Stored unblocked but no unread issue, so not an Option E candidate.
+    // Stored unblocked but no unread issue, so not a Reading List candidate.
     let no_unread = thread(&conn, user_id, "NoUnread").await;
     conn.execute(
         "UPDATE threads SET queue_position = 1 WHERE id = $1",
@@ -935,7 +925,7 @@ async fn thread_detail_blocked_order_matches_queue_list_under_option_e() {
             .unwrap()
     };
 
-    // Both eligible threads are unblocked under Option E despite the stored
+    // Both eligible threads are unblocked under Reading List despite the stored
     // flag; NoUnread is grouped last despite its lower stored position.
     assert_eq!(list_position(eligible_low), 1, "{list_body:?}");
     assert_eq!(list_position(eligible_high), 2, "{list_body:?}");
@@ -965,7 +955,7 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     // Wild Hunt #1-8 are already read and King of Fear has only that satisfied
     // explicit prerequisite; the temporary Black Goddess -> King production
     // mitigation is deliberately NOT reproduced here.
-    let (state, token, csrf, user_id, _guard) = setup_user_with("tord-julix", true).await;
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-julix").await;
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
@@ -1259,7 +1249,6 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader:?}");
-    assert_eq!(reader["execution_mode"], "option_e");
     let reader_entries = reader["entries"].as_array().unwrap();
     assert_eq!(reader_entries.len(), 33);
     let reader_entry = |issue_id: i32| {
@@ -1713,8 +1702,8 @@ async fn rollable_threads(conn: &Conn, user_id: i32, count: usize) -> Vec<i32> {
     let count = count as i32;
     let ids: Vec<i32> = conn
         .query(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id) \
-             SELECT 'Rollable ' || n, 'Comic', 1, n, 'active', $1 \
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+             SELECT 'Rollable ' || n, 1, n, 'active', $1 \
              FROM generate_series(1, $2::int) AS n RETURNING id",
             &[&user_id, &count],
         )
@@ -1744,7 +1733,7 @@ async fn rollable_threads(conn: &Conn, user_id: i32, count: usize) -> Vec<i32> {
 
 #[tokio::test]
 async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
-    let (state, token, csrf, user_id, _guard) = setup_user_with("roll-cookie", true).await;
+    let (state, token, csrf, user_id, _guard) = setup_user("roll-cookie").await;
     let (_, _, other_user) = register_extra_user(&state, "roll-cookie-other").await;
     let (ids, foreign) = {
         let conn = state.pool.get().await.unwrap();
@@ -1875,7 +1864,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
 
 #[tokio::test]
 async fn bootstrap_cookie_snoozes_survive_session_turnover_and_no_snooze_case() {
-    let (state, token, csrf, user_id, _guard) = setup_user_with("roll-turnover", true).await;
+    let (state, token, csrf, user_id, _guard) = setup_user("roll-turnover").await;
     let (_, _, other_user) = register_extra_user(&state, "roll-turnover-other").await;
     let (ids, foreign) = {
         let conn = state.pool.get().await.unwrap();

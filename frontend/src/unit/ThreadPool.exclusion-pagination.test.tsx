@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
@@ -37,6 +37,7 @@ describe('Roll diagnostics removal (#4441)', () => {
   it('does not render blocked, stale or out-of-pool sections or pagination', () => {
     mount({ pool: [eligible] })
 
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
     expect(screen.getByRole('button', { name: /Die face 1: Saga/i })).toBeInTheDocument()
     for (const text of [
       /series waiting for earlier issues/i,

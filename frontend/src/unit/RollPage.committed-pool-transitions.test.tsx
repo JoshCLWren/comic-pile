@@ -199,6 +199,12 @@ function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
 }
 
 function faces(): string[] {
+  // The committed pool is observed through the candidate picker (#6045). Open
+  // it lazily: the pool is async and the trigger only exists with faces.
+  const trigger = screen.queryByTestId('roll-candidates-trigger')
+  if (trigger != null && !trigger.hasAttribute('disabled') && !screen.queryByTestId('roll-candidates-dialog')) {
+    fireEvent.click(trigger)
+  }
   return screen
     .queryAllByLabelText(/^Die face \d+: Series \d+/)
     .map((face) => /Series \d+/.exec(face.getAttribute('aria-label') ?? '')?.[0] ?? '')
@@ -207,7 +213,7 @@ function faces(): string[] {
 const series = (...ids: number[]) => ids.map(title)
 
 function renderBoard(server: ReturnType<typeof fakeServer>) {
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <ToastProvider>
@@ -216,6 +222,7 @@ function renderBoard(server: ReturnType<typeof fakeServer>) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return result
 }
 
 beforeEach(() => {

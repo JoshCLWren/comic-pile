@@ -6,7 +6,7 @@
 //! by a strict Reading List or by natural series order could therefore be
 //! committed and only surface later as a global `ReadingCycleError` outage
 //! (#4684, #4656). These canonical Rust `/api/v2` resources validate the
-//! complete projected Option E graph — series order, strict/loose list order,
+//! complete projected Reading List graph — series order, strict/loose list order,
 //! gates, prerequisites and cross-list dependencies — inside the write
 //! transaction, before commit, so a cyclic edge can never be persisted.
 //!
@@ -406,7 +406,7 @@ pub async fn get_thread_dependencies(
     post,
     path = "/api/v2/dependencies/",
     tag = "dependencies",
-    description = "Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Option E graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.",
+    description = "Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Reading List graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.",
     request_body = DependencyCreateRequest,
     responses(
         (status = 201, description = "Created dependency", body = DependencyResponse),
@@ -511,8 +511,8 @@ mod tests {
             .expect("disposable Postgres connection");
         conn.batch_execute(
             "INSERT INTO users (id, username) VALUES (1,'dependency-handler-owner');
-             INSERT INTO threads (id,title,format,issues_remaining,queue_position,status,user_id,created_at)
-             VALUES (11,'Alpha','comic',0,1,'active',1,NOW()),(12,'Beta','comic',0,2,'active',1,NOW());
+             INSERT INTO threads (id,title,issues_remaining,queue_position,status,user_id,created_at)
+             VALUES (11,'Alpha',0,1,'active',1,NOW()),(12,'Beta',0,2,'active',1,NOW());
              INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
              VALUES (101,11,'1','unread',NOW(),1),(102,11,'2','unread',NOW(),2),
                     (201,12,'1','unread',NOW(),1),(202,12,'2','unread',NOW(),2);",
@@ -625,8 +625,8 @@ mod tests {
             .expect("disposable Postgres connection");
         conn.batch_execute(
             "INSERT INTO users (id, username) VALUES (1,'thread-deps-owner');
-             INSERT INTO threads (id,title,format,issues_remaining,queue_position,status,user_id,created_at)
-             VALUES (21,'Alpha','comic',0,1,'active',1,NOW()),(22,'Beta','comic',0,2,'active',1,NOW());
+             INSERT INTO threads (id,title,issues_remaining,queue_position,status,user_id,created_at)
+             VALUES (21,'Alpha',0,1,'active',1,NOW()),(22,'Beta',0,2,'active',1,NOW());
              INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
              VALUES (301,21,'1','unread',NOW(),1),(401,22,'1','unread',NOW(),1);
              INSERT INTO dependencies (source_issue_id,target_issue_id,origin,classification,note,created_at)

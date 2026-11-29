@@ -9,7 +9,7 @@
  * including replenished faces, never a preview of the next reroll or a d6
  * fallback when a scoped read fails after a successful write.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
@@ -164,6 +164,12 @@ function committedIds(die: number) {
 }
 
 function renderedFaces(): string[] {
+  // Eligible faces live in the candidate picker after the board retirement
+  // (#6045); open it lazily once the committed pool has rendered.
+  const trigger = screen.queryByTestId('roll-candidates-trigger')
+  if (trigger != null && !trigger.hasAttribute('disabled') && !screen.queryByTestId('roll-candidates-dialog')) {
+    fireEvent.click(trigger)
+  }
   return screen
     .getAllByLabelText(/^Die face \d+: Series \d+/)
     .map((face) => /Series \d+/.exec(face.getAttribute('aria-label') ?? '')?.[0] ?? '')
