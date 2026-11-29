@@ -47,7 +47,21 @@ fn canonical_schema() -> String {
         })
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
         .collect();
-    paths.sort();
+    // Refinery applies migrations by numeric version. A lexical sort puts
+    // `V10`/`V11` before `V1`, so mirror the runner's ordering here; otherwise
+    // a two-digit version would run before the baseline that creates its table.
+    paths.sort_by_key(|path| {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let version = name
+            .strip_prefix('V')
+            .and_then(|rest| rest.split_once("__"))
+            .and_then(|(version, _)| version.parse::<i32>().ok())
+            .unwrap_or(i32::MAX);
+        (version, name.to_owned())
+    });
     assert!(
         !paths.is_empty(),
         "no migration SQL files found in {}",
