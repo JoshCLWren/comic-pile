@@ -234,6 +234,7 @@ export default function HistoryPage() {
         </div>
       </header>
 
+      {console.log('DEBUG history ops', bulkReadOperations.length)}
       {bulkReadOperations.length > 0 && (
         <section
           className="surface-panel rounded-lg border border-[var(--theme-border)] p-3 md:p-4 space-y-2"
