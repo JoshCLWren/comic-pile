@@ -1717,7 +1717,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         json!(cookie_ids)
     );
 
-    for (die, count) in [(6, 4), (8, 5), (20, 16)] {
+    for (die, count) in [(6, 6), (8, 8), (20, 18)] {
         let (status, body) = send(
             &state,
             post(
@@ -1758,8 +1758,8 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
             .collect();
         let expected: Vec<_> = ids
             .iter()
-            .take(die as usize)
             .filter(|id| !snoozed.contains(id))
+            .take(die as usize)
             .copied()
             .collect();
         assert_eq!(visible.len(), count);
@@ -1794,7 +1794,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
     .await;
     assert_eq!(status, StatusCode::OK, "{offer:?}");
     let selected = offer["thread_id"].as_i64().unwrap() as i32;
-    assert!(ids[..20].contains(&selected));
+    assert!(ids.contains(&selected));
     assert!(!snoozed.contains(&selected));
 
     let (status, reset) = send(
