@@ -442,9 +442,13 @@ pub async fn reader_stats(
             ],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(|error| {
+            eprintln!("READER_STATS_SQL_ERROR: {error:?}");
+            db::query_error(error)
+        })?;
     let payload: StatsPayload =
         serde_json::from_value(row.get::<_, Value>(0)).map_err(|error| {
+            eprintln!("READER_STATS_PAYLOAD_ERROR: {error:?}");
             tracing::debug!(
                 error_kind = crate::error_kind(&error),
                 "preserved underlying error before mapping"
