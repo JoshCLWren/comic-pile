@@ -156,7 +156,6 @@ export const queryKeys = {
     pages: () => ['activity', 'pages'] as const,
     list: ({ pageSize, filters }: { pageSize: number; filters?: ActivityFilters }) =>
       ['activity', 'pages', { pageSize, filters: normalizeActivityFilters(filters) }] as const,
-<<<<<<< HEAD
   },
   /**
    * Reader-owned aggregates derived from the same activity stream as History
@@ -166,8 +165,6 @@ export const queryKeys = {
     all: ['readerStats'] as const,
     range: ({ days, timezone }: { days: number; timezone: string }) =>
       ['readerStats', 'range', { days, timezone }] as const,
-=======
->>>>>>> origin/main
   },
   roll: {
     all: ['roll'] as const,
