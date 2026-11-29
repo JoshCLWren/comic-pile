@@ -2,13 +2,29 @@ import { describe, expect, it } from 'vitest'
 import type { ReplacementPreviewResponse } from '../services/api-custom-cbl'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 
+/** Named hand-built override fields for one native v2 preview fixture. */
+interface PreviewFixtureFields {
+  target_list_id?: number
+  target_list_name?: string
+  source_list_id?: number
+  content_hash?: string
+  revision_sha?: string
+  expected_updated_at?: string
+  before?: object[]
+  after?: object[]
+  omitted_manual_issue_ids?: number[]
+  unresolved_count?: number
+  adoption_entries?: object[]
+  overlap_decisions?: unknown
+}
+
 /**
  * Build a minimal server preview fixture. The generated schema types its JSON
  * columns as `Record<string, never>`, so the hand-built wire shape is asserted
  * once here rather than chained through every case.
  */
-function previewFixture(overrides: Record<string, unknown> = {}): ReplacementPreviewResponse {
-  return {
+function previewFixture(overrides: PreviewFixtureFields = {}): ReplacementPreviewResponse {
+  const value = {
     target_list_id: 9,
     target_list_name: 'Alpha',
     source_list_id: 101,
@@ -22,8 +38,9 @@ function previewFixture(overrides: Record<string, unknown> = {}): ReplacementPre
     adoption_entries: [],
     overlap_decisions: [],
     ...overrides,
-    // SAFETY: test fixture only; the fields above mirror the native v2 wire contract.
-  } as never
+  }
+  // SAFETY: every field above mirrors the native v2 replacement preview wire contract.
+  return value as never
 }
 
 describe('buildReplacementModel', () => {

@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 898,
+    "first_party_call_sites": 903,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -3257,9 +3257,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
-        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts"
+        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/unit/api-custom-cbl.test.ts"
       ],
-      "caller_count": 7,
+      "caller_count": 9,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
@@ -3286,7 +3287,7 @@
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 19,
+      "caller_count": 21,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3310,7 +3311,7 @@
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 14,
+      "caller_count": 16,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3334,7 +3335,7 @@
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 15,
+      "caller_count": 17,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3527,8 +3528,10 @@
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
-      "consumers": [],
-      "caller_count": 0,
+      "consumers": [
+        "frontend/src/unit/api-custom-cbl.test.ts"
+      ],
+      "caller_count": 1,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
@@ -3546,8 +3549,10 @@
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
-      "consumers": [],
-      "caller_count": 0,
+      "consumers": [
+        "frontend/src/unit/api-custom-cbl.test.ts"
+      ],
+      "caller_count": 1,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
@@ -3565,8 +3570,10 @@
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
-      "consumers": [],
-      "caller_count": 0,
+      "consumers": [
+        "frontend/src/unit/api-custom-cbl.test.ts"
+      ],
+      "caller_count": 1,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
