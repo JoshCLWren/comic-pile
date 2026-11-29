@@ -473,6 +473,15 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
   await page.getByTestId('reading-list-first-actionable').getByTestId('recovery-undo-bulk-action').click()
   await expect(page).toHaveURL(/\/history$/)
   console.log('SYNTHETIC HISTORY RECEIPTS', await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('issueReadOperation'))))
+  page.on('response', async (response) => {
+    if (response.url().includes('issue-read-operations')) {
+      console.log('SYNTHETIC BULK RESPONSE', response.status(), (await response.body().catch(() => Buffer.from(''))).toString().slice(0, 300))
+    }
+  })
+  page.on('pageerror', (error) => console.log('SYNTHETIC PAGEERROR', error.message.slice(0, 300)))
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log('SYNTHETIC CONSOLE', message.text().slice(0, 300))
+  })
   await expect(page.getByTestId('bulk-read-operations')).toBeVisible()
   await page.getByTestId('bulk-read-operations').getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => state.bulkUndone).toBe(true)
