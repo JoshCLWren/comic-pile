@@ -4,6 +4,12 @@ import {
   type ListActivityRequest,
   type ListActivityResponse,
 } from '../generated/nativeV2Client'
+import {
+  EMPTY_ACTIVITY_FILTERS,
+  normalizeActivityFilters,
+  type ActivityFilters,
+} from '../utils/activityFilters'
+import { isActivityType } from '../utils/activityLabels'
 
 /**
  * One reader-visible logical action from `GET /api/v2/activity`.
@@ -23,6 +29,11 @@ export type ActivityPage = {
 /** Stable page size for every History request. */
 export const ACTIVITY_PAGE_SIZE = 50
 
+/** Resolve the reader's IANA zone for date-filtered requests; the server applies it to day bounds. */
+function readerTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+}
+
 /**
  * Build the activity service bound to an HTTP client.
  *
@@ -38,15 +49,28 @@ export function createActivityApi(client: HttpClient) {
 
   return {
     /**
-     * Read one page of the authenticated reader's activity stream.
+     * Read one page of the authenticated reader's filtered activity stream.
      *
      * @param pageToken - Opaque continuation token from the previous page.
+     * @param filters - Optional reader filters; the unfiltered stream when omitted.
      * @returns The page's logical actions and the next continuation token.
      */
-    list: async (pageToken: string | null = null): Promise<ActivityPage> => {
+    list: async (
+      pageToken: string | null = null,
+      filters: ActivityFilters = EMPTY_ACTIVITY_FILTERS,
+    ): Promise<ActivityPage> => {
       const query: NonNullable<ListActivityRequest['query']> = { limit: ACTIVITY_PAGE_SIZE }
       if (pageToken) {
         query.page_token = pageToken
+      }
+      const active = normalizeActivityFilters(filters)
+      if (active.q) query.q = active.q
+      if (active.series) query.series = active.series
+      if (isActivityType(active.type)) query.type = active.type
+      if (active.dateFrom || active.dateTo) {
+        if (active.dateFrom) query.date_from = active.dateFrom
+        if (active.dateTo) query.date_to = active.dateTo
+        query.timezone = readerTimeZone()
       }
       const response = await nativeV2.listActivity({ query })
       return {
