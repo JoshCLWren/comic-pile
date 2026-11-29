@@ -37,6 +37,29 @@ export interface ReplaceEntry {
   skipped?: boolean
   /** One-based reading order position in the original list or source. */
   position?: number
+  /** Exact source issue number, used to tell same-named runs apart. */
+  issueNumber?: string
+  /** Comic Vine issue identity from the chosen source, when resolved. */
+  comicvineIssueId?: string | null
+  /** Comic Vine volume identity from the chosen source, when known. */
+  comicvineSeriesId?: string | null
+  /** Stable source row ID used for per-occurrence entry decisions. */
+  cblEntryId?: number
+}
+
+/**
+ * Guard-aware confirmation for the transactional replacement commit (#6091).
+ *
+ * `onConfirm` stays ID-only so the current builder flow keeps working; this
+ * intent carries the manual-removal consent the v2 commit endpoint requires.
+ */
+export interface ReplacementConfirmIntent {
+  /** Exact canonical Issue IDs in the intended final order. */
+  selectedIssueIds: number[]
+  /** Saved manual extras the reader explicitly chose to drop. */
+  omittedManualIssueIds: number[]
+  /** True only after the explicit opt-out confirmation was given. */
+  confirmManualRemovals: boolean
 }
 
 interface SeriesGroup {
@@ -75,9 +98,43 @@ interface Props {
   mode: ReadingListMode
   before: ReplaceEntry[]
   after: ReplaceEntry[]
+  /** ID-only callback retained for the current builder flow. */
   onConfirm: (selected: number[]) => void
   onCancel: () => void
   onUndo?: () => void
+  /** Unresolved source rows reported by the preview; shown inside this panel. */
+  unresolvedCount?: number
+  /** Full guard-aware confirmation used by the transactional commit path. */
+  onConfirmWithIntent?: (intent: ReplacementConfirmIntent) => void
+}
+
+/**
+ * Exact identifiers for one review row.
+ *
+ * The canonical Issue ID is rendered by the caller; this adds the issue number
+ * and Comic Vine issue identity so same-named runs stay distinguishable.
+ */
+function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 'after' }) {
+  return (
+    <>
+      {entry.issueNumber ? (
+        <span
+          data-testid={`${side}-issue-number-${entry.comicId}`}
+          className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+        >
+          #{entry.issueNumber}
+        </span>
+      ) : null}
+      {entry.comicvineIssueId ? (
+        <span
+          data-testid={`${side}-cv-issue-${entry.comicId}`}
+          className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+        >
+          CV {entry.comicvineIssueId}
+        </span>
+      ) : null}
+    </>
+  )
 }
 
 /** Count dependency edges in one positional requirement map. */
@@ -192,10 +249,13 @@ function splitSeriesGroups(
 /**
  * Review an existing Reading List replacement against one chosen CBL source.
  *
- * The panel shows exact Issue IDs on both sides, distinguishes source-default
- * from already-saved selections, keeps manual extras visible, and previews the
- * reading-graph impact before the reader confirms the replacement of the named
- * owned list. Undo restores only the list; it never touches read history.
+ * The panel shows exact Issue/Comic Vine identity on both sides, distinguishes
+ * source-default from already-saved selections, reports unresolved source rows,
+ * keeps manual extras selected by default, and previews the reading-graph
+ * impact before the reader confirms the replacement of the named owned list.
+ * Dropping saved manual extras needs an explicit opt-out confirmation, so a
+ * replacement can never silently discard the reader's own additions. Undo
+ * restores only the list; it never touches read history.
  *
  * CBL source entries are grouped by Comic Vine volume so the reader can
  * include or exclude a whole series at once with a series-level tri-state
@@ -211,10 +271,13 @@ export function CblReplaceReviewPanel({
   onConfirm,
   onCancel,
   onUndo,
+  unresolvedCount = 0,
+  onConfirmWithIntent,
 }: Props) {
   const [selected, setSelected] = useState<Set<number>>(
     () => new Set(after.filter((entry) => entry.included).map((entry) => entry.comicId)),
   )
+  const [confirmedOmittedKey, setConfirmedOmittedKey] = useState<string | null>(null)
 
   const { groups: seriesGroups, manual: manualEntries } = useMemo(
     () => splitSeriesGroups(after, selected),
@@ -249,6 +312,27 @@ export function CblReplaceReviewPanel({
   )
   const selectedCount = selected.size
   const manualCount = after.filter((entry) => entry.manual).length
+  const omittedManual = after.filter(
+    (entry) => entry.saved && entry.manual && !selected.has(entry.comicId),
+  )
+  const omittedKey = omittedManual
+    .map((entry) => entry.comicId)
+    .sort((a, b) => a - b)
+    .join(',')
+  const manualRemovalConfirmed = omittedManual.length > 0 && confirmedOmittedKey === omittedKey
+  const confirmBlocked = omittedManual.length > 0 && !manualRemovalConfirmed
+
+  const confirm = () => {
+    const selectedIssueIds = after
+      .filter((entry) => selected.has(entry.comicId))
+      .map((entry) => entry.comicId)
+    onConfirm(selectedIssueIds)
+    onConfirmWithIntent?.({
+      selectedIssueIds,
+      omittedManualIssueIds: omittedManual.map((entry) => entry.comicId),
+      confirmManualRemovals: manualRemovalConfirmed,
+    })
+  }
 
   return (
     <section
@@ -266,6 +350,17 @@ export function CblReplaceReviewPanel({
         </p>
       </header>
 
+      {unresolvedCount > 0 ? (
+        <p
+          data-testid="cbl-replace-unresolved"
+          role="status"
+          className="rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-warning)]"
+        >
+          {unresolvedCount} source {unresolvedCount === 1 ? 'entry is' : 'entries are'} not in your
+          library yet and cannot join a Reading List until resolved. They are left out of this review.
+        </p>
+      ) : null}
+
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <h4 className="text-xs font-semibold text-[var(--theme-text-primary)]">
@@ -276,6 +371,7 @@ export function CblReplaceReviewPanel({
               <li key={entry.comicId} data-testid={`before-${entry.comicId}`}>
                 <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                 {entry.title}
+                <EntryIdentity entry={entry} side="before" />
               </li>
             ))}
           </ul>
@@ -318,6 +414,7 @@ export function CblReplaceReviewPanel({
                         <span>
                           <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                           {entry.title}
+                          <EntryIdentity entry={entry} side="after" />
                           {entry.position != null ? (
                             <span
                               data-testid={`position-${entry.comicId}`}
@@ -376,6 +473,7 @@ export function CblReplaceReviewPanel({
                         <span>
                           <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                           {entry.title}
+                          <EntryIdentity entry={entry} side="after" />
                           {entry.position != null ? (
                             <span
                               data-testid={`position-${entry.comicId}`}
@@ -413,6 +511,36 @@ export function CblReplaceReviewPanel({
         </p>
       ) : null}
 
+      {omittedManual.length > 0 ? (
+        <div
+          data-testid="cbl-replace-manual-removal"
+          className="space-y-1 rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
+        >
+          <p className="font-semibold text-[var(--theme-text-primary)]">
+            {omittedManual.length} saved manual{' '}
+            {omittedManual.length === 1 ? 'entry is' : 'entries are'} about to be dropped
+          </p>
+          <ul className="space-y-1" aria-label="Manual entries to be dropped">
+            {omittedManual.map((entry) => (
+              <li key={entry.comicId} className="font-mono text-[var(--theme-text-dim)]">
+                {entry.comicId} · {entry.title}
+              </li>
+            ))}
+          </ul>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              data-testid="confirm-manual-removal"
+              checked={manualRemovalConfirmed}
+              onChange={() => setConfirmedOmittedKey(omittedKey)}
+              aria-label="Confirm removal of saved manual entries"
+              className="mt-0.5 h-4 w-4"
+            />
+            <span>I understand these saved manual entries will be removed from this list.</span>
+          </label>
+        </div>
+      ) : null}
+
       <div
         data-testid="cbl-replace-graph-impact"
         className="rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
@@ -429,8 +557,8 @@ export function CblReplaceReviewPanel({
         <button
           type="button"
           data-testid="confirm-replace"
-          onClick={() => onConfirm(after.filter((entry) => selected.has(entry.comicId)).map((entry) => entry.comicId))}
-          disabled={selectedCount === 0}
+          onClick={confirm}
+          disabled={selectedCount === 0 || confirmBlocked}
           className="min-h-10 rounded-lg bg-[var(--theme-continuity-accent)] px-3 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
         >
           Confirm replacement of this list

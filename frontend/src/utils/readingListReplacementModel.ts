@@ -18,9 +18,11 @@ interface ReplacementModel {
  * Project one CBL source preview onto a Reading List replacement review.
  *
  * Only already-resolved canonical Issues can join a Reading List. Source rows
- * that still need identity resolution are reported separately instead of being
- * guessed. Saved entries that the chosen CBL does not contain stay checked so a
- * replacement never silently discards the reader's own additions.
+ * that still need identity resolution are counted separately instead of being
+ * guessed. Exact canonical, issue-number and Comic Vine identities are carried
+ * onto every projected row so same-named runs stay distinguishable. Saved
+ * entries that the chosen CBL does not contain stay checked so a replacement
+ * never silently discards the reader's own additions.
  *
  * @param list - The exact owned Reading List being replaced.
  * @param preview - Reconciled global CBL source preview.
@@ -39,6 +41,7 @@ export function buildReplacementModel(
     gate: entry.gate,
     skipped: entry.skipped,
     position: entry.position,
+    issueNumber: entry.issue_number,
   }))
 
   const after: ReplaceEntry[] = []
@@ -71,6 +74,10 @@ export function buildReplacementModel(
       gate: saved?.gate ?? 'none',
       skipped: saved?.skipped ?? false,
       position: entry.cbl_position,
+      issueNumber: entry.issue_number,
+      comicvineIssueId: entry.comicvine_issue_id,
+      comicvineSeriesId: entry.comicvine_series_id,
+      cblEntryId: entry.cbl_entry_id,
     })
   }
 
@@ -85,6 +92,7 @@ export function buildReplacementModel(
       saved: true,
       gate: entry.gate,
       skipped: entry.skipped,
+      issueNumber: entry.issue_number,
     })
   }
 
