@@ -34,6 +34,15 @@ export interface DiceRenderConfig {
   perSides: Partial<Record<number, DiceRenderSideConfig>>
 }
 
+/** One authoritative pool face. `issueId` may be 0 and must never be truthiness-checked. */
+export interface DiceFaceArt {
+  face: number
+  issueId: number | null
+  threadId?: number | null
+  coverUrl: string | null
+  identityLabel?: string
+}
+
 export interface Dice3DProps {
   sides?: DiceSide
   value?: number
@@ -44,4 +53,6 @@ export interface Dice3DProps {
   onRollComplete?: (() => void) | null
   renderConfig?: Partial<DiceRenderConfig> | null
   showValue?: boolean
+  /** Optional exact-issue artwork. Omit for the legacy numeral renderer. */
+  faceArt?: readonly DiceFaceArt[] | null
 }

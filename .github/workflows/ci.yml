@@ -457,6 +457,26 @@ jobs:
       - name: Require a DB-backed HTTP test for every native route module
         run: node scripts/check_native_route_db_tests.mjs
 
+  native-db-resilience-guard:
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true'
+    name: Native DB Resilience Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Test the database resilience checker
+        run: node --test scripts/check_db_resilience_contract.test.mjs
+      - name: Require the shared database budget on every live path
+        run: node scripts/check_db_resilience_contract.mjs
+
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
@@ -792,7 +812,7 @@ jobs:
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
     if: always()
     steps:
       - name: Check job results
@@ -831,6 +851,7 @@ jobs:
           echo "Workflow syntax: ${{ needs.factory-actionlint.result }}"
           echo "Shell scripts: ${{ needs.factory-shellcheck.result }}"
           echo "Native Route DB-Test Guard: ${{ needs.native-route-db-test-guard.result }}"
+          echo "Native DB Resilience Guard: ${{ needs.native-db-resilience-guard.result }}"
           echo "Frontend Lint + Typecheck: ${{ needs.frontend-typecheck.result }}"
           echo "Python Lint (ruff): ${{ needs.python-lint.result }}"
           echo "Python Type Check (ty): ${{ needs.python-typecheck.result }}"
@@ -851,6 +872,7 @@ jobs:
              [ "${{ needs.factory-actionlint.result }}" != "success" ] || \
              [ "${{ needs.factory-shellcheck.result }}" != "success" ] || \
              [ "${{ needs.native-route-db-test-guard.result }}" != "success" ] || \
+             [ "${{ needs.native-db-resilience-guard.result }}" != "success" ] || \
              [ "${{ needs.frontend-typecheck.result }}" != "success" ] || \
              [ "${{ needs.python-lint.result }}" != "success" ] || \
              [ "${{ needs.python-typecheck.result }}" != "success" ] || \
