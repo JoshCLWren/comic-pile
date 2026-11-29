@@ -180,6 +180,7 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       return route.fulfill(json({ evaluator: 'unavailable', threads: {} }))
     }
     if (path === '/api/v2/issues/cards' && method === 'POST') {
+      // SAFETY: this fixture handles only the app's issue-cards POST, whose JSON body carries issue_ids.
       const ids = ((route.request().postDataJSON() as { issue_ids?: number[] }).issue_ids ?? [])
       return route.fulfill(json({ items: ids.map((id) => syntheticCard(id, state)) }))
     }
@@ -277,6 +278,7 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       }))
     }
     if (path === `/api/v2/issues/${ARC_LOCAL_ISSUE}` && method === 'PATCH') {
+      // SAFETY: this fixture handles only the alias editor's issue PATCH, whose JSON body may carry issue_number_alias.
       const body = route.request().postDataJSON() as { issue_number_alias?: string | null }
       state.alias = body.issue_number_alias ?? null
       return route.fulfill(json({
