@@ -168,6 +168,13 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+
+      - name: Enable pinned pnpm
+        run: corepack enable
+
       - name: Generate fragment-derived Rust-default ingress
         run: |
           set -euo pipefail
@@ -178,8 +185,72 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache public Rust dependencies
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: vercel-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            vercel-cargo-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build the Rust migration runner
         run: cargo build --release --locked -p comicpile-migrate
+
+      - name: Install pinned Linux cross-compilation tools
+        run: |
+          set -euo pipefail
+          toolchain="$RUNNER_TEMP/vercel-cross"
+          python3 -m venv "$toolchain"
+          "$toolchain/bin/pip" install --only-binary=:all: cargo-zigbuild==0.24.1 ziglang==0.15.2
+          printf '#!/bin/bash\nexec "%s/bin/python" -m ziglang "$@"\n' "$toolchain" > "$toolchain/bin/zig"
+          chmod +x "$toolchain/bin/zig"
+          export PATH="$toolchain/bin:$PATH"
+          zig version
+          cargo zigbuild --version
+          echo "$toolchain/bin" >> "$GITHUB_PATH"
+
+      - name: Require Vercel token
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [[ -z "$VERCEL_TOKEN" ]]; then
+            echo "Repository secret VERCEL_TOKEN is required for production deployment." >&2
+            exit 1
+          fi
+
+      - name: Install pinned Vercel CLI
+        # Match the native Rust builder version observed in production.
+        run: npm install --global vercel@66.6.0
+
+      - name: Link production project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          vercel pull \
+            --yes \
+            --environment=production \
+            --scope "$VERCEL_TEAM_SLUG" \
+            --token "$VERCEL_TOKEN"
+
+      - name: Build production output on the GitHub runner
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          export COMICPILE_BUILD_SHA="$(git rev-parse HEAD)"
+          export COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          vercel build --prod
+          git diff --exit-code -- Cargo.lock pnpm-lock.yaml
+          test -s .vercel/output/config.json
+          test -s .vercel/output/static/index.html
+          native="$(find .vercel/output/functions -type f -name executable -perm -111 -print -quit)"
+          if [[ -z "$native" ]]; then
+            echo "::error::Prebuilt output has no executable Rust function" >&2
+            exit 1
+          fi
+          echo "Prebuilt output verified for $COMICPILE_BUILD_SHA"
 
       - name: Get production database connection string
         id: neon
@@ -223,29 +294,7 @@ jobs:
             fi
           fi
 
-      - name: Require Vercel token
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          if [[ -z "$VERCEL_TOKEN" ]]; then
-            echo "Repository secret VERCEL_TOKEN is required for production deployment." >&2
-            exit 1
-          fi
-
-      - name: Install pinned Vercel CLI
-        run: npm install --global vercel@58.1.0
-
-      - name: Link production project
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          vercel pull \
-            --yes \
-            --environment=production \
-            --scope "$VERCEL_TEAM_SLUG" \
-            --token "$VERCEL_TOKEN"
-
-      - name: Deploy exact commit to production
+      - name: Deploy exact prebuilt commit to production
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
@@ -257,12 +306,13 @@ jobs:
           # (already schema-verified) SHA. Other errors must remain fatal.
           set +e
           vercel deploy \
+            --prebuilt \
             --prod \
             --yes \
             --logs \
-            --build-env COMICPILE_BUILD_SHA="$deploy_sha" \
             --scope "$VERCEL_TEAM_SLUG" \
             --token "$VERCEL_TOKEN" \
+            --meta comicpileBuildMode=prebuilt \
             --meta githubDeployment=1 \
             --meta githubCommitRef=main \
             --meta githubCommitSha="$deploy_sha" \
@@ -299,17 +349,18 @@ jobs:
               | [
                   (.meta.githubCommitSha // ""),
                   ((.meta.githubDeployment // "") | tostring),
+                  (.meta.comicpileBuildMode // ""),
                   ((.aliasError // null) | tostring)
                 ]
               | @tsv
             ' <<< "$response")"
-            read -r newest_sha newest_owner newest_alias_error <<< "$newest"
-            if [[ "$newest_sha" == "$deploy_sha" && "$newest_owner" == "1" && "$newest_alias_error" == "null" ]]; then
+            read -r newest_sha newest_owner newest_build_mode newest_alias_error <<< "$newest"
+            if [[ "$newest_sha" == "$deploy_sha" && "$newest_owner" == "1" && "$newest_build_mode" == "prebuilt" && "$newest_alias_error" == "null" ]]; then
               echo "Production deployment confirmed for $deploy_sha"
               exit 0
             fi
             if [[ "$attempt" -lt 5 ]]; then
-              echo "Production deployment not confirmed yet (attempt $attempt/5): sha=${newest_sha:-<none>} workflow=${newest_owner:-<none>} aliasError=${newest_alias_error:-<none>}"
+              echo "Production deployment not confirmed yet (attempt $attempt/5): sha=${newest_sha:-<none>} workflow=${newest_owner:-<none>} buildMode=${newest_build_mode:-<none>} aliasError=${newest_alias_error:-<none>}"
               sleep 5
             fi
           done
