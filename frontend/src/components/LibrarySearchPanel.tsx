@@ -9,20 +9,36 @@ type Selection = Pick<
   'tag' | 'character' | 'team' | 'creator' | 'story_arc'
 >
 
-const FACET_PARAM: Record<string, keyof Selection> = {
-  character: 'character',
-  team: 'team',
-  creator: 'creator',
-  story_arc: 'story_arc',
-  tag: 'tag',
+/** Map a wire facet kind to the matching key option; unknown kinds are ignored. */
+function facetParam(kind: string): keyof Selection | undefined {
+  switch (kind) {
+    case 'character':
+    case 'team':
+    case 'creator':
+    case 'story_arc':
+    case 'tag':
+      return kind
+    default:
+      return undefined
+  }
 }
 
-const GROUP_LABEL: Record<string, string> = {
-  character: 'Characters',
-  team: 'Teams',
-  creator: 'Creators',
-  story_arc: 'Story arcs',
-  tag: 'Your tags',
+/** Human label for a wire facet kind, falling back to the kind itself. */
+function groupLabel(kind: string): string {
+  switch (kind) {
+    case 'character':
+      return 'Characters'
+    case 'team':
+      return 'Teams'
+    case 'creator':
+      return 'Creators'
+    case 'story_arc':
+      return 'Story arcs'
+    case 'tag':
+      return 'Your tags'
+    default:
+      return kind
+  }
 }
 
 const GROUP_ORDER = ['character', 'team', 'creator', 'story_arc', 'tag']
