@@ -311,6 +311,18 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     if (path === '/api/v2/reading-lists/issue-candidates') {
       return route.fulfill(json([]))
     }
+    if (path === '/api/v2/seriesMappings:preview') {
+      return route.fulfill(json({
+        counts: {
+          already_confirmed: 0, excluded_special: 0, needs_review_ambiguous: 0,
+          needs_review_conflict: 0, safe_exact_match: 0, unresolved: 0,
+        },
+        issued_at: 1795900000,
+        preview_token: 'synthetic-preview-token',
+        rows: [],
+        scope: { origin_issue_id: ARC_LOCAL_ISSUE, scope_key: 'synthetic-scope', series_label: 'Synthetic Series' },
+      }))
+    }
     if (path === '/api/v2/identity-inbox') {
       return route.fulfill(json({ items: [], limit: 50, offset: 0, total: 0 }))
     }
@@ -399,5 +411,6 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await expect(page.getByRole('dialog', { name: 'Confirm Match' })).toContainText('Synthetic Overall 109')
   await page.getByRole('button', { name: 'Confirm Identity' }).click()
   await expect.poll(() => state.mappingState).toBe('confirmed')
-  await expect(page.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'linked')
+  await page.getByRole('dialog').getByRole('button', { name: 'Close modal' }).click()
+  await expect(page.getByTestId('comic-mapping-status').first()).toHaveAttribute('data-mapping-status', 'linked')
 })
