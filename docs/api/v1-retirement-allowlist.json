@@ -1211,7 +1211,8 @@
       "consumers": [
         "frontend/src/services/api-issues.ts",
         "frontend/src/unit/api-issues.test.ts",
-        "frontend/src/unit/api-threads.test.ts"
+        "frontend/src/unit/api-threads.test.ts",
+        "frontend/src/unit/api.test.ts"
       ]
     },
     {
