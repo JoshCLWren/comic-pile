@@ -21,14 +21,14 @@ operation is served by the native Rust ingress `api/native_roll.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
-There are 15 retained `/api/v1` operations, all served by native Rust, in three
+There are 14 retained `/api/v1` operations, all served by native Rust, in three
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
 |-------|------------------------|--------------------|
 | Stateless previews | 2 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`, `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`) | stateless v2 preview operations (#5715, #5716) |
 | Reading-order groups | 7 (`GET/POST /api/v1/reading-order-groups/`, `GET/PATCH/DELETE /api/v1/reading-order-groups/{group_id}`, `GET /api/v1/reading-order-groups/{group_id}/detail`, `PUT /api/v1/reading-order-groups/{group_id}/order`) | `/api/v2/readingOrderGroups…` and memberships/ranges (#5710 retired collection CRUD, #5711 retains order) |
-| Threads | 6 (`GET /api/v1/threads/excluded/threads`, `POST /api/v1/threads/reactivate`, `GET /api/v1/threads/stale`, `POST /api/v1/threads/{thread_id}/exclude`, `POST /api/v1/threads/{thread_id}/restore`, `POST /api/v1/threads/{thread_id}/set-pending`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5704, #5705, #5706) |
+| Threads | 5 (`GET /api/v1/threads/excluded/threads`, `POST /api/v1/threads/reactivate`, `GET /api/v1/threads/stale`, `POST /api/v1/threads/{thread_id}/exclude`, `POST /api/v1/threads/{thread_id}/restore`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5704, #5705, #5706) |
 
 `docs/api/v2-route-inventory.json` is authoritative for the exact
 `METHOD path` list and its caller lists. `scripts/check_v1_canonical_guidance.mjs`
