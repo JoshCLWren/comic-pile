@@ -23,6 +23,7 @@ import { useTasteDiscoveries } from '../../hooks/useTasteDiscoveries'
 import { useRate } from '../../hooks'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isDiceSide } from '../../components/diceTypes'
+import type { DiceFaceArt } from '../../components/diceTypes'
 import { threadsApi } from '../../services/api-threads'
 import { readRollSnoozes } from '../../services/api-roll'
 import type { Thread } from '../../types'
@@ -452,6 +453,10 @@ export default function RollPage() {
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
   const dieSize = effectiveDie || 6
+  // The card projection is the single bounded source for the board, the Rate
+  // art and the die faces. Keep its identity stable across renders: Dice3D's
+  // face art is derived from it and must not be rebuilt on unrelated updates.
+  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items])
   // One projection for the board, gallery, header count and offset badge: the
   // committed pool from a read fetched after the latest committed die write,
   // or an explicit updating/unavailable state - never a mix of a fresh and a
@@ -463,12 +468,17 @@ export default function RollPage() {
     committedWriteAt,
     committedDie: dieSize,
     eligible: eligibleRead,
-    cards: scopedIssueCards?.items ?? [],
+    cards: cardItems,
     cardsPending: cardsRead.isFetching ?? false,
   })
-  const pool = committedPool.pool.filter(
-    (thread) =>
-      !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
+  // The Rating view hides its own thread from the die faces. Memoize the
+  // filtered pool so a parent render cannot hand Dice3D a fresh array (#6086).
+  const pool = useMemo(
+    () => committedPool.pool.filter(
+      (thread) =>
+        !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
+    ),
+    [committedPool.pool, state.isRatingView, state.selectedThreadId],
   )
   // Refresh-only recovery: refetch the Roll reads, never repeat a write.
   const retryPoolRefresh = useCallback(() => {
@@ -487,6 +497,23 @@ export default function RollPage() {
             ?.cover_image_url ?? null,
     [ratingIssueId, scopedIssueCards],
   )
+  // The 3D faces use the same one-based pool order and bounded card projection
+  // as the existing board. Missing cards stay honest; issue 0 is preserved.
+  const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
+    const cardByIssueId = new Map(cardItems.map((card) => [card.issue_id, card]))
+    return pool.slice(0, displayDie).map((thread, index) => {
+      const issueId = thread.issue_id ?? null
+      const card = issueId == null ? undefined : cardByIssueId.get(issueId)
+      const issueNumber = thread.issue_number ?? card?.display_issue_number ?? card?.issue_number ?? '?'
+      return {
+        face: index + 1,
+        issueId,
+        threadId: thread.id,
+        coverUrl: card?.cover_image_url ?? null,
+        identityLabel: `${thread.title} #${issueNumber}`,
+      }
+    })
+  }, [pool, displayDie, cardItems])
   // Rolled state is derived from the pending roll itself, not tracked
   // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
   // nulls `rolledResult`, so the die falls back to its idle state.
@@ -730,6 +757,7 @@ export default function RollPage() {
                     isRolling={state.isRolling}
                     hasRolled={hasRolled}
                     dieRef={mainDieRef}
+                    faceArt={dieFaceArt}
                     onRoll={actions.handleRoll}
                   />
                 ),
