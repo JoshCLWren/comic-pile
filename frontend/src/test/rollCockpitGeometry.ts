@@ -127,23 +127,27 @@ export async function assertRollCockpitGeometry(
   const identity = gallery.getByTestId('roll-gallery-title')
   const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
   const die = page.locator('#main-die-3d')
+  const mode = page.getByTestId('reading-mode-control')
   const pick = page.getByRole('button', { name: 'Pick manually' })
   const shuffle = page.getByRole('button', { name: 'Shuffle queue' })
   const overflow = page.getByLabel('More Roll actions')
 
   await expect.poll(async () => {
-    const [cover, bottom, ...controls] = await Promise.all([
-      active.boundingBox(), nav.boundingBox(), identity.boundingBox(), die.boundingBox(),
+    const [cover, bottom, identityBox, modeBox, dieBox, pickBox, shuffleBox, overflowBox] = await Promise.all([
+      active.boundingBox(), nav.boundingBox(), identity.boundingBox(), mode.boundingBox(), die.boundingBox(),
       pick.boundingBox(), shuffle.boundingBox(), overflow.boundingBox(),
     ])
-    if (!cover || !bottom || controls.some((box) => !box)) return false
+    const actionBoxes = [dieBox, pickBox, shuffleBox, overflowBox]
+    if (!cover || !bottom || !identityBox || !modeBox || actionBoxes.some((box) => !box)) return false
     const scroll = await readAppScrollDimensions(page)
     return appScrollFitsViewport(scroll, { width, height })
-      && [cover, ...controls].every((box) => box != null && box.x >= -1 && box.y >= -1
+      && [cover, identityBox, modeBox, ...actionBoxes].every((box) => box != null && box.x >= -1 && box.y >= -1
         && box.x + box.width <= width + 1 && box.y + box.height <= bottom.y + 1)
       && Math.abs(cover.height / cover.width - 1.5) < 0.03
-      && controls.slice(1).every((box) => box != null && box.height >= 44 && box.width >= 44
+      && actionBoxes.every((box) => box != null && box.height >= 44 && box.width >= 44
         && cover.width * cover.height > box.width * box.height)
+      && cover.width * cover.height > identityBox.width * identityBox.height
+      && modeBox != null && cover.width * cover.height > modeBox.width * modeBox.height
   }).toBe(true)
   await expect(identity).not.toBeEmpty()
 }
