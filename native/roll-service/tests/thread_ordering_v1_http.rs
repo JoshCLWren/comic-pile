@@ -1511,7 +1511,7 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     assert_eq!(bootstrap_status, StatusCode::OK, "{bootstrap_body:?}");
     let active = bootstrap_body["active_thread"]
         .as_object()
-        .expect("bootstrap should report the pending offer as active_thread");
+        .unwrap_or_else(|| { eprintln!("BOOTSTRAP_BODY={bootstrap_body}"); panic!("bootstrap should report the pending offer as active_thread"); });
     assert_eq!(
         active["id"].as_i64().unwrap(),
         pick as i64,
