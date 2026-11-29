@@ -355,11 +355,12 @@ async function installReplacementRoutes(
     new RegExp(`/api/v2/reading-lists/(\\d+)/replacements:undo(?:\\?|$)`),
     async (route: Route) => {
       const request = route.request()
-      console.log('UNDO-HANDLER', request.method(), request.url())
+      console.log('UNDO-HANDLER', request.method(), request.url(), 'undos.len.before=', undos.length)
       if (request.method() !== 'POST') return route.continue()
       const listId = Number(request.url().match(/reading-lists\/(\d+)/)?.[1])
       const body = request.postDataJSON() as ReplacementUndoBody
       undos.push({ listId, method: request.method(), url: request.url(), body, response: {} as UndoCapture['response'] })
+      console.log('UNDO-PUSHED, len=', undos.length)
       const response = await route.fetch()
       const responseBody = await response.json() as UndoCapture['response']
       undos[undos.length-1].response = responseBody
