@@ -3,7 +3,7 @@ import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueI
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
-import { type ComicVineRelatedIssue } from '../../../services/api-comicvine'
+import { type ComicVineRelatedDiscoveryGroup, type ComicVineRelatedIssue } from '../../../services/api-comicvine'
 import { extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
 import AddToComicPileDialog from '../../../components/AddToComicPileDialog'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
@@ -184,6 +184,125 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
   )
   const summaries = creatorSummaries?.summaries ?? {}
   const coverage = creatorSummaries?.coverage ?? null
+
+  const renderDiscoveryGroupSection = (
+    kind: 'character' | 'team' | 'creator',
+    label: string,
+    groups: ComicVineRelatedDiscoveryGroup[],
+  ) => {
+    if (groups.length === 0) return null
+    const showAllGroups = showAllDiscoveryGroups[kind] ?? false
+    const visibleGroups = showAllGroups ? groups : groups.slice(0, STORY_ARC_LIMIT)
+    return (
+      <details className="group space-y-3">
+        <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
+          <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+            {label} ({groups.length})
+          </span>
+        </summary>
+        <div className="pl-6 pr-2 pb-2 space-y-3 border-l border-[var(--theme-border)]">
+          {visibleGroups.map((group) => {
+            const groupKey = `${kind}:${group.entity_id}`
+            const isExpanded = showAllDiscoveryRelatedIssues[groupKey] ?? false
+            const displayedIssues = isExpanded ? group.related_issues : group.related_issues.slice(0, RELATED_ISSUES_PER_ARC_LIMIT)
+            const hasMore = group.related_issues.length > RELATED_ISSUES_PER_ARC_LIMIT
+            return (
+              <section key={groupKey} className="space-y-2">
+                <h3 className="text-xs font-bold text-[var(--theme-continuity-accent)]">{group.name}</h3>
+                <p className="text-[9px] text-[var(--theme-text-dim)]">
+                  {group.related_issues.filter((issue) => issue.comicpile_matches.length > 0).length} in ComicPile ·{' '}
+                  {group.related_issues.filter((issue) => issue.comicpile_matches.length === 0).length} missing
+                  {group.total_related_count != null && group.total_related_count > group.related_issues.length && (
+                    <span className="ml-1 text-[var(--theme-text-muted)]">({group.related_issues.length} of {group.total_related_count} shown)</span>
+                  )}
+                </p>
+                <p className="text-[9px] text-[var(--theme-text-dim)]">Related by shared {kind}.</p>
+                <div className="space-y-1.5" data-testid={`related-${kind}-issue-list`}>
+                  {displayedIssues.map((issue) => {
+                    const identity = extractComicIdentity(issue, issue.comicpile_matches)
+                    const state = getMemberState(issue)
+                    const stateLabel = getStateLabel(state)
+                    const stateColorClass = getStateColorClass(state)
+                    return (
+                      <div key={issue.comicvine_issue_id} className="p-2 rounded-lg bg-[var(--theme-bg-page)]/15 border border-[var(--theme-border)]">
+                        <div className="flex gap-2 justify-between items-start">
+                          <div className="flex-1 min-w-0">
+                            <span className="text-[11px] font-bold text-[var(--theme-text-primary)] truncate block">{identity.primary}</span>
+                            {identity.secondary && (
+                              <span className="text-[10px] text-[var(--theme-text-dim)] truncate block">{identity.secondary}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`text-[9px] font-bold shrink-0 ${stateColorClass}`}
+                              aria-label={`Status: ${stateLabel}`}
+                            >
+                              {stateLabel}
+                            </span>
+                            {state === 'missing' && (
+                              <button
+                                type="button"
+                                onClick={() => handleAddToComicPile(identity, issue, group.related_issues, null)}
+                                className="inline-flex min-h-6 items-center text-[9px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] shrink-0 px-2 rounded border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                                aria-label={`Add ${identity.primary} to ComicPile`}
+                              >
+                                Add to ComicPile
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {issue.comicpile_matches.map((match) => (
+                          <CompactIssueCardTrigger
+                            key={match.issue_id}
+                            issueId={match.issue_id}
+                            card={cardsByIssue.get(match.issue_id)}
+                            threadTitle={match.thread_title}
+                            issueNumber={match.issue_number}
+                            status={match.status}
+                            hideTitle={issue.comicpile_matches.length === 1}
+                          />
+                        ))}
+                      </div>
+                    )
+                  })}
+                  {hasMore && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllDiscoveryRelatedIssues((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
+                      className="w-full inline-flex min-h-6 items-center text-left text-[10px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
+                      aria-expanded={isExpanded}
+                    >
+                      {isExpanded ? 'Show fewer' : `Show all ${group.related_issues.length} issues`}
+                    </button>
+                  )}
+                </div>
+                {group.comicvine_url && (
+                  <a
+                    href={group.comicvine_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-8 items-center text-xs font-bold text-[var(--theme-continuity-accent)] hover:text-[var(--theme-continuity-accent)] mt-2"
+                  >
+                    View {kind} on ComicVine
+                  </a>
+                )}
+              </section>
+            )
+          })}
+          {groups.length > STORY_ARC_LIMIT && (
+            <button
+              type="button"
+              onClick={() => setShowAllDiscoveryGroups((prev) => ({ ...prev, [kind]: !prev[kind] }))}
+              className="w-full inline-flex min-h-6 items-center text-left text-[10px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
+              aria-expanded={showAllGroups}
+            >
+              {showAllGroups ? `Show fewer ${label.toLowerCase()}` : `Show all ${groups.length} ${label.toLowerCase()}`}
+            </button>
+          )}
+        </div>
+      </details>
+    )
+  }
 
   if (!issueId) return null
   if (isLoading) {
