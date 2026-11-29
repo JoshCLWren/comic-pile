@@ -369,6 +369,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         uri,
         &reader,
         Some(json!({
+            "comicvine_arc_id": 50,
             "confirm": true,
             "expected_revision": revision,
             "issue_ids": [second, first],
@@ -485,7 +486,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
         "POST",
         "/api/v2/storyArcGroups:createReadingList",
         &reader,
-        Some(json!({"confirm": true, "expected_revision": revision})),
+        Some(json!({"comicvine_arc_id": 60, "confirm": true, "expected_revision": revision})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{list}");
@@ -509,7 +510,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
         "POST",
         "/api/v2/storyArcGroups:createReadingList",
         &outsider,
-        Some(json!({"confirm": true, "expected_revision": revision})),
+        Some(json!({"comicvine_arc_id": 60, "confirm": true, "expected_revision": revision})),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{forbidden}");
@@ -552,7 +553,7 @@ async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
         "POST",
         "/api/v2/storyArcGroups:createReadingList",
         &reader,
-        Some(json!({"confirm": true, "expected_revision": "x"})),
+        Some(json!({"comicvine_arc_id": 999, "confirm": true, "expected_revision": "x"})),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
