@@ -177,11 +177,14 @@ it('calls every remaining API resource endpoint', async () => {
   await preferencesApi.patch({})
   await authApi.forgotPassword({ email: 'reader@example.com' })
   await authApi.resetPassword({ token: 'single-use', new_password: 'hunter2-hunter2' })
+<<<<<<< ours
   expect(post).toHaveBeenCalledWith('/v2/threads/1/issues', { issue_range: '1-3' })
   expect(get).toHaveBeenCalledWith('/v2/threads/1/issues', {
     params: { page_size: 100, page_token: undefined },
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
+=======
+>>>>>>> theirs
   expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', undefined)
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})

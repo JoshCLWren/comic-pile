@@ -56,9 +56,13 @@
       "rollout_status": "slice-open",
       "needs_owner_issue": false,
       "runtime": "native-rust",
+<<<<<<< ours
       "consumers": [
         "frontend/src/services/api-bug-reports.ts"
       ]
+=======
+      "consumers": []
+>>>>>>> theirs
     },
     {
       "method": "GET",
