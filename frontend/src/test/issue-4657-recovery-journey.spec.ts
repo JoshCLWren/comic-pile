@@ -332,6 +332,9 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
       .then((values) => console.log('SYNTHETIC CONSOLE', JSON.stringify(values).slice(0, 1600)))
   })
   page.on('pageerror', (error) => console.log('SYNTHETIC PAGEERROR', error.message.slice(0, 400)))
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') console.log('SYNTHETIC REQUEST', request.method(), request.url())
+  })
   await installSyntheticApi(page, state)
   await openReader(page)
 
