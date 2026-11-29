@@ -20,6 +20,7 @@
     "metrics",
     "preferences",
     "queue-exclusions",
+    "reader-stats",
     "reading-mode",
     "reading-order-groups",
     "reading-orders",
@@ -39,7 +40,7 @@
       "methods": [
         "GET"
       ],
-      "dest": "/api/native_roll.rs"
+      "dest": "/api/native_api.rs"
     },
     {
       "src": "^/api/v2/continuity-plans/[0-9]+/recovery$",
@@ -47,7 +48,7 @@
         "GET",
         "POST"
       ],
-      "dest": "/api/native_roll.rs"
+      "dest": "/api/native_api.rs"
     }
   ]
 }
