@@ -457,6 +457,26 @@ jobs:
       - name: Require a DB-backed HTTP test for every native route module
         run: node scripts/check_native_route_db_tests.mjs
 
+  native-db-resilience-guard:
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true'
+    name: Native DB Resilience Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Test the database resilience checker
+        run: node --test scripts/check_db_resilience_contract.test.mjs
+      - name: Require the shared database budget on every live path
+        run: node scripts/check_db_resilience_contract.mjs
+
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
