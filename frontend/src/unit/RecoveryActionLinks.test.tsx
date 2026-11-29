@@ -95,6 +95,12 @@ describe('#4657 recovery deep links', () => {
     expect(screen.queryByTestId('recovery-review-reading-order')).not.toBeInTheDocument()
   })
 
+  it('does not invent a recovery control for an unknown blocker with an issue id', () => {
+    renderLinks({ ...BASE, blockers: [{ label: 'Unclassified blocker', threadId: 78, issueId: 90 }] })
+    expect(screen.queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('recovery-review-reading-order')).not.toBeInTheDocument()
+  })
+
   it('uses the named prerequisite thread when the engine has no exact issue id', () => {
     renderLinks({
       ...BASE,
