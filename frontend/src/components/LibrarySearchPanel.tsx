@@ -4,7 +4,12 @@ import { useLibraryFacets, useLibrarySearch, hasLibraryFilters } from '../hooks/
 import type { LibrarySearchKeyOptions } from '../query/queryKeys'
 import type { LibraryFacetsResponse } from '../services/api-library-search'
 
-const FACET_PARAM: Record<string, keyof LibrarySearchKeyOptions> = {
+type Selection = Pick<
+  LibrarySearchKeyOptions,
+  'tag' | 'character' | 'team' | 'creator' | 'story_arc'
+>
+
+const FACET_PARAM: Record<string, keyof Selection> = {
   character: 'character',
   team: 'team',
   creator: 'creator',
@@ -55,7 +60,7 @@ export default function LibrarySearchPanel({
   const [draft, setDraft] = useState('')
   const [q, setQ] = useState('')
   const [scope, setScope] = useState<'library' | 'queue'>(initialScope)
-  const [selection, setSelection] = useState<Omit<LibrarySearchKeyOptions, 'q' | 'scope'>>({})
+  const [selection, setSelection] = useState<Selection>({})
 
   useEffect(() => {
     const handle = setTimeout(() => setQ(draft.trim()), 300)
@@ -166,9 +171,7 @@ export default function LibrarySearchPanel({
                 <ul className="flex flex-wrap gap-2">
                   {group.values.map((value) => {
                     const selected = isSelected(
-                      selection[FACET_PARAM[group.kind] as keyof typeof selection] as
-                        | string
-                        | undefined,
+                      selection[FACET_PARAM[group.kind]],
                       value.value,
                     )
                     return (

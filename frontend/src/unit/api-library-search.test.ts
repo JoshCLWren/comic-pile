@@ -1,0 +1,62 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createLibrarySearchApi } from '../services/api-library-search'
+import { createHttpClientStub } from './httpClientStub'
+import { queryKeys } from '../query/queryKeys'
+import { hasLibraryFilters, useLibraryFacets } from '../hooks/useLibrarySearch'
+
+const client = createHttpClientStub()
+const api = createLibrarySearchApi(client)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('librarySearchApi (issue #5959)', () => {
+  it('reads facets and search through the generated native v2 client', async () => {
+    client.get.mockResolvedValueOnce({ groups: [], query: null })
+    client.get.mockResolvedValueOnce({ items: [], next_page_token: null, scope: 'queue' })
+
+    await api.facets({ q: 'Hero', limit: 12 })
+    await api.search({ scope: 'queue', character: '11,12', tag: '4', limit: 25 })
+
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/library/facets', {
+      params: { q: 'Hero', limit: 12 },
+    })
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/library/search', {
+      params: { scope: 'queue', character: '11,12', tag: '4', limit: 25 },
+    })
+  })
+
+  it('keeps canonical query keys independent of the continuation token', () => {
+    const list = queryKeys.librarySearch.list({ q: ' x ', scope: 'queue', character: '11' })
+    const page = queryKeys.librarySearch.page({
+      q: 'x',
+      scope: 'queue',
+      character: '11',
+      pageToken: 'token',
+    })
+    expect(list).toEqual(['library-search', 'search', {
+      q: 'x',
+      scope: 'queue',
+      tag: null,
+      character: '11',
+      team: null,
+      creator: null,
+      story_arc: null,
+    }])
+    expect(page.slice(0, -1)).toEqual(list)
+    expect(queryKeys.librarySearch.facets('  Hero ')).toEqual([
+      'library-search',
+      'facets',
+      { q: 'Hero' },
+    ])
+  })
+
+  it('only enables search when a visible filter is active', () => {
+    expect(hasLibraryFilters({ scope: 'queue' })).toBe(false)
+    expect(hasLibraryFilters({ scope: 'queue', q: '  ' })).toBe(false)
+    expect(hasLibraryFilters({ scope: 'queue', story_arc: '7' })).toBe(true)
+    expect(typeof useLibraryFacets).toBe('function')
+  })
+})
