@@ -952,7 +952,7 @@ export default function Dice3D({
     canvas.style.left = '50%';
     canvas.style.transform = 'translate(-50%, -50%)';
 
-    // Cover art lives in a DOM layer over the canvas (#6104): plain <img>
+    // Cover art lives in a DOM layer over the canvas (#6104): plain image
     // elements projected with CSS matrix3d, never WebGL textures.
     const artLayer = new DiceArtLayer(container);
     artLayer.syncBox(w, h, canvas.style.transform);

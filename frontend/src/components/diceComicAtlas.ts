@@ -132,7 +132,7 @@ export function createComicTextureAtlas(
         ctx.textBaseline = 'middle';
         ctx.fillText(i.toString(), x + tileSize * (0.5 + textOffsetX), y + tileSize * (0.5 + textOffsetY));
       } else if (face.coverUrl) {
-        // The cover itself is a DOM <img> projected over this face (#6104), so
+        // The cover itself is a DOM image element projected over this face (#6104), so
         // WebGL never reads cross-origin pixels. This tile is only the seam
         // and the numeral fallback that shows while the image loads or if it
         // fails.

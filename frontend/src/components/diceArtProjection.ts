@@ -4,7 +4,7 @@
  * The die stays a three.js mesh for geometry, lighting and motion. Cover art is
  * never uploaded to WebGL or drawn to a canvas (that needs CORS-readable pixels,
  * which the cover CDN does not send). Instead each face's cover is an ordinary
- * `<img>` placed with a CSS `matrix3d` that is the homography from the image
+ * image element placed with a CSS `matrix3d` that is the homography from the image
  * box to the face's projected screen quad, recomputed every frame.
  *
  * Everything here uses plain numbers and column-major 4x4 arrays (three.js

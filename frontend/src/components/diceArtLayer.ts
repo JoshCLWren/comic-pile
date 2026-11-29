@@ -43,7 +43,7 @@ interface ArtFace {
 }
 
 /**
- * DOM layer that paints each face's cover as a plain `<img>` projected with CSS
+ * DOM layer that paints each face's cover as a plain image element projected with CSS
  * `matrix3d` (#6104). It never reads cover pixels, so cross-origin art that
  * sends no CORS headers still renders. Faces without art, or whose image fails,
  * keep the numeral already painted in the WebGL atlas beneath.
