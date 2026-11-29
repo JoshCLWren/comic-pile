@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   getDiceFaceCount,
-  getSquareCoverCrop,
   getWinningDiceFaceArt,
   resolveDiceFaceArt,
 } from '../components/diceFaceArt'
@@ -119,21 +118,5 @@ describe('comic-faced dice artwork resolution', () => {
   it('falls back to six faces for an unsupported die size', () => {
     expect(getDiceFaceCount(7)).toBe(6)
     expect(resolveDiceFaceArt(exactFaces(6), 7)).toHaveLength(6)
-  })
-})
-
-describe('square cover crop', () => {
-  it('center crops a portrait cover without stretching or letterboxing', () => {
-    expect(getSquareCoverCrop(400, 600)).toEqual({ sourceX: 0, sourceY: 100, sourceSize: 400 })
-  })
-
-  it('center crops a landscape cover', () => {
-    expect(getSquareCoverCrop(600, 400)).toEqual({ sourceX: 100, sourceY: 0, sourceSize: 400 })
-  })
-
-  it('uses the full source for a square cover and rejects malformed sizes', () => {
-    expect(getSquareCoverCrop(300, 300)).toEqual({ sourceX: 0, sourceY: 0, sourceSize: 300 })
-    expect(getSquareCoverCrop(0, 400)).toBeNull()
-    expect(getSquareCoverCrop(400, Number.NaN)).toBeNull()
   })
 })

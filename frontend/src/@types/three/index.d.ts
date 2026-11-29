@@ -38,6 +38,8 @@ declare module 'three' {
       set(x: number, y: number, z: number): void
     }
     castShadow: boolean
+    matrixWorld: { elements: number[] }
+    updateMatrixWorld(force?: boolean): void
   }
 
   export class Scene {
@@ -49,6 +51,9 @@ declare module 'three' {
     constructor(fov: number, aspect: number, near: number, far: number)
     position: Vector3
     aspect: number
+    matrixWorldInverse: { elements: number[] }
+    projectionMatrix: { elements: number[] }
+    updateMatrixWorld(force?: boolean): void
     updateProjectionMatrix(): void
   }
 

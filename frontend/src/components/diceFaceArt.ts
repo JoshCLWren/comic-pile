@@ -7,12 +7,6 @@ export interface ResolvedDiceFaceArt extends DiceFaceArt {
   state: DiceFaceArtState
 }
 
-export interface SquareCoverCrop {
-  sourceX: number
-  sourceY: number
-  sourceSize: number
-}
-
 const REAL_SOLID_FACE_COUNTS: Record<Extract<DiceSide, 2 | 4 | 6 | 8 | 10 | 12 | 20>, number> = {
   2: 2,
   4: 4,
@@ -83,20 +77,4 @@ export function getWinningDiceFaceArt(
     ? (value === 2 ? 2 : 1)
     : Math.max(1, Math.min(Math.trunc(value) || 1, faces.length))
   return faces[boundedFace - 1]
-}
-
-/**
- * Center crop a rectangular cover to a square texture region. Preserves aspect
- * ratio and never letterboxes or stretches the original artwork.
- */
-export function getSquareCoverCrop(sourceWidth: number, sourceHeight: number): SquareCoverCrop | null {
-  if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight)) return null
-  if (sourceWidth <= 0 || sourceHeight <= 0) return null
-
-  const sourceSize = Math.min(sourceWidth, sourceHeight)
-  return {
-    sourceX: (sourceWidth - sourceSize) / 2,
-    sourceY: (sourceHeight - sourceSize) / 2,
-    sourceSize,
-  }
 }

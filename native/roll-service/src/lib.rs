@@ -36,7 +36,6 @@ pub mod factory_github_oauth;
 pub mod factory_github_runs;
 pub mod frontier_audit;
 pub mod identity_inbox;
-pub mod image_proxy;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
 pub mod issue_identity;
@@ -649,7 +648,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(|| async { Json(serde_json::json!({"status": "ok"})) }),
         )
         // #6104: authenticated, allowlisted cover proxy for WebGL textures
-        .route("/api/v2/images/proxy", get(image_proxy::image_proxy))
         .route("/api/v2/auth/register", post(auth::handlers::register))
         .route("/api/v2/auth/login", post(auth::handlers::login))
         .route("/api/v2/auth/refresh", post(auth::handlers::refresh))

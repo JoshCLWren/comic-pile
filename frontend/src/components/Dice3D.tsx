@@ -2,9 +2,9 @@ import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
 import { buildD10Faces } from './d10Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
-import ImageWithLoading from './ImageWithLoading'
-import { coverUrlForDisplay } from '../utils/coverImageSource'
-import { getWinningDiceFaceArt } from './diceFaceArt'
+import { DiceFallbackSurface } from './DiceFallbackSurface'
+import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
+import { DiceArtLayer, buildFaceFramesForDie } from './diceArtLayer'
 import {
   buildNumberNormals,
   createComicTextureAtlas,
@@ -871,7 +871,7 @@ export default function Dice3D({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
   const meshRef = useRef<THREE.Mesh | null>(null)
-  const atlasRef = useRef<DiceTextureAtlas | null>(null)
+  const artLayerRef = useRef<DiceArtLayer | null>(null)
   const artGenerationRef = useRef(0)
   const targetRotationRef = useRef<FaceRotation | null>(null)
   const numberNormalsRef = useRef<NumberNormals | null>(null)
@@ -934,6 +934,7 @@ export default function Dice3D({
       camera.aspect = nextW / nextH;
       camera.updateProjectionMatrix();
       renderer.setSize(nextW, nextH);
+      artLayerRef.current?.syncBox(nextW, nextH, '');
     };
 
     let resizeObserver: ResizeObserver | null = null;
@@ -950,6 +951,12 @@ export default function Dice3D({
     canvas.style.top = '50%';
     canvas.style.left = '50%';
     canvas.style.transform = 'translate(-50%, -50%)';
+
+    // Cover art lives in a DOM layer over the canvas (#6104): plain <img>
+    // elements projected with CSS matrix3d, never WebGL textures.
+    const artLayer = new DiceArtLayer(container);
+    artLayer.syncBox(w, h, canvas.style.transform);
+    artLayerRef.current = artLayer;
 
     const handleContextLost = (event: Event) => {
       event.preventDefault();
@@ -971,10 +978,11 @@ export default function Dice3D({
     return () => {
       if (resizeObserver) resizeObserver.disconnect();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
+      artLayer.dispose();
+      artLayerRef.current = null;
       if (container && renderer.domElement && renderer.domElement.parentNode) {
         renderer.domElement.parentNode.removeChild(renderer.domElement);
       }
-      atlasRef.current?.cancelImageLoads?.();
       if (meshRef.current) {
         scene.remove(meshRef.current);
         if (meshRef.current.geometry) meshRef.current.geometry.dispose();
@@ -1000,7 +1008,6 @@ export default function Dice3D({
   useEffect(() => {
     if (!sceneRef.current) return;
 
-    atlasRef.current?.cancelImageLoads?.();
     if (meshRef.current) {
       sceneRef.current.remove(meshRef.current);
       if (meshRef.current.geometry) meshRef.current.geometry.dispose();
@@ -1018,14 +1025,22 @@ export default function Dice3D({
     const atlasInfo: DiceTextureAtlas = currentFaceArt === null
       ? createTextureAtlas(sides, resolvedConfig)
       : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt);
-    atlasRef.current = atlasInfo
-    const artGeneration = ++artGenerationRef.current
-    setArtReady(false)
-    void atlasInfo.artworkReady?.then(() => {
-      if (artGenerationRef.current === artGeneration) setArtReady(true)
-    })
     const geometry = buildGeometry(sides, atlasInfo);
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
+    const artGeneration = ++artGenerationRef.current
+    setArtReady(false)
+    const artLayer = artLayerRef.current
+    if (artLayer && currentFaceArt !== null) {
+      const frames = buildFaceFramesForDie(geometry, atlasInfo.cols, atlasInfo.rows, sides)
+      void artLayer
+        .setFaces(frames, resolveDiceFaceArt(currentFaceArt, sides), sides)
+        .then(() => {
+          if (artGenerationRef.current === artGeneration) setArtReady(true)
+        })
+    } else {
+      artLayer?.setFaces(new Map(), [], sides)
+      if (currentFaceArt !== null) setArtReady(true)
+    }
     const material = new THREE.MeshStandardMaterial({
       map: atlasInfo.texture,
       // Exact provider artwork must not be tinted by the numeral-era die role.
@@ -1094,6 +1109,7 @@ export default function Dice3D({
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
+        artLayerRef.current?.setHidden(rolling);
         const isIdleRotating = !freeze && !lockMotion && !rolling && !targetRotationRef.current;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
@@ -1104,6 +1120,11 @@ export default function Dice3D({
           rendererRef.current.domElement.style.transform =
             `translate(calc(-50% + ${easedX.toFixed(2)}px), calc(-50% + ${easedY.toFixed(2)}px))`;
         }
+        // The art layer rides the same optical-centring transform as the canvas
+        // and is re-projected from the freshly rendered mesh pose every frame.
+        const { w, h } = viewportSizeRef.current;
+        artLayerRef.current?.syncBox(w, h, rendererRef.current.domElement.style.transform);
+        artLayerRef.current?.update(meshRef.current, cameraRef.current, w, h);
       }
 
       animationFrameId = requestAnimationFrame(animate);
@@ -1125,6 +1146,7 @@ export default function Dice3D({
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes.
   useEffect(() => {
+    artLayerRef.current?.setWinningFace(sides === 2 ? (value === 2 ? 2 : 1) : value)
     if (!isRolling && meshRef.current) {
       // Keep d2 strictly binary and settle on an upright face after a flip.
       const nextRotation = sides === 2
@@ -1148,34 +1170,7 @@ export default function Dice3D({
       data-art-ready={faceArt !== null ? String(artReady) : undefined}
       style={{ width: '100%', height: '100%', position: 'relative', pointerEvents: 'none' }}
     >
-      {showArtFallback && (
-        <div
-          data-testid="dice-3d-fallback"
-          data-die-face={winningFace.face}
-          data-issue-id={winningFace.issueId ?? ''}
-          className="dice-3d-fallback-surface"
-        >
-          {faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
-            <ImageWithLoading
-              src={coverUrlForDisplay(winningFace.coverUrl, 'compact') ?? ''}
-              alt=""
-              loading="eager"
-              className="dice-3d-fallback-art"
-            />
-          ) : (
-            <span className="dice-3d-fallback-label">
-              {faceArt !== null && winningFace.state === 'missing-art'
-                ? `Die face ${winningFace.face}`
-                : `Die face ${winningFace.face}`}
-            </span>
-          )}
-          {faceArt !== null && (
-            <span className="dice-3d-fallback-identity">
-              {winningFace.identityLabel ?? `Face ${winningFace.face}`}
-            </span>
-          )}
-        </div>
-      )}
+      {showArtFallback && <DiceFallbackSurface faceArt={faceArt} winningFace={winningFace} />}
     </div>
   )
 }
