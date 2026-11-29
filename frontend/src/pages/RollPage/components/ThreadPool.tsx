@@ -111,9 +111,18 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-1 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
+<<<<<<< HEAD
           {poolStatus !== 'ready' ? (
             <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
               Pool not current
+=======
+          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+            {poolStatus === 'ready' ? `${displayPool.length} in play` : 'Pool not current'}
+          </p>
+          {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
+            <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
+              Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
+>>>>>>> origin/main
             </p>
           ) : isMobile && underfilled ? (
             <details className="text-xs text-[var(--theme-text-muted)]">
@@ -149,7 +158,11 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
+<<<<<<< HEAD
       {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
+=======
+      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
+>>>>>>> origin/main
         {poolStatus === 'updating' ? (
           <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
             Updating the pool…
@@ -169,7 +182,11 @@ export function ThreadPool({
               </button>
             ) : null}
           </div>
+<<<<<<< HEAD
         ) : pool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+=======
+        ) : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+>>>>>>> origin/main
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
