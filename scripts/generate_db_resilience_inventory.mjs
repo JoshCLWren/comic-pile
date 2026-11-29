@@ -158,18 +158,19 @@ function moduleFiles(moduleName, root) {
   return candidates.filter(file => fs.existsSync(file));
 }
 
+const DOCUMENTED_DIRECT_ALLOW = new Map([
+  ['native/roll-service/src/db.rs', new Set(['DIRECT:state.pool.get'])],
+  ['native/roll-service/src/lib.rs', new Set(['DIRECT:Pool::builder'])],
+  [
+    'native/roll-service/src/test_support.rs',
+    new Set(['DIRECT:tokio_postgres::connect', 'DIRECT:Pool::builder']),
+  ],
+]);
+
 /** Detect DB access patterns in production source. */
-export function observeAccessPatterns(source) {
+export function observeAccessPatterns(source, file = '') {
   const prod = productionSource(source);
-  const patterns = new Set();
-  for (const marker of CANONICAL_MARKERS) {
-    if (prod.includes(marker)) patterns.add(marker.replace('(state', '(').replace('(', ''));
-  }
-  // Normalize marker names for stable reporting.
   const normalized = new Set();
-  for (const marker of CANONICAL_MARKERS) {
-    if (prod.includes(marker)) normalized.add(marker.replace(/\($/, ''));
-  }
   if (/\.pool\.get\(/.test(prod)) normalized.add('state.pool.get');
   if (/db::checkout\(/.test(prod)) normalized.add('db::checkout');
   if (/db::query_one_optional\(/.test(prod)) normalized.add('db::query_one_optional');
@@ -182,10 +183,20 @@ export function observeAccessPatterns(source) {
   }
   if (/db_budget\(/.test(prod)) normalized.add('db::db_budget');
   if (/begin_read\(|begin_write\(|with_transaction\(/.test(prod)) normalized.add('transaction-helper');
-  if (/tokio_postgres::connect\(/.test(prod)) normalized.add('DIRECT:tokio_postgres::connect');
   if (/\.pool\.try_get\(/.test(prod)) normalized.add('DIRECT:pool.try_get');
   if (/\.pool\.get_owned\(/.test(prod)) normalized.add('DIRECT:pool.get_owned');
+  if (/tokio_postgres::connect\(/.test(prod)) normalized.add('DIRECT:tokio_postgres::connect');
   if (/deadpool_postgres::Pool::builder\(/.test(prod)) normalized.add('DIRECT:Pool::builder');
+
+  const rel = file.split(path.sep).join('/');
+  const allowed = DOCUMENTED_DIRECT_ALLOW.get(rel) ?? new Set();
+  for (const pattern of Array.from(normalized)) {
+    if (pattern.startsWith('DIRECT:') && allowed.has(pattern)) {
+      normalized.delete(pattern);
+      const equivalent = pattern.replace('DIRECT:', 'documented:');
+      normalized.add(equivalent);
+    }
+  }
   return Array.from(normalized).sort();
 }
 

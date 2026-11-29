@@ -44,6 +44,57 @@ export function productionSource(source) {
 }
 
 /**
+ * Files whose production source may perform documented non-canonical DB access.
+ * Each entry must have a concrete reason; the guard still reports unexpected
+ * patterns in these files.
+ */
+const DOCUMENTED_EQUIVALENT_FILES = new Map([
+  [
+    path.join(SRC_DIR, 'db.rs').split(path.sep).join('/'),
+    {allow: ['pool.get', 'pool.status'], reason: 'canonical resilience implementation'},
+  ],
+  [
+    path.join(SRC_DIR, 'lib.rs').split(path.sep).join('/'),
+    {allow: ['Pool::builder'], reason: 'process startup builds the shared pool once'},
+  ],
+  [
+    path.join(SRC_DIR, 'test_support.rs').split(path.sep).join('/'),
+    {
+      allow: ['tokio_postgres::connect', 'Pool::builder'],
+      reason: 'test infrastructure compiled in-crate; not a production request path',
+    },
+  ],
+]);
+
+const BYPASS_PATTERNS = [
+  {
+    pattern: /\.pool\.get\s*\(/,
+    label: 'direct pool acquisition bypasses db::checkout (bounded recovery + probe)',
+    allow: 'pool.get',
+  },
+  {
+    pattern: /\.pool\.try_get\s*\(/,
+    label: 'direct pool.try_get bypasses db::checkout (bounded recovery + probe)',
+    allow: 'pool.try_get',
+  },
+  {
+    pattern: /\.pool\.get_owned\s*\(/,
+    label: 'direct pool.get_owned bypasses db::checkout (bounded recovery + probe)',
+    allow: 'pool.get_owned',
+  },
+  {
+    pattern: /\btokio_postgres::connect\s*\(/,
+    label: 'direct tokio_postgres::connect bypasses the canonical pooled resilience contract',
+    allow: 'tokio_postgres::connect',
+  },
+  {
+    pattern: /\bdeadpool_postgres::Pool::builder\s*\(/,
+    label: 'direct Pool::builder creates a pool outside the canonical startup/config path',
+    allow: 'Pool::builder',
+  },
+];
+
+/**
  * Find production-code violations in one Rust source file.
  *
  * @param {string} source Full Rust source.
@@ -53,12 +104,13 @@ export function productionSource(source) {
 export function findBypasses(source, file) {
   const findings = [];
   const prod = productionSource(source);
+  const documented = DOCUMENTED_EQUIVALENT_FILES.get(file);
   prod.split(/\r?\n/).forEach((line, index) => {
     const where = `${file}:${index + 1}`;
-    if (/\.pool\.get\(/.test(line) && file !== CANONICAL_ACQUIRE) {
-      findings.push(
-        `${where}: direct pool acquisition bypasses db::checkout (bounded recovery + probe)`,
-      );
+    for (const {pattern, label, allow} of BYPASS_PATTERNS) {
+      if (pattern.test(line) && !(documented?.allow.includes(allow))) {
+        findings.push(`${where}: ${label}`);
+      }
     }
   });
   const timeoutPattern = /tokio::time::timeout\(\s*state\.request_timeout\b/g;
@@ -159,12 +211,35 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
     findings.push(`${INVENTORY_PATH}: a live database-backed route is not covered by a family`);
   }
   const canonical = JSON.stringify(inventory.canonical_guarantees);
+  const documented = new Set(
+    (inventory.documented_equivalents ?? []).map(entry => String(entry.pattern ?? '')),
+  );
+  for (const required of ['db::checkout(', 'db::db_budget(']) {
+    if (!documented.has(required)) {
+      findings.push(`${INVENTORY_PATH}: documented_equivalents must include ${required}`);
+    }
+  }
   for (const family of inventory.route_families ?? []) {
     if (JSON.stringify(family.guarantees) !== canonical) {
       findings.push(`${INVENTORY_PATH}: ${family.family} does not inherit identical guarantees`);
     }
     if (!Array.isArray(family.operation_semantics) || family.operation_semantics.length === 0) {
       findings.push(`${INVENTORY_PATH}: ${family.family} has no operation semantics`);
+    }
+    if (!Array.isArray(family.handler_modules) || family.handler_modules.length === 0) {
+      findings.push(`${INVENTORY_PATH}: ${family.family} missing source-derived handler_modules`);
+    }
+    const observed = family.observed_access_patterns ?? [];
+    if (!Array.isArray(observed)) {
+      findings.push(`${INVENTORY_PATH}: ${family.family} observed_access_patterns must be an array`);
+      continue;
+    }
+    for (const pattern of observed) {
+      if (String(pattern).startsWith('DIRECT:')) {
+        findings.push(
+          `${INVENTORY_PATH}: ${family.family} has undocumented direct DB access ${pattern}`,
+        );
+      }
     }
   }
   const classes = new Map(
