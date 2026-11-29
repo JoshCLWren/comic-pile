@@ -16,10 +16,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
+import {buildInventory, INVENTORY_PATH} from './generate_db_resilience_inventory.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = path.join('native', 'roll-service', 'src');
 const CANONICAL_ACQUIRE = path.join(SRC_DIR, 'db.rs').split(path.sep).join('/');
+
+/** Required #6039 recovery invariants that must remain visible in db.rs. */
+const REQUIRED_DB_INVARIANTS = [
+  ['enum DbFailureClass', /enum DbFailureClass\b/],
+  ['wait/create/recycle classification', /TimeoutType::Wait[\s\S]*TimeoutType::Create[\s\S]*TimeoutType::Recycle/],
+  ['connection/transport classification', /is_transport_failure\(&error\)/],
+  ['permanent pool variants are not retried', /PoolError::Closed[\s\S]*PoolError::NoRuntimeSpecified/],
+  ['shared deadline across phases', /db_budget\(state\)/],
+  ['bounded attempt budget', /CHECKOUT_ATTEMPTS/],
+  ['full-jitter backoff', /rand::random::<u64>\(\)/],
+  ['structured warning recovery log', /tracing::warn!\([^;]*remaining_ms/s],
+  ['explicit retry decision', /fn retryable\(&self\)/],
+  ['failed-probe socket disposal', /Object::take\(connection\)/],
+];
 
 /** Strip the trailing `#[cfg(test)] mod tests { ... }` block from a source file. */
 export function productionSource(source) {
@@ -98,6 +113,77 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
     if (!/db_budget\(state\)/.test(body)) {
       findings.push(`${CANONICAL_ACQUIRE}: ${phase} must draw from db_budget(state)`);
     }
+  }
+
+  // A6/F1 regression: acquisition must re-enter the bounded recovery loop,
+  // never exit it with `?` before the retry classification runs.
+  const recoverStart = db.indexOf('async fn recover(');
+  if (recoverStart !== -1) {
+    const recoverEnd = db.indexOf('\n}', recoverStart);
+    const body = recoverEnd === -1 ? db.slice(recoverStart) : db.slice(recoverStart, recoverEnd);
+    if (/acquire\(state\)\.await\?/.test(body)) {
+      findings.push(`${CANONICAL_ACQUIRE}: recover() exits on a transient acquisition error`);
+    }
+    if (!/match acquire\(state\)\.await/.test(body)) {
+      findings.push(`${CANONICAL_ACQUIRE}: recover() must classify acquisition errors`);
+    }
+  }
+
+  for (const [label, pattern] of REQUIRED_DB_INVARIANTS) {
+    if (!pattern.test(db)) {
+      findings.push(`${CANONICAL_ACQUIRE}: missing ${label}`);
+    }
+  }
+
+  // API-wide coverage evidence (A9/A10/A11/A19): the inventory must be derived
+  // from the live census and every family must inherit identical guarantees.
+  const inventoryFile = path.join(root, INVENTORY_PATH);
+  let inventory;
+  try {
+    inventory = JSON.parse(fs.readFileSync(inventoryFile, 'utf8'));
+  } catch {
+    findings.push(`${INVENTORY_PATH}: missing or invalid route-family inventory`);
+    return findings;
+  }
+  const expected = buildInventory(root);
+  if (JSON.stringify(inventory) !== JSON.stringify(expected)) {
+    findings.push(`${INVENTORY_PATH}: stale; regenerate from the live route census`);
+  }
+  if (inventory.summary?.covered_routes !== inventory.summary?.live_routes) {
+    findings.push(`${INVENTORY_PATH}: a live database-backed route is not covered by a family`);
+  }
+  const canonical = JSON.stringify(inventory.canonical_guarantees);
+  for (const family of inventory.route_families ?? []) {
+    if (JSON.stringify(family.guarantees) !== canonical) {
+      findings.push(`${INVENTORY_PATH}: ${family.family} does not inherit identical guarantees`);
+    }
+    if (!Array.isArray(family.operation_semantics) || family.operation_semantics.length === 0) {
+      findings.push(`${INVENTORY_PATH}: ${family.family} has no operation semantics`);
+    }
+  }
+  const classes = new Map(
+    (inventory.failure_classification_and_recovery ?? []).map(row => [row.class, row]),
+  );
+  for (const [name, transient] of [
+    ['wait', true], ['create', true], ['recycle', true], ['connect', true], ['probe', true],
+    ['permanent', false], ['deadline', false], ['unknown-commit', false],
+  ]) {
+    const row = classes.get(name);
+    if (!row || row.transient !== transient || !row.recovery) {
+      findings.push(`${INVENTORY_PATH}: incomplete failure-class row ${name}`);
+    }
+  }
+  const phases = new Set((inventory.retry_boundaries ?? []).map(row => row.phase));
+  for (const phase of ['acquire', 'probe', 'statement-read', 'transaction-write', 'ambiguous-commit']) {
+    if (!phases.has(phase)) {
+      findings.push(`${INVENTORY_PATH}: missing operation-semantic retry boundary ${phase}`);
+    }
+  }
+  const writeBoundaries = (inventory.retry_boundaries ?? []).filter(
+    row => row.phase === 'transaction-write' || row.phase === 'ambiguous-commit',
+  );
+  if (writeBoundaries.some(row => row.replays_handler_sql !== false)) {
+    findings.push(`${INVENTORY_PATH}: write replay must never be allowed`);
   }
   return findings;
 }

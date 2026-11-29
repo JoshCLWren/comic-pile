@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "issue": 6039,
+  "generated_from": "docs/api/live-route-census.json",
+  "canonical_guarantees": [
+    "single-monotonic-request-deadline",
+    "bounded-acquire-and-probe-attempts",
+    "full-jitter-backoff",
+    "transient-only-retry-before-mutation",
+    "failed-socket-disposal",
+    "structured-warning-on-exhaustion",
+    "no-blind-write-replay",
+    "stable-public-error-contract"
+  ],
+  "failure_classification_and_recovery": [
+    {
+      "class": "wait",
+      "transient": true,
+      "recovery": "bounded-retry-before-mutation"
+    },
+    {
+      "class": "create",
+      "transient": true,
+      "recovery": "bounded-retry-before-mutation"
+    },
+    {
+      "class": "recycle",
+      "transient": true,
+      "recovery": "bounded-retry-before-mutation"
+    },
+    {
+      "class": "connect",
+      "transient": true,
+      "recovery": "bounded-retry-before-mutation"
+    },
+    {
+      "class": "probe",
+      "transient": true,
+      "recovery": "discard-socket-then-bounded-retry"
+    },
+    {
+      "class": "permanent",
+      "transient": false,
+      "recovery": "report-immediately-no-retry"
+    },
+    {
+      "class": "deadline",
+      "transient": false,
+      "recovery": "report-deadline-no-retry"
+    },
+    {
+      "class": "unknown-commit",
+      "transient": false,
+      "recovery": "reconcile-or-honest-recoverable-outcome"
+    }
+  ],
+  "retry_boundaries": [
+    {
+      "phase": "acquire",
+      "replays_handler_sql": false,
+      "bounded": true
+    },
+    {
+      "phase": "probe",
+      "replays_handler_sql": false,
+      "bounded": true
+    },
+    {
+      "phase": "statement-read",
+      "replays_handler_sql": true,
+      "idempotent_only": true
+    },
+    {
+      "phase": "transaction-write",
+      "replays_handler_sql": false,
+      "confirmed_rollback_only": true
+    },
+    {
+      "phase": "ambiguous-commit",
+      "replays_handler_sql": false,
+      "reconcile": true
+    }
+  ],
+  "route_families": [
+    {
+      "family": "auth-and-credentials",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "auth-checkout"
+      ],
+      "route_count": 15,
+      "sample_routes": [
+        "GET /api/v2/auth/csrf",
+        "POST /api/v2/auth/forgot-password",
+        "POST /api/v2/auth/login",
+        "POST /api/v2/auth/logout",
+        "GET /api/v2/auth/me",
+        "POST /api/v2/auth/refresh"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "continuity-plans",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "transactional-mutation"
+      ],
+      "route_count": 16,
+      "sample_routes": [
+        "GET /api/v2/continuity-plans/",
+        "POST /api/v2/continuity-plans/",
+        "POST /api/v2/continuity-plans/from-reading-order",
+        "POST /api/v2/continuity-plans/release-sources/",
+        "PATCH /api/v2/continuity-plans/release-sources/{source_id}",
+        "DELETE /api/v2/continuity-plans/release-sources/{source_id}"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "creators-and-analytics",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "query"
+      ],
+      "route_count": 15,
+      "sample_routes": [
+        "GET /api/metrics",
+        "GET /api/v1/taste/discoveries",
+        "POST /api/v1/taste/discoveries/{signal_id}/dismiss",
+        "GET /api/v2/activity",
+        "GET /api/v2/creators",
+        "GET /api/v2/creators/compare"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "issues-and-ratings",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "transactional-mutation"
+      ],
+      "route_count": 30,
+      "sample_routes": [
+        "GET /api/v1/issue-identity/cbl-sources",
+        "GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
+        "POST /api/v1/issue-identity/cbl-sources/compare",
+        "GET /api/v1/issue-identity/cbl-sources/{list_id}",
+        "POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+        "GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "metadata-and-mapping",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "query",
+        "transactional-mutation"
+      ],
+      "route_count": 26,
+      "sample_routes": [
+        "GET /api/v1/issue-identity/cbl-sources/browse",
+        "GET /api/v1/issue-identity/cbl-sources/folders",
+        "GET /api/v2/comicvine/issues/{issue_id}/identity",
+        "POST /api/v2/comicvine/issues/{issue_id}/identity:confirm",
+        "POST /api/v2/comicvine/issues/{issue_id}/identity:replace",
+        "POST /api/v2/comicvine/issues/{issue_id}/metadata:correct"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "other-mounted",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "query",
+        "transactional-mutation"
+      ],
+      "route_count": 20,
+      "sample_routes": [
+        "POST /api/bug-reports/",
+        "GET /api/threads/{thread_id}",
+        "POST /api/v1/bug-reports/",
+        "POST /api/v1/threads/check-duplicates",
+        "GET /api/v1/threads/completed/threads",
+        "POST /api/v1/threads/groups:batch"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "queue-and-threads",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "transactional-mutation"
+      ],
+      "route_count": 22,
+      "sample_routes": [
+        "GET /api/v1/threads/excluded/threads",
+        "POST /api/v1/threads/reactivate",
+        "GET /api/v1/threads/stale",
+        "POST /api/v1/threads/{thread_id}",
+        "GET /api/v1/threads/{thread_id}/connected",
+        "GET /api/v1/threads/{thread_id}/dependency-order-check"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "reading-lists-plans-and-dependencies",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "query",
+        "transactional-mutation"
+      ],
+      "route_count": 34,
+      "sample_routes": [
+        "GET /api/v2/continuity-plans/{plan_id}/reader",
+        "GET /api/v2/continuity-plans/{plan_id}/recovery",
+        "POST /api/v2/continuity-plans/{plan_id}/recovery",
+        "GET /api/v2/cron/release-sync",
+        "GET /api/v2/dependencies/blocked",
+        "GET /api/v2/dependencies/{dependency_id}"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "reading-sessions-history-and-undo",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "session-transaction"
+      ],
+      "route_count": 9,
+      "sample_routes": [
+        "GET /api/v2/issues/{issue_id}/reader-context",
+        "POST /api/v2/reading-boundaries",
+        "POST /api/v2/reading-lists/{list_id}/replacements:undo",
+        "GET /api/v2/readingSessions",
+        "GET /api/v2/readingSessions/{session_id}",
+        "GET /api/v2/readingSessions/{session_id}/details"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "roll-and-option-e",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "roll-transaction"
+      ],
+      "route_count": 11,
+      "sample_routes": [
+        "GET /api/v2/demo-roll",
+        "POST /api/v2/readingSessions",
+        "GET /api/v2/roll/bootstrap",
+        "POST /api/v2/roll/dice-command",
+        "GET /api/v2/roll/die-state",
+        "POST /api/v2/roll/dismiss-pending"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    },
+    {
+      "family": "tags-and-preferences",
+      "access_pattern": "canonical-db-checkout",
+      "operation_semantics": [
+        "transactional-mutation"
+      ],
+      "route_count": 18,
+      "sample_routes": [
+        "GET /api/v1/users/me/taste-signals",
+        "PUT /api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict",
+        "GET /api/v2/tags",
+        "POST /api/v2/tags",
+        "GET /api/v2/tags/effective/issues/{issue_id}",
+        "GET /api/v2/tags/effective/plans/{plan_id}"
+      ],
+      "guarantees": [
+        "single-monotonic-request-deadline",
+        "bounded-acquire-and-probe-attempts",
+        "full-jitter-backoff",
+        "transient-only-retry-before-mutation",
+        "failed-socket-disposal",
+        "structured-warning-on-exhaustion",
+        "no-blind-write-replay",
+        "stable-public-error-contract"
+      ]
+    }
+  ],
+  "summary": {
+    "live_routes": 216,
+    "covered_routes": 216,
+    "family_count": 11
+  }
+}
