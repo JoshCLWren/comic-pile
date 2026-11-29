@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
@@ -639,13 +639,21 @@ describe('CustomCBLBuilder transactional replacement', () => {
   it('keeps the server Undo snapshot after navigation remounts the exact list editor', async () => {
     const user = userEvent.setup()
     const onListSelected = vi.fn()
-    const { unmount } = renderBuilder(vi.fn(), { initialListId: 9, onListSelected })
-    await openReview()
+    cblMocks.discover.mockResolvedValue([globalSource])
+    mocks.previewReplacement.mockResolvedValue(replacementPreview())
+    // An initialListId opens the builder directly, as the owned-list editor does.
+    renderBuilder(vi.fn(), { initialListId: 9, onListSelected })
+    await screen.findByText('Starman #55')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
+    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    await screen.findByTestId('confirm-replace')
     await user.click(screen.getByTestId('confirm-replace'))
     await waitFor(() => expect(onListSelected).toHaveBeenCalledWith(9))
     // The real page navigates to /reading-lists/9, remounting the builder with
     // the same owned list; the snapshot must survive that remount.
-    unmount()
+    cleanup()
     renderBuilder(vi.fn(), { initialListId: 9 })
     expect(screen.getByTestId('undo-replacement')).toBeInTheDocument()
     await user.click(screen.getByTestId('undo-replacement'))
