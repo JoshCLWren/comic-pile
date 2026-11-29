@@ -310,7 +310,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     assert_eq!(group["comicvine_arc_id"], 50);
     assert_eq!(group["order_known"], false, "{group}");
     let revision = group["revision"].as_str().unwrap().to_owned();
-    let uri = "/api/v2/storyArcGroups/50/reading-list:create";
+    let uri = "/api/v2/storyArcGroups:createReadingList";
 
     // No write without the explicit reviewed signal.
     let (status, body) = authed(
@@ -318,7 +318,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         "POST",
         uri,
         &reader,
-        Some(json!({"expected_revision": revision})),
+        Some(json!({"comicvine_arc_id": 50, "expected_revision": revision})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -334,7 +334,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         "POST",
         uri,
         &reader,
-        Some(json!({"confirm": true, "expected_revision": revision})),
+        Some(json!({"comicvine_arc_id": 50, "confirm": true, "expected_revision": revision})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -351,6 +351,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         uri,
         &reader,
         Some(json!({
+            "comicvine_arc_id": 50,
             "confirm": true,
             "expected_revision": "stale",
             "issue_ids": [second, first],
@@ -482,7 +483,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, list) = authed(
         &state,
         "POST",
-        "/api/v2/storyArcGroups/60/reading-list:create",
+        "/api/v2/storyArcGroups:createReadingList",
         &reader,
         Some(json!({"confirm": true, "expected_revision": revision})),
     )
@@ -506,7 +507,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, forbidden) = authed(
         &state,
         "POST",
-        "/api/v2/storyArcGroups/60/reading-list:create",
+        "/api/v2/storyArcGroups:createReadingList",
         &outsider,
         Some(json!({"confirm": true, "expected_revision": revision})),
     )
@@ -549,7 +550,7 @@ async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
     let (status, body) = authed(
         &state,
         "POST",
-        "/api/v2/storyArcGroups/999/reading-list:create",
+        "/api/v2/storyArcGroups:createReadingList",
         &reader,
         Some(json!({"confirm": true, "expected_revision": "x"})),
     )
