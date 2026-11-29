@@ -127,20 +127,17 @@ pub struct ReadingBoundaryExplanationV2 {
     pub blockers: Vec<ReadingBoundaryBlocker>,
 }
 
-/// Deployment-level capability for the canonical evaluator behind this batch.
+/// Capability of the canonical evaluator behind this batch.
 ///
-/// It mirrors the same `AppState::option_e` switch every handler resolves, so
-/// a client that has already observed one batch can skip the canonical read
-/// entirely on later loads when the evaluator cannot answer (`unavailable`)
-/// and consult the legacy blocking authority directly.
+/// The Reading List evaluator is the only blocking authority, so the server
+/// always reports `enabled`. `unavailable` is never emitted; it stays in the
+/// contract only so clients that still cache the capability keep working.
 #[derive(Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BoundaryEvaluator {
-    /// Option E evaluated every requested thread in this batch.
+    /// The evaluator evaluated every requested thread in this batch.
     Enabled,
-    /// The evaluator is not effective for this deployment: every explanation
-    /// in this batch carries `state: unavailable` and the stored
-    /// `threads.is_blocked` authority remains the blocking source of truth.
+    /// Never emitted by the server; retained for wire compatibility.
     Unavailable,
 }
 
@@ -761,7 +758,7 @@ async fn get_reading_boundary_explanations(
 ) -> Result<ReadingBoundaryBatchResponseV2, ApiError> {
     validate_thread_ids(&thread_ids)?;
     let requested: HashSet<i32> = thread_ids.iter().copied().collect();
-    // One RepeatableRead read-only snapshot for labels + Option E inputs so a
+    // One RepeatableRead read-only snapshot for labels + Reading List inputs so a
     // concurrent reading-list mutation cannot produce an internally
     // inconsistent explanation (#4347).
     let mut pending = crate::dice_api::Pending::new(db::checkout(state).await?);
@@ -783,11 +780,7 @@ async fn get_reading_boundary_explanations(
             tx.rollback().await.map_err(db::query_error)?;
             return Err(ApiError::NotFound(format!("Thread {thread_id} not found")));
         }
-        let validated = if state.option_e {
-            Some(option_inputs::load_validated_contained_in_transaction(&tx, user).await?)
-        } else {
-            None
-        };
+        let validated = option_inputs::load_validated_contained_in_transaction(&tx, user).await?;
         tx.rollback().await.map_err(db::query_error)?;
         Ok::<_, ApiError>((labels, validated))
     })
@@ -806,32 +799,6 @@ async fn get_reading_boundary_explanations(
             values
         }
     };
-    let Some(validated) = validated else {
-        // Legacy execution checks ownership above but never evaluates or exposes
-        // canonical eligibility. This is the frozen Python batch behavior and
-        // keeps the deployment-level signal consistent with every row.
-        let mut threads = HashMap::new();
-        for thread_id in thread_ids {
-            let thread = labels
-                .threads
-                .get(&thread_id)
-                .ok_or(ApiError::NotFound(format!("Thread {thread_id} not found")))?;
-            threads.insert(
-                thread_id,
-                ReadingBoundaryExplanationV2 {
-                    thread_id,
-                    state: BoundaryState::Unavailable,
-                    summary: format!("Option E is not active for {}.", thread.title),
-                    next: None,
-                    blockers: vec![],
-                },
-            );
-        }
-        return Ok(ReadingBoundaryBatchResponseV2 {
-            threads,
-            evaluator: BoundaryEvaluator::Unavailable,
-        });
-    };
     let snapshot = build_eligibility_snapshot(&validated, &labels, &requested)?;
 
     let mut threads = HashMap::new();
@@ -844,11 +811,7 @@ async fn get_reading_boundary_explanations(
 
     Ok(ReadingBoundaryBatchResponseV2 {
         threads,
-        evaluator: if state.option_e {
-            BoundaryEvaluator::Enabled
-        } else {
-            BoundaryEvaluator::Unavailable
-        },
+        evaluator: BoundaryEvaluator::Enabled,
     })
 }
 
