@@ -3,6 +3,7 @@ import type {
 } from '../services/api-custom-cbl'
 import type { ReadingListGate } from '../services/api-custom-cbl'
 import type { ReplaceEntry } from '../components/CblReplaceReviewPanel'
+import type { CblDecisionMap } from './cblAdoptionOwnership'
 import { isNumber, isObject, isString } from './runtimeChecks'
 
 /**
@@ -42,6 +43,19 @@ export interface ReplacementModel {
   unresolvedCount: number
   /** Evaluator rows keyed by canonical Issue ID, used to preserve decisions. */
   adoptionByIssue: Map<number, AdoptionEntryView>
+  /** Evaluator rows keyed by source position, for saved volume overrides. */
+  adoptionByPosition: Map<number, AdoptionEntryView>
+}
+
+/**
+ * Checklist choices already committed by the source-linked Add/Update flow.
+ * Per-occurrence decisions win over position-level volume decisions, which in
+ * turn win over series-name decisions (#4027 A7).
+ */
+export interface SavedReplacementChoices {
+  entry_decisions?: CblDecisionMap
+  series_overrides?: CblDecisionMap
+  series_decisions?: CblDecisionMap
 }
 
 function asGate(value: string): ReadingListGate {
