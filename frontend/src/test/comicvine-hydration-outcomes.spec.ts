@@ -90,7 +90,6 @@ async function openUnhydratedComicIdentity(
   await page.setViewportSize(DESKTOP_VIEWPORT)
   await createThread(page, {
     title,
-    format: 'Comic',
     issues_remaining: 3,
     total_issues: 3,
   })

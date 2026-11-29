@@ -63,7 +63,7 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 178 (178 native-rust + 0 python-fastapi).
+- Live v2 operations: 179 (179 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Full Python-handler surface: 15 operations (v1 15 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -103,7 +103,12 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5716 (1): `POST /api/v2/seriesMappings:preview -> native-rust`
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
 - #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
+- #6104 (1): `GET /api/v2/images/proxy -> native-rust`
 <!-- route-burndown:end -->
+
+### Route registration is per family (no shared registry)
+
+Routes are registered in `native/roll-service/src/routes/<family>.rs`: `mount` adds the inner-router routes and `ingress` adds the matching Vercel ingress allowlist routes (each dispatched to `native_dispatch`). Adding or changing a route edits only that family's file (plus the handler module and the route fragment). `native/roll-service/src/routes/mod.rs` gains a line only for a brand-new family; `lib.rs` keeps just the layers/fallbacks, and `api/native_api.rs` keeps only health/metrics/demo, the retired-alias 404 pins and the custom-method wildcard. Do not re-grow a central chain. The census, guards and inventories read these files through `scripts/route_sources.mjs`. The v1 retirement allowlist is derived in memory by `scripts/generate_live_route_census.mjs` and is never committed: a new v1 route or first-party v1 call fails CI unless `docs/api/v1-route-dispositions.json` names a specific owner issue.
 
 ### Route generation ownership (bot-owned)
 
@@ -112,6 +117,16 @@ Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (ex
 ### Generated API artifacts (never committed)
 
 `native/contracts/v2-runtime.openapi.json`, `native/contracts/same-path-runtime.openapi.json`, `native/contracts/threads-v2.openapi.json` and everything under `frontend/src/generated/` (`openapi.json`, `openapi.ts`, `frontend/src/generated/nativeV2Client.ts`) are gitignored build outputs. Parallel PRs must not share generated files (owner rule), so never `git add -f` them and never hand-edit them. `node scripts/generate_api_artifacts.mjs` produces them (Rust examples, then the Node schema/types/client generators); the frontend `pre*` pnpm hooks run it automatically. CI's `rust-ingress` job generates them (a failing generator fails the build), uploads them with the resolved ingress, and the frontend typecheck, tests, UI audit and Docker image consume that artifact; production deploy generates them before `vercel deploy`. A Rust DTO/route PR therefore changes only Rust source and fragments.
+
+## Source file size limit (500 lines, ratcheting)
+
+Source files (`.rs .ts .tsx .js .mjs .py .sql .css`) must stay at or under 500 lines. `scripts/check_file_size.py` enforces it in CI (`File Size Ratchet`, part of CI Summary) and in `scripts/lint.sh` (pre-commit and pre-push).
+
+- A new file over 500 lines fails. Split it by responsibility instead.
+- Files that already exceeded 500 lines have a record in `.file-size-baseline/<path with / replaced by __>.txt` (two lines: the path, then the cap). A baselined file may never grow past its cap, except for growth already present on the PR's base branch (`FILE_SIZE_BASE_REF`, default `origin/main`), which the PR had to merge; any growth beyond that still fails.
+- When you shrink a baselined file, lower its record in the same PR (the check fails if the cap is stale-high). When it reaches 500 lines or fewer, delete the record. Never raise a cap; never add a record for a new file.
+- Do not edit records except for the files your PR shrinks. There is deliberately no shared index, so parallel PRs do not conflict.
+- Excluded: `frontend/src/generated/`, `native/contracts/`, `native/migrate/migrations/` (append-only history), `tests/fixtures/`, `*.openapi.json`, lockfiles, vendor, dist, build output.
 
 ## MANDATORY: Frontend Visual Policy
 

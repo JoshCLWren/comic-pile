@@ -240,7 +240,6 @@ def test_regeneration_scope_allows_derived_census_and_catalogue_artifacts() -> N
         "docs/api/v2-route-inventory.json",
         "docs/api/route-fragments/vercel-rewrites.json",
         "docs/API_V1_CANONICAL.md",
-        "docs/api/v1-retirement-allowlist.json",
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
         "tests/test_route_fragment_guard.py",

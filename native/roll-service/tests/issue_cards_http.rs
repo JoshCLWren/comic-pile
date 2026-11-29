@@ -158,8 +158,8 @@ async fn authenticated_issue_cards_are_owner_scoped_and_bounded() {
 
     let hellboy_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, $2, 'Comic', 2, 1, 'active', NOW(), 3, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, $2, 2, 1, 'active', NOW(), 3, 'in_progress') RETURNING id",
             &[&owner_id, &"Hellboy in Hell"],
         )
         .await
@@ -167,8 +167,8 @@ async fn authenticated_issue_cards_are_owner_scoped_and_bounded() {
         .get(0);
     let bprd_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, $2, 'Comic', 1, 2, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, $2, 1, 2, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&owner_id, &"B.P.R.D."],
         )
         .await
@@ -176,8 +176,8 @@ async fn authenticated_issue_cards_are_owner_scoped_and_bounded() {
         .get(0);
     let foreign_thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, $2, 'Comic', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, $2, 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&stranger_id, &"Private run"],
         )
         .await
@@ -469,8 +469,8 @@ async fn issue_cards_find_cover_in_raw_provider_payload_image() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, $2, 'Comic', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, $2, 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&owner_id, &"Detective Comics"],
         )
         .await
@@ -535,8 +535,8 @@ async fn issue_cards_expose_alias_and_provider_issue_number() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, 'Saga', 'Comic', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, 'Saga', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&owner_id],
         )
         .await
@@ -601,8 +601,8 @@ async fn issue_patch_can_set_and_clear_alias() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, 'Saga', 'Comic', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, 'Saga', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&owner_id],
         )
         .await
@@ -668,8 +668,8 @@ async fn issue_cards_preserve_mixed_numbering_series_and_adjacent_volume() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, 'Saga', 'Comic', 5, 1, 'active', NOW(), 5, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, 'Saga', 5, 1, 'active', NOW(), 5, 'in_progress') RETURNING id",
             &[&owner_id],
         )
         .await
@@ -677,8 +677,8 @@ async fn issue_cards_preserve_mixed_numbering_series_and_adjacent_volume() {
         .get(0);
     let arc_thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, 'Adjacent arc', 'Comic', 1, 2, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, 'Adjacent arc', 1, 2, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&owner_id],
         )
         .await
@@ -854,8 +854,8 @@ async fn alias_only_patch_replays_identical_key_and_rejects_a_changed_payload() 
     let conn = state.pool.get().await.unwrap();
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
-             VALUES ($1, 'Saga', 'Comic', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at, total_issues, reading_progress)
+             VALUES ($1, 'Saga', 1, 1, 'active', NOW(), 1, 'in_progress') RETURNING id",
             &[&owner_id],
         )
         .await

@@ -105,9 +105,9 @@ async fn send(state: &Arc<AppState>, auth: (&str, &str), path: &str) -> (StatusC
 async fn insert_thread(state: &Arc<AppState>, user_id: i32, title: &str) -> i32 {
     let conn = state.pool.get().await.unwrap();
     conn.query_one(
-        "INSERT INTO threads (user_id, title, format, issues_remaining, status,
+        "INSERT INTO threads (user_id, title, issues_remaining, status,
                               queue_position, total_issues, reading_progress)
-         VALUES ($1, $2, 'Comic', 3, 'active', 1, 10, '0%') RETURNING id",
+         VALUES ($1, $2, 3, 'active', 1, 10, '0%') RETURNING id",
         &[&user_id, &title],
     )
     .await
