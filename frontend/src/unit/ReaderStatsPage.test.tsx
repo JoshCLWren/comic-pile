@@ -102,6 +102,10 @@ describe('ReaderStatsPage (#5694)', () => {
 
     expect(await screen.findByText('No recorded reads in this period')).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
+    // An empty period omits the zero-value dashboard instead of showing a wall of cards.
+    expect(screen.queryByText('Current streak')).toBeNull()
+    expect(screen.queryByText('Reading calendar')).toBeNull()
+    expect(screen.queryByTestId('reader-stats-calendar')).toBeNull()
   })
 
   it('distinguishes a reader with no History from an empty period', async () => {
@@ -120,6 +124,7 @@ describe('ReaderStatsPage (#5694)', () => {
     expect(await screen.findByText('No recorded history yet')).toBeDefined()
     expect(screen.queryByText('No recorded reads in this period')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByTestId('reader-stats-calendar')).toBeNull()
   })
 
   it('keeps a failed load distinct from an empty period and recovers on Retry', async () => {

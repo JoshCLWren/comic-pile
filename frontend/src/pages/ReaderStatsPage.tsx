@@ -246,24 +246,30 @@ export default function ReaderStatsPage() {
               {data.coverage_note}
             </p>
           ) : null}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-busy={isFetching}>
-            <Stat
-              label="Current streak"
-              value={`${data.current_streak} ${data.current_streak === 1 ? 'day' : 'days'}`}
-              note={
-                data.today_read
-                  ? 'Read today'
-                  : data.current_streak > 0
-                    ? 'No read today yet — yesterday still counts'
-                    : 'No read today yet'
-              }
-            />
-            <Stat label="Longest streak" value={`${data.longest_streak} days`} note={`In the last ${days} days`} />
-            <Stat label="Completed reads" value={`${data.total_reads}`} note="Reading actions, re-reads included" />
-            <Stat label="Distinct issues" value={`${data.distinct_issues}`} note="Unique owned issues read" />
-          </div>
-          <Calendar stats={data} />
-          <StatBreakdowns stats={data} />
+          {/* An empty period has no meaningful metrics to show: omit the
+              zero-value dashboard instead of rendering a wall of empty cards. */}
+          {data.total_reads > 0 ? (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-busy={isFetching}>
+                <Stat
+                  label="Current streak"
+                  value={`${data.current_streak} ${data.current_streak === 1 ? 'day' : 'days'}`}
+                  note={
+                    data.today_read
+                      ? 'Read today'
+                      : data.current_streak > 0
+                        ? 'No read today yet — yesterday still counts'
+                        : 'No read today yet'
+                  }
+                />
+                <Stat label="Longest streak" value={`${data.longest_streak} days`} note={`In the last ${days} days`} />
+                <Stat label="Completed reads" value={`${data.total_reads}`} note="Reading actions, re-reads included" />
+                <Stat label="Distinct issues" value={`${data.distinct_issues}`} note="Unique owned issues read" />
+              </div>
+              <Calendar stats={data} />
+              <StatBreakdowns stats={data} />
+            </>
+          ) : null}
         </>
       ) : null}
     </div>
