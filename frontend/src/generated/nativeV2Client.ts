@@ -287,7 +287,7 @@ export interface CreateReadingListRequest {
 export type CreateReadingListResponse = components['schemas']['ReadingList']
 
 export interface CreateReadingListFromStoryArcDocsRequest {
-  body: components['schemas']['NativeStoryArcReadingListCreate']
+  body: components['schemas']['StoryArcReadingListCreate']
 }
 
 export type CreateReadingListFromStoryArcDocsResponse = components['schemas']['ReadingList']

@@ -3265,40 +3265,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/story-arc-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated. */
-        get: operations["list_story_arc_groups_docs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/story-arc-groups/{arc_id}/reading-list:create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation. */
-        post: operations["create_reading_list_from_story_arc_docs"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/storyArcGroups": {
         parameters: {
             query?: never;
@@ -7221,22 +7187,6 @@ export interface components {
             /** Format: int32 */
             total_issues?: number | null;
         };
-        NativeStoryArcReadingListCreate: {
-            /**
-             * Format: int32
-             * @description Stable ComicVine arc id the reader reviewed.
-             */
-            comicvine_arc_id: number;
-            /** @description Explicit reviewed-creation signal. No list is written unless true. */
-            confirm?: boolean;
-            description?: string | null;
-            /** @description Revision from the preview the reader reviewed. */
-            expected_revision: string;
-            /** @description Reader-reviewed order. Required when provider order is unknown. */
-            issue_ids?: number[] | null;
-            mode?: string | null;
-            name?: string | null;
-        };
         /** @description Bulk creator credits for one thread (Python `ThreadIssueCreatorsResponse`). */
         NativeThreadIssueCreatorsResponse: {
             issues: components["schemas"]["NativeIssueCreatorsEntry"][];
@@ -9615,6 +9565,11 @@ export interface components {
             thread_title?: string | null;
         };
         StoryArcReadingListCreate: {
+            /**
+             * Format: int32
+             * @description Stable ComicVine arc id the reader reviewed.
+             */
+            comicvine_arc_id: number;
             /** @description Explicit reviewed-creation signal. No list is written unless true. */
             confirm?: boolean;
             description?: string | null;
@@ -19331,120 +19286,12 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Stable ComicVine story arc id */
-                arc_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StoryArcReadingListCreate"];
-            };
-        };
-        responses: {
-            /** @description Created Reading List */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingList"];
-                };
-            };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Story arc not owned */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Reviewed revision is stale or the reading graph would cycle */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Confirmation, reviewed order or owned membership is missing or invalid */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    list_story_arc_groups_docs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Groups per page, 1..=50. Defaults to 20. */
-                page_size: number | null;
-                /** @description Opaque offset token returned as `next_page_token`. */
-                page_token: string | null;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Story arc groups */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoryArcGroupList"];
-                };
-            };
-            /** @description Invalid pagination */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not authenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database temporarily unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    create_reading_list_from_story_arc_docs: {
-        parameters: {
-            query?: never;
-            header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NativeStoryArcReadingListCreate"];
+                "application/json": components["schemas"]["StoryArcReadingListCreate"];
             };
         };
         responses: {
