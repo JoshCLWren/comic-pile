@@ -144,15 +144,17 @@ fn invalid(message: impl Into<String>) -> ValidationError {
     }
 }
 
-/// Only explicit `origin=reader` prerequisites carry execution authority.
+/// Reader-authored and unknown-historical prerequisites carry execution authority.
 ///
-/// Converted and legacy-generated rows stay in the database as audit data, but
-/// they must never enter the canonical evaluator or its cycle validator.
+/// Converted rows stay in the database as audit data, but they must never enter
+/// the canonical evaluator or its cycle validator. Unknown historical
+/// prerequisites (origin NULL in storage, represented as "unknown") stay enforced
+/// without fabricated reader origins.
 fn authoritative_prerequisites(snapshot: &Snapshot) -> impl Iterator<Item = &Prerequisite> + '_ {
     snapshot
         .prerequisites
         .iter()
-        .filter(|prerequisite| prerequisite.origin == "reader")
+        .filter(|prerequisite| matches!(prerequisite.origin.as_str(), "reader" | "unknown"))
 }
 
 impl Snapshot {
@@ -210,7 +212,7 @@ impl Snapshot {
             prerequisites: inputs
                 .prerequisites
                 .iter()
-                .filter(|p| p.origin == "reader")
+                .filter(|p| matches!(p.origin.as_str(), "reader" | "unknown"))
                 .map(|p| Prerequisite {
                     prerequisite_id: p.prerequisite_id,
                     source_issue_id: p.source_issue_id,
@@ -280,7 +282,7 @@ impl Snapshot {
             referenced.extend(l.entries.iter().map(|e| e.issue_id));
         }
         for p in &self.prerequisites {
-            if !matches!(p.origin.as_str(), "reader" | "converted") {
+            if !matches!(p.origin.as_str(), "reader" | "converted" | "unknown") {
                 return Err(invalid(format!(
                     "Unknown prerequisite origin: {}",
                     p.origin
@@ -1452,6 +1454,57 @@ mod tests {
         });
         assert!(ValidatedReadingInputs::new(source.clone(), &BTreeMap::new()).is_ok());
         source.prerequisites[0].origin = "reader".into();
+        assert!(matches!(
+            ValidatedReadingInputs::new(source, &BTreeMap::new()),
+            Err(ValidationError::Cycle { .. })
+        ));
+    }
+
+    #[test]
+    fn unknown_historical_prerequisites_stay_enforced_without_fabricated_reader_origin() {
+        let snapshot = Snapshot {
+            threads: vec![Thread {
+                thread_id: 1,
+                name: "X-Force".into(),
+                comicvine_volume_id: None,
+            }],
+            issues: vec![
+                Issue {
+                    issue_id: 10,
+                    thread_id: 1,
+                    position: 1,
+                },
+                Issue {
+                    issue_id: 11,
+                    thread_id: 1,
+                    position: 2,
+                },
+            ],
+            lists: vec![],
+            prerequisites: vec![Prerequisite {
+                prerequisite_id: 77,
+                source_issue_id: 11,
+                target_issue_id: 10,
+                origin: "unknown".into(),
+                provenance: vec!["historical classification unknown".into()],
+            }],
+            excluded_issue_ids: BTreeSet::new(),
+        };
+        let ValidationError::Cycle { message, edges } = validate(&snapshot).unwrap_err() else {
+            panic!("expected an unknown-historical cycle")
+        };
+        assert!(message.contains("prerequisite 77 (unknown"), "{message}");
+        assert!(!message.contains("(reader)"), "{message}");
+        assert_eq!(edges.len(), 2);
+
+        let mut source = inputs();
+        source.prerequisites.push(OptionPrerequisite {
+            prerequisite_id: 78,
+            source_issue_id: 13,
+            target_issue_id: 12,
+            origin: "unknown".into(),
+            provenance: vec!["historical classification unknown".into()],
+        });
         assert!(matches!(
             ValidatedReadingInputs::new(source, &BTreeMap::new()),
             Err(ValidationError::Cycle { .. })

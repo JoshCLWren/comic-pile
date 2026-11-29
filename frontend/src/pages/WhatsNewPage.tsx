@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import type { Release } from '../services/api-releases'
 import { RELEASES_PAGE_SIZE, useReleases } from '../hooks/useReleases'
+import PublicPageFrame from '../components/public/PublicPageFrame'
 
 export const RELEASE_PAGE_SIZE = RELEASES_PAGE_SIZE
 
@@ -201,18 +202,12 @@ export default function WhatsNewPage() {
   }, [loading, loadingMore, isError, visibleReleases.length, hasMore, loadMore])
 
   return (
-    <section aria-labelledby="whats-new-title" className="mx-auto max-w-3xl pb-8">
-      <header className="mb-6 rounded-2xl border border-[var(--theme-comic-accent)]/20 bg-[var(--theme-bg-page)]/70 p-5 shadow-lg">
-        <p className="text-xs font-bold uppercase tracking-[0.22em] text-[var(--theme-comic-accent)]">
-          ComicPile release notes
-        </p>
-        <h1 id="whats-new-title" className="mt-2 text-3xl font-black text-[var(--theme-text-primary)]">
-          What&apos;s new
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-[var(--theme-text-muted)]">
-          Recent improvements, fixes, and new ways to manage your reading pile.
-        </p>
-      </header>
+    <PublicPageFrame
+      eyebrow="ComicPile release notes"
+      title="What's new"
+      description="Recent improvements, fixes, and new ways to manage your reading pile."
+      contentClassName="max-w-3xl"
+    >
 
       {loading && (
         <div role="status" className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/60 p-6 text-[var(--theme-text-muted)]">
@@ -278,6 +273,6 @@ export default function WhatsNewPage() {
           )}
         </div>
       )}
-    </section>
+    </PublicPageFrame>
   )
 }

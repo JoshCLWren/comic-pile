@@ -7432,7 +7432,7 @@
         "description": "The complete read-only audit response for one owner.",
         "properties": {
           "actionable_reader_prerequisites": {
-            "description": "Reader-authored prerequisites currently loaded with execution authority.",
+            "description": "Enforced prerequisites currently loaded with execution authority\n(reader-authored and unknown-historical).",
             "minimum": 0,
             "type": "integer"
           },
@@ -7477,6 +7477,17 @@
           "note": {
             "description": "Report-only disclaimer; the audit is never an execution input.",
             "type": "string"
+          },
+          "unknown_provenance_fingerprint": {
+            "description": "Stable fingerprint of `unknown_provenance_prerequisites` for the preflight receipt.",
+            "type": "string"
+          },
+          "unknown_provenance_prerequisites": {
+            "description": "Remaining unknown-provenance prerequisites still enforced without fabricated\nreader origins. This is the official planner preflight receipt input.",
+            "items": {
+              "$ref": "#/components/schemas/UnknownProvenancePrerequisite"
+            },
+            "type": "array"
           },
           "unprotected_frontiers": {
             "description": "Examined frontiers with no actionable Reading List constraint while inert\nlegacy evidence records possible reader intent: the reported gaps.",
@@ -19918,6 +19929,40 @@
         "required": [
           "session_id",
           "snapshots"
+        ],
+        "type": "object"
+      },
+      "UnknownProvenancePrerequisite": {
+        "description": "A remaining unknown-provenance prerequisite included in the preflight receipt.",
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "prerequisite_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "provenance": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_issue_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "target_issue_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prerequisite_id",
+          "source_issue_id",
+          "target_issue_id",
+          "origin",
+          "provenance"
         ],
         "type": "object"
       },
