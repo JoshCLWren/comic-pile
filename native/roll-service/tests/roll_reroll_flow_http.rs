@@ -459,7 +459,10 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     let (status, dismissed) = reader
         .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
         .await;
-    assert!(status.is_success(), "dismiss before manual dice: {status} {dismissed}");
+    assert!(
+        status.is_success(),
+        "dismiss before manual dice: {status} {dismissed}"
+    );
     assert_eq!(reader.pending().await, None);
 
     // Every manual die keeps the snooze and replenishes from the queue.
