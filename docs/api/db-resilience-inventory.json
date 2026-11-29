@@ -327,6 +327,7 @@
         "factory_github_runs",
         "library_search",
         "releases",
+        "story_arc_groups",
         "threads"
       ],
       "observed_access_patterns": [
