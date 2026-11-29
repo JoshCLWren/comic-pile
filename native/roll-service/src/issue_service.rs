@@ -2532,4 +2532,170 @@ mod tests {
         let err = validate(&req).unwrap_err();
         assert_eq!(err.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
+
+    /// #6039 / A11/A26: a transaction that fails before commit must leave no
+    /// effect, and a retry with the same idempotency key must produce exactly
+    /// one rating/read event, undo snapshot and Roll effect — never a replay
+    /// of an uncertain or rolled-back commit.
+    #[tokio::test]
+    async fn rollback_before_commit_then_replay_has_exactly_one_effect() {
+        let Some((mut client, _db_guard)) = roll_offer_fixture().await else {
+            return;
+        };
+        let user = AuthenticatedUser::for_test(1);
+        let request = roll_offer(Some(4.5), "db-resilience-rollback-001");
+        {
+            let tx = client.transaction().await.unwrap();
+            let first = persist(&tx, user, 101, &request).await.unwrap();
+            assert!(!first.replayed);
+            // Simulate a failed/abandoned commit: dropping the transaction
+            // rolls it back, so no mutation is visible.
+            drop(tx);
+        }
+        let before: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rollback-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(before, 0, "an uncommitted transaction left no event");
+
+        let tx = client.transaction().await.unwrap();
+        let replay = persist(&tx, user, 101, &request).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(!replay.replayed, "the rolled-back attempt left no receipt");
+        let after: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rollback-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(after, 1, "exactly one logical rating/read event");
+        let snapshots: i64 = client
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(snapshots, 1, "exactly one undo point");
+        assert_eq!(current_die(&client, 1).await, 6);
+    }
+
+    /// #6039 / A24: the exact production symptom — the first pool acquisition
+    /// times out and the next succeeds — must return success in the *original*
+    /// authenticated PATCH, with one logical read/rating and one undo point.
+    /// A stale probe is recovered in the same checkout. Faults are injected at
+    /// the shared `db::acquire`/`db::probe` seams, never by a parallel handler.
+    #[tokio::test]
+    async fn rating_recovers_from_transient_acquisition_in_the_original_request() {
+        use crate::db::test_faults::{self, AcquireFault, ProbeFault};
+        use axum::{body::Body, http::Request};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use tower::ServiceExt;
+
+        let Some((client, _db_guard)) = roll_offer_fixture().await else {
+            return;
+        };
+        let state = crate::test_support::test_state(4).await.unwrap();
+        let app = crate::router(state);
+
+        // Access claims for the fixture user; no refresh credential is touched.
+        let now = jsonwebtoken::get_current_timestamp();
+        let claims = serde_json::json!({
+            "sub": "roll-reader",
+            "jti": "db-resilience-rating-001",
+            "type": "access",
+            "iat": now,
+            "exp": now + 3600,
+            "pc": 0,
+        });
+        let token = jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(
+                crate::test_support::TEST_JWT_SECRET.as_bytes(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let response = test_faults::scope(
+            // acquisition #1 (auth checkout) succeeds; the rating checkout's
+            // first acquisition fails transiently as in the production 503.
+            vec![None, Some(AcquireFault::Connect), None, None],
+            // auth probe succeeds, the rating's first probe sees a stale socket.
+            vec![None, Some(ProbeFault::Stale), None],
+            attempts.clone(),
+            app.oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri("/api/v2/issues/101")
+                    .header("content-type", "application/json")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("cookie", "csrf_token=db-resilience-csrf")
+                    .header("x-csrf-token", "db-resilience-csrf")
+                    .body(Body::from(
+                        r#"{"status":"read","rating":4.5,"idempotency_key":"db-resilience-rating-001","source":"roll_offer"}"#,
+                    ))
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "the original request must recover, not require a second click"
+        );
+        assert!(attempts.load(Ordering::SeqCst) >= 3);
+
+        // Exactly one logical rating/read event and one undo snapshot; the
+        // persisted rating, progress, die and queue effects are correct.
+        let status: String = client
+            .query_one("SELECT status FROM issues WHERE id = 101", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(status, "read");
+        let rating: Option<f64> = client
+            .query_one(
+                "SELECT rating FROM events WHERE user_id = 1 AND issue_id = 101 \
+                 AND type = 'rate' AND rating IS NOT NULL ORDER BY id DESC LIMIT 1",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(rating, Some(4.5));
+        let events: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rating-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(events, 1, "exactly one logical rating/read event");
+        let snapshots: i64 = client
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(snapshots, 1, "exactly one undo point");
+        let thread = client
+            .query_one(
+                "SELECT issues_remaining, next_unread_issue_id FROM threads WHERE id = 10",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(thread.get::<_, i32>(0), 1);
+        assert_eq!(thread.get::<_, Option<i32>>(1), Some(102));
+        assert_eq!(current_die(&client, 1).await, 6);
+    }
 }

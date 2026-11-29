@@ -319,7 +319,7 @@ pub async fn bootstrap_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        crate::db::db_budget(state),
         retry_deadlock(|| bootstrap_once(state, user, timezone, policy, now)),
     )
     .await
@@ -385,7 +385,7 @@ async fn bootstrap_once(
         return Err(corrupt());
     }
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(crate::db::db_budget(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0
@@ -488,7 +488,7 @@ pub async fn initialize_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        crate::db::db_budget(state),
         retry_deadlock(|| initialize_once(state, user, timezone, policy, now)),
     )
     .await
@@ -518,7 +518,7 @@ async fn initialize_once(
         return Err(corrupt());
     }
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(crate::db::db_budget(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0
