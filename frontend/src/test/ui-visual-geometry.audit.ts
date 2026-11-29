@@ -598,6 +598,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
             await settleRender(page)
             baseline = {
               screenshot: await page.screenshot({
+                fullPage: true,
                 animations: 'disabled',
                 caret: 'hide',
                 mask: beforeMask,
