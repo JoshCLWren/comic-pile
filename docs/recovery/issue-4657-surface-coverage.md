@@ -40,12 +40,15 @@ a raw backend id; ids live only in the route, as with every other canonical issu
   `frontend/src/components/AuthoredOrderExplanation.tsx` now labels each explanation row
   with `authored-order-conflict-message`, covered by
   `frontend/src/unit/AuthoredOrderExplanation.test.tsx` and the synthetic journey spec.
-- **No end-to-end proof of the whole journey.** `frontend/src/test/issue-4657-recovery-journey.spec.ts`
+- **No end-to-end proof of the whole journey.** `frontend/src/test/__fixtures__/issue-4657-recovery-journey.spec.ts`
   now drives synthetic fixtures through alias correction, exact match, safe sibling preview
   and approval, duplicate preview/apply/undo, reopening an accidental bulk completion on
   History, a cycle rejected before commit, a reviewed authored-order replacement, and a
   return to Roll eligibility with unchanged authored order. Keyboard entry and a 390px
-  viewport are exercised in that flow.
+  viewport are exercised in that flow. It lives in the fixture tree because every `/api/**`
+  response is synthetic: the live-route census excludes fixture trees, so this fully mocked
+  spec is not counted as a first-party caller and the bot-owned census artifacts remain
+  byte-identical to the ones regenerated on `main`.
 
 ## Coordination boundaries
 
