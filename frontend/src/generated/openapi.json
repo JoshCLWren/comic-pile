@@ -2661,14 +2661,6 @@
               "null"
             ]
           },
-          "format": {
-            "deprecated": true,
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "title": {
             "type": "string"
           }
@@ -18704,14 +18696,6 @@
       "ThreadCreateRequest": {
         "description": "Body of `POST /api/v1/threads/`.",
         "properties": {
-          "format": {
-            "deprecated": true,
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "is_test": {
             "type": "boolean"
           },
@@ -19197,14 +19181,6 @@
       "ThreadPatchPrecondition": {
         "description": "Committed values a stale client read before issuing a Thread patch.",
         "properties": {
-          "format": {
-            "deprecated": true,
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "manual_creator_credits": {
             "description": "Manual creator credits observed by the client.",
             "items": {},
@@ -19242,14 +19218,6 @@
               {
                 "type": "null"
               }
-            ]
-          },
-          "format": {
-            "deprecated": true,
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "type": [
-              "string",
-              "null"
             ]
           },
           "is_test": {

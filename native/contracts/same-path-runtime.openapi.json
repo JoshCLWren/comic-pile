@@ -13999,14 +13999,6 @@
             ],
             "format": "int32"
           },
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
-          },
           "title": {
             "type": "string"
           }
@@ -27451,14 +27443,6 @@
           "issues_remaining"
         ],
         "properties": {
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
-          },
           "is_test": {
             "type": "boolean"
           },
@@ -27939,14 +27923,6 @@
         "type": "object",
         "description": "Committed values a stale client read before issuing a Thread patch.",
         "properties": {
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
-          },
           "manual_creator_credits": {
             "type": [
               "array",
@@ -27985,14 +27961,6 @@
                 "type": "null"
               }
             ]
-          },
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
           },
           "is_test": {
             "type": [

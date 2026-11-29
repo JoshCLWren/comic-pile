@@ -4715,12 +4715,6 @@ export interface components {
             comicvine_volume_id?: number | null;
             /** Format: int32 */
             exclude_thread_id?: number | null;
-            /**
-             * @deprecated
-             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
-             *     clients that have not yet stopped sending it keep working; never stored.
-             */
-            format?: string | null;
             title: string;
         };
         /** @description Response of `POST /api/v1/threads/check-duplicates`. */
@@ -9910,12 +9904,6 @@ export interface components {
         };
         /** @description Body of `POST /api/v1/threads/`. */
         ThreadCreateRequest: {
-            /**
-             * @deprecated
-             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
-             *     clients that have not yet stopped sending it keep working; never stored.
-             */
-            format?: string | null;
             is_test?: boolean;
             /** Format: int32 */
             issues_remaining: number;
@@ -10071,12 +10059,6 @@ export interface components {
         };
         /** @description Committed values a stale client read before issuing a Thread patch. */
         ThreadPatchPrecondition: {
-            /**
-             * @deprecated
-             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
-             *     clients that have not yet stopped sending it keep working; never stored.
-             */
-            format?: string | null;
             /** @description Manual creator credits observed by the client. */
             manual_creator_credits?: unknown[] | null;
             /** @description Notes observed by the client; `null` means it observed no notes. */
@@ -10094,12 +10076,6 @@ export interface components {
          */
         ThreadPatchRequest: {
             expected?: components["schemas"]["ThreadPatchPrecondition"] | null;
-            /**
-             * @deprecated
-             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
-             *     clients that have not yet stopped sending it keep working; never stored.
-             */
-            format?: string | null;
             /** @description Test-series flag. Omit to preserve it. */
             is_test?: boolean | null;
             /**

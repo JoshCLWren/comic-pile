@@ -57,3 +57,13 @@
 **Test:** Open a thread detail in one tab and rename the series there (then rename it back). Also rename it from a second tab and return to the first. Check both the immediate same-tab result and the subsequent cross-tab automatic refresh.
 
 **Expected:** Same-tab successful edits update the Next issue title promptly. Cross-tab changes may take a **short automatic refresh delay after tab focus**; a synchronous update on focus is **not** required. The updated canonical title appears without a manual reload and does not remain stale for a prolonged polling interval (e.g. 15-30 seconds). Failed mutations do not falsely update the displayed title. Owner decision 2026-11-20; [#5616](https://github.com/JoshCLWren/comic-pile/issues/5616), [PR #5620](https://github.com/JoshCLWren/comic-pile/pull/5620). Related MQA-QUEUE-010 and MQA-PLAN-SYNC.
+
+## MQA-THREAD-008: Retired Thread.format is rejected on writes
+
+**Setup:** Authenticated QA reader with an editable QA thread.
+
+**Test:** Send `format` in `POST /api/v2/threads`, `PATCH /api/v2/threads/{thread_id}` (body, `update_mask` and `expected`), and `POST /api/v2/threads:checkDuplicates`. Repeat each request without `format`.
+
+**Expected:** Every request carrying `format` fails with HTTP 422 and `{"detail":"Validation failed"}` (plus field-level `extra_forbidden` / unsupported-mask errors outside production), creates or changes no thread, and never returns a `format` property. The equivalent requests without `format` succeed and keep current create/edit/duplicate-check behavior.
+
+**Owner ruling (2026-11-29, [PR #6128 comment](https://github.com/JoshCLWren/comic-pile/pull/6128#issuecomment-7262063963)):** The backend removal landed first as an expand step that accepted and ignored legacy `format` so the not-yet-redeployed frontend kept working; outright rejection is the follow-up after the frontend stopped sending it (#6129). Tracking issue [#6087](https://github.com/JoshCLWren/comic-pile/issues/6087).
