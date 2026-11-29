@@ -115,6 +115,17 @@ async fn insert_thread(state: &Arc<AppState>, user_id: i32, title: &str) -> i32 
     .get::<_, i32>(0)
 }
 
+async fn insert_issue(state: &Arc<AppState>, thread_id: i32, issue_id: i32) {
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES ($1, $2, $3::text, 'unread', now(), $3) ON CONFLICT (id) DO NOTHING",
+        &[&issue_id, &thread_id, &issue_id],
+    )
+    .await
+    .unwrap();
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn insert_event(
     state: &Arc<AppState>,
@@ -168,6 +179,10 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     let other = (other_token.as_str(), other_csrf.as_str());
     let owner_thread = insert_thread(&state, owner_id, "Owned Series").await;
     let other_thread = insert_thread(&state, other_id, "Someone Else").await;
+    for issue_id in [101, 102, 103, 104] {
+        insert_issue(&state, owner_thread, issue_id).await;
+    }
+    insert_issue(&state, other_thread, 901).await;
 
     // Manual Mark Read with a rating, plus an idempotent replay of the same
     // command key and a later rating-only correction.
@@ -340,6 +355,9 @@ async fn calendar_days_follow_the_readers_iana_zone_across_dst() {
     let (state, _guard) = database().await;
     let (token, csrf, user_id) = register(&state, "stats_timezone").await;
     let thread = insert_thread(&state, user_id, "Timezone Series").await;
+    for issue_id in 200..=205 {
+        insert_issue(&state, thread, issue_id).await;
+    }
     // 2026-11-01 08:00 UTC is the fall-back instant in America/Chicago.
     for (index, at) in [
         "2026-10-31T23:30:00Z", // 2026-10-31 18:30 CDT — outside the range
@@ -409,6 +427,9 @@ async fn current_streak_uses_today_and_yesterday_local_rule() {
     let (state, _guard) = database().await;
     let (token, csrf, user_id) = register(&state, "stats_streak").await;
     let thread = insert_thread(&state, user_id, "Streak Series").await;
+    for issue_id in [301, 302, 303, 400] {
+        insert_issue(&state, thread, issue_id).await;
+    }
     let today = Utc::now().date_naive();
     for offset in [3_i64, 2, 1] {
         let date = today - chrono::Duration::days(offset);
