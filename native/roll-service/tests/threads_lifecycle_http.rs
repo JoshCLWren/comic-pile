@@ -726,6 +726,22 @@ async fn create_v2_keeps_duplicate_merge_and_validation_contract() {
     assert_eq!(count, 1, "merge and rejected writes must leave one thread");
 }
 
+/// R2 (#6021 review): format no longer disambiguates duplicate-merge, so two
+/// same-title creates inside the 5s window must return the first thread id.
+#[tokio::test]
+async fn create_same_title_inside_window_returns_first_id() {
+    let ctx = setup("lcdedup5s").await;
+    let payload = json!({"title": "Same Title Series", "issues_remaining": 3});
+    let (first_status, first) = call(&ctx, "POST", "/api/v2/threads", Some(payload.clone())).await;
+    let (second_status, second) = call(&ctx, "POST", "/api/v2/threads", Some(payload)).await;
+    assert_eq!(first_status, StatusCode::CREATED, "{first:?}");
+    assert_eq!(second_status, StatusCode::CREATED, "{second:?}");
+    assert_eq!(
+        first["id"], second["id"],
+        "two same-title creates inside the 5s window must return the first id"
+    );
+}
+
 #[tokio::test]
 async fn create_v2_assigns_mapped_and_unmapped_series_to_their_owners() {
     let ctx = setup("lcv2owners").await;
