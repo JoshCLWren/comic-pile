@@ -55,8 +55,8 @@ function fakeServer() {
   }
   const committedPool = (snoozed: readonly number[]) =>
     Array.from({ length: 12 }, (_, index) => index + 1)
-      .slice(0, state.die)
       .filter((id) => !snoozed.includes(id))
+      .slice(0, state.die)
 
   const post = vi.fn(async (path: string, body?: unknown) => {
     if (path === '/v2/roll/offer') {
@@ -218,14 +218,14 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
     // Roll Again while the bootstrap refetch fails: the fresh eligible ids win,
-    // the faces bootstrap never had (7, 8) are named from their cards, and the
+    // the faces bootstrap never had (7, 8, 9) are named from their cards, and the
     // passed series is gone. Never B-F with d8.
     server.state.failBootstrap = true
     fireEvent.click(screen.getByRole('button', { name: 'Roll' }))
     await waitFor(() => expect(screen.getByTestId('die')).toHaveTextContent('d8'))
-    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8)))
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
     expect(readRollSnoozes()).toEqual([1])
-    expect(screen.getByText('7 in play')).toBeInTheDocument()
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
 
     // Both pool reads fail after a die command: the pool is withheld, not stale.
     server.state.failEligible = true
@@ -242,16 +242,16 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
     })
-    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10)))
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
     expect(server.post.mock.calls.length).toBe(writes)
-    expect(screen.getByText('9 in play')).toBeInTheDocument()
+    expect(screen.getByText('10 in play')).toBeInTheDocument()
 
     // Eligible fails but bootstrap succeeds: the post-write bootstrap window
-    // is shown (5 faces at d6), never the cached d10 eligible ids.
+    // is shown (6 faces at d6), never the cached d10 eligible ids.
     server.state.failEligible = true
     fireEvent.click(screen.getByRole('button', { name: 'Choose d6' }))
     await waitFor(() => expect(screen.getByTestId('die')).toHaveTextContent('d6'))
-    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6)))
+    await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7)))
     expect(faces()).not.toContain('Series 1')
   })
 })

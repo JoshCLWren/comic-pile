@@ -61,8 +61,8 @@ function fakeServer() {
     dieState: vi.fn(async () => ({ die, ladder: LADDER, default_die: 6, last_roll: null })),
     eligibleIssueIds: vi.fn(async (snoozed: readonly number[] = []) => {
       const threadIds = Array.from({ length: 12 }, (_, index) => index + 1)
-        .slice(0, die)
         .filter((id) => !snoozed.includes(id))
+        .slice(0, die)
       return {
         die,
         issue_ids: threadIds.map((id) => id * 100),
@@ -135,7 +135,7 @@ describe('Roll Again refreshes the committed die and pool (#6029)', () => {
     // make these refetch, so a skipped refresh fails here.
     await waitFor(() => expect(view.result.current.die.data?.die).toBe(8))
     await waitFor(() =>
-      expect(view.result.current.eligible.data?.thread_ids).toEqual([2, 3, 4, 5, 6, 7, 8]),
+      expect(view.result.current.eligible.data?.thread_ids).toEqual([2, 3, 4, 5, 6, 7, 8, 9]),
     )
     expect(view.result.current.eligible.data?.die).toBe(8)
     expect(server.resourceCalls.dieState).toHaveBeenCalledTimes(2)
