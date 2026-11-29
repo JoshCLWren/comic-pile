@@ -104,8 +104,8 @@ function Calendar({ stats }: { stats: ReaderStats }) {
       <div>
         <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Recent rhythm</h3>
         <ul className="mt-1 text-xs text-[var(--theme-text-muted)]">
-          {weeklyTrend(stats).map((week) => (
-            <li key={week.weekOf}>Week of {week.weekOf}: {week.reads} reads</li>
+          {weeklyTrend(stats).map((block) => (
+            <li key={block.from}>7 days from {block.from}: {block.reads} reads</li>
           ))}
         </ul>
       </div>
