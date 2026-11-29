@@ -15,6 +15,29 @@ export interface ReplacementUndoSnapshot {
   expectedUpdatedAt: string
 }
 
+/**
+ * A commit navigates back to the exact owned list editor, remounting the
+ * builder. Keep the server-issued snapshot in module scope keyed by list ID so
+ * Undo survives that navigation instead of depending on component state alone.
+ * The server still owns the authoritative version guard at Undo time.
+ */
+const undoSnapshotsByList = new Map<number, ReplacementUndoSnapshot>()
+
+/** Remember the snapshot returned by a committed replacement. */
+export function rememberReplacementUndo(snapshot: ReplacementUndoSnapshot): void {
+  undoSnapshotsByList.set(snapshot.listId, snapshot)
+}
+
+/** Read the snapshot for one owned list after an editor remount. */
+export function readReplacementUndo(listId: number | null): ReplacementUndoSnapshot | null {
+  return listId === null ? null : undoSnapshotsByList.get(listId) ?? null
+}
+
+/** Drop a snapshot after Undo, a stale guard, or an explicit list change. */
+export function forgetReplacementUndo(listId: number | null): void {
+  if (listId !== null) undoSnapshotsByList.delete(listId)
+}
+
 /** Stable retry key so a concurrent or retried submit cannot commit twice. */
 export function newIdempotencyKey(): string {
   const random = globalThis.crypto?.randomUUID?.()
