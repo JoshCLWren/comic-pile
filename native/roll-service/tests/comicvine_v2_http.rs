@@ -2035,6 +2035,288 @@ async fn metadata_refresh_reports_unconfigured_and_invalid_response_outcomes() {
     assert_eq!(mappings, 1, "a failure never changes the confirmed mapping");
 }
 
+/// Seed a confirmed ComicVine identity with valid stored metadata for an
+/// existing issue. HTTP regressions use it to prove that a failed hydration
+/// leaves both the mapping and the stored metadata exactly as they were.
+async fn seed_confirmed_issue_identity(
+    conn: &deadpool_postgres::Object,
+    issue_id: i32,
+    external_id: &str,
+    metadata: &Value,
+) -> i32 {
+    let metadata = metadata.to_string();
+    let identity_id: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'issue', $1, $2::json, now(), now()) RETURNING id",
+            &[&external_id, &metadata],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+             confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+        &[&issue_id, &identity_id],
+    )
+    .await
+    .unwrap();
+    identity_id
+}
+
+/// The provider request never resolves, so the request-relative hydration
+/// budget is the only clock: no socket, no sleep, no timeout manipulation in
+/// the handler. The call is still recorded, so the test proves a real attempt
+/// was made before the deadline expired.
+struct PendingHydrationOutbound {
+    calls: AtomicUsize,
+}
+
+impl OutboundHttp for PendingHydrationOutbound {
+    fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+
+    fn is_fake(&self) -> bool {
+        true
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// #5921: an exhausted hydration budget is `timeout` (no retry delay), never a
+/// claimed refresh. The confirmed mapping and valid stored metadata survive.
+#[tokio::test]
+async fn metadata_refresh_reports_timeout_and_preserves_state() {
+    let outbound = Arc::new(PendingHydrationOutbound {
+        calls: AtomicUsize::new(0),
+    });
+    let (state, token, csrf, user_id, _guard) = setup_user_with(
+        "cvv2-refresh-timeout",
+        2,
+        Some(outbound.clone() as Arc<dyn OutboundHttp>),
+    )
+    .await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    let stored = json!({
+        "marker": "kept",
+        "creator_credits": [{"id": 9, "name": "Kept", "role": "writer"}],
+    });
+    seed_confirmed_issue_identity(&conn, i, "3333", &stored).await;
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "timeout");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(body["comicvine_issue_id"], "3333");
+    assert_eq!(body["retry_after_seconds"], Value::Null);
+    assert_eq!(
+        outbound.calls.load(Ordering::SeqCst),
+        1,
+        "a provider attempt was made"
+    );
+
+    let metadata: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '3333'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(metadata, stored, "timeout never overwrites valid metadata");
+    let confirmed: Vec<String> = conn
+        .query(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(confirmed, vec!["3333".to_owned()], "timeout never remaps");
+}
+
+/// Installs a row-scoped trigger while the provider request is in flight so
+/// the later persist UPDATE fails locally. This is the HTTP-level twin of the
+/// provider unit test for `classify_lookup` / persist errors: no socket, and
+/// no other identity can be affected by the injected failure.
+struct PersistFailureOutbound {
+    pool: std::sync::Mutex<Option<deadpool_postgres::Pool>>,
+    ddl: String,
+    body: Bytes,
+    calls: AtomicUsize,
+}
+
+impl OutboundHttp for PersistFailureOutbound {
+    fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let pool = self.pool.lock().unwrap().clone().expect("pool configured");
+        let ddl = self.ddl.clone();
+        let body = self.body.clone();
+        Box::pin(async move {
+            let connection = pool.get().await.expect("trigger connection");
+            connection
+                .batch_execute(&ddl)
+                .await
+                .expect("install persist failure trigger");
+            drop(connection);
+            Ok::<_, OutboundError>(OutboundResponse {
+                status: StatusCode::OK,
+                headers: header::HeaderMap::new(),
+                body: Body::from(body),
+            })
+        })
+    }
+
+    fn is_fake(&self) -> bool {
+        true
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// #5921: a local persistence failure is distinct from a provider failure.
+/// `metadata:refresh` must say `persist_failed`, leave the confirmed mapping
+/// alone and keep the valid stored metadata that was there before the retry.
+#[tokio::test]
+async fn metadata_refresh_reports_persist_failed_and_preserves_state() {
+    let external_id = "4444";
+    // The suffix is numeric, so the identifier cannot inject SQL.
+    let trigger = format!("cv_persist_fail_{}_{}", std::process::id(), unique_suffix());
+    let ddl = format!(
+        "CREATE FUNCTION {trigger}() RETURNS trigger AS $$ \
+             BEGIN RAISE EXCEPTION 'injected persist failure'; END; $$ LANGUAGE plpgsql; \
+         CREATE TRIGGER {trigger} BEFORE UPDATE ON external_identities \
+             FOR EACH ROW WHEN (NEW.external_id = '{external_id}') \
+             EXECUTE FUNCTION {trigger}();"
+    );
+    let cleanup = format!(
+        "DROP TRIGGER IF EXISTS {trigger} ON external_identities; \
+         DROP FUNCTION IF EXISTS {trigger}();"
+    );
+    let body = json!({
+        "status_code": 1,
+        "error": "OK",
+        "results": {
+            "id": 4444,
+            "name": "Going For It",
+            "issue_number": "1",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 4001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [],
+            "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53",
+        }
+    })
+    .to_string();
+    let outbound = Arc::new(PersistFailureOutbound {
+        pool: std::sync::Mutex::new(None),
+        ddl,
+        body: Bytes::from(body),
+        calls: AtomicUsize::new(0),
+    });
+    let (state, token, csrf, user_id, _guard) = setup_user_with(
+        "cvv2-refresh-persist",
+        4,
+        Some(outbound.clone() as Arc<dyn OutboundHttp>),
+    )
+    .await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    *outbound.pool.lock().unwrap() = Some(state.pool.clone());
+    let stored = json!({
+        "marker": "kept",
+        "creator_credits": [{"id": 9, "name": "Kept", "role": "writer"}],
+    });
+    seed_confirmed_issue_identity(&conn, i, external_id, &stored).await;
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    // Drop the injected failure before any assertion can unwind the test.
+    conn.batch_execute(&cleanup).await.unwrap();
+
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "persist_failed");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(body["comicvine_issue_id"], external_id);
+    assert_eq!(body["retry_after_seconds"], Value::Null);
+    assert_eq!(outbound.calls.load(Ordering::SeqCst), 1);
+
+    let metadata: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = $1",
+            &[&external_id],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(
+        metadata, stored,
+        "a failed persist never overwrites valid metadata"
+    );
+    let confirmed: Vec<String> = conn
+        .query(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        confirmed,
+        vec![external_id.to_owned()],
+        "a failed persist never remaps"
+    );
+}
+
 /// Remaps A to B while A's provider answer is in flight, then returns A's
 /// deep metadata. This is the HTTP-level twin of the provider unit regression:
 /// the late answer must be discarded after the issue is confirmed to B.
