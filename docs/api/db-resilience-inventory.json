@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "issue": 6039,
-  "generated_from": "docs/api/live-route-census.json",
+  "generated_from": "native/roll-service/src/lib.rs",
   "canonical_guarantees": [
     "single-monotonic-request-deadline",
     "bounded-acquire-and-probe-attempts",

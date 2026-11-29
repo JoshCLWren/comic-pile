@@ -75,7 +75,7 @@ test('the live repository satisfies the database resilience contract', () => {
   assert.deepEqual(checkDbResilienceContract(), []);
 });
 
-test('the route-family inventory covers every live census route deterministically', async () => {
+test('the route-family inventory covers every live router route deterministically', async () => {
   const {buildInventory, familyFor, INVENTORY_PATH} = await import(
     './generate_db_resilience_inventory.mjs'
   );
@@ -119,7 +119,6 @@ test('the guard rejects a missing or stale route-family inventory', async () => 
     assert(findings.some(f => f.includes(INVENTORY_PATH)));
     const docs = path.join(root, 'docs', 'api');
     fs.mkdirSync(docs, {recursive: true});
-    fs.copyFileSync(path.join(repoRoot, 'docs/api/live-route-census.json'), path.join(docs, 'live-route-census.json'));
     fs.writeFileSync(path.join(root, INVENTORY_PATH), '{}\n');
     findings = checkDbResilienceContract(root);
     assert(findings.some(f => f.includes('missing or invalid') || f.includes('stale')));
@@ -140,7 +139,6 @@ test('the guard rejects an early acquisition exit in recover() (A6)', t => {
     );
   }
   for (const file of [
-    'docs/api/live-route-census.json',
     'docs/api/db-resilience-inventory.json',
   ]) {
     const target = path.join(root, file);

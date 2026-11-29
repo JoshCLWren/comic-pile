@@ -188,7 +188,7 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
   }
 
   // API-wide coverage evidence (A9/A10/A11/A19): the inventory must be derived
-  // from the live census and every family must inherit identical guarantees.
+  // from the live native router and every family must inherit identical guarantees.
   const inventoryFile = path.join(root, INVENTORY_PATH);
   let inventory;
   try {
@@ -201,11 +201,11 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
   try {
     expected = buildInventory(root);
   } catch {
-    findings.push(`${INVENTORY_PATH}: live route census is missing or invalid`);
+    findings.push(`${INVENTORY_PATH}: native router routes are missing or invalid`);
     return findings;
   }
   if (JSON.stringify(inventory) !== JSON.stringify(expected)) {
-    findings.push(`${INVENTORY_PATH}: stale; regenerate from the live route census`);
+    findings.push(`${INVENTORY_PATH}: stale; regenerate from the live native router`);
   }
   if (inventory.summary?.covered_routes !== inventory.summary?.live_routes) {
     findings.push(`${INVENTORY_PATH}: a live database-backed route is not covered by a family`);
