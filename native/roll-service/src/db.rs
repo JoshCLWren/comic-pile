@@ -898,6 +898,7 @@ mod tests {
         for fault in [
             test_faults::AcquireFault::Wait,
             test_faults::AcquireFault::Connect,
+            test_faults::AcquireFault::Timeout,
         ] {
             assert!(test_faults::as_phase_error(fault).retryable());
         }
@@ -1351,6 +1352,57 @@ mod resilience_matrix_tests {
                 drop(client);
             }
         }
+    }
+
+    /// #6039 / F1 / A15 / A24: a *genuine* pool-acquisition timeout (not an
+    /// instantaneous injected error) consumes only one slice of the shared
+    /// budget. The next acquisition and the rating handler both complete in the
+    /// original HTTP request with exactly-once durable effects. This is the
+    /// production 2002 ms case that the earlier instantaneous fault missed.
+    #[tokio::test]
+    async fn genuine_acquire_timeout_recovers_in_original_request() {
+        let mut state = test_support::test_state(6).await.unwrap();
+        let _guard = test_support::reset_for_test(&state).await;
+        // A short request budget keeps the genuine timeout deterministic and
+        // fast while preserving the same per-attempt slicing as production.
+        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_millis(600);
+        let url = test_support::database_url().await;
+        let app = router(state.clone());
+        test_support::reset(&state).await;
+        let client = connect(&url).await;
+        client.batch_execute(SEED).await.unwrap();
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let started = Instant::now();
+        // Slot 0 is the auth checkout; slot 1 is the handler's first checkout,
+        // which hangs until its per-attempt slice expires.
+        let acquire = vec![None, Some(test_faults::AcquireFault::Timeout)];
+        let response = test_faults::scope(
+            acquire,
+            Vec::new(),
+            attempts.clone(),
+            app.clone().oneshot(
+                Family::TransactionalWrite.request(&token("genuine-acquire-timeout"), RATING_KEY),
+            ),
+        )
+        .await
+        .unwrap();
+        let elapsed = started.elapsed();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            elapsed >= Duration::from_millis(100),
+            "a genuine acquisition timeout must actually elapse: {elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(600),
+            "recovery must fit inside the original request budget: {elapsed:?}"
+        );
+        assert!(
+            attempts.load(Ordering::SeqCst) >= 3,
+            "auth + timed-out acquire + successful acquire"
+        );
+        assert_effects(&client, Family::TransactionalWrite, true).await;
+        drop(client);
     }
 
     /// #6039 / A11/A22/A26: when a commit succeeds but the response is lost,
