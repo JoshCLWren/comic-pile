@@ -21,11 +21,6 @@ test.describe('THREAD-001: Thread management', () => {
     await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('My New Thread')
 
-    const formatSelect = page.locator('#create-thread-format')
-    if (await formatSelect.isVisible()) {
-      await formatSelect.selectOption({ index: 1 })
-    }
-
     await page.locator('#create-thread-issues').fill('1-5')
 
     await page.getByRole('button', { name: /create series/i }).click()

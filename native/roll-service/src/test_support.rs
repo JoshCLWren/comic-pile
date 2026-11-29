@@ -31,9 +31,13 @@ fn canonical_schema() -> String {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrate/migrations");
     // Refinery applies forward migrations from `future/` by version. The test
     // schema must include them too, or fixtures omitting `format` would still
-    // be written against the pre-migration NOT NULL column (#3035).
-    let mut paths: Vec<std::path::PathBuf> = [&migrations_dir, &migrations_dir.join("future")]
+    // be written against the pre-migration NOT NULL column (#3035). The
+    // directory is optional: promoted migrations live beside the numbered
+    // files, so an absent `future/` must not abort schema loading.
+    let future_dir = migrations_dir.join("future");
+    let mut paths: Vec<std::path::PathBuf> = [&migrations_dir, &future_dir]
         .into_iter()
+        .filter(|dir| dir.is_dir())
         .flat_map(|dir| {
             std::fs::read_dir(dir)
                 .unwrap_or_else(|error| {
@@ -43,7 +47,21 @@ fn canonical_schema() -> String {
         })
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
         .collect();
-    paths.sort();
+    // Refinery applies migrations by numeric version. A lexical sort puts
+    // `V10`/`V11` before `V1`, so mirror the runner's ordering here; otherwise
+    // a two-digit version would run before the baseline that creates its table.
+    paths.sort_by_key(|path| {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let version = name
+            .strip_prefix('V')
+            .and_then(|rest| rest.split_once("__"))
+            .and_then(|(version, _)| version.parse::<i32>().ok())
+            .unwrap_or(i32::MAX);
+        (version, name.to_owned())
+    });
     assert!(
         !paths.is_empty(),
         "no migration SQL files found in {}",

@@ -502,6 +502,36 @@ async fn create_merges_a_double_submit_into_the_first_thread() {
 }
 
 #[tokio::test]
+async fn create_same_title_inside_window_returns_first_id() {
+    // #3035: with `format` retired, the 5s double-click merge matches on
+    // user_id + lower(title) + issues_remaining only. Two same-title creates
+    // inside the window must collapse to the first id even though format can
+    // no longer disambiguate them.
+    let ctx = setup("lcsametitle").await;
+    let (first_status, first) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({"title": "Same Title", "issues_remaining": 2})),
+    )
+    .await;
+    let (second_status, second) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({"title": "SAME TITLE", "issues_remaining": 2})),
+    )
+    .await;
+    assert_eq!(first_status, StatusCode::CREATED, "{first:?}");
+    assert_eq!(second_status, StatusCode::CREATED, "{second:?}");
+    assert_eq!(second["id"], first["id"]);
+    assert!(
+        second.get("format").is_none(),
+        "retired format field must be absent"
+    );
+}
+
+#[tokio::test]
 async fn create_with_total_issues_reports_the_unread_issue_count() {
     let ctx = setup("lctracked").await;
     let (status, body) = call(
