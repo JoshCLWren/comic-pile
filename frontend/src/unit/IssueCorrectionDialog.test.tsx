@@ -7,6 +7,8 @@ import IssueCorrectionDialog, {
   type IssueCorrectionIssuesApi,
 } from '../components/IssueCorrectionDialog'
 import { bulkReadReceiptKey, writeBulkReadReceipt } from '../hooks/useBulkReadOperations'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type { Issue, IssueListResponse } from '../types'
 
 // Injectable fakes passed through the real component props — no module mocking of the API.
@@ -531,6 +533,8 @@ describe('IssueCorrectionDialog', () => {
     })
     const undoReadOperation = vi.fn().mockResolvedValue({ skipped_issue_ids: [99] })
     list.mockResolvedValue(listResponse([issue({ id: 2, issue_number: '2' })]))
+    // #5694: an undo must reconcile reader-owned stats without a hard reload.
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
     const { onClose } = renderDialog({
       issuesApi: { ...issuesApi, getReadOperation, undoReadOperation },
     })
@@ -541,7 +545,9 @@ describe('IssueCorrectionDialog', () => {
     await waitFor(() => expect(undoReadOperation).toHaveBeenCalledWith(77))
     expect(await screen.findByText(/undo skipped 1 issue\(s\) changed later/i)).toBeInTheDocument()
     expect(window.localStorage.getItem(bulkReadReceiptKey(42, 77))).toBeNull()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.readerStats.all })
     expect(onClose).toHaveBeenCalledOnce()
+    invalidate.mockRestore()
   })
 
   it('uses the bounded fallback maximum when the series total is unknown', async () => {
