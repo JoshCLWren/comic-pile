@@ -208,7 +208,10 @@ jobs:
           chmod +x "$toolchain/bin/zig"
           export PATH="$toolchain/bin:$PATH"
           zig version
-          cargo zigbuild --version
+          # cargo-zigbuild 0.24.1 rejects `cargo zigbuild --version`; the
+          # standalone binary accepts it, so assert the exact pinned version.
+          [[ "$(cargo-zigbuild --version)" == "cargo-zigbuild 0.24.1" ]]
+          [[ "$(zig version)" == "0.15.2" ]]
           echo "$toolchain/bin" >> "$GITHUB_PATH"
 
       - name: Require Vercel token
