@@ -310,7 +310,7 @@
         "query",
         "transactional-mutation"
       ],
-      "route_count": 20,
+      "route_count": 21,
       "sample_routes": [
         "POST /api/bug-reports/",
         "GET /api/threads/{thread_id}",
@@ -326,7 +326,8 @@
         "factory_github_oauth",
         "factory_github_runs",
         "releases",
-        "threads"
+        "threads",
+        "threads_v2"
       ],
       "observed_access_patterns": [
         "db::checkout",
@@ -349,7 +350,7 @@
       "operation_semantics": [
         "transactional-mutation"
       ],
-      "route_count": 22,
+      "route_count": 21,
       "sample_routes": [
         "GET /api/v1/threads/excluded/threads",
         "POST /api/v1/threads/reactivate",
