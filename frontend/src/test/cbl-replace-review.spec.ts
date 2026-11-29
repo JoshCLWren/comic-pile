@@ -357,14 +357,11 @@ async function installReplacementRoutes(
       const request = route.request()
       if (request.method() !== 'POST') return route.continue()
       const listId = Number(request.url().match(/reading-lists\/(\d+)/)?.[1])
-      // SAFETY: postDataJSON() returns the JSON object the browser submitted to
-      // POST /api/v2/reading-lists/{list_id}/replacements:undo; these are its wire fields.
       const body = request.postDataJSON() as ReplacementUndoBody
+      undos.push({ listId, method: request.method(), url: request.url(), body, response: {} as UndoCapture['response'] })
       const response = await route.fetch()
-      // SAFETY: route.fetch() returns the intercepted upstream JSON response;
-      // this route targets only the replacements:undo endpoint's response shape.
       const responseBody = await response.json() as UndoCapture['response']
-      undos.push({ listId, method: request.method(), url: request.url(), body, response: responseBody })
+      undos[undos.length-1].response = responseBody
       await route.fulfill({ response, json: responseBody })
     },
   )
