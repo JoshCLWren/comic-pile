@@ -2816,7 +2816,7 @@
       "ingress_source": "vercel.json",
       "catch_all_src": "/api(?:/.*)?",
       "catch_all_dest": "/api/native_roll.rs",
-      "v1_total": 14,
+      "v1_total": 15,
       "v1_shadowed_by_rust": 0,
       "v1_live_python": 0,
       "v1_orphaned": 0,
@@ -2824,7 +2824,7 @@
       "unversioned_shadowed_by_rust": 0,
       "unversioned_live_python": 0,
       "unversioned_orphaned": 0,
-      "total_python_surface": 14,
+      "total_python_surface": 15,
       "total_shadowed_by_rust": 0,
       "total_live_python": 0,
       "total_orphaned": 0
@@ -3043,6 +3043,24 @@
         ],
         "method": "POST",
         "path": "/api/v1/threads/{thread_id}/restore",
+        "ingress_destination": "/api/native_roll.rs",
+        "burndown_status": "native Rust",
+        "verified_against": "vercel.json"
+      },
+      {
+        "runtime": "native-rust",
+        "status": "target",
+        "owning_issue": 4832,
+        "consumers": [
+          "frontend/src/services/api-dependencies.ts",
+          "frontend/src/services/api-dependency-groups.ts",
+          "frontend/src/services/api-issues.ts",
+          "frontend/src/services/api-migration.ts",
+          "frontend/src/services/api-reading-orders.ts",
+          "frontend/src/services/api-threads.ts"
+        ],
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}/set-pending",
         "ingress_destination": "/api/native_roll.rs",
         "burndown_status": "native Rust",
         "verified_against": "vercel.json"
