@@ -19,9 +19,10 @@
 //!
 //! A snapshot undo marks the undone `rate` rows with
 //! `context.undone_by_snapshot_id`; those rows are excluded entirely. A
-//! mark-unread writes a compensating `issue_unread` row: it cancels the
-//! issue's current read state but does not erase the historical read action,
-//! so a legitimate later re-read stays a separate event. Repeated idempotent
+//! mark-unread writes a compensating `issue_unread` row: while the issue
+//! remains unread, the earlier read no longer contributes to totals or streaks;
+//! a legitimate later re-read restores the chain and stays a separate event.
+//! Repeated idempotent
 //! rows are collapsed by `issue_command_key` (or by instant for legacy bulk
 //! rows) while genuine later re-reads remain separate actions.
 //!
