@@ -224,7 +224,11 @@ describe.each([
     renderRollPage()
 
     expect(screen.getByRole('button', { name: new RegExp(`^current die d${die}$`, 'i') })).toBeInTheDocument()
+<<<<<<< HEAD
     expect(screen.getByText(isMobile ? `${inPlay} of ${die} faces in play` : `${inPlay} in play`)).toBeInTheDocument()
+=======
+    expect(screen.getByText(`${inPlay} in play`)).toBeInTheDocument()
+>>>>>>> origin/main
     const faces = renderedFaces()
     expect(faces).toEqual(pool.map((thread) => thread.title))
     expect(faces).not.toContain('Series 1')
@@ -238,7 +242,11 @@ describe.each([
     renderRollPage()
 
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
+<<<<<<< HEAD
     expect(screen.getByText(isMobile ? '7 of 8 faces in play' : '7 in play')).toBeInTheDocument()
+=======
+    expect(screen.getByText('7 in play')).toBeInTheDocument()
+>>>>>>> origin/main
     expect(renderedFaces()).toEqual(pool.map((thread) => thread.title))
   })
 })

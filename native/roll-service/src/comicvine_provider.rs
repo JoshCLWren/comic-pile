@@ -951,6 +951,10 @@ async fn hydrate_catalog_commit_with_key(
             Ok(rows) => rows,
             Err(_) => return,
         };
+        // Release the pooled connection before any awaited provider request.
+        // Holding it across the network wait would starve a small pool and
+        // block the fresh checkout the persist step needs below.
+        drop(conn);
         for row in rows {
             let id: i32 = row.get(0);
             let external_id: String = row.get(1);
@@ -979,18 +983,41 @@ async fn hydrate_catalog_commit_with_key(
                 );
                 continue;
             };
+            // Fresh checkout at persist time; never reuse the lookup connection
+            // that was released before the provider call. A pool outage here is
+            // a local persistence failure, never a claim about the provider.
+            let write_conn = match db::checkout(state).await {
+                Ok(c) => c,
+                Err(_) => {
+                    log_provider_failure("catalog_commit_persist", ProviderFailure::PersistFailed);
+                    continue;
+                }
+            };
             // The identity transaction has committed; a failed metadata
-            // refresh is best-effort and must not cause a client retry.
-            if let Err(err) = conn
+            // refresh is best-effort and must not cause a client retry. The
+            // set-based EXISTS guard keeps a late answer for identity A from
+            // overwriting metadata after the committed issues remapped to B.
+            if let Err(err) = write_conn
                 .execute(
-                    "UPDATE external_identities
-                 SET metadata_json = (COALESCE(metadata_json::jsonb, '{}'::jsonb)
+                    "UPDATE external_identities e
+                 SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
                                       || ($2::text)::jsonb)::json,
-                     external_url = COALESCE($3, external_url),
-                     provider_updated_at = COALESCE(($4::text)::timestamptz, provider_updated_at),
+                     external_url = COALESCE($3, e.external_url),
+                     provider_updated_at = COALESCE(($4::text)::timestamptz, e.provider_updated_at),
                      updated_at = now()
-                 WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'issue'",
-                    &[&id, &json_patch, &external_url, &provider_updated_at],
+                 WHERE e.id = $1 AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+                   AND EXISTS (
+                       SELECT 1 FROM issue_external_identity_mappings m
+                       WHERE m.external_identity_id = e.id
+                         AND m.issue_id = ANY($5::integer[])
+                         AND m.status = 'confirmed')",
+                    &[
+                        &id,
+                        &json_patch,
+                        &external_url,
+                        &provider_updated_at,
+                        &committed_issue_ids,
+                    ],
                 )
                 .await
             {
@@ -2248,6 +2275,98 @@ mod tests {
         );
     }
 
+<<<<<<< HEAD
+=======
+    /// #5921: the post-commit catalog write carries the same set-based remap
+    /// guard. The lookup connection is released before the provider call and
+    /// the write checks out a fresh one; an answer for A that arrives after
+    /// the committed issue was remapped to B must not be stored.
+    #[tokio::test]
+    async fn catalog_commit_late_result_for_old_identity_is_not_recorded() {
+        let Some(mut state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let connection = db::checkout(&state).await.expect("seed connection");
+        connection
+            .batch_execute(
+                "INSERT INTO users (id, username) VALUES (1, 'catalog-remap-owner'); \
+                 INSERT INTO threads \
+                    (id, title, format, issues_remaining, queue_position, status, user_id) \
+                 VALUES (1, 'Owned', 'Series', 1, 1, 'active', 1); \
+                 INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) \
+                 VALUES (1, 1, '3', 'unread', 1, now()); \
+                 INSERT INTO external_identities \
+                    (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+                 VALUES ('comicvine', 'issue', '4000-29319', '{}'::json, now(), now()); \
+                 INSERT INTO issue_external_identity_mappings \
+                    (issue_id, external_identity_id, status, evidence_source, \
+                     evidence_json, confidence, created_at, updated_at) \
+                 SELECT 1, id, 'confirmed', 'user_series_confirmation', \
+                        '{}'::json, 1.0, now(), now() \
+                 FROM external_identities WHERE external_id = '4000-29319';",
+            )
+            .await
+            .expect("seed confirmed identity A");
+        drop(Object::take(connection));
+        let body = json!({
+            "status_code": 1,
+            "results": deep_provider_result(29319, "2026-11-01 17:33:53"),
+        })
+        .to_string();
+        let pool = state.pool.clone();
+        Arc::get_mut(&mut state)
+            .expect("unique test state")
+            .outbound = Arc::new(RemapWhileInFlight {
+            pool,
+            body: Bytes::from(body),
+        });
+
+        hydrate_catalog_commit_with_key(&state, 1, &[1], Duration::from_secs(5), "TESTKEY123")
+            .await;
+
+        let connection = db::checkout(&state).await.expect("assert connection");
+        let a_metadata: String = connection
+            .query_one(
+                "SELECT metadata_json::text FROM external_identities \
+                 WHERE external_id = '4000-29319'",
+                &[],
+            )
+            .await
+            .expect("identity A")
+            .get(0);
+        assert_eq!(
+            serde_json::from_str::<Value>(&a_metadata).expect("A JSON"),
+            json!({}),
+            "a late result for A must not be persisted"
+        );
+        let b_metadata: String = connection
+            .query_one(
+                "SELECT metadata_json::text FROM external_identities WHERE external_id = '4000-555'",
+                &[],
+            )
+            .await
+            .expect("identity B")
+            .get(0);
+        assert_eq!(
+            serde_json::from_str::<Value>(&b_metadata).expect("B JSON"),
+            json!({"marker": "B"})
+        );
+        let confirmed: String = connection
+            .query_one(
+                "SELECT e.external_id FROM issue_external_identity_mappings m \
+                 JOIN external_identities e ON e.id = m.external_identity_id \
+                 WHERE m.issue_id = 1 AND m.status = 'confirmed'",
+                &[],
+            )
+            .await
+            .expect("confirmed mapping")
+            .get(0);
+        assert_eq!(confirmed, "4000-555", "the remap stands");
+        drop(Object::take(connection));
+    }
+
+>>>>>>> origin/main
     #[tokio::test]
     async fn inline_hydration_empty_roster_preserves_cached_credits() {
         let Some(state) = crate::test_support::test_state(2).await else {
