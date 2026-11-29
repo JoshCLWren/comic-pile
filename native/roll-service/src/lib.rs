@@ -87,6 +87,7 @@ mod session_bandwidth;
 pub mod session_details;
 pub mod session_history;
 pub mod session_list;
+pub mod story_arc_groups;
 pub mod tags;
 pub mod taste_discoveries;
 pub mod thread_issues;
@@ -1019,6 +1020,16 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(undo_replacement),
+        )
+        // #5960: story arcs are provider evidence, not a reading order. The
+        // create operation is an explicit, reviewed Reading List write.
+        .route(
+            "/api/v2/storyArcGroups",
+            get(story_arc_groups::list_story_arc_groups),
+        )
+        .route(
+            "/api/v2/storyArcGroups:createReadingList",
+            post(story_arc_groups::create_reading_list_from_story_arc),
         )
         .route(
             "/api/v2/continuity-plans/{plan_id}/reader",

@@ -3265,6 +3265,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/storyArcGroups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated. */
+        get: operations["list_story_arc_groups_docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/storyArcGroups:createReadingList": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation. */
+        post: operations["create_reading_list_from_story_arc_docs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/tags": {
         parameters: {
             query?: never;
@@ -9500,6 +9534,75 @@ export interface components {
             related_issues: components["schemas"]["RelatedIssue"][];
             /** Format: int32 */
             total_related_count?: number | null;
+        };
+        /** @description A stable ComicVine arc identity with owned and unowned references. */
+        StoryArcGroup: {
+            /** Format: int32 */
+            comicvine_arc_id: number;
+            comicvine_url?: string | null;
+            members: components["schemas"]["StoryArcGroupMember"][];
+            name: string;
+            /** @description True only when every owned member has deterministic order evidence. */
+            order_known: boolean;
+            /** Format: int32 */
+            owned_reference_count: number;
+            reference_limit_reached: boolean;
+            /** @description Revision the reader must echo when confirming reviewed creation. */
+            revision: string;
+            /** Format: int32 */
+            total_reference_count: number;
+            /** Format: int32 */
+            unowned_reference_count: number;
+        };
+        StoryArcGroupList: {
+            groups: components["schemas"]["StoryArcGroup"][];
+            next_page_token?: string | null;
+        };
+        StoryArcGroupListQuery: {
+            /**
+             * Format: int32
+             * @description Groups per page, 1..=50. Defaults to 20.
+             */
+            page_size?: number | null;
+            /** @description Opaque offset token returned as `next_page_token`. */
+            page_token?: string | null;
+        };
+        /** @description One provider issue reference inside a story arc. */
+        StoryArcGroupMember: {
+            comicvine_issue_id: string;
+            comicvine_url?: string | null;
+            cover_date?: string | null;
+            /** Format: int32 */
+            issue_id?: number | null;
+            issue_number?: string | null;
+            name?: string | null;
+            /**
+             * @description Deterministic order evidence derived from confirmed metadata, or null
+             *     when the provider supplies no trustworthy arc position.
+             */
+            order_key?: string | null;
+            series_name?: string | null;
+            status?: string | null;
+            story_arc_number?: string | null;
+            /** Format: int32 */
+            thread_id?: number | null;
+            thread_title?: string | null;
+        };
+        StoryArcReadingListCreate: {
+            /**
+             * Format: int32
+             * @description Stable ComicVine arc id the reader reviewed.
+             */
+            comicvine_arc_id: number;
+            /** @description Explicit reviewed-creation signal. No list is written unless true. */
+            confirm?: boolean;
+            description?: string | null;
+            /** @description Revision from the preview the reader reviewed. */
+            expected_revision: string;
+            /** @description Reader-reviewed order. Required when provider order is unknown. */
+            issue_ids?: number[] | null;
+            mode?: string | null;
+            name?: string | null;
         };
         SyncReport: {
             /** Format: int64 */
@@ -19150,6 +19253,111 @@ export interface operations {
             };
             /** @description Validation failed */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_story_arc_groups_docs: {
+        parameters: {
+            query?: {
+                /** @description Groups per page, 1..=50. Defaults to 20. */
+                page_size?: number;
+                /** @description Opaque offset token returned as `next_page_token`. */
+                page_token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Story arc groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryArcGroupList"];
+                };
+            };
+            /** @description Invalid pagination */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_reading_list_from_story_arc_docs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryArcReadingListCreate"];
+            };
+        };
+        responses: {
+            /** @description Created Reading List */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingList"];
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Story arc not owned */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reviewed revision is stale or the reading graph would cycle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Confirmation, reviewed order or owned membership is missing or invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database temporarily unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

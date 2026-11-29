@@ -13,11 +13,11 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Coverage summary
 
-- Live API routes: 216 (v1 33, v2 180, unversioned 3).
+- Live API routes: 218 (v1 33, v2 182, unversioned 3).
 - v1 routes with a named retirement owner: 33.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
-- Scanned first-party call sites: 925.
+- Scanned first-party call sites: 929.
 - Stale AIP baseline entries (no live route): 4.
 - Allowlist entries: 135 (owner 135, baseline debt 0, nonconforming v2 99).
 
@@ -213,6 +213,8 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v2/roll/unsnooze` | `roll_offer::unsnooze` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_api.rs | #4850 | canonical-v2 | live-target |
 | POST | `/api/v2/series-mapping-commits` | `catalog_commit::commit_series_mapping_handler` | v2 | frontend/src/services/api-series-mapping.ts, frontend/src/unit/api-series-mapping.test.ts | /api/native_api.rs | #4844 | canonical-v2 | live-target |
 | POST | `/api/v2/seriesMappings:preview` | `catalog_series_mapping_preview::preview_series_mappings_v2` | v2 | frontend/src/services/api-series-mapping.ts, frontend/src/unit/api-proxy.test.ts, frontend/src/unit/api-series-mapping.test.ts | /api/native_api.rs | #5716 | canonical-v2 | live-target |
+| GET | `/api/v2/storyArcGroups` | `story_arc_groups::list_story_arc_groups` | v2 | frontend/src/services/api-story-arcs.ts, frontend/src/unit/api-story-arcs.test.ts | /api/native_api.rs | baseline debt | canonical-v2 | live-target |
+| POST | `/api/v2/storyArcGroups:createReadingList` | `story_arc_groups::create_reading_list_from_story_arc` | v2 | frontend/src/services/api-story-arcs.ts, frontend/src/unit/api-story-arcs.test.ts | /api/native_api.rs | baseline debt | canonical-v2 | live-target |
 | GET | `/api/v2/tags` | `tags::list_tags` | v2 | frontend/src/services/api-tags.ts, frontend/src/test/core-views-request-budget.spec.ts, frontend/src/unit/TagEditor.request-scope.test.tsx, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/api-tags.test.ts, frontend/src/unit/continuityIdentityRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/tags` | `tags::create_tag` | v2 | frontend/src/services/api-tags.ts, frontend/src/test/core-views-request-budget.spec.ts, frontend/src/unit/TagEditor.request-scope.test.tsx, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/api-tags.test.ts, frontend/src/unit/continuityIdentityRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | GET | `/api/v2/tags/effective/issues/{issue_id}` | `tags::effective_for_issue` | v2 | frontend/src/services/api-tags.ts, frontend/src/unit/api-tags.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
