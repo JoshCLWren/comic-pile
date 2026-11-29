@@ -33,7 +33,6 @@ function initialState(): SyntheticState {
     alias: null,
     mappingState: 'unmapped',
     bulkUndoAvailable: false,
-    bulkUndone: false,
     duplicatePreviewed: false,
     duplicateApplied: false,
     duplicateUndone: false,
@@ -395,7 +394,6 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       }))
     }
     if (path === '/api/v2/issue-read-operations/77/undo' && method === 'POST') {
-      state.bulkUndone = true
       return route.fulfill(json({ skipped_issue_ids: [] }))
     }
     if (path.startsWith('/api/v2/roll/')) {
