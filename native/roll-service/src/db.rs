@@ -910,6 +910,25 @@ mod tests {
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
     }
 
+    /// A22: a permanent probe failure is surfaced immediately and never
+    /// re-probed, unlike a stale socket which is discarded and replaced.
+    #[tokio::test]
+    async fn permanent_probe_failure_is_not_retried() {
+        let state = crate::test_support::test_state(2).await.unwrap();
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let error = test_faults::scope(
+            vec![None],
+            vec![Some(test_faults::ProbeFault::Permanent)],
+            attempts.clone(),
+            checkout(&state),
+        )
+        .await
+        .expect_err("permanent probe failures must surface");
+        assert!(error.is_database_unavailable());
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    }
+
     /// A12/A25: a sustained transient outage is bounded by the attempt budget
     /// and classifies as retryable unavailability, not an indefinite wait.
     #[tokio::test]
