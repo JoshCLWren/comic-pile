@@ -80,7 +80,7 @@ pub struct CalendarDay {
 pub struct TopSeries {
     /// Owned thread id, safe to link to `/thread/{id}`.
     pub thread_id: i32,
-    /// Series title at read time.
+    /// Current title of the reader-owned series.
     pub title: String,
     /// Completed reads in the selected range.
     pub read_count: i32,
@@ -117,7 +117,7 @@ pub struct ReaderStatsResponse {
     pub rated_issues: i32,
     /// Mean of the latest effective rating per issue; `null` without ratings.
     pub average_rating: Option<f64>,
-    /// Truthful coverage note for legacy rows that cannot be dated reliably.
+    /// Truthful coverage note for legacy rows that lack an owned issue id.
     pub coverage_note: Option<String>,
 }
 
@@ -299,6 +299,7 @@ SELECT jsonb_build_object(
            'to', to_char(w.to_date, 'YYYY-MM-DD'),
            'today', to_char(w.today, 'YYYY-MM-DD'),
            'timezone', $5::text,
+           'has_any_history', EXISTS (SELECT 1 FROM events e2 WHERE e2.user_id = $1),
            'calendar', (SELECT value FROM calendar_json),
            'reading_days', COALESCE((
                SELECT jsonb_agg(to_char(d.day, 'YYYY-MM-DD') ORDER BY d.day)
@@ -470,7 +471,7 @@ pub async fn reader_stats(
     let today_read = reading_days.contains(&today);
     let coverage_note = if payload.undated_reads > 0 {
         Some(format!(
-            "{} legacy read record(s) cannot be placed on a reliable local date and are excluded.",
+            "{} legacy read record(s) in this period have no owned issue and are excluded.",
             payload.undated_reads
         ))
     } else {
@@ -481,6 +482,7 @@ pub async fn reader_stats(
         from: payload.from,
         to: payload.to,
         timezone: payload.timezone,
+        has_any_history: payload.has_any_history,
         current_streak: current_streak(&reading_days, today),
         longest_streak: longest_streak(&range_days),
         today_read,
