@@ -660,11 +660,6 @@ test.describe('CBL replacement review', () => {
 
     const pending = await page.request.post(`/api/v1/threads/${rated.id}/set-pending`, { headers })
     expect(pending.ok(), await pending.text()).toBeTruthy()
-    const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
-      headers,
-      data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
-    })
-    expect(rating.ok(), await rating.text()).toBeTruthy()
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(page, `Rated List ${suffix}`, 'undo keeps rating', [ratedIssueId, manualIssueId], 'loose')
@@ -719,9 +714,33 @@ test.describe('CBL replacement review', () => {
     await page.getByTestId('confirm-manual-removals').locator('input').check()
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
+
+    // The replacement is committed through the real native v2 endpoint before
+    // the new rating; the read must happen in the interval Undo must not undo.
+    expect(commits).toHaveLength(1)
+    const afterCommit = await getReadingList(page, listId)
+    expect(afterCommit.entries.map((entry) => entry.issue_id)).toEqual([ratedIssueId])
+
+    const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
+      headers,
+      data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },
+    })
+    expect(rating.ok(), await rating.text()).toBeTruthy()
+    const ratedBeforeUndo = await page.request.get(`/api/v2/issues/${ratedIssueId}`, { headers })
+    expect(ratedBeforeUndo.ok(), await ratedBeforeUndo.text()).toBeTruthy()
+    // SAFETY: the v2 issue detail response carries the status asserted below.
+    expect(((await ratedBeforeUndo.json()) as { status: string }).status).toBe('read')
+
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     expect(undos).toHaveLength(1)
+    const afterUndo = await getReadingList(page, listId)
+    expect(afterUndo.entries.map((entry) => entry.issue_id)).toEqual([ratedIssueId, manualIssueId])
+
+    const ratedAfterUndo = await page.request.get(`/api/v2/issues/${ratedIssueId}`, { headers })
+    expect(ratedAfterUndo.ok(), await ratedAfterUndo.text()).toBeTruthy()
+    // SAFETY: the v2 issue detail response carries the read status kept by Undo.
+    expect(((await ratedAfterUndo.json()) as { status: string }).status).toBe('read')
     const threadAfterUndo = await page.request.get(`/api/v1/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the thread detail response carries the last_rating asserted below.
