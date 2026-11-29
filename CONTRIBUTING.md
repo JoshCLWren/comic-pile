@@ -181,7 +181,7 @@ make migrate  # or: cargo run --locked -p comicpile-migrate -- up
 
 ### Source file size limit
 
-Source files must stay at or under 500 lines; `scripts/check_file_size.py` enforces this in CI and `scripts/lint.sh`. Existing oversize files are baselined per file in `.file-size-baseline/` and may only shrink. When you shrink one, lower its record in the same PR (delete it once the file is 500 lines or fewer). Growth already present on the PR's base branch is allowed; any growth beyond it fails. See AGENTS.md for the full rule and exclusions.
+Source files must stay at or under 500 lines; `scripts/check_file_size.py` enforces this in CI and `scripts/lint.sh`. Existing oversize files are baselined per file in `.file-size-baseline/` and may not grow. Shrinking never fails the check, and you should not edit records in your PR: caps are lowered post-merge with `python3 scripts/check_file_size.py --lower`. Growth already present on the PR's base branch is allowed; any growth beyond it fails. See AGENTS.md for the full rule and exclusions.
 
 ## Testing guidelines
 

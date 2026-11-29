@@ -4,6 +4,7 @@ import { CubeIcon, UserIcon } from '@heroicons/react/24/outline'
 import { useQuery } from '@tanstack/react-query'
 import { demoApi, type DemoApi } from '../services/api-demo'
 import { queryKeys } from '../query/queryKeys'
+import CoverStackHero from '../components/public/CoverStackHero'
 
 const RATING_MIN = 0.5
 const RATING_MAX = 5
@@ -75,6 +76,24 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
   return (
     <div className="min-h-screen px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-page">
       <div className="max-w-2xl mx-auto space-y-6">
+        <section
+          aria-label="Guest demo hero"
+          className="surface-panel grid items-center gap-4 rounded-2xl p-5 md:grid-cols-[minmax(0,1fr)_auto]"
+        >
+          <div className="space-y-2 text-center md:text-left">
+            <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-comic-accent)]">
+              Public demo · no account needed
+            </p>
+            <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">
+              Try one seeded roll, then make the pile yours.
+            </h2>
+            <p className="text-sm text-[var(--theme-text-muted)]">
+              This is a read-only look at the roll flow. No library is created and nothing is saved.
+            </p>
+          </div>
+          <CoverStackHero />
+        </section>
+
         <section
           aria-label="Demo notice"
           className="rounded-xl border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 px-4 py-3 text-sm text-[var(--theme-text-primary)]"
