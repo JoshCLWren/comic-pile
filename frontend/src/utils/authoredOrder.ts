@@ -39,9 +39,11 @@ export function findAuthoredOrderConflicts(
   entries: readonly AuthoredOrderEntry[],
 ): AuthoredOrderConflict[] {
   const conflicts: AuthoredOrderConflict[] = []
-  for (let index = 0; index < entries.length - 1; index += 1) {
-    const earlier = entries[index]
-    const later = entries[index + 1]
+  const previousByThread = new Map<number, AuthoredOrderEntry>()
+  for (const later of entries) {
+    const earlier = previousByThread.get(later.thread_id)
+    previousByThread.set(later.thread_id, later)
+    if (!earlier) continue
     const earlierNumber = numericIssueNumber(earlier.issue_number)
     const laterNumber = numericIssueNumber(later.issue_number)
     if (earlierNumber == null || laterNumber == null) continue

@@ -37,6 +37,19 @@ describe('#4657 authored-order conflict explanation', () => {
     expect(findAuthoredOrderConflicts([entry(10, 'Annual', 1), entry(11, '109', 2)])).toEqual([])
   })
 
+  it('compares only consecutive placements from the same series', () => {
+    const otherSeries = { ...entry(12, '1', 2), thread_id: 4, series_name: 'Other Synthetic Series' }
+    expect(findAuthoredOrderConflicts([
+      entry(10, '109', 1),
+      otherSeries,
+    ])).toEqual([])
+    expect(findAuthoredOrderConflicts([
+      entry(10, '109', 1),
+      otherSeries,
+      entry(11, '105', 3),
+    ])).toHaveLength(1)
+  })
+
   it('explains the conflict, keeps authored order authoritative, and links the existing editor', () => {
     render(
       <MemoryRouter>
