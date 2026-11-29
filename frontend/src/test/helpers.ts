@@ -662,17 +662,20 @@ export async function seedPendingRoll(page: Page, threadId: number): Promise<voi
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
   }
-  // Roll resolution is a client responsibility: the retired selection route
-  // used to create a session as a side effect, the supported offer path does not.
-  const session = await page.request.post('/api/v2/readingSessions', {
-    headers,
-    data: { timezone: 'UTC' },
-  })
-  expect(session.ok(), await session.text()).toBeTruthy()
-  const listResponse = await page.request.get('/api/v2/threads', { headers })
+  // The offer bootstraps the reading session itself. Bound the candidate
+  // exclusions to one maximum-size page so another eligible thread cannot be
+  // silently left unexcluded and make this fixture nondeterministic.
+  const listResponse = await page.request.get('/api/v2/threads?page_size=200', { headers })
   expect(listResponse.ok(), await listResponse.text()).toBeTruthy()
   // SAFETY: the test only reads the thread ids used to narrow the offer pool
-  const data = (await listResponse.json()) as { threads?: Array<{ id: number }> }
+  const data = (await listResponse.json()) as {
+    threads?: Array<{ id: number }>
+    next_page_token?: string | null
+  }
+  expect(
+    data.next_page_token ?? null,
+    'seedPendingRoll requires all active threads to fit one 200-row page',
+  ).toBeNull()
   const snoozedThreadIds = (data.threads ?? [])
     .map((thread) => thread.id)
     .filter((id) => id !== threadId)
