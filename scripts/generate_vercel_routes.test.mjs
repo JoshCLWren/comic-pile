@@ -73,6 +73,13 @@ test('static route CSP never permits script eval or inline scripts', () => {
   assert.equal(applyStaticCsp(generated).routes[0].headers['Content-Security-Policy'], STATIC_CSP);
 });
 
+test('static CSP lets die-texture cover blobs load without widening scripts', () => {
+  const directive = name => STATIC_CSP.split(';').map(d => d.trim().split(/\s+/)).find(d => d[0] === name) ?? [];
+  assert(directive('img-src').includes('blob:'));
+  assert(!directive('script-src').includes('blob:'));
+  assert(!directive('connect-src').includes('blob:'));
+});
+
 test('routeRegex is anchored and treats parameters as single path segments', () => {
   assert(new RegExp(routeRegex('/api/v1/threads/{id}')).test('/api/v1/threads/7'));
   assert(!new RegExp(routeRegex('/api/v1/threads/{id}')).test('/api/v1/threads/7/other'));
