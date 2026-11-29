@@ -349,7 +349,7 @@
       "operation_semantics": [
         "transactional-mutation"
       ],
-      "route_count": 22,
+      "route_count": 21,
       "sample_routes": [
         "GET /api/v1/threads/excluded/threads",
         "POST /api/v1/threads/reactivate",
@@ -537,8 +537,8 @@
     }
   ],
   "summary": {
-    "live_routes": 216,
-    "covered_routes": 216,
+    "live_routes": 215,
+    "covered_routes": 215,
     "family_count": 11
   }
 }
