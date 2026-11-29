@@ -45,7 +45,7 @@ export function publishRollBootstrap(state: RollBootstrapResponse): void {
 }
 
 export async function fetchAndPublishRollBootstrap(
-  bootstrapApi: RollBootstrapApi = rollBootstrapApi,
+  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
 ): Promise<RollBootstrapResponse> {
   const state = await bootstrapApi.get()
   publishRollBootstrap(state)
@@ -60,7 +60,7 @@ export interface AmbiguousRollMutationReconciliation {
 
 export async function reconcileAmbiguousRollMutation(
   expectedPendingThreadId?: number,
-  bootstrapApi: RollBootstrapApi = rollBootstrapApi,
+  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
 ): Promise<AmbiguousRollMutationReconciliation> {
   const state = await fetchAndPublishRollBootstrap(bootstrapApi)
   const pendingThreadId = normalizePendingThreadId(state.pending_thread_id)
@@ -82,7 +82,7 @@ export async function reconcileAmbiguousRollMutation(
  */
 export async function reconcileAmbiguousRollOffer(
   expectedPendingThreadId: number,
-  bootstrapApi: RollBootstrapApi = rollBootstrapApi,
+  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
   onCommitted?: () => void,
 ): Promise<AmbiguousRollMutationReconciliation> {
   const reconciliation = await reconcileAmbiguousRollMutation(
