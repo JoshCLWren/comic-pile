@@ -1,5 +1,7 @@
 # Night Shift A1 browser evidence (#6042)
 
+<!-- docs-path-check: historical -->
+
 Computed colors were captured from the built static bundle in Chromium at
 desktop (`1280×900`) and mobile (`390×844`) viewports. `before` is the parent
 commit palette; `after` is this change. Source-string checks are in

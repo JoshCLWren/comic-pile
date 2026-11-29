@@ -72,6 +72,10 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
   const canvas = document.createElement('canvas')
   const cols = Math.ceil(Math.sqrt(maxNumber))
   const rows = Math.ceil(maxNumber / cols)
+  // Every tile keeps an unpainted margin outside the face UV inset. That
+  // margin is the canonical edge material sampled by the d2 rim; keep a thin
+  // margin even if a custom render config asks for no UV inset.
+  const faceInset = Math.max(uvInset, 0.01)
 
   canvas.width = tileSize * cols;
   canvas.height = tileSize * rows;
@@ -80,7 +84,8 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     throw new Error('Unable to create 2D canvas context for dice texture atlas')
   }
 
-  // The uncovered canvas margin is sampled for the die's edge material.
+  // Reserve the whole atlas for the edge material first. Only the face inset
+  // of each tile is repainted with the lit face background below.
   ctx.fillStyle = edgeColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -89,9 +94,10 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     const row = Math.floor((i - 1) / cols);
     const x = col * tileSize;
     const y = row * tileSize;
+    const faceWidth = tileSize * (1 - 2 * faceInset);
 
     ctx.fillStyle = backgroundColor;
-    ctx.fillRect(x, y, tileSize, tileSize);
+    ctx.fillRect(x + tileSize * faceInset, y + tileSize * faceInset, faceWidth, faceWidth);
 
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = borderWidth;
