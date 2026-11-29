@@ -79,7 +79,7 @@ function syntheticReader() {
         checkpoint_target_issue_ids: [],
         explanation: {
           is_blocked: true,
-          blocking_reasons: ['Fix number alias for this issue'],
+          blocking_reasons: ['Fix number alias for this issue', 'Potential duplicate issue detected'],
           blocking_dependencies: [{
             issue_id: OVERALL_ISSUE,
             thread_id: PREREQUISITE_THREAD_ID,
@@ -153,9 +153,10 @@ function json(body: unknown, status = 200) {
 
 /** Fulfil every API call with a synthetic, owner-scoped fixture. */
 async function installSyntheticApi(page: Page, state: SyntheticState): Promise<void> {
-  await page.addInitScript(() => {
+  await page.addInitScript((receipt: boolean) => {
     window.localStorage.setItem('auth_token', 'synthetic-access-token')
-  })
+    if (receipt) window.localStorage.setItem('issueReadOperation:4101:77', '1')
+  }, state.bulkUndoAvailable)
   await page.route('**/api/**', async (route: Route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
