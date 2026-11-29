@@ -1249,7 +1249,7 @@ mod resilience_matrix_tests {
 
                 let mut acquire = vec![None; case.skip];
                 if case.sustained {
-                    acquire.extend(std::iter::repeat(Some(case.fault)).take(CHECKOUT_ATTEMPTS + 2));
+                    acquire.extend(std::iter::repeat_n(Some(case.fault), CHECKOUT_ATTEMPTS + 2));
                 } else {
                     acquire.push(Some(case.fault));
                 }
