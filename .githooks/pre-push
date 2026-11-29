@@ -61,42 +61,21 @@ if [ -z "${VIRTUAL_ENV:-}" ]; then
     fi
 fi
 
-if ! command -v pnpm >/dev/null 2>&1; then
-    echo "ERROR: pnpm is required for frontend lint/tests."
-    exit 1
+# Quick-fail only: fast static checks. Tests, clippy and the UI audit are CI's job.
+if command -v cargo >/dev/null 2>&1; then
+    echo "Checking Rust formatting..."
+    cargo fmt --all --check
 fi
 
-if ! command -v cargo >/dev/null 2>&1; then
-    echo "ERROR: cargo is required for the Rust format and clippy checks."
-    exit 1
+if command -v pnpm >/dev/null 2>&1 && [ -d "frontend/node_modules" ]; then
+    echo ""
+    echo "Running lint (scripts/lint.sh)..."
+    bash scripts/lint.sh
+else
+    echo "Skipping lint: pnpm or frontend/node_modules missing (CI will lint)."
 fi
-
-if [ ! -d "frontend/node_modules" ]; then
-    echo "Installing frontend dependencies (frontend/node_modules missing)..."
-    CI=1 pnpm install --frozen-lockfile
-fi
-
-echo ""
-echo "1/4 Running lint (scripts/lint.sh)..."
-bash scripts/lint.sh
-
-echo ""
-echo "2/4 Running Rust format and clippy checks (rust-roll.yml parity)..."
-cargo fmt --all --check
-cargo clippy --workspace --locked --all-targets -- -D warnings
-
-echo ""
-echo "3/4 Running frontend unit tests..."
-(
-    cd frontend
-    pnpm test
-)
-
-echo ""
-echo "4/4 Running rendered UI audit (CI parity)..."
-pnpm run audit:ui
 
 echo ""
 echo "All pre-push checks passed."
-echo "Note: full Playwright product E2E is not part of default CI; run make verify-e2e when needed."
+echo "Tests, clippy and the UI audit run in CI."
 printf '%s\n' "$HEAD_SHA" > "$VERIFY_STAMP"
