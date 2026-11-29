@@ -38,6 +38,7 @@ describe('#4657 recovery deep links', () => {
     expect(recoveryActionForReason('Fix number alias for this issue')).toBe('fix-number-alias')
     expect(recoveryActionForReason('Identity mapping is not confirmed')).toBe('map-exact-issue')
     expect(recoveryActionForReason('Undo last bulk action')).toBe('undo-bulk-action')
+    expect(recoveryActionForReason('No available unread issue')).toBeNull()
     expect(recoveryActionForReason('Something unrelated')).toBeNull()
   })
 
@@ -87,6 +88,17 @@ describe('#4657 recovery deep links', () => {
         threadId: 78,
         issueId: 90,
       }],
+    })
+    expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute(
+      'href', '/thread/78?prerequisites=1',
+    )
+    expect(screen.queryByTestId('recovery-review-reading-order')).not.toBeInTheDocument()
+  })
+
+  it('uses the named prerequisite thread when the engine has no exact issue id', () => {
+    renderLinks({
+      ...BASE,
+      blockers: [{ label: 'Reader prerequisite: Starman #55', threadId: 78 }],
     })
     expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute(
       'href', '/thread/78?prerequisites=1',

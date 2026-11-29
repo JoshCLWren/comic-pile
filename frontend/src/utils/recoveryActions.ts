@@ -51,7 +51,7 @@ export interface RecoveryContext {
   duplicateAdvisory?: boolean
 }
 
-const ORDER_REASON_PATTERN = /\bstrict order\b|\bhold\b|\bwait for previous\b|\bafter previous\b|\b(?:reading constraint|dependency) cycle\b|\bno available unread issue\b/i
+const ORDER_REASON_PATTERN = /\bstrict order\b|\bhold\b|\bwait for previous\b|\bafter previous\b|\b(?:reading constraint|dependency) cycle\b/i
 const PREREQUISITE_REASON_PATTERN = /prerequisite/i
 const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional'])
 
@@ -105,8 +105,7 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   // merely because the engine included an issue id for it.
   const prerequisite = blockers.find(
     (blocker) =>
-      blocker.issueId != null &&
-      blocker.issueId > 0 &&
+      blocker.threadId > 0 &&
       recoveryActionForReason(blocker.label) === 'edit-blocked-prerequisite',
   )
   const hasPrerequisiteReason =
