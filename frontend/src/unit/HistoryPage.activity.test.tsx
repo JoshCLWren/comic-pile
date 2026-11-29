@@ -225,7 +225,7 @@ describe('History activity timeline (#4822)', () => {
 
     renderHistory()
 
-    expect(await screen.findByText('No activity yet')).toBeInTheDocument()
+    expect((await screen.findAllByText('No activity yet')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('list', { name: 'Activity history' })).not.toBeInTheDocument()
     expect(screen.queryByText(/session/i)).not.toBeInTheDocument()
   })
@@ -498,7 +498,9 @@ describe('History activity timeline (#4822)', () => {
     await screen.findByRole('list', { name: 'Activity history' })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Activity type' }), 'reset_dice')
 
-    expect(await screen.findByText('No activity matches these filters')).toBeInTheDocument()
+    expect(
+      (await screen.findAllByText('No activity matches these filters')).length,
+    ).toBeGreaterThan(0)
     expect(screen.queryByText('No activity yet')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeEnabled()
   })

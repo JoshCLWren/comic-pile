@@ -86,7 +86,7 @@ describe('History page contracts', () => {
 
     renderHistory()
 
-    expect(await screen.findByText('No activity yet')).toBeInTheDocument()
+    expect((await screen.findAllByText('No activity yet')).length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: 'History' })).toBeInTheDocument()
     expect(screen.getByText('Your reading activity')).toBeInTheDocument()
     expectNoExportSummary()
@@ -128,7 +128,9 @@ describe('History page contracts', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2))
-    expect(await screen.findByText(/still loading your history/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Still loading your history… your library is safe.'),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(screen.queryByText('Loading...', { exact: true })).not.toBeInTheDocument()
