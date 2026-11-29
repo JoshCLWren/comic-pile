@@ -748,6 +748,7 @@ export async function invalidateComicVineHydrationProjections(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     invalidateIssueCards(client),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
   ])

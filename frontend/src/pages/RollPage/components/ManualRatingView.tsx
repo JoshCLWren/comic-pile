@@ -72,7 +72,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
           <div className="roll-rate-scrim" />
         </div>
       )}
-      <RatingView manual alreadyRead={issue.status === 'read'} data={{
+      <RatingView manual coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} data={{
         activeRatingThread,
         currentDie,
         rolledResult: null,
