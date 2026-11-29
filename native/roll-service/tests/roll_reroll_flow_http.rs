@@ -897,10 +897,15 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
                 !snoozed.contains(&read_now_id),
                 "Read Now candidate must not be snoozed"
             );
+            // Read Now rolls back the pending snooze, so the committed pool
+            // still contains the pending winner alongside its sole replacement.
+            let mut committed = ints(&reader.eligible(&snoozed).await, "thread_ids");
+            committed.sort_unstable();
+            let mut expected_committed = vec![pending, read_now_id];
+            expected_committed.sort_unstable();
             assert_eq!(
-                ints(&reader.eligible(&snoozed).await, "thread_ids"),
-                vec![read_now_id],
-                "final eligible candidate before zero-candidate exhaustion"
+                committed, expected_committed,
+                "the pending winner and the final eligible candidate remain before exhaustion"
             );
 
             // Snoozing the final candidate exhausts the library.
