@@ -556,6 +556,44 @@ describe('CblReplaceReviewPanel', () => {
     })
   })
 
+  it('lets the reader revoke and re-give manual-removal confirmation', async () => {
+    const user = userEvent.setup()
+    const onConfirmWithIntent = vi.fn()
+    render(
+      <CblReplaceReviewPanel
+        listName="Starman into JSA"
+        listId={9}
+        mode="loose"
+        before={before}
+        after={after}
+        onConfirm={vi.fn()}
+        onConfirmWithIntent={onConfirmWithIntent}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByTestId('toggle-30001'))
+    const optOut = screen.getByTestId('confirm-manual-removal')
+    expect(optOut).not.toBeChecked()
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
+
+    await user.click(optOut)
+    expect(optOut).toBeChecked()
+    expect(screen.getByTestId('confirm-replace')).not.toBeDisabled()
+
+    await user.click(optOut)
+    expect(optOut).not.toBeChecked()
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
+
+    await user.click(optOut)
+    await user.click(screen.getByTestId('confirm-replace'))
+    expect(onConfirmWithIntent).toHaveBeenCalledWith({
+      selectedIssueIds: [26360, 30002],
+      omittedManualIssueIds: [30001],
+      confirmManualRemovals: true,
+    })
+  })
+
   it('retains the opt-out when no manual entry is omitted', async () => {
     const user = userEvent.setup()
     const onConfirmWithIntent = vi.fn()

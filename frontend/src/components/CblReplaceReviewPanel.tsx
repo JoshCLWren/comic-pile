@@ -532,7 +532,9 @@ export function CblReplaceReviewPanel({
               type="checkbox"
               data-testid="confirm-manual-removal"
               checked={manualRemovalConfirmed}
-              onChange={() => setConfirmedOmittedKey(omittedKey)}
+              onChange={() =>
+                setConfirmedOmittedKey(manualRemovalConfirmed ? null : omittedKey)
+              }
               aria-label="Confirm removal of saved manual entries"
               className="mt-0.5 h-4 w-4"
             />

@@ -178,6 +178,42 @@ describe('CustomCBLBuilder replacement flows', () => {
       },
     ])
   })
+  it('wires unresolved source material and exact issue identity into the review panel', async () => {
+    cblMocks.discover.mockResolvedValue([globalSource])
+    const rows = existingList.entries.map((entry) => ({
+      cbl_position: entry.position,
+      cbl_entry_id: entry.id,
+      series_name: entry.series_name,
+      issue_number: entry.issue_number,
+      series_group_id: String(entry.thread_id),
+      adoption_class: 'existing',
+      adoption_decision: 'included_existing',
+      adopted: true,
+      resolved_issue_id: entry.issue_id,
+      resolution_status: 'resolved_exact',
+    }))
+    const preview = previewResponse(rows)
+    preview.summary.unresolved_count = 2
+    cblMocks.preview.mockResolvedValue(preview)
+
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    await screen.findByText('Starman #55')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
+    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    await screen.findByTestId('confirm-replace')
+
+    expect(screen.getByTestId('cbl-replace-unresolved')).toHaveTextContent(
+      '2 source entries are not in your library yet',
+    )
+    expect(screen.getByTestId('after-issue-number-26360')).toHaveTextContent(
+      `#${existingList.entries[0]!.issue_number}`,
+    )
+  })
+
   it('replaces only the selected Reading List from a global CBL and undoes list membership only', async () => {
     const user = userEvent.setup()
     cblMocks.discover.mockResolvedValue([
