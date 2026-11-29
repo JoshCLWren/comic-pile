@@ -130,13 +130,9 @@ export async function migrateThreadToIssues(
  */
 async function listOwnedThreadIssues(client: HttpClient, threadId: number): Promise<Issue[]> {
   const { items, stopReason } = await collectAllPages({
-    fetchPage: (pageToken) => {
-      const params: { page_size: number; page_token?: string } = { page_size: 100 }
-      if (pageToken !== null) {
-        params.page_token = pageToken
-      }
-      return client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, { params })
-    },
+    fetchPage: (pageToken) => client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, {
+      params: { page_size: 100, page_token: pageToken ?? undefined },
+    }),
     selectItems: (page) => page.issues,
     selectNextToken: (page) => page.next_page_token,
     maxPages: MAX_ISSUE_COLLECTION_PAGES,
