@@ -420,8 +420,18 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
         .get(0);
     let queued = thread(&conn, owner, "Queued", 1).await;
     let parked = thread(&conn, owner, "Parked", 0).await;
+    // A stale completed thread that still carries a queue position is library
+    // content, never Queue content (#5959).
+    let completed = thread(&conn, owner, "Completed", 1).await;
+    conn.execute(
+        "UPDATE threads SET status = 'completed' WHERE id = $1",
+        &[&completed],
+    )
+    .await
+    .unwrap();
     let queued_issue = issue(&conn, queued, "4", "unread", 1).await;
     let parked_issue = issue(&conn, parked, "5", "unread", 1).await;
+    let completed_issue = issue(&conn, completed, "6", "unread", 1).await;
     let cdn = "https://comicvine.gamespot.com/a/uploads/original/9/9/9/42_original.png?token=x";
     let identity_id = identity(&conn, "cdn-1", metadata("41", "Hero", cdn)).await;
     mapping(&conn, queued_issue, identity_id, "confirmed").await;
@@ -429,7 +439,7 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     let (status, body) = get(&state, &token, "/api/v2/library/issueMatches?scope=library").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
-    assert_eq!(items.len(), 2);
+    assert_eq!(items.len(), 3);
     let hit = items
         .iter()
         .find(|item| item["issue_id"].as_i64() == Some(queued_issue as i64))
@@ -448,6 +458,7 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["issue_id"].as_i64(), Some(queued_issue as i64));
     assert_ne!(items[0]["issue_id"].as_i64(), Some(parked_issue as i64));
+    assert_ne!(items[0]["issue_id"].as_i64(), Some(completed_issue as i64));
 
     // Suggestions narrow each group without a second request.
     let (status, body) = get(&state, &token, "/api/v2/library/facets?q=Hero&limit=50").await;
