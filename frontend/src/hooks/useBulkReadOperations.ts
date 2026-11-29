@@ -161,7 +161,7 @@ export function useBulkReadOperations(
           if (getApiErrorStatus(error) !== 404) incomplete = true
         }
       }
-      console.log('DEBUG discover', JSON.stringify(receipts), JSON.stringify(found))
+      console.log('DEBUG discover', JSON.stringify(receipts), JSON.stringify(found), isCurrent())
       if (isCurrent()) {
         setOperations(found)
         setDiscoveryMessage(incomplete
