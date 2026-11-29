@@ -662,6 +662,13 @@ export async function seedPendingRoll(page: Page, threadId: number): Promise<voi
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
   }
+  // Roll resolution is a client responsibility: the retired selection route
+  // used to create a session as a side effect, the supported offer path does not.
+  const session = await page.request.post('/api/v2/readingSessions', {
+    headers,
+    data: { timezone: 'UTC' },
+  })
+  expect(session.ok(), await session.text()).toBeTruthy()
   const listResponse = await page.request.get('/api/v2/threads', { headers })
   expect(listResponse.ok(), await listResponse.text()).toBeTruthy()
   // SAFETY: the test only reads the thread ids used to narrow the offer pool
