@@ -481,7 +481,7 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
   })
   page.on('pageerror', (error) => console.log('SYNTHETIC PAGEERROR', error.message.slice(0, 300)))
   page.on('console', (message) => {
-    if (message.type() === 'error') console.log('SYNTHETIC CONSOLE', message.text().slice(0, 300))
+    console.log('SYNTHETIC CONSOLE', message.type(), message.text().slice(0, 300))
   })
   await page.evaluate(() => window.dispatchEvent(new Event('comicpile:bulk-read-receipts-changed')))
   await expect(page.getByTestId('bulk-read-operations')).toBeVisible()
