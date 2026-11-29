@@ -518,6 +518,15 @@ fn app() -> Router {
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(native_dispatch),
         )
+        // #5960: story-arc grouping and the explicit reviewed List creation.
+        .route(
+            "/api/v2/story-arc-groups",
+            get(native_dispatch),
+        )
+        .route(
+            "/api/v2/story-arc-groups/{arc_id}:createReadingList",
+            post(native_dispatch),
+        )
         .route("/api/v2/analytics/metrics", get(native_dispatch))
         .route("/api/v2/issues/{issue_id}/comicvine", get(native_dispatch))
         .route("/api/v2/issues/{issue_id}", get(native_dispatch))
