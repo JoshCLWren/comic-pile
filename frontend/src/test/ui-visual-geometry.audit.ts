@@ -225,11 +225,11 @@ async function assertDeterministicRollArtwork(
       (node) => window.getComputedStyle(node).visibility !== 'hidden',
     )
     if (painted) {
-      await expect.poll(() => image.evaluate((node) => {
+      await expect.poll(() => image.evaluate((node, size) => {
         const img = node as HTMLImageElement
-        return img.complete && img.naturalWidth === COVER_ART_WIDTH
-          && img.naturalHeight === COVER_ART_HEIGHT
-      })).toBe(true)
+        return img.complete && img.naturalWidth === size.width
+          && img.naturalHeight === size.height
+      }, { width: COVER_ART_WIDTH, height: COVER_ART_HEIGHT })).toBe(true)
     }
   }
   expect(fallbackFaces).toBe(1)
