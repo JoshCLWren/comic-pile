@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Lint: source files stay at or under LIMIT lines, with a ratcheting baseline.
+
+Files over the limit that predate the rule have one record each under
+.file-size-baseline/, holding their current line count. They may only shrink,
+the record must be lowered (or deleted once the file is <= LIMIT) in the same
+change, so the baseline ratchets down to empty. One record per file means two
+PRs shrinking different files never touch the same path.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LIMIT = 500
+BASELINE_DIR = ".file-size-baseline"
+SUFFIXES = (".rs", ".ts", ".tsx", ".js", ".mjs", ".py", ".sql", ".css")
+EXCLUDED_PREFIXES = (
+    "frontend/src/generated/",
+    "native/contracts/",
+    "native/migrate/migrations/",
+    "tests/fixtures/",
+    f"{BASELINE_DIR}/",
+)
+EXCLUDED_PARTS = frozenset(
+    {"node_modules", "vendor", "dist", "target", "build", ".venv", "__pycache__", ".git"}
+)
+EXCLUDED_NAMES = ("package-lock.json", "pnpm-lock.yaml", "Cargo.lock", "uv.lock")
+
+
+def record_name(path: str) -> str:
+    """Baseline record filename for a source path."""
+    return path.replace("/", "__") + ".txt"
+
+
+def is_counted(path: str) -> bool:
+    """Whether the path is a source file subject to the limit."""
+    if not path.endswith(SUFFIXES) or path.endswith(".openapi.json"):
+        return False
+    if path.startswith(EXCLUDED_PREFIXES) or path.rsplit("/", 1)[-1] in EXCLUDED_NAMES:
+        return False
+    return not EXCLUDED_PARTS.intersection(path.split("/"))
+
+
+def listed_files(root: Path) -> list[str]:
+    """Repository files, tracked or untracked-but-not-ignored."""
+    if (root / ".git").exists():
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        return [p for p in out.split("\0") if p]
+    return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
+
+
+def sizes(root: Path = ROOT) -> dict[str, int]:
+    """Map each counted path to its line count."""
+    found: dict[str, int] = {}
+    for path in listed_files(root):
+        target = root / path
+        if is_counted(path) and target.is_file():
+            found[path] = len(target.read_bytes().decode("utf-8", "replace").splitlines())
+    return found
+
+
+def read_baseline(root: Path = ROOT) -> dict[str, int]:
+    """Map path -> cap from the records (line 1: path, line 2: cap)."""
+    baseline: dict[str, int] = {}
+    directory = root / BASELINE_DIR
+    if not directory.is_dir():
+        return baseline
+    for record in sorted(directory.glob("*.txt")):
+        path, _, cap = record.read_text().partition("\n")
+        baseline[path.strip()] = int(cap.strip())
+    return baseline
+
+
+def problems(found: Mapping[str, int], baseline: Mapping[str, int]) -> list[str]:
+    """Describe every violation of the limit and the baseline ratchet."""
+    out: list[str] = []
+    for path, lines in sorted(found.items()):
+        if lines <= LIMIT:
+            continue
+        if path in baseline:
+            if lines > baseline[path]:
+                out.append(
+                    f"{path}: {lines} lines, grew past its baseline of {baseline[path]}; split it"
+                )
+        else:
+            out.append(f"{path}: {lines} lines, over the {LIMIT}-line limit; split it")
+    for path, recorded in sorted(baseline.items()):
+        record = f"{BASELINE_DIR}/{record_name(path)}"
+        lines = found.get(path, 0)
+        if lines <= LIMIT:
+            out.append(f"{path}: now {lines} lines; delete {record}")
+        elif lines < recorded:
+            out.append(f"{path}: shrank to {lines} lines; lower {record} to {lines}")
+    return out
+
+
+def write_baseline(root: Path = ROOT) -> None:
+    """Rewrite all records to current sizes (bootstrap only)."""
+    found = sizes(root)
+    directory = root / BASELINE_DIR
+    directory.mkdir(exist_ok=True)
+    keep = {record_name(p) for p, n in found.items() if n > LIMIT}
+    for stale in directory.glob("*.txt"):
+        if stale.name not in keep:
+            stale.unlink()
+    for path, lines in found.items():
+        if lines > LIMIT:
+            (directory / record_name(path)).write_text(f"{path}\n{lines}\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the check; return the process exit code."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument(
+        "--rebaseline",
+        action="store_true",
+        help="rewrite records to current sizes (only for one-off bootstrap)",
+    )
+    args = parser.parse_args(argv)
+    if args.rebaseline:
+        write_baseline(args.root)
+        return 0
+    found = problems(sizes(args.root), read_baseline(args.root))
+    for line in found:
+        print(line, file=sys.stderr)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

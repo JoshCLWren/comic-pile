@@ -105,6 +105,10 @@ should_run_frontend() {
     [ -n "$STAGED_FRONTEND_FILES" ] || [ -n "$STAGED_ROOT_NODE_TOOLING" ]
 }
 
+echo ""
+echo "Checking source file size ratchet..."
+python3 scripts/check_file_size.py
+
 ANY_CHECKED=0
 PYTHON_SOURCE_PATHS=(
     scripts

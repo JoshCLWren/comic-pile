@@ -109,6 +109,16 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 
 Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (excluding `docs/api/route-fragments/vercel-rewrites.json`). Never hand-edit `vercel.json`, `docs/api/v2-route-inventory.json`, the `<!-- route-burndown -->` section above, or `docs/api/route-fragments/vercel-rewrites.json`. Those files are bot-owned and regenerated post-merge by `.github/workflows/regenerate-routes.yml` (runs `node scripts/generate_route_burndown.mjs` then `node scripts/generate_vercel_routes.mjs`, then the burndown generator again so burndown enrichment is preserved; both `--check` gates must pass). `vercel.json` stays on `main` for Vercel deploy (do not gitignore it); the previous `main` truth remains valid until the bot lands.
 
+## Source file size limit (500 lines, ratcheting)
+
+Source files (`.rs .ts .tsx .js .mjs .py .sql .css`) must stay at or under 500 lines. `scripts/check_file_size.py` enforces it in CI (`File Size Ratchet`, part of CI Summary) and in `scripts/lint.sh` (pre-commit and pre-push).
+
+- A new file over 500 lines fails. Split it by responsibility instead.
+- Files that already exceeded 500 lines have a record in `.file-size-baseline/<path with / replaced by __>.txt` (two lines: the path, then the cap). A baselined file may never grow past its cap.
+- When you shrink a baselined file, lower its record in the same PR (the check fails if the cap is stale-high). When it reaches 500 lines or fewer, delete the record. Never raise a cap; never add a record for a new file.
+- Do not edit records except for the files your PR shrinks. There is deliberately no shared index, so parallel PRs do not conflict.
+- Excluded: `frontend/src/generated/`, `native/contracts/`, `native/migrate/migrations/` (append-only history), `tests/fixtures/`, `*.openapi.json`, lockfiles, vendor, dist, build output.
+
 ## MANDATORY: Frontend Visual Policy
 
 **Any task that changes frontend code, UI behavior, layout, styling, or visual treatment MUST read `docs/FRONTEND_VISUAL_GRAMMAR.md` before making changes.**

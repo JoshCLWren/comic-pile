@@ -178,6 +178,10 @@ make migrate  # or: cargo run --locked -p comicpile-migrate -- up
 - Do not use in-line comments to disable linting or type checks.
 - Do not narrate your code with comments; prefer clear code and commit messages.
 
+### Source file size limit
+
+Source files must stay at or under 500 lines; `scripts/check_file_size.py` enforces this in CI and `scripts/lint.sh`. Existing oversize files are baselined per file in `.file-size-baseline/` and may only shrink. When you shrink one, lower its record in the same PR (delete it once the file is 500 lines or fewer). See AGENTS.md for the full rule and exclusions.
+
 ## Testing guidelines
 
 - Rust API behavior lives in `native/roll-service`; run `cargo test -p comicpile-roll-service <filter>` for one module or case. Full workspace suites run in CI unless explicitly requested.
