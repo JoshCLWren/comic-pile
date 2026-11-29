@@ -9,7 +9,7 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, gotoRollPage, getAuthToken, getCsrfToken } from './helpers'
+import { createThread, gotoRollPage, getAuthToken } from './helpers'
 
 const STATS_PATH = '/api/v2/reader-stats'
 
@@ -37,8 +37,14 @@ test.describe('Reader Stats (#5694)', () => {
     await expect(card).toBeVisible()
 
     const token = await getAuthToken(page)
-    const csrf = await getCsrfToken(page, token)
     expect(token, 'authenticated fixture must carry an access token').toBeTruthy()
+    const csrfResponse = await page.request.get('/api/v2/auth/csrf', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    expect(csrfResponse.ok()).toBeTruthy()
+    const csrfBody = (await csrfResponse.json()) as { csrf_token?: string }
+    expect(csrfBody.csrf_token, 'CSRF bootstrap must return a token').toBeTruthy()
+    const csrf = csrfBody.csrf_token!
     const before = await page.request.get(`${STATS_PATH}?days=7`, {
       headers: {
         Authorization: `Bearer ${token}`,
