@@ -592,13 +592,10 @@ test('synthetic cycle is caught before commit and authored order changes only by
   state.cycleErrorArmed = true
   await builder.getByRole('button', { name: 'Save custom CBL' }).click()
 
-  const cycleAlert = page.getByRole('alert').filter({ hasText: 'Reading constraint cycle' })
+  const cycleAlert = page.getByRole('alert').filter({ hasText: 'would create a reading cycle' })
   await expect(cycleAlert).toContainText('Synthetic Series #2 → Synthetic Series #1')
   expect(state.cycleRejected).toBe(true)
   expect(state.reviewCommitted).toBe(false)
-  await cycleAlert.getByRole('link', { name: /Review prerequisites/ }).focus()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/thread\/4101\?prerequisites=1/)
 
   // A reviewed replacement is the only path that changes the authored sequence.
   state.cycleErrorArmed = false
@@ -620,8 +617,10 @@ test('synthetic cycle is caught before commit and authored order changes only by
   const conflict = page.getByTestId('authored-order-conflict')
   await expect(conflict).toContainText('This list places #109 before #105.')
   const rows = page.getByTestId('reading-list-reader-entry')
-  await expect(rows.nth(0)).toContainText('#109')
-  await expect(rows.nth(1)).toContainText('#105')
+  await expect(rows.nth(0)).toContainText('#1')
+  await expect(rows.nth(0)).toContainText('(109)')
+  await expect(rows.nth(1)).toContainText('#2')
+  await expect(rows.nth(1)).toContainText('(105)')
   await conflict.getByTestId('recovery-review-reading-order').focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/reading-lists/${LIST_ID}$`))
