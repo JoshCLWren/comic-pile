@@ -88,7 +88,7 @@ vi.mock('../services/api', async (importOriginal) => {
     ...actual,
     threadsApi: {
       list: vi.fn().mockResolvedValue({ threads: [], next_page_token: null }),
-      },
+    },
     dependenciesApi: {
       getBlockingInfo: vi.fn().mockResolvedValue({ blocking_reasons: [] }),
       getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
