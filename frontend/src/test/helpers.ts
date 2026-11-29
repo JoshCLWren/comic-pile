@@ -419,10 +419,8 @@ export async function createThread(
   const token = await getAuthToken(page);
   const csrfToken = await getCsrfToken(page, token);
 
-  const dataWithoutTotal: ThreadCreatePayload & { format: string } = {
+  const dataWithoutTotal: ThreadCreatePayload = {
     title: threadData.title,
-    // The current backend still requires format; #6128 removes it.
-    format: 'issue',
     issues_remaining: threadData.issues_remaining,
   };
   if (threadData.notes !== undefined) {

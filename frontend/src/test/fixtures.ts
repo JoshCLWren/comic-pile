@@ -186,8 +186,6 @@ async function createThreadsForUser(
         headers,
         data: {
           title: `Test Thread ${i + 1}`,
-          // The current backend still requires format; #6128 removes it.
-          format: 'issue',
           issues_remaining: 10,
           total_issues: 10,
         },

@@ -5,7 +5,7 @@ import { createThreadsApi } from '../services/api-threads'
 import { createHttpClientStub } from './httpClientStub'
 
 describe('threadsApi.create', () => {
-  it('posts to the canonical v2 threads collection with the still-required format (#5702)', async () => {
+  it('posts to the canonical v2 threads collection (#5702)', async () => {
     const client = createHttpClientStub()
     const payload = { title: 'Saga', issues_remaining: 4 }
     client.post.mockResolvedValueOnce({ ...payload, id: 7 })
@@ -14,10 +14,7 @@ describe('threadsApi.create', () => {
     await api.create(payload)
 
     expect(client.post).toHaveBeenCalledTimes(1)
-    expect(client.post).toHaveBeenCalledWith('/v2/threads', {
-      ...payload,
-      format: 'issue',
-    })
+    expect(client.post).toHaveBeenCalledWith('/v2/threads', payload)
   })
 })
 
@@ -119,14 +116,11 @@ describe('threadsApi.checkPotentialDuplicates', () => {
     const result = await api.checkPotentialDuplicates(request)
 
     expect(client.post).toHaveBeenCalledTimes(1)
-    expect(client.post).toHaveBeenCalledWith('/v2/threads:checkDuplicates', {
-      ...request,
-      format: 'issue',
-    })
+    expect(client.post).toHaveBeenCalledWith('/v2/threads:checkDuplicates', request)
     expect(result).toEqual({ matches: [] })
   })
 
-  it('keeps caller fields and adds the still-required format', async () => {
+  it('sends only the fields the caller supplied', async () => {
     const client = createHttpClientStub()
     client.post.mockResolvedValueOnce({ matches: [] })
 
@@ -135,7 +129,6 @@ describe('threadsApi.checkPotentialDuplicates', () => {
 
     expect(client.post).toHaveBeenCalledWith('/v2/threads:checkDuplicates', {
       title: 'Saga',
-      format: 'issue',
     })
   })
 })
