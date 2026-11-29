@@ -95,6 +95,7 @@ pub mod thread_ordering;
 pub mod thread_validation;
 pub mod threads;
 pub mod threads_v1_openapi;
+pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
@@ -817,6 +818,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v2/threads",
             get(threads::list_threads).post(thread_lifecycle::create_thread_v2),
+        )
+        // #5932: AIP-136 custom methods on the v2 Thread resource are
+        // dispatched on the `:{action}` suffix because matchit rejects a
+        // parameter followed by literal text. This POST is merged with the
+        // PATCH/DELETE resource methods registered below.
+        .route(
+            "/api/v2/threads/{thread_id}",
+            post(threads_v2::post_thread_v2_action),
         )
         // #5705: AIP-136 advisory collection custom method. It is registered
         // separately from `GET /v2/threads` so the list/filter contract stays

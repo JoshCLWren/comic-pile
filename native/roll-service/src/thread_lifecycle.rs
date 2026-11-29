@@ -1868,7 +1868,7 @@ pub async fn restore_thread(
     respond_thread(&state, user, id, StatusCode::OK).await
 }
 
-async fn reactivate_once(
+pub(crate) async fn reactivate_once(
     state: &AppState,
     user: AuthenticatedUser,
     thread_id: i32,

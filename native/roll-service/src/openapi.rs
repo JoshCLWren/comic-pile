@@ -420,6 +420,12 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        // #5932: merge the typed `ThreadResponse` (array-of-objects
+        // `manual_creator_credits`) before `ThreadsApi` can contribute its
+        // raw-`Value` ToSchema emission under the same component name. utoipa
+        // keeps the first registration, so the frozen Python wire type is not
+        // erased from the generated client.
+        .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())

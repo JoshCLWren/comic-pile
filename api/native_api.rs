@@ -348,6 +348,11 @@ fn app() -> Router {
             "/api/v2/threads/{thread_id}",
             patch(native_dispatch).delete(native_dispatch),
         )
+        // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom
+        // method uses this same inner path; the service dispatches on the
+        // colon suffix. Without a matching method here the Vercel entry would
+        // answer its JSON 404 before the handler runs.
+        .route("/api/v2/threads/{thread_id}", post(native_dispatch))
         .route(
             "/api/v2/issue-duplicate-reconciliation/detect",
             get(native_dispatch),
