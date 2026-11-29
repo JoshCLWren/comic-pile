@@ -6,10 +6,10 @@
     "generated_by": "scripts/generate_route_burndown.mjs",
     "issue": 4739,
     "ingress_source": "vercel.json",
-    "total_live_operations": 177,
-    "native_rust": 177,
+    "total_live_operations": 175,
+    "native_rust": 175,
     "python_fastapi": 0,
-    "native_rust_status": 177,
+    "native_rust_status": 175,
     "shadowed_by_rust": 0,
     "live_transitional_python_with_callers": 0,
     "unreferenced_or_orphaned": 0
@@ -2391,32 +2391,6 @@
       ],
       "method": "POST",
       "path": "/api/v2/seriesMappings:preview",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5960,
-      "consumers": [
-        "frontend/src/services/api-story-arcs.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/storyArcGroups",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5960,
-      "consumers": [
-        "frontend/src/services/api-story-arcs.ts"
-      ],
-      "method": "POST",
-      "path": "/api/v2/storyArcGroups:createReadingList",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
