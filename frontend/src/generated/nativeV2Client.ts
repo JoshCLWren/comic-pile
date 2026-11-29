@@ -68,6 +68,12 @@ export interface BulkAssignTagRequest {
 
 export type BulkAssignTagResponse = components['schemas']['BulkAssignResponse']
 
+export interface BulkExcludeRequest {
+  body: components['schemas']['BulkQueueExclusionRequest']
+}
+
+export type BulkExcludeResponse = components['schemas']['BulkQueueExclusionResponse']
+
 export interface BulkUnassignTagRequest {
   path: {
     tag_id: number
@@ -1423,6 +1429,7 @@ export interface NativeV2Client {
   assignTag(args: AssignTagRequest): Promise<AssignTagResponse>
   bootstrap(args?: BootstrapRequest): Promise<BootstrapResponse>
   bulkAssignTag(args: BulkAssignTagRequest): Promise<BulkAssignTagResponse>
+  bulkExclude(args: BulkExcludeRequest): Promise<BulkExcludeResponse>
   bulkUnassignTag(args: BulkUnassignTagRequest): Promise<BulkUnassignTagResponse>
   cblAdoptionCommit(args: CblAdoptionCommitRequest): Promise<CblAdoptionCommitResponse>
   cblTargetedAdoptionCommit(args: CblTargetedAdoptionCommitRequest): Promise<CblTargetedAdoptionCommitResponse>
@@ -1633,6 +1640,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     bulkAssignTag(args: BulkAssignTagRequest) {
       return client.post<BulkAssignTagResponse, BulkAssignTagRequest['body']>(
         `/v2/tags/${encodeURIComponent(String(args.path.tag_id))}/assignment-batches`,
+        args.body,
+      )
+    },
+    bulkExclude(args: BulkExcludeRequest) {
+      return client.post<BulkExcludeResponse, BulkExcludeRequest['body']>(
+        "/v2/queue-exclusions",
         args.body,
       )
     },

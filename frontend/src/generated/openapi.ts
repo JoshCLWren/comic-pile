@@ -2400,6 +2400,28 @@ export interface paths {
         patch: operations["update_queue_entry_documentation"];
         trace?: never;
     };
+    "/api/v2/queue-exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Documentation-only operation for the canonical queue-exclusion Create path.
+         * @description `source` is optional in the published request schema: omitting it selects
+         *     the strict single-thread removal contract rather than a container bulk
+         *     exclusion (#5704).
+         */
+        post: operations["bulk_exclude"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/queue-orders": {
         parameters: {
             query?: never;
@@ -4227,6 +4249,17 @@ export interface components {
             /** Format: int32 */
             tag_id: number;
             target_type: string;
+        };
+        /** @description Bulk exclusion request for a set of series (threads). */
+        BulkQueueExclusionRequest: {
+            source?: components["schemas"]["QueueExclusionSource"] | null;
+            /** @description Owned thread IDs to remove from the active queue. */
+            thread_ids: number[];
+        };
+        /** @description Bulk exclusion response. */
+        BulkQueueExclusionResponse: {
+            excluded_thread_ids: number[];
+            group?: components["schemas"]["QueueExclusionGroup"] | null;
         };
         CBLBreadcrumb: {
             name: string;
@@ -7504,6 +7537,16 @@ export interface components {
              */
             thread_id: number;
         };
+        /** @description Persisted exclusion group returned after a bulk removal. */
+        QueueExclusionGroup: {
+            created_at: string;
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            source_id: number;
+            source_kind: string;
+            source_name: string;
+        };
         /** @description Bulk exclusion provenance attached to an excluded queue thread (#5435). */
         QueueExclusionGroupRef: {
             /** Format: int32 */
@@ -7512,6 +7555,14 @@ export interface components {
             source_id: number;
             source_kind: string;
             source_name: string;
+        };
+        /** @description Source container that produced a bulk queue exclusion. */
+        QueueExclusionSource: {
+            /** Format: int32 */
+            id: number;
+            /** @description `reading_list`, `reading_plan`, or `crossover`. */
+            kind: string;
+            name: string;
         };
         /** @description Queue-order (shuffle) creation request. */
         QueueOrderRequest: {
@@ -16406,6 +16457,51 @@ export interface operations {
                 content?: never;
             };
             /** @description Queue entry not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bulk_exclude: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkQueueExclusionRequest"];
+            };
+        };
+        responses: {
+            /** @description Excluded thread ids and optional provenance group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkQueueExclusionResponse"];
+                };
+            };
+            /** @description Invalid input or non-active requested thread */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requested thread not found for this reader */
             404: {
                 headers: {
                     [name: string]: unknown;

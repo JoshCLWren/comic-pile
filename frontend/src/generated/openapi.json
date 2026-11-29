@@ -1295,6 +1295,61 @@
         ],
         "type": "object"
       },
+      "BulkQueueExclusionRequest": {
+        "description": "Bulk exclusion request for a set of series (threads).",
+        "properties": {
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueExclusionSource",
+                "description": "Container the removal was initiated from.\n\nOmitted for a direct single-thread \"Remove from Queue\" action. The\nexclusion is still durable and reader-owned, but no container\nprovenance group is invented for it (#5704)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thread_ids": {
+            "description": "Owned thread IDs to remove from the active queue.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_ids"
+        ],
+        "type": "object"
+      },
+      "BulkQueueExclusionResponse": {
+        "description": "Bulk exclusion response.",
+        "properties": {
+          "excluded_thread_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueExclusionGroup",
+                "description": "Created provenance group when at least one thread was excluded."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "excluded_thread_ids"
+        ],
+        "type": "object"
+      },
       "CBLBreadcrumb": {
         "properties": {
           "name": {
@@ -11868,6 +11923,36 @@
         ],
         "type": "object"
       },
+      "QueueExclusionGroup": {
+        "description": "Persisted exclusion group returned after a bulk removal.",
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_kind",
+          "source_id",
+          "source_name",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "QueueExclusionGroupRef": {
         "description": "Bulk exclusion provenance attached to an excluded queue thread (#5435).",
         "properties": {
@@ -11891,6 +11976,28 @@
           "source_kind",
           "source_id",
           "source_name"
+        ],
+        "type": "object"
+      },
+      "QueueExclusionSource": {
+        "description": "Source container that produced a bulk queue exclusion.",
+        "properties": {
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "`reading_list`, `reading_plan`, or `crossover`.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -27369,6 +27476,52 @@
         "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
         "tags": [
           "queue-entries"
+        ]
+      }
+    },
+    "/api/v2/queue-exclusions": {
+      "post": {
+        "description": "`source` is optional in the published request schema: omitting it selects\nthe strict single-thread removal contract rather than a container bulk\nexclusion (#5704).",
+        "operationId": "bulk_exclude",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkQueueExclusionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkQueueExclusionResponse"
+                }
+              }
+            },
+            "description": "Excluded thread ids and optional provenance group"
+          },
+          "400": {
+            "description": "Invalid input or non-active requested thread"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Requested thread not found for this reader"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documentation-only operation for the canonical queue-exclusion Create path.",
+        "tags": [
+          "queue-exclusions"
         ]
       }
     },
