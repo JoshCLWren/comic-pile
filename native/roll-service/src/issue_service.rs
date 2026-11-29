@@ -2605,15 +2605,22 @@ mod tests {
 
         // Exactly one logical rating/read event and one undo snapshot; the
         // persisted rating, progress, die and queue effects are correct.
-        let rated = client
+        let status: String = client
+            .query_one("SELECT status FROM issues WHERE id = 101", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(status, "read");
+        let rating: Option<f64> = client
             .query_one(
-                "SELECT status, rating FROM issues WHERE id = 101",
+                "SELECT rating FROM events WHERE user_id = 1 AND issue_id = 101 \
+                 AND type = 'rate' AND rating IS NOT NULL ORDER BY id DESC LIMIT 1",
                 &[],
             )
             .await
-            .unwrap();
-        assert_eq!(rated.get::<_, String>(0), "read");
-        assert_eq!(rated.get::<_, Option<f64>>(1), Some(4.5));
+            .unwrap()
+            .get(0);
+        assert_eq!(rating, Some(4.5));
         let events: i64 = client
             .query_one(
                 "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
