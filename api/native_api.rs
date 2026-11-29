@@ -2441,6 +2441,44 @@ mod tests {
         }
     }
 
+    /// Seed active threads on the canonical schema, each with one unread issue
+    /// so the evaluator offers it.
+    async fn seed_eligible_threads(user_id: i32, rows: &[(i32, i32)]) {
+        let connection = TEST_ROLL_STATE
+            .try_with(Clone::clone)
+            .expect("test state")
+            .pool
+            .get()
+            .await
+            .expect("seed connection");
+        for (id, position) in rows {
+            connection
+                .execute(
+                    "INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                     queue_position) VALUES ($1, $2, $3, 'Comic', 1, 'active', $4)",
+                    &[id, &user_id, &format!("Thread {id}"), position],
+                )
+                .await
+                .expect("seed thread");
+            let issue_id = 100_000 + id;
+            connection
+                .execute(
+                    "INSERT INTO issues (id, thread_id, position, status, issue_number, created_at) \
+                     VALUES ($1, $2, 1, 'unread', '1', now())",
+                    &[&issue_id, id],
+                )
+                .await
+                .expect("seed unread issue");
+            connection
+                .execute(
+                    "UPDATE threads SET next_unread_issue_id = $1 WHERE id = $2",
+                    &[&issue_id, id],
+                )
+                .await
+                .expect("link unread issue");
+        }
+    }
+
     async fn stored_order(user_id: i32) -> Vec<i32> {
         let connection = TEST_ROLL_STATE
             .try_with(Clone::clone)
@@ -2789,13 +2827,15 @@ mod tests {
 
     #[tokio::test]
     async fn two_router_queue_entry_stack_repositions_without_path_extraction_500() {
-        let url = disposable_schema_url().await;
+        // Queue ordering is evaluated against the reading graph, so this test
+        // runs on the canonical schema instead of the minimal hand-built one.
+        let url = comicpile_roll_service::test_support::database_url().await;
         let state = test_state(&url);
         TEST_ROLL_STATE
             .scope(state, async {
                 let username = format!("queue-ingress-{}", std::process::id());
                 let (access, csrf, user_id) = register_session(&username).await;
-                seed_threads(user_id, &[(11, 1), (12, 2), (13, 3)]).await;
+                seed_eligible_threads(user_id, &[(11, 1), (12, 2), (13, 3)]).await;
 
                 let (status, body, text) = queue_request("GET", 13, &access, &csrf, None).await;
                 assert_eq!(status, StatusCode::OK, "{text}");
