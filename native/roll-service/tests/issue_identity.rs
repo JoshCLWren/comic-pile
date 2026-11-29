@@ -3301,6 +3301,100 @@ async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
     fixture.clear();
 }
 
+/// #5922: a series-mapping commit persists the confirmed roster only. Even
+/// with a provider credential configured and a 33-issue roster, no provider
+/// request may be fanned out. Deep metadata is reserved for the exact-issue
+/// open or explicit Retry path, so there is no enqueue/dispatch path to reach
+/// from interactive import either (zero provider calls means zero dispatches).
+#[tokio::test]
+async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
+    // The reset guard held by setup() serializes the process-wide API key, and
+    // this drop guard restores any pre-existing value even if an assert fails.
+    struct ScopedApiKey(Option<String>);
+    impl Drop for ScopedApiKey {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+                None => std::env::remove_var("COMICVINE_API_KEY"),
+            }
+        }
+    }
+
+    let (state, token, csrf, _guard) = setup().await;
+    let _key = ScopedApiKey(std::env::var("COMICVINE_API_KEY").ok());
+    std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
+
+    let fixture = SafeSeriesFixture::new("4050-5922", 59220, 592201);
+    fixture.install();
+    let user_id = me_id(&state, &token).await;
+    fixture.seed(&state, user_id).await;
+
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+
+    let fake = state.recording_fake().expect("recording provider");
+    let calls_before = fake.calls().len();
+    assert_eq!(
+        calls_before, 0,
+        "the fixture-backed preview must not call the provider"
+    );
+
+    let (status, committed) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5922-no-fanout", fixture.safe_row_ids()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["confirmed_issue_ids"].as_array().map(Vec::len),
+        Some(33),
+        "{committed}"
+    );
+
+    let calls = fake.calls();
+    assert!(
+        calls.is_empty(),
+        "committing 33 issues must make zero provider calls: {calls:?}"
+    );
+
+    // Every confirmed identity stores only the lightweight roster metadata.
+    let conn = state.pool.get().await.unwrap();
+    let has_deep_metadata: bool = conn
+        .query_one(
+            "SELECT EXISTS (
+                SELECT 1 FROM issue_external_identity_mappings m
+                JOIN external_identities e ON e.id = m.external_identity_id
+                WHERE m.issue_id = ANY($1::integer[])
+                  AND (jsonb_array_length(
+                           COALESCE(e.metadata_json::jsonb->'creator_credits', '[]'::jsonb)) > 0
+                       OR e.metadata_json::jsonb ? 'deep_metadata_refreshed_at'))",
+            &[&fixture.safe_issue_ids()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !has_deep_metadata,
+        "bulk import must not store hydrated credits or a deep-fetch timestamp"
+    );
+
+    fixture.clear();
+}
+
 #[tokio::test]
 async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes() {
     let (state, token, csrf, _guard) = setup().await;
