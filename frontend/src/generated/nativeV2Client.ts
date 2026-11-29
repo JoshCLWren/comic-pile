@@ -716,6 +716,31 @@ export interface IssueReadStateReaderContextRequest {
 
 export type IssueReadStateReaderContextResponse = components['schemas']['ReaderContextResponse']
 
+export interface LibraryFacetsRequest {
+  query?: {
+    q?: string
+    limit?: number
+  }
+}
+
+export type LibraryFacetsResponse = components['schemas']['FacetsResponse']
+
+export interface LibrarySearchRequest {
+  query?: {
+    q?: string
+    scope?: string
+    tag?: string
+    character?: string
+    team?: string
+    creator?: string
+    story_arc?: string
+    limit?: number
+    page_token?: string
+  }
+}
+
+export type LibrarySearchResponse = components['schemas']['LibrarySearchResponse']
+
 export interface ListRequest {
   query?: {
     offset?: number
@@ -1518,6 +1543,8 @@ export interface NativeV2Client {
   issueReadStateMarkUnread(args: IssueReadStateMarkUnreadRequest): Promise<IssueReadStateMarkUnreadResponse>
   issueReadStateMove(args: IssueReadStateMoveRequest): Promise<IssueReadStateMoveResponse>
   issueReadStateReaderContext(args: IssueReadStateReaderContextRequest): Promise<IssueReadStateReaderContextResponse>
+  libraryFacets(args?: LibraryFacetsRequest): Promise<LibraryFacetsResponse>
+  librarySearch(args?: LibrarySearchRequest): Promise<LibrarySearchResponse>
   list(args?: ListRequest): Promise<ListResponse>
   listActivity(args?: ListActivityRequest): Promise<ListActivityResponse>
   listBlockedLegacyDependencies(): Promise<ListBlockedLegacyDependenciesResponse>
@@ -2100,6 +2127,18 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     issueReadStateReaderContext(args: IssueReadStateReaderContextRequest) {
       return client.get<IssueReadStateReaderContextResponse>(
         `/v2/issues/${encodeURIComponent(String(args.path.issue_id))}/reader-context`,
+      )
+    },
+    libraryFacets(args: LibraryFacetsRequest = {}) {
+      return client.get<LibraryFacetsResponse>(
+        "/v2/library/facets",
+        { params: compactQuery(args.query) },
+      )
+    },
+    librarySearch(args: LibrarySearchRequest = {}) {
+      return client.get<LibrarySearchResponse>(
+        "/v2/library/search",
+        { params: compactQuery(args.query) },
       )
     },
     list(args: ListRequest = {}) {

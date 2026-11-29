@@ -27634,7 +27634,7 @@
     },
     "/api/v2/library/facets": {
       "get": {
-        "operationId": "facets_documentation",
+        "operationId": "library_facets_documentation",
         "parameters": [
           {
             "description": "Case-insensitive literal suggestion filter over facet and tag names",
@@ -27686,7 +27686,7 @@
     },
     "/api/v2/library/search": {
       "get": {
-        "operationId": "search_documentation",
+        "operationId": "library_search_documentation",
         "parameters": [
           {
             "description": "Literal case-insensitive series title or issue number search",

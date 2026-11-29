@@ -2389,7 +2389,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["facets_documentation"];
+        get: operations["library_facets_documentation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2405,7 +2405,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["search_documentation"];
+        get: operations["library_search_documentation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16487,7 +16487,7 @@ export interface operations {
             };
         };
     };
-    facets_documentation: {
+    library_facets_documentation: {
         parameters: {
             query?: {
                 /** @description Case-insensitive literal suggestion filter over facet and tag names */
@@ -16526,7 +16526,7 @@ export interface operations {
             };
         };
     };
-    search_documentation: {
+    library_search_documentation: {
         parameters: {
             query?: {
                 /** @description Literal case-insensitive series title or issue number search */
