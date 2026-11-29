@@ -107,7 +107,7 @@ test('the guard rejects a missing or stale route-family inventory', async () => 
         'async fn acquire() { db_budget(state); }',
         'async fn probe() { db_budget(state); }',
         'async fn query_one_optional() { db_budget(state); }',
-        'async fn recover() { match acquire(state).await {} }',
+        'async fn recover() { match acquire(state, attempt_timeout).await {} }',
         'const CHECKOUT_ATTEMPTS = 3; let _ = rand::random::<u64>();',
         'let _ = is_transport_failure(&error); let _ = Object::take(connection);',
         'let _ = TimeoutType::Wait; let _ = TimeoutType::Create; let _ = TimeoutType::Recycle;',
@@ -149,12 +149,12 @@ test('the guard rejects an early acquisition exit in recover() (A6)', t => {
   }
   const dbFile = path.join(src, 'db.rs');
   const original = fs.readFileSync(dbFile, 'utf8');
-  assert(original.includes('match acquire(state).await'));
+  assert(original.includes('match acquire(state, attempt_timeout).await'));
   fs.writeFileSync(
     dbFile,
     original.replace(
-      'match acquire(state).await {',
-      'let _connection = acquire(state).await?; if false {',
+      'match acquire(state, attempt_timeout).await {',
+      'let _connection = acquire(state, attempt_timeout).await?; if false {',
     ),
   );
   const findings = checkDbResilienceContract(root);

@@ -121,10 +121,10 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
   if (recoverStart !== -1) {
     const recoverEnd = db.indexOf('\n}', recoverStart);
     const body = recoverEnd === -1 ? db.slice(recoverStart) : db.slice(recoverStart, recoverEnd);
-    if (/acquire\(state\)\.await\?/.test(body)) {
+    if (/acquire\(state[^)]*\)\.await\?/.test(body)) {
       findings.push(`${CANONICAL_ACQUIRE}: recover() exits on a transient acquisition error`);
     }
-    if (!/match acquire\(state\)\.await/.test(body)) {
+    if (!/match acquire\(state,/.test(body)) {
       findings.push(`${CANONICAL_ACQUIRE}: recover() must classify acquisition errors`);
     }
   }

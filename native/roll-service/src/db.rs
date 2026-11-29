@@ -401,7 +401,10 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
                 }
             };
         }
-        state.pool.get().await.map_or_else(Err, Ok).map_err(classify_pool_error)
+        match state.pool.get().await {
+            Ok(connection) => Ok(connection),
+            Err(error) => Err(classify_pool_error(error)),
+        }
     })
     .await;
     match outcome {
@@ -415,7 +418,11 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
 /// Dropping the probe future (timeout or outer request cancellation) discards
 /// the physical connection, because PostgreSQL may still be executing work on
 /// it. A failed or cancelled probe is never returned to the pool.
-async fn probe(state: &AppState, connection: Object) -> Result<Object, DbPhaseError> {
+async fn probe(
+    state: &AppState,
+    connection: Object,
+    attempt_timeout: Duration,
+) -> Result<Object, DbPhaseError> {
     struct Pending(Option<Object>);
     impl Drop for Pending {
         fn drop(&mut self) {
@@ -434,9 +441,11 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, DbPhaseEr
             }
         });
     }
+    // The probe shares the same per-attempt slice as acquisition so a hung
+    // socket cannot push recovery past the reserved final slice (#6039 / F1).
     #[allow(clippy::expect_used)]
     let result = tokio::time::timeout(
-        db_budget(state).min(MAX_PROBE_TIMEOUT),
+        db_budget(state).min(attempt_timeout).min(MAX_PROBE_TIMEOUT),
         pending
             .0
             .as_ref()
@@ -480,6 +489,8 @@ pub(crate) mod test_faults {
         Wait,
         /// New connection could not be established.
         Connect,
+        /// A genuine pool wait that runs out the per-attempt timeout (#6039/F1).
+        Timeout,
         /// Permanent configuration/acquisition failure.
         Permanent,
     }
@@ -544,7 +555,9 @@ pub(crate) mod test_faults {
     pub(crate) fn as_phase_error(fault: AcquireFault) -> DbPhaseError {
         match fault {
             AcquireFault::Wait => DbPhaseError::Transient(DbFailureClass::Wait),
-            AcquireFault::Connect => DbPhaseError::Transient(DbFailureClass::Connect),
+            AcquireFault::Connect | AcquireFault::Timeout => {
+                DbPhaseError::Transient(DbFailureClass::Connect)
+            }
             AcquireFault::Permanent => {
                 DbPhaseError::Permanent(crate::ApiError::database_unavailable())
             }
@@ -1032,6 +1045,7 @@ mod resilience_matrix_tests {
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
     use tokio_postgres::Client;
     use tower::ServiceExt;
 
