@@ -1840,7 +1840,10 @@ mod tests {
         });
         let map = metadata.as_object().expect("object");
         // A more specific confirmed alias still wins over the title match.
-        assert_eq!(run_label(map, "Superman").as_deref(), Some("Superman (2023)"));
+        assert_eq!(
+            run_label(map, "Superman").as_deref(),
+            Some("Superman (2023)")
+        );
 
         let only_title = json!({"volume": {"name": "Superman"}});
         let map = only_title.as_object().expect("object");
