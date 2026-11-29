@@ -33,6 +33,8 @@ export interface RecoveryBlocker {
   label: string
   threadId: number
   issueId?: number | null
+  /** Reading List that owns an order/hold blocker, when supplied by the engine. */
+  listId?: number | null
 }
 
 export interface RecoveryContext {
