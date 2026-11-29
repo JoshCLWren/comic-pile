@@ -652,6 +652,10 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
           </details>
         )}
 
+        {renderDiscoveryGroupSection('character', 'Shared characters', metadata.related_characters ?? [])}
+        {renderDiscoveryGroupSection('team', 'Shared teams', metadata.related_teams ?? [])}
+        {renderDiscoveryGroupSection('creator', 'Shared creators', metadata.related_creators ?? [])}
+
         {metadata.comicvine_url && (
           <a
             href={metadata.comicvine_url}

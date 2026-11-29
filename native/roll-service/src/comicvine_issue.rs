@@ -1154,4 +1154,137 @@ mod tests {
         assert!(wire["related_creators"].is_array());
         assert_eq!(wire["series_name"], "Hellblazer");
     }
+
+    #[test]
+    fn related_discovery_groups_are_owner_scoped_and_bounded() {
+        assert!(READ_SQL.contains("character_refs"));
+        assert!(READ_SQL.contains("character_related"));
+        assert!(READ_SQL.contains("team_refs"));
+        assert!(READ_SQL.contains("creator_refs"));
+        // Owner isolation: every related projection joins the authenticated user.
+        assert!(
+            READ_SQL.matches("JOIN me ON me.user_id=t.user_id").count() >= 4,
+            "story arcs and character/team/creator discovery must all be owner-scoped"
+        );
+        // Bounded queries.
+        assert!(READ_SQL.contains("ORDER BY ordinality LIMIT 10"));
+        assert!(READ_SQL.contains("ORDER BY ei.external_id, ei.id LIMIT 60"));
+    }
+
+    #[test]
+    fn related_discovery_groups_render_wire_shape_with_transparent_reasons() {
+        let mapped = Mapped {
+            external_id: "100".into(),
+            external_url: None,
+            metadata: json!({
+                "name":"Issue 1","issue_number":"1",
+                "volume":{"id":1,"name":"Alpha"},
+                "character_credits":[{"id":10,"name":"Batman"}],
+                "team_credits":[{"id":20,"name":"Justice League"}],
+                "person_credits":[{"id":30,"name":"Writer One","role":"writer"}],
+                "raw_provider_payload": {
+                    "id":100,"name":"Issue 1","issue_number":"1","cover_date":"2026-01-01","store_date":"2026-01-01",
+                    "image":{},"volume":{"id":1,"name":"Alpha"},
+                    "person_credits":[{"id":30,"name":"Writer One","role":"writer"}],
+                    "character_credits":[{"id":10,"name":"Batman"}],
+                    "team_credits":[{"id":20,"name":"Justice League"}],
+                    "story_arc_credits":[],"date_last_updated":"2026-01-01T00:00:00+00:00"
+                }
+            }),
+            needs_repair: false,
+        };
+        let character_refs = vec![EntityReference {
+            id: 10,
+            reference: json!({"id":10,"name":"Batman","site_detail_url":"https://comicvine.example/character/10"}),
+            total: 2,
+        }];
+        let character_related = vec![EntityRelated {
+            entity_id: 10,
+            external_id: "200".into(),
+            external_url: Some("https://comicvine.example/issue/200".into()),
+            metadata: json!({"issue_number":"2","name":"Other","volume":{"name":"Alpha"},"cover_date":"2026-02-01"}),
+            comicpile_matches: vec![ComicPileMatch {
+                issue_id: 5,
+                thread_id: 1,
+                thread_title: "Alpha".into(),
+                issue_number: "2".into(),
+                status: "unread".into(),
+            }],
+        }];
+        let team_refs = vec![EntityReference {
+            id: 20,
+            reference: json!({"id":20,"name":"Justice League"}),
+            total: 1,
+        }];
+        let team_related = vec![EntityRelated {
+            entity_id: 20,
+            external_id: "201".into(),
+            external_url: None,
+            metadata: json!({"issue_number":"3","name":"Team Up","volume":{"name":"Beta"}}),
+            comicpile_matches: vec![],
+        }];
+        let creator_refs = vec![EntityReference {
+            id: 30,
+            reference: json!({"id":30,"name":"Writer One"}),
+            total: 1,
+        }];
+        let creator_related = vec![EntityRelated {
+            entity_id: 30,
+            external_id: "202".into(),
+            external_url: None,
+            metadata: json!({"issue_number":"4","name":"Creator Book","volume":{"name":"Gamma"}}),
+            comicpile_matches: vec![],
+        }];
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            character_refs,
+            character_related,
+            team_refs,
+            team_related,
+            creator_refs,
+            creator_related,
+        ))
+        .unwrap();
+
+        assert_eq!(wire["related_characters"][0]["kind"], "character");
+        assert_eq!(wire["related_characters"][0]["entity_id"], 10);
+        assert_eq!(wire["related_characters"][0]["name"], "Batman");
+        assert_eq!(wire["related_characters"][0]["total_related_count"], 2);
+        assert_eq!(wire["related_characters"][0]["related_issues"][0]["comicvine_issue_id"], "200");
+        assert_eq!(wire["related_characters"][0]["related_issues"][0]["comicpile_matches"][0]["issue_id"], 5);
+
+        assert_eq!(wire["related_teams"][0]["kind"], "team");
+        assert_eq!(wire["related_teams"][0]["name"], "Justice League");
+        assert_eq!(wire["related_teams"][0]["related_issues"][0]["comicpile_matches"].as_array().unwrap().len(), 0);
+
+        assert_eq!(wire["related_creators"][0]["kind"], "creator");
+        assert_eq!(wire["related_creators"][0]["name"], "Writer One");
+    }
+
+    #[test]
+    fn related_discovery_groups_handle_empty_metadata() {
+        let mapped = Mapped {
+            external_id: "100".into(),
+            external_url: None,
+            metadata: json!({}),
+            needs_repair: false,
+        };
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
+        assert_eq!(wire["related_characters"], json!([]));
+        assert_eq!(wire["related_teams"], json!([]));
+        assert_eq!(wire["related_creators"], json!([]));
+    }
 }
