@@ -53,8 +53,11 @@ export interface RecoveryContext {
   duplicateAdvisory?: boolean
 }
 
-const ORDER_REASON_PATTERN = /\bstrict order\b|\bhold\b|\bwait for previous\b|\bafter previous\b|\b(?:reading constraint|dependency) cycle\b/i
-const PREREQUISITE_REASON_PATTERN = /prerequisite/i
+// Server-generated labels start with these origins. Anchor the match so a
+// user-controlled List or series name containing "prerequisite" cannot change
+// which editor a strict-order blocker opens.
+const ORDER_REASON_PATTERN = /^(?:strict order|hold|wait for previous|after previous|(?:reading constraint|dependency) cycle)\b/i
+const PREREQUISITE_REASON_PATTERN = /^(?:reader|converted) prerequisite\b/i
 const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional'])
 
 /** Human-readable name for each existing control, keyed by recovery kind. */
@@ -127,11 +130,18 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
     blockerKinds.includes('review-reading-order') ||
     reasons.some((reason) => recoveryActionForReason(reason) === 'review-reading-order')
   if (hasOrderReason) {
-    const editorTarget = ctx.listId && ctx.listId > 0
+    const owningList = blockers.find(
+      (blocker, index) =>
+        blockerKinds[index] === 'review-reading-order' &&
+        blocker.listId != null &&
+        blocker.listId > 0,
+    )
+    const targetListId = owningList?.listId ?? ctx.listId
+    const editorTarget = targetListId && targetListId > 0
       ? readingBoundaryEditorHref({
           kind: 'reading_list',
           label: RECOVERY_LABELS['review-reading-order'],
-          list_id: ctx.listId,
+          list_id: targetListId,
           thread_id: ctx.threadId,
           issue_id: ctx.issueId,
         })

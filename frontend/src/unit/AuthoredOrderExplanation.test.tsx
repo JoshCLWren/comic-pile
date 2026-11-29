@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { AuthoredOrderExplanation } from '../components/AuthoredOrderExplanation'
 import {
+  compareIssueNumbers,
   findAuthoredOrderConflicts,
   numericIssueNumber,
   type AuthoredOrderEntry,
@@ -17,10 +18,14 @@ const entry = (issueId: number, issueNumber: string, position: number): Authored
 })
 
 describe('#4657 authored-order conflict explanation', () => {
-  it('parses numeric issue labels and ignores non-numeric ones', () => {
+  it('parses numeric issue labels and compares decimal suffixes naturally', () => {
     expect(numericIssueNumber('109')).toBe(109)
     expect(numericIssueNumber('1.5')).toBe(1.5)
     expect(numericIssueNumber('Annual 2')).toBeNull()
+    expect(compareIssueNumbers('1.9', '1.10')).toBe(-1)
+    expect(compareIssueNumbers('1.10', '1.9')).toBe(1)
+    expect(compareIssueNumbers('1.10', '1.10')).toBe(0)
+    expect(compareIssueNumbers('Annual', '1')).toBeNull()
   })
 
   it('detects a higher authored number placed before a lower one', () => {

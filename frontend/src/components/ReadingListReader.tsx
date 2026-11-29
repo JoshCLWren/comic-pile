@@ -106,6 +106,7 @@ export function ReadingListReader({
             label: dependency.label,
             threadId: dependency.thread_id,
             issueId: dependency.issue_id,
+            listId: dependency.list_id,
           })),
         })} />
       </div>
@@ -144,6 +145,7 @@ export function ReadingListReader({
               label: dependency.label,
               threadId: dependency.thread_id,
               issueId: dependency.issue_id,
+              listId: dependency.list_id,
             })),
           })} />
         )}

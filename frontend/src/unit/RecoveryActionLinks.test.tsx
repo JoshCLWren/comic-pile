@@ -28,6 +28,8 @@ function renderLinks(context: RecoveryContext) {
 describe('#4657 recovery deep links', () => {
   it('classifies each named blocker from the reading engine', () => {
     expect(recoveryActionForReason('Strict order in Julix: waiting on Other #2')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Strict order in Prerequisite Queue: waiting on Other #2')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Strict order in Julix: waiting on Prerequisite Series #2')).toBe('review-reading-order')
     expect(recoveryActionForReason('Hold in Julix: waiting on Other #2')).toBe('review-reading-order')
     expect(recoveryActionForReason('Wait for previous in Julix')).toBe('review-reading-order')
     expect(recoveryActionForReason('Reading constraint cycle in Julix')).toBe('review-reading-order')
@@ -63,6 +65,24 @@ describe('#4657 recovery deep links', () => {
     expect(link).toHaveTextContent(RECOVERY_LABELS['edit-blocked-prerequisite'])
     expect(link).toHaveAttribute('href', '/thread/78?prerequisites=1')
     expect(link).not.toHaveTextContent('78')
+  })
+
+  it('links a cross-List strict-order blocker to the List that owns it', () => {
+    renderLinks({
+      ...BASE,
+      listId: 12,
+      blockers: [{
+        label: 'Strict order in Synthetic List B: waiting on Other #2',
+        threadId: 78,
+        issueId: 90,
+        listId: 99,
+      }],
+    })
+    expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute(
+      'href', '/reading-lists/99',
+    )
+    expect(screen.getByTestId('recovery-review-reading-order')).not.toHaveTextContent('99')
+    expect(screen.queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
   })
 
   it('routes a strict-order-only blocker only to Review reading order', () => {
