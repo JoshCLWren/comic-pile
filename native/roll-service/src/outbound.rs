@@ -228,7 +228,7 @@ pub struct RecordedRequest {
 #[derive(Default)]
 pub struct RecordingFakeOutbound {
     calls: Mutex<Vec<RecordedRequest>>,
-    canned: Mutex<VecDeque<Result<OutboundResponse, OutboundError>>>,
+    canned: Mutex<VecDeque<(std::time::Duration, Result<OutboundResponse, OutboundError>)>>,
 }
 
 impl RecordingFakeOutbound {
@@ -243,16 +243,43 @@ impl RecordingFakeOutbound {
 
     /// Queue a canned successful response for the next call.
     pub fn push_ok(&self, status: http::StatusCode, headers: http::HeaderMap, body: Bytes) {
-        lock(&self.canned).push_back(Ok(OutboundResponse {
-            status,
-            headers,
-            body: Body::from(body),
-        }));
+        lock(&self.canned).push_back((
+            std::time::Duration::ZERO,
+            Ok(OutboundResponse {
+                status,
+                headers,
+                body: Body::from(body),
+            }),
+        ));
     }
 
     /// Queue a canned failure for the next call.
     pub fn push_error(&self, error: OutboundError) {
-        lock(&self.canned).push_back(Err(error));
+        lock(&self.canned)
+            .push_back((std::time::Duration::ZERO, Err(error)));
+    }
+
+    /// Queue a canned successful response that arrives after `delay`.
+    pub fn push_delayed_ok(
+        &self,
+        delay: std::time::Duration,
+        status: http::StatusCode,
+        headers: http::HeaderMap,
+        body: Bytes,
+    ) {
+        lock(&self.canned).push_back((
+            delay,
+            Ok(OutboundResponse {
+                status,
+                headers,
+                body: Body::from(body),
+            }),
+        ));
+    }
+
+    /// Queue a canned failure that arrives after `delay`.
+    pub fn push_delayed_error(&self, delay: std::time::Duration, error: OutboundError) {
+        lock(&self.canned).push_back((delay, Err(error)));
     }
 
     /// Forget all recorded calls and canned responses.
@@ -274,8 +301,12 @@ impl OutboundHttp for RecordingFakeOutbound {
         let canned = lock(&self.canned).pop_front();
         Box::pin(async move {
             match canned {
-                Some(Ok(response)) => Ok(response),
-                Some(Err(error)) => Err(error),
+                Some((delay, result)) => {
+                    if !delay.is_zero() {
+                        tokio::time::sleep(delay).await;
+                    }
+                    result
+                }
                 None => Err(OutboundError::Send(
                     "recording fake outbound client never opens a socket".to_string(),
                 )),
