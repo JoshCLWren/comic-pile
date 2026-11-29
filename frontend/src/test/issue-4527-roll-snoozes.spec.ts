@@ -38,9 +38,41 @@ for (const count of [1, 25]) {
         pending = 0
         return route.fulfill({ json: { die: 6, replayed: false } })
       }
-      if (path.endsWith('/roll/bootstrap')) {
+      const browserSnoozes = async (): Promise<number[]> => {
         const cookie = (await request.allHeaders()).cookie ?? ''
-        const excluded = cookie.includes('comicpile_roll_snoozes=%5B1%5D') ? [1] : []
+        return cookie.includes('comicpile_roll_snoozes=%5B1%5D') ? [1] : []
+      }
+      // RollPage reads the die and the ordered pool from scoped resources, not
+      // from bootstrap. Seed them here so a reload rehydrates the committed d20
+      // window (series 2-21) instead of silently falling back to d6 (#6029).
+      if (path.endsWith('/roll/die-state')) {
+        return route.fulfill({ json: { die: 20, default_die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], last_roll: null } })
+      }
+      if (path.endsWith('/roll/eligible-issue-ids')) {
+        const excluded = await browserSnoozes()
+        const ids = Array.from({ length: count }, (_, i) => i + 1).filter(id => !excluded.includes(id)).slice(0, 20)
+        return route.fulfill({ json: {
+          die: 20,
+          thread_ids: ids,
+          issue_ids: ids.map(id => id * 10),
+          pool_reason: 'ready',
+        } })
+      }
+      if (path.endsWith('/issues/cards')) {
+        const body = request.postDataJSON() as { issue_ids: number[] }
+        return route.fulfill({ json: { items: body.issue_ids.map(issueId => ({
+          issue_id: issueId,
+          thread_id: issueId / 10,
+          thread_title: `Daily Comic ${issueId / 10}`,
+          issue_number: '1',
+          status: 'unread',
+          mapping_state: 'unmapped',
+          has_confirmed_identity: false,
+          cover_image_url: null,
+        })) } })
+      }
+      if (path.endsWith('/roll/bootstrap')) {
+        const excluded = await browserSnoozes()
         const ids = Array.from({ length: count }, (_, i) => i + 1).filter(id => !excluded.includes(id)).slice(0, 20)
         return route.fulfill({ json: {
           session_id: 1, user_id: 1, current_die: 20, manual_die: null,
