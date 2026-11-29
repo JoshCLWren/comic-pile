@@ -498,6 +498,33 @@ describe('ComicIdentity', () => {
     expect(cover).toBeVisible()
   })
 
+  it('uses metadata artwork when the issue-card image fails', async () => {
+    const coverUrl = 'https://images.example/broken-card.jpg'
+    const metadataCoverUrl = 'https://images.example/working-metadata.jpg'
+    getIntelligence.mockResolvedValue({
+      comicvine_issue_id: '902',
+      comicvine_url: null,
+      series_name: 'Saga',
+      series_id: 1,
+      issue_number: '2',
+      name: 'Second Issue',
+      description: null,
+      image_url: metadataCoverUrl,
+      cover_date: null,
+      store_date: null,
+      creators: [],
+      story_arcs: [],
+    })
+
+    renderWithToast(<ComicIdentity issueId={902} coverUrl={coverUrl} />)
+    const coverFrame = screen.getByTestId('comic-cover')
+    const image = coverFrame.querySelector('img')!
+    expect(image).toHaveAttribute('src', coverUrl)
+    fireEvent.error(image)
+
+    await waitFor(() => expect(coverFrame.querySelector('img')).toHaveAttribute('src', metadataCoverUrl))
+  })
+
   it('ignores a response that arrives after the component unmounts', async () => {
     let resolveRequest: ((value: null) => void) | undefined
     getIntelligence.mockImplementation(() => new Promise((resolve) => {

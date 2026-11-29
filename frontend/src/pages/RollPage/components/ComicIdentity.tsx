@@ -121,7 +121,9 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     }
   }, [metadata])
 
-  const imageUrl = coverUrl ?? metadata?.image_url ?? null
+  const [failedCover, setFailedCover] = useState<{ issueId: number; url: string } | null>(null)
+  const cardImageFailed = failedCover?.issueId === issueId && failedCover?.url === coverUrl
+  const imageUrl = (!cardImageFailed && coverUrl) || metadata?.image_url || null
   const coverRatio = imageUrl ? coverRatios[imageUrl] ?? null : null
   const coverAspectRatio = coverRatio ?? COVER_RATIO_FALLBACK
   const coverWidthCapVh = COVER_HEIGHT_CAP_VH * coverAspectRatio
@@ -326,6 +328,9 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
         imageClassName="h-full w-full object-contain"
         altText=""
         placeholderTestId="cover-placeholder"
+        onImageError={() => {
+          if (coverUrl && imageUrl === coverUrl) setFailedCover({ issueId, url: coverUrl })
+        }}
         onImageLoad={(img) => {
           const { naturalWidth, naturalHeight } = img
           if (naturalWidth > 0 && naturalHeight > 0 && imageUrl) {
