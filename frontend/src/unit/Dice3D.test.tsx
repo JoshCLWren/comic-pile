@@ -11,6 +11,33 @@ import Dice3D, {
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 
+/**
+ * Cover art loads through the authenticated image proxy (#6104). The fake
+ * client resolves synchronously (a minimal thenable) so each test keeps driving
+ * image load/error by hand; the blob URL stands in as the original cover URL.
+ */
+const proxyClient = vi.hoisted(() => ({
+  get: vi.fn(),
+  fail: false,
+}))
+
+vi.mock('../services/httpClient', () => ({
+  defaultHttpClient: () => ({
+    get: (path: string, config: { params: { url: string } }) => {
+      proxyClient.get(path, config)
+      const settled = (onOk: (blob: { coverUrl: string }) => void, onFail: () => void) => {
+        if (proxyClient.fail) onFail()
+        else onOk({ coverUrl: config.params.url })
+      }
+      return {
+        then: (onOk: (blob: { coverUrl: string }) => void) => ({
+          catch: (onFail: () => void) => settled(onOk, onFail),
+        }),
+      }
+    },
+  }),
+}))
+
 const diceMock = vi.hoisted(() => ({
   failRenderer: false,
   noIndex: false,
@@ -244,6 +271,9 @@ vi.mock('three', () => {
 })
 
 beforeEach(() => {
+  // SAFETY: the fake proxy resolves every request with `{ coverUrl }`, so the blob passed to createObjectURL has that exact field.
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => cast<{ coverUrl: string }>(blob).coverUrl)
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
   diceMock.geometryCounts = []
   diceMock.uvBuffers = []
   diceMock.geometryDisposals = 0
@@ -604,6 +634,10 @@ function stubDiceImages() {
     naturalHeight = 0
     private _src = ''
     private listeners = new Map<string, Set<() => void>>()
+    dispatchEvent(event: Event) {
+      for (const listener of this.listeners.get(event.type) ?? []) listener()
+      return true
+    }
 
     set src(value: string) {
       this._src = value
@@ -630,6 +664,8 @@ function stubDiceImages() {
   }
 
   vi.stubGlobal('Image', FakeImage)
+  proxyClient.fail = false
+  proxyClient.get.mockClear()
   return { instances }
 }
 
@@ -775,6 +811,30 @@ it('shows numeric face labels during cover loading across denominations', () => 
     expect(diceMock.contextText).toContain('1')
     unmount()
   }
+})
+
+it('fetches covers through the authenticated proxy, never directly from the provider', () => {
+  const images = stubDiceImages()
+  const coverUrl = 'https://comicvine.gamespot.com/a/uploads/scale_large/0/40/1-proxy.jpg'
+  const { unmount } = render(
+    <Dice3D sides={6} value={1} faceArt={[{ face: 1, issueId: 0, threadId: 1, coverUrl, identityLabel: 'Fixture issue #0' }]} />,
+  )
+  expect(proxyClient.get).toHaveBeenCalledWith('/v2/images/proxy', expect.objectContaining({
+    params: { url: coverUrl.replace('scale_large', 'scale_small') },
+    responseType: 'blob',
+  }))
+  expect(images.instances[0]?.crossOrigin).toBe('')
+  unmount()
+})
+
+it('keeps the numeric face when the proxy fetch fails', () => {
+  stubDiceImages()
+  proxyClient.fail = true
+  const { unmount } = render(
+    <Dice3D sides={6} value={1} faceArt={[{ face: 1, issueId: 0, threadId: 1, coverUrl: 'https://comicvine.gamespot.com/a/uploads/x/fail.jpg', identityLabel: 'Fixture issue #0' }]} />,
+  )
+  expect(diceMock.drawImageCalls).toHaveLength(0)
+  unmount()
 })
 
 it('replaces artwork and disposes the previous GPU texture', () => {
