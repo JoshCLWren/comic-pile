@@ -151,8 +151,9 @@ rather than presenting either response as the intended final contract.
 
 These implementation gaps do not redefine the expected product contract:
 
-- A one-candidate pool still creates a random offer and shows **Begin**, while
-  manual QA requires **Read Now** without a die roll.
+- A one-candidate pool returns a deterministic Read Now response without
+  recording a roll or advancing state; the UI should present Read Now instead
+  of a random roll.
 - Completing a Roll rating returns to the idle die view instead of automatically
   rolling the next comic as the manual-QA contract requires.
 - The current native service still creates six-hour server sessions and stores

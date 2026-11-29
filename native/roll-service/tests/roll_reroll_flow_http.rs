@@ -904,6 +904,7 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
             );
 
             // Snoozing the final candidate exhausts the library.
+            snoozed.push(pending);
             snoozed.push(read_now_id);
             let snoozes_before_exhaust = reader.snooze_events().await;
             let rolls_before_exhaust = reader.roll_events().await;
