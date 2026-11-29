@@ -418,7 +418,8 @@ pub async fn offer(
         .map(|candidate| candidate.thread_id)
         .collect();
 
-    let mut die = dice_state::current_die(&tx, user).await?;
+    let original_die = dice_state::current_die(&tx, user).await?;
+    let mut die = original_die;
     let mut snoozed_thread_id = None;
     if let Some(previous) = previous_offer {
         let snooze_key = format!("{}-snooze", request.idempotency_key);
@@ -447,6 +448,37 @@ pub async fn offer(
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
     }
+
+    // One candidate: deterministic Read Now — no roll recorded, no state advanced.
+    if pool.len() == 1 {
+        let selected = pool[0];
+        let issue_number = validated
+            .inputs()
+            .core
+            .issues
+            .iter()
+            .find(|issue| issue.id == selected.issue_id)
+            .map(|issue| issue.issue_number.clone());
+        tx.rollback().await.map_err(db::query_error)?;
+        let metadata = offer_metadata(
+            &*pending.connection(),
+            user,
+            selected.thread_id,
+            option_e,
+            eligible_ids,
+        )
+        .await?;
+        pending.release();
+        return Ok(Json(response(
+            metadata,
+            Some(selected.issue_id),
+            issue_number,
+            original_die,
+            1,
+            None,
+        )));
+    }
+
     let index = rand::rng().random_range(0..pool.len());
     let selected = pool[index];
     let result = index as i32 + 1;
