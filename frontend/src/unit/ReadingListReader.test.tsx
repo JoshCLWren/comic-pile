@@ -10,6 +10,7 @@ import { issuesApi } from '../services/api-issues'
 import { queueApi } from '../services/api-queue'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
+import { writeBulkReadReceipt } from '../hooks/useBulkReadOperations'
 
 vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
 vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
@@ -64,6 +65,7 @@ function mount(backTo?: string, recoveryEnabled = true) {
   return client
 }
 beforeEach(() => {
+  window.localStorage.clear()
   vi.clearAllMocks()
   moveToFront.mockReset()
   moveToFront.mockResolvedValue(undefined)
@@ -352,6 +354,37 @@ it('#4657 explains an authored-order vs numbering conflict without reordering th
   const rows = screen.getAllByTestId('reading-list-reader-entry')
   expect(rows[0]).toHaveTextContent('#109')
   expect(rows[1]).toHaveTextContent('#105')
+})
+
+it('#4657 reaches the existing History undo when this series has a reviewable bulk read', async () => {
+  const blocked = (view.entries ?? [])[1]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [{
+      ...blocked,
+      issue_id: 20,
+      thread_id: 2,
+      skipped: false,
+      availability: 'blocked',
+      explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
+    }],
+  })
+  writeBulkReadReceipt(2, 77)
+  mount()
+  const banner = await screen.findByTestId('reading-list-first-actionable')
+  expect(within(banner).getByTestId('recovery-undo-bulk-action')).toHaveAttribute('href', '/history')
+  expect(screen.getAllByTestId('recovery-undo-bulk-action')).toHaveLength(2)
+})
+
+it('#4657 does not offer an undo link without a bulk-read receipt', async () => {
+  const blocked = (view.entries ?? [])[1]
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    entries: [{ ...blocked, skipped: false, availability: 'blocked' }],
+  })
+  mount()
+  await screen.findByTestId('reading-list-first-actionable')
+  expect(screen.queryByTestId('recovery-undo-bulk-action')).not.toBeInTheDocument()
 })
 
 it('#4657 keeps new recovery affordances out of the retiring Plan reader mount', async () => {
