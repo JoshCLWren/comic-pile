@@ -630,4 +630,49 @@ describe('CustomCBLBuilder transactional replacement', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
   })
+
+  it('accepts older lists without optional mode, description, or gate fields', async () => {
+    mocks.get.mockResolvedValue({
+      ...existingList,
+      mode: undefined,
+      description: null,
+      entries: existingList.entries.map((entry) => ({ ...entry, gate: undefined })),
+    })
+    await openReview()
+    await userEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      issue_ids: [26360, 30002, 30001],
+      entry_intents: {
+        26360: expect.objectContaining({ gate: 'none', skipped: false }),
+        30002: expect.objectContaining({ gate: 'none', skipped: false }),
+        30001: expect.objectContaining({ gate: 'none', skipped: false }),
+      },
+    }))
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('shows export failures and revokes a created object URL', async () => {
+    mocks.exportXml.mockResolvedValue('<ReadingList />')
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
+      throw new Error('Download blocked')
+    })
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:failed-custom-cbl'),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Export .cbl' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Download blocked')
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:failed-custom-cbl')
+    expect(document.querySelector('a[download]')).not.toBeInTheDocument()
+    anchorClick.mockRestore()
+  })
 })
