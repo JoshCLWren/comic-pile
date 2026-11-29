@@ -105,9 +105,14 @@ function parseAdoptionEntries(value: unknown): AdoptionEntryView[] {
  * manual additions; only an explicit reader opt-out may drop them.
  *
  * @param preview - Read-only preview for the exact owned list and source.
+ * @param savedChoices - Checklist choices committed by the earlier Add/Update
+ * flow; already-made volume exclusions must not silently reappear as included.
  * @returns Exact before/after entries, unresolved count and decision rows.
  */
-export function buildReplacementModel(preview: ReplacementPreviewResponse): ReplacementModel {
+export function buildReplacementModel(
+  preview: ReplacementPreviewResponse,
+  savedChoices?: SavedReplacementChoices | null,
+): ReplacementModel {
   const adoptionEntries = parseAdoptionEntries(preview.adoption_entries)
   const adoptionByIssue = new Map<number, AdoptionEntryView>()
   const adoptionByPosition = new Map<number, AdoptionEntryView>()
@@ -142,10 +147,24 @@ export function buildReplacementModel(preview: ReplacementPreviewResponse): Repl
     const adoption = adoptionByIssue.get(entry.issue_id)
       ?? adoptionByPosition.get(entry.position)
     const fromSource = entry.saved && !entry.manual
+    // Restore the exact choice the reader already made in the source-linked
+    // Add/Update flow. Entry decisions are most specific, then saved volume
+    // (position) overrides, then series-name decisions; otherwise include.
+    const savedEntryDecision = adoption
+      ? savedChoices?.entry_decisions?.[String(adoption.cbl_entry_id)]
+      : undefined
+    const savedPositionDecision = adoption
+      ? savedChoices?.series_overrides?.[String(adoption.cbl_position)]
+      : undefined
+    const savedSeriesDecision = adoption
+      ? savedChoices?.series_decisions?.[adoption.series_group_id]
+        ?? savedChoices?.series_decisions?.[adoption.series_name]
+      : undefined
+    const savedDecision = savedEntryDecision ?? savedPositionDecision ?? savedSeriesDecision
     return {
       comicId: entry.issue_id,
       title: `${entry.series_name} #${entry.issue_number}`,
-      included: true,
+      included: savedDecision ?? true,
       series_group_id: fromSource ? (adoption?.series_group_id ?? undefined) : undefined,
       series_name: fromSource ? (adoption?.series_name ?? entry.series_name) : undefined,
       volume_year: adoption?.volume_year ?? adoption?.publication_year ?? null,
@@ -167,5 +186,6 @@ export function buildReplacementModel(preview: ReplacementPreviewResponse): Repl
     after,
     unresolvedCount: preview.unresolved_count,
     adoptionByIssue,
+    adoptionByPosition,
   }
 }

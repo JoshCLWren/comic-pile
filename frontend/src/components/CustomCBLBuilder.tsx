@@ -23,7 +23,7 @@ import ReadingListEntryCard from './ReadingListEntryCard'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
-import { buildReplacementModel } from '../utils/readingListReplacementModel'
+import { buildReplacementModel, type SavedReplacementChoices } from '../utils/readingListReplacementModel'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
 import {
   parseCommittedSelections,
@@ -92,6 +92,16 @@ function committedReplacementDecisions(list: CustomCBL | null) {
     entry_decisions: parseDecisionMap(selections?.entry_decisions),
   } satisfies CommittedReplacementDecisions
   return decisions
+}
+
+/** Decode the full saved checklist document for the review panel's initial state. */
+function savedReplacementChoices(list: CustomCBL | null): SavedReplacementChoices {
+  const selections = parseCommittedSelections(list?.selections)
+  return {
+    entry_decisions: parseDecisionMap(selections?.entry_decisions),
+    series_overrides: parseDecisionMap(selections?.series_overrides),
+    series_decisions: parseDecisionMap(selections?.series_decisions),
+  }
 }
 
 /** Explicit reader-facing text for a structured replacement failure. */
@@ -854,8 +864,13 @@ export default function CustomCBLBuilder({
   const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
-    () => (cblPreviewQuery.data ? buildReplacementModel(cblPreviewQuery.data) : null),
-    [cblPreviewQuery.data],
+    () => (cblPreviewQuery.data
+      ? buildReplacementModel(
+        cblPreviewQuery.data,
+        savedReplacementChoices(draftBaseline?.id === selectedId ? draftBaseline : null),
+      )
+      : null),
+    [cblPreviewQuery.data, draftBaseline, selectedId],
   )
 
   const searchCblSources = (event: FormEvent) => {

@@ -187,4 +187,56 @@ describe('buildReplacementModel', () => {
       manual: true,
     })
   })
+
+  it('restores saved volume and entry choices from the source-linked Add/Update flow', () => {
+    const preview = previewFixture({
+      before: [
+        {
+          issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55',
+          gate: 'none', skipped: false, saved: true, manual: false,
+        },
+      ],
+      after: [
+        {
+          issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55',
+          gate: 'none', skipped: false, saved: true, manual: false,
+        },
+        {
+          issue_id: 30002, position: 1, series_name: 'JSA', issue_number: '1',
+          gate: 'none', skipped: false, saved: true, manual: false,
+        },
+        {
+          issue_id: 30003, position: 2, series_name: 'JSA', issue_number: '2',
+          gate: 'none', skipped: false, saved: true, manual: false,
+        },
+      ],
+      adoption_entries: [
+        {
+          cbl_position: 0, cbl_entry_id: 1, series_name: 'Starman', issue_number: '55',
+          series_group_id: 'starman', resolved_issue_id: 26360, adopted: true,
+        },
+        {
+          cbl_position: 1, cbl_entry_id: 2, series_name: 'JSA', issue_number: '1',
+          series_group_id: 'jsa', resolved_issue_id: 30002, adopted: true,
+        },
+        {
+          cbl_position: 2, cbl_entry_id: 3, series_name: 'JSA', issue_number: '2',
+          series_group_id: 'jsa', resolved_issue_id: 30003, adopted: true,
+        },
+      ],
+    })
+    const model = buildReplacementModel(preview, {
+      // A whole volume was excluded in #4023; one issue inside it was explicitly
+      // re-included, which must win over the position-level decision.
+      series_overrides: { 1: false, 2: false },
+      entry_decisions: { 2: true },
+    })
+
+    expect(model.after.map((entry) => [entry.comicId, entry.included])).toEqual([
+      [26360, true],
+      [30002, true],
+      [30003, false],
+    ])
+    expect(model.adoptionByPosition.get(2)?.cbl_entry_id).toBe(3)
+  })
 })
