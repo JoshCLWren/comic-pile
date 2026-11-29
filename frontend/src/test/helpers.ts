@@ -650,21 +650,21 @@ export function extractThreadsFromResponse(response: unknown): Thread[] {
 }
 
 /**
- * Seed a deterministic pending Roll through the supported v2 offer operation.
- * Every other active thread is supplied as a temporary browser snooze on the
- * request, so the target is the only eligible candidate. No retired thread
- * selection route is involved.
+ * Seed a deterministic pending Roll through the supported v2 flow. Resolve the
+ * reading session first, then offer with every other active thread supplied as
+ * a temporary browser snooze so the target is the only eligible candidate. No
+ * retired thread selection route is involved.
  */
 export async function seedPendingRoll(page: Page, threadId: number): Promise<void> {
-  const token = await getAuthToken(page)
-  expect(token).toBeTruthy()
-  const headers = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  }
-  // The offer bootstraps the reading session itself. Bound the candidate
-  // exclusions to one maximum-size page so another eligible thread cannot be
-  // silently left unexcluded and make this fixture nondeterministic.
+  const headers = await authHeaders(page)
+  const session = await page.request.post('/api/v2/readingSessions', {
+    headers,
+    data: { timezone: 'UTC' },
+  })
+  expect(session.ok(), await session.text()).toBeTruthy()
+  // Bound the candidate exclusions to one maximum-size page so another
+  // eligible thread cannot be silently left unexcluded and make this fixture
+  // nondeterministic.
   const listResponse = await page.request.get('/api/v2/threads?page_size=200', { headers })
   expect(listResponse.ok(), await listResponse.text()).toBeTruthy()
   // SAFETY: the test only reads the thread ids used to narrow the offer pool
