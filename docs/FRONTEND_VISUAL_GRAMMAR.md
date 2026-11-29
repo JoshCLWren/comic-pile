@@ -179,6 +179,10 @@ Use one of these roles:
 
 Buttons in the same group should share height, radius, typography, and interaction behavior unless hierarchy intentionally differs. Avoid new one-off button treatments for feature branding.
 
+**Quiet secondary actions (#6043):** supporting controls such as Shuffle, sort, Map Series and sidebar utilities use the shared `.action-quiet` class. It reads as a transparent control with a semantic border (`--theme-border`), a restrained hover fill (`--theme-bg-hover`), muted/primary text and a visible `--theme-focus-ring`; the `.action-quiet-emphasis` modifier adds comic emphasis for the affirmative button in a quiet confirmation. These roles are not danger semantics: reordering the queue is a secondary action, not a destructive outcome. Do not add local filled or red treatments to these controls.
+
+Decorative glow is not a surface or a status cue. Titles use no ambient text shadow, and the Roll workspace has no large colored halo behind the die. Purposeful die-state lighting, focus rings and status feedback keep their semantic roles.
+
 ### Form controls
 
 Inputs, selects, textareas, sliders, and toggles should share the surrounding surface vocabulary and expose visible focus using `--theme-focus-ring`. On mobile, controls must remain inside their container and retain at least the iOS no-zoom text size where editable text is involved.

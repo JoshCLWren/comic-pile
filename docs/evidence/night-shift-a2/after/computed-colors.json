@@ -1,0 +1,155 @@
+{
+  "label": "after",
+  "baseUrl": "http://127.0.0.1:4182",
+  "bootstrap": {
+    "desktop-1440x900": {
+      "shellBackground": "rgb(20, 23, 29)",
+      "shellText": "rgb(238, 241, 244)",
+      "markBackground": "rgb(34, 40, 50)",
+      "markBorder": "rgb(54, 62, 76)",
+      "navBackground": "rgb(27, 31, 39)",
+      "navBorder": "rgb(54, 62, 76)"
+    },
+    "narrow-desktop-1024x768": {
+      "shellBackground": "rgb(20, 23, 29)",
+      "shellText": "rgb(238, 241, 244)",
+      "markBackground": "rgb(34, 40, 50)",
+      "markBorder": "rgb(54, 62, 76)",
+      "navBackground": "rgb(27, 31, 39)",
+      "navBorder": "rgb(54, 62, 76)"
+    },
+    "tablet-820x1180": {
+      "shellBackground": "rgb(20, 23, 29)",
+      "shellText": "rgb(238, 241, 244)",
+      "markBackground": "rgb(34, 40, 50)",
+      "markBorder": "rgb(54, 62, 76)",
+      "navBackground": "rgb(27, 31, 39)",
+      "navBorder": "rgb(54, 62, 76)"
+    },
+    "phone-390x844": {
+      "shellBackground": "rgb(20, 23, 29)",
+      "shellText": "rgb(238, 241, 244)",
+      "markBackground": "rgb(34, 40, 50)",
+      "markBorder": "rgb(54, 62, 76)",
+      "navBackground": "rgb(27, 31, 39)",
+      "navBorder": "rgb(54, 62, 76)"
+    },
+    "narrow-phone-320x568": {
+      "shellBackground": "rgb(20, 23, 29)",
+      "shellText": "rgb(238, 241, 244)",
+      "markBackground": "rgb(34, 40, 50)",
+      "markBorder": "rgb(54, 62, 76)",
+      "navBackground": "rgb(27, 31, 39)",
+      "navBorder": "rgb(54, 62, 76)"
+    }
+  },
+  "login": {
+    "desktop-1440x900": {
+      "--theme-bg-page": "#14171d",
+      "--theme-bg-nav": "#1b1f27",
+      "--theme-bg-panel": "#222832",
+      "--theme-bg-hover": "#2b3340",
+      "--theme-border": "#363e4c",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": "#161c24"
+    },
+    "narrow-desktop-1024x768": {
+      "--theme-bg-page": "#14171d",
+      "--theme-bg-nav": "#1b1f27",
+      "--theme-bg-panel": "#222832",
+      "--theme-bg-hover": "#2b3340",
+      "--theme-border": "#363e4c",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": "#161c24"
+    },
+    "tablet-820x1180": {
+      "--theme-bg-page": "#14171d",
+      "--theme-bg-nav": "#1b1f27",
+      "--theme-bg-panel": "#222832",
+      "--theme-bg-hover": "#2b3340",
+      "--theme-border": "#363e4c",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": "#161c24"
+    },
+    "phone-390x844": {
+      "--theme-bg-page": "#14171d",
+      "--theme-bg-nav": "#1b1f27",
+      "--theme-bg-panel": "#222832",
+      "--theme-bg-hover": "#2b3340",
+      "--theme-border": "#363e4c",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": "#161c24"
+    },
+    "narrow-phone-320x568": {
+      "--theme-bg-page": "#14171d",
+      "--theme-bg-nav": "#1b1f27",
+      "--theme-bg-panel": "#222832",
+      "--theme-bg-hover": "#2b3340",
+      "--theme-border": "#363e4c",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": "#161c24"
+    }
+  },
+  "viewports": [
+    {
+      "name": "desktop-1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "narrow-desktop-1024x768",
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "name": "tablet-820x1180",
+      "width": 820,
+      "height": 1180
+    },
+    {
+      "name": "phone-390x844",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "name": "narrow-phone-320x568",
+      "width": 320,
+      "height": 568
+    }
+  ]
+}
