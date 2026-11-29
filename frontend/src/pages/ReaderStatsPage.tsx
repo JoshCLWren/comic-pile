@@ -33,19 +33,19 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   )
 }
 
-/** Weekly counts derived from the already-bounded calendar, never a new request. */
-function weeklyTrend(stats: ReaderStats): { weekOf: string; reads: number }[] {
-  const weeks: { weekOf: string; reads: number }[] = []
+/** Seven-day blocks from the already-bounded calendar, never a new request. */
+function weeklyTrend(stats: ReaderStats): { from: string; reads: number }[] {
+  const blocks: { from: string; reads: number }[] = []
   for (let index = 0; index < stats.calendar.length; index += 7) {
     const chunk = stats.calendar.slice(index, index + 7)
     const first = chunk[0]
     if (!first) continue
-    weeks.push({
-      weekOf: first.date,
+    blocks.push({
+      from: first.date,
       reads: chunk.reduce((sum, day) => sum + day.reads, 0),
     })
   }
-  return weeks
+  return blocks
 }
 
 function Calendar({ stats }: { stats: ReaderStats }) {
