@@ -33,12 +33,9 @@ async function browserSnoozes(request: Request): Promise<number[]> {
   try {
     const parsed: unknown = JSON.parse(decodeURIComponent(raw))
     if (!Array.isArray(parsed)) return []
-    return parsed.flatMap((id) => {
-      // SAFETY: cookie payload is JSON from the same browser-owned snooze contract; only positive integer IDs are valid snoozes.
-      const value = id as unknown
-      // SAFETY: value is the unknown JSON element being validated as a positive integer snooze ID.
-      if (Number.isInteger(value as number) && (value as number) > 0) return [value as number]
-      return []
+    return parsed.flatMap((id): number[] => {
+      // SAFETY: JSON.parse yields untyped elements; Number.isInteger and Number() validate the same element as a positive integer snooze ID.
+      return Number.isInteger(id) && Number(id) > 0 ? [Number(id)] : []
     })
   } catch {
     return []
@@ -111,13 +108,10 @@ async function stubRollApi(page: Page, state: RollState): Promise<void> {
       return route.fulfill({ json: {} })
     }
     if (path.endsWith('/roll/dice-command')) {
-      // SAFETY: Playwright route body is the JSON sent by the app under test; die is a ladder value when present.
+      // SAFETY: Playwright route body is the JSON sent by the app under test; die is a ladder number when present.
       const body = request.postDataJSON() as { die?: number }
-      const die = body.die as unknown
-      // SAFETY: die is validated as a finite integer ladder value before committing it.
-      if (Number.isInteger(die as number)) {
-        state.die = die as number
-      }
+      // SAFETY: LADDER.includes confirms the posted die is a supported integer rung before it is committed.
+      if (body.die !== undefined && LADDER.includes(body.die)) state.die = body.die
       return route.fulfill({ json: { die_after: state.die } })
     }
     if (path.endsWith('/roll/reset')) {
