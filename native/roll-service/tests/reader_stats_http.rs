@@ -299,16 +299,6 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     )
     .await;
 
-    {
-        let conn = state.pool.get().await.unwrap();
-        let debug = conn.query(
-            "SELECT type, issue_id, issues_read, context::text FROM events WHERE user_id=$1 ORDER BY id",
-            &[&owner_id],
-        ).await.unwrap();
-        for row in debug {
-            eprintln!("EVENT {:?} {:?} {:?} {:?}", row.get::<_, String>(0), row.get::<_, i32>(1), row.get::<_, Option<i32>>(2), row.get::<_, Option<String>>(3));
-        }
-    }
     let (status, body) = send(
         &state,
         owner,
@@ -483,4 +473,90 @@ async fn current_streak_uses_today_and_yesterday_local_rule() {
     assert_eq!(updated["current_streak"], 4, "{updated}");
     assert_eq!(updated["today_read"], true, "{updated}");
     assert_eq!(updated["total_reads"], 4, "{updated}");
+}
+
+#[tokio::test]
+async fn legitimate_rereads_after_mark_unread_are_kept_but_duplicate_commands_are_not() {
+    let (state, _guard) = database().await;
+    let (token, csrf, user_id) = register(&state, "stats_reread").await;
+    let thread = insert_thread(&state, user_id, "Re-read Series").await;
+    for issue_id in [501, 502] {
+        insert_issue(&state, thread, issue_id).await;
+    }
+    // One logical read with an idempotent replay.
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-10T10:00:00Z",
+        thread,
+        501,
+        None,
+        None,
+        None,
+    )
+    .await;
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-10T10:00:00Z",
+        thread,
+        501,
+        None,
+        None,
+        None,
+    )
+    .await;
+    // An explicit unread followed by a genuine second read of the same issue.
+    insert_event(
+        &state,
+        user_id,
+        "issue_unread",
+        "2026-11-11T10:00:00Z",
+        thread,
+        501,
+        None,
+        None,
+        None,
+    )
+    .await;
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-12T10:00:00Z",
+        thread,
+        501,
+        None,
+        None,
+        None,
+    )
+    .await;
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-12T11:00:00Z",
+        thread,
+        502,
+        None,
+        None,
+        None,
+    )
+    .await;
+
+    let auth = (token.as_str(), csrf.as_str());
+    let (status, body) = send(
+        &state,
+        auth,
+        "/api/v2/reader-stats?from=2026-11-10&to=2026-11-12&timezone=UTC",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // 11-10 (one action despite the duplicate row), 11-12 (two issues).
+    assert_eq!(body["total_reads"], 3, "{body}");
+    assert_eq!(body["distinct_issues"], 2, "{body}");
+    assert_eq!(body["longest_streak"], 1, "{body}");
+    assert_eq!(body["top_series"][0]["read_count"], 3);
 }
