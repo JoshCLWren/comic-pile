@@ -74,6 +74,35 @@ function newIdempotencyKey(): string {
   return random ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+/**
+ * Identity of one reviewed replacement preview.
+ *
+ * The panel's checkboxes and manual-removal consent describe one exact source
+ * revision and owned-list version. A refetch that changes those fields must
+ * remount the review and cannot be committed with choices made against the old
+ * preview, even when the ordered issue IDs are unchanged.
+ */
+function replacementReviewVersion(preview: ReplacementPreviewResponse | null): string {
+  if (!preview) return ''
+  const before = preview.before
+    .map((entry) => `${entry.issue_id}:${entry.manual === true}:${entry.gate}:${entry.skipped}`)
+    .join(',')
+  const after = preview.after
+    .map((entry) =>
+      `${entry.issue_id}:${entry.manual === true}:${entry.saved === true}:${entry.gate}:${entry.skipped}`,
+    )
+    .join(',')
+  return [
+    preview.target_list_id,
+    preview.source_list_id,
+    preview.content_hash,
+    preview.revision_sha,
+    preview.expected_updated_at,
+    before,
+    after,
+  ].join('|')
+}
+
 /** Named owner contract for the reviewed checklist choices sent with a commit. */
 interface CommittedReplacementDecisions {
   series_decisions: CblDecisionMap
