@@ -90,13 +90,14 @@ describe('shared cover image cache', () => {
     }
   })
 
-  it('shares the Comic Vine image between display and WebGL texture paths', () => {
+  it('shares one direct, CORS-enabled Comic Vine image between display and canvas paths', () => {
     const spy = spyOnImages()
     try {
       const compact = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
       expect(getCoverImage(compact)).toBe(getCoverImage(compact, true))
       expect(spy.created).toHaveLength(1)
       expect(spy.created[0]?.crossOrigin).toBe('anonymous')
+      expect(spy.created[0]?.getAttribute('src')).toBe(compact)
     } finally {
       spy.restore()
     }

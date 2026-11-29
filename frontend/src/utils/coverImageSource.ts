@@ -1,4 +1,3 @@
-import { defaultHttpClient } from '../services/httpClient'
 import { isWindowDefined } from './runtimeChecks'
 
 /**
@@ -64,9 +63,10 @@ interface CachedCoverImage {
 /**
  * The one session image cache for cover art (#6111). Every rendered image,
  * preload and die texture asks here instead of constructing its own `Image`, so
- * the same URL loads at most once for the whole session. Comic Vine covers use
- * CORS for both display and WebGL texture upload; other providers keep their
- * normal no-CORS display path.
+ * the same URL loads at most once for the whole session. Covers always load
+ * directly from their source URL; nothing is routed through our API (owner
+ * directive, #6104). Comic Vine covers use CORS so the same element can also
+ * be drawn to a canvas; other providers keep their normal no-CORS display path.
  */
 const images = new Map<string, CachedCoverImage>()
 const IMAGE_CACHE_LIMIT = 96
@@ -90,37 +90,12 @@ function cacheKey(src: string, forCanvas: boolean): string {
 }
 
 /**
- * Load a die-texture cover through the authenticated image proxy (#6104).
- *
- * The proxy needs the bearer token, which a plain HTML image element cannot
- * send, so the bytes go through the shared API client (auth and refresh) and
- * the image gets a same-origin blob URL. The texture is never tainted, so no
- * `crossOrigin` and no direct provider `src` is used. A failed fetch dispatches
- * `error`.
- */
-function loadProxiedCover(image: HTMLImageElement, key: string, src: string): void {
-  defaultHttpClient()
-    .get<Blob>('/v2/images/proxy', { params: { url: src }, responseType: 'blob' })
-    .then((blob) => {
-      const objectUrl = URL.createObjectURL(blob)
-      const release = () => URL.revokeObjectURL(objectUrl)
-      image.addEventListener('load', release, { once: true })
-      image.addEventListener('error', release, { once: true })
-      image.src = objectUrl
-    })
-    .catch(() => {
-      // Evict so a later attach retries instead of waiting on a dead image.
-      if (images.get(key)?.image === image) images.delete(key)
-      image.dispatchEvent(new Event('error'))
-    })
-}
-
-/**
  * Return the shared image element for one exact URL, creating and starting its
  * single load on first use.
  *
  * @param src - Exact display URL.
- * @param forCanvas - Set when the decoded image will be uploaded to WebGL.
+ * @param forCanvas - Set when the decoded image will be drawn to a canvas; forces
+ *   `crossOrigin='anonymous'` so the canvas is not tainted.
  * @returns The shared element, or null outside a browser (no `Image`).
  */
 export function getCoverImage(src: string, forCanvas = false): HTMLImageElement | null {
@@ -129,9 +104,7 @@ export function getCoverImage(src: string, forCanvas = false): HTMLImageElement 
   const cached = images.get(key)
   if (cached) return cached.image
   const image = new Image()
-  if (forCanvas) {
-    image.decoding = 'async'
-  } else if (usesCors(src, forCanvas)) {
+  if (usesCors(src, forCanvas)) {
     image.crossOrigin = 'anonymous'
     image.decoding = 'async'
   }
@@ -142,8 +115,7 @@ export function getCoverImage(src: string, forCanvas = false): HTMLImageElement 
   image.onload = () => settle()
   image.onerror = () => settle()
   images.set(key, { image, settled })
-  if (forCanvas) loadProxiedCover(image, key, src)
-  else image.src = src
+  image.src = src
   if (images.size > IMAGE_CACHE_LIMIT) {
     const oldest = images.keys().next().value
     if (oldest) images.delete(oldest)
