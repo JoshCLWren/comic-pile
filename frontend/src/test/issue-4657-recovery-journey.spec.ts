@@ -290,8 +290,28 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     if (path === '/api/v2/reading-lists/issue-candidates') {
       return route.fulfill(json([]))
     }
-    console.log('SYNTHETIC UNMATCHED', method, path)
-    return route.fulfill(json({}))
+    if (path === '/api/v2/identity-inbox') {
+      return route.fulfill(json({ items: [], limit: 50, offset: 0, total: 0 }))
+    }
+    if (path === '/api/v2/queue-exclusions/status:check') {
+      return route.fulfill(json({ thread_ids: [] }))
+    }
+    if (path === `/api/v1/threads/${THREAD_ID}`) {
+      return route.fulfill(json(await syntheticThreadResponse()))
+    }
+    if (path === `/api/v1/threads/${THREAD_ID}/connected`) {
+      return route.fulfill(json([]))
+    }
+    if (path === `/api/v2/threads/${THREAD_ID}/creatorCredits`) {
+      return route.fulfill(json({ thread_id: THREAD_ID, issues: [] }))
+    }
+    if (path === '/api/v2/reading-order-groups:resolveMemberships') {
+      return route.fulfill(json({ groups: [], memberships: [] }))
+    }
+    if (path === '/api/v1/threads:getBlockingInfo') {
+      return route.fulfill(json({ threads: {} }))
+    }
+    return route.fulfill(json(method === 'GET' ? [] : {}))
   })
 }
 
