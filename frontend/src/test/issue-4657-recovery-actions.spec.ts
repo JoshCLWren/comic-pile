@@ -47,6 +47,7 @@ function syntheticReader(listId: number, name: string): ReadingListReader {
               thread_title: 'Synthetic Prerequisite',
               issue_number: '105',
               label: 'Reader prerequisite: waiting on Synthetic Prerequisite #105',
+              list_id: listId,
             },
           ],
         },
