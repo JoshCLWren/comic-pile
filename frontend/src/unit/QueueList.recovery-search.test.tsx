@@ -41,6 +41,8 @@ describe('#4657 Queue completed/removed search recovery', () => {
   it('keeps completed/removed matches visible beside active search hits', () => {
     const openCompleted = vi.fn()
     const restoreCompleted = vi.fn()
+    // SAFETY: render-only fixture; QueueList reads only id/title from active hit
+    // rows, so the omitted ThreadListItem fields are never accessed here.
     const active = { id: 9, title: 'Synthetic Active' } as ThreadListItem
     render(
       <QueueList
