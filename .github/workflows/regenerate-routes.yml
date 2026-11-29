@@ -103,6 +103,17 @@ jobs:
             exit 0
           fi
 
+          issue=''
+          if [[ -z "$existing" ]]; then
+            # A new PR needs a valid open issue for the issue-driven factory
+            # (#5967). Fail before pushing a branch rather than publish an
+            # orphan or invent a ticket.
+            if ! issue="$(python3 scripts/resolve_route_regeneration_issue.py)"; then
+              echo '::error::No open same-repository issue to reference; not publishing an orphan regeneration PR (#5967).'
+              exit 1
+            fi
+          fi
+
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -C "$branch"
@@ -138,7 +149,7 @@ jobs:
               --title 'chore(routes): regenerate checked routing artifacts' \
               --body 'Bot-generated route artifacts only. CI verifies deterministic output at the exact PR head before the required CI Summary check permits merge.
 
-          Refs #4931. No generated files are written directly to protected main.
+          Refs #'"${issue}"'. No generated files are written directly to protected main.
 
           <!-- route-regeneration:bot-owned -->')"
             echo "Opened regeneration PR $pr."
