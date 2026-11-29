@@ -1958,6 +1958,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-series-mapping.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-series-mapping.test.ts"
       ]
     },

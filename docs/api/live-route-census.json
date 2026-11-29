@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 942,
+    "first_party_call_sites": 943,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -4416,9 +4416,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-series-mapping.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-series-mapping.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,

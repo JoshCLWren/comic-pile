@@ -17,7 +17,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 - v1 routes with a named retirement owner: 33.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
-- Scanned first-party call sites: 942.
+- Scanned first-party call sites: 943.
 - Stale AIP baseline entries (no live route): 4.
 - Allowlist entries: 135 (owner 135, baseline debt 0, nonconforming v2 99).
 
@@ -211,7 +211,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v2/roll/reset` | `roll_reset::reset` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/RollPage.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/switch-prerequisite` | `roll_switch_prerequisite::switch_prerequisite` | v2 | frontend/src/services/rollBootstrapApi.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
 | POST | `/api/v2/roll/unsnooze` | `roll_offer::unsnooze` | v2 | frontend/src/services/api-roll.ts, frontend/src/unit/rollApi.queueSnooze.test.ts | /api/native_roll.rs | #4850 | canonical-v2 | live-target |
-| POST | `/api/v2/series-mapping-commits` | `catalog_commit::commit_series_mapping_handler` | v2 | frontend/src/services/api-series-mapping.ts, frontend/src/unit/api-series-mapping.test.ts | /api/native_roll.rs | #4844 | canonical-v2 | live-target |
+| POST | `/api/v2/series-mapping-commits` | `catalog_commit::commit_series_mapping_handler` | v2 | frontend/src/services/api-series-mapping.ts, frontend/src/test/issue-4657-recovery-journey.spec.ts, frontend/src/unit/api-series-mapping.test.ts | /api/native_roll.rs | #4844 | canonical-v2 | live-target |
 | POST | `/api/v2/seriesMappings:preview` | `catalog_series_mapping_preview::preview_series_mappings_v2` | v2 | frontend/src/services/api-series-mapping.ts, frontend/src/test/issue-4657-recovery-journey.spec.ts, frontend/src/unit/api-proxy.test.ts, frontend/src/unit/api-series-mapping.test.ts | /api/native_roll.rs | #5716 | canonical-v2 | live-target |
 | GET | `/api/v2/tags` | `tags::list_tags` | v2 | frontend/src/services/api-tags.ts, frontend/src/test/core-views-request-budget.spec.ts, frontend/src/unit/TagEditor.request-scope.test.tsx, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/api-tags.test.ts, frontend/src/unit/continuityIdentityRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/tags` | `tags::create_tag` | v2 | frontend/src/services/api-tags.ts, frontend/src/test/core-views-request-budget.spec.ts, frontend/src/unit/TagEditor.request-scope.test.tsx, frontend/src/unit/ThreadDetailView.request-budget.test.tsx, frontend/src/unit/api-tags.test.ts, frontend/src/unit/continuityIdentityRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_roll.rs | #4335 | canonical-v2 | live-target |
