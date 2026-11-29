@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import ImageWithLoading from '../../components/ImageWithLoading'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
-import { useIssueCards } from '../../hooks/useIssueCards'
+import { useIssueCover } from '../../hooks/useIssueCover'
+import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -136,6 +137,17 @@ export default function RollPage() {
   )
   const scopedIssueCards = cardsRead.data
 
+  // One bounded card projection already loaded for the die board is the first
+  // source of rating artwork. A restored offer that outlived the eligible batch
+  // reads the same cover from the shared per-issue cache instead of issuing a
+  // second card request just to recover it (#6111). The exact URL is retained
+  // in the post-rate notice, so no later surface asks Comic Vine again.
+  const ratingIssueId =
+    state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
+  const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
+  const cachedRatingCover = useIssueCover(ratingIssueId)
+  const ratingArtUrl = poolRatingCard?.cover_image_url ?? cachedRatingCover
+
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   const lastRead = useRollLastRead(bootstrap?.last_read ?? null)
@@ -255,6 +267,8 @@ export default function RollPage() {
     rateMutation,
     dismissPendingMutation,
     refetchBootstrap,
+    coverUrl: ratingArtUrl,
+    issueId: ratingIssueId,
     onRefreshFailed: reportCancelRefreshFailed,
   })
 
@@ -489,18 +503,6 @@ export default function RollPage() {
     void invalidateAfterRollDieModeUpdate(queryClient)
   }, [queryClient])
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
-  const ratingIssueId =
-    state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
-  const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
-  // A restored offer can outlive the eligible batch. Read only its exact card
-  // when the batch cannot supply it, without restarting the board's card query.
-  const ratingCardOutsidePool = state.isRatingView && !manualReadOpen && ratingIssueId != null
-    && !poolRatingCard
-    && (eligibleRead.isError || (scopedEligibleIssueIds != null
-      && (!scopedEligibleIssueIds.issue_ids.includes(ratingIssueId) || cardsRead.isError)))
-  const ratingCardRead = useIssueCards(ratingCardOutsidePool ? [ratingIssueId] : [])
-  const ratingCard = poolRatingCard ?? ratingCardRead.data?.find((card) => card.issue_id === ratingIssueId)
-  const ratingArtUrl = ratingCard?.cover_image_url ?? null
   // The 3D faces use the same one-based pool order and bounded card projection
   // as the existing board. Missing cards stay honest; issue 0 is preserved.
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
@@ -630,7 +632,7 @@ export default function RollPage() {
             <div className="roll-rate-backdrop" aria-hidden="true">
               <div className="roll-rate-art">
                 <ImageWithLoading
-                  src={ratingArtUrl}
+                  src={coverUrlForDisplay(ratingArtUrl, 'full') ?? ''}
                   alt=""
                   loading="eager"
                   className="roll-rate-art-image"

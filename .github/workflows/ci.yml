@@ -215,7 +215,9 @@ jobs:
           node-version: '24'
       - name: Reject newly introduced non-AIP v2 URL shapes
         run: node scripts/check_v2_aip_shapes.mjs
-      - name: Verify the all-version live route census and retirement allowlist
+      # The census is built in memory (nothing generated is committed); this
+      # still fails on route-logic errors and a stale retirement allowlist.
+      - name: Verify the all-version live route census logic and retirement allowlist
         run: node scripts/generate_live_route_census.mjs --check
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs

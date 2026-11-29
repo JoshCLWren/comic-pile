@@ -104,10 +104,18 @@ const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
 
 function renderUseRollRating(
   stateOverrides: Partial<RollPageState & RollPageStateSetters> = {},
+  paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
 ) {
   const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
   const { result } = renderHook(
-    () => useRollRating({ state, bootstrap: null, rateMutation: mockRateMutation, dismissPendingMutation: mockDismissPendingMutation, refetchBootstrap: mockRefetchBootstrap }),
+    () => useRollRating({
+      state,
+      bootstrap: null,
+      rateMutation: mockRateMutation,
+      dismissPendingMutation: mockDismissPendingMutation,
+      refetchBootstrap: mockRefetchBootstrap,
+      ...paramsOverrides,
+    }),
     { wrapper: createWrapper() },
   )
   return { result, state }
@@ -249,6 +257,33 @@ it('optional reading-detail state is not requested before the user asks for it',
   expect(result.current.connectedThreadsIsLoading).toBe(false)
   expect(result.current.readingOrdersIsError).toBe(false)
   expect(result.current.connectedThreadsIsError).toBe(false)
+})
+
+it('keeps the already-loaded rating card cover in the post-rate state', async () => {
+  const coverUrl = 'https://images.example.test/saga-100.jpg'
+  const { result } = renderUseRollRating({}, { coverUrl })
+
+  await act(async () => { await result.current.handleSubmitRating(false) })
+
+  expect(result.current.lastRated).toMatchObject({
+    title: 'Saga',
+    rating: 3,
+    coverUrl,
+  })
+  expect(result.current.clearLastRated).toBeTypeOf('function')
+})
+
+it('keeps the cover when a simple migration completes the rating', async () => {
+  const coverUrl = 'https://images.example.test/saga-100.jpg'
+  const { result } = renderUseRollRating({}, { coverUrl })
+
+  await act(async () => { await result.current.handleSimpleMigrationComplete('7') })
+
+  expect(result.current.lastRated).toMatchObject({
+    title: 'Saga',
+    issueNumber: '7',
+    coverUrl,
+  })
 })
 
 it('migration completion refreshes Roll state and keeps the offered rating target', async () => {

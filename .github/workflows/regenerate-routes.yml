@@ -6,7 +6,7 @@ name: Regenerate Routes (Post-Merge)
 # (excluding the generated vercel-rewrites.json artifact). vercel.json,
 # docs/api/v2-route-inventory.json, docs/api/route-fragments/
 # vercel-rewrites.json, the AGENTS.md route-burndown section, and the
-# all-version route census artifacts are bot-owned and are regenerated here
+# retirement allowlist are bot-owned and are regenerated here
 # after source fragments land.
 # Regeneration is published as a PR because main's required CI Summary rule
 # rejects unchecked direct pushes. The PR runs ordinary CI and auto-merges
@@ -68,7 +68,8 @@ jobs:
           # census artifacts from primary sources, so regeneration is
           # idempotent. The burndown generator owns the inventory, AGENTS.md
           # block and rewrite artifact; the census generator owns the
-          # all-version census report, JSON and retirement allowlist.
+          # retirement allowlist (the census itself is built in memory and is
+          # never committed).
           node scripts/generate_route_burndown.mjs
           node scripts/generate_vercel_routes.mjs
           node scripts/generate_route_burndown.mjs
@@ -85,7 +86,6 @@ jobs:
           set -euo pipefail
           git add vercel.json docs/api/v2-route-inventory.json \
             docs/api/route-fragments/vercel-rewrites.json AGENTS.md \
-            docs/api/live-route-census.json docs/api/LIVE_ROUTE_CENSUS.md \
             docs/api/v1-retirement-allowlist.json
           branch='automation/route-regeneration/current'
           if [[ -z "${GH_TOKEN:-}" ]]; then
@@ -126,7 +126,6 @@ jobs:
             if git diff --quiet FETCH_HEAD HEAD -- \
               vercel.json docs/api/v2-route-inventory.json \
               docs/api/route-fragments/vercel-rewrites.json AGENTS.md \
-              docs/api/live-route-census.json docs/api/LIVE_ROUTE_CENSUS.md \
               docs/api/v1-retirement-allowlist.json; then
               echo "Regenerated files match existing PR #$existing; preserving its exact CI head."
               exit 0
