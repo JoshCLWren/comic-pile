@@ -86,7 +86,7 @@ describe('History page contracts', () => {
 
     renderHistory()
 
-    expect((await screen.findAllByText('No activity yet')).length).toBeGreaterThan(0)
+    expect(await screen.findByText('No activity yet')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'History' })).toBeInTheDocument()
     expect(screen.getByText('Your reading activity')).toBeInTheDocument()
     expectNoExportSummary()

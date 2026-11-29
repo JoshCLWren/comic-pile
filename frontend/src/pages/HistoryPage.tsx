@@ -160,8 +160,10 @@ export default function HistoryPage() {
       <HistoryFilters filters={filterDraft} onChange={setFilterDraft} onClear={clearFilters} />
     </div>
   )
+  // A polite live region announces filter results without taking over the
+  // single `role="status"` used by the page's in-flow status messages.
   const statusAnnouncement = (message: string) => (
-    <p className="sr-only" role="status" aria-live="polite">
+    <p className="sr-only" aria-live="polite">
       {message}
     </p>
   )
@@ -254,7 +256,7 @@ export default function HistoryPage() {
         {pageHeader}
         {filterPanel}
         {statusAnnouncement(
-          hasFilters ? 'No activity matches these filters' : 'No activity yet',
+          hasFilters ? 'No results for the selected filters' : 'Activity history is empty',
         )}
         <div className="text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
