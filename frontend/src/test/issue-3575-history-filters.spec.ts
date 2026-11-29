@@ -194,7 +194,7 @@ test.describe('History search and filters (issue #3575)', () => {
     await expect(page.locator('div[role="status"]', { hasText: 'No activity yet' })).toBeVisible()
     await page.getByRole('combobox', { name: 'Activity type' }).selectOption('reset_dice')
 
-    await expect(page.getByText('No activity matches these filters')).toBeVisible()
+    await expect(page.locator('div[role="status"]', { hasText: 'No activity matches these filters' })).toBeVisible()
     await expect(page.locator('div[role="status"]', { hasText: 'No activity yet' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Clear filters' })).toBeEnabled()
 
