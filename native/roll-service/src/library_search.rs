@@ -236,7 +236,11 @@ fn normalize_search(query: &SearchQuery) -> Result<Filters, ApiError> {
                     "Invalid {kind} facet identity '{value}'"
                 )));
             }
-            if !kinds.iter().zip(values.iter()).any(|(k, v)| k == kind && v == trimmed) {
+            if !kinds
+                .iter()
+                .zip(values.iter())
+                .any(|(k, v)| k == kind && v == trimmed)
+            {
                 kinds.push(kind.to_owned());
                 values.push(trimmed.to_owned());
             }
@@ -463,21 +467,12 @@ pub async fn facets(
     let filters = normalize_facets(&query)?;
     let connection = db::checkout(&state).await?;
     let rows = connection
-        .query(
-            FACETS_SQL,
-            &[
-                &user.id(),
-                &filters.pattern,
-                &filters.limit,
-            ],
-        )
+        .query(FACETS_SQL, &[&user.id(), &filters.pattern, &filters.limit])
         .await
         .map_err(db::query_error)?;
 
-    let mut groups: Vec<(&str, Vec<FacetValue>)> = FACET_KINDS
-        .iter()
-        .map(|kind| (*kind, Vec::new()))
-        .collect();
+    let mut groups: Vec<(&str, Vec<FacetValue>)> =
+        FACET_KINDS.iter().map(|kind| (*kind, Vec::new())).collect();
     groups.push((TAG_KIND, Vec::new()));
     for row in &rows {
         let kind: String = row.get("kind");
@@ -487,7 +482,10 @@ pub async fn facets(
             name: row.get("name"),
             count: row.get("count"),
         };
-        if let Some((_, values)) = groups.iter_mut().find(|(group_kind, _)| *group_kind == kind) {
+        if let Some((_, values)) = groups
+            .iter_mut()
+            .find(|(group_kind, _)| *group_kind == kind)
+        {
             values.push(value);
         }
     }
@@ -676,11 +674,20 @@ mod tests {
     fn sql_is_owner_scoped_and_uses_one_statement_per_request() {
         for sql in [FACETS_SQL, SEARCH_SQL] {
             assert!(sql.contains("t.user_id = $1"), "owner join missing");
-            assert!(sql.contains("iem.status = 'confirmed'"), "unconfirmed mapping used");
+            assert!(
+                sql.contains("iem.status = 'confirmed'"),
+                "unconfirmed mapping used"
+            );
             assert!(sql.contains("ei.provider = 'comicvine'"), "wrong provider");
-            assert!(!sql.contains("comicvine_v2_search"), "provider call in read SQL");
+            assert!(
+                !sql.contains("comicvine_v2_search"),
+                "provider call in read SQL"
+            );
         }
-        assert!(SEARCH_SQL.contains("o.id > $7::bigint"), "keyset predicate missing");
+        assert!(
+            SEARCH_SQL.contains("o.id > $7::bigint"),
+            "keyset predicate missing"
+        );
         assert!(SEARCH_SQL.contains("LIMIT $8::bigint"), "unbounded page");
     }
 }
