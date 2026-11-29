@@ -502,4 +502,21 @@ describe('History activity timeline (#4822)', () => {
     expect(screen.queryByText('No activity yet')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeEnabled()
   })
+
+  it('announces filter results without duplicating the in-flow status role', async () => {
+    const user = userEvent.setup()
+    listMock
+      .mockResolvedValueOnce({ items: PRODUCTION_SEQUENCE, next_page_token: null })
+      .mockResolvedValue({ items: [], next_page_token: null })
+
+    renderHistory()
+    await screen.findByRole('list', { name: 'Activity history' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Activity type' }), 'reset_dice')
+
+    const announcement = await screen.findByText('No results for the selected filters')
+    expect(announcement).toHaveAttribute('aria-live', 'polite')
+    expect(announcement).not.toHaveAttribute('role')
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('No activity matches these filters')
+  })
 })
