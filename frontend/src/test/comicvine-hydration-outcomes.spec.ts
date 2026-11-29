@@ -132,7 +132,7 @@ test.describe('issue #5923: explicit ComicVine Retry and truthful outcomes', () 
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration Complete Thread', 'complete', null, calls)
     await page.getByTestId('creator-metadata-retry').click()
-    await expect(page.getByTestId('creator-status-complete')).toHaveTextContent(
+    await expect(page.getByTestId('creator-status-complete')).toHaveText(
       'Creator credits refresh completed.',
     )
     await expect(page.getByTestId('creator-status-failed')).toHaveCount(0)
@@ -145,7 +145,7 @@ test.describe('issue #5923: explicit ComicVine Retry and truthful outcomes', () 
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration No Credits Thread', 'no_credits', null, calls)
     await page.getByTestId('creator-metadata-retry').click()
-    await expect(page.getByTestId('creator-status-no_credits')).toHaveTextContent(
+    await expect(page.getByTestId('creator-status-no_credits')).toHaveText(
       'ComicVine currently has no creator credits',
     )
     await expect(page.getByTestId('creator-metadata-retry')).toHaveCount(0)
@@ -169,12 +169,12 @@ test.describe('issue #5923: explicit ComicVine Retry and truthful outcomes', () 
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration Failure Thread', 'invalid_response', null, calls)
     await page.getByTestId('creator-metadata-retry').click()
-    await expect(page.getByTestId('creator-status-invalid_response')).toHaveTextContent(
+    await expect(page.getByTestId('creator-status-invalid_response')).toHaveText(
       'ComicVine returned an invalid response. Try again.',
     )
     const retry = page.getByTestId('creator-metadata-retry')
     await expect(retry).toBeEnabled()
-    await expect(retry).toHaveTextContent('Retry refresh')
+    await expect(retry).toHaveText('Retry refresh')
     expect(calls.count).toBe(1)
   })
 })

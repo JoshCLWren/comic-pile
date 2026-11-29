@@ -213,7 +213,7 @@ describe('ComicVine hydration outcome copy and explicit Retry (#5923)', () => {
   })
 
   it('never issues a refresh without a currently confirmed identity', async () => {
-    render(<HydrationPanel metadata={intelligence({ comicvine_issue_id: null })} />)
+    render(<HydrationPanel metadata={intelligence({ comicvine_issue_id: undefined })} />)
     await act(async () => {
       fireEvent.click(screen.getByTestId('creator-metadata-retry'))
     })
