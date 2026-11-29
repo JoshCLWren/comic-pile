@@ -1010,6 +1010,15 @@ fn find_year(text: &str) -> Option<i32> {
     None
 }
 
+/// Pick the volume label carried by confirmed series metadata.
+///
+/// A label that merely repeats the thread title used to be suppressed so the
+/// Queue would not render "Superman · Superman". That suppression was
+/// indistinguishable from *missing* metadata to the client: after an exact
+/// issue unmap/remap the row showed "Volume unknown" even though the series
+/// document still named the volume (#5487). Keep preferring a more specific
+/// label when one exists, but fall back to the title-matching value rather
+/// than reporting an unknown volume for confirmed metadata.
 fn run_label(metadata: &serde_json::Map<String, Value>, title: &str) -> Option<String> {
     let normalized_title = title
         .split_whitespace()
@@ -1023,14 +1032,18 @@ fn run_label(metadata: &serde_json::Map<String, Value>, title: &str) -> Option<S
     }
     candidates.push(metadata.get("volume_name"));
     candidates.push(metadata.get("name"));
+    let mut title_match = None;
     for candidate in candidates.into_iter().flatten() {
         if let Some(label) = cleaned_text(Some(candidate)) {
             if label.case_fold().collect::<String>() != normalized_title {
                 return Some(label);
             }
+            if title_match.is_none() {
+                title_match = Some(label);
+            }
         }
     }
-    None
+    title_match
 }
 
 fn publisher(metadata: &serde_json::Map<String, Value>) -> Option<String> {
@@ -1807,10 +1820,41 @@ mod tests {
         assert_eq!(metadata.volume.as_deref(), Some("Uncanny X-Men"));
         assert_eq!(metadata.publisher.as_deref(), Some("Marvel"));
         assert!(series_metadata(&[], "X-Men").is_none());
-        assert!(series_metadata(&documents, "Uncanny X-Men")
-            .expect("metadata")
-            .volume
-            .is_none());
+        // A confirmed volume that repeats the title is still real metadata.
+        // Suppressing it made the Queue claim the volume was unknown (#5487).
+        assert_eq!(
+            series_metadata(&documents, "Uncanny X-Men")
+                .expect("metadata")
+                .volume
+                .as_deref(),
+            Some("Uncanny X-Men")
+        );
+    }
+
+    #[test]
+    fn run_label_prefers_a_specific_label_but_keeps_a_title_match() {
+        let metadata = json!({
+            "volume": {"name": "Superman"},
+            "volume_name": "Superman (2023)",
+            "name": "Superman"
+        });
+        let map = metadata.as_object().expect("object");
+        // A more specific confirmed alias still wins over the title match.
+        assert_eq!(
+            run_label(map, "Superman").as_deref(),
+            Some("Superman (2023)")
+        );
+
+        let only_title = json!({"volume": {"name": "Superman"}});
+        let map = only_title.as_object().expect("object");
+        assert_eq!(run_label(map, "superman").as_deref(), Some("Superman"));
+
+        let whitespace = json!({"volume_name": "  Batman   Vol. 1  "});
+        let map = whitespace.as_object().expect("object");
+        assert_eq!(run_label(map, "Batman").as_deref(), Some("Batman Vol. 1"));
+
+        let empty = json!({"volume": {"name": "   "}});
+        assert!(run_label(empty.as_object().expect("object"), "Batman").is_none());
     }
 
     #[test]

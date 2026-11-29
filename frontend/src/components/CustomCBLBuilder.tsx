@@ -1,7 +1,7 @@
 import { ReadingListReader } from './ReadingListReader'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
@@ -84,6 +84,7 @@ export default function CustomCBLBuilder({
   onPendingChange,
 }: CustomCBLBuilderProps) {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   // A Thread rename committed in another tab must reach this open editor before
   // the 30s staleTime expires (#5862). The reader query is refreshed by the
   // same cache invalidation; the draft below reconciles only its series titles.
@@ -98,7 +99,13 @@ export default function CustomCBLBuilder({
   const currentUnreadIssueRef = useRef<HTMLLIElement>(null)
   const pendingProgressRevealRef = useRef<number | null>(null)
   const pendingUnreadRevealRef = useRef<number | null>(null)
-  const [readerOpen, setReaderOpen] = useState(false)
+  const [legacyReaderOpen, setLegacyReaderOpen] = useState(false)
+  // Canonical List routes use the URL as the source of truth so a recovery link
+  // back to this same route actually closes the reader and reveals the editor.
+  // The retiring Plan UI has no canonical List route, so it keeps local state.
+  const readerOpen = initialListId !== undefined
+    ? searchParams.get('view') === 'reader'
+    : legacyReaderOpen
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
@@ -495,6 +502,8 @@ export default function CustomCBLBuilder({
   const progressIssue = entries[progressIndex]
   const nextUnreadIssueId = entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
   useLayoutEffect(() => {
+    // A direct reader URL must not move keyboard focus into the hidden authoring UI.
+    if (readerOpen) return
     // Scroll to the progress issue if we have a ref and the IDs match
     if (pendingProgressRevealRef.current !== entries[progressIndex]?.issue_id) return
     if (!currentIssueRef.current) return
@@ -505,8 +514,9 @@ export default function CustomCBLBuilder({
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
     })
-  }, [entries, currentPage, entrySearch, progressIndex])
+  }, [entries, currentPage, entrySearch, progressIndex, readerOpen])
   useLayoutEffect(() => {
+    if (readerOpen) return
     if (!nextUnreadIssueId) return
     if (pendingUnreadRevealRef.current !== nextUnreadIssueId) return
     if (!currentUnreadIssueRef.current) return
@@ -517,7 +527,7 @@ export default function CustomCBLBuilder({
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
     })
-  }, [entries, currentPage, entrySearch, nextUnreadIssueId])
+  }, [entries, currentPage, entrySearch, nextUnreadIssueId, readerOpen])
   // A confirmed direct read/unread changes global issue state, but the editor's
   // staged draft is intentionally not re-seeded from a background detail refetch
   // (#5537). Adopt only the committed status so the Current position banner and
@@ -1031,8 +1041,32 @@ export default function CustomCBLBuilder({
               {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom CBL is empty. Search for issues above to build it.</p>}
               <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue here ignores it only in this list. It stays in your collection and other lists. Use your collection exclusions to remove a comic everywhere.</p>
 
-              <button type="button" onClick={() => setReaderOpen((value) => !value)} aria-expanded={readerOpen} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-semibold text-[var(--theme-text-primary)]">{readerOpen ? 'Close list reader' : 'Read this list'}</button>
-              {readerOpen && selectedId && <ReadingListReader key={selectedId} listId={selectedId} backTo={planId ? `/continuity-plans/${planId}` : `/reading-lists/${selectedId}`} />}
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !readerOpen
+                  if (initialListId === undefined) {
+                    setLegacyReaderOpen(nextOpen)
+                    return
+                  }
+                  const nextParams = new URLSearchParams(searchParams)
+                  if (nextOpen) nextParams.set('view', 'reader')
+                  else nextParams.delete('view')
+                  setSearchParams(nextParams, { replace: true })
+                }}
+                aria-expanded={readerOpen}
+                className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-semibold text-[var(--theme-text-primary)]"
+              >
+                {readerOpen ? 'Close list reader' : 'Read this list'}
+              </button>
+              {readerOpen && selectedId && (
+                <ReadingListReader
+                  key={selectedId}
+                  listId={selectedId}
+                  backTo={planId ? `/continuity-plans/${planId}` : `/reading-lists/${selectedId}`}
+                  recoveryEnabled={planId === undefined}
+                />
+              )}
 
               <div className="space-y-3 rounded-xl border border-[var(--theme-border)] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

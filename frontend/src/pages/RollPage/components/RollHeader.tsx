@@ -21,6 +21,7 @@ interface RollHeaderProps {
   snoozedThreads: RollBootstrapThread[]
   pool: RollBootstrapThread[]
   isRatingView: boolean
+  manualRead?: boolean
   setDiePending: boolean
   onSetDie: (die: number) => Promise<boolean> | boolean
   onOpenOverride: () => void
@@ -59,6 +60,7 @@ export function RollHeader({
   snoozedThreads,
   pool,
   isRatingView,
+  manualRead = false,
   setDiePending,
   onSetDie,
   onOpenOverride,
@@ -96,7 +98,7 @@ export function RollHeader({
           data-testid="roll-header-subtitle"
           className="block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
         >
-          A random comic from your library
+          {manualRead ? 'A comic you chose from your library' : 'A random comic from your library'}
         </span>
       ) : (
         <>
@@ -147,7 +149,12 @@ export function RollHeader({
             />
           </div>
           {onBackToQueue && (
-            <div className="flex min-w-0 items-start">
+            <div className="flex min-w-0 flex-wrap items-start gap-2">
+              {!manualRead && (
+                <button type="button" onClick={onOpenOverride} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold">
+                  Pick manually
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onBackToQueue}

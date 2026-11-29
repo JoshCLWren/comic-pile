@@ -642,6 +642,60 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive literal text search over series, issue number and action type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "description": "Case-insensitive literal series-title filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Reader-visible activity type filter",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ActivityTypeFilter"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "Inclusive reader-local start date (YYYY-MM-DD)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "Inclusive reader-local end date (YYYY-MM-DD)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA time zone used to resolve reader-local date bounds",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -656,7 +710,7 @@
             }
           },
           "400": {
-            "description": "Malformed or unrecognized page token"
+            "description": "Malformed page token or invalid activity filter"
           },
           "401": {
             "description": "Not authenticated"
@@ -8802,6 +8856,24 @@
             ]
           }
         }
+      },
+      "ActivityTypeFilter": {
+        "type": "string",
+        "description": "Wire values of the reader-visible activity type filter.\n\nPublished as an OpenAPI enum so the generated TypeScript client gets a\nliteral union; a drift test keeps it in lockstep with `ACTIVITY_TYPES`.",
+        "enum": [
+          "roll",
+          "snooze",
+          "unsnooze",
+          "rate",
+          "manual_die",
+          "reset_dice",
+          "dismiss",
+          "undo",
+          "rolled_but_skipped",
+          "issue_read",
+          "issue_command",
+          "issue_unread"
+        ]
       },
       "AssignTagRequest": {
         "type": "object",
@@ -17991,6 +18063,14 @@
           },
           "label": {
             "type": "string"
+          },
+          "list_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Reading List that owns an order/hold blocker, when one exists."
           },
           "thread_id": {
             "type": "integer",

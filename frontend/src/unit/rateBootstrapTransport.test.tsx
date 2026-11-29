@@ -24,6 +24,7 @@ vi.mock('../services/rollBootstrapApi', () => ({
 }))
 vi.mock('../query/cacheEffects', () => ({
   applyRatedThreadCache: vi.fn().mockResolvedValue(undefined),
+  applyCommittedRollDie: vi.fn(),
 }))
 
 const mockedProtectedApi = vi.mocked(protectedRollMutationApi)

@@ -1282,10 +1282,65 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
         king_reader["explanation"]["blocking_reasons"],
         king_info["blocking_reasons"]
     );
+    let mut reader_dependencies = king_reader["explanation"]["blocking_dependencies"]
+        .as_array()
+        .unwrap()
+        .clone();
+    for dependency in &mut reader_dependencies {
+        assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
+        dependency.as_object_mut().unwrap().remove("list_id");
+    }
     assert_eq!(
-        king_reader["explanation"]["blocking_dependencies"],
+        Value::Array(reader_dependencies),
         king_info["blocking_dependencies"]
     );
+
+    // A different, loose List can contain the same blocked issue. Its recovery
+    // link must still name the strict List that owns the blocking edge.
+    let loose_list_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at) \
+             VALUES ($1, 'Synthetic Loose List', 'loose', NOW(), NOW()) RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) \
+         VALUES ($1, $2, 0, NOW())",
+        &[&loose_list_id, &king[0]],
+    )
+    .await
+    .unwrap();
+    let (status, loose_reader) = send(
+        &state,
+        get(
+            &format!("/api/v2/reading-lists/{loose_list_id}/reader"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{loose_reader:?}");
+    let loose_entry = loose_reader["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["issue_id"] == json!(king[0]))
+        .unwrap();
+    assert_eq!(loose_entry["availability"], "blocked");
+    let loose_dependencies = loose_entry["explanation"]["blocking_dependencies"]
+        .as_array()
+        .unwrap();
+    assert!(!loose_dependencies.is_empty(), "{loose_entry:?}");
+    for dependency in loose_dependencies {
+        assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
+        assert!(dependency["label"]
+            .as_str()
+            .unwrap()
+            .starts_with("Strict order in Mignolaverse — Julix Comics (Unread)"));
+    }
     let available: Vec<i64> = reader_entries
         .iter()
         .filter(|entry| entry["availability"] == "available")
@@ -1717,7 +1772,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
         json!(cookie_ids)
     );
 
-    for (die, count) in [(6, 4), (8, 5), (20, 16)] {
+    for (die, count) in [(6, 6), (8, 8), (20, 18)] {
         let (status, body) = send(
             &state,
             post(
@@ -1758,8 +1813,8 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
             .collect();
         let expected: Vec<_> = ids
             .iter()
-            .take(die as usize)
             .filter(|id| !snoozed.contains(id))
+            .take(die as usize)
             .copied()
             .collect();
         assert_eq!(visible.len(), count);
@@ -1794,7 +1849,7 @@ async fn bootstrap_displays_browser_snoozes_and_matches_the_scoped_pool() {
     .await;
     assert_eq!(status, StatusCode::OK, "{offer:?}");
     let selected = offer["thread_id"].as_i64().unwrap() as i32;
-    assert!(ids[..20].contains(&selected));
+    assert!(ids.contains(&selected));
     assert!(!snoozed.contains(&selected));
 
     let (status, reset) = send(

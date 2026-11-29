@@ -85,6 +85,11 @@ it('refreshes the die and eligible pool after reroll has updated browser snoozes
   expect(invalidateAfterRollDieModeUpdate).toHaveBeenCalledTimes(1)
 })
 
+it('forwards the expected pending series when reconciling a reroll', async () => {
+  await setupMutation(useReroll, 7)
+  expect(mockedRollApi.reroll).toHaveBeenCalledWith(7)
+})
+
 it('seeds the committed die from the write before the refetch (#6029)', async () => {
   vi.mocked(applyCommittedRollDie).mockClear()
   // SAFETY: only die_size is read from the reroll response here.

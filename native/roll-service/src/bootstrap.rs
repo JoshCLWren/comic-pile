@@ -998,8 +998,8 @@ pub async fn bootstrap_v2(
     // The die is no longer serialized; it still bounds the offer pool. It is
     // event-derived only, the same die the offer and die-state read.
     let current_die = crate::dice_state::owner_die(&conn, user).await?;
-    // Match the offer: bound the eligible pool before removing the browser's
-    // temporary snoozes. The same cookie supplies the displayed snooze IDs.
+    // Match the offer: remove the browser's temporary snoozes before bounding
+    // the eligible pool. The same cookie supplies the displayed snooze IDs.
     let excluded = crate::roll_pool::browser_snoozes(&headers);
     let eligible = crate::roll_pool::offer_frontiers(&candidates, &excluded, current_die);
     // A single reason, derived from the same validated inputs, keeps the empty
@@ -1407,7 +1407,7 @@ mod pool_parity_tests {
         let excluded = crate::roll_pool::browser_snoozes(&headers);
         let candidates: Vec<_> = (1..=30).map(frontier).collect();
         assert_eq!(super::browser_snooze_ids(&excluded), vec![2, 4, 8, 15]);
-        for (die, count) in [(6, 4), (8, 5), (20, 16)] {
+        for (die, count) in [(6, 6), (8, 8), (20, 20)] {
             let pool = crate::roll_pool::offer_frontiers(&candidates, &excluded, die);
             assert_eq!(pool.len(), count);
             assert!(pool.iter().all(|item| !excluded.contains(&item.thread_id)));
@@ -1426,7 +1426,7 @@ mod pool_parity_tests {
     /// A legacy session can carry skip/snooze arrays and durable snooze
     /// history while the Option E frontier still contains those threads.
     /// Bootstrap must display the same top-die faces the offer draws from;
-    /// only temporary cookie/previous-pending exclusions may shrink the offer.
+    /// temporary exclusions are applied before the die bound.
     #[tokio::test]
     async fn in_play_pool_ignores_legacy_snoozes_and_matches_the_offer() {
         let _admin = crate::test_support::required_test_admin_url();

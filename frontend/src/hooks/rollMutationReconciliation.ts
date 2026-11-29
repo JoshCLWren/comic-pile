@@ -1,4 +1,5 @@
 import type { ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
+import { addRollSnooze } from '../services/api-roll'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -44,7 +45,7 @@ export function publishRollBootstrap(state: RollBootstrapResponse): void {
 }
 
 export async function fetchAndPublishRollBootstrap(
-  bootstrapApi: RollBootstrapApi = rollBootstrapApi,
+  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
 ): Promise<RollBootstrapResponse> {
   const state = await bootstrapApi.get()
   publishRollBootstrap(state)
@@ -59,7 +60,7 @@ export interface AmbiguousRollMutationReconciliation {
 
 export async function reconcileAmbiguousRollMutation(
   expectedPendingThreadId?: number,
-  bootstrapApi: RollBootstrapApi = rollBootstrapApi,
+  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
 ): Promise<AmbiguousRollMutationReconciliation> {
   const state = await fetchAndPublishRollBootstrap(bootstrapApi)
   const pendingThreadId = normalizePendingThreadId(state.pending_thread_id)
@@ -69,6 +70,33 @@ export async function reconcileAmbiguousRollMutation(
     : pendingThreadId !== expectedPendingThreadId
 
   return { committed, bootstrap: state }
+}
+
+/**
+ * Recover a committed Roll Again after both offer responses were lost.
+ *
+ * The first bootstrap proves whether the pending series changed. Only then is
+ * the passed series written into the browser-owned snooze cookie; a second
+ * bootstrap publishes a pool that already excludes it. `onCommitted` stamps
+ * the write and seeds the next ladder rung before that second read.
+ */
+export async function reconcileAmbiguousRollOffer(
+  expectedPendingThreadId: number,
+  bootstrapApi: Pick<RollBootstrapApi, 'get'> = rollBootstrapApi,
+  onCommitted?: () => void,
+): Promise<AmbiguousRollMutationReconciliation> {
+  const reconciliation = await reconcileAmbiguousRollMutation(
+    expectedPendingThreadId,
+    bootstrapApi,
+  )
+  if (!reconciliation.committed) return reconciliation
+
+  addRollSnooze(expectedPendingThreadId)
+  onCommitted?.()
+  return {
+    committed: true,
+    bootstrap: await fetchAndPublishRollBootstrap(bootstrapApi),
+  }
 }
 
 function delay(ms: number): Promise<void> {
