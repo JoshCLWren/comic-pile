@@ -10,11 +10,12 @@ import { OptionalReadingCards } from './OptionalReadingCards'
 
 interface RatingViewProps {
   data: RatingViewData
+  coverUrl?: string | null
   manual?: boolean
   alreadyRead?: boolean
 }
 
-export function RatingView({ data, manual = false, alreadyRead = false }: RatingViewProps) {
+export function RatingView({ data, coverUrl, manual = false, alreadyRead = false }: RatingViewProps) {
   const {
     activeRatingThread,
     currentDie,
@@ -51,6 +52,7 @@ export function RatingView({ data, manual = false, alreadyRead = false }: Rating
         <div className="min-w-0" data-testid="rating-region-comic">
           <ComicPillar
             activeRatingThread={activeRatingThread}
+            coverUrl={coverUrl}
             currentDie={currentDie}
             manual={manual}
             onRefreshThread={onRefreshThread}
