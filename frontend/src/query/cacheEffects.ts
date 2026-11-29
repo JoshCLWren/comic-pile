@@ -251,19 +251,39 @@ export async function invalidateAfterIssueEdit(
  * It also stamps the write time, so the Roll pool never shows a projection
  * fetched before the write as if it were current.
  */
-export function applyCommittedRollDie(client: QueryClient, die: number): void {
+export function markRollCommittedWrite(client: QueryClient): void {
   // Every pool projection fetched before this moment is pre-write state. An
   // in-flight read started before the write could still land afterwards and
   // look current, so it is cancelled; only reads started from here count.
   void client.cancelQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true })
   void client.cancelQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
   client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
+}
+
+export function applyCommittedRollDie(client: QueryClient, die: number): void {
+  markRollCommittedWrite(client)
   if (!DICE_LADDER.includes(die)) return
   client.setQueryData<DieStateResponse>(queryKeys.roll.dieState(), (current) =>
     current
       ? { ...current, die }
       : { die, ladder: [...DICE_LADDER], default_die: 6, last_roll: null },
   )
+}
+
+/**
+ * Reconcile a committed Roll Again when both offer responses were lost.
+ *
+ * Bootstrap proves the pending series changed but does not carry the die. The
+ * cached pre-write die is therefore advanced one rung locally only after that
+ * proof; a later scoped read still confirms the authoritative value.
+ */
+export function applyRecoveredRollOffer(client: QueryClient): void {
+  const current = client.getQueryData<DieStateResponse>(queryKeys.roll.dieState())
+  markRollCommittedWrite(client)
+  if (current == null || !DICE_LADDER.includes(current.die)) return
+  const index = DICE_LADDER.indexOf(current.die)
+  const die = DICE_LADDER[Math.min(index + 1, DICE_LADDER.length - 1)]
+  client.setQueryData<DieStateResponse>(queryKeys.roll.dieState(), { ...current, die })
 }
 
 /**

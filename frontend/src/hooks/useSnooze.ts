@@ -1,12 +1,17 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi, RollMutationDeps } from '../services/apiTypes'
-import { applyCommittedRollDie, invalidateRollResourcesAfterSnooze } from '../query/cacheEffects'
+import {
+  applyCommittedRollDie,
+  applyRecoveredRollOffer,
+  invalidateRollResourcesAfterSnooze,
+} from '../query/cacheEffects'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import {
   fetchAndPublishRollBootstrap,
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
+  reconcileAmbiguousRollOffer,
   recoverProtectedRollMutation,
 } from './rollMutationReconciliation'
 
@@ -102,7 +107,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
 
     const request: Promise<SnoozeMutationOutcome> = (async () => {
       try {
-        const result = await protectedRollApi.snooze()
+        const result = await protectedRollApi.snooze(expectedPendingThreadId)
         applyCommittedRollDie(queryClient, result.current_die)
         const refresh = await refreshAuthoritativeState()
         return { response: result, refreshed: refresh.refreshed, refreshError: refresh.error }
@@ -114,7 +119,7 @@ export function useSnooze(deps: RollMutationDeps = {}) {
           try {
             const recovery = await recoverProtectedRollMutation(
               expectedPendingThreadId,
-              () => protectedRollApi.snooze(),
+              () => protectedRollApi.snooze(expectedPendingThreadId),
               undefined,
               protectedRollApi,
             )
@@ -141,11 +146,35 @@ export function useSnooze(deps: RollMutationDeps = {}) {
           // could not recover the passed series: the cookie is the only snooze
           // store (#6029).
           try {
-            const replayed = await protectedRollApi.snooze()
+            const replayed = await protectedRollApi.snooze(expectedPendingThreadId)
             applyCommittedRollDie(queryClient, replayed.current_die)
             const refresh = await refreshAuthoritativeState()
             return { response: replayed, refreshed: refresh.refreshed, refreshError: refresh.error }
-          } catch (_replayError: unknown) {
+          } catch (replayError: unknown) {
+            if (
+              expectedPendingThreadId !== undefined
+              && isAmbiguousNetworkFailure(replayError)
+            ) {
+              try {
+                const recovered = await reconcileAmbiguousRollOffer(
+                  expectedPendingThreadId,
+                  rollBootstrap,
+                  () => applyRecoveredRollOffer(queryClient),
+                )
+                if (recovered.committed) {
+                  // The server receipt is still unanswered, but authoritative
+                  // state now proves the snooze and replacement committed.
+                  // Publish that truth instead of leaving the pre-write pool.
+                  setIsError(false)
+                  setRefreshError(null)
+                  return { response: undefined, refreshed: true, refreshError: null }
+                }
+              } catch (recoveryError: unknown) {
+                // Keep the original mutation failure as the user-visible
+                // error; the unanswered offer key remains available to retry.
+                setRefreshError(recoveryError)
+              }
+            }
             // The unanswered key stays stored for the next attempt; the
             // original failure is surfaced below.
           }

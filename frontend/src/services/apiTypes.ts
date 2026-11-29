@@ -13,7 +13,7 @@ import type { RollBootstrapResponse } from '../types/rollBootstrap'
 export type RollUnsnoozeResponse = Omit<RollResponse, 'snoozed_count'> & { restored: boolean }
 
 export interface RollApi {
-  roll: () => Promise<RollResponse>
+  roll: (expectedPendingThreadId?: number) => Promise<RollResponse>
   dismissPending: () => Promise<void>
   reroll: (expectedPendingThreadId?: number) => Promise<RollResponse>
   unsnooze: (threadId: number) => Promise<RollUnsnoozeResponse>
@@ -23,7 +23,7 @@ export interface RollApi {
 
 export interface ProtectedRollMutationApi {
   rate: (data: RatePayload) => Promise<RateResponsePayload>
-  snooze: () => Promise<SnoozeSessionResponse>
+  snooze: (expectedPendingThreadId?: number) => Promise<SnoozeSessionResponse>
   bootstrap: () => Promise<RollBootstrapResponse>
 }
 
