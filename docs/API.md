@@ -78,6 +78,14 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Feedback | Canonical AIP-133 Create `POST /api/v2/bugReports` (201 with AIP-122 `name` = `bugReports/<issue number>`, stable `id`, `issue_url`); the retained `/api/v1/bug-reports/` and `/api/bug-reports/` aliases are not v2 spellings and are retired by #5956 after authenticated production proof |
 | Demo | `GET /api/v2/demo-roll` (public fabricated fixture, no database reads or writes) |
 
+The v2 bug-report Create has no trailing slash and no `:submit` alias. Its `201`
+body carries `name`, `id` and `issue_url`; a provider response without a numeric
+issue segment is a `502` instead of a fabricated resource name. No `Location`
+header is emitted because this collection has no Get method and therefore no
+dereferenceable member URL. The single browser feedback caller posts here, using
+the same validated and rate-limited submit flow as the retained legacy paths
+(the `429` response carries `Retry-After` and `X-RateLimit-Reset`).
+
 ### Thread lifecycle v2 mapping
 
 The decided replacement for the three retained `/api/v1/threads/{thread_id}` lifecycle operations is:
