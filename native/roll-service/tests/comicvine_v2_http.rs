@@ -2160,13 +2160,13 @@ async fn metadata_refresh_reports_timeout_and_preserves_state() {
     assert_eq!(confirmed, vec!["3333".to_owned()], "timeout never remaps");
 }
 
-/// Installs a row-scoped trigger while the provider request is in flight so
-/// the later persist UPDATE fails locally. This is the HTTP-level twin of the
-/// provider unit test for `classify_lookup` / persist errors: no socket, and
-/// no other identity can be affected by the injected failure.
+/// Closes the request's own pool while the provider answer is in flight. The
+/// hydration lookup has already checked out its connection and drops it before
+/// the provider call, so the *fresh* checkout at persist time fails locally.
+/// This is the HTTP-level twin of the provider unit test for checkout and
+/// persist errors: no socket, no DDL, and no other test's pool is affected.
 struct PersistFailureOutbound {
     pool: std::sync::Mutex<Option<deadpool_postgres::Pool>>,
-    ddl: String,
     body: Bytes,
     calls: AtomicUsize,
 }
@@ -2175,15 +2175,9 @@ impl OutboundHttp for PersistFailureOutbound {
     fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let pool = self.pool.lock().unwrap().clone().expect("pool configured");
-        let ddl = self.ddl.clone();
         let body = self.body.clone();
         Box::pin(async move {
-            let connection = pool.get().await.expect("trigger connection");
-            connection
-                .batch_execute(&ddl)
-                .await
-                .expect("install persist failure trigger");
-            drop(connection);
+            pool.close();
             Ok::<_, OutboundError>(OutboundResponse {
                 status: StatusCode::OK,
                 headers: header::HeaderMap::new(),
