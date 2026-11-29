@@ -121,7 +121,7 @@ async function openUnhydratedComicIdentity(
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
   await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-  await page.getByText(title, { exact: true }).first().click()
+  await rollPoolThreadByTitle(page, title).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId('creator-status-not_hydrated')).toBeVisible()
 }
