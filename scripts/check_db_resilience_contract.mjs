@@ -36,9 +36,9 @@ const REQUIRED_DB_INVARIANTS = [
   ['failed-probe socket disposal', /Object::take\(connection\)/],
 ];
 
-/** Strip the trailing `#[cfg(test)] mod tests { ... }` block from a source file. */
+/** Strip trailing `#[cfg(test)] mod ... { ... }` blocks from a source file. */
 export function productionSource(source) {
-  const testModule = /^[ \t]*#\[cfg\(test\)\][ \t]*\r?\n[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?mod[ \t]+tests[ \t]*\{/m;
+  const testModule = /^[ \t]*#\[cfg\(test\)\][ \t]*\r?\n[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?mod[ \t]+\w+[ \t]*\{/m;
   const match = testModule.exec(source);
   return match ? source.slice(0, match.index) : source;
 }

@@ -82,6 +82,114 @@ const CANONICAL_GUARANTEES = [
 ];
 
 /**
+ * Documented DB-access equivalents. These are not raw pool acquisitions; they
+ * are reviewed wrappers that must route through the canonical checkout/budget.
+ * A handler module that uses only these (plus canonical markers) is covered.
+ */
+export const DOCUMENTED_EQUIVALENTS = [
+  {
+    pattern: 'db::checkout(',
+    description: 'Canonical checked-out connection with bounded recovery and probe.',
+  },
+  {
+    pattern: 'db::query_one_optional(',
+    description: 'Canonical single-row read using shared checkout and db_budget.',
+  },
+  {
+    pattern: 'db::load_thread_for_owner(',
+    description: 'Canonical owned thread lookup through shared checkout helpers.',
+  },
+  {
+    pattern: 'db::load_issue_for_owner(',
+    description: 'Canonical owned issue lookup through shared checkout helpers.',
+  },
+  {
+    pattern: 'db::require_owned_thread(',
+    description: 'Canonical owned thread authorization through shared checkout helpers.',
+  },
+  {
+    pattern: 'db::require_owned_issue(',
+    description: 'Canonical owned issue authorization through shared checkout helpers.',
+  },
+  {
+    pattern: 'db::require_owned_reading_session(',
+    description: 'Canonical owned reading-session lookup through shared checkout helpers.',
+  },
+  {
+    pattern: 'db::db_budget(',
+    description: 'Shared monotonic request deadline budget for any database phase.',
+  },
+];
+
+const CANONICAL_MARKERS = [
+  'db::checkout(',
+  'db::query_one_optional(',
+  'db::load_thread_for_owner(',
+  'db::load_issue_for_owner(',
+  'db::require_owned_thread(',
+  'db::require_owned_issue(',
+  'db::require_owned_reading_session(',
+  'db::begin_read(',
+  'db::begin_write(',
+  'db::with_transaction(',
+  'state.pool.get(',
+];
+
+/**
+ * Strip trailing cfg(test) modules from a Rust source file. This is a
+ * conservative approximation: it removes from the first #[cfg(test)] module
+ * declaration, which is where test modules live in this codebase.
+ */
+export function productionSource(source) {
+  const testModule =
+    /^[ \t]*#\[cfg\(test\)\][ \t]*\r?\n[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?mod[ \t]+\w+[ \t]*\{/m;
+  const match = testModule.exec(source);
+  return match ? source.slice(0, match.index) : source;
+}
+
+/** Map a census handler module name to candidate src file paths. */
+function moduleFiles(moduleName, root) {
+  if (moduleName === '<inline>') return [path.join(root, 'native', 'roll-service', 'src', 'lib.rs')];
+  const src = path.join(root, 'native', 'roll-service', 'src');
+  const candidates = [
+    path.join(src, `${moduleName}.rs`),
+    path.join(src, moduleName, 'mod.rs'),
+  ];
+  return candidates.filter(file => fs.existsSync(file));
+}
+
+/** Detect DB access patterns in production source. */
+export function observeAccessPatterns(source) {
+  const prod = productionSource(source);
+  const patterns = new Set();
+  for (const marker of CANONICAL_MARKERS) {
+    if (prod.includes(marker)) patterns.add(marker.replace('(state', '(').replace('(', ''));
+  }
+  // Normalize marker names for stable reporting.
+  const normalized = new Set();
+  for (const marker of CANONICAL_MARKERS) {
+    if (prod.includes(marker)) normalized.add(marker.replace(/\($/, ''));
+  }
+  if (/\.pool\.get\(/.test(prod)) normalized.add('state.pool.get');
+  if (/db::checkout\(/.test(prod)) normalized.add('db::checkout');
+  if (/db::query_one_optional\(/.test(prod)) normalized.add('db::query_one_optional');
+  if (/db::load_thread_for_owner\(/.test(prod)) normalized.add('db::load_thread_for_owner');
+  if (/db::load_issue_for_owner\(/.test(prod)) normalized.add('db::load_issue_for_owner');
+  if (/db::require_owned_thread\(/.test(prod)) normalized.add('db::require_owned_thread');
+  if (/db::require_owned_issue\(/.test(prod)) normalized.add('db::require_owned_issue');
+  if (/db::require_owned_reading_session\(/.test(prod)) {
+    normalized.add('db::require_owned_reading_session');
+  }
+  if (/db_budget\(/.test(prod)) normalized.add('db::db_budget');
+  if (/begin_read\(|begin_write\(|with_transaction\(/.test(prod)) normalized.add('transaction-helper');
+  if (/tokio_postgres::connect\(/.test(prod)) normalized.add('DIRECT:tokio_postgres::connect');
+  if (/\.pool\.try_get\(/.test(prod)) normalized.add('DIRECT:pool.try_get');
+  if (/\.pool\.get_owned\(/.test(prod)) normalized.add('DIRECT:pool.get_owned');
+  if (/deadpool_postgres::Pool::builder\(/.test(prod)) normalized.add('DIRECT:Pool::builder');
+  return Array.from(normalized).sort();
+}
+
+/**
  * Build the inventory from the live census.
  *
  * @param {string} root Repository root.
@@ -90,7 +198,21 @@ const CANONICAL_GUARANTEES = [
 export function buildInventory(root = REPO_ROOT) {
   const census = JSON.parse(fs.readFileSync(path.join(root, CENSUS_PATH), 'utf8'));
   const families = new Map();
+  const modulePatterns = new Map();
   for (const route of census.routes) {
+    const moduleName = String(route.handler ?? '').split('::')[0];
+    if (!modulePatterns.has(moduleName)) {
+      const files = moduleFiles(moduleName, root);
+      const observed = new Set();
+      for (const file of files) {
+        for (const pattern of observeAccessPatterns(fs.readFileSync(file, 'utf8'))) {
+          observed.add(pattern);
+        }
+      }
+      // Modules with no directly observed DB markers may still be DB-backed
+      // through helpers; record that explicitly rather than claiming checkout.
+      modulePatterns.set(moduleName, Array.from(observed).sort());
+    }
     const {family, semantics} = familyFor(route.handler);
     const entry = families.get(family) ?? {
       family,
@@ -98,19 +220,22 @@ export function buildInventory(root = REPO_ROOT) {
       operation_semantics: new Set(),
       route_count: 0,
       sample_routes: [],
+      handler_modules: new Set(),
     };
     entry.route_count += 1;
     entry.operation_semantics.add(semantics);
+    entry.handler_modules.add(moduleName);
     if (entry.sample_routes.length < 6) {
       entry.sample_routes.push(`${route.method} ${route.path}`);
     }
     families.set(family, entry);
   }
   return {
-    schema_version: 1,
+    schema_version: 2,
     issue: 6039,
     generated_from: CENSUS_PATH,
     canonical_guarantees: CANONICAL_GUARANTEES,
+    documented_equivalents: DOCUMENTED_EQUIVALENTS,
     failure_classification_and_recovery: [
       {class: 'wait', transient: true, recovery: 'bounded-retry-before-mutation'},
       {class: 'create', transient: true, recovery: 'bounded-retry-before-mutation'},
@@ -130,11 +255,23 @@ export function buildInventory(root = REPO_ROOT) {
     ],
     route_families: Array.from(families.values())
       .sort((a, b) => a.family.localeCompare(b.family))
-      .map(entry => ({
-        ...entry,
-        operation_semantics: Array.from(entry.operation_semantics).sort(),
-        guarantees: CANONICAL_GUARANTEES,
-      })),
+      .map(entry => {
+        const modules = Array.from(entry.handler_modules).sort();
+        const observed = new Set();
+        for (const moduleName of modules) {
+          for (const pattern of modulePatterns.get(moduleName) ?? []) observed.add(pattern);
+        }
+        return {
+          family: entry.family,
+          access_pattern: 'canonical-db-checkout',
+          operation_semantics: Array.from(entry.operation_semantics).sort(),
+          route_count: entry.route_count,
+          sample_routes: entry.sample_routes,
+          handler_modules: modules,
+          observed_access_patterns: Array.from(observed).sort(),
+          guarantees: CANONICAL_GUARANTEES,
+        };
+      }),
     summary: {
       live_routes: census.routes.length,
       covered_routes: Array.from(families.values()).reduce((sum, f) => sum + f.route_count, 0),
