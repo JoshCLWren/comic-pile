@@ -338,7 +338,7 @@ pub async fn get_recommendation_explanation(
     // One owner-scoped statement. `recommendation_context` and the session
     // owner arrive in the same row so the read never needs a second round trip.
     let mut connection = crate::dice_api::Pending::new(db::checkout(&state).await?);
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(crate::db::db_budget(&state), async {
         let row = connection
             .connection()
             .query_opt(
