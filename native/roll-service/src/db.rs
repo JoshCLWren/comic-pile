@@ -486,7 +486,7 @@ pub(crate) mod test_faults {
         INJECTED
             .try_with(|faults| {
                 faults.attempts.fetch_add(1, Ordering::SeqCst);
-                faults.acquire.borrow_mut().pop_front().flatten()
+                faults.acquire.borrow_mut().pop_front().unwrap_or_default()
             })
             .ok()
             .flatten()
@@ -494,7 +494,7 @@ pub(crate) mod test_faults {
 
     pub(super) fn next_probe() -> Option<ProbeFault> {
         INJECTED
-            .try_with(|faults| faults.probe.borrow_mut().pop_front().flatten())
+            .try_with(|faults| faults.probe.borrow_mut().pop_front().unwrap_or_default())
             .ok()
             .flatten()
     }
@@ -681,6 +681,8 @@ pub async fn require_owned_reading_session(
 mod tests {
     use super::*;
     use crate::config::Config;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     /// #4732: a statement that never reached the server is transport state, not
     /// an internal error. A server-rejected statement and a value/shape defect
@@ -937,14 +939,14 @@ mod tests {
     /// once the dependency becomes available again.
     #[tokio::test]
     async fn pool_contention_times_out_then_recovers() {
-        let state = crate::test_support::test_state(1).await.unwrap();
+        let mut state = crate::test_support::test_state(1).await.unwrap();
         let _guard = crate::test_support::reset_for_test(&state).await;
         let held = checkout(&state).await.expect("initial connection");
-        state.request_timeout = Duration::from_millis(120);
+        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_millis(120);
         let timeout = checkout(&state).await.expect_err("single slot is held");
         assert!(timeout.is_database_unavailable() || matches!(timeout, ApiError::RequestTimeout));
         drop(held);
-        state.request_timeout = Duration::from_secs(2);
+        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_secs(2);
         let recovered = checkout(&state).await.expect("pool slot released");
         drop(recovered);
     }
