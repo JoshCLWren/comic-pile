@@ -26,6 +26,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [Agent engineering rules](../AGENTS.md): mandatory repository conventions for coding agents.
 - [Manual QA behavior inventory](manual-qa/README.md): agent-friendly workflows and expected outcomes for manual product QA.
 - [Comic-faced dice browser evidence](evidence/README-6044.md): issue #6044 Chromium WebGL fixture matrix and screenshots for the production dice renderer.
+- [Reading Lists Night Shift browser evidence](evidence/issue-6034/README.md): issue #6034 canonical Reading List and CBL adoption cover matrix, deterministic fixtures, and screenshots.
 - [Autonomous factory policy](./AUTONOMOUS_FACTORY_POLICY.md): canonical autonomous delivery lifecycle and merge policy.
 - [Issue execution protocol](ISSUE_EXECUTION_PROTOCOL.md): issue ownership, implementation, validation, and closure procedure.
 - [Factory GitHub visibility](./FACTORY_GITHUB_VISIBILITY.md): canonical factory labels and GitHub visibility rules.
