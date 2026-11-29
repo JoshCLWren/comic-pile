@@ -67,6 +67,15 @@ class RecoveryError(RuntimeError):
     """A deployment, provenance, or ledger invariant prevented safe recovery."""
 
 
+class SelectionError(RecoveryError):
+    """Selection failed after the ledger discovery results became available."""
+
+    def __init__(self, message: str, summary: JsonObject) -> None:
+        """Preserve verified discovery results for the failed run's summary."""
+        super().__init__(message)
+        self.summary = summary
+
+
 @dataclass(frozen=True)
 class Source:
     """Exact merged pull-request identity used by the release ledger."""
@@ -555,23 +564,33 @@ def select_sources(
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
     existing = lookup(repository, numbers, shas)
-    missing = select_missing_source(deployed, existing)
-    missing_count = sum(
-        1
+    existing_identities = set(existing)
+    missing_sources = [
+        {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
         for source in deployed
-        if not any(
-            row == (source.number, source.merge_commit_sha) for row in existing
-        )
-    )
-    return {
-        "needed": missing is not None,
-        "pr_number": missing.number if missing else None,
-        "merge_sha": missing.merge_commit_sha if missing else None,
+        if (source.number, source.merge_commit_sha) not in existing_identities
+    ]
+    summary: JsonObject = {
         "deployed_revision": live_sha,
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
-        "missing_count": missing_count,
+        "missing_count": len(missing_sources),
+        "missing_sources": missing_sources,
     }
+    try:
+        missing = select_missing_source(deployed, existing)
+    except RecoveryError as exc:
+        # The exact source identities are known even if conflicting ledger
+        # provenance prevents selecting a safe source to dispatch.
+        raise SelectionError(str(exc), summary) from exc
+    summary.update(
+        {
+            "needed": missing is not None,
+            "pr_number": missing.number if missing else None,
+            "merge_sha": missing.merge_commit_sha if missing else None,
+        }
+    )
+    return summary
 
 
 def is_test_file(filename: str) -> bool:
@@ -698,7 +717,9 @@ def _write_outputs(outputs: JsonObject) -> None:
         outputs: Mapping of output names to values.
     """
     rendered = {
-        key: str(value).lower() if isinstance(value, bool) else str(value)
+        key: json.dumps(value, separators=(",", ":"))
+        if isinstance(value, (bool, list))
+        else str(value)
         for key, value in outputs.items()
     }
     destination = os.getenv("GITHUB_OUTPUT", "").strip()
@@ -797,6 +818,8 @@ def main() -> int:
         print(json.dumps({"rewritten": rewritten}))
         return 0
     except RecoveryError as exc:
+        if isinstance(exc, SelectionError):
+            _write_outputs(exc.summary)
         print(f"release recovery failed: {exc}", file=sys.stderr)
         return 1
 

@@ -420,6 +420,7 @@ impl utoipa::Modify for NativeSecurityAddon {
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
         .merge_from(crate::queue::QueueApi::openapi())
+        .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
@@ -455,6 +456,30 @@ mod tests {
 
     fn document() -> Value {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
+    }
+
+    /// Omitting `source` selects the strict direct-removal contract, so the
+    /// published v2 Create schema must not require provenance (#5704).
+    #[test]
+    fn bulk_exclusion_source_is_optional_in_v2_contract() {
+        let doc = document();
+        let operation = &doc["paths"]["/api/v2/queue-exclusions"]["post"];
+        assert_eq!(operation["operationId"], "bulk_exclude");
+        assert_eq!(
+            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/BulkQueueExclusionRequest"
+        );
+        let schema = &doc["components"]["schemas"]["BulkQueueExclusionRequest"];
+        let required = schema["required"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        assert!(
+            !required.iter().any(|field| field == "source"),
+            "source must be optional: {schema:?}"
+        );
+        assert!(schema["properties"]["source"].is_object());
+        assert!(doc["components"]["schemas"]["QueueExclusionSource"].is_object());
     }
 
     /// The advisory duplicate check is a v2 AIP-136 collection custom method

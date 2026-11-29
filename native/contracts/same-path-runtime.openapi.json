@@ -6868,6 +6868,52 @@
         ]
       }
     },
+    "/api/v2/queue-exclusions": {
+      "post": {
+        "tags": [
+          "queue-exclusions"
+        ],
+        "summary": "Documentation-only operation for the canonical queue-exclusion Create path.",
+        "description": "`source` is optional in the published request schema: omitting it selects\nthe strict single-thread removal contract rather than a container bulk\nexclusion (#5704).",
+        "operationId": "bulk_exclude",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkQueueExclusionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Excluded thread ids and optional provenance group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkQueueExclusionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or non-active requested thread"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Requested thread not found for this reader"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/queue-orders": {
       "post": {
         "tags": [
@@ -12410,6 +12456,61 @@
           },
           "target_type": {
             "type": "string"
+          }
+        }
+      },
+      "BulkQueueExclusionRequest": {
+        "type": "object",
+        "description": "Bulk exclusion request for a set of series (threads).",
+        "required": [
+          "thread_ids"
+        ],
+        "properties": {
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueExclusionSource",
+                "description": "Container the removal was initiated from.\n\nOmitted for a direct single-thread \"Remove from Queue\" action. The\nexclusion is still durable and reader-owned, but no container\nprovenance group is invented for it (#5704)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thread_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Owned thread IDs to remove from the active queue."
+          }
+        }
+      },
+      "BulkQueueExclusionResponse": {
+        "type": "object",
+        "description": "Bulk exclusion response.",
+        "required": [
+          "excluded_thread_ids"
+        ],
+        "properties": {
+          "excluded_thread_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueExclusionGroup",
+                "description": "Created provenance group when at least one thread was excluded."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -19620,6 +19721,24 @@
             ],
             "format": "int64"
           },
+          "related_characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedDiscoveryGroup"
+            }
+          },
+          "related_creators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedDiscoveryGroup"
+            }
+          },
+          "related_teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedDiscoveryGroup"
+            }
+          },
           "series_id": {
             "type": [
               "integer",
@@ -21253,6 +21372,36 @@
           }
         }
       },
+      "QueueExclusionGroup": {
+        "type": "object",
+        "description": "Persisted exclusion group returned after a bulk removal.",
+        "required": [
+          "id",
+          "source_kind",
+          "source_id",
+          "source_name",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "source_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          }
+        }
+      },
       "QueueExclusionGroupRef": {
         "type": "object",
         "description": "Bulk exclusion provenance attached to an excluded queue thread (#5435).",
@@ -21275,6 +21424,28 @@
             "type": "string"
           },
           "source_name": {
+            "type": "string"
+          }
+        }
+      },
+      "QueueExclusionSource": {
+        "type": "object",
+        "description": "Source container that produced a bulk queue exclusion.",
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`reading_list`, `reading_plan`, or `crossover`."
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -24324,6 +24495,47 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "RelatedDiscoveryGroup": {
+        "type": "object",
+        "description": "One related-comic discovery group keyed by a shared metadata entity.",
+        "required": [
+          "kind",
+          "entity_id",
+          "name",
+          "related_issues"
+        ],
+        "properties": {
+          "comicvine_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entity_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "related_issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedIssue"
+            }
+          },
+          "total_related_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },

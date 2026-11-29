@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 906,
+    "first_party_call_sites": 927,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -372,9 +372,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 4,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -443,9 +444,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 4,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -464,9 +466,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 5,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
@@ -485,10 +488,11 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts"
       ],
-      "caller_count": 4,
+      "caller_count": 7,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
@@ -508,16 +512,15 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-migration.ts",
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 26,
+      "caller_count": 27,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
@@ -538,16 +541,14 @@
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
         "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-migration.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 26,
+      "caller_count": 25,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5707,
@@ -567,16 +568,15 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-migration.ts",
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 24,
+      "caller_count": 25,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -596,16 +596,15 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-migration.ts",
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 24,
+      "caller_count": 25,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -2631,9 +2630,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-issues.ts"
+        "frontend/src/services/api-issues.ts",
+        "frontend/src/unit/api-threads.test.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 3,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
@@ -2652,9 +2652,12 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-issues.ts"
+        "frontend/src/services/api-issues.ts",
+        "frontend/src/unit/api-issues.test.ts",
+        "frontend/src/unit/api-threads.test.ts",
+        "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 12,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
@@ -4880,9 +4883,11 @@
         "frontend/src/test/helpers.ts",
         "frontend/src/test/issue-3626-creator-issue-deep-link.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
-        "frontend/src/unit/api-issues-coverage.test.ts"
+        "frontend/src/unit/api-issues-coverage.test.ts",
+        "frontend/src/unit/api-issues.test.ts",
+        "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 14,
+      "caller_count": 23,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
