@@ -263,13 +263,13 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
         body,
         json!({
             "is_blocked": true,
-            "blocking_reasons": ["Blocked by Blocker Series: #12"],
+            "blocking_reasons": ["Reader prerequisite: waiting on Blocker Series #12"],
             "blocking_dependencies": [{
                 "thread_id": blocker,
                 "thread_title": "Blocker Series",
                 "issue_number": "12",
-                "label": "Blocked by Blocker Series: #12",
-                "issue_id": null
+                "label": "Reader prerequisite: waiting on Blocker Series #12",
+                "issue_id": blocker_issue
             }]
         })
     );
@@ -425,7 +425,7 @@ async fn batch_blocking_info_preserves_request_order_and_validates() {
     assert_eq!(body["threads"][b.to_string()]["is_blocked"], true, "{text}");
     assert_eq!(
         body["threads"][b.to_string()]["blocking_reasons"],
-        json!(["Blocked by Alpha: #1"])
+        json!(["Reader prerequisite: waiting on Alpha #1"])
     );
     assert_eq!(body["threads"][a.to_string()]["is_blocked"], false);
     let first = text.find(&format!("\"{b}\":")).unwrap();
