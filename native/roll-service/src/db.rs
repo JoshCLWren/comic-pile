@@ -515,11 +515,25 @@ pub async fn require_owned_reading_session(
 mod tests {
     use super::*;
     use crate::config::Config;
+    use deadpool_postgres::Timeouts;
 
     /// Initial connection creation on a loaded CI runner can exceed a short
     /// pool timeout. Establish pool slots with a generous create timeout and
     /// inject faults with a request-scoped deadline instead.
     const CI_SAFE_POOL_TIMEOUT_MS: &str = "5000";
+
+    /// Per-checkout override used only by tests that deliberately configure a
+    /// short pool timeout to inject an acquisition fault. Holding the sole slot
+    /// with these timeouts keeps the fixture deterministic on a loaded CI
+    /// runner while `checkout` under test still uses the configured fault.
+    fn ci_safe_timeouts() -> Timeouts {
+        let timeout = Duration::from_secs(5);
+        Timeouts {
+            wait: Some(timeout),
+            create: Some(timeout),
+            recycle: Some(timeout),
+        }
+    }
 
     /// #4732: a statement that never reached the server is transport state, not
     /// an internal error. A server-rejected statement and a value/shape defect
@@ -617,7 +631,15 @@ mod tests {
         })
         .unwrap();
         let state = std::sync::Arc::new(AppState::new(config).unwrap());
-        let held = state.pool.get().await.expect("hold sole connection");
+        // Hold the pool's only slot with a CI-safe create timeout. The short
+        // configured timeout (150 ms) still governs the `checkout` under test,
+        // so its first acquisition times out transiently and its retry succeeds
+        // once this fixture slot is released.
+        let held = state
+            .pool
+            .timeout_get(&ci_safe_timeouts())
+            .await
+            .expect("hold sole connection with CI-safe create timeout");
 
         let checkout_state = std::sync::Arc::clone(&state);
         let handle = tokio::spawn(async move { checkout(&checkout_state).await });
@@ -678,7 +700,10 @@ mod tests {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("200".into()),
+            // The fault is a server-terminated socket, not a create timeout;
+            // keep setup deterministic on CI. The stale probe still drives the
+            // recovery retry, bounded by the request deadline below.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some(CI_SAFE_POOL_TIMEOUT_MS.into()),
             "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
             _ => None,
         })
