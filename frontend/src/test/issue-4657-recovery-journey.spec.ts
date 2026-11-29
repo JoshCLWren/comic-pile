@@ -356,7 +356,12 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   const editor = page.getByTestId('comic-issue-alias-editor')
   await expect(editor.getByRole('button', { name: 'Save alias' })).toBeVisible()
   await editor.getByRole('textbox').fill('109')
+  const aliasWrite = page.waitForRequest(
+    (request) => request.url().includes(`/api/v2/issues/${ARC_LOCAL_ISSUE}`) && request.method() === 'PATCH',
+    { timeout: 5000 },
+  ).catch(() => null)
   await editor.getByRole('button', { name: 'Save alias' }).click()
+  await aliasWrite
   console.log('SYNTHETIC STATE', JSON.stringify(state))
   await expect(page.getByTestId('comic-issue-alias-number')).toContainText('109')
   expect(state.alias).toBe('109')
