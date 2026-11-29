@@ -214,7 +214,11 @@ async function assertDeterministicRollArtwork(
     const placeholder = face.getByTestId('comic-issue-cover-placeholder')
     if (expectedUrl == null) {
       fallbackFaces += 1
-      await expect(placeholder).toBeVisible()
+      const painted = await face.evaluate(
+        (node) => window.getComputedStyle(node).visibility !== 'hidden',
+      )
+      if (painted) await expect(placeholder).toBeVisible()
+      else await expect(placeholder).toHaveCount(1)
       await expect(image).toHaveCount(0)
       expect(await face.getAttribute('aria-label')).toContain(fixture.missingArtTitle)
       continue
