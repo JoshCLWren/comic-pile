@@ -396,13 +396,13 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     bootstrapData.pending_thread_id = 2
     bootstrapData.last_rolled_result = 4
-    bootstrapData.active_thread = { id: 2, title: 'Pending Comic', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
+    bootstrapData.active_thread = { id: 2, title: 'Pending Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
     render(<RollPage />)
     await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4'))
     await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
-    await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
+    await user.click(screen.getByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
     expect(screen.queryByTestId('rating-thread-metadata')).not.toBeInTheDocument()
