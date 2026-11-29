@@ -1470,7 +1470,8 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
-        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts"
+        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/unit/api-custom-cbl.test.ts"
       ]
     },
     {
@@ -1503,7 +1504,6 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
-        "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
