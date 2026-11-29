@@ -181,6 +181,7 @@ raw AS (
 ),
 read_candidates AS (
     SELECT id, timestamp, local_day, issue_id, thread_id,
+           FALSE AS is_compensation,
            CASE WHEN context->>'issue_command_key' IS NOT NULL
                 THEN 'k:' || (context->>'issue_command_key')
                 ELSE 't:' || to_char(timestamp AT TIME ZONE 'UTC',
@@ -190,6 +191,19 @@ read_candidates AS (
      WHERE (type = 'issue_read'
             OR (type = 'rate' AND issues_read = 1
                 AND context->>'dice_command_key' IS NULL))
+       AND context->>'undone_by_snapshot_id' IS NULL
+        AND context->>'undo_of_issue_read_operation' IS NULL
+),
+-- Undoing a bulk mark-unread restores read state at NOW(); it is not a new
+-- completed read. Keep it in the balance timeline so the original read still
+-- counts, but flag it so it never becomes a read of the compensation date.
+undo_compensations AS (
+    SELECT id, timestamp, local_day, issue_id, thread_id,
+           TRUE AS is_compensation,
+           'u:' || id::text AS dedup_key
+      FROM raw
+     WHERE type = 'issue_read'
+       AND context->>'undo_of_issue_read_operation' IS NOT NULL
        AND context->>'undone_by_snapshot_id' IS NULL
 ),
 reads AS (
