@@ -160,7 +160,7 @@ export default function LibrarySearchPanel({
 
           {groups.map((group) => (
             <div key={group.kind} className="space-y-2">
-              <h3 className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-muted)]">
+              <h3 className="text-base font-bold text-[var(--theme-text-primary)]">
                 {GROUP_LABEL[group.kind] ?? group.kind}
               </h3>
               {group.values.length === 0 ? (
@@ -199,7 +199,7 @@ export default function LibrarySearchPanel({
           {active && (
             <div className="space-y-2 border-t border-[var(--theme-border)] pt-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-[var(--theme-text-primary)]">Matches</h3>
+                <h3 className="text-base font-bold text-[var(--theme-text-primary)]">Matches</h3>
                 <button
                   type="button"
                   onClick={clear}
@@ -210,7 +210,7 @@ export default function LibrarySearchPanel({
                 </button>
               </div>
               {results.isError && (
-                <p role="alert" className="text-sm text-[var(--theme-danger)]">
+                <p role="alert" className="text-sm text-[var(--theme-error)]">
                   Search failed.{' '}
                   <button
                     type="button"
