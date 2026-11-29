@@ -29,18 +29,14 @@ use crate::{db, AppState};
 fn canonical_schema() -> String {
     let migrations_dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrate/migrations");
-    // Refinery applies forward migrations from `future/` by version. The test
-    // schema must include them too, or fixtures omitting `format` would still
-    // be written against the pre-migration NOT NULL column (#3035).
-    let mut paths: Vec<std::path::PathBuf> = [&migrations_dir, &migrations_dir.join("future")]
-        .into_iter()
-        .flat_map(|dir| {
-            std::fs::read_dir(dir)
-                .unwrap_or_else(|error| {
-                    panic!("read migrations directory {}: {error}", dir.display())
-                })
-                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(&migrations_dir)
+        .unwrap_or_else(|error| {
+            panic!(
+                "read migrations directory {}: {error}",
+                migrations_dir.display()
+            )
         })
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
         .collect();
     paths.sort();

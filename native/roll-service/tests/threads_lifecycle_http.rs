@@ -502,6 +502,35 @@ async fn create_merges_a_double_submit_into_the_first_thread() {
 }
 
 #[tokio::test]
+async fn create_merges_two_identical_titles_even_when_they_were_different_series() {
+    // #3035: the five-second merge key is title (+ issues_remaining) only.
+    // `format` no longer participates, so two same-title creates inside the
+    // window collapse to the first id even if they represent different series.
+    let ctx = setup("lcsametitle").await;
+    let payload = json!({"title": "Same Title", "issues_remaining": 4});
+    let (first_status, first) = call(&ctx, "POST", "/api/v2/threads", Some(payload.clone())).await;
+    let (second_status, second) =
+        call(&ctx, "POST", "/api/v2/threads", Some(payload.clone())).await;
+    assert_eq!(first_status, StatusCode::CREATED);
+    assert_eq!(second_status, StatusCode::CREATED);
+    assert_eq!(first["id"], second["id"]);
+    let count: i64 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
 async fn create_with_total_issues_reports_the_unread_issue_count() {
     let ctx = setup("lctracked").await;
     let (status, body) = call(
