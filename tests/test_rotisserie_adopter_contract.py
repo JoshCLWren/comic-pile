@@ -78,7 +78,9 @@ def test_recovery_workflow_uses_trusted_main_and_heartbeat() -> None:
     assert "ref: main" in workflow
     assert "secrets." not in workflow
     deploy = (WORKFLOWS / "deploy-production.yml").read_text(encoding="utf-8")
-    assert "--build-env COMICPILE_BUILD_SHA=" in deploy
+    assert 'COMICPILE_BUILD_SHA="$(git rev-parse HEAD)"' in deploy
+    assert "--prebuilt" in deploy
+    assert "--meta comicpileBuildMode=prebuilt" in deploy
     assert ".build.revision == $sha" in deploy
 
 

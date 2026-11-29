@@ -239,8 +239,10 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           set -euo pipefail
-          export COMICPILE_BUILD_SHA="$(git rev-parse HEAD)"
-          export COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          COMICPILE_BUILD_SHA="$(git rev-parse HEAD)"
+          export COMICPILE_BUILD_SHA
+          COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          export COMICPILE_EXPECTED_LOCK_SHA256
           vercel build --prod
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
           test -s .vercel/output/config.json
