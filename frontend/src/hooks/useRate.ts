@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { CacheEffectsApi, ProtectedRollMutationApi, RollBootstrapApi } from '../services/apiTypes'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
-import { applyRatedThreadCache } from '../query/cacheEffects'
+import { applyCommittedRollDie, applyRatedThreadCache } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import type { RatePayload, RateResponsePayload } from '../types'
@@ -68,6 +68,7 @@ export function useRate(deps: RateDeps = {}) {
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
   const rollBootstrap = bootstrapApi
   const applyCache = cacheEffects?.applyRatedThreadCache ?? applyRatedThreadCache
+  const applyCommittedDie = cacheEffects?.applyCommittedRollDie ?? applyCommittedRollDie
   const client = queryClientInstance ?? queryClient
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
@@ -82,6 +83,12 @@ export function useRate(deps: RateDeps = {}) {
     const request: Promise<RateMutationOutcome> = (async () => {
       try {
         const result = await protectedRollApi.rate(data)
+        if (result.die_after != null) {
+          // The rating response is authoritative for the committed die. Seed
+          // it before scoped invalidation so a failed refresh cannot leave
+          // the pre-rating die or eligible pool looking current.
+          applyCommittedDie(client, result.die_after)
+        }
         await applyCache(client, result, { refetchRollBootstrap: false })
 
         // Write the temporary snooze before refetching bootstrap so the
@@ -112,6 +119,9 @@ export function useRate(deps: RateDeps = {}) {
               protectedRollApi,
             )
             if (recovery.status === 'retried') {
+              if (recovery.value.die_after != null) {
+                applyCommittedDie(client, recovery.value.die_after)
+              }
               await applyCache(client, recovery.value, { refetchRollBootstrap: false })
               if (shouldSnoozeAfterRating(data, recovery.value?.issues_remaining)) {
                 addRollSnooze(data.thread_id)

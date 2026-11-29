@@ -80,6 +80,7 @@ describe('snooze hooks', () => {
   beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     vi.clearAllMocks()
+    globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
     invalidateRollResourcesAfterSnooze.mockReset()
     protectedRollMutationApi.snooze.mockResolvedValue(committedSnooze)
     rollBootstrapApi.get.mockResolvedValue(bootstrapState(null))

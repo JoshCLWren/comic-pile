@@ -40,6 +40,10 @@ export interface CacheEffectsApi {
     thread: RateResponsePayload,
     options?: { refetchRollBootstrap?: boolean },
   ) => Promise<void>
+  applyCommittedRollDie?: (
+    client: import('@tanstack/react-query').QueryClient,
+    die: number,
+  ) => void
   invalidateRollResourcesAfterSnooze: (client: import('@tanstack/react-query').QueryClient) => Promise<void>
 }
 
