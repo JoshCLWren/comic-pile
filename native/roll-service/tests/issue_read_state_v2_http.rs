@@ -166,9 +166,9 @@ async fn series(
     let unread = issues.iter().filter(|(_, st)| *st == "unread").count() as i32;
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id,
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id,
                                   total_issues, reading_progress)
-             VALUES ($1, 'Comic', $2, $3, $4, $5, $6, $7) RETURNING id",
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
             &[
                 &title,
                 &unread,

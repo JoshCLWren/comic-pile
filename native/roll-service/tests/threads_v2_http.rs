@@ -143,10 +143,10 @@ async fn seed_thread(ctx: &Ctx, user_id: i32, title: &str) -> i32 {
         .await
         .unwrap()
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position,
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
                                   status, notes, manual_creator_credits, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 'Comic', 3, $3, 'active', 'saved notes',
+             VALUES ($1, $2, 3, $3, 'active', 'saved notes',
                      '[{\"name\":\"Jane Doe\",\"roles\":[\"Writer\"]}]'::json,
                      false, false, false, NOW())
              RETURNING id",
@@ -157,19 +157,19 @@ async fn seed_thread(ctx: &Ctx, user_id: i32, title: &str) -> i32 {
         .get(0)
 }
 
-async fn stored(ctx: &Ctx, thread_id: i32) -> Option<(String, String, Option<String>, Value)> {
+async fn stored(ctx: &Ctx, thread_id: i32) -> Option<(String, Option<String>, Value)> {
     ctx.state
         .pool
         .get()
         .await
         .unwrap()
         .query_opt(
-            "SELECT title, format, notes, manual_creator_credits FROM threads WHERE id = $1",
+            "SELECT title, notes, manual_creator_credits FROM threads WHERE id = $1",
             &[&thread_id],
         )
         .await
         .unwrap()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
 }
 
 #[tokio::test]
@@ -181,15 +181,14 @@ async fn patch_preserves_omitted_fields_and_clears_explicit_null_notes() {
     let (status, body) = call(&ctx, "PATCH", &uri, Some(json!({"title": "Renamed"}))).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["title"], "Renamed");
-    let (title, format, notes, credits) = stored(&ctx, thread).await.unwrap();
+    let (title, notes, credits) = stored(&ctx, thread).await.unwrap();
     assert_eq!(title, "Renamed");
-    assert_eq!(format, "Comic");
     assert_eq!(notes.as_deref(), Some("saved notes"));
     assert_eq!(credits, json!([{"name": "Jane Doe", "roles": ["Writer"]}]));
 
     let (status, body) = call(&ctx, "PATCH", &uri, Some(json!({"notes": null}))).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let (title, _format, notes, credits) = stored(&ctx, thread).await.unwrap();
+    let (title, notes, credits) = stored(&ctx, thread).await.unwrap();
     assert_eq!(title, "Renamed");
     assert_eq!(notes, None);
     assert_eq!(credits, json!([{"name": "Jane Doe", "roles": ["Writer"]}]));
@@ -226,7 +225,7 @@ async fn patch_owner_can_edit_creator_credits_and_mask_clears_them() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(stored(&ctx, thread).await.unwrap().3, json!([]));
+    assert_eq!(stored(&ctx, thread).await.unwrap().2, json!([]));
 }
 
 #[tokio::test]
@@ -248,7 +247,7 @@ async fn patch_stale_expected_precondition_returns_409_and_writes_nothing() {
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
     assert_eq!(body["detail"]["code"], "thread_edit_conflict");
     assert_eq!(body["detail"]["current"]["title"], "Committed");
-    let (title, _, notes, _) = stored(&ctx, thread).await.unwrap();
+    let (title, notes, _) = stored(&ctx, thread).await.unwrap();
     assert_eq!(title, "Committed");
     assert_eq!(notes.as_deref(), Some("saved notes"));
 }

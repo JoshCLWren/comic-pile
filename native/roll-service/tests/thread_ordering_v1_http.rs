@@ -144,8 +144,8 @@ type Conn = deadpool_postgres::Object;
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
     conn.query_one(
-        "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id) \
-         VALUES ($1, 'Comic', 0, 1, 'active', $2) RETURNING id",
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+         VALUES ($1, 0, 1, 'active', $2) RETURNING id",
         &[&title, &user_id],
     )
     .await
@@ -1702,8 +1702,8 @@ async fn rollable_threads(conn: &Conn, user_id: i32, count: usize) -> Vec<i32> {
     let count = count as i32;
     let ids: Vec<i32> = conn
         .query(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id) \
-             SELECT 'Rollable ' || n, 'Comic', 1, n, 'active', $1 \
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+             SELECT 'Rollable ' || n, 1, n, 'active', $1 \
              FROM generate_series(1, $2::int) AS n RETURNING id",
             &[&user_id, &count],
         )

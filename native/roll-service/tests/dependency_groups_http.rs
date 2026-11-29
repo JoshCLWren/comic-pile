@@ -128,8 +128,8 @@ async fn reading_order_group_routes_round_trip_over_http() {
     let connection = state.pool.get().await.unwrap();
     let thread_id: i32 = connection
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, status, queue_position) \
-             VALUES ($1, 'Series', 'Comic', 3, 'active', 1) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, status, queue_position) \
+             VALUES ($1, 'Series', 3, 'active', 1) RETURNING id",
             &[&user_id],
         )
         .await
@@ -311,8 +311,8 @@ async fn reading_order_group_validation_uses_python_422_body() {
     let connection = state.pool.get().await.unwrap();
     let thread_id: i32 = connection
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, status, queue_position) \
-             VALUES ($1, 'Series', 'Comic', 1, 'active', 1) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, status, queue_position) \
+             VALUES ($1, 'Series', 1, 'active', 1) RETURNING id",
             &[&user_id],
         )
         .await
@@ -529,8 +529,8 @@ async fn group_writers_serialize_with_sibling_issue_and_queue_writes() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, status, queue_position, total_issues, reading_progress) \
-             VALUES ($1, 'Series', 'Comic', 3, 'active', 1, 3, 'not_started') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) \
+             VALUES ($1, 'Series', 3, 'active', 1, 3, 'not_started') RETURNING id",
             &[&user_id],
         )
         .await
@@ -661,8 +661,8 @@ async fn add_issue_range_serializes_with_sibling_issue_write() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, status, queue_position, total_issues, reading_progress) \
-             VALUES ($1, 'Series', 'Comic', 3, 'active', 1, 3, 'not_started') RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) \
+             VALUES ($1, 'Series', 3, 'active', 1, 3, 'not_started') RETURNING id",
             &[&user_id],
         )
         .await
@@ -757,7 +757,7 @@ async fn remove_member_serializes_with_sibling_issue_write() {
     let mut holder = state.pool.get().await.unwrap();
     let conn = state.pool.get().await.unwrap();
 
-    let thread_id: i32 = conn.query_one("INSERT INTO threads (user_id, title, format, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES ($1, 'Series', 'Comic', 1, 'active', 1, 1, 'not_started') RETURNING id", &[&user_id]).await.unwrap().get(0);
+    let thread_id: i32 = conn.query_one("INSERT INTO threads (user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES ($1, 'Series', 1, 'active', 1, 1, 'not_started') RETURNING id", &[&user_id]).await.unwrap().get(0);
     let issue_id: i32 = conn.query_one("INSERT INTO issues (thread_id, issue_number, position, status, created_at) VALUES ($1, '1', 1, 'unread', now()) RETURNING id", &[&thread_id]).await.unwrap().get(0);
     let group_id: i32 = conn.query_one("INSERT INTO dependency_groups (user_id, name, created_at) VALUES ($1, 'Crossover', now()) RETURNING id", &[&user_id]).await.unwrap().get(0);
     let member_id: i32 = conn.query_one("INSERT INTO dependency_group_memberships (group_id, thread_id) VALUES ($1, $2) RETURNING id", &[&group_id, &thread_id]).await.unwrap().get(0);
@@ -822,7 +822,7 @@ async fn delete_group_serializes_with_sibling_issue_write() {
     let mut holder = state.pool.get().await.unwrap();
     let conn = state.pool.get().await.unwrap();
 
-    let thread_id: i32 = conn.query_one("INSERT INTO threads (user_id, title, format, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES ($1, 'Series', 'Comic', 1, 'active', 1, 1, 'not_started') RETURNING id", &[&user_id]).await.unwrap().get(0);
+    let thread_id: i32 = conn.query_one("INSERT INTO threads (user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES ($1, 'Series', 1, 'active', 1, 1, 'not_started') RETURNING id", &[&user_id]).await.unwrap().get(0);
     let issue_id: i32 = conn.query_one("INSERT INTO issues (thread_id, issue_number, position, status, created_at) VALUES ($1, '1', 1, 'unread', now()) RETURNING id", &[&thread_id]).await.unwrap().get(0);
     let group_id: i32 = conn.query_one("INSERT INTO dependency_groups (user_id, name, created_at) VALUES ($1, 'Crossover', now()) RETURNING id", &[&user_id]).await.unwrap().get(0);
     conn.execute(
