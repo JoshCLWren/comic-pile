@@ -8,14 +8,10 @@ import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import {
   createThread,
-  getAuthToken,
+  getFirstIssueId,
   gotoRollPage,
   rollPoolThreadByTitle,
 } from './helpers'
-
-type IssueListPayload = {
-  issues?: Array<{ id?: number; issue_number?: string }>
-}
 
 for (const width of [1760, 820, 390]) {
   test(`one exact-issue Roll target opens the shared surface at ${width}px`, async (
@@ -33,15 +29,12 @@ for (const width of [1760, 820, 390]) {
     })
     await gotoRollPage(page)
 
-    const token = await getAuthToken(page)
-    const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      params: { status: 'unread', page_size: 1 },
+    // Reuse the canonical test helper so the bounded unread lookup stays a
+    // single first-party call site rather than a duplicated path literal.
+    const exactIssueId = await getFirstIssueId(page, thread.id, {
+      status: 'unread',
+      page_size: 1,
     })
-    expect(issuesResponse.ok()).toBeTruthy()
-    // SAFETY: the response is a scaffolded test issue list; only id/number are read.
-    const payload = (await issuesResponse.json()) as IssueListPayload
-    const exactIssueId = payload.issues?.[0]?.id
     expect(exactIssueId).toBeGreaterThan(0)
 
     const face = rollPoolThreadByTitle(page, title)

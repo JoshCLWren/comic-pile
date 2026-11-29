@@ -667,10 +667,15 @@ export async function navigateToRatePage(page: Page): Promise<void> {
   await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
 }
 
-export async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
+export async function getFirstIssueId(
+  page: Page,
+  threadId: number,
+  params?: Record<string, string | number>,
+): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, {
     headers,
+    params,
   })
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the response fields listed in this type

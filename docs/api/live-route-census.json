@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 932,
+    "first_party_call_sites": 931,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
