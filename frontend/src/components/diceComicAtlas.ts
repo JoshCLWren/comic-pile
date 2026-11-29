@@ -60,15 +60,21 @@ const COVER_IMAGE_CACHE_LIMIT = 48
 const coverImageCache = new Map<string, HTMLImageElement>()
 const COMIC_SEAM_INSET = 0.035
 
+/** Build the image proxy URL for a given external cover URL. */
+function buildProxyUrl(url: string): string {
+  return `/api/v2/images/proxy?url=${encodeURIComponent(url)}`
+}
+
 function getCoverImage(url: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null
   let image = coverImageCache.get(url)
   if (!image) {
     image = new Image()
     // CORS must be set before src so a provider image can be uploaded to the GPU.
+    // Use the image proxy to add CORS headers for external images (e.g., ComicVine).
     image.crossOrigin = 'anonymous'
     image.decoding = 'async'
-    image.src = url
+    image.src = buildProxyUrl(url)
     coverImageCache.set(url, image)
     if (coverImageCache.size > COVER_IMAGE_CACHE_LIMIT) {
       const oldest = coverImageCache.keys().next().value

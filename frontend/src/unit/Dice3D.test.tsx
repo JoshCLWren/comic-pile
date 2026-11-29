@@ -5,6 +5,11 @@ import Dice3D, { getFaceRotation, getProjectedCenterOffsetPx } from '../componen
 import { DEFAULT_DICE_RENDER_CONFIG } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 
+/** Mirror the proxy URL builder from diceComicAtlas.ts for test assertions. */
+function buildProxyUrl(url: string): string {
+  return `/api/v2/images/proxy?url=${encodeURIComponent(url)}`
+}
+
 const diceMock = vi.hoisted(() => ({
   failRenderer: false,
   noIndex: false,
@@ -707,12 +712,12 @@ it('replaces artwork and disposes the previous GPU texture', () => {
 
   const { rerender, unmount } = render(<Dice3D sides={6} value={1} faceArt={art(firstUrl)} />)
   act(() => { images.instances[0]?.load() })
-  expect(diceMock.drawImageCalls.some((call) => call.src === firstUrl)).toBe(true)
+  expect(diceMock.drawImageCalls.some((call) => call.src === buildProxyUrl(firstUrl))).toBe(true)
 
   const disposalsBeforeReplace = diceMock.materialDisposals
   rerender(<Dice3D sides={6} value={1} faceArt={art(secondUrl)} />)
   act(() => { images.instances.at(-1)?.load() })
-  expect(diceMock.drawImageCalls.some((call) => call.src === secondUrl)).toBe(true)
+  expect(diceMock.drawImageCalls.some((call) => call.src === buildProxyUrl(secondUrl))).toBe(true)
   expect(diceMock.materialDisposals).toBeGreaterThan(disposalsBeforeReplace)
   unmount()
 })
