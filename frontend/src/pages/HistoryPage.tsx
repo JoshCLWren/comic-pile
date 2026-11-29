@@ -208,6 +208,7 @@ export default function HistoryPage() {
         <div className="space-y-6 md:space-y-8 pb-20">
           {pageHeader}
           {filterPanel}
+          {statusAnnouncement('Still loading your history')}
           <div className="flex flex-col items-center justify-center gap-4 py-20">
             <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
               Still loading your history… your library is safe.
@@ -223,8 +224,8 @@ export default function HistoryPage() {
       <div className="space-y-6 md:space-y-8 pb-20">
         {pageHeader}
         {filterPanel}
+        {statusAnnouncement('Loading activity')}
         <div className="flex items-center justify-center py-20">Loading...</div>
-        <span className="sr-only" aria-live="polite">Loading activity</span>
       </div>
     )
   }
@@ -234,11 +235,11 @@ export default function HistoryPage() {
       <div className="space-y-6 md:space-y-8 pb-20">
         {pageHeader}
         {filterPanel}
+        {statusAnnouncement('Activity failed to load')}
         <div className="flex flex-col items-center justify-center gap-4 py-20">
           <p role="alert" className="error-message">
             Failed to load activity
           </p>
-          <span className="sr-only" aria-live="polite">Activity failed to load</span>
           <HistorySecondaryButton onClick={() => void refetch()}>
             Retry
           </HistorySecondaryButton>
@@ -252,6 +253,9 @@ export default function HistoryPage() {
       <div className="space-y-6 md:space-y-8 pb-20">
         {pageHeader}
         {filterPanel}
+        {statusAnnouncement(
+          hasFilters ? 'No activity matches these filters' : 'No activity yet',
+        )}
         <div className="text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
         </div>
@@ -263,9 +267,9 @@ export default function HistoryPage() {
     <div className="space-y-6 md:space-y-8 pb-20">
       {pageHeader}
       {filterPanel}
-      <span className="sr-only" aria-live="polite">
-        Showing {activity.length} {activity.length === 1 ? 'activity' : 'activities'}
-      </span>
+      {statusAnnouncement(
+        `Showing ${activity.length} ${activity.length === 1 ? 'activity' : 'activities'}`,
+      )}
 
       {bulkReadOperations.length > 0 && (
         <section
