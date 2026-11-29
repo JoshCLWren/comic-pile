@@ -9,7 +9,12 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
-import { assertRollCockpitGeometry, installSyntheticSafeArea } from './rollCockpitGeometry'
+import {
+  appScrollFitsViewport,
+  assertRollCockpitGeometry,
+  installSyntheticSafeArea,
+  readAppScrollDimensions,
+} from './rollCockpitGeometry'
 
 async function setupPopulatedPhoneRoll(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -163,10 +168,12 @@ test.describe('Night Shift Roll (#5981)', () => {
     const removeSafeArea = await installSyntheticSafeArea(page, { top: 24, bottom: 34 })
     try {
       await expect.poll(async () => {
-        const [cover, bottom, title] = await Promise.all([active.boundingBox(), nav.boundingBox(), identity.boundingBox()])
+        const [cover, bottom, title, scroll] = await Promise.all([
+          active.boundingBox(), nav.boundingBox(), identity.boundingBox(), readAppScrollDimensions(page),
+        ])
         return !!cover && !!bottom && !!title && bottom.height >= 90 && cover.y >= 24
           && title.y + title.height <= bottom.y
-          && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+          && appScrollFitsViewport(scroll, { width: 390, height: 844 })
       }).toBe(true)
     } finally {
       await removeSafeArea()
@@ -232,7 +239,10 @@ test.describe('Night Shift Roll (#5981)', () => {
       await expect(gallery).toBeVisible()
       await pick.scrollIntoViewIfNeeded()
       await pick.click({ trial: true })
-      await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+      await expect.poll(async () => {
+        const scroll = await readAppScrollDimensions(page)
+        return scroll.width <= width + 1
+      }).toBe(true)
       await testInfo.attach(`roll-short-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
     }
     for (const [width, height] of [[768, 1024], [1440, 900]]) {
@@ -241,7 +251,10 @@ test.describe('Night Shift Roll (#5981)', () => {
       const board = page.locator('.roll-cover-board')
       await expect(board).toBeVisible()
       await expect(board.locator('#main-die-3d')).toBeVisible()
-      await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+      await expect.poll(async () => {
+        const scroll = await readAppScrollDimensions(page)
+        return scroll.width <= width + 1
+      }).toBe(true)
       await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
     }
     await page.setViewportSize({ width: 390, height: 844 })

@@ -16,9 +16,11 @@ import {
 } from './ui-audit/stabilize'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
 import {
+  appScrollFitsViewport,
   assertPopulatedCoverBoardGeometry,
   assertRollCockpitGeometry,
   installSyntheticSafeArea,
+  readAppScrollDimensions,
   resolveExactHeadSha,
 } from './rollCockpitGeometry'
 
@@ -137,8 +139,14 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   // permitted by the same exception as unusually short/zoomed viewports (A10).
   await page.setViewportSize({ width: 667, height: 375 })
   await expect(gallery).toBeVisible()
-  await expect.poll(async () =>
-    page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await expect.poll(async () => {
+    const scroll = await readAppScrollDimensions(page)
+    return scroll.width <= 667 + 1
+  }).toBe(true)
+  // Gesture and safe-area assertions run in the normal phone budget; landscape
+  // is allowed to scroll vertically but must remain horizontally contained.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(gallery).toBeVisible()
 
   const counter = gallery.locator('.roll-gallery-count')
   const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
@@ -165,8 +173,10 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
     await swipeToNext()
     await expect(counter).toHaveText(`${position > total ? 1 : position} / ${total}`)
     visitedThreadIds.add(await active.getAttribute('data-roll-thread-id') ?? '')
-    await expect.poll(async () =>
-      page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+    await expect.poll(async () => {
+      const scroll = await readAppScrollDimensions(page)
+      return appScrollFitsViewport(scroll, { width: 390, height: 844 })
+    }).toBe(true)
   }
   expect(visitedThreadIds).toEqual(new Set(expectedThreadIds))
   await track.focus()
@@ -185,10 +195,13 @@ async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): 
   const removeSafeArea = await installSyntheticSafeArea(page, { top: 24, bottom: 34 })
   try {
     await expect.poll(async () => {
-      const cover = await gallery.locator('.roll-cover-center').boundingBox()
-      const bottom = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
+      const [cover, bottom, scroll] = await Promise.all([
+        gallery.locator('.roll-cover-center').boundingBox(),
+        page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox(),
+        readAppScrollDimensions(page),
+      ])
       return !!cover && !!bottom && bottom.height >= 90 && cover.y >= 24
-        && await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+        && appScrollFitsViewport(scroll, { width: 390, height: 844 })
     }).toBe(true)
   } finally {
     await removeSafeArea()

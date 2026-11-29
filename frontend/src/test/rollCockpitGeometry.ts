@@ -14,6 +14,36 @@ export interface RollCockpitViewport {
   height: number
 }
 
+export interface AppScrollDimensions {
+  width: number
+  height: number
+  clientWidth: number
+  clientHeight: number
+}
+
+/** Read the real application scroller, not the overflow-hidden document shell. */
+export async function readAppScrollDimensions(page: Page): Promise<AppScrollDimensions> {
+  return page.evaluate(() => {
+    const root = document.getElementById('root')
+    const scroller = root ?? document.documentElement
+    return {
+      width: Math.max(scroller.scrollWidth, document.documentElement.scrollWidth),
+      height: Math.max(scroller.scrollHeight, document.documentElement.scrollHeight),
+      clientWidth: scroller.clientWidth || window.innerWidth,
+      clientHeight: scroller.clientHeight || window.innerHeight,
+    }
+  })
+}
+
+/** True when the real application scroller has no page-level overflow. */
+export function appScrollFitsViewport(
+  scroll: AppScrollDimensions,
+  { width, height }: RollCockpitViewport,
+): boolean {
+  return scroll.width <= width + 1
+    && scroll.height <= Math.min(height, scroll.clientHeight) + 1
+}
+
 interface SyntheticSafeArea {
   top: number
   bottom: number
@@ -107,11 +137,8 @@ export async function assertRollCockpitGeometry(
       pick.boundingBox(), shuffle.boundingBox(), overflow.boundingBox(),
     ])
     if (!cover || !bottom || controls.some((box) => !box)) return false
-    const scroll = await page.evaluate(() => ({
-      width: document.documentElement.scrollWidth,
-      height: document.documentElement.scrollHeight,
-    }))
-    return scroll.width <= width + 1 && scroll.height <= height + 1
+    const scroll = await readAppScrollDimensions(page)
+    return appScrollFitsViewport(scroll, { width, height })
       && [cover, ...controls].every((box) => box != null && box.x >= -1 && box.y >= -1
         && box.x + box.width <= width + 1 && box.y + box.height <= bottom.y + 1)
       && Math.abs(cover.height / cover.width - 1.5) < 0.03
@@ -152,9 +179,9 @@ export async function assertPopulatedCoverBoardGeometry(
       const rect = node.getBoundingClientRect()
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
     }))
-    const [dieBox, rollBox, pickBox, scrollWidth] = await Promise.all([
+    const [dieBox, rollBox, pickBox, scroll] = await Promise.all([
       die.boundingBox(), roll.boundingBox(), pick.boundingBox(),
-      page.evaluate(() => document.documentElement.scrollWidth),
+      readAppScrollDimensions(page),
     ])
     return coverBoxes.length >= 5
       && coverBoxes.every((box) => box.width > 0 && box.height > 0
@@ -162,6 +189,6 @@ export async function assertPopulatedCoverBoardGeometry(
         && box.x >= -1 && box.x + box.width <= width + 1)
       && [dieBox, rollBox, pickBox].every((box) => box != null
         && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= -1)
-      && scrollWidth <= width + 1
+      && scroll.width <= width + 1
   }).toBe(true)
 }
