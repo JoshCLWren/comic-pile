@@ -6493,6 +6493,9 @@ export interface components {
             name?: string | null;
             /** Format: int64 */
             refresh_retry_after_seconds?: number | null;
+            related_characters?: components["schemas"]["RelatedDiscoveryGroup"][];
+            related_creators?: components["schemas"]["RelatedDiscoveryGroup"][];
+            related_teams?: components["schemas"]["RelatedDiscoveryGroup"][];
             /** Format: int64 */
             series_id?: number | null;
             series_name?: string | null;
@@ -8544,6 +8547,17 @@ export interface components {
             email: string;
             password: string;
             username: string;
+        };
+        /** @description One related-comic discovery group keyed by a shared metadata entity. */
+        RelatedDiscoveryGroup: {
+            comicvine_url?: string | null;
+            /** Format: int64 */
+            entity_id: number;
+            kind: string;
+            name: string;
+            related_issues: components["schemas"]["RelatedIssue"][];
+            /** Format: int32 */
+            total_related_count?: number | null;
         };
         /** @description Related issue derived from a confirmed explicit story-arc relationship. */
         RelatedIssue: {

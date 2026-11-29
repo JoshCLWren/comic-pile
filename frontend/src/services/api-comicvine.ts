@@ -47,6 +47,15 @@ export interface ComicVineStoryArc {
   total_related_count: number | null
 }
 
+export interface ComicVineRelatedDiscoveryGroup {
+  kind: 'character' | 'team' | 'creator'
+  entity_id: number
+  name: string
+  comicvine_url: string | null
+  related_issues: ComicVineRelatedIssue[]
+  total_related_count: number | null
+}
+
 export interface ComicVineImportIssuePayload {
   title: string
   comicvine_issue_id: number
@@ -127,6 +136,9 @@ export interface ComicVineIssueIntelligence {
   store_date: string | null
   creators: ComicVineCreator[]
   story_arcs: ComicVineStoryArc[]
+  related_characters?: ComicVineRelatedDiscoveryGroup[]
+  related_teams?: ComicVineRelatedDiscoveryGroup[]
+  related_creators?: ComicVineRelatedDiscoveryGroup[]
   metadata_status?: string
   refresh_retry_after_seconds?: number | null
 }
