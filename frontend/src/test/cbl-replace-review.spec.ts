@@ -582,7 +582,7 @@ test.describe('CBL replacement review', () => {
     ])
   })
 
-  test('cancel and a stale confirmation write nothing', async ({ authenticatedPage }) => {
+  test('cancel and a stale confirmation write nothing', async ({ authenticatedPage, allowExpectedBrowserFailures }) => {
     const page = authenticatedPage
     const suffix = Date.now()
     const firstTitle = `Stale First ${suffix}`
@@ -646,6 +646,18 @@ test.describe('CBL replacement review', () => {
     expect(commits).toHaveLength(0)
 
     // A stale version token is rejected atomically by the transactional endpoint.
+    // The 409 is the expected outcome, so allow only that exact console/status noise.
+    const staleCommitUrl = new URL(`/api/v2/reading-lists/${listId}/replacements`, page.url()).toString()
+    allowExpectedBrowserFailures.allow(
+      {
+        category: 'console',
+        message: `Failed to load resource: the server responded with a status of 409 (Conflict) @ ${staleCommitUrl}`,
+      },
+      {
+        category: 'console',
+        message: `API Error: /v2/reading-lists/${listId}/replacements AxiosError: Request failed with status code 409`,
+      },
+    )
     state.expectedUpdatedAt = '2000-01-01T00:00:00Z'
     await installReplacementRoutes(page, state, commits, undos)
     // Reload so the second review is issued fresh against the stale-token
