@@ -66,17 +66,21 @@ pub struct SearchQuery {
     pub q: Option<String>,
     /// `library` (every owned issue) or `queue` (active, queued series only).
     pub scope: Option<String>,
-    /// Effective tag ids; repeated values in this group are OR-ed.
+    /// Effective tag ids as a comma-separated list; values in this group are OR-ed.
     #[serde(default, rename = "tag")]
-    pub tags: Vec<i32>,
+    pub tags: Option<String>,
+    /// Comma-separated ComicVine character identity ids.
     #[serde(default)]
-    pub character: Vec<String>,
+    pub character: Option<String>,
+    /// Comma-separated ComicVine team identity ids.
     #[serde(default)]
-    pub team: Vec<String>,
+    pub team: Option<String>,
+    /// Comma-separated ComicVine creator identity ids.
     #[serde(default)]
-    pub creator: Vec<String>,
+    pub creator: Option<String>,
+    /// Comma-separated ComicVine story arc identity ids.
     #[serde(default, rename = "story_arc")]
-    pub story_arc: Vec<String>,
+    pub story_arc: Option<String>,
     /// Maximum rows per page, clamped to `1..=100`.
     pub limit: Option<i64>,
     /// Opaque keyset continuation token.
@@ -183,6 +187,16 @@ fn like_filter(raw: Option<&str>) -> Result<(Option<String>, Option<String>), Ap
     Ok((Some(format!("%{escaped}%")), Some(trimmed.to_owned())))
 }
 
+/// Split a bounded comma-separated filter list. Several values in one facet
+/// group are OR-ed; a duplicate value is harmless because matching is set-based.
+fn split_filter_values(raw: Option<&str>) -> Vec<&str> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
 fn bound_limit(raw: Option<i64>, default: i64, maximum: i64) -> i64 {
     raw.unwrap_or(default).clamp(1, maximum)
 }
@@ -214,25 +228,24 @@ fn normalize_search(query: &SearchQuery) -> Result<Filters, ApiError> {
         }
     };
     let mut tags = Vec::new();
-    for id in &query.tags {
-        if !tags.contains(id) {
-            tags.push(*id);
+    for raw in split_filter_values(query.tags.as_deref()) {
+        let id: i32 = raw
+            .parse()
+            .map_err(|_| ApiError::BadRequest(format!("Invalid tag id '{raw}'")))?;
+        if !tags.contains(&id) {
+            tags.push(id);
         }
     }
     let mut kinds = Vec::new();
     let mut values = Vec::new();
     for (kind, refs) in [
-        ("character", query.character.as_slice()),
-        ("team", query.team.as_slice()),
-        ("creator", query.creator.as_slice()),
-        ("story_arc", query.story_arc.as_slice()),
+        ("character", query.character.as_deref()),
+        ("team", query.team.as_deref()),
+        ("creator", query.creator.as_deref()),
+        ("story_arc", query.story_arc.as_deref()),
     ] {
-        for value in refs {
-            let trimmed = value.trim();
-            if trimmed.is_empty()
-                || trimmed.len() > 18
-                || !trimmed.bytes().all(|byte| byte.is_ascii_digit())
-            {
+        for value in split_filter_values(refs) {
+            if value.len() > 18 || !value.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err(ApiError::BadRequest(format!(
                     "Invalid {kind} facet identity '{value}'"
                 )));
@@ -240,10 +253,10 @@ fn normalize_search(query: &SearchQuery) -> Result<Filters, ApiError> {
             if !kinds
                 .iter()
                 .zip(values.iter())
-                .any(|(k, v)| k == kind && v == trimmed)
+                .any(|(k, v)| k == kind && v == value)
             {
                 kinds.push(kind.to_owned());
-                values.push(trimmed.to_owned());
+                values.push(value.to_owned());
             }
         }
     }
@@ -586,11 +599,11 @@ pub fn facets_documentation() {}
     params(
         ("q" = Option<String>, Query, description = "Literal case-insensitive series title or issue number search"),
         ("scope" = Option<String>, Query, description = "library (all owned issues) or queue (active queued series)"),
-        ("tag" = Option<Vec<i32>>, Query, description = "Effective tag id; repeat to OR several tags"),
-        ("character" = Option<Vec<String>>, Query, description = "ComicVine character identity id; repeat to OR several"),
-        ("team" = Option<Vec<String>>, Query, description = "ComicVine team identity id; repeat to OR several"),
-        ("creator" = Option<Vec<String>>, Query, description = "ComicVine creator identity id; repeat to OR several"),
-        ("story_arc" = Option<Vec<String>>, Query, description = "ComicVine story arc identity id; repeat to OR several"),
+        ("tag" = Option<String>, Query, description = "Comma-separated effective tag ids; values in this group are OR-ed"),
+        ("character" = Option<String>, Query, description = "Comma-separated ComicVine character identity ids"),
+        ("team" = Option<String>, Query, description = "Comma-separated ComicVine team identity ids"),
+        ("creator" = Option<String>, Query, description = "Comma-separated ComicVine creator identity ids"),
+        ("story_arc" = Option<String>, Query, description = "Comma-separated ComicVine story arc identity ids"),
         ("limit" = Option<i64>, Query, description = "Maximum rows per page (1-100)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation token")
     ),
@@ -627,7 +640,7 @@ mod tests {
     #[test]
     fn search_query_rejects_oversized_and_non_numeric_facet_identities() {
         let query = SearchQuery {
-            character: vec!["abc".to_owned()],
+            character: Some("abc".to_owned()),
             ..SearchQuery::default()
         };
         assert!(matches!(
@@ -635,7 +648,7 @@ mod tests {
             Err(ApiError::BadRequest(_))
         ));
         let query = SearchQuery {
-            team: vec!["1".repeat(19)],
+            team: Some("1".repeat(19)),
             ..SearchQuery::default()
         };
         assert!(matches!(

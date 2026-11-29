@@ -94,9 +94,8 @@ async fn get(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Val
         .unwrap();
     (
         status,
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-            json!({ "raw": String::from_utf8_lossy(&bytes).to_string() })
-        }),
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| json!({ "raw": String::from_utf8_lossy(&bytes).to_string() })),
     )
 }
 
@@ -299,11 +298,64 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     let foreign_identity = identity(&conn, "foreign-meta", metadata("21", "Hero 21", "x")).await;
     mapping(&conn, foreign_issue, foreign_identity, "confirmed").await;
 
+    // Private tags stay with their owner and combine with metadata facets.
+    let tag_id: i32 = conn
+        .query_one(
+            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES ('Favourite', 'favourite', 'private', $1, 'red', now(), now()) RETURNING id",
+            &[&owner],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'Issue', $2, now())",
+        &[&tag_id, &ids[0]],
+    )
+    .await
+    .unwrap();
+    let foreign_tag_id: i32 = conn
+        .query_one(
+            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES ('Favourite', 'favourite', 'private', $1, 'red', now(), now()) RETURNING id",
+            &[&stranger],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'Issue', $2, now())",
+        &[&foreign_tag_id, &foreign_issue],
+    )
+    .await
+    .unwrap();
+    let (status, body) = get(
+        &state,
+        &token,
+        &format!("/api/v2/library/search?tag={tag_id}&character=21"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["issue_id"].as_i64(), Some(ids[0] as i64));
+    assert_eq!(items[0]["effective_tags"][0]["scope"], "private");
+    let (status, body) = get(
+        &state,
+        &token,
+        &format!("/api/v2/library/search?tag={foreign_tag_id}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert!(body["items"].as_array().unwrap().is_empty());
+
     // Same-kind values OR, different kinds AND; foreign rows never appear.
     let (status, body) = get(
         &state,
         &token,
-        "/api/v2/library/search?character=21&character=22&team=31&limit=100",
+        "/api/v2/library/search?character=21,22&team=31&limit=100",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
