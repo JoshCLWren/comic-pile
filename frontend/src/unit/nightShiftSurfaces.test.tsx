@@ -112,7 +112,8 @@ describe('Night Shift shared surfaces (#5980)', () => {
     expect(within(sidebar).queryByRole('button', { name: /theme$/i })).toBeNull()
     expect(sidebar.querySelectorAll('[data-theme]')).toHaveLength(0)
     expect(sidebar.textContent).not.toMatch(/Classic|Ink.Gold|Command.Center|Appearance/)
-    expect(sidebar.className).toContain('bg-[var(--theme-bg-panel)]')
+    expect(sidebar.className).toContain('bg-[var(--theme-bg-nav)]')
+    expect(sidebar.className).not.toContain('bg-[var(--theme-bg-panel)]')
     expect(sidebar.className).toContain('border-[var(--theme-border)]')
   })
 
@@ -139,7 +140,8 @@ describe('Night Shift shared surfaces (#5980)', () => {
     expect(tray.textContent).not.toMatch(/Appearance|Classic|Ink.Gold|Command.Center/)
     expect(tray.querySelectorAll('[data-theme]')).toHaveLength(0)
     expect(tray.className).toContain('border-[var(--theme-border)]')
-    expect(tray.className).toContain('bg-[var(--theme-bg-page)]')
+    expect(tray.className).toContain('bg-[var(--theme-bg-nav)]')
+    expect(tray.className).not.toContain('bg-[var(--theme-bg-page)]')
     for (const link of within(tray).getAllByRole('link')) {
       expect(link.className).toContain('text-[var(--theme-text-primary)]')
       expect(link.className).toContain('hover:bg-[var(--theme-bg-panel)]')
