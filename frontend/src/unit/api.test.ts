@@ -182,7 +182,7 @@ it('calls every remaining API resource endpoint', async () => {
     params: { page_size: 100, page_token: undefined },
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
-  expect(post).toHaveBeenCalledWith('/v1/bug-reports/', { title: 'Bug', description: 'Description', diagnostics: {} })
+  expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', undefined)
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(post).toHaveBeenCalledWith('/v2/auth/forgot-password', { email: 'reader@example.com' })
@@ -424,4 +424,14 @@ it('builds bounded creator detail requests with canonical encoded keys', async (
   expect(get).toHaveBeenCalledWith('/v2/creators/creator%3A8', { params: { limit: 50 }, skipAuthRedirect: true })
   expect(get).toHaveBeenCalledWith('/v2/creators/creator%3A9', { params: { limit: 50, offset: 25 }, skipAuthRedirect: true })
   expect(get).toHaveBeenCalledWith('/v2/creators/creator%3A10', { params: {}, skipAuthRedirect: true })
+})
+
+it('posts bug reports to the canonical v2 endpoint', async () => {
+  await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics: {} })
+
+  expect(post).toHaveBeenCalledWith('/v2/bugReports', {
+    title: 'Bug',
+    description: 'Description',
+    diagnostics: {},
+  })
 })

@@ -10,7 +10,7 @@ import type { BugReportResponse } from '../types'
 export function createBugReportsApi(client: HttpClient) {
   return {
     create: (data: { title: string; description: string; diagnostics?: unknown }) =>
-      client.post<BugReportResponse>('/v1/bug-reports/', data),
+      client.post<BugReportResponse>('/v2/bugReports', data),
   }
 }
 
