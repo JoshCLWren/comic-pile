@@ -475,7 +475,10 @@ test.describe('CBL replacement review', () => {
     expect(afterCommit.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId])
 
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
-    await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    // Wait for the distinct Undo confirmation: the commit status also mentions
+    // read history, so a shared substring would race the real request.
+    await expect(builder.getByRole('status')).toContainText('Restored the previous list membership and order')
+    await expect.poll(() => undos.length).toBe(1)
     expect(undos).toHaveLength(1)
     expect(undos[0]!.listId).toBe(listId)
     expect(undos[0]!.method).toBe('POST')
@@ -747,7 +750,10 @@ test.describe('CBL replacement review', () => {
     expect(((await ratedBeforeUndo.json()) as { status: string }).status).toBe('read')
 
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
-    await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
+    // Wait for the distinct Undo confirmation: the commit status also mentions
+    // read history, so a shared substring would race the real request.
+    await expect(builder.getByRole('status')).toContainText('Restored the previous list membership and order')
+    await expect.poll(() => undos.length).toBe(1)
     expect(undos).toHaveLength(1)
     const afterUndo = await getReadingList(page, listId)
     expect(afterUndo.entries.map((entry) => entry.issue_id)).toEqual([ratedIssueId, manualIssueId])
