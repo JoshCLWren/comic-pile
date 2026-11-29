@@ -937,6 +937,17 @@ export interface ReadReadingListRequest {
 
 export type ReadReadingListResponse = components['schemas']['ReadingListReader']
 
+export interface ReaderStatsRequest {
+  query?: {
+    from?: string
+    to?: string
+    days?: number
+    timezone?: string
+  }
+}
+
+export type ReaderStatsResponse = components['schemas']['ReaderStatsResponse']
+
 export interface ReadingBoundaryBatchRequest {
   body: components['schemas']['ReadingBoundaryBatchRequest']
 }
@@ -1535,6 +1546,7 @@ export interface NativeV2Client {
   read(args: ReadRequest): Promise<ReadResponse>
   readDemoRoll(): Promise<ReadDemoRollResponse>
   readReadingList(args: ReadReadingListRequest): Promise<ReadReadingListResponse>
+  readerStats(args?: ReaderStatsRequest): Promise<ReaderStatsResponse>
   readingBoundaryBatch(args: ReadingBoundaryBatchRequest): Promise<ReadingBoundaryBatchResponse>
   readingGraph(): Promise<ReadingGraphResponse>
   readingOrderGroupsCreate(args: ReadingOrderGroupsCreateRequest): Promise<ReadingOrderGroupsCreateResponse>
@@ -2236,6 +2248,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     readReadingList(args: ReadReadingListRequest) {
       return client.get<ReadReadingListResponse>(
         `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/reader`,
+      )
+    },
+    readerStats(args: ReaderStatsRequest = {}) {
+      return client.get<ReaderStatsResponse>(
+        "/v2/reader-stats",
+        { params: compactQuery(args.query) },
       )
     },
     readingBoundaryBatch(args: ReadingBoundaryBatchRequest) {
