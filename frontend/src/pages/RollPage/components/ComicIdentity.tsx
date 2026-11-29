@@ -61,12 +61,39 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
 
 export function ComicIdentity({ issueId }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
-  const storyArcCards = useIssueCards(metadata?.story_arcs.flatMap((arc) => arc.related_issues.flatMap((related) => related.comicpile_matches.map((match) => match.issue_id))) ?? [], { enabled: !isLoading })
-  const cardsByIssue = indexIssueCards(storyArcCards.data)
+  const relatedIssueIds = useMemo(() => {
+    if (!metadata) return []
+    const ids: number[] = []
+    for (const arc of metadata.story_arcs) {
+      for (const related of arc.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of metadata.related_characters ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of metadata.related_teams ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of metadata.related_creators ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    return ids
+  }, [metadata])
+  const relatedCards = useIssueCards(relatedIssueIds, { enabled: !isLoading })
+  const cardsByIssue = indexIssueCards(relatedCards.data)
   const [coverRatios, setCoverRatios] = useState<Record<string, number>>({})
   const [showAllCreators, setShowAllCreators] = useState(false)
   const [showAllStoryArcs, setShowAllStoryArcs] = useState(false)
   const [showAllRelatedIssues, setShowAllRelatedIssues] = useState<Record<number, boolean>>({})
+  const [showAllDiscoveryGroups, setShowAllDiscoveryGroups] = useState<Record<string, boolean>>({})
+  const [showAllDiscoveryRelatedIssues, setShowAllDiscoveryRelatedIssues] = useState<Record<string, boolean>>({})
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const creatorsDetailsRef = useRef<HTMLDetailsElement>(null)
