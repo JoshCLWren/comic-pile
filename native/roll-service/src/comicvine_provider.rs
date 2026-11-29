@@ -2275,8 +2275,6 @@ mod tests {
         );
     }
 
-<<<<<<< HEAD
-=======
     /// #5921: the post-commit catalog write carries the same set-based remap
     /// guard. The lookup connection is released before the provider call and
     /// the write checks out a fresh one; an answer for A that arrives after
@@ -2366,7 +2364,6 @@ mod tests {
         drop(Object::take(connection));
     }
 
->>>>>>> origin/main
     #[tokio::test]
     async fn inline_hydration_empty_roster_preserves_cached_credits() {
         let Some(state) = crate::test_support::test_state(2).await else {

@@ -203,11 +203,7 @@ export function RollHeader({
                   onClick={onOpenDieModal}
                   aria-haspopup="dialog"
                   aria-label={`Current die d${effectiveDie}`}
-<<<<<<< HEAD
                   className="min-h-11 min-w-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-=======
-                  className="min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
->>>>>>> origin/main
                 >
                   <span className="block text-[11px] font-black">d{effectiveDie}</span>
                 </button>
