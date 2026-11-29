@@ -106,6 +106,10 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
 <!-- route-burndown:end -->
 
+### Route registration is per family (no shared registry)
+
+Routes are registered in `native/roll-service/src/routes/<family>.rs`: `mount` adds the inner-router routes and `ingress` adds the matching Vercel ingress allowlist routes (each dispatched to `native_dispatch`). Adding or changing a route edits only that family's file (plus the handler module and the route fragment). `native/roll-service/src/routes/mod.rs` gains a line only for a brand-new family; `lib.rs` keeps just the layers/fallbacks, and `api/native_api.rs` keeps only health/metrics/demo, the retired-alias 404 pins and the custom-method wildcard. Do not re-grow a central chain. The census, guards and inventories read these files through `scripts/route_sources.mjs`. The v1 retirement allowlist is derived in memory by `scripts/generate_live_route_census.mjs` and is never committed: a new v1 route or first-party v1 call fails CI unless `docs/api/v1-route-dispositions.json` names a specific owner issue.
+
 ### Route generation ownership (bot-owned)
 
 Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (excluding `docs/api/route-fragments/vercel-rewrites.json`). Never hand-edit `vercel.json`, `docs/api/v2-route-inventory.json`, the `<!-- route-burndown -->` section above, or `docs/api/route-fragments/vercel-rewrites.json`. Those files are bot-owned and regenerated post-merge by `.github/workflows/regenerate-routes.yml` (runs `node scripts/generate_route_burndown.mjs` then `node scripts/generate_vercel_routes.mjs`, then the burndown generator again so burndown enrichment is preserved; both `--check` gates must pass). `vercel.json` stays on `main` for Vercel deploy (do not gitignore it); the previous `main` truth remains valid until the bot lands.

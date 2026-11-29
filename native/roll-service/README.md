@@ -1,8 +1,8 @@
 # Native Roll service
 
 This is the deployed native Rust/Axum API service. It owns authentication, Roll,
-Queue, Reading List, ComicVine, and the other product routes registered in
-`native/roll-service/src/lib.rs`. The Vercel entrypoint `api/native_api.rs` and
+Queue, Reading List, ComicVine, and the other product routes registered per family in
+`native/roll-service/src/routes/`. The Vercel entrypoint `api/native_api.rs` and
 the standalone binary use the same service/router.
 
 See [docs/API.md](../../docs/API.md),
