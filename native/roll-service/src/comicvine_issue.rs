@@ -1131,7 +1131,18 @@ mod tests {
             }),
             needs_repair: false,
         };
-        let wire = serde_json::to_value(response(mapped, vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![])).unwrap();
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
         assert_eq!(wire["creators"].as_array().unwrap().len(), 7);
         assert_eq!(wire["metadata_status"], "complete");
     }
@@ -1145,7 +1156,18 @@ mod tests {
                 "cover_date":"1988-03-01","store_date":"1988-03-24"}),
             needs_repair: true,
         };
-        let wire = serde_json::to_value(response(mapped, vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![])).unwrap();
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
         assert_eq!(wire["creators"][0]["name"], "Jamie Delano");
         assert_eq!(wire["metadata_status"], "needs_hydration");
         assert!(wire["story_arcs"].is_array());
@@ -1252,12 +1274,24 @@ mod tests {
         assert_eq!(wire["related_characters"][0]["entity_id"], 10);
         assert_eq!(wire["related_characters"][0]["name"], "Batman");
         assert_eq!(wire["related_characters"][0]["total_related_count"], 2);
-        assert_eq!(wire["related_characters"][0]["related_issues"][0]["comicvine_issue_id"], "200");
-        assert_eq!(wire["related_characters"][0]["related_issues"][0]["comicpile_matches"][0]["issue_id"], 5);
+        assert_eq!(
+            wire["related_characters"][0]["related_issues"][0]["comicvine_issue_id"],
+            "200"
+        );
+        assert_eq!(
+            wire["related_characters"][0]["related_issues"][0]["comicpile_matches"][0]["issue_id"],
+            5
+        );
 
         assert_eq!(wire["related_teams"][0]["kind"], "team");
         assert_eq!(wire["related_teams"][0]["name"], "Justice League");
-        assert_eq!(wire["related_teams"][0]["related_issues"][0]["comicpile_matches"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            wire["related_teams"][0]["related_issues"][0]["comicpile_matches"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
 
         assert_eq!(wire["related_creators"][0]["kind"], "creator");
         assert_eq!(wire["related_creators"][0]["name"], "Writer One");
