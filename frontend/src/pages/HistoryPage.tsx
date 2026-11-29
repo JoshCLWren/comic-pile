@@ -205,7 +205,6 @@ export default function HistoryPage() {
     // back onto the bare splash.
     if (isRetrying) {
       return (
-<<<<<<< HEAD
         <div className="space-y-6 md:space-y-8 pb-20">
           {pageHeader}
           {filterPanel}
@@ -218,13 +217,6 @@ export default function HistoryPage() {
               Retry
             </HistorySecondaryButton>
           </div>
-=======
-        <div className="flex flex-col items-center justify-center h-screen gap-4">
-          <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
-            Still loading your history… your library is safe.
-          </p>
-          <RetryHistoryButton onRetry={() => void refetch()} />
->>>>>>> origin/main
         </div>
       )
     }
