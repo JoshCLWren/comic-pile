@@ -696,7 +696,9 @@ test('synthetic cycle is caught before commit and authored order changes only by
   // The reader still explains the authored order and never silently reorders it.
   await page.goto(`/reading-lists/${LIST_ID}?view=reader`)
   const conflict = page.getByTestId('authored-order-conflict')
-  await expect(conflict).toContainText('This list places #109 before #105.')
+  await expect(conflict.getByTestId('authored-order-conflict-message')).toContainText(
+    'This list places #109 before #105.',
+  )
   const rows = page.getByTestId('reading-list-reader-entry')
   await expect(rows.nth(0)).toContainText('#1')
   await expect(rows.nth(0)).toContainText('Provider #109')

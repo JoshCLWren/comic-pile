@@ -30,6 +30,16 @@ a raw backend id; ids live only in the route, as with every other canonical issu
   now derives `undoAvailable` from the owner's local bulk-read receipt and passes it to the
   same shared `readingRecoveryLinks` helper. No undo implementation is forked:
   `frontend/src/pages/HistoryPage.tsx` remains authoritative and the link targets `/history`.
+- **Queue search dropped completed/removed matches when active hits existed.** The
+  empty-search state listed them, but a search with both live and inactive hits silently
+  hid the completed/removed rows. `frontend/src/pages/QueuePage/QueueList.tsx` now renders
+  the same labelled `Review reads` / `Restore unread` / `Open removed` controls alongside
+  active results, with stable test ids; `frontend/src/unit/QueueList.recovery-search.test.tsx`
+  covers both the empty-active and mixed-result cases.
+- **Authored-order explanation had no stable hook for its conflict message.**
+  `frontend/src/components/AuthoredOrderExplanation.tsx` now labels each explanation row
+  with `authored-order-conflict-message`, covered by
+  `frontend/src/unit/AuthoredOrderExplanation.test.tsx` and the synthetic journey spec.
 - **No end-to-end proof of the whole journey.** `frontend/src/test/issue-4657-recovery-journey.spec.ts`
   now drives synthetic fixtures through alias correction, exact match, safe sibling preview
   and approval, duplicate preview/apply/undo, reopening an accidental bulk completion on
