@@ -128,6 +128,9 @@ export default function RollPage() {
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
   const scopedIssueCards = cardsRead.data
+  const selectedIssueCard = state.selectedThread?.issue_id != null
+    ? scopedIssueCards?.items.find((card) => card.issue_id === state.selectedThread?.issue_id) ?? null
+    : null
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
@@ -795,6 +798,7 @@ export default function RollPage() {
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
+          selectedIssueCard={selectedIssueCard}
           pendingThreadId={bootstrap.pending_thread_id}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
           onAction={actions.handleAction}

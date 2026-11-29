@@ -58,7 +58,7 @@ describe('ThreadPool eligible mappings', () => {
 
     expect(screen.getByText('1 in play')).toBeVisible()
     const face = screen.getByRole('button', {
-      name: /Die face 1: Amazing Adventures, issue 12, connected to Secret War\. Open series actions\./i,
+      name: /Die face 1: Amazing Adventures, issue 12, connected to Secret War\. Open issue actions\./i,
     })
     expect(face).toBeVisible()
     expect(face).toHaveAccessibleName(/issue 12/i)
@@ -310,7 +310,7 @@ describe('ThreadPool eligible mappings', () => {
     )
 
     const row = screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })
-    expect(row).toHaveAccessibleName(/Open series actions/i)
+    expect(row).toHaveAccessibleName(/Open issue actions/i)
     // The face number is a small visual badge; its meaning is already carried
     // by the button's accessible name, so the badge itself is decorative.
     expect(row.querySelector('.roll-cover-face')).toHaveTextContent('1')
@@ -330,7 +330,7 @@ describe('ThreadPool eligible mappings', () => {
     )
 
     expect(
-      screen.getByRole('button', { name: /Die face 1: Amazing Adventures\. Open series actions\./ }),
+      screen.getByRole('button', { name: /Die face 1: Amazing Adventures\. Open issue actions\./ }),
     ).toBeVisible()
     expect(screen.getByLabelText('No cover for Amazing Adventures')).toBeVisible()
   })
@@ -378,8 +378,8 @@ describe('ThreadPool eligible mappings', () => {
   })
 })
 
-describe('exact owned issue entry on die faces (#5904)', () => {
-  it('mounts the shared covered trigger without selecting or rolling the die face', async () => {
+describe('exact owned issue entry on die faces (#5904, #6032)', () => {
+  it('has one discoverable exact-issue target with no nested or invisible action', async () => {
     const onThreadClick = vi.fn()
     render(
       <MemoryRouter>
@@ -391,12 +391,27 @@ describe('exact owned issue entry on die faces (#5904)', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByTestId('issue-card-trigger-71')).toBeInTheDocument()
+    const covers = screen.getAllByTestId('roll-pool-cover')
+    expect(covers).toHaveLength(1)
+    const target = covers[0]!
+    expect(target.tagName).toBe('BUTTON')
+    expect(target).toHaveAccessibleName(/Die face 1: Saga, issue 4\. Open issue actions\./)
+    expect(target.querySelectorAll('button, [role="button"]')).toHaveLength(0)
+    expect(target.querySelector('.roll-cover-actions')).toBeNull()
+    expect(document.querySelector('[data-testid^="issue-card-trigger-"]')).toBeNull()
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Reading and mapping actions for Saga #4' }),
-    )
-    expect(onThreadClick).not.toHaveBeenCalled()
+
+    await userEvent.click(target)
+    // The single target opens the shared issue-action surface; it never rolls,
+    // never selects a die face, and never opens an inline card on the cover.
+    expect(onThreadClick).toHaveBeenCalledTimes(1)
+    expect(onThreadClick).toHaveBeenCalledWith({
+      id: 9,
+      title: 'Saga',
+      format: 'Comic',
+      issue_id: 71,
+      issue_number: '4',
+    })
   })
 
   it('keeps a die face without a canonical owned id cover-only', () => {
@@ -408,6 +423,8 @@ describe('exact owned issue entry on die faces (#5904)', () => {
         />
       </MemoryRouter>,
     )
+    const target = screen.getByTestId('roll-pool-cover')
+    expect(target.querySelectorAll('button, [role="button"]')).toHaveLength(0)
     expect(document.querySelector('[data-testid^="issue-card-trigger-"]')).toBeNull()
   })
 })

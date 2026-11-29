@@ -138,11 +138,11 @@ describe('ThreadPool Component', () => {
     // board does not render a text-only tag row beneath each cover (#5981).
     expect(
       screen.getByRole('button', {
-        name: /Die face 1: Amazing Spider-Man, tagged Physical\. Open series actions\./,
+        name: /Die face 1: Amazing Spider-Man, tagged Physical\. Open issue actions\./,
       }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /Die face 2: Batman\. Open series actions\./ }),
+      screen.getByRole('button', { name: /Die face 2: Batman\. Open issue actions\./ }),
     ).toBeInTheDocument()
   })
 
@@ -182,7 +182,7 @@ describe('ThreadPool Component', () => {
 
     expect(
       screen.getByRole('button', {
-        name: /Die face 1: Amazing Spider-Man, tagged Physical, Annual\. Open series actions\./,
+        name: /Die face 1: Amazing Spider-Man, tagged Physical, Annual\. Open issue actions\./,
       }),
     ).toBeInTheDocument()
   })

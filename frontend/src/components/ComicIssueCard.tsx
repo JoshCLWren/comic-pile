@@ -294,6 +294,11 @@ export interface ComicIssueCardProps {
   showCover?: boolean
   /** Opens the Add-to-ComicPile flow for provider-only entries. */
   onAddToLibrary?: () => void
+  /**
+   * Hosts that own a full-page reader can route the explicit Read Now action
+   * there instead of opening this card's inline rating editor (#6030, #6032).
+   */
+  onReadNow?: () => void
   isOwned?: boolean
 }
 
@@ -340,6 +345,7 @@ export function ComicIssueCard({
   showMapping = true,
   showCover = true,
   onAddToLibrary,
+  onReadNow,
   isOwned = true,
 }: ComicIssueCardProps) {
   const queryClient = useQueryClient()
@@ -484,7 +490,7 @@ export function ComicIssueCard({
             <>
               <button
                 type="button"
-                onClick={() => openEditor('read')}
+                onClick={() => onReadNow ? onReadNow() : openEditor('read')}
                 disabled={actions.isPending}
                 className={primaryClass}
               >

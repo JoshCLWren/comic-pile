@@ -500,8 +500,11 @@ describe('RollCover guard branches (#5981)', () => {
     )
     const cover = screen.getByTestId('roll-pool-cover')
     fireEvent.keyDown(cover, { key: 'Enter' })
+    expect(onOpen).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(cover, { key: ' ' })
-    expect(onOpen).toHaveBeenCalled()
+    // One keyboard activation is one action: preventDefault stops the native
+    // button's keyup click from opening the shared surface twice (#6032).
+    expect(onOpen).toHaveBeenCalledTimes(2)
 
     rerender(
       <RollCover

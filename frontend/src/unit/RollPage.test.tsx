@@ -317,17 +317,19 @@ it('ignores retired diagnostic reports while retaining the active pool (#4441)',
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
 })
 
-it('opens the retained thread action sheet from a bootstrap pool item', async () => {
+it('opens the unified exact-issue action surface from a bootstrap pool item', async () => {
   const user = userEvent.setup()
   renderRollPage()
 
   await user.click(screen.getByRole('button', { name: /Die face \d+: Saga/i }))
 
-  expect(screen.getByText('Read Now')).toBeInTheDocument()
-  expect(screen.getByText('Move to Front')).toBeInTheDocument()
-  expect(screen.getByText('Move to Back')).toBeInTheDocument()
-  expect(screen.getByText('Snooze')).toBeInTheDocument()
-  expect(screen.getByText('Edit Series')).toBeInTheDocument()
+  const actions = screen.getByTestId('roll-candidate-actions-modal')
+  expect(actions).toBeInTheDocument()
+  expect(within(actions).getByRole('button', { name: /^Read now$/i })).toBeInTheDocument()
+  expect(within(actions).getByText('Move to Front')).toBeInTheDocument()
+  expect(within(actions).getByText('Move to Back')).toBeInTheDocument()
+  expect(within(actions).getByText('Snooze')).toBeInTheDocument()
+  expect(within(actions).getByText('Edit Series')).toBeInTheDocument()
 })
 
 it('loads every active override page only after the modal opens', async () => {
