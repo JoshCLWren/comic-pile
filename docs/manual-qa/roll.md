@@ -106,7 +106,7 @@
 
 **Tracking:** Owner-approved Roll behavior [#3559](https://github.com/JoshCLWren/comic-pile/issues/3559); QA regressions [#3761](https://github.com/JoshCLWren/comic-pile/issues/3761) and [#3893](https://github.com/JoshCLWren/comic-pile/issues/3893). Historical closed QA issues are evidence, not proof of a passing current implementation.
 
-## MQA-ROLL-014: Reroll snoozes are temporary and never backfill the die
+## MQA-ROLL-014: Reroll snoozes are temporary and replenish the die
 
 *(ID note: this scenario previously duplicated the heading MQA-ROLL-010; it is renumbered MQA-ROLL-014 on 2026-11-18. MQA-ROLL-010 refers to the covers/zoom/accessibility scenario only.)*
 
@@ -114,9 +114,9 @@
 
 **Test:** Choose Roll again repeatedly, inspect the pool, then reload. Continue until no alternative remains. Choose Reset Dice and confirm.
 
-**Expected (UPDATE 2026-11-18, owner decision [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405), "Do not backfill snoozed candidates"):** The pool is the top N ranked readable series before this browser's temporary snoozes are applied. A series ranked beyond N never enters merely because one of the first N was snoozed. As the pool is snoozed away the effective die may shrink to match the available choices without overwriting the logical die. Temporary snoozes persist through reload in the same browser until local midnight (or Reset Dice) and each reroll also records a durable snooze event. Exhaustion shows Add Comics or Reset Dice when resetting would restore candidates; it never auto-restores snoozed comics. Reset Dice records a reset event, sets d6, clears browser snoozes and the pending offer, and does not erase reading progress, ratings or history. Browser hints never override owner-scoped reading constraints.
+**Expected (owner correction [#6029](https://github.com/JoshCLWren/comic-pile/issues/6029), 2026-11-28):** Exclude all browser snoozes before taking the first N eligible series in queue order. With at least 22 eligible series and two snoozed, d20 shows 20 faces and d12 shows 12; inspect ordered identities, not just counts. Repeat each denomination, rating transitions and reload. Only genuine scarcity permits fewer faces; the logical die remains unchanged. Snoozes persist through reload until explicit Unsnooze, Reset Dice or local midnight. Each committed reroll records a durable snooze event and advances one rung. Exhaustion shows Add Comics or Reset Dice as appropriate; never auto-restore snoozes. Reset sets d6 and clears browser snoozes and the pending offer without erasing progress or history. Browser hints never override Reading List constraints.
 
-**Original wording superseded:** "Snoozed series leave the pool before the die limit is applied; later eligible series fill the open faces."
+**Supersedes:** the 2026-11-18 no-backfill ruling in #4405.
 
 **Unsnooze (UPDATE 2026-11-18, [#4589](https://github.com/JoshCLWren/comic-pile/issues/4589)):** Roll again persists each snooze for the signed-in reader/browser contract. Unsnooze (Roll shelf or Queue) removes the chosen snooze and clears its browser cookie id. When it is the most recent snooze and no later action (manual pick, die choice, rating, undo, reset) happened since, it also restores that series as the pending roll and returns the die to its pre-snooze size; otherwise only the snooze is removed and the current pending roll and die are left alone. Unsnoozing an already-removed snooze succeeds without changes (safe retry after a lost response). Reset Dice clears the saved snoozes. Unsnooze failures show a visible error. MQA-ROLL-007, MQA-ROLL-008 and the Queue snooze scenario MQA-QUEUE-003: contract unchanged apart from the unsnooze behavior described here.
 
@@ -140,6 +140,6 @@
 
 **Setup:** QA series with an unread issue, outside any Roll offer.
 
-**Test:** Use Mark Read from a Thread/Issue card; the rating slider defaults to 3.5; save with several ratings including below 4.0. Repeat on a blocked issue.
+**Test:** Use Mark Read from a Thread/Issue card; the rating slider defaults to 3.5; save with several ratings including below 4.0. Repeat on a blocked issue. On Roll, use Read Now or Pick manually at desktop and mobile widths. Confirm that the exact issue opens in the same page-level Rate workspace (not a dialog), with cover, mapping, rating and optional reading context. Cancel without writing, then choose a non-frontier issue and save once. Repeat while a different roll is pending; cancel and save must return to that pending selection without consuming it.
 
 **Expected:** A rating is always recorded (default 3.5 or edited), durable read progress is saved, and neither the die nor the queue position changes regardless of the chosen rating. Direct reading and rating of an owned issue is never vetoed by eligibility, queue rank, holds or prerequisites (manual read allowed even when blocked, #4708). A Roll-flow rating (threshold 4.0) does move the die and then rolls the next comic. Source: #4405; direct Read/Rate wording reconciled with #5751/#5756.

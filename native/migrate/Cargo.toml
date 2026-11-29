@@ -16,6 +16,9 @@ refinery = { version = "0.10.0", features = ["tokio-postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tokio-postgres = "0.7"
 
+[dev-dependencies]
+regex = "1"
+
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

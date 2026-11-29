@@ -29,7 +29,8 @@ function getRollApi(api?: RollApi): RollApi {
 export function useRoll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
-    mutationFn: () => offerWithLostResponseReplay(() => rollApiInstance.roll()),
+    mutationFn: (expectedPendingThreadId?: number) =>
+      offerWithLostResponseReplay(() => rollApiInstance.roll(expectedPendingThreadId)),
     onSuccess: async (response) => {
       // Roll Again commits the stepped die; publish it before the refetch so a
       // slow or failed die-state read can never show the pre-roll die (#6029).
@@ -120,7 +121,8 @@ export function useResetDice(api?: RollApi) {
 export function useReroll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const mutation = useMutation({
-    mutationFn: () => offerWithLostResponseReplay(() => rollApiInstance.reroll()),
+    mutationFn: (expectedPendingThreadId?: number) =>
+      offerWithLostResponseReplay(() => rollApiInstance.reroll(expectedPendingThreadId)),
     onSuccess: async (response) => {
       applyCommittedRollDie(queryClient, response.die_size)
       await invalidateAfterRollDieModeUpdate(queryClient)
