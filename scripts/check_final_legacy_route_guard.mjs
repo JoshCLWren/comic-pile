@@ -24,7 +24,7 @@ import {generateVercel, loadFragmentFiles} from './generate_vercel_routes.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(HERE, '..');
 export const INNER_ROUTER = 'native/roll-service/src/lib.rs';
-export const INGRESS_ROUTER = 'api/native_roll.rs';
+export const INGRESS_ROUTER = 'api/native_api.rs';
 export const FRAGMENT_DIR = 'docs/api/route-fragments';
 export const ALLOWLIST = 'docs/api/v1-retirement-allowlist.json';
 export const INFRA_EXEMPTION = 'GET /api/metrics';
