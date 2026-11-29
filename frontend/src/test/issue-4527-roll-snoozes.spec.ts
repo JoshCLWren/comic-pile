@@ -59,6 +59,7 @@ for (const count of [1, 25]) {
         } })
       }
       if (path.endsWith('/issues/cards')) {
+        // SAFETY: the issues/cards mock route only receives bodies containing issue_ids from this test harness.
         const body = request.postDataJSON() as { issue_ids: number[] }
         return route.fulfill({ json: { items: body.issue_ids.map(issueId => ({
           issue_id: issueId,
