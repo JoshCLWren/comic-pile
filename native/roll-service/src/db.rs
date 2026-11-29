@@ -112,7 +112,7 @@ async fn acquire(state: &AppState) -> Result<Object, ApiError> {
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            ApiError::database_unavailable()
+            request_deadline_error()
         })?
         .map_err(|e| {
             tracing::debug!(
@@ -154,7 +154,7 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError>
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(ApiError::database_unavailable())
+            Err(request_deadline_error())
         }
         #[allow(clippy::expect_used)]
         Ok(Ok(_)) => Ok(pending.0.take().expect("checked-out PostgreSQL client")),
@@ -189,7 +189,7 @@ pub(crate) async fn query_one_optional(
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(ApiError::database_unavailable())
+            Err(request_deadline_error())
         }
         Ok(result) => {
             drop(pending.0.take()); // Complete response consumed: safe to recycle.
@@ -466,7 +466,10 @@ mod tests {
                     remaining_request_timeout(Duration::from_secs(10)),
                     Duration::ZERO
                 );
+                assert!(matches!(request_deadline_error(), ApiError::RequestTimeout));
             })
             .await;
+        // A timeout with budget still left is a transient dependency failure.
+        assert!(request_deadline_error().is_database_unavailable());
     }
 }
