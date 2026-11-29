@@ -910,8 +910,7 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
             let rolls_before_exhaust = reader.roll_events().await;
             let pending_before_exhaust = reader.pending().await;
             let die_before_exhaust = reader.die().await;
-            let (status, body) =
-                reader.offer_with_key(&snoozed, &key("roll-offer-")).await;
+            let (status, body) = reader.offer_with_key(&snoozed, &key("roll-offer-")).await;
             assert!(
                 body["detail"].as_str().unwrap().contains("Reset Dice"),
                 "exhaustion explains the recovery: {body}"
