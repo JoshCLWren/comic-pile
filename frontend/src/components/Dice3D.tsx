@@ -133,7 +133,7 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     texture,
     cols,
     rows,
-    uvInset,
+    uvInset: faceInset,
     triangleUvRadius,
     d12UvRadius,
     d10UvPadding,
@@ -226,9 +226,13 @@ function createD2Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   const rimRadius = 0.96
   const faceZ = 0.15
   const rimZ = 0.075
-  // Sample the uncovered atlas margin for the canonical edge material instead
-  // of a tile interior, which always carries the lit face background.
-  const edgeUv: Vector2Tuple = [0.01, 0.01]
+  // Sample the unpainted margin of tile 1 (halfway through its inset) for the
+  // canonical edge material. A tile interior always carries the lit face
+  // background, so a fixed corner UV cannot represent the rim.
+  const edgeUv: Vector2Tuple = [
+    uvInset / (2 * cols),
+    1 - uvInset / (2 * rows),
+  ]
 
   function point(radius: number, z: number, angle: number): Vector3Tuple {
     return [radius * Math.cos(angle), radius * Math.sin(angle), z]

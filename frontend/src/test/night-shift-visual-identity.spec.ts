@@ -94,6 +94,90 @@ async function controlContrast(
   })
 }
 
+type RenderedRgb = [number, number, number]
+
+/** Wait for the WebGL die to stop animating without an arbitrary fixed sleep. */
+async function waitForStableCanvas(
+  page: import('@playwright/test').Page,
+  canvas: import('@playwright/test').Locator,
+): Promise<void> {
+  let previous = await canvas.screenshot()
+  for (let frame = 0; frame < 120; frame++) {
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    const next = await canvas.screenshot()
+    if (next.equals(previous)) return
+    previous = next
+  }
+  throw new Error('Die canvas did not settle into a stable rendered frame')
+}
+
+/**
+ * Decode an actual rendered WebGL frame and separate the coin's lit face from
+ * its rim. Source-string assertions cannot prove the atlas margin is sampled.
+ */
+async function renderedDiePixels(
+  page: import('@playwright/test').Page,
+  canvas: import('@playwright/test').Locator,
+): Promise<{ face: RenderedRgb; rim: RenderedRgb }> {
+  const pngBase64 = (await canvas.screenshot()).toString('base64')
+  return page.evaluate(async (base64) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${base64}`
+    await image.decode()
+    const surface = document.createElement('canvas')
+    surface.width = image.naturalWidth
+    surface.height = image.naturalHeight
+    const ctx = surface.getContext('2d')
+    if (!ctx) throw new Error('Unable to decode rendered die pixels')
+    ctx.drawImage(image, 0, 0)
+    const pixels = ctx.getImageData(0, 0, surface.width, surface.height).data
+    const centerX = surface.width / 2
+    const centerY = surface.height / 2
+
+    type Sample = { r: number; g: number; b: number; radius: number }
+    const opaque: Sample[] = []
+    let maxRadius = 0
+    for (let y = 0; y < surface.height; y++) {
+      for (let x = 0; x < surface.width; x++) {
+        const index = (y * surface.width + x) * 4
+        if (pixels[index + 3] < 200) continue
+        const radius = Math.hypot(x - centerX, y - centerY)
+        maxRadius = Math.max(maxRadius, radius)
+        opaque.push({
+          r: pixels[index],
+          g: pixels[index + 1],
+          b: pixels[index + 2],
+          radius,
+        })
+      }
+    }
+    if (maxRadius === 0) throw new Error('Die canvas rendered no opaque pixels')
+
+    const totals = {
+      face: { r: 0, g: 0, b: 0, count: 0 },
+      rim: { r: 0, g: 0, b: 0, count: 0 },
+    }
+    for (const sample of opaque) {
+      const radius = sample.radius / maxRadius
+      const group = radius <= 0.55 ? totals.face : radius >= 0.9 ? totals.rim : null
+      if (!group) continue
+      group.r += sample.r
+      group.g += sample.g
+      group.b += sample.b
+      group.count++
+    }
+    if (!totals.face.count || !totals.rim.count) {
+      throw new Error(`Die face/rim pixels missing (face=${totals.face.count}, rim=${totals.rim.count})`)
+    }
+    const average = (group: typeof totals.face): [number, number, number] => [
+      group.r / group.count,
+      group.g / group.count,
+      group.b / group.count,
+    ]
+    return { face: average(totals.face), rim: average(totals.rim) }
+  }, pngBase64)
+}
+
 test.describe('Night Shift single visual identity (#5980)', () => {
   test.beforeAll(async () => {
     await rm(OUTPUT_DIRECTORY, { recursive: true, force: true })
@@ -177,6 +261,36 @@ test.describe('Night Shift single visual identity (#5980)', () => {
         animations: 'disabled',
       })
     }
+  })
+
+  test('the d2 rim renders the dark edge material instead of the lit face', async ({
+    authenticatedWithThreadsPage,
+  }) => {
+    const page = authenticatedWithThreadsPage
+    await page.setViewportSize(DESKTOP_VIEWPORT)
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await page.locator('main').waitFor({ state: 'visible' })
+
+    const ladder = page.getByRole('group', { name: 'Die sizes' })
+    await ladder.getByRole('button', { name: 'd2', exact: true }).click()
+    const die = page.locator('#main-die-3d')
+    await expect(die).toHaveAttribute('aria-label', 'Flip the coin')
+    const canvas = die.locator('canvas')
+    await expect(canvas).toBeVisible()
+    await waitForStableCanvas(page, canvas)
+
+    const pixels = await renderedDiePixels(page, canvas)
+    await canvas.screenshot({
+      path: join(SCREENSHOT_DIRECTORY, 'die-rim-edge-desktop.png'),
+      animations: 'disabled',
+    })
+    const luminance = (rgb: RenderedRgb) =>
+      0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+    expect(luminance(pixels.face), 'the face must stay lit').toBeGreaterThan(100)
+    expect(luminance(pixels.rim), 'the rim must sample --die-edge, not a lit tile').toBeLessThan(
+      luminance(pixels.face) * 0.7,
+    )
   })
 
   test('a representative modal uses Night Shift surfaces on desktop and mobile', async ({
