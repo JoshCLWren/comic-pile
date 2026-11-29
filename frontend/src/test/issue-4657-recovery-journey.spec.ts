@@ -18,6 +18,7 @@ interface SyntheticState {
   alias: string | null
   mappingState: string
   bulkUndoAvailable: boolean
+  bulkUndone: boolean
   duplicatePreviewed: boolean
   duplicateApplied: boolean
   duplicateUndone: boolean
@@ -31,6 +32,7 @@ function initialState(): SyntheticState {
     alias: null,
     mappingState: 'unmapped',
     bulkUndoAvailable: false,
+    bulkUndone: false,
     duplicatePreviewed: false,
     duplicateApplied: false,
     duplicateUndone: false,
@@ -271,32 +273,66 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     if (path === '/api/v2/issue-duplicate-reconciliation/detect') {
       return route.fulfill(json({
         groups: [{
-          group_id: 'synthetic-group',
-          issue_ids: [ARC_LOCAL_ISSUE, OVERALL_ISSUE],
+          group_key: 'synthetic-group',
           reason: 'Synthetic duplicate advisory',
           confidence: 'high',
+          suggested_canonical_issue_id: ARC_LOCAL_ISSUE,
+          suggested_duplicate_issue_ids: [OVERALL_ISSUE],
+          evidence: [ARC_LOCAL_ISSUE, OVERALL_ISSUE].map((issueId) => ({
+            issue_id: issueId, issue_number: issueId === ARC_LOCAL_ISSUE ? '1' : '2',
+            thread_id: THREAD_ID, thread_title: 'Synthetic Series', status: 'unread',
+            created_at: '2026-11-29T00:00:00Z', is_synthetic_placeholder_read: false,
+            list_memberships: [], rating_events: [], read_events: [],
+          })),
         }],
       }))
     }
-    if (path === '/api/v2/issue-duplicate-reconciliation/preview') {
+    if (path === '/api/v2/issue-duplicate-reconciliation/preview' && method === 'POST') {
       state.duplicatePreviewed = true
+      const evidence = (issueId: number) => ({
+        issue_id: issueId, issue_number: issueId === ARC_LOCAL_ISSUE ? '1' : '2',
+        thread_id: THREAD_ID, thread_title: 'Synthetic Series', status: 'unread',
+        created_at: '2026-11-29T00:00:00Z', is_synthetic_placeholder_read: false,
+        list_memberships: [], rating_events: [], read_events: [],
+      })
       return route.fulfill(json({
-        group_id: 'synthetic-group',
-        preview: 'Synthetic preview keeps both issues distinct and links them safely.',
-        alias_offers: [],
-        safe: true,
+        actions: [{ kind: 'safe_link', description: 'Synthetic safe link', safe: true, requires_decision: false }],
+        can_apply: true,
+        canonical: evidence(ARC_LOCAL_ISSUE),
+        canonical_issue_id: ARC_LOCAL_ISSUE,
+        duplicate_issue_ids: [OVERALL_ISSUE],
+        duplicates: [evidence(OVERALL_ISSUE)],
+        preview_token: 'synthetic-duplicate-preview',
+        warnings: [],
       }))
     }
-    if (path === '/api/v2/issue-duplicate-reconciliation/apply') {
+    if (path === '/api/v2/issue-duplicate-reconciliation/apply' && method === 'POST') {
       state.duplicateApplied = true
-      return route.fulfill(json({ applied: true, undo_session_id: 9401, undo_snapshot_id: 9501 }))
+      return route.fulfill(json({
+        canonical_issue_id: ARC_LOCAL_ISSUE, merged_issue_ids: [OVERALL_ISSUE],
+        moved_event_ids: [], moved_list_entry_ids: [], moved_mapping_ids: [],
+        suppressed_duplicate_issue_ids: [], undo_snapshot_id: 9501, warnings: [],
+      }))
     }
-    if (path === '/api/v2/issue-duplicate-reconciliation/undo') {
+    if (path === '/api/v2/issue-duplicate-reconciliation/undo' && method === 'POST') {
       state.duplicateUndone = true
-      return route.fulfill(json({ undone: true }))
+      return route.fulfill(json({ reconciliation_id: 9501, undone: true, warnings: [] }))
     }
-    if (path.startsWith('/api/v2/activity') || path.startsWith('/api/v2/readingSessions')) {
-      return route.fulfill(json({ activities: [], sessions: [], next_page_token: null }))
+    if (path === '/api/v2/activity') {
+      return route.fulfill(json({ items: [], next_page_token: null }))
+    }
+    if (path.startsWith('/api/v2/readingSessions')) {
+      return route.fulfill(json({ sessions: [], next_page_token: null }))
+    }
+    if (path === '/api/v2/issue-read-operations/77' && method === 'GET') {
+      return route.fulfill(json({
+        id: 77, operation_type: 'bulk_mark_read', created_at: '2026-11-29T00:00:00Z',
+        undone_at: null,
+        items: [{ issue_id: ARC_LOCAL_ISSUE, thread_id: THREAD_ID, issue_number: '1', previous_status: 'unread' }],
+      }))
+    }
+    if (path === '/api/v2/issue-read-operations/77/undo' && method === 'POST') {
+      return route.fulfill(json({ skipped_issue_ids: [] }))
     }
     if (path.startsWith('/api/v2/roll/')) {
       if (path.endsWith('/bootstrap')) {
