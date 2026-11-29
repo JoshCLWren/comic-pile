@@ -1009,7 +1009,10 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
 
   it('hydrates a roster-only exact issue once and never shows a queued spinner', async () => {
     getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'not_deep_fetched' }))
-    refreshMetadata.mockResolvedValue(refreshResult('complete', { refreshed: true }))
+    let resolveRefresh: ((value: ReturnType<typeof refreshResult>) => void) | undefined
+    refreshMetadata.mockImplementation(() => new Promise((resolve) => {
+      resolveRefresh = resolve
+    }))
 
     renderIdentity()
     await waitForLoaded()
@@ -1020,6 +1023,14 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledWith(1))
     // No repeat request: one bounded awaited attempt per deliberate open.
+    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveRefresh?.(refreshResult('complete', { refreshed: true }))
+    })
+    await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toHaveTextContent(
+      'Creator credits refresh completed.',
+    ))
     expect(refreshMetadata).toHaveBeenCalledTimes(1)
   })
 
