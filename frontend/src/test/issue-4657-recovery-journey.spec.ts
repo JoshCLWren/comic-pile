@@ -469,8 +469,10 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
   // Return to the originating list and reopen the accidental bulk completion.
   await page.goto(`/reading-lists/${LIST_ID}?view=reader`)
   await expect(page.getByTestId('reading-list-first-actionable').getByTestId('recovery-undo-bulk-action')).toBeVisible()
+  console.log('SYNTHETIC RECEIPTS', await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('issueReadOperation'))))
   await page.getByTestId('reading-list-first-actionable').getByTestId('recovery-undo-bulk-action').click()
   await expect(page).toHaveURL(/\/history$/)
+  console.log('SYNTHETIC HISTORY RECEIPTS', await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('issueReadOperation'))))
   await expect(page.getByTestId('bulk-read-operations')).toBeVisible()
   await page.getByTestId('bulk-read-operations').getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => state.bulkUndone).toBe(true)
