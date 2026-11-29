@@ -626,8 +626,8 @@ impl utoipa::Modify for StoryArcSecurityAddon {
 
 #[utoipa::path(
     get,
-    path = "/api/v2/story-arc-groups",
-    tag = "story-arc-groups",
+    path = "/api/v2/storyArcGroups",
+    tag = "storyArcGroups",
     description = "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
     params(StoryArcGroupListQuery),
     responses(
@@ -643,9 +643,8 @@ pub fn list_story_arc_groups_docs() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/story-arc-groups/{arc_id}/reading-list:create",
-    tag = "story-arc-groups",
-    params(("arc_id" = i32, Path, description = "Stable ComicVine story arc id")),
+    path = "/api/v2/storyArcGroups:createReadingList",
+    tag = "storyArcGroups",
     request_body = StoryArcReadingListCreate,
     description = "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
     responses(

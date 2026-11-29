@@ -519,12 +519,9 @@ fn app() -> Router {
             post(native_dispatch),
         )
         // #5960: story-arc grouping and the explicit reviewed List creation.
+        .route("/api/v2/storyArcGroups", get(native_dispatch))
         .route(
-            "/api/v2/story-arc-groups",
-            get(native_dispatch),
-        )
-        .route(
-            "/api/v2/story-arc-groups/{arc_id}/reading-list:create",
+            "/api/v2/storyArcGroups:createReadingList",
             post(native_dispatch),
         )
         .route("/api/v2/analytics/metrics", get(native_dispatch))
@@ -1737,8 +1734,8 @@ mod tests {
         // #5960: without these entries Vercel's catch-all returns the bare
         // Rust JSON 404 before the dispatched handler can authenticate.
         for (method, uri) in [
-            ("GET", "/api/v2/story-arc-groups?page_size=1"),
-            ("POST", "/api/v2/story-arc-groups/50/reading-list:create"),
+            ("GET", "/api/v2/storyArcGroups?page_size=1"),
+            ("POST", "/api/v2/storyArcGroups:createReadingList"),
         ] {
             let mut router = app();
             let response = router

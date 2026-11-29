@@ -240,7 +240,7 @@ async fn groups_multiple_arcs_with_unowned_references_and_exact_pagination() {
     let (status, page) = authed(
         &state,
         "GET",
-        "/api/v2/story-arc-groups?page_size=1",
+        "/api/v2/storyArcGroups?page_size=1",
         &reader,
         None,
     )
@@ -271,7 +271,7 @@ async fn groups_multiple_arcs_with_unowned_references_and_exact_pagination() {
     let (status, page_two) = authed(
         &state,
         "GET",
-        &format!("/api/v2/story-arc-groups?page_size=1&page_token={token}"),
+        &format!("/api/v2/storyArcGroups?page_size=1&page_token={token}"),
         &reader,
         None,
     )
@@ -300,7 +300,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     let (status, page) = authed(
         &state,
         "GET",
-        "/api/v2/story-arc-groups",
+        "/api/v2/storyArcGroups",
         &reader,
         None,
     )
@@ -310,7 +310,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     assert_eq!(group["comicvine_arc_id"], 50);
     assert_eq!(group["order_known"], false, "{group}");
     let revision = group["revision"].as_str().unwrap().to_owned();
-    let uri = "/api/v2/story-arc-groups/50/reading-list:create";
+    let uri = "/api/v2/storyArcGroups/50/reading-list:create";
 
     // No write without the explicit reviewed signal.
     let (status, body) = authed(
@@ -468,7 +468,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, page) = authed(
         &state,
         "GET",
-        "/api/v2/story-arc-groups",
+        "/api/v2/storyArcGroups",
         &reader,
         None,
     )
@@ -482,7 +482,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, list) = authed(
         &state,
         "POST",
-        "/api/v2/story-arc-groups/60/reading-list:create",
+        "/api/v2/storyArcGroups/60/reading-list:create",
         &reader,
         Some(json!({"confirm": true, "expected_revision": revision})),
     )
@@ -496,7 +496,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, foreign) = authed(
         &state,
         "GET",
-        "/api/v2/story-arc-groups",
+        "/api/v2/storyArcGroups",
         &outsider,
         None,
     )
@@ -506,7 +506,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, forbidden) = authed(
         &state,
         "POST",
-        "/api/v2/story-arc-groups/60/reading-list:create",
+        "/api/v2/storyArcGroups/60/reading-list:create",
         &outsider,
         Some(json!({"confirm": true, "expected_revision": revision})),
     )
@@ -531,7 +531,7 @@ async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
     let (status, body) = authed(
         &state,
         "GET",
-        "/api/v2/story-arc-groups?page_size=51",
+        "/api/v2/storyArcGroups?page_size=51",
         &reader,
         None,
     )
@@ -540,7 +540,7 @@ async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
     let (status, body) = authed(
         &state,
         "GET",
-        "/api/v2/story-arc-groups?page_token=not-base64",
+        "/api/v2/storyArcGroups?page_token=not-base64",
         &reader,
         None,
     )
@@ -549,7 +549,7 @@ async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
     let (status, body) = authed(
         &state,
         "POST",
-        "/api/v2/story-arc-groups/999/reading-list:create",
+        "/api/v2/storyArcGroups/999/reading-list:create",
         &reader,
         Some(json!({"confirm": true, "expected_revision": "x"})),
     )
