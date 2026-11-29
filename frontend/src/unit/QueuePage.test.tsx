@@ -184,7 +184,7 @@ beforeEach(() => {
   mockedUseMoveToPosition.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseShuffleQueue.mockReturnValue({ mutate: vi.fn(), isPending: false })
   mockedUseRollBootstrap.mockReturnValue({
-    data: { snoozed_threads: [], skipped_thread_ids: [], skipped_threads: [] },
+    data: { snoozed_threads: [] },
     refetch: vi.fn(),
   })
   mockedUseSnooze.mockReturnValue({ mutate: vi.fn(), isPending: false })
@@ -346,7 +346,7 @@ describe('Visible action Snooze/Unsnooze', () => {
 
   it('uses native reroll when the pending comic Snooze action is clicked', async () => {
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], skipped_thread_ids: [], skipped_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [], pending_thread_id: 1 },
       refetch: vi.fn(),
     })
 
@@ -371,8 +371,6 @@ describe('Visible action Snooze/Unsnooze', () => {
     mockedUseRollBootstrap.mockReturnValue({
       data: {
         snoozed_threads: [],
-        skipped_thread_ids: [],
-        skipped_threads: [],
         pending_thread_id: 2,
       },
       refetch: vi.fn(),
@@ -401,8 +399,6 @@ describe('Visible action Snooze/Unsnooze', () => {
     mockedUseRollBootstrap.mockReturnValue({
       data: {
         snoozed_threads: [{ id: 1, title: 'Saga', format: 'Comic' }],
-        skipped_thread_ids: [],
-        skipped_threads: [],
       },
       refetch: vi.fn(),
     })
@@ -429,7 +425,7 @@ describe('Visible action Snooze/Unsnooze', () => {
     const mockRefetchSession = vi.fn()
     const mockRefetch = vi.fn()
     mockedUseRollBootstrap.mockReturnValue({
-      data: { snoozed_threads: [], skipped_thread_ids: [], skipped_threads: [], pending_thread_id: 1 },
+      data: { snoozed_threads: [], pending_thread_id: 1 },
       refetch: mockRefetchSession,
     })
     mockedUseQueueThreads.mockReturnValue({
@@ -467,8 +463,6 @@ describe('Visible action Snooze/Unsnooze', () => {
     mockedUseRollBootstrap.mockReturnValue({
       data: {
         snoozed_threads: [{ id: 1, title: 'Saga', format: 'Comic' }],
-        skipped_thread_ids: [],
-        skipped_threads: [],
       },
       refetch: mockRefetchSession,
     })

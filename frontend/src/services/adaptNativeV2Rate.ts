@@ -24,6 +24,7 @@ export function adaptNativeV2Rate(native: IssueReadRateResponse): RateResponsePa
 
   return {
     rated_issue_read_at: issue.read_at ?? null,
+    die_after: native.die_after,
     // ThreadResponse fields from native thread progress
     id: thread.thread_id,
     title: issue.thread_title,

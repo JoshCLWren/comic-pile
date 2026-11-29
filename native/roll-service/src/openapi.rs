@@ -336,6 +336,8 @@ use utoipa::OpenApi;
         crate::comicvine_v2::ImportIssueRequest,
         crate::comicvine_v2::ImportIssueResponse,
         crate::comicvine_v2::MetadataRefreshResponse,
+        crate::comicvine_provider::MetadataHydration,
+        crate::comicvine_provider::MetadataHydrationOutcome,
         crate::comicvine_v2::ConfirmIdentityRequest,
         crate::comicvine_v2::ReplaceIdentityRequest,
         crate::comicvine_v2::MetadataCorrectionRequest,
@@ -421,6 +423,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
+        // #4026: explicit-target CBL replacement contract (preview/commit/undo).
+        .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
@@ -930,8 +934,6 @@ mod tests {
                 "snoozed_threads",
                 "snoozed_count",
                 "snoozed_thread_ids",
-                "skipped_thread_ids",
-                "skipped_threads",
                 "timezone",
             ],
         );

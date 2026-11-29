@@ -137,6 +137,7 @@ export default function ThreadDetailView() {
 
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editForm, setEditForm] = useState<QueueFormState>(DEFAULT_CREATE_STATE)
+  const [editError, setEditError] = useState<string | null>(null)
   // MQA-QUEUE-008 / #4356: closing a dirty Edit Series draft via the dialog
   // close control (×, Escape, backdrop) asks whether to discard, mirroring the
   // queue page's Edit Series dialog. Queued deferred issue edits count as
@@ -388,6 +389,7 @@ export default function ThreadDetailView() {
   const handleEditSubmit = async (event: FormEvent) => {
     event.preventDefault()
     const currentThread = thread!
+    setEditError(null)
 
     try {
       // First, flush any pending issue mutations (add, delete, reorder)
@@ -433,14 +435,14 @@ export default function ThreadDetailView() {
       }
     } catch (error) {
       console.error('Failed to update thread or flush issues:', error)
-      // The error is already handled by the mutation's error boundary,
-      // but we keep the console error for debugging
+      setEditError(`Failed to save series: ${getApiErrorDetail(error)}`)
     }
   }
 
   const openEditModal = () => {
     const currentThread = thread!
 
+    setEditError(null)
     setEditForm({
       title: currentThread.title,
       issuesRemaining: currentThread.issues_remaining,
@@ -455,12 +457,20 @@ export default function ThreadDetailView() {
   // Dirty check mirrors the queue page's Edit Series dialog (QueueModals):
   // any edited draft field or queued deferred issue edit must prompt before
   // the close control discards it.
+  //
+  // #5952: for a migrated thread (`total_issues !== null`) the issue count is
+  // server-derived from the issue rows, not an editable draft field. A
+  // completed toggle changes `thread.issues_remaining` on refetch while the
+  // draft still holds the value captured when the dialog opened, so comparing
+  // it would leave an already-saved, clean draft looking dirty. Only compare
+  // the field when it is actually rendered (unmigrated threads); queued issue
+  // edits are tracked separately by `hasPendingIssueEdits`.
   const initialCredits = thread ? getManualCreatorCreditList(thread) : []
   const editFormIsDirty =
     thread != null &&
     (editForm.title !== thread.title ||
       editForm.notes !== (thread.notes ?? '') ||
-      editForm.issuesRemaining !== thread.issues_remaining ||
+      (thread.total_issues === null && editForm.issuesRemaining !== thread.issues_remaining) ||
       JSON.stringify(editForm.manualCreatorCredits) !== JSON.stringify(initialCredits))
   const editHasUnsavedChanges = editFormIsDirty || hasPendingIssueEdits
 
@@ -476,6 +486,7 @@ export default function ThreadDetailView() {
     if (!isEditOpen) {
       setHasPendingIssueEdits(false)
       setShowDiscardPrompt(false)
+      setEditError(null)
     }
   }, [isEditOpen])
 
@@ -490,11 +501,11 @@ export default function ThreadDetailView() {
           <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">
             Thread Details
           </h1>
-          <p className="text-base font-semibold text-stone-500">
+          <p className="text-base font-semibold text-[var(--theme-text-dim)]">
             View thread information
           </p>
         </header>
-        <div className="text-center text-stone-500">
+        <div className="text-center text-[var(--theme-text-dim)]">
           {threadError ? getApiErrorDetail(threadError) : 'Thread not found'}
         </div>
       </div>
@@ -520,7 +531,7 @@ export default function ThreadDetailView() {
             {thread.title}
           </h1>
           {thread.last_rating != null && (
-            <p className="text-sm font-medium text-stone-500">
+            <p className="text-sm font-medium text-[var(--theme-text-dim)]">
               <span className="text-[var(--theme-personal-accent)]">
                 Last rating {thread.last_rating.toFixed(1)}/5
               </span>
@@ -570,11 +581,11 @@ export default function ThreadDetailView() {
         {showReadingProgress && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center">
-              <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
                 Reading Progress
               </span>
               {progress.status === 'known' ? (
-                <span className="text-sm font-black text-amber-400">{progress.percentage}%</span>
+                <span className="text-sm font-black text-[var(--theme-comic-accent)]">{progress.percentage}%</span>
               ) : (
                 <span className="text-sm font-black text-[var(--theme-warning)]">
                   Unknown/inconsistent progress
@@ -583,13 +594,13 @@ export default function ThreadDetailView() {
             </div>
             {progress.status === 'known' ? (
               <>
-                <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-[var(--theme-bg-hover)] rounded-full h-2 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all duration-300"
+                    className="h-full bg-gradient-to-r from-[var(--theme-comic-accent)] to-[var(--theme-primary-action-hover)] transition-all duration-300"
                     style={{ width: `${progress.percentage}%` }}
                   />
                 </div>
-                <p className="text-xs text-stone-400">
+                <p className="text-xs text-[var(--theme-text-muted)]">
                   {progress.readCount} of {formatIssueCount(progress.totalIssues)} read
                 </p>
               </>
@@ -603,25 +614,25 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
               Notes
             </span>
-            <p className="text-sm text-stone-300 whitespace-pre-wrap">{thread.notes}</p>
+            <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
             Dependencies
           </span>
           {connectedError && (
-            <p className="text-xs text-red-400" role="alert">Unable to load dependencies.</p>
+            <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load dependencies.</p>
           )}
           {!connectedError && connectedPending && (
-            <p className="text-xs text-stone-500">Loading dependencies...</p>
+            <p className="text-xs text-[var(--theme-text-dim)]">Loading dependencies...</p>
           )}
           {!connectedError && !connectedPending && connectedThreads.length === 0 && (
-            <p className="text-xs text-stone-500">No recorded series prerequisites</p>
+            <p className="text-xs text-[var(--theme-text-dim)]">No recorded series prerequisites</p>
           )}
           {!connectedError && !connectedPending && connectedThreads.length > 0 && (
             <div className="space-y-3">
@@ -664,7 +675,7 @@ export default function ThreadDetailView() {
                     )}
 
                     <div className="space-y-1">
-                      <h3 className="text-base font-bold text-stone-400">Recorded incoming prerequisites</h3>
+                      <h3 className="text-base font-bold text-[var(--theme-text-muted)]">Recorded incoming prerequisites</h3>
                       {blockedBy.length === 0 && (() => {
                         const circularBlockers = circular.filter((t) => t.connection_type.includes('blocked_by'))
                         const readingBoundary = boundaryQuery.data?.threads[thread.id]
@@ -678,34 +689,34 @@ export default function ThreadDetailView() {
                             </p>
                           )
                         }
-                        return <p className="text-xs text-stone-500">No recorded incoming prerequisites</p>
+                        return <p className="text-xs text-[var(--theme-text-dim)]">No recorded incoming prerequisites</p>
                       })()}
                       {blockedBy.map((t) => (
                         <Link
                           key={`${t.dependency_id}-blocked-by`}
                           to={`/thread/${t.thread_id}`}
-                          className="flex items-center gap-2 p-2 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 transition-colors"
+                          className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
                           <span aria-hidden="true">🔒</span>
-                          <span className="text-sm text-stone-300 truncate">
+                          <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
                         </Link>
                       ))}
                     </div>
                     <div className="space-y-1">
-                      <h3 className="text-base font-bold text-stone-400">Recorded outgoing prerequisites</h3>
-                      {blocking.length === 0 && <p className="text-xs text-stone-500">No recorded outgoing prerequisites</p>}
+                      <h3 className="text-base font-bold text-[var(--theme-text-muted)]">Recorded outgoing prerequisites</h3>
+                      {blocking.length === 0 && <p className="text-xs text-[var(--theme-text-dim)]">No recorded outgoing prerequisites</p>}
                       {blocking.map((t) => (
                         <Link
                           key={`${t.dependency_id}-blocking`}
                           to={`/thread/${t.thread_id}`}
-                          className="flex items-center gap-2 p-2 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 transition-colors"
+                          className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
                           <span aria-hidden="true">🔓</span>
-                          <span className="text-sm text-stone-300 truncate">
+                          <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
                         </Link>
@@ -719,15 +730,15 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
             Crossovers
           </span>
-          {crossoversPending && <p className="text-xs text-stone-500">Loading crossovers...</p>}
+          {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
           {!crossoversPending && crossoversError && (
-            <p className="text-xs text-red-400">Unable to load crossover memberships.</p>
+            <p className="text-xs text-[var(--theme-error)]">Unable to load crossover memberships.</p>
           )}
           {!crossoversPending && !crossoversError && crossoverGroups.length === 0 && (
-            <p className="text-xs text-stone-500">No crossover memberships</p>
+            <p className="text-xs text-[var(--theme-text-dim)]">No crossover memberships</p>
           )}
           {!crossoversPending && !crossoversError && (
             <CrossoverTags groups={crossoverGroups} label={`${thread.title} crossovers`} />
@@ -745,7 +756,7 @@ export default function ThreadDetailView() {
         </div>
 
         {deepLinkNotice && (
-          <p role="status" className="text-sm text-stone-400">
+          <p role="status" className="text-sm text-[var(--theme-text-muted)]">
             {deepLinkNotice}
           </p>
         )}
@@ -753,7 +764,7 @@ export default function ThreadDetailView() {
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
                 Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
               </span>
               <div className="flex items-center gap-3">
@@ -761,14 +772,14 @@ export default function ThreadDetailView() {
                   type="button"
                   onClick={handleToggleBulkSelect}
                   aria-pressed={bulkSelectMode}
-                  className="text-xs font-black uppercase tracking-widest text-amber-400 hover:text-amber-300"
+                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {bulkSelectMode ? 'Done' : 'Select'}
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleIssues}
-                  className="text-xs font-black uppercase tracking-widest text-amber-400 hover:text-amber-300"
+                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {issuesExpanded ? 'Collapse' : 'Expand'}
                 </button>
@@ -776,7 +787,7 @@ export default function ThreadDetailView() {
             </div>
 
             {!issuesExpanded && (
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-[var(--theme-text-dim)]">
                 {thread.next_unread_issue_number
                   ? `Next up: #${thread.next_unread_issue_number}`
                   : 'All issues read'}
@@ -786,7 +797,7 @@ export default function ThreadDetailView() {
               {issuesExpanded && (
                 <div className="space-y-2 mt-3">
                 {bulkNotice && (
-                  <p role="status" className="text-xs text-stone-400">
+                  <p role="status" className="text-xs text-[var(--theme-text-muted)]">
                     {bulkNotice}
                   </p>
                 )}
@@ -798,18 +809,18 @@ export default function ThreadDetailView() {
                   />
                 )}
                 {issuesLoading && issues.length === 0 && (
-                  <p className="text-xs text-stone-500">Loading issues...</p>
+                  <p className="text-xs text-[var(--theme-text-dim)]">Loading issues...</p>
                 )}
 
                 {issuesError && !issuesLoading && (
                   <div className="space-y-2">
-                    <p className="text-xs text-red-400">Failed to load issues</p>
+                    <p className="text-xs text-[var(--theme-error)]">Failed to load issues</p>
                     <button
                       type="button"
                       onClick={() => {
                         void issuesQuery.refetch()
                       }}
-                      className="text-xs font-black uppercase tracking-widest text-amber-400 hover:text-amber-300"
+                      className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                     >
                       Retry
                     </button>
@@ -817,7 +828,7 @@ export default function ThreadDetailView() {
                 )}
 
                 {issuesLoaded && !issuesLoading && !issuesError && issues.length === 0 && (
-                  <p className="text-xs text-stone-500">No issues yet</p>
+                  <p className="text-xs text-[var(--theme-text-dim)]">No issues yet</p>
                 )}
 
                 {issuesLoaded && issues.length > 0 && (
@@ -838,8 +849,8 @@ export default function ThreadDetailView() {
                           }
                           className={`space-y-1.5 p-2 rounded-lg border ${
                             issue.status === 'read'
-                              ? 'bg-green-500/10 border-green-500/20'
-                              : 'bg-white/5 border-white/10'
+                              ? 'bg-[var(--theme-success)]/10 border-[var(--theme-success)]/20'
+                              : 'bg-[var(--theme-bg-hover)] border-[var(--theme-border)]'
                           }${deepLinkedIssueId === issue.id ? ' issue-deep-link-target' : ''}`}
                         >
                           <div className="flex items-center justify-between gap-3">
@@ -850,10 +861,10 @@ export default function ThreadDetailView() {
                                   checked={selectedIssueIds.has(issue.id)}
                                   onChange={() => handleToggleIssueSelection(issue.id)}
                                   aria-label={`Select issue #${issue.issue_number}`}
-                                  className="h-4 w-4 shrink-0 accent-amber-400"
+                                  className="h-4 w-4 shrink-0 accent-[var(--theme-comic-accent)]"
                                 />
                               )}
-                              <span className="text-sm font-medium text-stone-300">
+                              <span className="text-sm font-medium text-[var(--theme-text-primary)]">
                                 #{issue.issue_number}
                               </span>
                               <IssueCreator
@@ -879,15 +890,15 @@ export default function ThreadDetailView() {
                                 }
                                 aria-label={`Edit tags for issue #${issue.issue_number}`}
                                 title={`Edit tags for issue #${issue.issue_number}`}
-                                className="text-xs font-black uppercase tracking-widest text-stone-500 hover:text-amber-300"
+                                className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
                               >
                                 Tags
                               </button>
                               <span className="text-xs font-black uppercase tracking-widest">
                                 {issue.status === 'read' ? (
-                                  <span className="text-green-400">Read</span>
+                                  <span className="text-[var(--theme-success)]">Read</span>
                                 ) : (
-                                  <span className="text-stone-500">Unread</span>
+                                  <span className="text-[var(--theme-text-dim)]">Unread</span>
                                 )}
                               </span>
 
@@ -917,14 +928,14 @@ export default function ThreadDetailView() {
                   <button
                     type="button"
                     onClick={handleLoadMore}
-                    className="w-full py-2 rounded-lg border border-white/10 text-xs font-black uppercase tracking-widest text-amber-400 hover:text-amber-300 hover:border-white/20"
+                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
                   >
                     Load more
                   </button>
                 )}
 
                 {issuesLoading && issues.length > 0 && (
-                  <p className="text-xs text-stone-500">Loading more...</p>
+                  <p className="text-xs text-[var(--theme-text-dim)]">Loading more...</p>
                 )}
               </div>
             )}
@@ -933,24 +944,24 @@ export default function ThreadDetailView() {
 
         {!isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
               Issues Remaining
             </span>
-            <p className="text-sm text-stone-300">{thread.issues_remaining} issues</p>
+            <p className="text-sm text-[var(--theme-text-primary)]">{thread.issues_remaining} issues</p>
           </div>
         )}
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
               Queue Position
             </span>
-            <p className="text-sm text-stone-300">Position #{thread.queue_position}</p>
+            <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-stone-500">
+          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
             Status
           </span>
           <p className="text-sm font-black uppercase">{thread.status}</p>
@@ -966,7 +977,7 @@ export default function ThreadDetailView() {
         <div className="space-y-4">
           <form id="edit-thread-form" className="space-y-4" onSubmit={handleEditSubmit}>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-stone-500">
+              <label className="text-sm font-medium text-[var(--theme-text-dim)]">
                 Title
               </label>
               <input
@@ -979,7 +990,7 @@ export default function ThreadDetailView() {
 
             {thread.total_issues === null && (
               <div className="space-y-2">
-                <label className="text-sm font-medium text-stone-500">
+                <label className="text-sm font-medium text-[var(--theme-text-dim)]">
                   Issues Remaining
                 </label>
                 <input
@@ -998,7 +1009,7 @@ export default function ThreadDetailView() {
             )}
 
             <div className="space-y-2">
-              <label htmlFor={editNotesId} className="text-sm font-medium text-stone-500">
+              <label htmlFor={editNotesId} className="text-sm font-medium text-[var(--theme-text-dim)]">
                 Notes
               </label>
               <textarea
@@ -1029,11 +1040,21 @@ export default function ThreadDetailView() {
             />
           )}
 
+          {editError && (
+            <p
+              role="alert"
+              data-testid="thread-edit-error"
+              className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-sm text-[var(--theme-danger)]"
+            >
+              {editError}
+            </p>
+          )}
+
           <button
             type="submit"
             form="edit-thread-form"
             disabled={updateMutation.isPending}
-            className="w-full py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-stone-950 hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60"
+            className="w-full py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60"
           >
             {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
           </button>
@@ -1064,7 +1085,7 @@ export default function ThreadDetailView() {
                 setShowDiscardPrompt(false)
                 setIsEditOpen(false)
               }}
-              className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-xs font-black text-white hover:bg-[var(--theme-danger-hover)] transition-colors"
+              className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-xs font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors"
             >
               Discard changes
             </button>

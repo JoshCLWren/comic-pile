@@ -43,7 +43,6 @@ use crate::{
     option_inputs, queue,
     reading_constraints::ValidatedReadingInputs,
     reading_session::{self, SessionPolicy},
-    roll_exclusions,
     thread_validation::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
@@ -2093,30 +2092,9 @@ async fn set_pending_once(
             validate_set_pending_selection(&tx, user_id, thread_id, expected_issue_id, canonical)
                 .await?;
 
-        let session = tx
-            .query_opt(
-                "SELECT snoozed_thread_ids::text FROM sessions
-             WHERE id = $1 AND user_id = $2 FOR UPDATE",
-                &[&active.session.id, &user_id],
-            )
-            .await
-            .map_err(db::tx_error)?
-            .ok_or_else(|| ApiError::Conflict("Reading session changed; try again".to_string()))?;
-        let snoozed_raw: Option<String> = session.get(0);
-        let mut snoozed_ids = reading_session::decode_thread_ids(snoozed_raw)?.unwrap_or_default();
-        if snoozed_ids.contains(&selection.thread_id) {
-            // Manual selection clears a current-session snooze; record the
-            // unsnooze so historical replay sees the boundary (#4209).
-            tx.execute(
-                "INSERT INTO events (type, timestamp, user_id, session_id, thread_id)
-             VALUES ('unsnooze', NOW(), $1, $2, $3)",
-                &[&user_id, &active.session.id, &selection.thread_id],
-            )
-            .await
-            .map_err(db::tx_error)?;
-        }
-        let mut offset = snoozed_ids.len() as i32;
-        let mut snoozed_count = offset;
+        // Temporary snoozes are browser-owned; the server keeps no snooze list.
+        // The die is event-derived, the same die Roll and die-state read.
+        let die = crate::dice_state::current_die(&tx, user).await?;
         tx.execute(
             "INSERT INTO events (type, timestamp, user_id, session_id, selected_thread_id, die,
                              result, selection_method, issue_id, issue_number)
@@ -2125,7 +2103,7 @@ async fn set_pending_once(
                 &user_id,
                 &active.session.id,
                 &selection.thread_id,
-                &active.current_die,
+                &die,
                 &selection.issue_id,
                 &selection.issue_number,
             ],
@@ -2147,28 +2125,15 @@ async fn set_pending_once(
         )
         .await
         .map_err(db::tx_error)?;
-        if let Some(index) = snoozed_ids.iter().position(|id| *id == selection.thread_id) {
-            snoozed_ids.remove(index);
-            let encoded = serde_json::to_string(&snoozed_ids)
-                .map_err(|_| ApiError::Internal("Internal Server Error".to_string()))?;
-            tx.execute(
-            "UPDATE sessions SET snoozed_thread_ids = $1::text::json WHERE id = $2 AND user_id = $3",
-            &[&encoded, &active.session.id, &user_id],
-        )
-        .await
-        .map_err(db::tx_error)?;
-            offset = snoozed_ids.len() as i32;
-            snoozed_count = offset;
-        }
         Ok(RollResponse {
             thread_id: selection.thread_id,
             title: selection.title,
             issues_remaining: selection.issues_remaining,
             queue_position: selection.queue_position,
-            die_size: active.current_die,
+            die_size: die,
             result: 0,
-            offset,
-            snoozed_count,
+            offset: 0,
+            snoozed_count: 0,
             issue_id: selection.issue_id,
             issue_number: selection.issue_number.clone(),
             next_issue_id: selection.issue_id,
@@ -2330,41 +2295,19 @@ pub async fn list_stale_threads(
     let available_ids: HashSet<i32> = canonical_available_ids(&canonical)?;
     let available_list: Vec<i32> = available_ids.iter().copied().collect();
     let views = with_tx!(&state, tx, db::tx_error, {
-        let session = tx
-            .query_opt(
-                "SELECT snoozed_thread_ids::text FROM sessions
-             WHERE user_id = $1 AND ended_at IS NULL
-             ORDER BY started_at DESC, id DESC LIMIT 1",
-                &[&user_id],
-            )
-            .await
-            .map_err(db::tx_error)?;
-        let current: Vec<i32> = match session {
-            Some(row) => reading_session::decode_thread_ids(row.get::<_, Option<String>>(0))?
-                .unwrap_or_default(),
-            None => Vec::new(),
-        };
-        let derived = roll_exclusions::durable_snoozed(&tx, user_id).await?;
-        let mut snoozed: Vec<i32> = current.into_iter().chain(derived).collect();
-        snoozed.sort_unstable();
-        snoozed.dedup();
+        // Temporary snoozes are browser-owned and the legacy session snooze
+        // list and Fibonacci backoff carry no authority, so they never hide a
+        // stale series.
         let ids: Vec<i32> = tx
             .query(
                 "SELECT id FROM threads
              WHERE user_id = $1 AND status = 'active'
-               AND id = ANY($5::int[])
+               AND id = ANY($4::int[])
                AND (last_activity_at < NOW() - make_interval(days => $2::int)
                     OR last_activity_at IS NULL)
-               AND NOT (id = ANY($3::int[]))
              ORDER BY last_activity_at ASC NULLS FIRST, id
-             LIMIT $4",
-                &[
-                    &user_id,
-                    &(days as i32),
-                    &snoozed,
-                    &page_size,
-                    &available_list,
-                ],
+             LIMIT $3",
+                &[&user_id, &(days as i32), &page_size, &available_list],
             )
             .await
             .map_err(db::tx_error)?

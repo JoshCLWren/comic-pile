@@ -60,8 +60,6 @@ const bootstrapState = (): RollBootstrapResponse => ({
   roll_pool: [],
   snoozed_threads: [],
   snoozed_count: 0,
-  skipped_thread_ids: [],
-  skipped_threads: [],
 })
 
 function makeClient(): QueryClient {

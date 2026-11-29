@@ -1147,6 +1147,33 @@ export interface ReplaceIdentityRequest {
 
 export type ReplaceIdentityResponse = components['schemas']['IssueIdentityResponse']
 
+export interface ReplacementCommitRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementCommitRequest']
+}
+
+export type ReplacementCommitResponse = components['schemas']['ReplacementCommitResponse']
+
+export interface ReplacementPreviewRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementPreviewRequest']
+}
+
+export type ReplacementPreviewResponse = components['schemas']['ReplacementPreviewResponse']
+
+export interface ReplacementUndoRequest {
+  path: {
+    list_id: number
+  }
+  body: components['schemas']['ReplacementUndoRequest']
+}
+
+export type ReplacementUndoResponse = components['schemas']['ReplacementUndoResponse']
+
 export interface ResetRequest {
   body: components['schemas']['ResetDiceRequest']
 }
@@ -1197,6 +1224,8 @@ export interface SaveOverlapDecisionRequest {
 }
 
 export type SaveOverlapDecisionResponse = components['schemas']['OverlapDecisionSetResponse']
+
+export type ScheduledReleaseSyncCronResponse = void
 
 export interface SearchRequest {
   query: {
@@ -1535,12 +1564,16 @@ export interface NativeV2Client {
   removeIdentity(args: RemoveIdentityRequest): Promise<RemoveIdentityResponse>
   repair(args: RepairRequest): Promise<RepairResponse>
   replaceIdentity(args: ReplaceIdentityRequest): Promise<ReplaceIdentityResponse>
+  replacementCommit(args: ReplacementCommitRequest): Promise<ReplacementCommitResponse>
+  replacementPreview(args: ReplacementPreviewRequest): Promise<ReplacementPreviewResponse>
+  replacementUndo(args: ReplacementUndoRequest): Promise<ReplacementUndoResponse>
   reset(args: ResetRequest): Promise<ResetResponse>
   resetPassword(args: ResetPasswordRequest): Promise<ResetPasswordResponse>
   resolveInput(args: ResolveInputRequest): Promise<ResolveInputResponse>
   revertCorrection(args: RevertCorrectionRequest): Promise<RevertCorrectionResponse>
   role(args: RoleRequest): Promise<RoleResponse>
   saveOverlapDecision(args: SaveOverlapDecisionRequest): Promise<SaveOverlapDecisionResponse>
+  scheduledReleaseSyncCron(): Promise<ScheduledReleaseSyncCronResponse>
   search(args: SearchRequest): Promise<SearchResponse>
   searchCustomCblIssues(args?: SearchCustomCblIssuesRequest): Promise<SearchCustomCblIssuesResponse>
   searchSeries(args: SearchSeriesRequest): Promise<SearchSeriesResponse>
@@ -2359,6 +2392,24 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         args.body,
       )
     },
+    replacementCommit(args: ReplacementCommitRequest) {
+      return client.post<ReplacementCommitResponse, ReplacementCommitRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements`,
+        args.body,
+      )
+    },
+    replacementPreview(args: ReplacementPreviewRequest) {
+      return client.post<ReplacementPreviewResponse, ReplacementPreviewRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements:preview`,
+        args.body,
+      )
+    },
+    replacementUndo(args: ReplacementUndoRequest) {
+      return client.post<ReplacementUndoResponse, ReplacementUndoRequest['body']>(
+        `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/replacements:undo`,
+        args.body,
+      )
+    },
     reset(args: ResetRequest) {
       return client.post<ResetResponse, ResetRequest['body']>(
         "/v2/roll/reset",
@@ -2394,6 +2445,9 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         `/v2/reading-lists/${encodeURIComponent(String(args.path.list_id))}/overlap-decisions`,
         args.body,
       )
+    },
+    scheduledReleaseSyncCron() {
+      return client.get<ScheduledReleaseSyncCronResponse>("/v2/cron/release-sync")
     },
     search(args: SearchRequest) {
       return client.get<SearchResponse>(

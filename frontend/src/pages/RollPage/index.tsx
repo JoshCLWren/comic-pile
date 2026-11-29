@@ -37,13 +37,16 @@ import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
+import { ManualRatingView } from './components/ManualRatingView'
+import { DirectReadIssuePanel } from '../../components/DirectReadIssuePanel'
 import { PostRateCopyPrompt } from './components/PostRateCopyPrompt'
 import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
-import { invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
+import { useCommittedRollWriteAt, useIsRollBootstrapCurrent, useRollCommittedPool } from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -81,6 +84,8 @@ function prefersReducedMotion(): boolean {
  */
 export default function RollPage() {
   const state = useRollPageState()
+  const manualReadOpen = state.isDirectReadOpen && state.selectedThread != null
+  const rateWorkspaceOpen = state.isRatingView || manualReadOpen
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Manual issue-tracking setup is not a random Roll offer migration.
@@ -100,12 +105,12 @@ export default function RollPage() {
   // authoritative for the selected die, ladder readout, die size and 3D
   // model. Bootstrap no longer carries die fields; the scoped query is the
   // only die source with a d6 default while it settles or fails.
-  const { data: cachedScopedDieState, isError: isScopedDieStateError } = useRollDieState()
-  // TanStack Query preserves previously successful data after a failed refetch.
-  // A failed scoped refresh must not overrule the reconciled scoped die.
-  const scopedDieState = isScopedDieStateError ? undefined : cachedScopedDieState
+  // Every committed die write seeds this cache with the die it committed, and
+  // TanStack Query keeps that data when a later refetch fails. A failed refresh
+  // therefore shows the last committed die, never a fabricated d6 (#6029).
+  const { data: scopedDieState } = useRollDieState()
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
-  // to d6 while pending or failed.
+  // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
@@ -113,14 +118,16 @@ export default function RollPage() {
   // passed exactly as Roll's offer sends it. Bootstrap remains the source of
   // each face's display metadata and the fallback while this query settles.
   const browserSnoozedThreadIds = readRollSnoozes()
-  const { data: scopedEligibleIssueIds } = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  const scopedEligibleIssueIds = eligibleRead.data
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
   // from one bounded scoped read. Cards are authoritative for the fields they
   // carry; bootstrap remains the fallback while this query settles or fails.
-  const { data: scopedIssueCards } = useRollIssueCards(
+  const cardsRead = useRollIssueCards(
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
+  const scopedIssueCards = cardsRead.data
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
@@ -202,7 +209,38 @@ export default function RollPage() {
 
   const rollPool = useMemo(() => bootstrap?.roll_pool ?? [], [bootstrap?.roll_pool])
 
-  useRollPendingSession({ state, bootstrap, rollPool })
+  // A bootstrap fetched before the latest committed write (a failed refetch
+  // keeps it cached) still names the pre-write pending offer. It must never
+  // re-open that offer over the committed winner, so only a current bootstrap
+  // hydrates the pending roll (#6029).
+  const committedWriteAt = useCommittedRollWriteAt()
+  const bootstrapIsCurrent = useIsRollBootstrapCurrent(committedWriteAt)
+  // Pending-roll consumers (hydration, the die tap that re-opens a pending
+  // roll, the pending-only snooze guard) read this view: a pre-write
+  // bootstrap keeps its other fields but names no pending offer.
+  const pendingBootstrap = useMemo(
+    () =>
+      bootstrapIsCurrent || !bootstrap
+        ? bootstrap
+        : { ...bootstrap, pending_thread_id: null, active_thread: null, last_rolled_result: null },
+    [bootstrap, bootstrapIsCurrent],
+  )
+  useRollPendingSession({ state, bootstrap: pendingBootstrap, rollPool })
+
+  // A committed cancel whose follow-up refresh failed: the rating view has
+  // closed, so the page reports it with a refresh-only retry.
+  const reportCancelRefreshFailed = useCallback((refreshError: unknown) => {
+    showToast(
+      `Roll cancelled, but the page did not refresh. ${getApiErrorDetail(refreshError)}`,
+      'error',
+      {
+        label: 'Retry refresh',
+        onClick: () => {
+          void invalidateAfterRollDieModeUpdate(queryClient)
+        },
+      },
+    )
+  }, [showToast, queryClient])
 
   const rating = useRollRating({
     state,
@@ -210,6 +248,7 @@ export default function RollPage() {
     rateMutation,
     dismissPendingMutation,
     refetchBootstrap,
+    onRefreshFailed: reportCancelRefreshFailed,
   })
 
   // Undoing a rating restores the snapshot the rating itself wrote, which is the
@@ -224,7 +263,7 @@ export default function RollPage() {
     latestUndoSnapshot != null && latestUndoSnapshot.description !== 'Session start'
 
   const { mainDieRef, ratingViewTopRef } = useRollViewport({
-    isRatingView: state.isRatingView,
+    isRatingView: rateWorkspaceOpen,
   })
 
   // Presentation-only transition state. The roll mutation and its authoritative
@@ -272,9 +311,9 @@ export default function RollPage() {
   // pending-session hydration) is covered by one effect instead of a
   // per-caller timer (#3147).
   useEffect(() => {
-    if (!state.isRatingView) return
+    if (!rateWorkspaceOpen) return
     ratingViewTopRef.current?.focus()
-  }, [state.isRatingView, ratingViewTopRef])
+  }, [rateWorkspaceOpen, manualReadOpen, ratingViewTopRef])
 
   const snooze = useRollSnooze({
     state,
@@ -288,7 +327,7 @@ export default function RollPage() {
 
   const actions = useRollActions({
     state,
-    bootstrap,
+    bootstrap: pendingBootstrap,
     rollPool,
     navigate,
     mutations: {
@@ -409,11 +448,28 @@ export default function RollPage() {
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
   const dieSize = effectiveDie || 6
-  const filteredThreads = rollPool.filter(
+  // One projection for the board, gallery, header count and offset badge: the
+  // committed pool from a read fetched after the latest committed die write,
+  // or an explicit updating/unavailable state - never a mix of a fresh and a
+  // stale read (#6029).
+  const committedPool = useRollCommittedPool({
+    bootstrapPool: rollPool,
+    bootstrapIsError: isBootstrapError,
+    bootstrapIsCurrent,
+    committedWriteAt,
+    committedDie: dieSize,
+    eligible: eligibleRead,
+    cards: scopedIssueCards?.items ?? [],
+    cardsPending: cardsRead.isFetching ?? false,
+  })
+  const pool = committedPool.pool.filter(
     (thread) =>
       !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
   )
-  const pool = filteredThreads.slice(0, dieSize)
+  // Refresh-only recovery: refetch the Roll reads, never repeat a write.
+  const retryPoolRefresh = useCallback(() => {
+    void invalidateAfterRollDieModeUpdate(queryClient)
+  }, [queryClient])
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   // Rate artwork comes from the same bounded card projection as the board, so
   // the scrim never triggers another per-cover metadata request (#5981).
@@ -460,21 +516,24 @@ export default function RollPage() {
       )
     }
     return (
-      <div className="text-center py-10 text-stone-500 font-black uppercase tracking-widest text-[10px]">
+      <div className="text-center py-10 text-[var(--theme-text-dim)] font-black uppercase tracking-widest text-[10px]">
         Loading...
       </div>
     )
   }
 
-  if (isBootstrapError || !bootstrap) {
+  // Session Error is for a page with no Roll state at all, or an expired
+  // session. A failed refetch over cached state stays on the page: the
+  // committed pool projection withholds whatever it cannot vouch for (#6029).
+  if (!bootstrap || (isBootstrapError && getApiErrorStatus(bootstrapError) === 401)) {
     const errorDetail = getApiErrorDetail(bootstrapError)
     const status = getApiErrorStatus(bootstrapError)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <div className="text-center space-y-4">
           <div className="text-4xl">⚠️</div>
-          <h2 className="text-xl font-black text-stone-300 uppercase tracking-wider">Session Error</h2>
-          <p className="text-sm text-stone-400">{errorDetail}</p>
+          <h2 className="text-xl font-black text-[var(--theme-text-primary)] uppercase tracking-wider">Session Error</h2>
+          <p className="text-sm text-[var(--theme-text-muted)]">{errorDetail}</p>
           {status === 401 ? (
             <button
               onClick={() => navigate('/login')}
@@ -485,7 +544,7 @@ export default function RollPage() {
           ) : (
             <button
               onClick={() => refetchBootstrap()}
-              className="px-4 py-2 bg-amber-600/20 border border-amber-600/50 rounded-lg text-xs font-black uppercase tracking-widest text-amber-500 hover:bg-amber-600/30 transition-colors"
+              className="px-4 py-2 bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/50 rounded-lg text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/30 transition-colors"
             >
               Retry
             </button>
@@ -504,7 +563,8 @@ export default function RollPage() {
         displayDie={displayDie}
         snoozedThreads={snoozedThreads}
         pool={pool}
-        isRatingView={state.isRatingView}
+        isRatingView={rateWorkspaceOpen}
+        manualRead={manualReadOpen}
         setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
         onOpenOverride={modals.openOverrideModal}
@@ -525,10 +585,10 @@ export default function RollPage() {
             workspace keeps its own region framing (issue #2712). */}
         <div
           data-testid="roll-workspace"
-          className={`flex-1 flex flex-col relative ${state.isRatingView ? '' : 'md:surface-panel md:rounded-xl'}`}
+          className={`flex-1 flex flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-amber-900/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
-          {state.isRatingView && ratingArtUrl ? (
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
+          {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
             <div className="roll-rate-backdrop" aria-hidden="true">
               <div className="roll-rate-art">
                 <ImageWithLoading
@@ -541,11 +601,54 @@ export default function RollPage() {
               <div className="roll-rate-scrim" />
             </div>
           ) : null}
-          {state.isRatingView && coverFlight ? (
+          {state.isRatingView && !manualReadOpen && coverFlight ? (
             <CoverFlight flight={coverFlight} onDone={finishCoverFlight} />
           ) : null}
           <div className="flex-1 flex flex-col">
-            {state.isRatingView ? (
+            {manualReadOpen && state.selectedThread ? (
+              <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
+                <DirectReadIssuePanel
+                  key={state.selectedThread.id}
+                  threadId={state.selectedThread.id}
+                  threadTitle={state.selectedThread.title}
+                  preferredIssueId={state.selectedThread.issue_id}
+                  onCancel={() => state.setIsDirectReadOpen(false)}
+                  renderEditor={(issue, card, setBusy) => (
+                    <ManualRatingView
+                      key={issue.id}
+                      issue={issue}
+                      card={card}
+                      threadTitle={state.selectedThread?.title ?? ''}
+                      currentDie={selectedDie}
+                      onClose={() => state.setIsDirectReadOpen(false)}
+                      onBusy={setBusy}
+                    />
+                  )}
+                  onMigrate={() => {
+                    if (!state.selectedThread) return
+                    directMigrationRef.current = true
+                    // MigrationDialog reads only id/title. These other RatingThread
+                    // fields are placeholders, never handed to the Roll rating flow.
+                    state.setThreadToMigrate({
+                      id: state.selectedThread.id,
+                      title: state.selectedThread.title,
+                      format: state.selectedThread.format,
+                      issues_remaining: 0,
+                      queue_position: 0,
+                      total_issues: null,
+                      reading_progress: null,
+                      issue_id: state.selectedThread.issue_id ?? null,
+                      issue_number: state.selectedThread.issue_number ?? null,
+                      next_issue_id: null,
+                      next_issue_number: null,
+                      last_rolled_result: null,
+                    })
+                    state.setIsDirectReadOpen(false)
+                    state.setShowMigrationDialog(true)
+                  }}
+                />
+              </div>
+            ) : state.isRatingView ? (
               <div
                 className={`roll-rate-stage ${coverFlight ? 'roll-rate-stage-entering' : ''}`}
               >
@@ -553,7 +656,7 @@ export default function RollPage() {
               </div>
             ) : null}
 
-            {!state.isRatingView &&
+            {!rateWorkspaceOpen &&
               (lastRead ? (
                 showLastRead ? (
                   <LastReadStrip
@@ -575,7 +678,7 @@ export default function RollPage() {
                 />
               ))}
 
-            {!state.isRatingView && (
+            {!rateWorkspaceOpen && (
               <TasteDiscoveryCard
                 discovery={tasteDiscoveries.current}
                 onRespond={tasteDiscoveries.respond}
@@ -583,7 +686,7 @@ export default function RollPage() {
               />
             )}
 
-            <ThreadPool
+            {!manualReadOpen && <ThreadPool
               pool={pool}
               dieSize={dieSize}
               isRatingView={state.isRatingView}
@@ -599,7 +702,8 @@ export default function RollPage() {
               snoozedThreads={snoozedThreads}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}
               snoozedCovers={snoozedCoverQuery.data}
-              eligibleThreadIds={scopedEligibleIssueIds?.thread_ids ?? null}
+              poolStatus={committedPool.status}
+              onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
               snoozedExpanded={state.snoozedExpanded}
@@ -626,13 +730,13 @@ export default function RollPage() {
                   />
                 ),
               }}
-            />
+            />}
           </div>
         </div>
 
         <div id="explosion-layer" className="explosion-wrap"></div>
 
-        {state.isRatingView && <RollFooter />}
+        {rateWorkspaceOpen && <RollFooter />}
 
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
@@ -689,29 +793,6 @@ export default function RollPage() {
           resetDiceError={resetDiceError}
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
-          isDirectReadOpen={state.isDirectReadOpen}
-          onCloseDirectRead={() => state.setIsDirectReadOpen(false)}
-          onMigrateDirectRead={() => {
-            if (!state.selectedThread) return
-            directMigrationRef.current = true
-            // MigrationDialog reads only id/title. These other RatingThread
-            // fields are placeholders, never handed to the Roll rating flow.
-            state.setThreadToMigrate({
-              id: state.selectedThread.id,
-              title: state.selectedThread.title,
-              issues_remaining: 0,
-              queue_position: 0,
-              total_issues: null,
-              reading_progress: null,
-              issue_id: state.selectedThread.issue_id ?? null,
-              issue_number: state.selectedThread.issue_number ?? null,
-              next_issue_id: null,
-              next_issue_number: null,
-              last_rolled_result: null,
-            })
-            state.setIsDirectReadOpen(false)
-            state.setShowMigrationDialog(true)
-          }}
           selectedThread={state.selectedThread}
           pendingThreadId={bootstrap.pending_thread_id}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}

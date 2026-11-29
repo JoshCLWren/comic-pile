@@ -1510,7 +1510,14 @@ async fn identity_confirm_replace_remove_flow_matches_python() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        json!({"issue_id": i, "refreshed": true, "comicvine_issue_id": "2222"})
+        json!({
+            "issue_id": i,
+            "refreshed": false,
+            "comicvine_issue_id": "2222",
+            "outcome": "provider_not_configured",
+            "retry_after_seconds": null,
+        }),
+        "no credential: the mapping is untouched and the outcome is truthful"
     );
     let still_confirmed: String = conn
         .query_one(
@@ -1547,7 +1554,13 @@ async fn identity_confirm_replace_remove_flow_matches_python() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        json!({"issue_id": i, "refreshed": false, "comicvine_issue_id": null})
+        json!({
+            "issue_id": i,
+            "refreshed": false,
+            "comicvine_issue_id": null,
+            "outcome": "not_confirmed",
+            "retry_after_seconds": null,
+        })
     );
 
     // Replace with the default reason when none is supplied.
@@ -1678,6 +1691,792 @@ async fn confirm_and_replace_hydrate_creator_credits_inline() {
     .unwrap();
     assert_eq!(metadata["creator_credits"][0]["name"], "Writer");
     assert_eq!(metadata["creator_credits"][0]["role"], "writer");
+}
+
+/// #5840: explicit Retry reports a truthful outcome for each class, never
+/// remaps, and a failed attempt keeps the mapping and valid stored metadata.
+#[tokio::test]
+async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-refresh-outcomes").await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    let base = format!("/api/v2/comicvine/issues/{i}");
+    let refresh = || {
+        call(
+            "POST",
+            &format!("{base}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        )
+    };
+    let deep = |credits: Value| {
+        json!({
+            "results": {
+                "id": 1111,
+                "name": "Going For It",
+                "issue_number": "1",
+                "cover_date": "1988-03-01",
+                "store_date": "1988-03-24",
+                "image": {"medium_url": "https://img.example/medium.jpg"},
+                "volume": {"id": 4001, "name": "Hellblazer"},
+                "person_credits": credits,
+                "character_credits": [],
+                "team_credits": [],
+                "story_arc_credits": [],
+                "date_last_updated": "2026-11-01 17:33:53",
+            }
+        })
+    };
+
+    // No confirmed identity: no provider call, truthful `not_confirmed`.
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "not_confirmed");
+    assert_eq!(body["refreshed"], false);
+    assert!(fake(&state).calls().is_empty());
+
+    // Confirm with a provider failure: the mapping is saved, the response says
+    // why hydration did not finish.
+    provider_throttled(&state, "120");
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("{base}/identity:confirm"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 1111})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["has_confirmed_identity"], true);
+    assert_eq!(
+        body["metadata_hydration"],
+        json!({"outcome": "rate_limited", "retry_after_seconds": 120})
+    );
+
+    // Throttled Retry reports the provider's delay and changes nothing.
+    provider_throttled(&state, "90");
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        body,
+        json!({
+            "issue_id": i,
+            "refreshed": false,
+            "comicvine_issue_id": "1111",
+            "outcome": "rate_limited",
+            "retry_after_seconds": 90,
+        })
+    );
+
+    // Legitimately empty credits are a distinct, successful state.
+    provider_ok(&state, deep(json!([])));
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "no_credits");
+    assert_eq!(body["refreshed"], true);
+
+    // Immediate Retry succeeds and persists credits without a remap.
+    provider_ok(
+        &state,
+        deep(json!([{"id": 1, "name": "Writer", "role": "writer"}])),
+    );
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "complete");
+    assert_eq!(body["refreshed"], true);
+    assert_eq!(body["retry_after_seconds"], Value::Null);
+
+    // A later transient failure keeps the stored credits and the mapping.
+    fake(&state).push_ok(
+        StatusCode::FORBIDDEN,
+        header::HeaderMap::new(),
+        Bytes::new(),
+    );
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "provider_unavailable");
+    assert_eq!(body["refreshed"], false);
+
+    // A sparse provider answer never erases credits already stored.
+    provider_ok(&state, deep(json!([])));
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "complete");
+    let stored: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '1111'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(stored["creator_credits"][0]["name"], "Writer");
+
+    let mappings: Vec<(String, String)> = conn
+        .query(
+            "SELECT e.external_id, m.status FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        mappings,
+        vec![("1111".to_owned(), "confirmed".to_owned())],
+        "Retry never remaps"
+    );
+    assert!(
+        fake(&state)
+            .calls()
+            .iter()
+            .all(|call| call.path.starts_with("/api/issue/4000-1111/?")),
+        "only the confirmed identity is ever requested"
+    );
+}
+
+/// No provider credential means no hydration attempt, so the frozen identity
+/// response must not gain a `metadata_hydration` key.
+#[tokio::test]
+async fn confirm_without_provider_key_omits_metadata_hydration() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-confirm-no-key").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    drop(conn);
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/identity:confirm"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 1111})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["has_confirmed_identity"], true);
+    assert!(
+        body.get("metadata_hydration").is_none(),
+        "no credential means no attempt and no new response key: {body:?}"
+    );
+    assert!(
+        fake(&state).calls().is_empty(),
+        "no provider call without a credential"
+    );
+}
+
+/// #5840: importing one exact issue hydrates it inside the request and reports
+/// the truthful outcome; a provider failure never undoes the import.
+#[tokio::test]
+async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() {
+    let (state, token, csrf, _user, _guard) = setup_user("cvv2-import-hydrate").await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let import = |id: i32, title: &str| {
+        call(
+            "POST",
+            "/api/v2/comicvine/issues:import",
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": id, "title": title})),
+        )
+    };
+
+    provider_ok(
+        &state,
+        json!({"results": {
+            "id": 3001, "name": "One", "issue_number": "1", "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 4001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [], "team_credits": [], "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53",
+        }}),
+    );
+    let (status, body) = send(&state, import(3001, "One")).await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(
+        body["metadata_hydration"],
+        json!({"outcome": "complete", "retry_after_seconds": null})
+    );
+    let stored: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '3001'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(stored["creator_credits"][0]["name"], "Writer");
+
+    // Provider failure: the import and mapping stand, the outcome says why.
+    provider_throttled(&state, "60");
+    let (status, body) = send(&state, import(3002, "Two")).await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert_eq!(
+        body["metadata_hydration"],
+        json!({"outcome": "rate_limited", "retry_after_seconds": 60})
+    );
+    let mapped: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE e.external_id = '3002' AND m.status = 'confirmed'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mapped, 1);
+    assert_eq!(
+        fake(&state).calls().len(),
+        2,
+        "one provider call per import"
+    );
+}
+
+/// #5921: a missing credential and a malformed provider answer are distinct,
+/// truthful failure outcomes. Neither claims a stored metadata state, and
+/// neither changes the confirmed mapping.
+#[tokio::test]
+async fn metadata_refresh_reports_unconfigured_and_invalid_response_outcomes() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-refresh-other").await;
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    let base = format!("/api/v2/comicvine/issues/{i}");
+    let refresh = || {
+        call(
+            "POST",
+            &format!("{base}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        )
+    };
+
+    // No credential: confirming still commits the identity, but no provider
+    // attempt was made, so the frozen response must omit metadata_hydration.
+    set_key(false);
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("{base}/identity:confirm"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 1111})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["has_confirmed_identity"], true);
+    assert!(body.get("metadata_hydration").is_none());
+
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "provider_not_configured");
+    assert_eq!(body["refreshed"], false);
+    assert!(
+        fake(&state).calls().is_empty(),
+        "no credential means no provider call"
+    );
+
+    // A payload for a different identity is invalid_response, not a refresh.
+    set_key(true);
+    provider_ok(
+        &state,
+        json!({"results": {"id": 9999, "name": "Not the confirmed issue"}}),
+    );
+    let (status, body) = send(&state, refresh()).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "invalid_response");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(fake(&state).calls().len(), 1);
+
+    let metadata: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '1111'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(metadata, json!({}), "a bad answer changes no metadata");
+    let mappings: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings \
+             WHERE issue_id = $1 AND status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(mappings, 1, "a failure never changes the confirmed mapping");
+}
+
+/// Seed a confirmed ComicVine identity with valid stored metadata for an
+/// existing issue. HTTP regressions use it to prove that a failed hydration
+/// leaves both the mapping and the stored metadata exactly as they were.
+async fn seed_confirmed_issue_identity(
+    conn: &deadpool_postgres::Object,
+    issue_id: i32,
+    external_id: &str,
+    metadata: &Value,
+) -> i32 {
+    let identity_id: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'issue', $1, $2::jsonb, now(), now()) RETURNING id",
+            &[&external_id, metadata],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+             confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+        &[&issue_id, &identity_id],
+    )
+    .await
+    .unwrap();
+    identity_id
+}
+
+/// The provider request never resolves, so the request-relative hydration
+/// budget is the only clock: no socket, no sleep, no timeout manipulation in
+/// the handler. The call is still recorded, so the test proves a real attempt
+/// was made before the deadline expired.
+struct PendingHydrationOutbound {
+    calls: AtomicUsize,
+}
+
+impl OutboundHttp for PendingHydrationOutbound {
+    fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+
+    fn is_fake(&self) -> bool {
+        true
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// #5921: an exhausted hydration budget is `timeout` (no retry delay), never a
+/// claimed refresh. The confirmed mapping and valid stored metadata survive.
+#[tokio::test]
+async fn metadata_refresh_reports_timeout_and_preserves_state() {
+    let outbound = Arc::new(PendingHydrationOutbound {
+        calls: AtomicUsize::new(0),
+    });
+    let (state, token, csrf, user_id, _guard) = setup_user_with(
+        "cvv2-refresh-timeout",
+        2,
+        Some(outbound.clone() as Arc<dyn OutboundHttp>),
+    )
+    .await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    let stored = json!({
+        "marker": "kept",
+        "creator_credits": [{"id": 9, "name": "Kept", "role": "writer"}],
+    });
+    seed_confirmed_issue_identity(&conn, i, "3333", &stored).await;
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "timeout");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(body["comicvine_issue_id"], "3333");
+    assert_eq!(body["retry_after_seconds"], Value::Null);
+    assert_eq!(
+        outbound.calls.load(Ordering::SeqCst),
+        1,
+        "a provider attempt was made"
+    );
+
+    let metadata: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '3333'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(metadata, stored, "timeout never overwrites valid metadata");
+    let confirmed: Vec<String> = conn
+        .query(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(confirmed, vec!["3333".to_owned()], "timeout never remaps");
+}
+
+/// Closes the request's own pool while the provider answer is in flight. The
+/// hydration lookup has already checked out its connection and drops it before
+/// the provider call, so the *fresh* checkout at persist time fails locally.
+/// This is the HTTP-level twin of the provider unit test for checkout and
+/// persist errors: no socket, no DDL, and no other test's pool is affected.
+struct PersistFailureOutbound {
+    pool: std::sync::Mutex<Option<deadpool_postgres::Pool>>,
+    body: Bytes,
+    calls: AtomicUsize,
+}
+
+impl OutboundHttp for PersistFailureOutbound {
+    fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let pool = self.pool.lock().unwrap().clone().expect("pool configured");
+        let body = self.body.clone();
+        Box::pin(async move {
+            pool.close();
+            Ok::<_, OutboundError>(OutboundResponse {
+                status: StatusCode::OK,
+                headers: header::HeaderMap::new(),
+                body: Body::from(body),
+            })
+        })
+    }
+
+    fn is_fake(&self) -> bool {
+        true
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// #5921: a local persistence failure is distinct from a provider failure.
+/// `metadata:refresh` must say `persist_failed`, leave the confirmed mapping
+/// alone and keep the valid stored metadata that was there before the retry.
+#[tokio::test]
+async fn metadata_refresh_reports_persist_failed_and_preserves_state() {
+    let external_id = "4444";
+    let body = json!({
+        "status_code": 1,
+        "error": "OK",
+        "results": {
+            "id": 4444,
+            "name": "Going For It",
+            "issue_number": "1",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 4001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [],
+            "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53",
+        }
+    })
+    .to_string();
+    let outbound = Arc::new(PersistFailureOutbound {
+        pool: std::sync::Mutex::new(None),
+        body: Bytes::from(body),
+        calls: AtomicUsize::new(0),
+    });
+    let (state, token, csrf, user_id, _guard) = setup_user_with(
+        "cvv2-refresh-persist",
+        2,
+        Some(outbound.clone() as Arc<dyn OutboundHttp>),
+    )
+    .await;
+    set_key(true);
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    *outbound.pool.lock().unwrap() = Some(state.pool.clone());
+    let stored = json!({
+        "marker": "kept",
+        "creator_credits": [{"id": 9, "name": "Kept", "role": "writer"}],
+    });
+    seed_confirmed_issue_identity(&conn, i, external_id, &stored).await;
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["outcome"], "persist_failed");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(body["comicvine_issue_id"], external_id);
+    assert_eq!(body["retry_after_seconds"], Value::Null);
+    assert_eq!(outbound.calls.load(Ordering::SeqCst), 1);
+
+    let metadata: Value = serde_json::from_str(
+        conn.query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = $1",
+            &[&external_id],
+        )
+        .await
+        .unwrap()
+        .get(0),
+    )
+    .unwrap();
+    assert_eq!(
+        metadata, stored,
+        "a failed persist never overwrites valid metadata"
+    );
+    let confirmed: Vec<String> = conn
+        .query(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        confirmed,
+        vec![external_id.to_owned()],
+        "a failed persist never remaps"
+    );
+}
+
+/// Remaps A to B while A's provider answer is in flight, then returns A's
+/// deep metadata. This is the HTTP-level twin of the provider unit regression:
+/// the late answer must be discarded after the issue is confirmed to B.
+struct RemapDuringHttpHydration {
+    // Filled from the test state after setup, because the state owns the pool
+    // and seeds the issue id that the fake must remap mid-flight.
+    pool: std::sync::Mutex<Option<deadpool_postgres::Pool>>,
+    issue_id: std::sync::Mutex<Option<i32>>,
+    body: Bytes,
+    calls: AtomicUsize,
+}
+
+impl OutboundHttp for RemapDuringHttpHydration {
+    fn send(&self, _host: &str, _request: OutboundRequest) -> OutboundFuture {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let pool = self.pool.lock().unwrap().clone().expect("pool configured");
+        let issue_id = self.issue_id.lock().unwrap().expect("issue id configured");
+        let body = self.body.clone();
+        Box::pin(async move {
+            let connection = pool.get().await.expect("remap connection");
+            connection
+                .execute(
+                    "UPDATE issue_external_identity_mappings \
+                     SET status = 'rejected' WHERE issue_id = $1 AND status = 'confirmed'",
+                    &[&issue_id],
+                )
+                .await
+                .expect("reject identity A");
+            let b_id: i32 = connection
+                .query_one(
+                    "INSERT INTO external_identities \
+                        (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+                     VALUES ('comicvine', 'issue', '7777', '{\"marker\": \"B\"}'::json, now(), now()) \
+                     RETURNING id",
+                    &[],
+                )
+                .await
+                .expect("identity B")
+                .get(0);
+            connection
+                .execute(
+                    "INSERT INTO issue_external_identity_mappings \
+                        (issue_id, external_identity_id, status, evidence_source, \
+                         evidence_json, confidence, created_at, updated_at) \
+                     VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+                    &[&issue_id, &b_id],
+                )
+                .await
+                .expect("confirm identity B");
+            Ok::<_, OutboundError>(OutboundResponse {
+                status: StatusCode::OK,
+                headers: header::HeaderMap::new(),
+                body: Body::from(body),
+            })
+        })
+    }
+
+    fn is_fake(&self) -> bool {
+        true
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// #5921 HTTP regression for a concurrent A -> B remap: `metadata:refresh`
+/// binds to identity A, but a late answer for A must not be stored after the
+/// issue was remapped to B while the provider request was in flight.
+#[tokio::test]
+async fn metadata_refresh_discards_late_result_after_remap_to_b() {
+    let body = json!({
+        "status_code": 1,
+        "error": "OK",
+        "results": {
+            "id": 1111,
+            "name": "Going For It",
+            "issue_number": "1",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 4001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [],
+            "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53",
+        }
+    })
+    .to_string();
+    let outbound = Arc::new(RemapDuringHttpHydration {
+        pool: std::sync::Mutex::new(None),
+        issue_id: std::sync::Mutex::new(None),
+        body: Bytes::from(body),
+        calls: AtomicUsize::new(0),
+    });
+    let (state, token, csrf, user_id, _guard) = setup_user_with(
+        "cvv2-refresh-remap",
+        2,
+        Some(outbound.clone() as Arc<dyn OutboundHttp>),
+    )
+    .await;
+    set_key(true);
+
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Saga").await;
+    let i = issue(&conn, t, "1", 1).await;
+    *outbound.pool.lock().unwrap() = Some(state.pool.clone());
+    *outbound.issue_id.lock().unwrap() = Some(i);
+    let a_id: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'issue', '1111', '{}'::json, now(), now()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+             confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+        &[&i, &a_id],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("/api/v2/comicvine/issues/{i}/metadata:refresh"),
+            &token,
+            &csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["comicvine_issue_id"], "1111");
+    assert_eq!(body["outcome"], "not_confirmed");
+    assert_eq!(body["refreshed"], false);
+    assert_eq!(outbound.calls.load(Ordering::SeqCst), 1);
+
+    let a_metadata: String = conn
+        .query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE id = $1",
+            &[&a_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&a_metadata).unwrap(),
+        json!({}),
+        "late A result must not be persisted"
+    );
+    let b_metadata: String = conn
+        .query_one(
+            "SELECT metadata_json::text FROM external_identities WHERE external_id = '7777'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&b_metadata).unwrap(),
+        json!({"marker": "B"}),
+        "identity B metadata must be untouched"
+    );
+    let confirmed: String = conn
+        .query_one(
+            "SELECT e.external_id FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed'",
+            &[&i],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(confirmed, "7777", "the remap stands");
 }
 
 #[tokio::test]
@@ -3612,6 +4411,9 @@ fn golden_resolve(body: &Value, seeds: &std::collections::HashMap<&str, i32>) ->
 async fn import_issue_matches_responses_captured_from_python() {
     let golden: Value = serde_json::from_str(IMPORT_ISSUE_GOLDEN).unwrap();
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-golden-import").await;
+    // The frozen Python capture predates import hydration and has no provider
+    // credential; the process-global key must not leak in from a prior test.
+    set_key(false);
     let (other_token, other_csrf, _) = register_extra_user(&state, "cvv2-golden-other").await;
     let (order, a, b) = {
         let conn = state.pool.get().await.unwrap();

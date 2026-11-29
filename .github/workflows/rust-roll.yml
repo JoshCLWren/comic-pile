@@ -2,7 +2,8 @@ name: Native Rust Roll
 
 # Invoked by CI so the required CI Summary cannot ignore this suite. A separate
 # pull_request/push trigger would leave an optional shadow check that a green
-# CI Summary can silently disregard (the #5617 merge leak).
+# CI Summary can silently disregard (the #5617 merge leak). Every job below is
+# part of the single `native-rust-roll` result CI Summary requires.
 on:
   workflow_call:
   workflow_dispatch:
@@ -10,10 +11,57 @@ on:
 permissions:
   contents: read
 
+env:
+  # The workspace target directory is the repository root by default; keep it
+  # under the roll-service crate, where the rust-cache entries live.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+
 jobs:
-  rust-roll:
+  rust-lint:
+    name: Rust fmt + clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A reusable workflow is checked out at the caller's pull_request
+          # merge commit by default. Pin the exact PR head so the required
+          # evidence belongs to the candidate that will actually be merged.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: native/roll-service -> target
+          shared-key: rust-roll-lint
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Verify unified Cargo workspace lockfile
+        # Same guard the production @vercel/rust build.sh runs: fail on a
+        # second lockfile, divergent resolution or lock mutation, then export
+        # the canonical digest so build.rs asserts it on every cargo step.
+        run: |
+          set -euo pipefail
+          node check-rust-workspace-lock.mjs
+          lock_sha256="$(node check-rust-workspace-lock.mjs --lock-sha256)"
+          printf 'COMICPILE_EXPECTED_LOCK_SHA256=%s\n' "$lock_sha256" >> "$GITHUB_ENV"
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
+
+  rust-test:
+    name: Rust tests (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      # Every shard must report; CI Summary needs all of them green anyway.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
+      # One Postgres per shard. Inside a shard, test_support clones a private
+      # database per test process, so cargo-nextest runs DB tests in parallel.
       postgres:
         image: postgres:16
         env:
@@ -29,24 +77,12 @@ jobs:
     env:
       ENVIRONMENT: test
       SECRET_KEY: native-roll-test-secret
-      DATABASE_URL: postgresql+asyncpg://postgres:native-local-test@127.0.0.1:5432/native_auth_test
       RUST_ROLL_TEST_DATABASE_URL: postgresql://postgres:native-local-test@127.0.0.1:5432/native_auth_test
-      RUST_ROLL_PARITY_DATABASE_URL: postgresql://roll_test_dml:roll-test-dml@127.0.0.1:5432/native_auth_test
-      # comicpile-migrate is now a workspace member, so the workspace-wide test
-      # step runs its database tests too; they create their own scratch databases.
+      # comicpile-migrate tests create and drop their own scratch databases.
       MIGRATE_TEST_DATABASE_URL: postgresql://postgres:native-local-test@127.0.0.1:5432/postgres
-      # The workspace target directory is the repository root by default; keep
-      # the release artifact at the path the upload step expects.
-      CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-    defaults:
-      run:
-        working-directory: native/roll-service
     steps:
       - uses: actions/checkout@v7
         with:
-          # A reusable workflow is checked out at the caller's pull_request
-          # merge commit by default. Pin the exact PR head so the required
-          # evidence belongs to the candidate that will actually be merged.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Reject any database-test skip setting
@@ -60,46 +96,33 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: native/roll-service -> target
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: rust-roll-test
+          # Shards build identical artifacts; one saver is enough.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
       - name: Verify unified Cargo workspace lockfile
-        # Same guard the production @vercel/rust build.sh runs: fail on a
-        # second lockfile, divergent resolution or lock mutation, then export
-        # the canonical digest so build.rs asserts it on every cargo step.
-        working-directory: .
         run: |
           set -euo pipefail
           node check-rust-workspace-lock.mjs
           lock_sha256="$(node check-rust-workspace-lock.mjs --lock-sha256)"
           printf 'COMICPILE_EXPECTED_LOCK_SHA256=%s\n' "$lock_sha256" >> "$GITHUB_ENV"
-      - name: Formatting
-        run: cargo fmt --all --check
-      - name: Clippy
-        run: cargo clippy --workspace --locked --all-targets -- -D warnings
-      - name: Install PostgreSQL client tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-      - name: Rust migration runner (format, lint, tests)
-        working-directory: native/migrate
-        env:
-          MIGRATE_TEST_DATABASE_URL: postgresql://postgres:native-local-test@127.0.0.1:5432/postgres
-        run: |
-          set -euo pipefail
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-      - name: Apply the Rust baseline migration to the test database
-        working-directory: native/migrate
-        env:
-          MIGRATE_DATABASE_URL: ${{ env.RUST_ROLL_TEST_DATABASE_URL }}
-        run: cargo run --locked -- up
       - name: Unit and integration tests
-        run: cargo test --workspace --locked --all-targets
+        # Each test is its own process with its own cloned database, so tests
+        # spend most of their time waiting on Postgres: run more than one per core.
+        run: >-
+          cargo nextest run --workspace --locked --all-targets
+          --partition hash:${{ matrix.shard }}/3
+          --test-threads 8 --no-fail-fast
       - name: Assert missing database URL fails, not skips
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           output="$(mktemp)"
           trap 'rm -f "$output"' EXIT
-          if env -u RUST_ROLL_TEST_DATABASE_URL cargo test --locked -p comicpile-roll-service --lib \
-              test_support::tests::the_test_role_cannot_create_persistent_schema >"$output" 2>&1; then
+          if env -u RUST_ROLL_TEST_DATABASE_URL cargo nextest run --locked -p comicpile-roll-service --lib \
+              -E 'test(=test_support::tests::the_test_role_cannot_create_persistent_schema)' >"$output" 2>&1; then
             echo "::error::Database-backed Rust test passed without its required database URL."
             cat "$output"
             exit 1
@@ -109,15 +132,37 @@ jobs:
             cat "$output"
             exit 1
           fi
-      - name: Release binary
-        run: cargo build --release --locked -p comicpile-roll-service
-      - name: Vercel native Roll release build without excluded test fixtures
-        working-directory: .
+
+  rust-vercel-release:
+    name: Vercel native Roll release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: native/roll-service -> target
+          shared-key: rust-roll-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Verify unified Cargo workspace lockfile
+        run: |
+          set -euo pipefail
+          node check-rust-workspace-lock.mjs
+          lock_sha256="$(node check-rust-workspace-lock.mjs --lock-sha256)"
+          printf 'COMICPILE_EXPECTED_LOCK_SHA256=%s\n' "$lock_sha256" >> "$GITHUB_ENV"
+      - name: Release build without excluded test fixtures
         run: |
           set -euo pipefail
           # Vercel uploads the release sources but excludes tests/ and *.sql.
           # Compile in a fresh, runtime-only source tree so a test-only
-          # include_str! dependency cannot pass full-checkout CI again.
+          # include_str! dependency cannot pass full-checkout CI again. This is
+          # the binary production runs; nothing consumes a separate
+          # comicpile-roll-service release binary, so CI no longer builds one.
           bundle="$(mktemp -d)"
           trap 'rm -rf "$bundle"' EXIT
           mkdir -p "$bundle/api" "$bundle/native/roll-service" "$bundle/native/migrate"
@@ -138,12 +183,5 @@ jobs:
           (
             cd "$bundle"
             COMICPILE_BUILD_SHA="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" \
-            COMICPILE_EXPECTED_LOCK_SHA256="$COMICPILE_EXPECTED_LOCK_SHA256" \
-            CARGO_TARGET_DIR="$GITHUB_WORKSPACE/native/roll-service/target" \
               cargo build --release --locked --bin native_roll
           )
-      - uses: actions/upload-artifact@v7
-        with:
-          name: comicpile-roll-service-linux-x86_64
-          path: native/roll-service/target/release/comicpile-roll-service
-          if-no-files-found: error

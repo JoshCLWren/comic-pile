@@ -70,6 +70,8 @@ export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
 export type RateResponsePayload = Omit<components['schemas']['ThreadResponse'], 'format'> & {
   /** Actual read time of the issue returned by the native v2 writer. */
   rated_issue_read_at?: string | null
+  /** Committed logical die after a Roll-offer rating; null for direct reads. */
+  die_after?: number | null
   roll_reconciliation?: {
     last_read: RollLastReadPayload
   }

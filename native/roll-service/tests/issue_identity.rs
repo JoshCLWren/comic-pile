@@ -21,12 +21,6 @@ use std::sync::{
 use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
-/// One private database per test *binary*: every integration test target is a
-/// separate process with its own `DB_LOCK`, so a shared database lets parallel
-/// binaries truncate and reseed each other's rows mid-assertion. Loading the
-/// canonical Alembic fixture into a per-process database keeps schema and data
-/// deterministic without retries, timeouts or hand-written DDL.
-static PRIVATE_DB: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
@@ -36,87 +30,14 @@ const PUBLIC_SOURCE_PATH: &str = "DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const ISSUE_ID: &str = "4000-123";
 const VOLUME_ID: &str = "4050-9";
 
-/// Return a DML-role DSN for a database private to this test process. The admin
-/// DSN creates it and loads the checked-in Alembic schema once; every test in
-/// this binary then resets (truncates) only this database while holding the
-/// crate-wide `DB_LOCK`. Other binaries never touch these rows.
-async fn isolated_test_database_url() -> String {
-    PRIVATE_DB
-        .get_or_init(|| async {
-            // Provision the shared DML role and canonical schema first, so the
-            // role exists cluster-wide before the private database is granted.
-            let dml_shared = comicpile_roll_service::test_support::database_url().await;
-            let admin = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-                .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-            comicpile_roll_service::test_support::assert_safe_test_database(&admin);
-            let with_database = |dsn: &str, database: &str| -> String {
-                let (prefix, _) = dsn
-                    .rsplit_once('/')
-                    .expect("database URL must contain a database name");
-                format!("{prefix}/{database}")
-            };
-
-            // A stable name keeps at most one private database on disk; each
-            // run drops and recreates it. No other integration-test binary uses
-            // this name, so parallel binaries stay isolated from one another.
-            let db_name = "issue_identity_rust_tests".to_string();
-            let (admin_client, connection) = tokio_postgres::connect(&admin, tokio_postgres::NoTls)
-                .await
-                .unwrap();
-            tokio::spawn(async move {
-                let _ = connection.await;
-            });
-            admin_client
-                .batch_execute(&format!("DROP DATABASE IF EXISTS {db_name}"))
-                .await
-                .unwrap();
-            admin_client
-                .batch_execute(&format!("CREATE DATABASE {db_name}"))
-                .await
-                .unwrap();
-            drop(admin_client);
-
-            let admin_private = with_database(&admin, &db_name);
-            let (admin_client, connection) =
-                tokio_postgres::connect(&admin_private, tokio_postgres::NoTls)
-                    .await
-                    .unwrap();
-            tokio::spawn(async move {
-                let _ = connection.await;
-            });
-            let schema = std::fs::read_to_string(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("tests/fixtures/schema/public_schema.sql"),
-            )
-            .expect("canonical Alembic schema fixture");
-            admin_client.batch_execute(&schema).await.unwrap();
-            admin_client
-                .batch_execute(
-                    "REVOKE CREATE ON SCHEMA public FROM PUBLIC; \
-                     REVOKE CREATE ON SCHEMA public FROM roll_test_dml; \
-                     GRANT USAGE ON SCHEMA public TO roll_test_dml; \
-                     GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE \
-                         ON ALL TABLES IN SCHEMA public TO roll_test_dml; \
-                     GRANT USAGE, SELECT, UPDATE \
-                         ON ALL SEQUENCES IN SCHEMA public TO roll_test_dml;",
-                )
-                .await
-                .unwrap();
-            drop(admin_client);
-
-            with_database(&dml_shared, &db_name)
-        })
-        .await
-        .clone()
-}
-
 async fn setup() -> (
     Arc<AppState>,
     String,
     String,
     tokio::sync::MutexGuard<'static, ()>,
 ) {
-    let url = isolated_test_database_url().await;
+    // This process's private clone of the canonical schema (test_support).
+    let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
@@ -2877,7 +2798,7 @@ async fn series_mapping_preview_validation_auth_and_unavailable_scope() {
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let uri = "/api/v1/catalog/series-mappings/preview";
+    let uri = "/api/v2/seriesMappings:preview";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -2999,6 +2920,609 @@ async fn series_mappings_preview_v2_http_auth_validation_and_read_only_scope() {
     assert_eq!(receipts, 0, "v2 preview must not write commit receipts");
 }
 
+// ---------------------------------------------------------------------------
+// #5170: safe exact-match preview -> v2 commit round trip on the all-Rust path.
+//
+// The earlier Python-minted token vectors in `catalog_commit::tests` prove the
+// historical digest fix (#5340). These tests exercise the *current* contract:
+// a stateless v2 preview mints the token and the same v2 commit endpoint
+// revalidates it. The provider roster is an installed fixture, so no test ever
+// reaches ComicVine and the whole plan is deterministic.
+// ---------------------------------------------------------------------------
+
+const NTT_SERIES_TITLE: &str = "New Teen Titans (1980)";
+
+struct SafeSeriesFixture {
+    volume_id: &'static str,
+    thread_id: i32,
+    first_issue_id: i32,
+}
+
+impl SafeSeriesFixture {
+    fn new(volume_id: &'static str, thread_id: i32, first_issue_id: i32) -> Self {
+        Self {
+            volume_id,
+            thread_id,
+            first_issue_id,
+        }
+    }
+
+    fn safe_issue_ids(&self) -> Vec<i32> {
+        (self.first_issue_id..self.first_issue_id + 33).collect()
+    }
+
+    fn safe_row_ids(&self) -> Vec<String> {
+        self.safe_issue_ids()
+            .into_iter()
+            .map(|id| format!("issue:{id}"))
+            .collect()
+    }
+
+    fn unsafe_issue_id(&self) -> i32 {
+        self.first_issue_id + 33
+    }
+
+    fn origin_issue_id(&self) -> i32 {
+        self.first_issue_id
+    }
+
+    fn series_info(&self) -> Value {
+        json!({
+            "id": self.volume_id,
+            "name": NTT_SERIES_TITLE,
+            "publisher": "DC Comics",
+            "start_year": 1980,
+            "count_of_issues": 35,
+            "site_detail_url": format!("https://comicvine.gamespot.com/volume/{}", self.volume_id),
+            "image": null,
+        })
+    }
+
+    /// The 33 exact provider matches plus two inventory-only issues (#34/#35).
+    /// Both classes must remain unmapped when only the safe rows are approved.
+    fn roster(&self) -> Vec<Value> {
+        let mut roster = Vec::new();
+        for number in 1..=33_i32 {
+            let provider_id = 600_000 + number;
+            roster.push(json!({
+                "issue_id": provider_id,
+                "issue_number": number.to_string(),
+                "title": format!("Teen Titans #{number}"),
+                "thread_id": null,
+                "thread_title": null,
+                "current_mapping_status": "unresolved",
+                "provider": "comicvine",
+                "external_id": provider_id.to_string(),
+                "classification": "unresolved",
+                "_roster_only": true,
+                "_provider_metadata": {
+                    "name": format!("Teen Titans #{number}"),
+                    "issue_number": number.to_string(),
+                    "volume": {"name": NTT_SERIES_TITLE},
+                },
+            }));
+        }
+        for (number, provider_id) in [(34, 600_034_i32), (35, 600_035_i32)] {
+            roster.push(json!({
+                "issue_id": provider_id,
+                "issue_number": number.to_string(),
+                "title": format!("Teen Titans #{number}"),
+                "thread_id": null,
+                "thread_title": null,
+                "current_mapping_status": "unresolved",
+                "provider": "comicvine",
+                "external_id": provider_id.to_string(),
+                "classification": "unresolved",
+                "_roster_only": true,
+                "_provider_metadata": {
+                    "name": format!("Teen Titans #{number}"),
+                    "issue_number": number.to_string(),
+                    "volume": {"name": NTT_SERIES_TITLE},
+                },
+            }));
+        }
+        roster
+    }
+
+    fn install(&self) {
+        test_support::install_test_volume_roster(self.volume_id, self.series_info(), self.roster());
+    }
+
+    fn clear(&self) {
+        test_support::clear_test_volume_roster(self.volume_id);
+    }
+
+    async fn seed(&self, state: &Arc<AppState>, user_id: i32) {
+        let conn = state.pool.get().await.unwrap();
+        conn.execute(
+            "INSERT INTO threads
+             (id, user_id, title, format, issues_remaining, queue_position, status,
+              total_issues, reading_progress, created_at)
+             VALUES ($1, $2, $3, 'comic', 0, 1, 'active', 34, 'unread', NOW())",
+            &[&self.thread_id, &user_id, &NTT_SERIES_TITLE],
+        )
+        .await
+        .unwrap();
+        for offset in 0..33_i32 {
+            conn.execute(
+                "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+                 VALUES ($1, $2, $3, $4, 'unread', NOW())",
+                &[
+                    &(self.first_issue_id + offset),
+                    &self.thread_id,
+                    &(offset + 1).to_string(),
+                    &(offset + 1),
+                ],
+            )
+            .await
+            .unwrap();
+        }
+        // An owned "Annual 1" classifies excluded_special: it must never be
+        // bulk-approved, even when the reader sends its row id in the commit.
+        conn.execute(
+            "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+             VALUES ($1, $2, 'Annual 1', 34, 'unread', NOW())",
+            &[&self.unsafe_issue_id(), &self.thread_id],
+        )
+        .await
+        .unwrap();
+        // `setup()` seeds catalog identities with explicit ids and resets every
+        // sequence to 1, so advance the identity sequence the way real inserts
+        // would have. Otherwise the commit's first default-id insert collides
+        // with the seeded row and fails with an unrelated 23505.
+        conn.execute(
+            "SELECT setval(pg_get_serial_sequence('external_identities', 'id'),
+                           GREATEST((SELECT COALESCE(MAX(id), 1) FROM external_identities), 1))",
+            &[],
+        )
+        .await
+        .unwrap();
+    }
+
+    fn preview_request(&self) -> Value {
+        json!({
+            "origin_issue_id": self.origin_issue_id(),
+            "provider": "comicvine",
+            "provider_series_external_id": self.volume_id,
+            "scope_mode": "queue_thread_bootstrap",
+        })
+    }
+
+    fn commit_request(&self, token: &str, key: &str, approved_row_ids: Vec<String>) -> Value {
+        json!({
+            "preview_token": token,
+            "idempotency_key": key,
+            "approved_row_ids": approved_row_ids,
+        })
+    }
+
+    async fn mapping_count(&self, state: &Arc<AppState>) -> i64 {
+        let conn = state.pool.get().await.unwrap();
+        conn.query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1",
+            &[&self.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+    }
+
+    async fn receipt_count(&self, state: &Arc<AppState>) -> i64 {
+        let conn = state.pool.get().await.unwrap();
+        conn.query_one("SELECT count(*) FROM catalog_commit_receipts", &[])
+            .await
+            .unwrap()
+            .get(0)
+    }
+}
+
+const PREVIEW_URI: &str = "/api/v2/seriesMappings:preview";
+const COMMIT_URI: &str = "/api/v2/series-mapping-commits";
+
+#[tokio::test]
+async fn series_mapping_v2_safe_preview_commits_reloads_and_replays() {
+    let (state, token, csrf, _guard) = setup().await;
+    let user_id = me_id(&state, &token).await;
+    let fixture = SafeSeriesFixture::new("4050-5170", 51700, 517001);
+    fixture.install();
+    fixture.seed(&state, user_id).await;
+
+    // Real v2 preview: stateless, all 33 safe rows selected by default.
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["scope"]["status"], "available", "{preview}");
+    assert_eq!(preview["counts"]["safe_exact_match"], 33, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+    let approved = fixture.safe_row_ids();
+    let previewed_safe_rows: Vec<&Value> = preview["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["classification"] == "safe_exact_match")
+        .collect();
+    assert_eq!(previewed_safe_rows.len(), 33, "{preview}");
+    for row in previewed_safe_rows {
+        assert!(approved.contains(&row["row_id"].as_str().unwrap().to_string()));
+    }
+    assert_eq!(
+        fixture.mapping_count(&state).await,
+        0,
+        "preview must not write"
+    );
+    assert_eq!(
+        fixture.receipt_count(&state).await,
+        0,
+        "preview must not write"
+    );
+
+    // Real v2 commit with every safe row approved.
+    let key = "qa-5170-safe-ntt";
+    let (status, committed) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, key, approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["confirmed_issue_ids"],
+        json!(fixture.safe_issue_ids()),
+        "{committed}"
+    );
+    assert_eq!(
+        committed["needs_review_issue_ids"],
+        json!([fixture.unsafe_issue_id()]),
+        "the excluded special issue stays for review: {committed}"
+    );
+    assert_eq!(
+        committed["series_mapping"]["status"], "confirmed",
+        "{committed}"
+    );
+    assert_eq!(
+        committed["series_mapping"]["evidence_source"], "user_series_confirmation",
+        "{committed}"
+    );
+    assert_eq!(fixture.mapping_count(&state).await, 33);
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+
+    // Reload: a fresh preview request and direct reads both see 33 confirmations,
+    // while the unsafe row is still unmapped and the series link survives.
+    let (status, reloaded) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reloaded}");
+    assert_eq!(reloaded["counts"]["already_confirmed"], 33, "{reloaded}");
+    assert_eq!(reloaded["counts"]["safe_exact_match"], 0, "{reloaded}");
+    let conn = state.pool.get().await.unwrap();
+    let confirmed: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings m
+             JOIN issues i ON i.id = m.issue_id
+             WHERE i.thread_id = $1 AND m.status = 'confirmed'",
+            &[&fixture.thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(confirmed, 33);
+    let unsafe_mapped: bool = conn
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings WHERE issue_id = $1)",
+            &[&fixture.unsafe_issue_id()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!unsafe_mapped, "ambiguous/special rows stay unmapped");
+    let series_link: bool = conn
+        .query_one(
+            "SELECT EXISTS (
+               SELECT 1 FROM thread_external_series_mappings tsm
+               JOIN external_identities e ON e.id = tsm.external_identity_id
+               WHERE tsm.thread_id = $1 AND tsm.status = 'confirmed'
+                 AND e.entity_type = 'series' AND e.external_id = $2
+             )",
+            &[&fixture.thread_id, &fixture.volume_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        series_link,
+        "the confirmed thread-series link survives reload"
+    );
+
+    // Same key and same selection replays the receipt: no extra rows.
+    let (status, replay) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, key, approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay, committed, "replay returns the same logical result");
+    assert_eq!(fixture.mapping_count(&state).await, 33);
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+
+    // Same key with a changed material selection conflicts and keeps the receipt.
+    let mut shortened = approved.clone();
+    shortened.pop();
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, key, shortened),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"], "idempotency_conflict", "{body}");
+
+    // A previously valid token is stale once the plan has been committed: a
+    // fresh key cannot bypass revalidation, and no partial mutation occurs.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(
+            &preview_token,
+            "qa-5170-stale-after-commit",
+            approved.clone(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"], "preview_stale", "{body}");
+    assert_eq!(fixture.mapping_count(&state).await, 33);
+    assert_eq!(fixture.receipt_count(&state).await, 1);
+
+    fixture.clear();
+}
+
+/// #5922: a series-mapping commit persists the confirmed roster only. Even
+/// with a provider credential configured and a 33-issue roster, no provider
+/// request may be fanned out. Deep metadata is reserved for the exact-issue
+/// open or explicit Retry path, so there is no enqueue/dispatch path to reach
+/// from interactive import either (zero provider calls means zero dispatches).
+#[tokio::test]
+async fn series_mapping_commit_makes_zero_provider_calls_for_a_large_roster() {
+    // The reset guard held by setup() serializes the process-wide API key, and
+    // this drop guard restores any pre-existing value even if an assert fails.
+    struct ScopedApiKey(Option<String>);
+    impl Drop for ScopedApiKey {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+                None => std::env::remove_var("COMICVINE_API_KEY"),
+            }
+        }
+    }
+
+    let (state, token, csrf, _guard) = setup().await;
+    let _key = ScopedApiKey(std::env::var("COMICVINE_API_KEY").ok());
+    std::env::set_var("COMICVINE_API_KEY", "TESTKEY123");
+
+    let fixture = SafeSeriesFixture::new("4050-5922", 59220, 592201);
+    fixture.install();
+    let user_id = me_id(&state, &token).await;
+    fixture.seed(&state, user_id).await;
+
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+
+    let fake = state.recording_fake().expect("recording provider");
+    let calls_before = fake.calls().len();
+    assert_eq!(
+        calls_before, 0,
+        "the fixture-backed preview must not call the provider"
+    );
+
+    let (status, committed) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5922-no-fanout", fixture.safe_row_ids()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{committed}");
+    assert_eq!(
+        committed["confirmed_issue_ids"].as_array().map(Vec::len),
+        Some(33),
+        "{committed}"
+    );
+
+    let calls = fake.calls();
+    assert!(
+        calls.is_empty(),
+        "committing 33 issues must make zero provider calls: {calls:?}"
+    );
+
+    // Every confirmed identity stores only the lightweight roster metadata.
+    let conn = state.pool.get().await.unwrap();
+    let has_deep_metadata: bool = conn
+        .query_one(
+            "SELECT EXISTS (
+                SELECT 1 FROM issue_external_identity_mappings m
+                JOIN external_identities e ON e.id = m.external_identity_id
+                WHERE m.issue_id = ANY($1::integer[])
+                  AND (jsonb_array_length(
+                           COALESCE(e.metadata_json::jsonb->'creator_credits', '[]'::jsonb)) > 0
+                       OR e.metadata_json::jsonb ? 'deep_metadata_refreshed_at'))",
+            &[&fixture.safe_issue_ids()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !has_deep_metadata,
+        "bulk import must not store hydrated credits or a deep-fetch timestamp"
+    );
+
+    fixture.clear();
+}
+
+#[tokio::test]
+async fn series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes() {
+    let (state, token, csrf, _guard) = setup().await;
+    let user_id = me_id(&state, &token).await;
+    let fixture = SafeSeriesFixture::new("4050-5171", 51710, 517101);
+    fixture.install();
+    fixture.seed(&state, user_id).await;
+
+    let (status, preview) = post_json(
+        &state,
+        &token,
+        &csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let preview_token = preview["preview_token"]
+        .as_str()
+        .expect("available scope mints a preview token")
+        .to_string();
+    let approved = fixture.safe_row_ids();
+
+    // Approving the excluded_special row alongside the safe rows is refused
+    // before any write. Unsafe rows are never bulk-confirmed.
+    let mut unsafe_selection = approved.clone();
+    unsafe_selection.push(format!("issue:{}", fixture.unsafe_issue_id()));
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5170-unsafe", unsafe_selection),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["detail"], "invalid_approved_row", "{body}");
+
+    // Provider inventory rows are not owned issues and cannot be approved.
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(
+            &preview_token,
+            "qa-5170-inventory",
+            vec!["roster:600034".to_string()],
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["detail"], "invalid_approved_row", "{body}");
+
+    // A tampered token fails signature verification.
+    let tampered = preview_token.replace("4050-5171", "4050-5172");
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&tampered, "qa-5170-tampered", approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["detail"], "invalid_preview_token", "{body}");
+
+    // Cross-owner commit: the token is bound to the reader who previewed.
+    let (other_token, other_csrf) = create_test_user(&state, "ntt-other-owner").await;
+    let (status, body) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5170-cross-owner", approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["detail"], "invalid_preview_token", "{body}");
+    let (status, other_preview) = post_json(
+        &state,
+        &other_token,
+        &other_csrf,
+        PREVIEW_URI,
+        fixture.preview_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_preview}");
+    assert_eq!(
+        other_preview["scope"]["status"], "unavailable",
+        "{other_preview}"
+    );
+    assert!(other_preview["preview_token"].is_null(), "{other_preview}");
+
+    // Changing the underlying plan after preview makes the token stale. The
+    // commit is rejected with zero partial mutations, even with a fresh key.
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+         VALUES (517199, 51710, '36', 35, 'unread', NOW())",
+        &[],
+    )
+    .await
+    .unwrap();
+    let (status, body) = post_json(
+        &state,
+        &token,
+        &csrf,
+        COMMIT_URI,
+        fixture.commit_request(&preview_token, "qa-5170-stale-empty", approved.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["detail"], "preview_stale", "{body}");
+
+    assert_eq!(
+        fixture.mapping_count(&state).await,
+        0,
+        "no partial mutation"
+    );
+    assert_eq!(
+        fixture.receipt_count(&state).await,
+        0,
+        "no receipt on refusal"
+    );
+    fixture.clear();
+}
+
 #[tokio::test]
 async fn project_preview_projects_plan_and_enforces_ownership() {
     let (state, token, csrf, _guard) = setup().await;
@@ -3025,7 +3549,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
     .await
     .unwrap();
     drop(conn);
-    let uri = "/api/v1/continuity-plans/700/reading-orders/project-preview";
+    let uri = "/api/v2/continuityPlans/700:previewReadingOrderProjection";
 
     let (status, _) = raw_request(&state, "POST", uri, None, &csrf, "{}").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -3051,7 +3575,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
         &state,
         &token,
         &csrf,
-        "/api/v1/continuity-plans/701/reading-orders/project-preview",
+        "/api/v2/continuityPlans/701:previewReadingOrderProjection",
         json!({"reading_order_id": 800}),
     )
     .await;
@@ -3090,7 +3614,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
         &state,
         &token,
         &csrf,
-        "/api/v1/continuity-plans/9999/reading-orders/project-preview",
+        "/api/v2/continuityPlans/9999:previewReadingOrderProjection",
         json!({"reading_order_id": 800}),
     )
     .await;
@@ -3109,7 +3633,7 @@ async fn project_preview_projects_plan_and_enforces_ownership() {
         &state,
         &token,
         &csrf,
-        "/api/v1/continuity-plans/abc/reading-orders/project-preview",
+        "/api/v2/continuityPlans/abc:previewReadingOrderProjection",
         json!({"reading_order_id": 800}),
     )
     .await;

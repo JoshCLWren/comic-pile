@@ -3131,6 +3131,31 @@
         ]
       }
     },
+    "/api/v2/cron/release-sync": {
+      "get": {
+        "tags": [
+          "reading-plan-sync"
+        ],
+        "summary": "Documentation-only operation for the secret-gated scheduled cron moved to\ncanonical v2 by #5958. The handler and `CRON_SECRET` gate are unchanged.",
+        "operationId": "scheduled_release_sync_cron",
+        "responses": {
+          "200": {
+            "description": "Multi-owner release sync report"
+          },
+          "401": {
+            "description": "Missing or invalid CRON_SECRET bearer"
+          },
+          "503": {
+            "description": "Cron secret not configured or database unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/demo-roll": {
       "get": {
         "tags": [
@@ -5405,6 +5430,177 @@
           },
           "503": {
             "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/replacements": {
+      "post": {
+        "tags": [
+          "reading-lists"
+        ],
+        "summary": "`POST /api/v2/reading-lists/{list_id}/replacements`",
+        "description": "Commits one owner-scoped transaction. A stale list version, stale source\nhash/revision, or an unapproved removal of a saved manual entry fails before\nany row is touched. On success a list-only snapshot is retained for Undo.",
+        "operationId": "replacement_commit",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "description": "Explicit owned Reading List id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplacementCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replacement committed with a reversible snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementCommitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Reading List or CBL source not found"
+          },
+          "409": {
+            "description": "Stale source/list version or unapproved manual removal; nothing changed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/replacements:preview": {
+      "post": {
+        "tags": [
+          "reading-lists"
+        ],
+        "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:preview`",
+        "description": "Read-only. Shows the exact owned list, the source-evaluated after state,\nmanual extras that would be dropped, and overlap choices. No rows are\nwritten, so canceling the review cannot change the list.",
+        "operationId": "replacement_preview",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "description": "Explicit owned Reading List id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplacementPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only before/after replacement review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Reading List or CBL source not found"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/reading-lists/{list_id}/replacements:undo": {
+      "post": {
+        "tags": [
+          "reading-lists"
+        ],
+        "summary": "`POST /api/v2/reading-lists/{list_id}/replacements:undo`",
+        "description": "Restores only list membership, ordering, gating intents and overlap choices\nfrom the retained snapshot. Read events, ratings, collections, other lists\nand all physical Issues are untouched. A changed list version fails closed.",
+        "operationId": "replacement_undo",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "description": "Explicit owned Reading List id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplacementUndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "List-only snapshot restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementUndoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Reading List or snapshot not found"
+          },
+          "409": {
+            "description": "List changed after replacement; nothing changed"
           }
         },
         "security": [
@@ -8477,7 +8673,7 @@
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Unknown theme id"
+            "description": "Invalid request body"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -9040,9 +9236,7 @@
           "pool_reason",
           "snoozed_threads",
           "snoozed_count",
-          "snoozed_thread_ids",
-          "skipped_thread_ids",
-          "skipped_threads"
+          "snoozed_thread_ids"
         ],
         "properties": {
           "active_thread": {
@@ -9107,19 +9301,6 @@
           },
           "session_mode": {
             "$ref": "#/components/schemas/BootstrapSessionMode"
-          },
-          "skipped_thread_ids": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          "skipped_threads": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BootstrapThreadSummary"
-            }
           },
           "snoozed_count": {
             "type": "integer",
@@ -14396,6 +14577,17 @@
             "type": "integer",
             "format": "int32"
           },
+          "metadata_hydration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataHydration",
+                "description": "Truthful result of the synchronous metadata hydration attempted for the\nexact imported issue after it commits (#5840). Omitted when no attempt was\nmade, which keeps the response contract unchanged for callers without it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "position": {
             "type": [
               "integer",
@@ -15134,6 +15326,17 @@
             "type": "integer",
             "format": "int32"
           },
+          "metadata_hydration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataHydration",
+                "description": "Truthful result of the synchronous metadata hydration that `identity:confirm`\nand `identity:replace` attempt after the mapping commits (#5840). Always\nomitted on reads and on operations that never hydrate, so the frozen\nread wire contract is unchanged."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "thread_id": {
             "type": "integer",
             "format": "int32"
@@ -15637,11 +15840,47 @@
           }
         }
       },
+      "MetadataHydration": {
+        "type": "object",
+        "description": "Outcome plus the provider-requested delay before another explicit Retry.",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/MetadataHydrationOutcome"
+          },
+          "retry_after_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MetadataHydrationOutcome": {
+        "type": "string",
+        "description": "Terminal, user-visible result of one synchronous ComicVine metadata\nhydration attempt (#5840). The vocabulary is the one the frontend Retry\nflow already renders; `persist_failed` is the only addition and falls\nthrough to its generic failure copy.",
+        "enum": [
+          "complete",
+          "no_credits",
+          "not_confirmed",
+          "provider_not_configured",
+          "provider_unavailable",
+          "rate_limited",
+          "timeout",
+          "invalid_response",
+          "persist_failed"
+        ]
+      },
       "MetadataRefreshResponse": {
         "type": "object",
         "required": [
           "issue_id",
-          "refreshed"
+          "refreshed",
+          "outcome"
         ],
         "properties": {
           "comicvine_issue_id": {
@@ -15654,8 +15893,21 @@
             "type": "integer",
             "format": "int32"
           },
+          "outcome": {
+            "$ref": "#/components/schemas/MetadataHydrationOutcome"
+          },
           "refreshed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "`true` only when this attempt stored a truthful metadata state\n(`outcome` is `complete` or `no_credits`)."
+          },
+          "retry_after_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Provider-requested delay before another explicit Retry, when throttled.",
+            "minimum": 0
           }
         }
       },
@@ -17720,6 +17972,14 @@
           "label": {
             "type": "string"
           },
+          "list_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Reading List that owns an order/hold blocker, when one exists."
+          },
           "thread_id": {
             "type": "integer",
             "format": "int32"
@@ -19362,6 +19622,377 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ReplacementCommitRequest": {
+        "type": "object",
+        "description": "Transactional replacement commit. The target is the URL path list ID; this\nbody carries only source provenance and the reader's reviewed choices.",
+        "required": [
+          "source_list_id",
+          "content_hash",
+          "revision_sha",
+          "expected_updated_at",
+          "issue_ids"
+        ],
+        "properties": {
+          "confirm_manual_removals": {
+            "type": "boolean",
+            "description": "Reader-approved removal of saved manual entries. Without this, omitting\na saved manual entry is rejected so nothing is silently discarded."
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "entry_decisions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "entry_intents": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Per-entry gating intents. Retained entries keep their current intent when\nan intent is not supplied.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReplacementEntryIntent"
+            },
+            "propertyNames": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "Version token read from the preview; a changed list is a 409 with no writes."
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Replaying an identical request returns its original snapshot."
+          },
+          "issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Exact reviewed membership in the intended final order."
+          },
+          "overlap_decisions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value",
+                "description": "Approved overlap decisions (same shape as the overlap-decisions API)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision_sha": {
+            "type": "string"
+          },
+          "series_decisions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "source_list_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReplacementCommitResponse": {
+        "type": "object",
+        "required": [
+          "target_list_id",
+          "snapshot_id",
+          "updated_at",
+          "applied_issue_ids",
+          "preserved_manual_issue_ids"
+        ],
+        "properties": {
+          "applied_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "preserved_manual_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Snapshot ID to pass to Undo (the latest un-undone snapshot is used when\nno snapshot ID is supplied)."
+          },
+          "target_list_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "ReplacementEntryIntent": {
+        "type": "object",
+        "properties": {
+          "checkpoint_target_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "gate": {
+            "type": "string"
+          },
+          "is_checkpoint": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReplacementEntryView": {
+        "type": "object",
+        "description": "One projected list entry. `gate`/`skipped`/checkpoint intents are carried so\nan Undo restores the exact stored list rather than just issue membership.",
+        "required": [
+          "issue_id",
+          "position",
+          "series_name",
+          "issue_number",
+          "is_checkpoint",
+          "gate",
+          "skipped"
+        ],
+        "properties": {
+          "checkpoint_target_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "gate": {
+            "type": "string"
+          },
+          "is_checkpoint": {
+            "type": "boolean"
+          },
+          "issue_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issue_number": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "True when the entry is a reader-added comic absent from the source CBL."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "True when the entry was on the list before the reviewed replacement."
+          },
+          "series_name": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReplacementPreviewRequest": {
+        "type": "object",
+        "description": "Read-only, explicit-target preview request.",
+        "required": [
+          "source_list_id"
+        ],
+        "properties": {
+          "entry_decisions": {
+            "type": "object",
+            "description": "Per-occurrence include/exclude overrides keyed by `cbl_entry_id`.",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "series_decisions": {
+            "type": "object",
+            "description": "Series-level include/exclude overrides keyed by series group ID.",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "source_list_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stable `cbl_source_lists` ID of the globally shared CBL."
+          }
+        }
+      },
+      "ReplacementPreviewResponse": {
+        "type": "object",
+        "required": [
+          "target_list_id",
+          "target_list_name",
+          "source_list_id",
+          "content_hash",
+          "revision_sha",
+          "expected_updated_at",
+          "before",
+          "after",
+          "omitted_manual_issue_ids",
+          "unresolved_count",
+          "adoption_entries",
+          "overlap_decisions"
+        ],
+        "properties": {
+          "adoption_entries": {
+            "type": "object",
+            "description": "Exact source/overlap choices projected from the canonical evaluator."
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementEntryView"
+            }
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementEntryView"
+            }
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "expected_updated_at": {
+            "type": "string",
+            "description": "Send this exact token back as `expected_updated_at` on commit."
+          },
+          "omitted_manual_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Saved entries absent from the source that would be dropped unless the\nreader explicitly approves their removal on commit."
+          },
+          "overlap_decisions": {
+            "type": "object",
+            "description": "Overlap choices already saved for this list; restored on Undo."
+          },
+          "revision_sha": {
+            "type": "string"
+          },
+          "source_list_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target_list_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The exact owned list this preview targets (never inferred by name)."
+          },
+          "target_list_name": {
+            "type": "string"
+          },
+          "unresolved_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Source rows that could not be resolved to a canonical owned Issue."
+          }
+        }
+      },
+      "ReplacementUndoRequest": {
+        "type": "object",
+        "required": [
+          "expected_updated_at"
+        ],
+        "properties": {
+          "expected_updated_at": {
+            "type": "string",
+            "description": "Version token from the replacement commit; a later edit makes Undo a\n409 so a snapshot can never overwrite newer reader work."
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snapshot_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional exact snapshot; defaults to the latest un-undone snapshot."
+          }
+        }
+      },
+      "ReplacementUndoResponse": {
+        "type": "object",
+        "required": [
+          "target_list_id",
+          "snapshot_id",
+          "updated_at",
+          "restored_issue_ids"
+        ],
+        "properties": {
+          "replayed": {
+            "type": "boolean",
+            "description": "True when an exact retry returned the original Undo response."
+          },
+          "restored_issue_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target_list_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": "string"
           }
         }
       },
@@ -21866,7 +22497,6 @@
           "die_size",
           "result",
           "offset",
-          "snoozed_count",
           "restored"
         ],
         "properties": {
@@ -21939,10 +22569,6 @@
             "type": "integer",
             "format": "int32"
           },
-          "snoozed_count": {
-            "type": "integer",
-            "format": "int32"
-          },
           "thread_id": {
             "type": "integer",
             "format": "int32"
@@ -21985,27 +22611,15 @@
       },
       "UserPreferencesPatchRequest": {
         "type": "object",
-        "description": "Partial update of the authenticated user's preferences.\n\n`theme` is optional: when omitted or explicit JSON null the current\npreference is left unchanged and a missing row is seeded with the\ndefault, exactly like the Python `UserPreferencesPatchRequest`.",
-        "properties": {
-          "theme": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
+        "description": "Partial update of the authenticated user's preferences.\n\nThe request is intentionally empty. Serde ignores legacy unknown fields, so\nan older client that still sends `theme` cannot restore or persist a retired\nappearance preference."
       },
       "UserPreferencesResponse": {
         "type": "object",
-        "description": "Current preference values for the authenticated user.",
+        "description": "Current preference values for the authenticated user.\n\nNight Shift is fixed, so no appearance field is exposed. The user id keeps\nthe existing endpoint shape available for unrelated preference fields.",
         "required": [
-          "theme",
           "user_id"
         ],
         "properties": {
-          "theme": {
-            "type": "string"
-          },
           "user_id": {
             "type": "integer",
             "format": "int32"

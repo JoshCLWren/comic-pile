@@ -23,6 +23,14 @@ import type { RatingThread } from '../pages/RollPage/types'
 
 const PENDING_THREAD_ID = 8
 
+/** A committed Roll Again response: the stepped die and the new offer. */
+const COMMITTED_SNOOZE = {
+  current_die: 8,
+  pending_thread_id: 9,
+  reading_mode_suggested: false,
+  correction: null,
+}
+
 function bootstrapState(pendingThreadId: number | null): RollBootstrapResponse {
   return {
     session_id: 1,
@@ -46,8 +54,6 @@ function bootstrapState(pendingThreadId: number | null): RollBootstrapResponse {
     roll_pool: [],
     snoozed_threads: [],
     snoozed_count: 0,
-    skipped_thread_ids: [],
-    skipped_threads: [],
   }
 }
 
@@ -85,7 +91,7 @@ function makeApis() {
     protectedApi: { rate: vi.fn(), snooze: vi.fn(), bootstrap: vi.fn() },
     cacheEffects: {
       applyRatedThreadCache: vi.fn(),
-      invalidateCurrentSessionAfterSnooze: vi.fn().mockResolvedValue(undefined),
+      invalidateRollResourcesAfterSnooze: vi.fn().mockResolvedValue(undefined),
     },
   }
 }
@@ -157,7 +163,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
   it('rating view: one snooze request and one bootstrap request across a macrotask', async () => {
     const apis = makeApis()
     apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(null)))
-    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(undefined))
+    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered } = renderSnoozeFlow(apis)
     await settleInitialBootstrap(apis, rendered)
 
@@ -180,7 +186,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
   it('action sheet: one snooze request and one bootstrap request across a macrotask', async () => {
     const apis = makeApis()
     apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(PENDING_THREAD_ID)))
-    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(undefined))
+    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered } = renderSnoozeFlow(apis)
     await settleInitialBootstrap(apis, rendered)
 
@@ -203,7 +209,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     const apis = makeApis()
     const refreshFailure = new Error('bootstrap unavailable')
     apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(null)))
-    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(undefined))
+    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered, onRefreshFailed } = renderSnoozeFlow(apis)
     await settleInitialBootstrap(apis, rendered)
     apis.bootstrapApi.get.mockImplementation(() => Promise.reject(refreshFailure))
@@ -230,7 +236,7 @@ describe('successful Roll snooze issues one authoritative bootstrap refresh', ()
     const apis = makeApis()
     const refreshFailure = new Error('bootstrap unavailable')
     apis.bootstrapApi.get.mockImplementation(() => afterMacrotask(bootstrapState(PENDING_THREAD_ID)))
-    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(undefined))
+    apis.protectedApi.snooze.mockImplementation(() => afterMacrotask(COMMITTED_SNOOZE))
     const { rendered, onSnoozeRefreshFailed } = renderSnoozeFlow(apis)
     await settleInitialBootstrap(apis, rendered)
     apis.bootstrapApi.get.mockImplementation(() => Promise.reject(refreshFailure))

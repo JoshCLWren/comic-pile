@@ -82,8 +82,6 @@ const bootstrapData: any = {
     next_issue_number: '5',
   },
   snoozed_count: 0,
-  skipped_thread_ids: [],
-  skipped_threads: [],
 }
 
 const rateResponse = {

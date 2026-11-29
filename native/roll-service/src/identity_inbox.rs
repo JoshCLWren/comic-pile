@@ -2307,12 +2307,10 @@ mod tests {
     /// A raw admin connection is needed only to simulate production's stale
     /// status constraint; the handler itself still runs as the DML-only role.
     async fn admin_client() -> tokio_postgres::Client {
-        let (client, connection) = tokio_postgres::connect(
-            &test_support::required_test_admin_url(),
-            tokio_postgres::NoTls,
-        )
-        .await
-        .expect("admin test connection");
+        let (client, connection) =
+            tokio_postgres::connect(&test_support::process_admin_url(), tokio_postgres::NoTls)
+                .await
+                .expect("admin test connection");
         tokio::spawn(async move {
             let _ = connection.await;
         });

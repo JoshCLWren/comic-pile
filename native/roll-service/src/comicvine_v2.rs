@@ -23,7 +23,10 @@
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
-    comicvine_provider::{hydrate_confirmed_identity_inline, ProviderFailure},
+    comicvine_provider::{
+        hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
+        ProviderFailure,
+    },
     comicvine_resolution::SeriesImportStatusResponse,
     db,
     thread_issues::natural_issue_order,
@@ -186,6 +189,12 @@ pub struct IssueIdentityResponse {
     pub confirmed_mappings: Vec<IssueIdentityMapping>,
     pub candidate_mappings: Vec<IssueIdentityMapping>,
     pub has_unresolved: bool,
+    /// Truthful result of the synchronous metadata hydration that `identity:confirm`
+    /// and `identity:replace` attempt after the mapping commits (#5840). Always
+    /// omitted on reads and on operations that never hydrate, so the frozen
+    /// read wire contract is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata_hydration: Option<MetadataHydration>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -208,8 +217,13 @@ pub struct MetadataCorrectionsResponse {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct MetadataRefreshResponse {
     pub issue_id: i32,
+    /// `true` only when this attempt stored a truthful metadata state
+    /// (`outcome` is `complete` or `no_credits`).
     pub refreshed: bool,
     pub comicvine_issue_id: Option<String>,
+    pub outcome: MetadataHydrationOutcome,
+    /// Provider-requested delay before another explicit Retry, when throttled.
+    pub retry_after_seconds: Option<u32>,
 }
 
 /// Python `ConfirmIdentityRequest` (lax `int`).
@@ -264,6 +278,11 @@ pub struct ImportIssueResponse {
     pub reading_order_id: Option<i32>,
     pub position: Option<i32>,
     pub total_items: Option<i32>,
+    /// Truthful result of the synchronous metadata hydration attempted for the
+    /// exact imported issue after it commits (#5840). Omitted when no attempt was
+    /// made, which keeps the response contract unchanged for callers without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata_hydration: Option<MetadataHydration>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -987,6 +1006,7 @@ async fn identity_state(
         confirmed_mappings: confirmed,
         candidate_mappings: candidates,
         has_unresolved,
+        metadata_hydration: None,
     })
 }
 
@@ -1053,7 +1073,7 @@ async fn lock_owned_issue(tx: &Transaction<'_>, user: i32, issue_id: i32) -> Res
 async fn upsert_issue_identity(
     tx: &Transaction<'_>,
     comicvine_issue_id: i32,
-) -> Result<i32, ApiError> {
+) -> Result<(i32, String), ApiError> {
     let external_id = comicvine_issue_id.to_string();
     let external_url = format!("https://comicvine.gamespot.com/issue/4000-{comicvine_issue_id}/");
     let row = tx
@@ -1068,7 +1088,10 @@ async fn upsert_issue_identity(
         )
         .await
         .map_err(db::query_error)?;
-    Ok(row.get(0))
+    // Hand back the identity the mapping transaction actually resolved. The
+    // hydration guard must compare against that value, never a freshly parsed
+    // copy of the request, so a response can only report the identity it wrote.
+    Ok((row.get(0), external_id))
 }
 
 /// Python `link_issue_external_identity(status="confirmed")` for an issue row
@@ -1080,8 +1103,8 @@ async fn link_with_source(
     issue_id: i32,
     comicvine_issue_id: i32,
     evidence_source: &str,
-) -> Result<i32, ApiError> {
-    let identity_id = upsert_issue_identity(tx, comicvine_issue_id).await?;
+) -> Result<(i32, String), ApiError> {
+    let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
     let conflicting = tx
         .query_opt(
             "SELECT m.id FROM issue_external_identity_mappings m \
@@ -1110,19 +1133,22 @@ async fn link_with_source(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(identity_id)
+    Ok((identity_id, external_id))
 }
 
 /// Confirm one user-selected identity. There is no enqueue or side-effect
 /// scheduling: hydration is request-driven and runs after commit in the
-/// handler (or explicitly through `metadata:refresh` / Retry).
+/// handler (or explicitly through `metadata:refresh` / Retry). Returns the
+/// external id resolved by the mapping transaction so hydration can bind to
+/// exactly the identity this response confirms.
 async fn link_confirmed(
     tx: &Transaction<'_>,
     issue_id: i32,
     comicvine_issue_id: i32,
-) -> Result<(), ApiError> {
-    link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
-    Ok(())
+) -> Result<String, ApiError> {
+    let (_identity_id, external_id) =
+        link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
+    Ok(external_id)
 }
 
 // ---------------------------------------------------------------------------
@@ -1316,38 +1342,53 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
-    let response = identity_state(&tx, user.id(), issue_id).await?;
+    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
     // on a small pool the handler holding it would starve the hydrator.
     drop(connection);
-    hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, false).await;
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user.id(),
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
     Ok(Json(response))
 }
 
 /// Best-effort synchronous creator-credit hydration after a confirmed mapping
 /// commits. The provider key lookup stays at the mutation boundary; on failure
 /// the stored metadata is preserved and the user can retry explicitly.
+///
+/// Returns `None` when no credential is configured: no attempt was made, so
+/// the response must omit its hydration field and keep the frozen wire shape.
+/// `expected_external_id` is the identity the caller's response describes; a
+/// remap before hydration's first lookup is rejected as `not_confirmed`.
 async fn hydrate_confirmed_identity_if_configured(
     state: &AppState,
     user_id: i32,
     issue_id: i32,
+    expected_external_id: Option<&str>,
     started: Instant,
     force: bool,
-) {
-    let Some(api_key) = crate::comicvine_provider::provider_api_key() else {
-        return;
-    };
-    hydrate_confirmed_identity_inline(
-        state,
-        user_id,
-        issue_id,
-        inline_hydration_budget(started.elapsed()),
-        &api_key,
-        force,
+) -> Option<MetadataHydration> {
+    let api_key = crate::comicvine_provider::provider_api_key()?;
+    Some(
+        hydrate_confirmed_identity_inline_for(
+            state,
+            user_id,
+            issue_id,
+            expected_external_id,
+            inline_hydration_budget(started.elapsed()),
+            &api_key,
+            force,
+        )
+        .await,
     )
-    .await;
 }
 
 /// `POST /api/v2/comicvine/issues/{issue_id}/identity:replace` (Python
@@ -1384,11 +1425,19 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
-    let response = identity_state(&tx, user.id(), issue_id).await?;
+    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
-    hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, false).await;
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user.id(),
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
     Ok(Json(response))
 }
 
@@ -1550,17 +1599,28 @@ pub async fn refresh_metadata(
         .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
     let comicvine_issue_id: Option<String> = identity_row.map(|row| row.get(0));
-    let refreshed = comicvine_issue_id.is_some();
     // Release the pooled connection before hydration checks one out; on a
     // small pool holding it here would starve the awaited provider request.
     drop(connection);
-    if comicvine_issue_id.is_some() {
-        hydrate_confirmed_identity_if_configured(&state, user.id(), issue_id, started, true).await;
-    }
+    let hydration = match comicvine_issue_id.as_deref() {
+        Some(expected) => hydrate_confirmed_identity_if_configured(
+            &state,
+            user.id(),
+            issue_id,
+            Some(expected),
+            started,
+            true,
+        )
+        .await
+        .unwrap_or_else(|| MetadataHydration::of(MetadataHydrationOutcome::ProviderNotConfigured)),
+        None => MetadataHydration::of(MetadataHydrationOutcome::NotConfirmed),
+    };
     Ok(Json(MetadataRefreshResponse {
         issue_id,
-        refreshed,
+        refreshed: hydration.is_terminal_success(),
         comicvine_issue_id,
+        outcome: hydration.outcome,
+        retry_after_seconds: hydration.retry_after_seconds,
     }))
 }
 
@@ -1677,6 +1737,7 @@ pub async fn import_issue(
     user: AuthenticatedUser,
     request: Result<Json<ImportIssueRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ImportIssueResponse>), ApiError> {
+    let started = Instant::now();
     let Json(request) = request.map_err(|_| validation_failed())?;
     // Python `title: Field(min_length=1, max_length=200)` bounds the raw
     // string; the service then stores `title.strip()` (possibly empty).
@@ -1786,8 +1847,8 @@ pub async fn import_issue(
         .await
         .map_err(db::query_error)?;
     let issue_id: i32 = issue_row.get(0);
-    // Python `confirm_comicvine_identity` (no post-commit hydration on import).
-    let external_identity_id =
+    // Hydration for the exact imported issue runs after the commit below.
+    let (external_identity_id, expected) =
         link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
     let mut response = ImportIssueResponse {
         thread_id,
@@ -1796,6 +1857,7 @@ pub async fn import_issue(
         reading_order_id: None,
         position: None,
         total_items: None,
+        metadata_hydration: None,
     };
     if let Some(order_id) = request.reading_order_id {
         let items = tx
@@ -1822,6 +1884,21 @@ pub async fn import_issue(
         response.total_items = Some(items.len() as i32 + 1);
     }
     tx.commit().await.map_err(db::query_error)?;
+    // One bounded, awaited provider fetch for this exact issue only. It runs
+    // after the commit, outside any transaction or lock, and a failure never
+    // undoes the import. (Series import deliberately does not fan out.)
+    drop(connection);
+    // `None` means no credential, so no attempt was made: keep the original
+    // wire shape instead of inventing a `provider_not_configured` result.
+    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+        &state,
+        user.id(),
+        issue_id,
+        Some(&expected),
+        started,
+        false,
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(response)))
 }
 

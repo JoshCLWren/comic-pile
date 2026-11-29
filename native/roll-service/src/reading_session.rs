@@ -72,8 +72,6 @@ pub struct ReadingSession {
 #[derive(Debug, Serialize)]
 pub struct SessionBootstrap {
     pub session: ReadingSession,
-    pub current_die: i32,
-    pub automatic_die: i32,
     pub created: bool,
 }
 fn corrupt() -> ApiError {
@@ -260,38 +258,6 @@ pub fn automatic_die_after(die_after: i32, context: &Value) -> i32 {
         .map(|v| v as i32)
         .unwrap_or(die_after)
 }
-pub(crate) async fn dice(
-    tx: &Transaction<'_>,
-    session: &ReadingSession,
-) -> Result<(i32, i32), ApiError> {
-    let row = tx.query_opt("SELECT die_after, context::text FROM events WHERE session_id = $1
-      AND type IN ('rate','snooze','undo') AND die_after IS NOT NULL ORDER BY timestamp DESC, id DESC LIMIT 1",
-      &[&session.id]).await.map_err(session_error)?;
-    let (automatic, had_die_event) = if let Some(row) = row {
-        let context: Option<&str> = row.try_get(1).map_err(session_error)?;
-        (
-            automatic_die_after(
-                row.try_get(0).map_err(session_error)?,
-                &context
-                    .and_then(|s| serde_json::from_str(s).ok())
-                    .unwrap_or(Value::Null),
-            ),
-            true,
-        )
-    } else {
-        (session.start_die, false)
-    };
-    // Event-derived die wins (#4352): the manual_die column is a legacy
-    // fallback only when the session has no die-changing events. Python
-    // truthiness: a legacy zero override is not a manual selection.
-    let current = if had_die_event {
-        automatic
-    } else {
-        session.manual_die.filter(|v| *v != 0).unwrap_or(automatic)
-    };
-    Ok((current, automatic))
-}
-
 /// Same IANA tzdata as Python ZoneInfo. Reject path traversal before filesystem lookup.
 /// Deployments must install tzdata; invalid/missing browser zones are a soft failure.
 pub fn browser_timezone(value: &str) -> Option<String> {
@@ -467,13 +433,10 @@ async fn bootstrap_once(
         }
         // Read-only bootstrap: do not infer bandwidth, checkpoint, or persist timezone.
         // Timezone is returned as stored; client preference is not persisted on GET.
-        let (current_die, automatic_die) = dice(&tx, &session).await?;
         // Rollback to guarantee zero writes for the GET path.
         tx.rollback().await.map_err(session_error)?;
         Ok(SessionBootstrap {
             session,
-            current_die,
-            automatic_die,
             created: false,
         })
     })
@@ -690,14 +653,8 @@ async fn initialize_once(
             .map_err(session_error)?;
             session.timezone = Some(zone);
         }
-        let (current_die, automatic_die) = dice(&tx, &session).await?;
         tx.commit().await.map_err(session_error)?;
-        Ok(SessionBootstrap {
-            session,
-            current_die,
-            automatic_die,
-            created,
-        })
+        Ok(SessionBootstrap { session, created })
     })
     .await;
     match result {

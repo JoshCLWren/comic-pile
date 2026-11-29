@@ -98,8 +98,6 @@ const pendingBootstrap = {
   roll_pool: [],
   snoozed_threads: [],
   snoozed_count: 0,
-  skipped_thread_ids: [],
-  skipped_threads: [],
 }
 
 // SAFETY: The mocked useRollBootstrap return value is read by the page hooks;
