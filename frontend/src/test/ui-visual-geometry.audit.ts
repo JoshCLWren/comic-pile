@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Locator, Page, Route } from '@playwright/test'
+import type { components } from '../generated/openapi'
 import { expect, test } from './fixtures'
 import {
   captureRenderedAudit,
@@ -78,6 +79,17 @@ type Scenario = {
   prepare?: (page: Page) => Promise<void>
   afterCapture?: (page: Page) => Promise<void>
 }
+
+/** Generated cards contract: the fixture rewrites cover URLs but keeps its shape. */
+type IssueCardsPayload = components['schemas']['IssueCardsResponse']
+
+/** Parsed GitHub event fields used only for audit provenance metadata. */
+type GithubEventPayload = {
+  pull_request?: { base?: { sha?: string } }
+}
+
+/** IHDR dimensions read from a captured PNG before evidence is written. */
+type PngDimensions = { width: number; height: number }
 
 async function stabilizeApiRoute(route: Route): Promise<void> {
   const response = await route.fetch()
@@ -166,7 +178,9 @@ async function installDeterministicRollArtwork(page: Page): Promise<RollArtworkF
       await route.fulfill({ response })
       return
     }
-    const payload = await response.json() as { items?: Array<Record<string, unknown>> }
+    // SAFETY: this route is the generated /api/v2/issues/cards response; only
+    // its known card fields are rewritten before the fixture fulfills it.
+    const payload = await response.json() as IssueCardsPayload
     const items = Array.isArray(payload.items) ? payload.items : []
     const rewritten = items.map((item) => {
       const issueId = Number(item.issue_id)
