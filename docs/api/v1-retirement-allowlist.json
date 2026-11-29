@@ -230,6 +230,7 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts"
       ]
     },
@@ -277,6 +278,7 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts"
       ]
     },
@@ -290,6 +292,7 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts"
       ]
     },
@@ -303,6 +306,7 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts"
       ]
@@ -318,12 +322,11 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-migration.ts",
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ]
@@ -340,12 +343,10 @@
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
         "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-migration.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ]
@@ -361,12 +362,11 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-migration.ts",
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ]
@@ -382,12 +382,11 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-migration.ts",
+        "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
-        "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ]
@@ -437,7 +436,7 @@
       "path": "/api/v1/threads/{thread_id}/exclude",
       "version": "v1",
       "owner_issue": 5704,
-      "disposition": "POST /api/v2/queue-exclusions | DELETE /api/v2/queue-exclusions/{exclusion_id}",
+      "disposition": "POST /api/v2/queue-exclusions (source omitted)",
       "rollout_status": "slice-open",
       "needs_owner_issue": false,
       "runtime": "native-rust",
@@ -1197,7 +1196,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-issues.ts"
+        "frontend/src/services/api-issues.ts",
+        "frontend/src/unit/api-threads.test.ts"
       ]
     },
     {
@@ -1210,7 +1210,10 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-issues.ts"
+        "frontend/src/services/api-issues.ts",
+        "frontend/src/unit/api-issues.test.ts",
+        "frontend/src/unit/api-threads.test.ts",
+        "frontend/src/unit/api.test.ts"
       ]
     },
     {

@@ -167,12 +167,12 @@ jobs:
           trap 'rm -rf "$bundle"' EXIT
           mkdir -p "$bundle/api" "$bundle/native/roll-service" "$bundle/native/migrate"
           cp Cargo.toml Cargo.lock build.rs "$bundle/"
-          cp api/native_roll.rs "$bundle/api/"
+          cp api/native_api.rs "$bundle/api/"
           cp native/roll-service/Cargo.toml "$bundle/native/roll-service/"
           cp -R native/roll-service/src "$bundle/native/roll-service/src"
           test ! -e "$bundle/native/roll-service/tests"
           # Cargo loads every declared workspace member's manifest (and needs
-          # its target sources) before building native_roll, so the migration
+          # its target sources) before building native_api, so the migration
           # crate must be present even though its binary is not built here.
           # The real Vercel bundle also contains it; .vercelignore only drops
           # tests/ and *.sql, which is why neither is copied above.
@@ -183,5 +183,5 @@ jobs:
           (
             cd "$bundle"
             COMICPILE_BUILD_SHA="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" \
-              cargo build --release --locked --bin native_roll
+              cargo build --release --locked --bin native_api
           )

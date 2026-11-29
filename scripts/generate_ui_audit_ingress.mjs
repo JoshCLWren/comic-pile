@@ -7,10 +7,22 @@
  */
 import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {canonicalNativeDest, RUST_DEST} from './vercel_builds.mjs';
+import {canonicalNativeDest, previousNativeDest, RUST_DEST} from './vercel_builds.mjs';
 
-// The whole /api surface is served by the single native Rust ingress, whether
-// the manifest spells it with the legacy or the future entrypoint name.
+// The whole /api surface is served by the single canonical native Rust ingress.
+// The temporary entrypoint alias is gone, so every other destination is
+// retired. The one exception is a bot-owned previous manifest whose Rust build
+// source still names the retired entrypoint: its matching route destinations
+// are migrated at the input boundary, never treated as a valid new fragment.
+function auditRoutes(config) {
+  const staleDest = previousNativeDest(config);
+  return config.routes.map(route => {
+    if (!Object.hasOwn(route, 'dest')) return route;
+    const dest = canonicalNativeDest(route.dest);
+    return staleDest !== null && dest === staleDest ? {...route, dest: RUST_DEST} : {...route, dest};
+  });
+}
+
 const RUST = {has: dest => canonicalNativeDest(dest) === RUST_DEST};
 const FALLBACK = '/api(?:/.*)?';
 const ALL_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -20,7 +32,7 @@ export function renderAuditIngress(config) {
   const expressions = [];
   let hasRustFallback = false;
   let nativeOperations = 0;
-  for (const route of config.routes) {
+  for (const route of auditRoutes(config)) {
     if (route.src === FALLBACK) {
       if (!RUST.has(route.dest)) throw new Error('API fallback must use Rust');
       hasRustFallback = true;
