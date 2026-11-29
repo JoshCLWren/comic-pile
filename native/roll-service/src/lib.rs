@@ -891,10 +891,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v1/threads/{thread_id}/restore",
             post(thread_lifecycle::restore_thread),
         )
-        .route(
-            "/api/v1/threads/{thread_id}/set-pending",
-            post(thread_lifecycle::set_pending_thread),
-        )
         // #5958: retired method pins. These paths overlap the still-owned
         // GET /api/v1/threads/{thread_id} catch-all; without explicit pins
         // axum's method fallback would answer 405 instead of the 404 the

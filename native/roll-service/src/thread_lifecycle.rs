@@ -7,7 +7,7 @@
 //! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
 //!   resource methods; the v1 pair remains mounted until live callers are
 //!   migrated and authenticated production proof exists)
-//! * `POST /api/v1/threads/{thread_id}/exclude`, `/restore`, `/set-pending`
+//! * `POST /api/v1/threads/{thread_id}/exclude`, `/restore`
 //! * `POST /api/v1/threads/reactivate`
 //! * `GET /api/v1/threads/stale`
 //! * `POST /api/v1/threads/check-duplicates`
@@ -25,8 +25,8 @@
 //! queue advisory lock and ownership scoping mirror them.
 //!
 //! Scope notes:
-//! * `stale` and `set-pending` resolve their candidate pool through the same
-//!   canonical Reading List evaluator as automatic Roll, unconditionally: no
+//! * `stale` resolves its candidate pool through the same canonical Reading
+//!   List evaluator as automatic Roll, unconditionally: no
 //!   `OPTION_E_ENABLED` mode switch, approval gate or stored `is_blocked`
 //!   fallback (issue #5525 A7/A16/A17). The dense Queue ordinal in lifecycle
 //!   responses keeps the preview's presentation contract for wire parity.
