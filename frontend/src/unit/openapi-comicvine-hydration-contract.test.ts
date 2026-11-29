@@ -42,6 +42,8 @@ describe('ComicVine hydration OpenAPI contract (#5923)', () => {
 
   it('exposes the full terminal vocabulary with a required outcome', () => {
     const source = readFileSync(join(import.meta.dirname, '../generated/openapi.json'), 'utf-8')
+    // SAFETY: openapi.json is a checked-in generated artifact and this test only
+    // reads the two schema fields it asserts below, so the narrow shape is sound.
     const schema = JSON.parse(source) as GeneratedSchema
     const vocabulary = schema.components.schemas.MetadataHydrationOutcome?.enum ?? []
     expect([...vocabulary]).toEqual([...EXPECTED_OUTCOMES])
