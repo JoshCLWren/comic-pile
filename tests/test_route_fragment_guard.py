@@ -228,49 +228,6 @@ def test_regeneration_scope_rejects_source_and_code_edits() -> None:
     assert violations == ["app/main.py", "docs/api/route-fragments/threads.json"]
 
 
-def test_regeneration_scope_allows_derived_census_and_catalogue_artifacts() -> None:
-    """Regeneration PRs may refresh census outputs and the v1 count catalogue.
-
-    The census JSON/report/allowlist are derived from the regenerated inventory
-    and the canonical v1 document must match its retained-operation count. The
-    workflow and guard tooling define that contract and may evolve with it.
-    """
-    changed = [
-        "vercel.json",
-        "docs/api/v2-route-inventory.json",
-        "docs/api/route-fragments/vercel-rewrites.json",
-        "docs/API_V1_CANONICAL.md",
-        "docs/api/live-route-census.json",
-        "docs/api/LIVE_ROUTE_CENSUS.md",
-        "docs/api/v1-retirement-allowlist.json",
-        ".github/workflows/regenerate-routes.yml",
-        "scripts/check_route_fragment_guard.py",
-        "tests/test_route_fragment_guard.py",
-    ]
-    assert guard.regenerated_pr_violations(changed, "base", "head") == []
-
-
-def test_regeneration_scope_still_rejects_unrelated_source_and_code() -> None:
-    """Allowing derived artifacts does not open bot PRs to unrelated edits."""
-    violations = guard.regenerated_pr_violations(
-        [
-            "vercel.json",
-            "docs/api/route-fragments/threads.json",
-            "app/main.py",
-            "frontend/src/App.tsx",
-            "docs/API.md",
-        ],
-        "base",
-        "head",
-    )
-    assert violations == [
-        "app/main.py",
-        "docs/API.md",
-        "docs/api/route-fragments/threads.json",
-        "frontend/src/App.tsx",
-    ]
-
-
 def test_regeneration_scope_requires_changed_artifacts() -> None:
     """Empty bot PRs do not satisfy the generated artifact contract."""
     assert guard.regenerated_pr_violations([], "base", "head")

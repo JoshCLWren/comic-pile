@@ -36,26 +36,6 @@ GENERATED_PATHS: Final = frozenset(
         "docs/api/route-fragments/vercel-rewrites.json",
     }
 )
-
-# Derived artifacts and contract tooling owned by the post-merge regeneration
-# workflow. The census generator (#5719) rebuilds its JSON, Markdown report and
-# retirement allowlist from the regenerated inventory, and the canonical v1
-# catalogue must track that inventory's retained-operation count. A regeneration
-# PR that leaves them stale fails the required `script-checks` and documentation
-# jobs. The workflow, this guard and its tests define the regeneration contract
-# and must be able to evolve with it. These paths are allowed only in the
-# trusted regeneration PR; ordinary PRs keep the fragment-only rule below.
-REGENERATION_CONTRACT_PATHS: Final = frozenset(
-    {
-        "docs/API_V1_CANONICAL.md",
-        "docs/api/LIVE_ROUTE_CENSUS.md",
-        "docs/api/live-route-census.json",
-        "docs/api/v1-retirement-allowlist.json",
-        ".github/workflows/regenerate-routes.yml",
-        "scripts/check_route_fragment_guard.py",
-        "tests/test_route_fragment_guard.py",
-    }
-)
 SOURCE_FRAGMENT_PREFIX: Final = "docs/api/route-fragments/"
 AGENTS_PATH: Final = "AGENTS.md"
 AGENTS_BEGIN_PREFIX: Final = "<!-- route-burndown:begin"
@@ -186,19 +166,8 @@ def regenerated_agents_only(base_text: str, head_text: str) -> bool:
 def regenerated_pr_violations(
     changed_files: list[str], base: str, head: str
 ) -> list[str]:
-    """Reject anything outside the regeneration contract, including AGENTS guidance.
-
-    Args:
-        changed_files: Repository-relative paths changed by the PR.
-        base: Base revision for the AGENTS.md block comparison.
-        head: Head revision for the AGENTS.md block comparison.
-
-    Returns:
-        Sorted violation labels; empty when the PR only carries regenerated
-        artifacts, their derived census/catalogue outputs and the tooling that
-        defines the regeneration contract.
-    """
-    allowed = GENERATED_PATHS | REGENERATION_CONTRACT_PATHS | {AGENTS_PATH}
+    """Reject anything outside bot-owned artifacts, including AGENTS guidance."""
+    allowed = GENERATED_PATHS | {AGENTS_PATH}
     violations = sorted(path for path in changed_files if path not in allowed)
     if not changed_files:
         violations.append("regeneration PR has no changed artifacts")
