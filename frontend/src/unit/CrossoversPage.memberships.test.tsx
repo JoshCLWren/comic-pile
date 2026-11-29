@@ -61,7 +61,6 @@ const crossover = {
 const thread = {
   id: 22,
   title: 'Nova',
-  format: 'single issues',
   issues_remaining: 3,
   total_issues: 3,
   queue_position: 4,
@@ -374,8 +373,8 @@ describe('CrossoversPage membership editing', () => {
   })
 
   it('distinguishes ambiguous series with counts in dropdown', async () => {
-    const starman = { ...thread, id: 99, title: 'Starman', format: 'single issues', issues_remaining: 61, total_issues: 80 }
-    const starmanV2 = { ...thread, id: 100, title: 'Starman (Vol. 2) (1994 - 2001)', format: 'single issues', issues_remaining: 5, total_issues: 10 }
+    const starman = { ...thread, id: 99, title: 'Starman', issues_remaining: 61, total_issues: 80 }
+    const starmanV2 = { ...thread, id: 100, title: 'Starman (Vol. 2) (1994 - 2001)', issues_remaining: 5, total_issues: 10 }
     threadApi.list.mockResolvedValue({ threads: [starman, starmanV2], next_page_token: null, active_count: 2 })
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /Annihilation.*2 members/ }))

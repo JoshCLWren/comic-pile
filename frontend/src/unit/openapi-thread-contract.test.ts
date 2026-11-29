@@ -9,8 +9,10 @@ type QueueThreadListResponse = components['schemas']['QueueThreadListResponse']
 type NativeThreadListResponse = components['schemas']['ThreadListResponse']
 
 describe('OpenAPI Thread contract adoption (#2781)', () => {
-  it('exports the thread detail response from OpenAPI', () => {
-    expectTypeOf<Thread>().toEqualTypeOf<ThreadDetail>()
+  it('exports the thread detail response from OpenAPI without the retired format field', () => {
+    // #6087 still owns the backend contract removal, so the generated schema
+    // retains the inert column. The frontend boundary hides it meanwhile.
+    expectTypeOf<Thread>().toEqualTypeOf<Omit<ThreadDetail, 'format'>>()
   })
 
   it('exports the queue thread list item from OpenAPI plus native extensions', () => {
@@ -19,7 +21,7 @@ describe('OpenAPI Thread contract adoption (#2781)', () => {
     // OpenAPI schema is bot-owned and may lag runtime fields until regenerated.
     expectTypeOf<
       Omit<ThreadListItem, 'queue_exclusion_group' | 'series_cover_image_url'>
-    >().toEqualTypeOf<QueueThreadListItem>()
+    >().toEqualTypeOf<Omit<QueueThreadListItem, 'format'>>()
     expectTypeOf<ThreadListItem['series_cover_image_url']>().toEqualTypeOf<string | null | undefined>()
     expectTypeOf<ThreadListItem['queue_exclusion_group']>().toEqualTypeOf<
       ThreadQueueExclusionGroup | null | undefined
@@ -28,12 +30,14 @@ describe('OpenAPI Thread contract adoption (#2781)', () => {
 
   it('exports the paginated queue thread list response from OpenAPI plus the native filtered count', () => {
     expectTypeOf<
-      Omit<ThreadListResponse, 'filtered_count'>
-    >().toEqualTypeOf<QueueThreadListResponse>()
+      Omit<ThreadListResponse, 'filtered_count' | 'threads'>
+    >().toEqualTypeOf<Omit<QueueThreadListResponse, 'threads'>>()
     expectTypeOf<ThreadListResponse['filtered_count']>().toEqualTypeOf<
       NativeThreadListResponse['filtered_count']
     >()
-    expectTypeOf<ThreadListResponse['threads']>().toEqualTypeOf<QueueThreadListItem[]>()
+    expectTypeOf<ThreadListResponse['threads']>().toEqualTypeOf<
+      Array<Omit<QueueThreadListItem, 'format'>>
+    >()
   })
 
   it('keeps the list item and the detail response distinct', () => {

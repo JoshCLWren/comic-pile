@@ -54,7 +54,6 @@ beforeEach(() => {
   protectedApi.rate.mockResolvedValue({
     id: 1,
     title: 'Test',
-    format: 'issue',
     issues_remaining: 1,
     total_issues: 1,
     queue_position: 1,
@@ -209,7 +208,7 @@ describe('data hooks', () => {
       expect(hook.result.current.data).toEqual(initialData)
     })
 
-    const refetchData = { ...initialData, current_die: 8, roll_pool: [{ id: 1, title: 'Test', format: 'Comic' }] }
+    const refetchData = { ...initialData, current_die: 8, roll_pool: [{ id: 1, title: 'Test' }] }
     bootstrapApi.get.mockResolvedValueOnce(refetchData)
     let refetchResult: unknown
     await act(async () => { refetchResult = await hook.result.current.refetch() })
