@@ -426,8 +426,8 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
         r#"
-        INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
-        VALUES (910, {user_id}, 'Owned Series', 'comic', 1, 1, 'active', 2, 'in_progress', NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES (910, {user_id}, 'Owned Series', 1, 1, 'active', 2, 'in_progress', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
         VALUES (9101, 910, '1', 0, 'unread', NOW()),
                (9102, 910, '2', 1, 'unread', NOW());
@@ -894,10 +894,10 @@ async fn seed_crossover_sentinel(state: &Arc<AppState>, user_id: i32) {
     conn.batch_execute(&format!(
         r#"
         INSERT INTO threads
-          (id, user_id, title, format, issues_remaining, queue_position, status,
+          (id, user_id, title, issues_remaining, queue_position, status,
            total_issues, reading_progress, created_at)
         VALUES
-          (351700, {user_id}, 'Existing crossover thread', 'comic', 1, 90, 'active',
+          (351700, {user_id}, 'Existing crossover thread', 1, 90, 'active',
            1, 'not_started', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
         VALUES (351701, 351700, '1', 0, 'unread', NOW());
@@ -1049,10 +1049,10 @@ async fn adoption_plan_reports_title_number_ambiguity_statuses() {
         VALUES
           (20, 20, 0, 'Ambiguous Series', '1', 2000, 2000, 20, 21, NOW());
 
-        INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
-          (920, {user_id}, 'Ambiguous Series', 'comic', 1, 90, 'active', 1, 'in_progress', NOW()),
-          (921, {user_id}, 'Ambiguous Series', 'comic', 1, 91, 'active', 1, 'in_progress', NOW());
+          (920, {user_id}, 'Ambiguous Series', 1, 90, 'active', 1, 'in_progress', NOW()),
+          (921, {user_id}, 'Ambiguous Series', 1, 91, 'active', 1, 'in_progress', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
         VALUES
           (9201, 920, '1', 0, 'unread', NOW()),
@@ -1314,10 +1314,10 @@ async fn adoption_commit_seats_missing_low_issues_in_natural_order_3483() {
           (3481, 40, 0, 'Ultimate Spider-Man', '1', 2024, 2024, 3481, 3483, NOW()),
           (3482, 40, 1, 'Ultimate Spider-Man', '2', 2024, 2024, 3482, 3483, NOW());
         INSERT INTO threads
-          (id, user_id, title, format, issues_remaining, queue_position, status,
+          (id, user_id, title, issues_remaining, queue_position, status,
            total_issues, reading_progress, created_at)
         VALUES
-          (34830, {user_id}, 'Ultimate Spider-Man', 'comic', 18, 40, 'active',
+          (34830, {user_id}, 'Ultimate Spider-Man', 18, 40, 'active',
            18, 'in_progress', NOW());
         INSERT INTO thread_external_series_mappings
           (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
@@ -1631,8 +1631,8 @@ async fn adoption_commit_other_users_thread_not_reused() {
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
         r#"
-        INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
-        VALUES (930, {user2}, 'CBL: Mister Miracle (1989)', 'comic', 0, 1, 'active', 0, 'not_started', NOW())
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES (930, {user2}, 'CBL: Mister Miracle (1989)', 0, 1, 'active', 0, 'not_started', NOW())
         ON CONFLICT (id) DO NOTHING;
         "#
     ))
@@ -2366,10 +2366,10 @@ async fn seed_overlap_scenario(state: &Arc<AppState>, user_id: i32) {
           (40, 40, 1, 'Beta', '1', 2001, 2001, 40, 43, NOW()),
           (41, 40, 2, 'Alpha', '1', NULL, 1999, 41, 42, NOW()),
           (42, 40, 3, 'Ghost', '1', 2010, 2010, 44, NULL, NOW());
-        INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
         VALUES
-          (940, {user_id}, 'Alpha', 'comic', 1, 90, 'active', 1, 'in_progress', NOW()),
-          (941, {user_id}, 'Beta', 'comic', 1, 91, 'active', 1, 'in_progress', NOW());
+          (940, {user_id}, 'Alpha', 1, 90, 'active', 1, 'in_progress', NOW()),
+          (941, {user_id}, 'Beta', 1, 91, 'active', 1, 'in_progress', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
         VALUES (9401, 940, '1', 1, 'unread', NOW()), (9411, 941, '1', 1, 'unread', NOW());
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
@@ -3036,9 +3036,9 @@ impl SafeSeriesFixture {
         let conn = state.pool.get().await.unwrap();
         conn.execute(
             "INSERT INTO threads
-             (id, user_id, title, format, issues_remaining, queue_position, status,
+             (id, user_id, title, issues_remaining, queue_position, status,
               total_issues, reading_progress, created_at)
-             VALUES ($1, $2, $3, 'comic', 0, 1, 'active', 34, 'unread', NOW())",
+             VALUES ($1, $2, $3, 0, 1, 'active', 34, 'unread', NOW())",
             &[&self.thread_id, &user_id, &NTT_SERIES_TITLE],
         )
         .await
@@ -4207,8 +4207,8 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     // a revised source selection on the same source-linked list.
     conn.execute(
         "INSERT INTO threads
-           (id, title, format, issues_remaining, queue_position, status, created_at, user_id)
-         VALUES (40221, 'Manual extra', 'issues', 1, 0, 'active', NOW(), $1)",
+           (id, title, issues_remaining, queue_position, status, created_at, user_id)
+         VALUES (40221, 'Manual extra', 1, 0, 'active', NOW(), $1)",
         &[&real_user],
     )
     .await
@@ -4317,8 +4317,8 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
         SELECT 500000 + g, 'comicvine', 'issue', 'CV-BIG-' || g, '{{}}'::json, NOW(), NOW()
         FROM generate_series(0, 1000) g;
         INSERT INTO threads
-          (id, title, format, issues_remaining, queue_position, status, created_at, user_id)
-        SELECT 500000 + g, 'Big ' || g, 'issues', 1, g::int, 'active', NOW(), {real_user}
+          (id, title, issues_remaining, queue_position, status, created_at, user_id)
+        SELECT 500000 + g, 'Big ' || g, 1, g::int, 'active', NOW(), {real_user}
         FROM generate_series(0, 1000) g;
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         SELECT 500000 + g, 500000 + g, (g + 1)::text, 'unread', NOW(), 0

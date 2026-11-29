@@ -13,8 +13,17 @@ import { createNativeV2Client } from '../generated/nativeV2Client'
  */
 export function createDemoApi(client: HttpClient) {
   const nativeV2 = createNativeV2Client(client)
+  type NativeDemoRoll = Awaited<ReturnType<typeof nativeV2.readDemoRoll>>
   return {
-    roll: () => nativeV2.readDemoRoll(),
+    roll: async (): Promise<Omit<NativeDemoRoll, 'format'>> => {
+      const roll = await nativeV2.readDemoRoll()
+      const withoutFormat = { ...roll }
+      // `format` is the inert column being retired. Deleting it from the shallow
+      // copy leaves every remaining generated response field unchanged, whether
+      // or not the checked-in generated type still declares the key.
+      Reflect.deleteProperty(withoutFormat, 'format')
+      return withoutFormat
+    },
   }
 }
 

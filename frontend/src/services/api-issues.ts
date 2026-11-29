@@ -178,7 +178,6 @@ export async function setThreadCurrentIssue(
   return {
     thread_id: updated.id,
     title: updated.title,
-    format: updated.format,
     issues_remaining: updated.issues_remaining,
     queue_position: updated.queue_position,
     total_issues: updated.total_issues ?? null,

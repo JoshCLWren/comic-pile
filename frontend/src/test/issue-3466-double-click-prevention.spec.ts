@@ -19,10 +19,7 @@ test.describe('Issue #3466: Create Series double-click prevention', () => {
     const uniqueTitle = `DoubleClick Test ${Date.now()}`
     await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill(uniqueTitle)
-    const formatSelect = page.locator('#create-thread-format')
-    if (await formatSelect.isVisible()) {
-      await formatSelect.selectOption({ index: 1 })
-    }
+    await expect(page.locator('#create-thread-format')).toHaveCount(0)
     await page.locator('#create-thread-issues').fill('1-3')
 
     const createButton = page.getByRole('button', { name: /create series/i })
