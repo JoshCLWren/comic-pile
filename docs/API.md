@@ -22,7 +22,7 @@ ReDoc page, or runtime `/openapi.json` endpoint.
 Use these generated and code-coupled sources instead of a hand-maintained route
 table:
 
-1. `native/roll-service/src/lib.rs` and `api/native_roll.rs` — the actual Axum
+1. `native/roll-service/src/lib.rs` and `api/native_api.rs` — the actual Axum
    route registries and Vercel entrypoint.
 2. `native/contracts/v2-runtime.openapi.json` — the native runtime contract.
 3. `native/contracts/same-path-runtime.openapi.json` — native operations that
@@ -65,7 +65,7 @@ response schemas, bounds, and status codes come from the generated contracts.
 | --- | --- |
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
-| Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; queue-exclusion resources under `/api/v2/queue-exclusions*` |
+| Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
 | Threads and issues | Retained lifecycle/detail calls under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `GET /api/v2/roll/bootstrap`; `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
@@ -76,6 +76,16 @@ response schemas, bounds, and status codes come from the generated contracts.
 | ComicVine and CBL | Search, resolve, series import/status/roster, issue import, identity, and metadata correction resources under `/api/v2/comicvine...`; retained CBL source/adoption previews under `/api/v1/issue-identity/...`; commits use `/api/v2/reading-lists/{list_id}/adoption-commits` |
 | Creators, tags, releases | Creator reads under `/api/v2/creators...`; tag CRUD/usage/effective tags/assignments under `/api/v2/tags...`; `GET /api/v2/releases` plus retained release operations in the same-path contract |
 | Demo | `GET /api/v2/demo-roll` (public fabricated fixture, no database reads or writes) |
+
+### Thread lifecycle v2 mapping
+
+The decided replacement for the three retained `/api/v1/threads/{thread_id}` lifecycle operations is:
+
+- Per-thread exclude: `POST /api/v2/queue-exclusions` with `source` omitted (manual exclusion, no exclusion group).
+- Per-thread restore: the existing `POST /api/v2/queue-exclusions/restore`.
+- Reactivate: `POST /api/v2/threads/{thread_id}:reactivate {issues_to_add}`.
+
+An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704.
 
 ### Retired or absent surfaces
 
@@ -193,5 +203,5 @@ These are known discrepancies, not supported API guidance:
   reads; History still uses `/api/v2/activity` for its event stream. Retired v1
   paths are not reintroduced as current guidance.
 - Earlier documentation referred to a separate `api/native_issue.rs` ingress. <!-- docs-path-check: ignore -->
-  Current `main` builds only `api/native_roll.rs`; bot-owned route outputs are
+  Current `main` builds only `api/native_api.rs`; bot-owned route outputs are
   regenerated from the route fragments. Do not hand-edit generated route outputs.
