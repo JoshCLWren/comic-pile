@@ -460,7 +460,6 @@ export default function RollPage() {
     cards: scopedIssueCards?.items ?? [],
     cardsPending: cardsRead.isFetching ?? false,
   })
-<<<<<<< HEAD
   // The committed pool is already the single authoritative projection (#6029).
   // Bound it to the active die and re-apply the ordered scoped ids only when
   // that read postdates the latest committed write; a stale eligible read must
@@ -479,12 +478,6 @@ export default function RollPage() {
     )
     .slice(0, dieSize)
   const displayPool = resolveDisplayedPool(pool, eligibleIdsForDisplay)
-=======
-  const pool = committedPool.pool.filter(
-    (thread) =>
-      !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
-  )
->>>>>>> origin/main
   // Refresh-only recovery: refetch the Roll reads, never repeat a write.
   const retryPoolRefresh = useCallback(() => {
     void invalidateAfterRollDieModeUpdate(queryClient)

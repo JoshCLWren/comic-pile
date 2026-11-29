@@ -39,6 +39,7 @@ interface ThreadPoolProps {
   shuffleIsPending: boolean
   issueCards?: IssueCardsResponse | null
   browserSnoozedThreadIds?: number[] | null
+  eligibleThreadIds?: number[] | null
   onResetDice?: () => void | Promise<boolean>
   resetDicePending?: boolean
   resetDiceError?: string
@@ -72,6 +73,7 @@ export function ThreadPool({
   shuffleIsPending,
   issueCards,
   browserSnoozedThreadIds,
+  eligibleThreadIds,
   onResetDice,
   resetDicePending = false,
   resetDiceError = '',
@@ -90,7 +92,15 @@ export function ThreadPool({
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
   const cardByIssueId = new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card]))
-  const underfilled = dieSize != null && pool.length > 0 && pool.length < dieSize
+  // An explicitly empty scoped result means zero eligible faces, not a bootstrap fallback.
+  const displayPool = eligibleThreadIds != null
+    ? [...pool].sort((a, b) => {
+        const rankA = eligibleThreadIds.indexOf(a.id)
+        const rankB = eligibleThreadIds.indexOf(b.id)
+        return (rankA === -1 ? Number.MAX_SAFE_INTEGER : rankA) - (rankB === -1 ? Number.MAX_SAFE_INTEGER : rankB)
+      }).filter((thread) => eligibleThreadIds.includes(thread.id))
+    : pool
+  const underfilled = dieSize != null && displayPool.length > 0 && displayPool.length < dieSize
 
   useEffect(() => {
     const returnedToRoll = wasRatingView.current && !isRatingView
@@ -111,36 +121,27 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-1 md:mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
         <div className="flex-1">
-<<<<<<< HEAD
           {poolStatus !== 'ready' ? (
             <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
               Pool not current
-=======
-          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
-            {poolStatus === 'ready' ? `${displayPool.length} in play` : 'Pool not current'}
-          </p>
-          {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
-              Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
->>>>>>> origin/main
             </p>
           ) : isMobile && underfilled ? (
             <details className="text-xs text-[var(--theme-text-muted)]">
               <summary className="cursor-pointer font-bold focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
-                {pool.length} of {dieSize} faces in play
+                {displayPool.length} of {dieSize} faces in play
               </summary>
               <p className="mt-1" data-smaller-than-die>
-                Only {pool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
+                Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
               </p>
             </details>
           ) : (
             <>
               <p className={isMobile ? 'text-xs font-bold text-[var(--theme-text-muted)]' : 'text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]'}>
-                {pool.length} in play
+                {displayPool.length} in play
               </p>
               {underfilled && (
                 <p className="mt-1 text-[10px] text-[var(--theme-text-dim)]" data-smaller-than-die>
-                  Only {pool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
+                  Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series. The roll picks among these visible faces.
                 </p>
               )}
             </>
@@ -158,11 +159,7 @@ export function ThreadPool({
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-<<<<<<< HEAD
-      {!isRatingView && <div className={`space-y-2 ${pool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${pool.length} in play, ${pool.length} mapped result${pool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
-=======
-      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
->>>>>>> origin/main
+      {!isRatingView && <div className={`space-y-2 ${displayPool.length > 0 ? 'roll-populated-pool' : ''}`} data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
         {poolStatus === 'updating' ? (
           <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
             Updating the pool…
@@ -182,11 +179,7 @@ export function ThreadPool({
               </button>
             ) : null}
           </div>
-<<<<<<< HEAD
-        ) : pool.length === 0 && emptyPoolReason === 'all_blocked' ? (
-=======
         ) : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
->>>>>>> origin/main
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
@@ -204,7 +197,7 @@ export function ThreadPool({
               Go to Queue
             </button>
           </div>
-        ) : pool.length === 0 && emptyPoolReason === 'all_completed' ? (
+        ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">📚</div>
             <div>
@@ -222,7 +215,7 @@ export function ThreadPool({
               + Add a Series
             </button>
           </div>
-        ) : pool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
+        ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">📚</div>
             <div>
@@ -240,7 +233,7 @@ export function ThreadPool({
               Go to Queue
             </button>
           </div>
-        ) : pool.length === 0 && !hasSnoozes ? (
+        ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🎲</div>
             <div>
@@ -262,7 +255,7 @@ export function ThreadPool({
               </ul>
             </div>
           </div>
-        ) : pool.length === 0 && hasSnoozes ? (
+        ) : displayPool.length === 0 && hasSnoozes ? (
           // Only snooze-backed emptiness reaches here: authoritative blockers
           // (all_blocked / all_out_of_pool / all_completed) resolve in
           // the branches above and never promise that a reset clears them. A
