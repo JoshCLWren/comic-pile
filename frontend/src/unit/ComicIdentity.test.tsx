@@ -1080,15 +1080,43 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     expect(refreshMetadata).toHaveBeenCalledTimes(1)
   })
 
-  it('leaves needs_hydration to an explicit Retry', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+  it('automatically hydrates missing eligible metadata once on exact-issue open', async () => {
+    getIntelligence
+      .mockResolvedValueOnce(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+      .mockResolvedValue(intelligenceResponse({
+        metadata_status: 'complete',
+        creators: [{ name: 'Recovered Writer', roles: ['writer'] }],
+      }))
+    refreshMetadata.mockResolvedValue(refreshResult('complete', { refreshed: true }))
 
     renderIdentity()
-    await waitForLoaded()
+    await waitFor(() => expect(screen.getByText('Recovered Writer')).toBeInTheDocument())
+    expect(refreshMetadata).toHaveBeenCalledTimes(1)
+    expect(refreshMetadata).toHaveBeenCalledWith(1)
+    expect(getIntelligence).toHaveBeenCalledTimes(2)
+  })
 
-    expect(screen.getByTestId('creator-status-not_hydrated')).toHaveTextContent('Creator credits not yet hydrated')
-    expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeInTheDocument()
+  it('renders cached credits without requesting related discovery or the provider', async () => {
+    const stored = intelligenceResponse({
+      metadata_status: 'complete',
+      creators: [{ name: 'Cached Writer', roles: ['writer'] }],
+    })
+    let resolveDiscovery: ((value: ComicVineIssueIntelligence) => void) | undefined
+    getIntelligence.mockImplementation((_issueId, includeRelated) => includeRelated
+      ? new Promise(resolve => { resolveDiscovery = resolve })
+      : Promise.resolve(stored))
+
+    renderIdentity()
+    await waitFor(() => expect(screen.getByText('Cached Writer')).toBeInTheDocument())
+    expect(getIntelligence).toHaveBeenCalledTimes(1)
+    expect(getIntelligence).toHaveBeenCalledWith(1)
     expect(refreshMetadata).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Show related comics' }))
+    await waitFor(() => expect(getIntelligence).toHaveBeenCalledWith(1, true))
+    expect(screen.getByText('Cached Writer')).toBeInTheDocument()
+    expect(refreshMetadata).not.toHaveBeenCalled()
+    await act(async () => { resolveDiscovery?.(stored) })
+    expect(screen.getByText('Cached Writer')).toBeInTheDocument()
   })
 
   it.each(['refresh_pending', 'refresh_running'] as const)(
@@ -1151,7 +1179,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
 
   it('renders persisted names, roles and cover after an explicit Retry without remapping', async () => {
     getIntelligence
-      .mockResolvedValueOnce(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+      .mockResolvedValueOnce(intelligenceResponse({ metadata_status: 'refresh_failed' }))
       .mockResolvedValue(intelligenceResponse({
         metadata_status: 'complete',
         creators: [
@@ -1175,7 +1203,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('keeps mapping and cover intact and offers Retry after a provider failure', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockResolvedValue(refreshResult('provider_unavailable'))
 
     renderIdentity()
@@ -1189,7 +1217,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('honors a provider Retry-After and does not issue a duplicate request', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockResolvedValue(refreshResult('rate_limited', { retryAfter: 30 }))
 
     renderIdentity()
@@ -1213,7 +1241,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     refreshMetadata.mockImplementation(() => new Promise((resolve) => {
       resolveRetry = resolve
     }))
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
 
     renderIdentity()
     await waitForLoaded()
@@ -1241,7 +1269,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     ['invalid_response', 'invalid_response', 'invalid response'],
     ['persist_failed', 'persist_failed', 'could not be saved on this server'],
   ] as const)('reports %s as a truthful retryable outcome', async (outcome, presentation, expected) => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockResolvedValue(refreshResult(outcome))
 
     renderIdentity()
@@ -1253,7 +1281,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('reports an empty provider result distinctly from a failure', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockResolvedValue(refreshResult('no_credits'))
 
     renderIdentity()
@@ -1266,7 +1294,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('keeps the map action as the recovery path for an unconfirmed identity', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockResolvedValue(refreshResult('not_confirmed'))
 
     renderIdentity()
@@ -1278,7 +1306,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('reports a failed transport with retry still available', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockRejectedValue(new Error('network unavailable'))
 
     renderIdentity()
@@ -1296,7 +1324,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     refreshMetadata.mockImplementation(() => new Promise((resolve) => {
       resolveRetry = resolve
     }))
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
 
     const { unmount } = renderIdentity()
     await waitForLoaded()
@@ -1312,7 +1340,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
   })
 
   it('drops a terminal outcome when the confirmed identity changes', async () => {
-    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'refresh_failed' }))
     refreshMetadata.mockResolvedValue(refreshResult('provider_unavailable'))
 
     const { rerender } = renderIdentity(1)

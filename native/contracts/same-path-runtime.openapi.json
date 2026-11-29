@@ -1299,6 +1299,15 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "include_related",
+            "in": "query",
+            "description": "Explicitly load related comic discovery; defaults to false",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6493,6 +6502,15 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "include_related",
+            "in": "query",
+            "description": "Explicitly load related comic discovery; defaults to false",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
