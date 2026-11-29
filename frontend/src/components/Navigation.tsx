@@ -363,7 +363,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
                   belong to destructive outcomes, not to simply exiting. */}
               <button
                 onClick={handleLogout}
-                className="mt-2 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-left text-xs font-medium text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
+                className="action-quiet mt-2 w-full rounded-lg px-3 py-1.5 text-left text-xs font-medium"
                 aria-label="Log out"
               >
                 Log out

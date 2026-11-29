@@ -88,14 +88,14 @@ function QueueControlsInner({
             type="button"
             onClick={onShuffle}
             disabled={shuffleDisabled || shufflePending}
-            className="h-9 md:h-12 px-3 md:px-5 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] md:text-xs font-black uppercase tracking-widest whitespace-nowrap text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
+            className="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-lg text-[10px] md:text-xs font-black uppercase tracking-widest whitespace-nowrap"
           >
             Shuffle
           </button>
           <button
             type="button"
             onClick={onAddFromComicVine}
-            className="hidden md:flex h-12 px-5 rounded-xl bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] font-semibold whitespace-nowrap hover:bg-[var(--theme-bg-hover)] items-center gap-2"
+            className="action-quiet hidden md:flex h-12 px-5 rounded-xl font-semibold whitespace-nowrap items-center gap-2"
             data-testid="queue-add-comicvine-desktop"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -107,7 +107,7 @@ function QueueControlsInner({
             type="button"
             onClick={onBulkMapSeries}
             disabled={bulkMapDisabled}
-            className="hidden md:flex h-12 px-5 rounded-xl bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] font-semibold whitespace-nowrap hover:bg-[var(--theme-bg-hover)] items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="action-quiet hidden md:flex h-12 px-5 rounded-xl font-semibold whitespace-nowrap items-center gap-2"
             data-testid="queue-bulk-map-desktop"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -119,7 +119,7 @@ function QueueControlsInner({
             type="button"
             onClick={onBulkMapSeries}
             disabled={bulkMapDisabled}
-            className="md:hidden h-9 px-3 rounded-lg bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] text-sm font-bold text-[var(--theme-text-primary)] whitespace-nowrap hover:bg-[var(--theme-bg-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="action-quiet md:hidden h-9 px-3 rounded-lg text-sm font-bold whitespace-nowrap"
             data-testid="queue-bulk-map-mobile"
           >
             Map Series
@@ -142,10 +142,10 @@ function QueueControlsInner({
               type="button"
               onClick={() => onSortChange(sort)}
               aria-pressed={sortBy === sort}
-              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors ${
+              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
                 sortBy === sort
                   ? 'bg-[var(--theme-bg-hover)] text-[var(--theme-comic-accent)] border border-[var(--theme-comic-accent)]/40'
-                  : 'bg-[var(--theme-bg-panel)] text-[var(--theme-text-muted)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)]'
+                  : 'action-quiet'
               }`}
             >
               {sort === 'position' ? 'Position' : sort === 'alphabetical' ? 'Title' : 'Recently added'}

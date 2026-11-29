@@ -1,0 +1,171 @@
+{
+  "roll-desktop-1440x900": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-desktop-1440x900": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-desktop-1440x900-shuffle": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-desktop-1440x900": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "reading-lists-desktop-1440x900": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "roll-narrow-desktop-1024x768": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-narrow-desktop-1024x768": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-narrow-desktop-1024x768-shuffle": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-narrow-desktop-1024x768": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "reading-lists-narrow-desktop-1024x768": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "roll-tablet-820x1180": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-tablet-820x1180": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-tablet-820x1180-shuffle": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-tablet-820x1180": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "reading-lists-tablet-820x1180": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "roll-phone-390x844": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-phone-390x844": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-phone-390x844-shuffle": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-phone-390x844": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "reading-lists-phone-390x844": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "roll-narrow-phone-320x568": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-narrow-phone-320x568": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "queue-narrow-phone-320x568-shuffle": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-narrow-phone-320x568": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "reading-lists-narrow-phone-320x568": {
+    "body": "rgb(20, 23, 29)",
+    "nav": "rgb(27, 31, 39)",
+    "halo": false,
+    "titleShadow": "none"
+  },
+  "sidebar-expanded-1440x900": {
+    "background": "rgb(27, 31, 39)"
+  },
+  "sidebar-collapsed-1440x900": {
+    "background": "rgb(27, 31, 39)"
+  },
+  "shuffle-dialog-1440x900": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(156, 219, 233)",
+    "border": "color(srgb 0.611765 0.858824 0.913725 / 0.4)",
+    "shadow": "none",
+    "dialogBackground": "rgb(34, 40, 50)",
+    "contrastOnDialog": 9.680388158629894
+  }
+}
