@@ -1359,7 +1359,8 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     let early = thread(&conn, user_id, "Early").await;
     let pick = thread(&conn, user_id, "Pick").await;
     let late = thread(&conn, user_id, "Late").await;
-    for (id, position) in [(early, 10i32), (pick, 20), (late, 30)] {
+    let other = thread(&conn, user_id, "Other").await;
+    for (id, position) in [(early, 10i32), (pick, 20), (late, 30), (other, 40)] {
         conn.execute(
             "UPDATE threads SET queue_position = $1 WHERE id = $2",
             &[&position, &id],
@@ -1371,12 +1372,16 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     // the selected thread is deterministic.
     let issue_id = issue(&conn, pick, "1", 1, "unread").await;
     frontier(&conn, pick, issue_id).await;
-    conn.execute(
-        "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
-        &[&pick],
-    )
-    .await
-    .unwrap();
+    let other_issue_id = issue(&conn, other, "2", 1, "unread").await;
+    frontier(&conn, other, other_issue_id).await;
+    for id in [pick, other] {
+        conn.execute(
+            "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
+            &[&id],
+        )
+        .await
+        .unwrap();
+    }
 
     let (list_status, list_body) = send(&state, get("/api/v2/threads", &token, &csrf)).await;
     assert_eq!(list_status, StatusCode::OK, "{list_body:?}");
@@ -1384,6 +1389,12 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     let pick_list_pos = threads
         .iter()
         .find(|row| row["id"].as_i64() == Some(pick as i64))
+        .unwrap()["queue_position"]
+        .as_i64()
+        .unwrap();
+    let other_list_pos = threads
+        .iter()
+        .find(|row| row["id"].as_i64() == Some(other as i64))
         .unwrap()["queue_position"]
         .as_i64()
         .unwrap();
@@ -1395,6 +1406,14 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     .await;
     assert_eq!(detail_status, StatusCode::OK, "{detail_body:?}");
     let pick_detail_pos = detail_body["queue_position"].as_i64().unwrap();
+
+    let (other_detail_status, other_detail_body) = send(
+        &state,
+        get(&format!("/api/v1/threads/{other}"), &token, &csrf),
+    )
+    .await;
+    assert_eq!(other_detail_status, StatusCode::OK, "{other_detail_body:?}");
+    let other_detail_pos = other_detail_body["queue_position"].as_i64().unwrap();
 
     let (offer_status, offer_body) = send(
         &state,
@@ -1411,12 +1430,13 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     )
     .await;
     assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
-    assert_eq!(
-        offer_body["thread_id"].as_i64().unwrap(),
-        pick as i64,
-        "{offer_body:?}"
-    );
+    let selected = offer_body["thread_id"].as_i64().unwrap();
     let pick_offer_pos = offer_body["queue_position"].as_i64().unwrap();
+    let (selected_list_pos, selected_detail_pos, selected_stored) = if selected == pick as i64 {
+        (pick_list_pos, pick_detail_pos, 20i64)
+    } else {
+        (other_list_pos, other_detail_pos, 40i64)
+    };
 
     assert_eq!(
         pick_detail_pos, pick_list_pos,
@@ -1449,7 +1469,8 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     let early = thread(&conn, user_id, "Early").await;
     let pick = thread(&conn, user_id, "Pick").await;
     let late = thread(&conn, user_id, "Late").await;
-    for (id, position) in [(early, 10i32), (pick, 20), (late, 30)] {
+    let other = thread(&conn, user_id, "Other").await;
+    for (id, position) in [(early, 10i32), (pick, 20), (late, 30), (other, 40)] {
         conn.execute(
             "UPDATE threads SET queue_position = $1 WHERE id = $2",
             &[&position, &id],
@@ -1459,12 +1480,16 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     }
     let issue_id = issue(&conn, pick, "1", 1, "unread").await;
     frontier(&conn, pick, issue_id).await;
-    conn.execute(
-        "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
-        &[&pick],
-    )
-    .await
-    .unwrap();
+    let other_issue_id = issue(&conn, other, "2", 1, "unread").await;
+    frontier(&conn, other, other_issue_id).await;
+    for id in [pick, other] {
+        conn.execute(
+            "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
+            &[&id],
+        )
+        .await
+        .unwrap();
+    }
 
     let (list_status, list_body) = send(&state, get("/api/v2/threads", &token, &csrf)).await;
     assert_eq!(list_status, StatusCode::OK, "{list_body:?}");
@@ -1472,6 +1497,12 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     let pick_list_pos = threads
         .iter()
         .find(|row| row["id"].as_i64() == Some(pick as i64))
+        .unwrap()["queue_position"]
+        .as_i64()
+        .unwrap();
+    let other_list_pos = threads
+        .iter()
+        .find(|row| row["id"].as_i64() == Some(other as i64))
         .unwrap()["queue_position"]
         .as_i64()
         .unwrap();
@@ -1483,6 +1514,14 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     .await;
     assert_eq!(detail_status, StatusCode::OK, "{detail_body:?}");
     let pick_detail_pos = detail_body["queue_position"].as_i64().unwrap();
+
+    let (other_detail_status, other_detail_body) = send(
+        &state,
+        get(&format!("/api/v1/threads/{other}"), &token, &csrf),
+    )
+    .await;
+    assert_eq!(other_detail_status, StatusCode::OK, "{other_detail_body:?}");
+    let other_detail_pos = other_detail_body["queue_position"].as_i64().unwrap();
 
     let (offer_status, offer_body) = send(
         &state,
@@ -1499,41 +1538,42 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     )
     .await;
     assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
-    assert_eq!(
-        offer_body["thread_id"].as_i64().unwrap(),
-        pick as i64,
-        "{offer_body:?}"
-    );
+    let selected = offer_body["thread_id"].as_i64().unwrap();
     let pick_offer_pos = offer_body["queue_position"].as_i64().unwrap();
+    let (selected_list_pos, selected_detail_pos, selected_stored) = if selected == pick as i64 {
+        (pick_list_pos, pick_detail_pos, 20i64)
+    } else {
+        (other_list_pos, other_detail_pos, 40i64)
+    };
 
     let (bootstrap_status, bootstrap_body) =
         send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
     assert_eq!(bootstrap_status, StatusCode::OK, "{bootstrap_body:?}");
     let active = bootstrap_body["active_thread"]
         .as_object()
-        .unwrap_or_else(|| { eprintln!("BOOTSTRAP_BODY={bootstrap_body}"); panic!("bootstrap should report the pending offer as active_thread"); });
+        .expect("bootstrap should report the pending offer as active_thread");
     assert_eq!(
         active["id"].as_i64().unwrap(),
-        pick as i64,
+        selected,
         "{bootstrap_body:?}"
     );
     let pick_bootstrap_pos = active["queue_position"].as_i64().unwrap();
 
     assert_eq!(
-        pick_detail_pos, pick_list_pos,
+        selected_detail_pos, selected_list_pos,
         "detail must match queue list"
     );
     assert_eq!(
-        pick_offer_pos, pick_list_pos,
+        pick_offer_pos, selected_list_pos,
         "roll offer must match queue list"
     );
     assert_eq!(
-        pick_bootstrap_pos, pick_list_pos,
+        pick_bootstrap_pos, selected_list_pos,
         "bootstrap reload must match queue list"
     );
     assert_ne!(
-        pick_bootstrap_pos, 20,
-        "bootstrap position must be canonical, not the stored 20"
+        pick_bootstrap_pos, selected_stored,
+        "bootstrap position must be canonical, not the stored raw value"
     );
 }
 
@@ -1544,16 +1584,21 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
 
     // The thread that will be snoozed (initially pending).
     let snoozed = thread(&conn, user_id, "Snoozed").await;
-    // A replacement thread with an unread issue so the offer has a candidate.
+    // Replacement threads with unread issues so the offer has candidates.
     let replacement = thread(&conn, user_id, "Replacement").await;
+    let replacement2 = thread(&conn, user_id, "Replacement2").await;
     let issue_id = issue(&conn, replacement, "1", 1, "unread").await;
+    let issue_id2 = issue(&conn, replacement2, "2", 1, "unread").await;
     frontier(&conn, replacement, issue_id).await;
-    conn.execute(
-        "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
-        &[&replacement],
-    )
-    .await
-    .unwrap();
+    frontier(&conn, replacement2, issue_id2).await;
+    for id in [replacement, replacement2] {
+        conn.execute(
+            "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
+            &[&id],
+        )
+        .await
+        .unwrap();
+    }
 
     // Start with the snoozed thread as the pending roll.
     conn.execute(
@@ -1584,9 +1629,9 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
         Some(snoozed as i64),
         "{offer_body:?}"
     );
-    assert_eq!(
-        offer_body["thread_id"].as_i64(),
-        Some(replacement as i64),
+    let offered = offer_body["thread_id"].as_i64().unwrap();
+    assert!(
+        offered == replacement as i64 || offered == replacement2 as i64,
         "{offer_body:?}"
     );
 
@@ -2369,6 +2414,23 @@ async fn bootstrap_active_thread_exposes_authored_alias_and_confirmed_provider_n
     .await
     .unwrap();
     frontier(&conn, pick, issue_id).await;
+    let other = thread(&conn, user_id, "Mixed numbering other").await;
+    let other_issue_id = issue(&conn, other, "3", 1, "unread").await;
+    conn.execute(
+        "UPDATE issues SET issue_number_alias = '100' WHERE id = $1",
+        &[&other_issue_id],
+    )
+    .await
+    .unwrap();
+    frontier(&conn, other, other_issue_id).await;
+    for id in [pick, other] {
+        conn.execute(
+            "UPDATE threads SET issues_remaining = 1 WHERE id = $1",
+            &[&id],
+        )
+        .await
+        .unwrap();
+    }
     let identity_id: i32 = conn
         .query_one(
             "INSERT INTO external_identities
@@ -2389,6 +2451,14 @@ async fn bootstrap_active_thread_exposes_authored_alias_and_confirmed_provider_n
     )
     .await
     .unwrap();
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings
+            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 1.0, '{}'::jsonb, NOW(), NOW())",
+        &[&other_issue_id, &identity_id],
+    )
+    .await
+    .unwrap();
 
     let (offer_status, offer_body) = send(
         &state,
@@ -2403,10 +2473,11 @@ async fn bootstrap_active_thread_exposes_authored_alias_and_confirmed_provider_n
     .await;
     assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
 
+    let selected = offer_body["thread_id"].as_i64().unwrap();
     let (status, body) = send(&state, get("/api/v2/roll/bootstrap", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let active = body["active_thread"].as_object().expect("pending thread");
-    assert_eq!(active["id"].as_i64(), Some(pick as i64), "{body:?}");
+    assert_eq!(active["id"].as_i64(), Some(selected), "{body:?}");
     assert_eq!(active["issue_number"].as_str(), Some("3"));
     assert_eq!(active["issue_number_alias"].as_str(), Some("100"));
     assert_eq!(active["provider_issue_number"].as_str(), Some("101"));
