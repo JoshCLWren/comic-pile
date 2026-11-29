@@ -776,9 +776,9 @@ export interface ListSessionSnapshotsRequest {
 export type ListSessionSnapshotsResponse = components['schemas']['SessionSnapshotsResponse']
 
 export interface ListStoryArcGroupsDocsRequest {
-  path: {
-    page_size: number | null
-    page_token: string | null
+  query?: {
+    page_size?: number
+    page_token?: string
   }
 }
 
@@ -1541,7 +1541,7 @@ export interface NativeV2Client {
   listReadingLists(): Promise<ListReadingListsResponse>
   listReadingSessions(args?: ListReadingSessionsRequest): Promise<ListReadingSessionsResponse>
   listSessionSnapshots(args: ListSessionSnapshotsRequest): Promise<ListSessionSnapshotsResponse>
-  listStoryArcGroupsDocs(args: ListStoryArcGroupsDocsRequest): Promise<ListStoryArcGroupsDocsResponse>
+  listStoryArcGroupsDocs(args?: ListStoryArcGroupsDocsRequest): Promise<ListStoryArcGroupsDocsResponse>
   listTags(): Promise<ListTagsResponse>
   listThreadIssues(args: ListThreadIssuesRequest): Promise<ListThreadIssuesResponse>
   listThreadIssuesV2(args: ListThreadIssuesV2Request): Promise<ListThreadIssuesV2Response>
@@ -2159,9 +2159,10 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
         `/v2/readingSessions/${encodeURIComponent(String(args.path.session_id))}/snapshots`,
       )
     },
-    listStoryArcGroupsDocs(args: ListStoryArcGroupsDocsRequest) {
+    listStoryArcGroupsDocs(args: ListStoryArcGroupsDocsRequest = {}) {
       return client.get<ListStoryArcGroupsDocsResponse>(
-        `/v2/storyArcGroups`,
+        "/v2/storyArcGroups",
+        { params: compactQuery(args.query) },
       )
     },
     listTags() {

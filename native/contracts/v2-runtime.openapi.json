@@ -7302,27 +7302,21 @@
         "parameters": [
           {
             "name": "page_size",
-            "in": "path",
+            "in": "query",
             "description": "Groups per page, 1..=50. Defaults to 20.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32"
             }
           },
           {
             "name": "page_token",
-            "in": "path",
+            "in": "query",
             "description": "Opaque offset token returned as `next_page_token`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],

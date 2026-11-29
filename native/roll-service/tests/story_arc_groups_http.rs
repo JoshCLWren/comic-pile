@@ -224,12 +224,42 @@ async fn groups_multiple_arcs_with_unowned_references_and_exact_pagination() {
     let second = seed_issue(&state, reader.id, "2").await;
     let other = seed_issue(&state, reader.id, "3").await;
     let duplicate = seed_issue(&state, reader.id, "4").await;
-    let arc_ten = seed_identity(&state, "4000-1", 10, "Arc Ten", Some("1"), Some("2020-01-01")).await;
-    let arc_ten_two =
-        seed_identity(&state, "4000-2", 10, "Arc Ten", Some("2"), Some("2020-02-01")).await;
-    let arc_twenty =
-        seed_identity(&state, "4000-3", 20, "Arc Twenty", Some("1"), Some("2021-01-01")).await;
-    seed_identity(&state, "4000-9", 10, "Arc Ten", Some("3"), Some("2020-03-01")).await;
+    let arc_ten = seed_identity(
+        &state,
+        "4000-1",
+        10,
+        "Arc Ten",
+        Some("1"),
+        Some("2020-01-01"),
+    )
+    .await;
+    let arc_ten_two = seed_identity(
+        &state,
+        "4000-2",
+        10,
+        "Arc Ten",
+        Some("2"),
+        Some("2020-02-01"),
+    )
+    .await;
+    let arc_twenty = seed_identity(
+        &state,
+        "4000-3",
+        20,
+        "Arc Twenty",
+        Some("1"),
+        Some("2021-01-01"),
+    )
+    .await;
+    seed_identity(
+        &state,
+        "4000-9",
+        10,
+        "Arc Ten",
+        Some("3"),
+        Some("2020-03-01"),
+    )
+    .await;
     confirm(&state, first, arc_ten).await;
     confirm(&state, second, arc_ten_two).await;
     confirm(&state, other, arc_twenty).await;
@@ -256,8 +286,14 @@ async fn groups_multiple_arcs_with_unowned_references_and_exact_pagination() {
     assert_eq!(group["unowned_reference_count"], 1, "{group}");
     assert_eq!(group["order_known"], true, "{group}");
     assert_eq!(group["members"].as_array().unwrap().len(), 3);
-    assert_eq!(member(group, first).unwrap()["order_key"], "a00000000000000000001");
-    assert!(member(group, duplicate).is_none(), "duplicate reference leaked");
+    assert_eq!(
+        member(group, first).unwrap()["order_key"],
+        "a00000000000000000001"
+    );
+    assert!(
+        member(group, duplicate).is_none(),
+        "duplicate reference leaked"
+    );
     let unowned = group["members"]
         .as_array()
         .unwrap()
@@ -289,22 +325,13 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     let reader = register(&state, "arc-create").await;
     let first = seed_issue(&state, reader.id, "1").await;
     let second = seed_issue(&state, reader.id, "2").await;
-    let identity_one =
-        seed_identity(&state, "5000-1", 50, "Arc Fifty", None, None).await;
-    let identity_two =
-        seed_identity(&state, "5000-2", 50, "Arc Fifty", None, None).await;
+    let identity_one = seed_identity(&state, "5000-1", 50, "Arc Fifty", None, None).await;
+    let identity_two = seed_identity(&state, "5000-2", 50, "Arc Fifty", None, None).await;
     confirm(&state, first, identity_one).await;
     confirm(&state, second, identity_two).await;
     let history = seed_history(&state, reader.id).await;
 
-    let (status, page) = authed(
-        &state,
-        "GET",
-        "/api/v2/storyArcGroups",
-        &reader,
-        None,
-    )
-    .await;
+    let (status, page) = authed(&state, "GET", "/api/v2/storyArcGroups", &reader, None).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let group = &page["groups"][0];
     assert_eq!(group["comicvine_arc_id"], 50);
@@ -323,8 +350,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(
-        body["detail"]["code"],
-        "story_arc_creation_confirmation_required",
+        body["detail"]["code"], "story_arc_creation_confirmation_required",
         "{body}"
     );
 
@@ -339,8 +365,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(
-        body["detail"]["code"],
-        "story_arc_reviewed_order_required",
+        body["detail"]["code"], "story_arc_reviewed_order_required",
         "{body}"
     );
 
@@ -359,7 +384,10 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["detail"]["code"], "story_arc_revision_conflict", "{body}");
+    assert_eq!(
+        body["detail"]["code"], "story_arc_revision_conflict",
+        "{body}"
+    );
 
     // Explicit confirmation plus the reader's reviewed order creates a
     // canonical Reading List in the existing editor table.
@@ -384,7 +412,10 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0]["issue_id"], second as u64);
     assert_eq!(entries[1]["issue_id"], first as u64);
-    assert!(entries.iter().all(|entry| entry["gate"] == "none"), "{list}");
+    assert!(
+        entries.iter().all(|entry| entry["gate"] == "none"),
+        "{list}"
+    );
     assert!(list["warnings"].as_array().unwrap()[0]
         .as_str()
         .unwrap()
@@ -416,10 +447,13 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         "story arc creation must not fabricate CBL provenance"
     );
     assert_eq!(
-        conn.query_one("SELECT count(*)::int FROM sessions WHERE id=$1", &[&history])
-            .await
-            .unwrap()
-            .get::<_, i32>(0),
+        conn.query_one(
+            "SELECT count(*)::int FROM sessions WHERE id=$1",
+            &[&history]
+        )
+        .await
+        .unwrap()
+        .get::<_, i32>(0),
         1,
         "reading history was removed"
     );
@@ -433,7 +467,11 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         .iter()
         .map(|row| row.get(0))
         .collect();
-    assert_eq!(statuses, vec!["unread", "unread"], "issue state was changed");
+    assert_eq!(
+        statuses,
+        vec!["unread", "unread"],
+        "issue state was changed"
+    );
 }
 
 #[tokio::test]
@@ -443,16 +481,29 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let outsider = register(&state, "arc-outsider").await;
     let first = seed_issue(&state, reader.id, "1").await;
     let second = seed_issue(&state, reader.id, "2").await;
-    let identity_one =
-        seed_identity(&state, "6000-1", 60, "Arc Sixty", Some("1"), Some("2022-01-01")).await;
-    let identity_two =
-        seed_identity(&state, "6000-2", 60, "Arc Sixty", Some("2"), Some("2022-02-01")).await;
+    let identity_one = seed_identity(
+        &state,
+        "6000-1",
+        60,
+        "Arc Sixty",
+        Some("1"),
+        Some("2022-01-01"),
+    )
+    .await;
+    let identity_two = seed_identity(
+        &state,
+        "6000-2",
+        60,
+        "Arc Sixty",
+        Some("2"),
+        Some("2022-02-01"),
+    )
+    .await;
     confirm(&state, first, identity_one).await;
     confirm(&state, second, identity_two).await;
     // An unconfirmed mapping must never surface as an owned arc member.
     let stray = seed_issue(&state, reader.id, "9").await;
-    let stray_identity =
-        seed_identity(&state, "6000-9", 61, "Arc Sixty One", None, None).await;
+    let stray_identity = seed_identity(&state, "6000-9", 61, "Arc Sixty One", None, None).await;
     state
         .pool
         .get()
@@ -467,14 +518,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
         .await
         .unwrap();
 
-    let (status, page) = authed(
-        &state,
-        "GET",
-        "/api/v2/storyArcGroups",
-        &reader,
-        None,
-    )
-    .await;
+    let (status, page) = authed(&state, "GET", "/api/v2/storyArcGroups", &reader, None).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let group = &page["groups"][0];
     assert_eq!(group["comicvine_arc_id"], 60, "{page}");
@@ -495,14 +539,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     assert_eq!(entries[1]["issue_id"], second as u64, "{list}");
 
     // Another reader sees neither the grouped arc nor the created list.
-    let (status, foreign) = authed(
-        &state,
-        "GET",
-        "/api/v2/storyArcGroups",
-        &outsider,
-        None,
-    )
-    .await;
+    let (status, foreign) = authed(&state, "GET", "/api/v2/storyArcGroups", &outsider, None).await;
     assert_eq!(status, StatusCode::OK, "{foreign}");
     assert_eq!(foreign["groups"].as_array().unwrap().len(), 0, "{foreign}");
     let (status, forbidden) = authed(

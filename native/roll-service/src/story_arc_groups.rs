@@ -255,7 +255,10 @@ fn revision(arc_id: i32, members: &[(i32, Option<String>)]) -> String {
     let mut digest = Sha256::new();
     digest.update(format!("arc:{arc_id}"));
     for (issue_id, key) in members {
-        digest.update(format!("|{issue_id}:{}", key.as_deref().unwrap_or("unknown")));
+        digest.update(format!(
+            "|{issue_id}:{}",
+            key.as_deref().unwrap_or("unknown")
+        ));
     }
     digest
         .finalize()
@@ -271,18 +274,18 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
         .map(|member| {
             let key = order_key(&member);
             StoryArcGroupMember {
-            comicvine_issue_id: member.comicvine_issue_id,
-            comicvine_url: member.comicvine_url,
-            issue_id: member.issue_id,
-            thread_id: member.thread_id,
-            thread_title: member.thread_title,
-            series_name: member.series_name,
-            issue_number: member.issue_number,
-            story_arc_number: member.story_arc_number,
-            name: member.name,
-            cover_date: member.cover_date,
-            status: member.status,
-            order_key: key,
+                comicvine_issue_id: member.comicvine_issue_id,
+                comicvine_url: member.comicvine_url,
+                issue_id: member.issue_id,
+                thread_id: member.thread_id,
+                thread_title: member.thread_title,
+                series_name: member.series_name,
+                issue_number: member.issue_number,
+                story_arc_number: member.story_arc_number,
+                name: member.name,
+                cover_date: member.cover_date,
+                status: member.status,
+                order_key: key,
             }
         })
         .collect();
@@ -292,11 +295,11 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
             left.issue_id.unwrap_or(i32::MAX),
             left.comicvine_issue_id.as_str(),
         )
-        .cmp(&(
-            right.order_key.as_deref().unwrap_or(""),
-            right.issue_id.unwrap_or(i32::MAX),
-            right.comicvine_issue_id.as_str(),
-        ))
+            .cmp(&(
+                right.order_key.as_deref().unwrap_or(""),
+                right.issue_id.unwrap_or(i32::MAX),
+                right.comicvine_issue_id.as_str(),
+            ))
     });
     let owned: Vec<(i32, Option<String>)> = members
         .iter()
@@ -313,7 +316,8 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
     let revision = revision(wire.comicvine_arc_id, &owned);
     StoryArcGroup {
         comicvine_arc_id: wire.comicvine_arc_id,
-        name: trimmed(wire.name).unwrap_or_else(|| format!("ComicVine arc {}", wire.comicvine_arc_id)),
+        name: trimmed(wire.name)
+            .unwrap_or_else(|| format!("ComicVine arc {}", wire.comicvine_arc_id)),
         comicvine_url: wire.comicvine_url,
         members,
         total_reference_count: wire.total_reference_count,
@@ -362,13 +366,7 @@ async fn load_groups(
         state,
         connection,
         GROUPS_SQL,
-        &[
-            &user_id,
-            &arc_id,
-            &offset,
-            &limit,
-            &(MAX_MEMBERS_PER_ARC),
-        ],
+        &[&user_id, &arc_id, &offset, &limit, &(MAX_MEMBERS_PER_ARC)],
     )
     .await?
     .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
@@ -397,14 +395,8 @@ pub async fn list_story_arc_groups(
     }
     let offset = decode_token(query.page_token.as_deref())?;
     // Fetch one extra group so `next_page_token` is exact, never a guess.
-    let mut groups = load_groups(
-        &state,
-        user.id(),
-        None,
-        offset,
-        page_size.saturating_add(1),
-    )
-    .await?;
+    let mut groups =
+        load_groups(&state, user.id(), None, offset, page_size.saturating_add(1)).await?;
     let more = groups.len() > page_size as usize;
     groups.truncate(page_size as usize);
     let next_page_token = more.then(|| encode_token(offset + page_size as i64));

@@ -19238,14 +19238,14 @@ export interface operations {
     };
     list_story_arc_groups_docs: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Groups per page, 1..=50. Defaults to 20. */
-                page_size: number | null;
+                page_size?: number;
                 /** @description Opaque offset token returned as `next_page_token`. */
-                page_token: string | null;
+                page_token?: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
