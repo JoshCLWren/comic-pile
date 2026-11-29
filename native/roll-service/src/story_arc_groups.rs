@@ -57,7 +57,7 @@ WITH owned_mappings AS MATERIALIZED (
     ORDER BY (arc.value->>'id')::int, arc.ordinality
   ) expanded
 ), page_arcs AS (
-  SELECT arc_id, reference FROM arc_refs ORDER BY arc_id OFFSET $3 LIMIT $4
+  SELECT arc_id, reference FROM arc_refs ORDER BY arc_id OFFSET $3 LIMIT $4::int
 ), provider_members AS MATERIALIZED (
   SELECT p.arc_id, ei.id AS identity_id, ei.external_id, ei.external_url,
          ei.metadata_json::jsonb AS metadata
@@ -70,7 +70,7 @@ WITH owned_mappings AS MATERIALIZED (
              jsonb_build_array(jsonb_build_object('id', p.arc_id)))
         OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
              jsonb_build_array(jsonb_build_object('id', p.arc_id))))
-    ORDER BY ei.external_id, ei.id LIMIT $5
+    ORDER BY ei.external_id, ei.id LIMIT $5::int
   ) ei
 ), member_candidates AS (
   SELECT pm.arc_id, pm.identity_id, pm.external_id, pm.external_url, pm.metadata,
