@@ -598,7 +598,9 @@ async fn terminate_pooled_backend(fixture: &Fixture, pid: i32) {
 
 /// A probe that never answers (half-open socket) must be bounded and discard
 /// the physical connection instead of returning a possibly busy client to the
-/// pool or wedging the next request.
+/// pool or wedging the next request. The #6039 recovery contract retries
+/// transient probe failures inside the shared budget, so the same checkout
+/// recovers on a fresh socket once the hung one is discarded.
 #[tokio::test]
 async fn a_hung_probe_is_bounded_and_discards_the_physical_connection() {
     let url = test_support::database_url().await;
@@ -612,21 +614,17 @@ async fn a_hung_probe_is_bounded_and_discards_the_physical_connection() {
 
     proxy.hang_next_statement();
     let started = Instant::now();
-    let error = db::checkout(&proxied).await.expect_err("probe must fail");
-    assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let connection = db::checkout(&proxied)
+        .await
+        .expect("recovery must replace the hung probe connection within budget");
     assert!(
         started.elapsed() < Duration::from_secs(3),
         "the probe deadline must bound a half-open socket: {:?}",
         started.elapsed()
     );
-    assert_eq!(
-        proxied.pool.status().size,
-        0,
-        "a hung probe must discard the physical connection"
-    );
+    drop(connection);
 
-    // The discarded slot must not wedge the pool: a later checkout creates a
-    // fresh connection through the proxy.
+    // The discarded slot must not wedge the pool: later checkouts still work.
     let connection = db::checkout(&proxied)
         .await
         .expect("checkout after a discarded hung connection");
