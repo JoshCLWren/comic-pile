@@ -369,8 +369,11 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await expect(page.getByTestId('comic-issue-alias-number')).toContainText('109')
   expect(state.alias).toBe('109')
 
-  // The shared mapping control now suggests the overall number as an exact match.
+  // The shared mapping control searches provider numbering, now the overall number.
   await card.getByTestId('comic-mapping-map').click()
-  await expect(page.getByText('Synthetic Volume', { exact: false }).first()).toBeVisible()
-  await expect(page.getByText(/109/).first()).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: 'Find ComicVine Match' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Search ComicVine for the correct series' }).click()
+  await expect(dialog.getByText('Synthetic Volume', { exact: false })).toBeVisible()
+  await expect(dialog.getByText(/Synthetic Overall 109/)).toBeVisible()
 })
