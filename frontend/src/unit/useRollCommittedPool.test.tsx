@@ -115,7 +115,7 @@ describe('useRollCommittedPool face identity (#6029)', () => {
         committedWriteAt: WRITTEN_AT,
         committedDie: 6,
         eligible,
-        cards: [],
+        cards,
         cardsPending: false,
       }),
     )
