@@ -31,6 +31,7 @@ type NavIconName =
   | 'new'
   | 'glossary'
   | 'identity-inbox'
+  | 'reader-stats'
   | 'more'
 
 interface NavItem {
@@ -53,6 +54,8 @@ const SECONDARY_NAV_ITEMS: NavItem[] = [
   // secondary list and the mobile More menu rather than crowding the phone
   // bottom bar with a sixth item.
   { path: '/creators', label: 'Creators', icon: 'creators', ariaLabel: 'Creators page' },
+  // #5694: Reading Stats is a reflection of History, not a fifth mobile tab.
+  { path: '/reader-stats', label: 'Reading Stats', icon: 'reader-stats', ariaLabel: 'Reading Stats page' },
   { path: '/whats-new', label: "What's new", icon: 'new', ariaLabel: "What's new page" },
   { path: '/glossary', label: 'Glossary', icon: 'glossary', ariaLabel: 'Glossary page' },
   { path: '/identity-inbox', label: 'Identity Inbox', icon: 'identity-inbox', ariaLabel: 'Identity Inbox page' },
@@ -119,6 +122,13 @@ function NavIcon({ name }: { name: NavIconName }) {
         <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H11a3 3 0 0 1 3 3v17a3 3 0 0 0-3-3H6.5A2.5 2.5 0 0 0 4 21.5v-17Z"></path>
         <path d="M20 4.5A2.5 2.5 0 0 0 17.5 2H14"></path>
         <path d="M20 4.5v17A2.5 2.5 0 0 0 17.5 19H14"></path>
+      </>
+    ),
+    'reader-stats': (
+      <>
+        <rect x="3" y="14" width="4" height="7" rx="1"></rect>
+        <rect x="10" y="9" width="4" height="12" rx="1"></rect>
+        <rect x="17" y="4" width="4" height="17" rx="1"></rect>
       </>
     ),
     'identity-inbox': (
