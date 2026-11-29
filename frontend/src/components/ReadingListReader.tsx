@@ -25,7 +25,16 @@ function availabilityLabel(availability: string): string {
 }
 
 /** Current authored membership, never the shorter historical plan copy. */
-export function ReadingListReader({ listId, backTo }: { listId: number; backTo?: string }) {
+export function ReadingListReader({
+  listId,
+  backTo,
+  recoveryEnabled = true,
+}: {
+  listId: number
+  backTo?: string
+  /** The retiring Plan UI must not gain new recovery affordances (#4657/#3678). */
+  recoveryEnabled?: boolean
+}) {
   const query = useQuery({
     queryKey: queryKeys.customCBLs.reader(listId),
     queryFn: () => customCBLApi.getReader(listId),
@@ -101,18 +110,20 @@ export function ReadingListReader({ listId, backTo }: { listId: number; backTo?:
         })} />
       </div>
     )}
-    <AuthoredOrderExplanation
-      entries={entries.map((entry) => ({
-        issue_id: entry.issue_id,
-        issue_number: entry.issue_number,
-        thread_id: entry.thread_id,
-        series_name: entry.series_name,
-        position: entry.position,
-        provider_issue_number: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
-        issue_number_alias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
-      }))}
-      listId={listId}
-    />
+    {recoveryEnabled && (
+      <AuthoredOrderExplanation
+        entries={entries.map((entry) => ({
+          issue_id: entry.issue_id,
+          issue_number: entry.issue_number,
+          thread_id: entry.thread_id,
+          series_name: entry.series_name,
+          position: entry.position,
+          provider_issue_number: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
+          issue_number_alias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
+        }))}
+        listId={listId}
+      />
+    )}
     {(view.entries ?? []).length === 0 ? <p>This Reading List is empty.</p> : <ol className="space-y-2">
       {(view.entries ?? []).map((entry) => <li key={entry.issue_id} data-testid="reading-list-reader-entry" className="surface-panel rounded-xl p-3">
         <Link to={`/thread/${entry.thread_id}`} className="text-sm font-semibold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</Link>
