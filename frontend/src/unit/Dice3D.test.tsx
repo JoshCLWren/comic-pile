@@ -263,7 +263,8 @@ vi.mock('three', () => {
 })
 
 beforeEach(() => {
-  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => (blob as unknown as { coverUrl: string }).coverUrl)
+  // SAFETY: the fake proxy resolves every request with `{ coverUrl }`, so the blob passed to createObjectURL has that exact field.
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => cast<{ coverUrl: string }>(blob).coverUrl)
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
   diceMock.geometryCounts = []
   diceMock.geometryDisposals = 0
