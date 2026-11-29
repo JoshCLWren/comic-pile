@@ -172,10 +172,10 @@ Evidence captured in that session:
   selection over the live bootstrap payload.
 - Response headers for the bootstrap GETs and the roll offer POST:
   `x-comicpile-api-runtime: rust`, `server: Vercel`,
-  `content-type: application/json` — i.e. the then-current `vercel.json`
-  destination `api/native_roll.rs` served successful authenticated
-  production Roll traffic, not only route configuration. The entrypoint was
-  later renamed to `api/native_api.rs` without changing this wire contract.
+  `content-type: application/json` — i.e. the native entrypoint named by the
+  then-current `vercel.json` served successful authenticated production Roll
+  traffic, not only route configuration. The entrypoint was later renamed to
+  `api/native_api.rs` without changing this wire contract.
 - A direct authenticated `fetch` with the browser's own token returned
   `200` and `x-comicpile-api-runtime: rust` with the `BootstrapResponseV2`
   top-level keys (`session_id`, `user_id`, `current_die`,
