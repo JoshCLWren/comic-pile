@@ -99,9 +99,13 @@ export default function CustomCBLBuilder({
   const currentUnreadIssueRef = useRef<HTMLLIElement>(null)
   const pendingProgressRevealRef = useRef<number | null>(null)
   const pendingUnreadRevealRef = useRef<number | null>(null)
-  const [readerOpen, setReaderOpen] = useState(
-    initialListId !== undefined && searchParams.get('view') === 'reader',
-  )
+  const [legacyReaderOpen, setLegacyReaderOpen] = useState(false)
+  // Canonical List routes use the URL as the source of truth so a recovery link
+  // back to this same route actually closes the reader and reveals the editor.
+  // The retiring Plan UI has no canonical List route, so it keeps local state.
+  const readerOpen = initialListId !== undefined
+    ? searchParams.get('view') === 'reader'
+    : legacyReaderOpen
   const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
@@ -1038,8 +1042,10 @@ export default function CustomCBLBuilder({
                 type="button"
                 onClick={() => {
                   const nextOpen = !readerOpen
-                  setReaderOpen(nextOpen)
-                  if (initialListId === undefined) return
+                  if (initialListId === undefined) {
+                    setLegacyReaderOpen(nextOpen)
+                    return
+                  }
                   const nextParams = new URLSearchParams(searchParams)
                   if (nextOpen) nextParams.set('view', 'reader')
                   else nextParams.delete('view')

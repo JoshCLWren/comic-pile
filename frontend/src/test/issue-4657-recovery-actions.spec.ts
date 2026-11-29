@@ -187,4 +187,14 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
   await expect(page.getByTestId('reading-list-first-actionable').getByTestId('recovery-map-exact-issue')).toBeVisible()
+
+  // Review reading order targets this same route without the reader query. The
+  // canonical editor must replace the reader even though the route stays mounted.
+  await conflict.getByTestId('recovery-review-reading-order').click()
+  await expect(page).toHaveURL(new RegExp(`/reading-lists/${list.id}$`))
+  await expect(page.getByRole('button', { name: 'Read this list' })).toBeVisible()
+  await expect(page.getByTestId('authored-order-conflict')).not.toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/reading-lists/${list.id}\\?view=reader$`))
+  await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
 })
