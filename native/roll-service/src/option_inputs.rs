@@ -905,7 +905,7 @@ mod tests {
             ],
             "prerequisites": [
                 {"id": 90, "source_issue_id": 10, "target_issue_id": 20,
-                 "classification": "manual", "provenance": "reader"}
+                 "origin": "reader", "classification": "manual", "provenance": "reader"}
             ],
             "evidence": [
                 {"thread_id": 1, "provider": "ComicVine",
@@ -998,7 +998,9 @@ mod tests {
     fn frontier_diagnostics_statement_reports_both_columns() {
         let sql = frontier_diagnostics_statement();
         assert!(sql.contains("legacy_dependency_rows"));
-        assert!(sql.contains("origin IS DISTINCT FROM 'reader'"));
+        // #5993: unknown-historical prerequisites are enforced, so frontier
+        // diagnostics report only converted rows as inert evidence.
+        assert!(sql.contains("d.origin = 'converted'"));
         assert!(sql.contains("jsonb_agg"));
     }
 
