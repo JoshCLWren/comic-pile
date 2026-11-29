@@ -180,6 +180,7 @@ use utoipa::OpenApi;
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
+        crate::activity::ActivityTypeFilter,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
         crate::auth::dto::RefreshTokenRequest,
