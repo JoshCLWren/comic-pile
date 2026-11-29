@@ -28,11 +28,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/bug-reports/` | `bug_reports::create` | unversioned | none | /api/native_api.rs | #5718 | POST /api/v2/bugReports | compatibility-alias-debt |
 | GET | `/api/metrics` | `metrics::get_metrics` | unversioned | none | /api/native_api.rs | #4335 | retain-infrastructure | active-infrastructure |
 | GET | `/api/threads/{thread_id}` | `threads::get_thread_detail` | unversioned | none | /api/native_api.rs | #5701 | GET /api/v2/threads/{thread_id} | compatibility-alias-debt |
-<<<<<<< HEAD
 | POST | `/api/v1/bug-reports/` | `bug_reports::create` | v1 | none | /api/native_api.rs | #5718 | POST /api/v2/bugReports | slice-open |
-=======
-| POST | `/api/v1/bug-reports/` | `bug_reports::create` | v1 | frontend/src/services/api-bug-reports.ts, frontend/src/unit/api.test.ts | /api/native_api.rs | #5718 | POST /api/v2/bugReports | slice-open |
->>>>>>> origin/main
 | GET | `/api/v1/issue-identity/cbl-sources` | `issue_identity::discover_cbl_source_lists` | v1 | frontend/src/services/api-cbl-sources.ts | /api/native_api.rs | #5712 | GET /api/v2/cblSources | slice-open |
 | GET | `/api/v1/issue-identity/cbl-sources/browse` | `cbl_catalog::browse_cbl_source_catalog` | v1 | frontend/src/services/api-cbl-sources.ts | /api/native_api.rs | #5712 | GET /api/v2/cblSources | slice-open |
 | GET | `/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}` | `issue_identity::find_cbl_sources_by_comicvine_issue` | v1 | frontend/src/services/api-cbl-sources.ts | /api/native_api.rs | #5712 | GET /api/v2/cblSources | slice-open |
@@ -74,10 +70,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v2/auth/refresh` | `auth::handlers::refresh` | v2 | frontend/src/services/api.ts, frontend/src/test/auth-account-switching.spec.ts, frontend/src/test/auth-fixtures.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-4527-roll-snoozes.spec.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/test/p0-auth-outage-recovery.spec.ts, frontend/src/unit/api-auth-recovery.test.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api-creators.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/register` | `auth::handlers::register` | v2 | frontend/src/pages/RegisterPage.tsx, frontend/src/services/api.ts, frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts, frontend/src/test/fixtures.ts, frontend/src/test/issue-3429-bootstrap-recovery.spec.ts, frontend/src/test/issue-3575-history-filters.spec.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/nativeV2Client.test.ts, frontend/src/unit/uncovered-pages.test.tsx | /api/native_api.rs | #4459 | canonical-v2 | live-target |
 | POST | `/api/v2/auth/reset-password` | `auth::handlers::reset_password` | v2 | frontend/src/services/api-auth.ts, frontend/src/services/api.ts, frontend/src/test/network-budget/auth-public.spec.ts, frontend/src/unit/api-auth-v2.test.ts, frontend/src/unit/api.test.ts, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4459 | canonical-v2 | live-target |
-<<<<<<< HEAD
 | POST | `/api/v2/bugReports` | `bug_reports::create_v2` | v2 | frontend/src/services/api-bug-reports.ts, frontend/src/unit/api.test.ts | /api/native_api.rs | baseline debt | canonical-v2 | live-target |
-=======
->>>>>>> origin/main
 | GET | `/api/v2/comicvine/issues/{issue_id}/identity` | `comicvine_v2::get_issue_identity` | v2 | frontend/src/services/api-comicvine.ts | /api/native_api.rs | #4835 | canonical-v2 | live-target |
 | POST | `/api/v2/comicvine/issues/{issue_id}/identity:confirm` | `comicvine_v2::confirm_identity` | v2 | frontend/src/services/api-comicvine.ts | /api/native_api.rs | #4835 | canonical-v2 | live-target |
 | POST | `/api/v2/comicvine/issues/{issue_id}/identity:replace` | `comicvine_v2::replace_identity` | v2 | frontend/src/services/api-comicvine.ts | /api/native_api.rs | #4835 | canonical-v2 | live-target |

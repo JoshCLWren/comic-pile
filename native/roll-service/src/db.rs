@@ -182,35 +182,6 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
         .map_err(DbPhaseError::api)
 }
 
-<<<<<<< HEAD
-/// Replace pooled sockets that cannot carry a statement, bounded to
-/// [`CHECKOUT_ATTEMPTS`].
-///
-/// The bound covers the whole recovery cycle, not just the probe phase: a
-/// transient pool-acquisition failure (wait/create/recycle timeout, transport
-/// failure while establishing a socket) and a failed first-statement probe are
-/// both recovered inside the single [`crate::AppState::request_timeout`] budget
-/// owned by [`checkout`]. Without this, an acquisition error propagated straight
-/// out of the loop and surfaced as a 503 even though a subsequent checkout would
-/// have succeeded within the request budget.
-async fn recover(state: &AppState) -> Result<Object, ApiError> {
-    let mut attempt = 1;
-    loop {
-        let connection = match acquire(state).await {
-            Ok(connection) => connection,
-            Err(error) if error.is_database_unavailable() && attempt < CHECKOUT_ATTEMPTS => {
-                tracing::warn!(
-                    attempt,
-                    max_attempts = CHECKOUT_ATTEMPTS,
-                    "pool acquisition failed transiently; retrying within the request budget"
-                );
-                attempt += 1;
-                continue;
-            }
-            Err(error) => return Err(error),
-        };
-        match probe(state, connection).await {
-=======
 /// A timeout is transient only while the shared request budget still has room.
 /// Once the request deadline itself passed, the honest outcome is the ingress
 /// deadline error, not a fresh retryable availability failure.
@@ -339,7 +310,6 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
             }
         };
         match probe(state, connection, attempt_timeout).await {
->>>>>>> origin/main
             Ok(connection) => return Ok(connection),
             Err(error) => {
                 let class = error.class();

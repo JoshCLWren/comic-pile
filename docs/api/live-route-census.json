@@ -94,16 +94,8 @@
       "version": "v1",
       "runtime": "native-rust",
       "runtime_source": "native-router",
-<<<<<<< HEAD
       "consumers": [],
       "caller_count": 0,
-=======
-      "consumers": [
-        "frontend/src/services/api-bug-reports.ts",
-        "frontend/src/unit/api.test.ts"
-      ],
-      "caller_count": 2,
->>>>>>> origin/main
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5718,
@@ -1127,7 +1119,7 @@
       "path": "/api/v2/bugReports",
       "handler": "bug_reports::create_v2",
       "handler_kind": "function",
-      "router_line": 1346,
+      "router_line": 1375,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3615,11 +3607,7 @@
       "path": "/api/v2/reading-mode",
       "handler": "reading_mode::get_reading_mode",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1386,
-=======
-      "router_line": 1411,
->>>>>>> origin/main
+      "router_line": 1415,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3644,11 +3632,7 @@
       "path": "/api/v2/reading-mode",
       "handler": "reading_mode::set_reading_mode",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1387,
-=======
-      "router_line": 1412,
->>>>>>> origin/main
+      "router_line": 1416,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3673,11 +3657,7 @@
       "path": "/api/v2/reading-mode/suggestion-dismissals",
       "handler": "reading_mode::dismiss_reading_mode_suggestion",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1388,
-=======
-      "router_line": 1413,
->>>>>>> origin/main
+      "router_line": 1417,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3700,11 +3680,7 @@
       "path": "/api/v2/reading-mode/suggestions",
       "handler": "reading_mode::suggest_reading_mode",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1392,
-=======
-      "router_line": 1417,
->>>>>>> origin/main
+      "router_line": 1421,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3727,11 +3703,7 @@
       "path": "/api/v2/reading-order-groups/{group_id}/issue-ranges",
       "handler": "dependency_groups::add_issue_range",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1433,
-=======
-      "router_line": 1458,
->>>>>>> origin/main
+      "router_line": 1462,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3754,11 +3726,7 @@
       "path": "/api/v2/reading-order-groups/{group_id}/members",
       "handler": "dependency_groups::add_member",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1429,
-=======
-      "router_line": 1454,
->>>>>>> origin/main
+      "router_line": 1458,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3783,11 +3751,7 @@
       "path": "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
       "handler": "dependency_groups::remove_member",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1437,
-=======
-      "router_line": 1462,
->>>>>>> origin/main
+      "router_line": 1466,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3809,11 +3773,7 @@
       "path": "/api/v2/reading-order-groups/{group_id}/reading-plans",
       "handler": "dependency_groups::list_crossover_plans",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1425,
-=======
-      "router_line": 1450,
->>>>>>> origin/main
+      "router_line": 1454,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3834,11 +3794,7 @@
       "path": "/api/v2/reading-order-groups:resolveMemberships",
       "handler": "thread_lifecycle::resolve_memberships",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1421,
-=======
-      "router_line": 1446,
->>>>>>> origin/main
+      "router_line": 1450,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3948,11 +3904,7 @@
       "path": "/api/v2/readingOrderGroups",
       "handler": "dependency_groups::list_groups_v2",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1399,
-=======
-      "router_line": 1424,
->>>>>>> origin/main
+      "router_line": 1428,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -3977,11 +3929,7 @@
       "path": "/api/v2/readingOrderGroups",
       "handler": "dependency_groups::create_group_v2",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1403,
-=======
-      "router_line": 1428,
->>>>>>> origin/main
+      "router_line": 1432,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4009,11 +3957,7 @@
       "path": "/api/v2/readingOrderGroups/{group_id}",
       "handler": "dependency_groups::get_group_v2",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1407,
-=======
-      "router_line": 1432,
->>>>>>> origin/main
+      "router_line": 1436,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4035,11 +3979,7 @@
       "path": "/api/v2/readingOrderGroups/{group_id}",
       "handler": "dependency_groups::update_group_v2",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1411,
-=======
-      "router_line": 1436,
->>>>>>> origin/main
+      "router_line": 1440,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4061,11 +4001,7 @@
       "path": "/api/v2/readingOrderGroups/{group_id}",
       "handler": "dependency_groups::delete_group_v2",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1415,
-=======
-      "router_line": 1440,
->>>>>>> origin/main
+      "router_line": 1444,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4207,11 +4143,7 @@
       "path": "/api/v2/releases",
       "handler": "releases::list",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1350,
-=======
-      "router_line": 1375,
->>>>>>> origin/main
+      "router_line": 1379,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4501,11 +4433,7 @@
       "path": "/api/v2/tags",
       "handler": "tags::list_tags",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1351,
-=======
-      "router_line": 1376,
->>>>>>> origin/main
+      "router_line": 1380,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4532,11 +4460,7 @@
       "path": "/api/v2/tags",
       "handler": "tags::create_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1352,
-=======
-      "router_line": 1377,
->>>>>>> origin/main
+      "router_line": 1381,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4563,11 +4487,7 @@
       "path": "/api/v2/tags/effective/issues/{issue_id}",
       "handler": "tags::effective_for_issue",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1353,
-=======
-      "router_line": 1378,
->>>>>>> origin/main
+      "router_line": 1382,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4590,11 +4510,7 @@
       "path": "/api/v2/tags/effective/plans/{plan_id}",
       "handler": "tags::effective_for_plan",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1357,
-=======
-      "router_line": 1382,
->>>>>>> origin/main
+      "router_line": 1386,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4619,11 +4535,7 @@
       "path": "/api/v2/tags/effective/threads/{thread_id}",
       "handler": "tags::effective_for_thread",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1361,
-=======
-      "router_line": 1386,
->>>>>>> origin/main
+      "router_line": 1390,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4648,11 +4560,7 @@
       "path": "/api/v2/tags/effective/threads/{thread_id}/issues",
       "handler": "tags::thread_issues_effective",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1365,
-=======
-      "router_line": 1390,
->>>>>>> origin/main
+      "router_line": 1394,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4676,11 +4584,7 @@
       "path": "/api/v2/tags/{tag_id}",
       "handler": "tags::get_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1369,
-=======
-      "router_line": 1394,
->>>>>>> origin/main
+      "router_line": 1398,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4703,11 +4607,7 @@
       "path": "/api/v2/tags/{tag_id}",
       "handler": "tags::update_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1370,
-=======
-      "router_line": 1395,
->>>>>>> origin/main
+      "router_line": 1399,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4730,11 +4630,7 @@
       "path": "/api/v2/tags/{tag_id}",
       "handler": "tags::delete_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1371,
-=======
-      "router_line": 1396,
->>>>>>> origin/main
+      "router_line": 1400,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4757,11 +4653,7 @@
       "path": "/api/v2/tags/{tag_id}/assignment-batches",
       "handler": "tags::bulk_assign_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1378,
-=======
-      "router_line": 1403,
->>>>>>> origin/main
+      "router_line": 1407,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4784,11 +4676,7 @@
       "path": "/api/v2/tags/{tag_id}/assignments",
       "handler": "tags::assign_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1373,
-=======
-      "router_line": 1398,
->>>>>>> origin/main
+      "router_line": 1402,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4811,11 +4699,7 @@
       "path": "/api/v2/tags/{tag_id}/assignments/{target_type}/{target_id}",
       "handler": "tags::unassign_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1374,
-=======
-      "router_line": 1399,
->>>>>>> origin/main
+      "router_line": 1403,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4838,11 +4722,7 @@
       "path": "/api/v2/tags/{tag_id}/unassignment-batches",
       "handler": "tags::bulk_unassign_tag",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1382,
-=======
-      "router_line": 1407,
->>>>>>> origin/main
+      "router_line": 1411,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
@@ -4865,11 +4745,7 @@
       "path": "/api/v2/tags/{tag_id}/usage",
       "handler": "tags::get_tag_usage",
       "handler_kind": "function",
-<<<<<<< HEAD
-      "router_line": 1372,
-=======
-      "router_line": 1397,
->>>>>>> origin/main
+      "router_line": 1401,
       "version": "v2",
       "runtime": "native-rust",
       "runtime_source": "native-router",
