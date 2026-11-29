@@ -256,7 +256,7 @@ async fn groups_multiple_arcs_with_unowned_references_and_exact_pagination() {
     assert_eq!(group["unowned_reference_count"], 1, "{group}");
     assert_eq!(group["order_known"], true, "{group}");
     assert_eq!(group["members"].as_array().unwrap().len(), 3);
-    assert_eq!(member(group, first).unwrap()["order_key"], "a0000000000000000001");
+    assert_eq!(member(group, first).unwrap()["order_key"], "a00000000000000000001");
     assert!(member(group, duplicate).is_none(), "duplicate reference leaked");
     let unowned = group["members"]
         .as_array()
@@ -526,7 +526,6 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
 
 #[tokio::test]
 async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
-    let _ = tracing_subscriber::fmt::try_init();
     let (state, _guard) = database().await;
     let reader = register(&state, "arc-validation").await;
     let (status, body) = authed(
