@@ -58,9 +58,9 @@ async function openFirstEditor() {
   await screen.findByText('Julix · Strict order')
   await userEvent.click(firstCard().getByRole('button', { name: 'Rate / Mark read' }))
 }
-function mount(backTo?: string) {
+function mount(backTo?: string, recoveryEnabled = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter><ReadingListReader listId={2} backTo={backTo} /></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><MemoryRouter><ReadingListReader listId={2} backTo={backTo} recoveryEnabled={recoveryEnabled} /></MemoryRouter></QueryClientProvider>)
   return client
 }
 beforeEach(() => {
@@ -352,4 +352,43 @@ it('#4657 explains an authored-order vs numbering conflict without reordering th
   const rows = screen.getAllByTestId('reading-list-reader-entry')
   expect(rows[0]).toHaveTextContent('#109')
   expect(rows[1]).toHaveTextContent('#105')
+})
+
+it('#4657 keeps new recovery affordances out of the retiring Plan reader mount', async () => {
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({
+    ...view,
+    name: 'Synthetic List',
+    entries: [
+      {
+        ...(view.entries ?? [])[0],
+        issue_id: 60,
+        thread_id: 4101,
+        series_name: 'Synthetic Series',
+        issue_number: '109',
+        availability: 'blocked',
+        explanation: {
+          is_blocked: true,
+          blocking_reasons: ['Strict order in Synthetic List'],
+          blocking_dependencies: [],
+        },
+      },
+      {
+        ...(view.entries ?? [])[0],
+        id: 61,
+        issue_id: 61,
+        thread_id: 4101,
+        series_name: 'Synthetic Series',
+        issue_number: '105',
+        availability: 'blocked',
+        explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
+      },
+    ],
+  })
+  mount('/continuity-plans/18', false)
+
+  expect(await screen.findByText('Synthetic List · Strict order')).toBeVisible()
+  expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('authored-order-conflict')).not.toBeInTheDocument()
+  expect(document.querySelector('[data-recovery-kind]')).not.toBeInTheDocument()
+  expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(2)
 })

@@ -1056,7 +1056,14 @@ export default function CustomCBLBuilder({
               >
                 {readerOpen ? 'Close list reader' : 'Read this list'}
               </button>
-              {readerOpen && selectedId && <ReadingListReader key={selectedId} listId={selectedId} backTo={planId ? `/continuity-plans/${planId}` : `/reading-lists/${selectedId}`} />}
+              {readerOpen && selectedId && (
+                <ReadingListReader
+                  key={selectedId}
+                  listId={selectedId}
+                  backTo={planId ? `/continuity-plans/${planId}` : `/reading-lists/${selectedId}`}
+                  recoveryEnabled={planId === undefined}
+                />
+              )}
 
               <div className="space-y-3 rounded-xl border border-[var(--theme-border)] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
