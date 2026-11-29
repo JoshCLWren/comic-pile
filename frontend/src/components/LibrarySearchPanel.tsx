@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import ImageWithLoading from './ImageWithLoading'
 import { useLibraryFacets, useLibrarySearch, hasLibraryFilters } from '../hooks/useLibrarySearch'
 import type { LibrarySearchKeyOptions } from '../query/queryKeys'
 import type { LibraryFacetsResponse } from '../services/api-library-search'
@@ -249,10 +250,9 @@ export default function LibrarySearchPanel({
                   {results.data.items.map((item) => (
                     <li key={item.issue_id} className="flex items-center gap-3 py-2">
                       {item.image_url && (
-                        <img
+                        <ImageWithLoading
                           src={item.image_url}
                           alt=""
-                          loading="lazy"
                           className="h-12 w-12 shrink-0 rounded object-cover"
                         />
                       )}

@@ -49,15 +49,8 @@ export default function QueuePage() {
   const isSearching = searchQuery.trim() !== ''
 
   const queueLoader = useQueueThreads(searchQuery, sortBy)
-  const {
-    data: threads,
-    isPending,
-    isError,
-    nextPageToken,
-    loadMore,
-    activeCount,
-    resultCountText,
-  } = queueLoader
+  const { data: threads, isPending, isError, nextPageToken, loadMore, activeCount, resultCountText } =
+    queueLoader
 
   // Series that show the per-row `Map series` repair action (everything except
   // fully mapped or non-issue-tracked rows) are the bulk action's scope; an open run keeps reading the cursor.
@@ -190,10 +183,8 @@ export default function QueuePage() {
           onSearchChange={setSearchQuery}
         />
 
-        {/* #5959: read-only metadata/tag discovery. Filtering never touches
-            Roll eligibility; results stay on the server's bounded page. */}
+        {/* #5959: read-only discovery; filtering never changes Roll eligibility. */}
         <LibrarySearchPanel initialScope="queue" />
-
         <QueueBulkReadOperations />
 
         {mobileAddEnabled && (
