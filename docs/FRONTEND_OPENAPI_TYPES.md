@@ -4,6 +4,8 @@ Comic Pile generates frontend transport types from native Rust contracts plus a 
 
 ## Generated artifacts
 
+All of these are gitignored build outputs produced by `node scripts/generate_api_artifacts.mjs`; never commit them.
+
 - `native/contracts/v2-runtime.openapi.json` — aggregate declared native v2 operations.
 - `native/contracts/same-path-runtime.openapi.json` — native operations retaining v1/unversioned paths.
 - `native/contracts/python-legacy.openapi.json` — frozen compatibility DTO input; no Python runtime remains.
@@ -18,19 +20,18 @@ Use generated types directly when the public shape is exact. Keep a handwritten 
 
 ## Regeneration
 
-After changing Rust DTOs or retained same-path operations, regenerate all canonical artifacts together:
+After changing Rust DTOs or retained same-path operations, regenerate (the frontend pnpm hooks do this automatically):
 
 ```sh
-cargo run --locked -p comicpile-roll-service --example v2_openapi \
-  > native/contracts/v2-runtime.openapi.json
-cargo run --locked -p comicpile-roll-service --example same_path_openapi \
-  > native/contracts/same-path-runtime.openapi.json
-node scripts/export_openapi_schema.mjs
-node scripts/generate_openapi_types.mjs
-node scripts/generate_openapi_types.mjs --check
-node scripts/export_openapi_schema.mjs --check
+node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
+node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
+node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
 ```
 
-Never edit generated JSON or TypeScript directly. Rust contract drift tests, `scripts/generate_openapi_types.test.mjs`, route-fragment tests, and frontend type checking provide the current gates.
+The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
+`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
+already produced), so a clean checkout builds, typechecks and tests with no manual step.
+
+Never edit generated JSON or TypeScript directly. `scripts/generate_openapi_types.test.mjs`, route-fragment tests, and frontend type checking provide the current gates.
 
 `docs/api/v2-route-inventory.json` records runtime, consumers, and ingress destinations. When narrative guidance disagrees with the router, generated contract, or real caller, record and repair the discrepancy rather than inventing a route.
