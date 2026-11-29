@@ -636,6 +636,25 @@ describe('CustomCBLBuilder transactional replacement', () => {
     expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the server Undo snapshot after navigation remounts the exact list editor', async () => {
+    const user = userEvent.setup()
+    const onListSelected = vi.fn()
+    const { unmount } = renderBuilder(vi.fn(), { initialListId: 9, onListSelected })
+    await openReview()
+    await user.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(onListSelected).toHaveBeenCalledWith(9))
+    // The real page navigates to /reading-lists/9, remounting the builder with
+    // the same owned list; the snapshot must survive that remount.
+    unmount()
+    renderBuilder(vi.fn(), { initialListId: 9 })
+    expect(screen.getByTestId('undo-replacement')).toBeInTheDocument()
+    await user.click(screen.getByTestId('undo-replacement'))
+    await waitFor(() => expect(mocks.undoReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.undoReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      snapshot_id: 42,
+    }))
+  })
+
   it('accepts older lists without optional mode, description, or gate fields', async () => {
     mocks.get.mockResolvedValue({
       ...existingList,

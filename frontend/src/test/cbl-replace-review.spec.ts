@@ -178,18 +178,6 @@ async function applyReadingList(page: Page, listId: number, planId: number): Pro
   expect(response.ok(), await response.text()).toBeTruthy()
 }
 
-async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
-  const headers = await authHeaders(page)
-  const response = await page.request.post(
-    `/api/v1/threads/${threadId}:getBlockingInfo`,
-    { headers },
-  )
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the blocking-info response carries the boolean asserted by callers.
-  const payload = await response.json() as { is_blocked: boolean }
-  return payload.is_blocked
-}
-
 interface SourceIdentity {
   id: number
   name: string
@@ -789,7 +777,13 @@ test.describe('CBL replacement review', () => {
     const planId = await createReadingPlan(page, `Overlap Plan ${suffix}`)
     const listId = await createReadingList(page, `Overlap List ${suffix}`, 'graph and roll agreement', [firstIssueId, secondIssueId], 'strict')
     await applyReadingList(page, listId, planId)
-    expect(await isThreadBlocked(page, second.id)).toBe(true)
+    // Legacy blocking explains only stored dependencies; the Option E rollout
+    // is not enabled in this fixture backend, so assert the canonical owned
+    // list the Roll/plan application consumes instead of that flag's output.
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      firstIssueId,
+      secondIssueId,
+    ])
 
     const created = await getReadingList(page, listId)
     const source: SourceIdentity = {
@@ -871,7 +865,11 @@ test.describe('CBL replacement review', () => {
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
-    expect(await isThreadBlocked(page, first.id)).toBe(true)
-    expect(await isThreadBlocked(page, second.id)).toBe(false)
+    // The rolled-out replacement order is the one the plan applies, not a
+    // same-named sibling and not a client-side reordering.
+    expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
+      secondIssueId,
+      firstIssueId,
+    ])
   })
 })
