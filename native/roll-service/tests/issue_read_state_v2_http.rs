@@ -2032,7 +2032,7 @@ async fn foreign_reader_cannot_create_or_mark_read_migration_sequence() {
     )
     .await;
     let before = thread_row(&conn, thread_id).await;
-    let before_states = vec![
+    let before_states = [
         issue_state(&conn, ids[0]).await,
         issue_state(&conn, ids[1]).await,
         issue_state(&conn, ids[2]).await,
