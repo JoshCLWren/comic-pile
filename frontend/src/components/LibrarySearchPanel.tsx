@@ -111,10 +111,10 @@ export default function LibrarySearchPanel({
       </button>
 
       {open && (
-        <div className="mt-3 space-y-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4">
+        <div className="surface-panel mt-3 space-y-4 rounded-xl p-3 md:p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <label className="min-w-0 flex-1">
-              <span className="block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">
+              <span className="block text-sm font-medium text-[var(--theme-text-primary)]">
                 Search titles and issues
               </span>
               <input
@@ -146,7 +146,7 @@ export default function LibrarySearchPanel({
           </div>
 
           {facets.isError && (
-            <p role="alert" className="text-sm text-[var(--theme-danger)]">
+            <p role="alert" className="text-sm text-[var(--theme-error)]">
               Could not load filters.{' '}
               <button
                 type="button"
