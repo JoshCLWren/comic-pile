@@ -78,9 +78,10 @@ const MAX_MANUAL_CREATOR_CREDITS: usize = 50;
 const MAX_CREATOR_NAME_LENGTH: usize = 200;
 const MAX_MANUAL_ROLES_PER_CREDIT: usize = 12;
 const MAX_MANUAL_ROLE_LENGTH: usize = 60;
-/// Coordinator-approved hardening for `POST /api/v1/threads/reactivate`: Python
-/// accepts any positive count, but the native set-based insert must never let a
-/// single request scale an unbounded insert. Counts above this are HTTP 422.
+/// Coordinator-approved hardening for both `POST /api/v1/threads/reactivate`
+/// and its canonical v2 custom method: Python accepts any positive count, but
+/// the native set-based insert must never let a single request scale an
+/// unbounded insert. Counts above this are HTTP 422.
 pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 
 // ---------------------------------------------------------------------------
