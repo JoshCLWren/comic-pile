@@ -8,7 +8,7 @@
  * bounded-loading and recovery contracts (#3572, #3429) pointed at the real
  * page and service rather than a stale session mock.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -100,7 +100,9 @@ describe('History page contracts', () => {
     const list = await screen.findByRole('list', { name: 'Activity history' })
     expect(list).toBeInTheDocument()
     expect(list.querySelectorAll('[role="listitem"]')).toHaveLength(2)
-    expect(screen.getByText('Snoozed')).toBeInTheDocument()
+    // Scope the exact assertion to the list: the type <select> also has a
+    // "Snoozed" option, so a whole-document text check would be weaker.
+    expect(within(list).getByText('Snoozed')).toBeInTheDocument()
     expectNoExportSummary()
   })
 
@@ -126,7 +128,9 @@ describe('History page contracts', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2))
-    expect(await screen.findByText(/still loading your history/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Still loading your history… your library is safe.'),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(screen.queryByText('Loading...', { exact: true })).not.toBeInTheDocument()
@@ -153,7 +157,13 @@ describe('History page contracts', () => {
         screen.getByRole('list', { name: 'Activity history' }).querySelectorAll('[role="listitem"]'),
       ).toHaveLength(2),
     )
-    expect(listMock).toHaveBeenLastCalledWith('page-2')
+    expect(listMock).toHaveBeenLastCalledWith('page-2', {
+      q: '',
+      series: '',
+      type: '',
+      dateFrom: '',
+      dateTo: '',
+    })
   })
 
   it('shows a bounded indicator while a later activity page is loading', async () => {

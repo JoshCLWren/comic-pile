@@ -3876,6 +3876,14 @@ export interface components {
             next_cursor?: string | null;
             next_page_token?: string | null;
         };
+        /**
+         * @description Wire values of the reader-visible activity type filter.
+         *
+         *     Published as an OpenAPI enum so the generated TypeScript client gets a
+         *     literal union; a drift test keeps it in lockstep with `ACTIVITY_TYPES`.
+         * @enum {string}
+         */
+        ActivityTypeFilter: "roll" | "snooze" | "unsnooze" | "rate" | "manual_die" | "reset_dice" | "dismiss" | "undo" | "rolled_but_skipped" | "issue_read" | "issue_command" | "issue_unread";
         AssignTagRequest: {
             /** Format: int32 */
             target_id: number;
@@ -12912,6 +12920,18 @@ export interface operations {
                 limit?: number;
                 /** @description Opaque continuation cursor */
                 page_token?: string;
+                /** @description Case-insensitive literal text search over series, issue number and action type */
+                q?: string;
+                /** @description Case-insensitive literal series-title filter */
+                series?: string;
+                /** @description Reader-visible activity type filter */
+                type?: components["schemas"]["ActivityTypeFilter"];
+                /** @description Inclusive reader-local start date (YYYY-MM-DD) */
+                date_from?: string;
+                /** @description Inclusive reader-local end date (YYYY-MM-DD) */
+                date_to?: string;
+                /** @description IANA time zone used to resolve reader-local date bounds */
+                timezone?: string;
             };
             header?: never;
             path?: never;
@@ -12928,7 +12948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ActivityResponse"];
                 };
             };
-            /** @description Malformed or unrecognized page token */
+            /** @description Malformed page token or invalid activity filter */
             400: {
                 headers: {
                     [name: string]: unknown;
