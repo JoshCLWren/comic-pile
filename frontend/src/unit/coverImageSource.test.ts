@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
+import { cast } from '../utils/cast'
 import {
   coverUrlForDisplay,
   getCoverImage,
@@ -31,8 +33,12 @@ function spyOnImages(): ImageSpy {
   }
 }
 
+const proxyGet = vi.fn((_url: string, _config: { params: { url: string } }) => new Promise<Blob>(() => {}))
+
 beforeEach(() => {
   resetCoverImageCacheForTests()
+  proxyGet.mockClear()
+  setDefaultHttpClient(cast<HttpClient>({ get: proxyGet }))
 })
 
 describe('Comic Vine cover display variants', () => {
@@ -59,6 +65,21 @@ describe('Comic Vine cover display variants', () => {
 })
 
 describe('shared cover image cache', () => {
+  it('does not let a direct display image satisfy a canvas (proxy) request (#6104)', () => {
+    const spy = spyOnImages()
+    try {
+      const compact = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
+      const display = getCoverImage(compact)
+      const texture = getCoverImage(compact, true)
+      expect(texture).not.toBe(display)
+      expect(spy.created).toHaveLength(2)
+      expect(getCoverImage(compact, true)).toBe(texture)
+      expect(getCoverImage(compact)).toBe(display)
+    } finally {
+      spy.restore()
+    }
+  })
+
   it('requests a cover only once when two surfaces ask for the same URL', () => {
     const spy = spyOnImages()
     try {
@@ -90,13 +111,21 @@ describe('shared cover image cache', () => {
     }
   })
 
-  it('shares the Comic Vine image between display and WebGL texture paths', () => {
+  it('keeps display (direct CORS) and texture (proxy) loads separate', () => {
     const spy = spyOnImages()
     try {
       const compact = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
-      expect(getCoverImage(compact)).toBe(getCoverImage(compact, true))
-      expect(spy.created).toHaveLength(1)
-      expect(spy.created[0]?.crossOrigin).toBe('anonymous')
+      const display = getCoverImage(compact)
+      const texture = getCoverImage(compact, true)
+      expect(texture).not.toBe(display)
+      expect(display?.crossOrigin).toBe('anonymous')
+      expect(display?.getAttribute('src')).toBe(compact)
+      expect(texture?.crossOrigin).toBeNull()
+      expect(proxyGet).toHaveBeenCalledTimes(1)
+      expect(proxyGet).toHaveBeenCalledWith('/v2/images/proxy', {
+        params: { url: compact },
+        responseType: 'blob',
+      })
     } finally {
       spy.restore()
     }

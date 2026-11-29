@@ -86,6 +86,9 @@ function usesCors(src: string, forCanvas: boolean): boolean {
 }
 
 function cacheKey(src: string, forCanvas: boolean): string {
+  // Canvas textures load through the authenticated proxy into a blob URL, so
+  // they must never share an element with a direct-CDN display image (#6104).
+  if (forCanvas) return `canvas:${src}`
   return `${usesCors(src, forCanvas) ? 'cors:' : ''}${src}`
 }
 
