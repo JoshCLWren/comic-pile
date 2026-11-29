@@ -192,9 +192,19 @@ describe('CustomCBLBuilder replacement flows', () => {
       resolved_issue_id: entry.issue_id,
       resolution_status: 'resolved_exact',
     }))
-    const preview = previewResponse(rows)
-    preview.summary.unresolved_count = 2
-    cblMocks.preview.mockResolvedValue(preview)
+    const unresolvedRows = [2, 3].map((position) => ({
+      cbl_position: position,
+      cbl_entry_id: 100 + position,
+      series_name: 'Starman',
+      issue_number: String(55 + position),
+      series_group_id: 'starman',
+      adoption_class: 'unresolved',
+      adoption_decision: 'unresolved',
+      adopted: false,
+      resolved_issue_id: null,
+      resolution_status: 'unresolved',
+    }))
+    cblMocks.preview.mockResolvedValue(previewResponse([...rows, ...unresolvedRows]))
 
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
