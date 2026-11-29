@@ -1733,6 +1733,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn story_arc_group_ingress_reaches_rust_not_the_404_fallback() {
+        // #5960: without these entries Vercel's catch-all returns the bare
+        // Rust JSON 404 before the dispatched handler can authenticate.
+        for (method, uri) in [
+            ("GET", "/api/v2/story-arc-groups?page_size=1"),
+            ("POST", "/api/v2/story-arc-groups/50/reading-list:create"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(
+                response.headers().get("x-comicpile-api-runtime").unwrap(),
+                "rust",
+                "{method} {uri} runtime header"
+            );
+            assert_ne!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "{method} {uri} must reach Rust dispatch, not the 404 fallback"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn v2_reading_order_group_ingress_reaches_rust_and_old_v1_is_404() {
         // #5711: the membership operations moved to v2 URLs. Register them in
         // this Vercel entry table or the fallback returns the Rust JSON 404
