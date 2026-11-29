@@ -649,6 +649,40 @@ export function extractThreadsFromResponse(response: unknown): Thread[] {
   return [];
 }
 
+/**
+ * Seed a deterministic pending Roll through the supported v2 offer operation.
+ * Every other active thread is supplied as a temporary browser snooze on the
+ * request, so the target is the only eligible candidate. No retired thread
+ * selection route is involved.
+ */
+export async function seedPendingRoll(page: Page, threadId: number): Promise<void> {
+  const token = await getAuthToken(page)
+  expect(token).toBeTruthy()
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  }
+  const listResponse = await page.request.get('/api/v2/threads', { headers })
+  expect(listResponse.ok(), await listResponse.text()).toBeTruthy()
+  // SAFETY: the test only reads the thread ids used to narrow the offer pool
+  const data = (await listResponse.json()) as { threads?: Array<{ id: number }> }
+  const snoozedThreadIds = (data.threads ?? [])
+    .map((thread) => thread.id)
+    .filter((id) => id !== threadId)
+  const offer = await page.request.post('/api/v2/roll/offer', {
+    headers,
+    data: {
+      timezone: 'UTC',
+      snoozed_thread_ids: snoozedThreadIds,
+      idempotency_key: `seed-offer-${threadId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    },
+  })
+  expect(offer.ok(), await offer.text()).toBeTruthy()
+  // SAFETY: the test only reads the offered thread id it asserts against
+  const offered = (await offer.json()) as { thread_id: number }
+  expect(offered.thread_id).toBe(threadId)
+}
+
 export async function navigateToRatePage(page: Page): Promise<void> {
   // SAFETY: the api client reads this global token slot, which the test sets and clears directly
   const token = await page.evaluate(() => localStorage.getItem('auth_token') ?? (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN)
@@ -659,9 +693,7 @@ export async function navigateToRatePage(page: Page): Promise<void> {
   const threads = threadsData.threads ?? threadsData
   expect(threads.length).toBeGreaterThan(0)
 
-  await page.request.post(`/api/v1/threads/${threads[0].id}/set-pending`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+  await seedPendingRoll(page, threads[0].id)
 
   await page.goto('/')
   await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
