@@ -412,7 +412,10 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         let eligible = reader.eligible(&snoozed).await;
         let expected = window(&threads, expected_die as usize, &snoozed);
         assert!(expected.contains(&winner));
-        assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), expected);
+        assert_eq!(
+            rollable_threads(&reader.bootstrap(&snoozed).await),
+            expected
+        );
         assert_eq!(expected.len(), expected_die as usize);
         assert_eq!(
             ints(&eligible, "thread_ids"),

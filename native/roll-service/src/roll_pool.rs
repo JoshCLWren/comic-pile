@@ -139,7 +139,9 @@ mod tests {
             let ids: Vec<_> = pool.iter().map(|candidate| candidate.thread_id).collect();
             assert_eq!(
                 ids,
-                (excluded_count + 1..=45).take(expected_count).collect::<Vec<_>>()
+                (excluded_count + 1..=45)
+                    .take(expected_count)
+                    .collect::<Vec<_>>()
             );
         }
         assert_eq!(offer_frontiers(&candidates, &HashSet::new(), 20).len(), 20);

@@ -721,7 +721,10 @@ mod tests {
         );
         assert_eq!(ints(&snoozed_eligible, "thread_ids"), expected_threads);
         // The next two eligible series replace the snoozed faces.
-        assert_eq!(ints(&snoozed_eligible, "issue_ids"), vec![100, 400, 500, 600]);
+        assert_eq!(
+            ints(&snoozed_eligible, "issue_ids"),
+            vec![100, 400, 500, 600]
+        );
         assert_eq!(ints(&snoozed_eligible, "thread_ids"), vec![10, 40, 50, 60]);
 
         // A pool that is empty only because every eligible thread was
