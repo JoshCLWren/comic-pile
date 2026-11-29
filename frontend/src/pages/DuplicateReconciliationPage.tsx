@@ -9,16 +9,21 @@ import type {
   DuplicateIssueEvidence,
   ReconcilePreviewResponse,
 } from '../types'
+import ReadMarkerConsequences from '../components/duplicates/ReadMarkerConsequences'
 
 function IssueEvidenceCard({
   evidence,
   label,
+  role,
+  className,
 }: {
   evidence: DuplicateIssueEvidence
   label: string
+  role?: 'canonical' | 'candidate'
+  className?: string
 }) {
   return (
-    <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">
+    <div className={`surface-panel rounded-xl p-4 ${className ?? ''}`}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">{label}</span>
         <span className="text-xs text-[var(--theme-text-dim)]">ID {evidence.issue_id}</span>
@@ -62,6 +67,7 @@ function IssueEvidenceCard({
           </div>
         )}
       </div>
+      {role && <ReadMarkerConsequences evidence={evidence} role={role} />}
     </div>
   )
 }
@@ -262,7 +268,10 @@ export default function DuplicateReconciliationPage() {
               <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4">
                 <h2 className="mb-2 text-sm font-bold uppercase tracking-wider text-[var(--theme-text-dim)]">Resolve duplicate</h2>
                 <p className="text-sm text-[var(--theme-text-muted)]">{selectedGroup.reason}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <p className="mt-3 text-[10px] font-black uppercase tracking-[0.2em] text-[var(--theme-comic-accent)]">
+                  Keep · canonical record
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
                   {selectedGroup.evidence.map((e) => (
                     <button
                       key={e.issue_id}
@@ -282,6 +291,9 @@ export default function DuplicateReconciliationPage() {
                     </button>
                   ))}
                 </div>
+                <p className="mt-4 text-[10px] font-black uppercase tracking-[0.2em] text-[var(--theme-text-muted)]">
+                  Candidate duplicate
+                </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {selectedGroup.evidence.map((e) => (
                     <label key={e.issue_id} className="flex items-center gap-2 text-xs text-[var(--theme-text-muted)]">
@@ -307,14 +319,29 @@ export default function DuplicateReconciliationPage() {
                 </div>
               </div>
 
+              {/* Desktop: canonical and candidate side by side. Mobile: the
+                  canonical record is encountered first, then each candidate. */}
               <div className="grid gap-3 md:grid-cols-2">
-                {selectedGroup.evidence.map((e) => (
-                  <IssueEvidenceCard
-                    key={e.issue_id}
-                    evidence={e}
-                    label={canonicalId === e.issue_id ? 'Canonical' : duplicateIds.includes(e.issue_id) ? 'Duplicate' : 'Related'}
-                  />
-                ))}
+                {selectedGroup.evidence.map((e) => {
+                  const role = canonicalId === e.issue_id
+                    ? 'canonical'
+                    : duplicateIds.includes(e.issue_id)
+                      ? 'candidate'
+                      : undefined
+                  return (
+                    <IssueEvidenceCard
+                      key={e.issue_id}
+                      evidence={e}
+                      role={role}
+                      className={role === 'canonical' ? 'order-first md:order-none' : undefined}
+                      label={role === 'canonical'
+                        ? 'Canonical'
+                        : role === 'candidate'
+                          ? 'Duplicate'
+                          : 'Related'}
+                    />
+                  )
+                })}
               </div>
             </>
           )}
