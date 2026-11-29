@@ -226,9 +226,12 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     }
     if (path === '/api/v2/comicvine/search/series') {
       return route.fulfill(json({
-        issues: [],
-        series: [{
-          comicvine_volume_id: '99001',
+        has_more: false,
+        limit: 20,
+        offset: 0,
+        query: 'Synthetic Series',
+        results: [{
+          comicvine_volume_id: 99001,
           name: 'Synthetic Volume',
           start_year: 2020,
           issue_count: 12,
@@ -239,9 +242,11 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     }
     if (path === '/api/v2/comicvine/series/99001/issues') {
       return route.fulfill(json({
+        comicvine_volume_id: 99001,
+        series_name: 'Synthetic Volume',
         issues: [
-          { comicvine_issue_id: '880109', issue_number: '109', name: 'Synthetic Overall 109', cover_url: null, release_date: null },
-          { comicvine_issue_id: '880105', issue_number: '105', name: 'Synthetic Overall 105', cover_url: null, release_date: null },
+          { comicvine_issue_id: 880109, issue_number: '109', name: 'Synthetic Overall 109', image_url: null },
+          { comicvine_issue_id: 880105, issue_number: '105', name: 'Synthetic Overall 105', image_url: null },
         ],
       }))
     }
@@ -373,7 +378,6 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await card.getByTestId('comic-mapping-map').click()
   const dialog = page.getByRole('dialog', { name: 'Find ComicVine Match' })
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Search ComicVine for the correct series' }).click()
   await expect(dialog.getByText('Synthetic Volume', { exact: false })).toBeVisible()
   await expect(dialog.getByText(/Synthetic Overall 109/)).toBeVisible()
 })
