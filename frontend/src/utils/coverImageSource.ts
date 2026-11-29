@@ -1,3 +1,4 @@
+import { defaultHttpClient } from '../services/httpClient'
 import { isWindowDefined } from './runtimeChecks'
 
 /**
@@ -89,6 +90,32 @@ function cacheKey(src: string, forCanvas: boolean): string {
 }
 
 /**
+ * Load a die-texture cover through the authenticated image proxy (#6104).
+ *
+ * The proxy needs the bearer token, which a plain HTML image element cannot
+ * send, so the bytes go through the shared API client (auth and refresh) and
+ * the image gets a same-origin blob URL. The texture is never tainted, so no
+ * `crossOrigin` and no direct provider `src` is used. A failed fetch dispatches
+ * `error`.
+ */
+function loadProxiedCover(image: HTMLImageElement, key: string, src: string): void {
+  defaultHttpClient()
+    .get<Blob>('/v2/images/proxy', { params: { url: src }, responseType: 'blob' })
+    .then((blob) => {
+      const objectUrl = URL.createObjectURL(blob)
+      const release = () => URL.revokeObjectURL(objectUrl)
+      image.addEventListener('load', release, { once: true })
+      image.addEventListener('error', release, { once: true })
+      image.src = objectUrl
+    })
+    .catch(() => {
+      // Evict so a later attach retries instead of waiting on a dead image.
+      if (images.get(key)?.image === image) images.delete(key)
+      image.dispatchEvent(new Event('error'))
+    })
+}
+
+/**
  * Return the shared image element for one exact URL, creating and starting its
  * single load on first use.
  *
@@ -102,9 +129,9 @@ export function getCoverImage(src: string, forCanvas = false): HTMLImageElement 
   const cached = images.get(key)
   if (cached) return cached.image
   const image = new Image()
-  if (usesCors(src, forCanvas)) {
-    // Must precede `src`; Comic Vine art can then be uploaded to a die-face
-    // texture from the same decoded response as a normal cover image.
+  if (forCanvas) {
+    image.decoding = 'async'
+  } else if (usesCors(src, forCanvas)) {
     image.crossOrigin = 'anonymous'
     image.decoding = 'async'
   }
@@ -114,8 +141,9 @@ export function getCoverImage(src: string, forCanvas = false): HTMLImageElement 
   })
   image.onload = () => settle()
   image.onerror = () => settle()
-  image.src = src
   images.set(key, { image, settled })
+  if (forCanvas) loadProxiedCover(image, key, src)
+  else image.src = src
   if (images.size > IMAGE_CACHE_LIMIT) {
     const oldest = images.keys().next().value
     if (oldest) images.delete(oldest)
