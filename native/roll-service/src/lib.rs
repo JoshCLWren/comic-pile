@@ -501,6 +501,26 @@ impl IntoResponse for ApiError {
     }
 }
 
+/// Absolute wall-clock deadline of the in-flight HTTP request (#6039).
+///
+/// Installed once by [`bound_request`] and read by the shared database helpers
+/// through [`request_deadline`]. Every database phase of a request — auth
+/// checkout, recovery retries, probes, statements and transactions — derives
+/// its own timeout from this single monotonic budget instead of resetting a
+/// full `request_timeout` at each layer. Task-locals are request-scoped, so
+/// concurrent requests never share a budget. Outside a request task (startup,
+/// tooling, direct unit tests) no deadline is installed and callers keep the
+/// configured cap.
+tokio::task_local! {
+    pub(crate) static REQUEST_DEADLINE: Instant;
+}
+
+/// Deadline of the current request, when this future runs inside the request
+/// task installed by [`bound_request`]. Never panics when absent.
+pub(crate) fn request_deadline() -> Option<Instant> {
+    REQUEST_DEADLINE.try_with(|deadline| *deadline).ok()
+}
+
 /// Per-route request deadlines used by `bound_request`. Cron drains run longer
 /// than ordinary requests. The release-sync deadline is derived from the
 /// handler's own wall-clock budget (`CRON_MAX_DURATION`) with a margin so the
@@ -530,7 +550,15 @@ async fn bound_request(
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
     let timeout = request_timeout_for(request.uri().path(), state.request_timeout);
-    let response = tokio::time::timeout(timeout, next.run(request))
+    // One deadline for the whole request. Database phases read it through
+    // `request_deadline()` and cap their own waits to the time actually left,
+    // so recovery retries cannot consume a fresh budget at every layer (#6039).
+    // A clock overflow leaves no extra budget rather than granting more time.
+    let deadline = match started.checked_add(timeout) {
+        Some(deadline) => deadline,
+        None => started,
+    };
+    let response = tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
         .await
         .unwrap_or_else(|e| {
             tracing::debug!(

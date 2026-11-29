@@ -2,7 +2,7 @@
 use crate::{auth::AuthenticatedUser, ApiError, AppState};
 use axum::http::StatusCode;
 use deadpool_postgres::Object;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
 
 /// Physical connections one checkout may try before reporting unavailability.
@@ -18,6 +18,25 @@ const CHECKOUT_ATTEMPTS: usize = 3;
 /// deadline instead of letting the outer middleware turn it into a generic
 /// request timeout.
 const MAX_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Remaining wall-clock budget for one database phase of the current request.
+///
+/// The request middleware installs one monotonic deadline for the whole request
+/// (#6039). Checkout retries, connection creation, probes, statements and
+/// transactions all derive their timeout from it, so a slow acquisition cannot
+/// hand the next phase a fresh full budget. Outside a request task the
+/// configured cap applies unchanged.
+pub(crate) fn remaining_request_timeout(cap: Duration) -> Duration {
+    match crate::request_deadline() {
+        Some(deadline) => cap.min(deadline.saturating_duration_since(Instant::now())),
+        None => cap,
+    }
+}
+
+/// The configured per-operation database budget, capped by the request deadline.
+pub(crate) fn db_budget(state: &AppState) -> Duration {
+    remaining_request_timeout(state.request_timeout)
+}
 
 /// Pool wait/create deadlines are configured at startup; no unbounded retry loop.
 ///
@@ -37,7 +56,7 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
     if !state.connection_recovery {
         return acquire(state).await;
     }
-    tokio::time::timeout(state.request_timeout, recover(state))
+    tokio::time::timeout(db_budget(state), recover(state))
         .await
         .unwrap_or_else(|e| {
             tracing::debug!(
@@ -71,7 +90,7 @@ async fn recover(state: &AppState) -> Result<Object, ApiError> {
 
 /// Bounded pool acquisition; no unbounded retry loop.
 async fn acquire(state: &AppState) -> Result<Object, ApiError> {
-    tokio::time::timeout(state.request_timeout, state.pool.get())
+    tokio::time::timeout(db_budget(state), state.pool.get())
         .await
         .map_err(|e| {
             tracing::debug!(
@@ -106,7 +125,7 @@ async fn probe(state: &AppState, connection: Object) -> Result<Object, ApiError>
     let mut pending = Pending(Some(connection));
     #[allow(clippy::expect_used)]
     let result = tokio::time::timeout(
-        state.request_timeout.min(MAX_PROBE_TIMEOUT),
+        db_budget(state).min(MAX_PROBE_TIMEOUT),
         pending
             .0
             .as_ref()
