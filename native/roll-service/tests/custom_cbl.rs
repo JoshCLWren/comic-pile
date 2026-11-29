@@ -102,11 +102,11 @@ async fn setup() -> Fixture {
         "INSERT INTO users (id, username, is_admin, created_at)
          VALUES ({OTHER_USER_ID}, 'issue-search-other', false, NOW());
          INSERT INTO threads
-           (id, user_id, title, format, issues_remaining, queue_position, status,
+           (id, user_id, title, issues_remaining, queue_position, status,
             manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-         VALUES ({own_thread_id}, {user_id}, 'Saga', 'Comic', 1, 1, 'active',
+         VALUES ({own_thread_id}, {user_id}, 'Saga', 1, 1, 'active',
                  '[]'::json, false, false, false, NOW()),
-                ({other_thread_id}, {OTHER_USER_ID}, 'Saga', 'Comic', 1, 1, 'active',
+                ({other_thread_id}, {OTHER_USER_ID}, 'Saga', 1, 1, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES ({own_issue_id}, {own_thread_id}, '7', 'unread', NOW(), 1),
@@ -875,11 +875,11 @@ async fn overlap_decisions_accept_non_numeric_comicvine_volume_keys() {
     let conn = fixture.state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
         "INSERT INTO threads
-           (id, user_id, title, format, issues_remaining, queue_position, status,
+           (id, user_id, title, issues_remaining, queue_position, status,
             manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-         VALUES (930101, {}, 'Alpha Series', 'Comic', 0, 930101, 'active',
+         VALUES (930101, {}, 'Alpha Series', 0, 930101, 'active',
                  '[]'::json, false, false, false, NOW()),
-                (930102, {}, 'Beta Series', 'Comic', 0, 930102, 'active',
+                (930102, {}, 'Beta Series', 0, 930102, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO external_identities
            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -957,11 +957,11 @@ async fn issue_search_returns_each_issue_once_and_keeps_same_titled_series_disti
     let conn = fixture.state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
         "INSERT INTO threads
-           (id, user_id, title, format, issues_remaining, queue_position, status,
+           (id, user_id, title, issues_remaining, queue_position, status,
             manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-         VALUES (910301, {user_id}, 'Mutant X', 'Comic', 2, 2, 'active',
+         VALUES (910301, {user_id}, 'Mutant X', 2, 2, 'active',
                  '[]'::json, false, false, false, NOW()),
-                (910302, {user_id}, 'Mutant X', 'Comic', 1, 3, 'active',
+                (910302, {user_id}, 'Mutant X', 1, 3, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES (910311, 910301, '1', 'unread', NOW(), 1),
@@ -1022,11 +1022,11 @@ async fn issue_search_returns_exact_owned_cover_and_series_identity() {
     let conn = fixture.state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
         "INSERT INTO threads
-           (id, user_id, title, format, issues_remaining, queue_position, status,
+           (id, user_id, title, issues_remaining, queue_position, status,
             manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-         VALUES (910401, {user_id}, 'Mutant X', 'Comic', 1, 10, 'active',
+         VALUES (910401, {user_id}, 'Mutant X', 1, 10, 'active',
                  '[]'::json, false, false, false, NOW()),
-                (910402, {user_id}, 'Mutant X', 'Comic', 1, 11, 'active',
+                (910402, {user_id}, 'Mutant X', 1, 11, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES (910411, 910401, '1', 'unread', NOW(), 1),
