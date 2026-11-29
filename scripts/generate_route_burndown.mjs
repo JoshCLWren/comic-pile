@@ -8,7 +8,12 @@
 import {readFileSync, writeFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {canonicalNativeDest, RUST_DEST, withCanonicalBuilds} from './vercel_builds.mjs';
+import {
+  canonicalNativeDest,
+  previousNativeDest,
+  RUST_DEST,
+  withCanonicalBuilds,
+} from './vercel_builds.mjs';
 import {slimNativeRollRoutes} from './vercel_slim_routes.mjs';
 
 const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
@@ -425,14 +430,20 @@ export function _generateVercelDocument(previous, fragments, {slim = true} = {})
   }
   const previousRoutes = [];
   const previousFull = [];
+  // The checked-in manifest is bot-owned. Migrate only the stale ingress named
+  // by its previous Rust build; fragment destinations are never aliased.
+  const staleDest = previousNativeDest(previous);
   for (const rawRoute of rawRoutes) {
     if (!isObjectRecord(rawRoute)) {
       throw new BurndownGenerationError('vercel.json routes must be objects');
     }
     const full = Object.fromEntries(Object.entries(rawRoute).map(([k, v]) => [String(k), v]));
-    // Canonicalize at the input boundary, without inventing a dest key on
-    // routes (such as static 404s) that never declared one.
-    if (Object.hasOwn(full, 'dest')) full.dest = canonicalNativeDest(full.dest);
+    // Narrow at the input boundary, without inventing a dest key on routes
+    // (such as static 404s) that never declared one.
+    if (Object.hasOwn(full, 'dest')) {
+      const dest = canonicalNativeDest(full.dest);
+      full.dest = staleDest !== null && dest === staleDest ? RUST_DEST : dest;
+    }
     previousFull.push(full);
     const src = full.src;
     const dest = full.dest;
@@ -471,9 +482,13 @@ export function _generateVercelDocument(previous, fragments, {slim = true} = {})
     // Any remaining API route targets a retired ingress and is dropped: the
     // catch-all below sends it to native Rust.
   }
-  if (catchAll === null || catchAll.dest !== CATCH_ALL_DEST) {
+  if (catchAll === null || !isString(catchAll.src) || !_isApiSource(catchAll.src)) {
     throw new BurndownGenerationError('catch-all route missing from vercel.json');
   }
+  // The checked-in artifact is bot-owned and can still carry the destination
+  // from before the #5877 flip. Regeneration always emits the canonical
+  // catch-all; it never accepts the retired destination as a native route.
+  const canonicalCatchAll = {...catchAll, dest: CATCH_ALL_DEST};
   const generated = fragmentRoutes.map(r => ({
     src: r.src,
     methods: r.methods,
@@ -482,7 +497,7 @@ export function _generateVercelDocument(previous, fragments, {slim = true} = {})
   const fullRoutes = [
     ...baselineNatives,
     ...generated,
-    catchAll,
+    canonicalCatchAll,
     ...nonApi,
   ];
   const newRoutes = slim
