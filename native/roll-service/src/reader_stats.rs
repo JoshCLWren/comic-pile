@@ -199,9 +199,10 @@ unreads AS (
        AND context->>'undone_by_snapshot_id' IS NULL
 ),
 timeline AS (
-    SELECT issue_id, timestamp, id, local_day, 1 AS delta FROM reads
+    SELECT issue_id, timestamp, id, local_day, thread_id, 1 AS delta FROM reads
     UNION ALL
-    SELECT issue_id, timestamp, id, NULL::date AS local_day, -1 AS delta FROM unreads
+    SELECT issue_id, timestamp, id, NULL::date AS local_day,
+           NULL::int AS thread_id, -1 AS delta FROM unreads
 ),
 prior AS (
     SELECT *, COALESCE(MAX(delta) FILTER (WHERE delta = 1) OVER (
