@@ -3,7 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useReadingPlanReader, useReadingPlanRecoveryPreview } from '../hooks/useReadingPlans'
 
 /**
- * Keep old edit bookmarks useful after the Option E single-authority cutover.
+ * Keep old edit bookmarks useful after the Reading List single-authority cutover.
  *
  * A linked Plan must be edited through its owned Reading List. The legacy Plan
  * editor is available when the reader reports legacy mode, or when the owner
