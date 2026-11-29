@@ -8,6 +8,7 @@ import { getApiErrorDetail } from '../../../utils/apiError'
 import type { RatingThread } from '../types'
 import { RatingView } from './RatingView'
 import ImageWithLoading from '../../../components/ImageWithLoading'
+import { coverUrlForDisplay } from '../../../utils/coverImageSource'
 
 interface ManualRatingViewProps {
   issue: Issue
@@ -67,7 +68,12 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
       {card?.cover_image_url && (
         <div className="roll-rate-backdrop" aria-hidden="true">
           <div className="roll-rate-art">
-            <ImageWithLoading src={card.cover_image_url} alt="" loading="eager" className="roll-rate-art-image" />
+            <ImageWithLoading
+              src={coverUrlForDisplay(card.cover_image_url, 'full') ?? ''}
+              alt=""
+              loading="eager"
+              className="roll-rate-art-image"
+            />
           </div>
           <div className="roll-rate-scrim" />
         </div>
