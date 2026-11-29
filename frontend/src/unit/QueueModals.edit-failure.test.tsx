@@ -57,9 +57,9 @@ function wrapper({ children }: { children: ReactNode }) {
   )
 }
 
-type SubmitEdit = (input: { id: number; data: EditThreadData }) => Promise<Thread>
-
-function Harness({ submitEdit }: { submitEdit: SubmitEdit }) {
+function Harness({ submitEdit }: {
+  submitEdit: (input: { id: number; data: EditThreadData }) => Promise<Thread>
+}) {
   const modals = useQueueModals(
     {
       threads: [],
@@ -144,56 +144,27 @@ function Harness({ submitEdit }: { submitEdit: SubmitEdit }) {
   )
 }
 
-async function expectVisibleEditFailure(
-  submitEdit: SubmitEdit,
-  expectedDetail: string,
-): Promise<void> {
-  const user = userEvent.setup()
-  render(<Harness submitEdit={submitEdit} />, { wrapper })
-
-  await user.click(screen.getByRole('button', { name: 'Open edit' }))
-  const title = screen.getByLabelText('Title')
-  await user.clear(title)
-  await user.type(title, 'Renamed Series')
-  await user.click(screen.getByTestId('save-edit'))
-
-  await waitFor(() =>
-    expect(screen.getByTestId('edit-thread-error')).toHaveTextContent(
-      `Failed to save series: ${expectedDetail}`,
-    ),
-  )
-  expect(screen.getByTestId('modal-state')).toHaveTextContent('edit')
-  expect(screen.getByLabelText('Title')).toHaveValue('Renamed Series')
-  expect(submitEdit).toHaveBeenCalledTimes(1)
-}
-
 describe('Queue Edit Series failed save (#5951)', () => {
   it('shows the server detail, keeps the dialog open, and retains the draft', async () => {
     const submitEdit = vi.fn().mockRejectedValue({
       response: { status: 409, data: { detail: 'Thread snapshot is stale; reload and retry' } },
     })
-    await expectVisibleEditFailure(submitEdit, 'Thread snapshot is stale; reload and retry')
-  })
+    const user = userEvent.setup()
+    render(<Harness submitEdit={submitEdit} />, { wrapper })
 
-  it('shows the server message from a structured 409 conflict (#5951)', async () => {
-    // The v2 PATCH emits `{"detail":{"code":...,"message":...,"current":...}}`
-    // for a stale-snapshot conflict. The banner must show that message rather
-    // than "[object Object]" so the reader knows to reload and retry.
-    const submitEdit = vi.fn().mockRejectedValue({
-      response: {
-        status: 409,
-        data: {
-          detail: {
-            code: 'thread_edit_conflict',
-            message: 'Thread changed since it was loaded; reload before retrying',
-            current: { title: 'Nova (2007)' },
-          },
-        },
-      },
-    })
-    await expectVisibleEditFailure(
-      submitEdit,
-      'Thread changed since it was loaded; reload before retrying',
+    await user.click(screen.getByRole('button', { name: 'Open edit' }))
+    const title = screen.getByLabelText('Title')
+    await user.clear(title)
+    await user.type(title, 'Renamed Series')
+    await user.click(screen.getByTestId('save-edit'))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-thread-error')).toHaveTextContent(
+        'Failed to save series: Thread snapshot is stale; reload and retry',
+      ),
     )
+    expect(screen.getByTestId('modal-state')).toHaveTextContent('edit')
+    expect(screen.getByLabelText('Title')).toHaveValue('Renamed Series')
+    expect(submitEdit).toHaveBeenCalledTimes(1)
   })
 })

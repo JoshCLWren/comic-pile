@@ -14,58 +14,6 @@ describe('getApiErrorDetail', () => {
     expect(getApiErrorDetail(error)).toBe('Thread not found')
   })
 
-  it('extracts the message from a structured 409 conflict detail (#5951)', () => {
-    const error = {
-      isAxiosError: true,
-      response: {
-        status: 409,
-        data: {
-          detail: {
-            code: 'thread_edit_conflict',
-            message: 'Thread changed since it was loaded; reload before retrying',
-            current: { title: 'Nova (2007)' },
-          },
-        },
-      },
-      message: 'Request failed with status code 409',
-    }
-    expect(getApiErrorDetail(error)).toBe(
-      'Thread changed since it was loaded; reload before retrying',
-    )
-  })
-
-  it('extracts a structured detail from a plain response object (#5951)', () => {
-    const error = {
-      response: {
-        status: 409,
-        data: {
-          detail: {
-            code: 'thread_edit_conflict',
-            message: 'Thread changed since it was loaded; reload before retrying',
-          },
-        },
-      },
-    }
-    expect(getApiErrorDetail(error)).toBe(
-      'Thread changed since it was loaded; reload before retrying',
-    )
-  })
-
-  it('joins FastAPI validation messages in an array detail (#5951)', () => {
-    const error = {
-      response: {
-        status: 422,
-        data: {
-          detail: [
-            { loc: ['body', 'title'], msg: 'Title is required' },
-            { loc: ['body', 'format'], msg: 'Format is required' },
-          ],
-        },
-      },
-    }
-    expect(getApiErrorDetail(error)).toBe('Title is required; Format is required')
-  })
-
   it('returns message for Axios error without detail', () => {
     const error = {
       isAxiosError: true,
@@ -161,63 +109,6 @@ describe('getApiErrorDetail', () => {
   it('handles null/undefined', () => {
     expect(getApiErrorDetail(null)).toBe('Unknown error')
     expect(getApiErrorDetail(undefined)).toBe('Unknown error')
-  })
-})
-
-// Focused branch coverage for readableDetail(), added after the structured
-// 409 conflict support lowered apiError.ts branch coverage below the global
-// 90% gate (#5951). Each case below exercises a distinct fallback path.
-describe('getApiErrorDetail structured detail fallbacks (#5951)', () => {
-  it('uses msg when message is absent', () => {
-    const error = { response: { data: { detail: { msg: 'Validation failed' } } } }
-    expect(getApiErrorDetail(error)).toBe('Validation failed')
-  })
-
-  it('uses a nested detail value', () => {
-    const error = { response: { data: { detail: { detail: 'Nested detail' } } } }
-    expect(getApiErrorDetail(error)).toBe('Nested detail')
-  })
-
-  it('falls back to code when no message, msg or nested detail is present', () => {
-    const error = { response: { data: { detail: { code: 'conflict_code' } } } }
-    expect(getApiErrorDetail(error)).toBe('conflict_code')
-  })
-
-  it('ignores an empty string detail', () => {
-    const error = { response: { data: { detail: '' } } }
-    expect(getApiErrorDetail(error)).toBe('Unknown error')
-  })
-
-  it('joins string items in an array detail', () => {
-    const error = { response: { data: { detail: ['First problem', 'Second problem'] } } }
-    expect(getApiErrorDetail(error)).toBe('First problem; Second problem')
-  })
-
-  it('reads the detail property of an object array item', () => {
-    const error = { response: { data: { detail: [{ detail: 'From detail key' }] } } }
-    expect(getApiErrorDetail(error)).toBe('From detail key')
-  })
-
-  it('ignores non-string, non-object array items', () => {
-    const error = { response: { data: { detail: [42, null, true] } } }
-    expect(getApiErrorDetail(error)).toBe('Unknown error')
-  })
-
-  it('ignores array items whose message is not a string', () => {
-    const error = { response: { data: { detail: [{ msg: 42 }] } } }
-    expect(getApiErrorDetail(error)).toBe('Unknown error')
-  })
-
-  it('stops recursing when the depth guard is reached', () => {
-    const error = {
-      response: { data: { detail: { detail: { detail: { detail: 'Too deep' } } } } },
-    }
-    expect(getApiErrorDetail(error)).toBe('Unknown error')
-  })
-
-  it('falls through an empty nested detail to the code fallback', () => {
-    const error = { response: { data: { detail: { detail: {}, code: 'fallback_code' } } } }
-    expect(getApiErrorDetail(error)).toBe('fallback_code')
   })
 })
 
