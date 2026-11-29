@@ -1,13 +1,55 @@
 import axios from 'axios'
-import { isNonNullObject, hasProperty, isString } from './runtimeChecks'
+import { isNonNullObject, isObject, hasProperty, isString } from './runtimeChecks'
 
-export type ApiErrorPayload = { detail?: string }
+export type ApiErrorPayload = { detail?: unknown }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
 
 const GENERIC_NETWORK_ERRORS = ['Network Error', 'Failed to fetch', 'Network request failed']
 
 function isGenericNetworkError(message: string): boolean {
   return GENERIC_NETWORK_ERRORS.includes(message)
+}
+
+/**
+ * Render a FastAPI-style `detail` value as human-readable text.
+ *
+ * #5951: the v2 thread PATCH stale-snapshot 409 emits `detail` as an object
+ * (`{code, message, current}`), not a string. Formatting that object directly
+ * produced "Failed to save series: [object Object]" in the Edit Series error
+ * banner, hiding the server message the reader needs in order to retry.
+ */
+function readableDetail(value: unknown, depth = 0): string | null {
+  if (depth > 2) return null
+  if (isString(value)) return value.length > 0 ? value : null
+  if (Array.isArray(value)) {
+    const messages = value
+      .map((item) => {
+        if (isString(item)) return item
+        if (isObject(item)) {
+          const message = item.message ?? item.msg ?? item.detail
+          return isString(message) ? message : null
+        }
+        return null
+      })
+      .filter((message): message is string => message !== null && message.length > 0)
+    return messages.length > 0 ? messages.join('; ') : null
+  }
+  if (isNonNullObject(value)) {
+    if (hasProperty(value, 'message') && isString(value.message) && value.message) {
+      return value.message
+    }
+    if (hasProperty(value, 'msg') && isString(value.msg) && value.msg) {
+      return value.msg
+    }
+    if (hasProperty(value, 'detail')) {
+      const nested = readableDetail(value.detail, depth + 1)
+      if (nested) return nested
+    }
+    if (hasProperty(value, 'code') && isString(value.code) && value.code) {
+      return value.code
+    }
+  }
+  return null
 }
 
 export function getApiErrorStatus(error: unknown): number | null {
@@ -58,9 +100,8 @@ function isTransportFailure(error: unknown): boolean {
 
 export function getApiErrorDetail(error: unknown): string {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
-    if (error.response?.data?.detail) {
-      return error.response.data.detail
-    }
+    const detail = readableDetail(error.response?.data?.detail)
+    if (detail) return detail
     if (isGenericNetworkError(error.message ?? '')) {
       return 'Network error. Please check your connection.'
     }
@@ -68,7 +109,9 @@ export function getApiErrorDetail(error: unknown): string {
   }
   if (isNonNullObject(error) && hasProperty(error, 'response')) {
     // SAFETY: isNonNullObject and hasProperty(response) above guarantee reading response.data.detail is safe.
-    return (error as ApiLikeError).response?.data?.detail ?? 'Unknown error'
+    const detail = readableDetail((error as ApiLikeError).response?.data?.detail)
+    if (detail) return detail
+    return 'Unknown error'
   }
   if (error instanceof Error) {
     if (isGenericNetworkError(error.message)) {
