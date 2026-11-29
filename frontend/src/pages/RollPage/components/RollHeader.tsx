@@ -1,9 +1,6 @@
-import LazyDice3D from '../../../components/LazyDice3D'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
-import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
-import type { DiceSide } from '../../../components/diceTypes'
 import type { RollBootstrapResponse, RollBootstrapThread, SessionModeState } from '../../../types/rollBootstrap'
 import {
   ROLL_WORKSPACE_GUTTER,
@@ -17,7 +14,6 @@ interface RollHeaderProps {
   bootstrap: RollBootstrapResponse
   currentDie: number
   dieSize: number
-  displayDie: DiceSide
   snoozedThreads: RollBootstrapThread[]
   pool: RollBootstrapThread[]
   isRatingView: boolean
@@ -56,7 +52,6 @@ export function RollHeader({
   bootstrap,
   currentDie,
   dieSize,
-  displayDie,
   snoozedThreads,
   pool,
   isRatingView,
@@ -90,7 +85,9 @@ export function RollHeader({
   // anchor the accent rule to the same edges as the workspace.
   const identityBlock = (
     <div className="min-w-0">
-      <h1 className="text-xl font-black uppercase tracking-tighter text-glow md:text-2xl">
+      {/* Semantic heading stays for every reader; the label is visually quiet
+          on phones so the die owns the viewport (#6027/#6045). */}
+      <h1 className="sr-only text-xl font-black uppercase tracking-tighter text-glow md:not-sr-only md:text-2xl">
         Roll
       </h1>
       {isRatingView ? (
@@ -208,30 +205,14 @@ export function RollHeader({
                   <span className="block text-[11px] font-black">d{effectiveDie}</span>
                 </button>
               </div>
-              <div className="hidden items-center gap-2 md:flex">
-                <div className="relative flex items-center justify-center" style={{ width: '40px', height: '40px' }}>
-                  <div className="h-full w-full">
-                    <LazyDice3D
-                      sides={displayDie}
-                      value={1}
-                      isRolling={false}
-                      showValue={false}
-                      color={NIGHT_SHIFT_DIE_COLOR}
-                    />
-                  </div>
-                </div>
-                <div className="text-right">
-                  <Tooltip content="The die picks randomly from the series in play. Sizes run d2→d4→d6→d8→d10→d12→d20 — a larger die means more series in the roll.">
-                    <GlossaryLink id="die-size">
-                      <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[8px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
-                        Die
-                      </span>
-                    </GlossaryLink>
-                  </Tooltip>
-                  <span id="header-die-label" className="block text-[10px] font-black text-[var(--theme-comic-accent)]">
-                    d{effectiveDie}
-                  </span>
-                </div>
+              <div className="hidden items-center md:flex">
+                <Tooltip content="The die picks randomly from the series in play. Sizes run d2→d4→d6→d8→d10→d12→d20 — a larger die means more series in the roll.">
+                  <GlossaryLink id="die-size">
+                    <span id="header-die-label" className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
+                      d{effectiveDie}
+                    </span>
+                  </GlossaryLink>
+                </Tooltip>
               </div>
             </div>
             <button

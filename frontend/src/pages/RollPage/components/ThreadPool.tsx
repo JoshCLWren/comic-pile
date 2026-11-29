@@ -1,13 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { scrollToTopSemantic } from '../../../scroll/scrollCoordinator'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
-import { useResponsive } from '../../../utils/responsive'
 import type { RollPoolStatus } from '../useRollCommittedPool'
-import { CoverBoard } from './CoverBoard'
-import { MobileGallery } from './MobileGallery'
+import { RollStage } from './RollStage'
 
 /** Presentation-only state for the Night Shift Roll surfaces (#5981). */
 export interface RollPresentationProps {
@@ -82,7 +80,6 @@ export function ThreadPool({
   onRetryPool,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
-  const { isMobile } = useResponsive()
   const wasRatingView = useRef(isRatingView)
   const view: RollPresentationProps = presentation ?? { dieSlot: null, isRolling: false }
   const snoozedTotal = snoozedCount ?? snoozedThreads.length
@@ -91,7 +88,10 @@ export function ThreadPool({
   // recovery CTA is reachable when a cookie alone removed every die face.
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
-  const cardByIssueId = new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card]))
+  const cardByIssueId = useMemo(
+    () => new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card])),
+    [issueCards?.items],
+  )
   // An explicitly empty scoped result means zero eligible faces, not a bootstrap fallback.
   const displayPool = eligibleThreadIds != null
     ? [...pool].sort((a, b) => {
@@ -116,29 +116,23 @@ export function ThreadPool({
   // A silent refresh renders the same board as a settled pool. With no faces
   // yet (a die step, for example) it keeps the die in place instead of showing
   // a status screen or claiming the queue is empty (#6107).
-  const board = isMobile ? (
-    <MobileGallery
+  // One fundamental design on every viewport: the real die fills the measured
+  // stage and the candidate surface is an accessible picker, never a permanent
+  // cover board or carousel (#6045).
+  const board = (
+    <RollStage
       pool={displayPool}
       cardByIssueId={cardByIssueId}
       dieSlot={view.dieSlot}
-      isRolling={view.isRolling ?? false}
-      winningThreadId={selectedThreadId != null ? Number(selectedThreadId) : null}
-      onThreadClick={onThreadClick}
-    />
-  ) : (
-    <CoverBoard
-      pool={displayPool}
-      cardByIssueId={cardByIssueId}
-      dieSlot={view.dieSlot}
-      dieSize={dieSize ?? displayPool.length}
       selectedThreadId={selectedThreadId}
+      isRolling={view.isRolling ?? false}
       onThreadClick={onThreadClick}
     />
   )
 
   return (
     <div
-      className={`px-3 md:px-4 pb-20 md:pb-28 flex flex-col ${!isRatingView ? 'flex-1 min-h-[300px]' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
+      className={`px-3 md:px-4 pb-[max(5rem,env(safe-area-inset-bottom))] md:pb-0 flex flex-col ${!isRatingView ? 'flex-1 min-h-0' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
@@ -147,9 +141,14 @@ export function ThreadPool({
             {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
           </p>
           {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
-              Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
-            </p>
+            <details className="mt-1 text-[10px] text-[var(--theme-text-dim)]" data-smaller-than-die>
+              <summary className="cursor-pointer">
+                {displayPool.length} of {dieSize} faces in play
+              </summary>
+              <p>
+                Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
+              </p>
+            </details>
           )}
         </div>
         <button
@@ -157,14 +156,14 @@ export function ThreadPool({
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
           aria-describedby="shuffle-queue-description"
-          className="h-8 px-3 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] font-black uppercase tracking-widest text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
+          className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
         >
           Shuffle queue
         </button>
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+      {!isRatingView && <div className="flex min-h-0 flex-1 flex-col space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
         {poolStatus === 'unavailable' ? (
           <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">

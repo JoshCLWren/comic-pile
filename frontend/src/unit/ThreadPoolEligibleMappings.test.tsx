@@ -1,8 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
+
+function openCandidates() {
+  fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+}
 
 const baseProps = {
   isRatingView: false,
@@ -56,6 +60,7 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
+    openCandidates()
     expect(screen.getByText('1 in play')).toBeVisible()
     const face = screen.getByRole('button', {
       name: /Die face 1: Amazing Adventures, issue 12, connected to Secret War\. Open series actions\./i,
@@ -84,6 +89,7 @@ describe('ThreadPool eligible mappings', () => {
         />
       </MemoryRouter>,
     )
+    openCandidates()
     expect(screen.getByRole('button', { name: /Die face 1: Second comic/i })).toBeVisible()
     expect(screen.getByRole('button', { name: /Die face 2: First comic/i })).toBeVisible()
   })
@@ -123,6 +129,7 @@ describe('ThreadPool eligible mappings', () => {
         />
       </MemoryRouter>,
     )
+    openCandidates()
     expect(
       screen.getByRole('button', { name: /Die face 1: Card comic, issue 7/i }),
     ).toBeVisible()
@@ -149,6 +156,7 @@ describe('ThreadPool eligible mappings', () => {
         />
       </MemoryRouter>,
     )
+    openCandidates()
     const face = screen.getByRole('button', { name: /Die face 1: Canonical comic/i })
     const cover = screen.getByRole('img', { name: 'Cover for Canonical comic #7' })
     expect(face).toContainElement(cover)
@@ -166,6 +174,7 @@ describe('ThreadPool eligible mappings', () => {
         />
       </MemoryRouter>,
     )
+    openCandidates()
     const face = screen.getByRole('button', { name: /Die face 1: Unmapped comic/i })
     expect(face.querySelector('[data-testid="comic-issue-cover-placeholder"]')).not.toBeNull()
     expect(screen.getByLabelText('No cover for Unmapped comic #3')).toBeVisible()
@@ -198,6 +207,7 @@ describe('ThreadPool eligible mappings', () => {
         />
       </MemoryRouter>,
     )
+    openCandidates()
     expect(
       screen.getByRole('button', { name: /Die face 1: Canonical card title, issue 7/i }),
     ).toBeVisible()
@@ -227,6 +237,7 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
+    openCandidates()
     expect(screen.getByRole('button', { name: /Die face 1:/i })).toHaveAccessibleName(
       /connected to Secret War, Civil War, Secret Invasion, 3 more connected routes/i,
     )
@@ -263,8 +274,11 @@ describe('ThreadPool eligible mappings', () => {
     )
 
     expect(screen.getByText('3 in play')).toBeVisible()
+    expect(screen.getByText('3 of 6 faces in play')).toBeVisible()
+    fireEvent.click(screen.getByText('3 of 6 faces in play'))
     expect(screen.getByText(/Only 3 of d6 faces are mapped to an in-play series/i)).toBeVisible()
 
+    openCandidates()
     const faces = screen.getAllByRole('button', { name: /Die face \d+:/i })
     expect(faces).toHaveLength(3)
     expect(faces[0]).toHaveAccessibleName(/Die face 1:/i)
@@ -289,6 +303,7 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
+    openCandidates()
     const row = screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })
     expect(row).toHaveAccessibleName(/connected to Secret War, Civil War/i)
 
@@ -309,13 +324,14 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
+    // The board is retired (#6045); eligible faces live in the compact
+    // candidate picker and still open the shared series actions.
+    openCandidates()
     const row = screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })
     expect(row).toHaveAccessibleName(/Open series actions/i)
-    // The face number is a small visual badge; its meaning is already carried
-    // by the button's accessible name, so the badge itself is decorative.
-    expect(row.querySelector('.roll-cover-face')).toHaveTextContent('1')
+    expect(row).toHaveTextContent('1')
 
-    row.click()
+    fireEvent.click(row)
     expect(onThreadClick).toHaveBeenCalledWith({ id: 7, title: 'Amazing Adventures', format: 'ongoing', issue_number: '12' })
   })
 
@@ -329,6 +345,7 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
+    openCandidates()
     expect(
       screen.getByRole('button', { name: /Die face 1: Amazing Adventures\. Open series actions\./ }),
     ).toBeVisible()
@@ -351,6 +368,7 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
+    openCandidates()
     const row = screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })
     expect(row).toHaveAccessibleName(/connected to Secret War, Civil War/i)
     expect(row).not.toHaveAccessibleName(/connected to Secret War, , Civil War/i)
@@ -373,6 +391,7 @@ describe('ThreadPool eligible mappings', () => {
     )
 
     expect(screen.queryByText(/Connected to:/)).toBeNull()
+    openCandidates()
     const row = screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })
     expect(row).not.toHaveAccessibleName(/connected to/i)
   })
@@ -391,12 +410,13 @@ describe('exact owned issue entry on die faces (#5904)', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByTestId('issue-card-trigger-71')).toBeInTheDocument()
+    openCandidates()
+    const candidate = screen.getByRole('button', { name: /Die face 1: Saga, issue 4/i })
+    expect(candidate).toBeInTheDocument()
+    expect(screen.queryByTestId('issue-card-trigger-71')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Reading and mapping actions for Saga #4' }),
-    )
-    expect(onThreadClick).not.toHaveBeenCalled()
+    await userEvent.click(candidate)
+    expect(onThreadClick).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
   })
 
   it('keeps a die face without a canonical owned id cover-only', () => {
@@ -408,6 +428,8 @@ describe('exact owned issue entry on die faces (#5904)', () => {
         />
       </MemoryRouter>,
     )
+    openCandidates()
     expect(document.querySelector('[data-testid^="issue-card-trigger-"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Die face 1: Legacy series/i })).toBeVisible()
   })
 })
