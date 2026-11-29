@@ -239,7 +239,7 @@ async function assertDeterministicRollArtwork(
   const activeBox = await activeImage.boundingBox()
   expect(activeBox && activeBox.width > 0 && activeBox.height > 0).toBe(true)
   const activeLabel = await gallery.locator('.roll-cover-center').getAttribute('aria-label') ?? ''
-  const candidateTitle = activeLabel.replace(/^Die face \d+:\s*/, '').split('#')[0].trim()
+  const candidateTitle = activeLabel.replace(/^Die face \d+:\s*/, '').split(',')[0].trim()
   expect(candidateTitle.length).toBeGreaterThan(0)
   expect(await activeImage.getAttribute('alt')).toContain(candidateTitle)
 }
