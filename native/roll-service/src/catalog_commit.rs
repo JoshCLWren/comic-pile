@@ -381,30 +381,12 @@ pub async fn commit_series_mapping_handler(
         plan.get("provider_series"),
     )
     .await?;
-<<<<<<< HEAD
-    // The commit is durable. Do not hold this pooled connection while the
-    // post-commit hydration checks out its own and awaits the provider: on a
-    // small pool that would starve the hydrator.
-    drop(conn);
-
-    // Mirror Python's request-relative inline hydration deadline (#3776).
-    // No detached serverless work, and no provider error can roll back identity.
-    let budget = inline_hydration_budget(started.elapsed());
-    comicvine_provider::hydrate_catalog_commit(
-        &state,
-        user.id(),
-        &response.confirmed_issue_ids,
-        budget,
-    )
-    .await;
-=======
     // A series-mapping commit persists the confirmed roster identities only.
     // It must never fan out one provider request per imported issue: deep
     // metadata is fetched later by the exact-issue open or explicit Retry
     // path (#5922). The commit is durable and the connection is dropped as
     // soon as persistence finishes.
     drop(conn);
->>>>>>> origin/main
 
     Ok(Json(response))
 }
