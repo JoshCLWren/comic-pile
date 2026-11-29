@@ -24,11 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-<<<<<<< HEAD
-    "first_party_call_sites": 907,
-=======
     "first_party_call_sites": 904,
->>>>>>> origin/main
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -889,7 +885,6 @@
         "frontend/src/test/issue-3268-threads-route-redirect.spec.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
         "frontend/src/test/issue-5435-bulk-queue-exclusions.spec.ts",
-        "frontend/src/test/issue-6029-roll-again-replenishes.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/p0-dependencies-reading-order.spec.ts",
@@ -900,7 +895,7 @@
         "frontend/src/unit/api.test.ts",
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
-      "caller_count": 31,
+      "caller_count": 30,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
@@ -1012,7 +1007,6 @@
         "frontend/src/test/auth-fixtures.ts",
         "frontend/src/test/fixtures.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
-        "frontend/src/test/issue-6029-roll-again-replenishes.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/shared-issue-reader.spec.ts",
@@ -1028,7 +1022,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/ui-audit-stabilize.test.ts"
       ],
-      "caller_count": 37,
+      "caller_count": 36,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
@@ -1052,7 +1046,6 @@
         "frontend/src/test/auth-fixtures.ts",
         "frontend/src/test/fixtures.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
-        "frontend/src/test/issue-6029-roll-again-replenishes.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/unit/api-auth-recovery.test.ts",
@@ -1061,7 +1054,7 @@
         "frontend/src/unit/api.test.ts",
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
-      "caller_count": 24,
+      "caller_count": 23,
       "ingress_destination": "/api/native_roll.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
