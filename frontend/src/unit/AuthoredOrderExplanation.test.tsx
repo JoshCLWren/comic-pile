@@ -107,6 +107,9 @@ describe('#4657 authored-order conflict explanation', () => {
       </MemoryRouter>,
     )
     expect(screen.getByTestId('authored-order-conflict')).toBeInTheDocument()
+    expect(screen.getByTestId('authored-order-conflict-message')).toHaveTextContent(
+      'This list places #109 before #105.',
+    )
     expect(screen.getByText('This list places #109 before #105.')).toBeInTheDocument()
     expect(screen.getByText(/authored order stays authoritative/i)).toBeInTheDocument()
     const link = screen.getByTestId('recovery-review-reading-order')

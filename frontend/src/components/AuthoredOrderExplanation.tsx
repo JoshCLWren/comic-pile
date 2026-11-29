@@ -32,7 +32,11 @@ export function AuthoredOrderExplanation({ entries, listId, threadId }: Props) {
       </h3>
       <ul className="mt-2 space-y-1" aria-label="Numbering conflicts">
         {conflicts.slice(0, 4).map((conflict) => (
-          <li key={`${conflict.earlier.issue_id}-${conflict.later.issue_id}`} className="text-sm text-[var(--theme-text-primary)]">
+          <li
+            key={`${conflict.earlier.issue_id}-${conflict.later.issue_id}`}
+            data-testid="authored-order-conflict-message"
+            className="text-sm text-[var(--theme-text-primary)]"
+          >
             <span className="font-semibold">{conflict.earlier.series_name ?? 'This series'}</span>{' '}
             {conflict.message}
           </li>
