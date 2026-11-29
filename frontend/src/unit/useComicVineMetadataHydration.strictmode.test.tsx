@@ -173,7 +173,9 @@ describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
 
     expect(refreshMetadata).toHaveBeenCalledTimes(1)
     expect(hydrating()).toBe('false')
-    expect(presentation()).toBe('not_hydrated')
+    // A `complete` outcome renders its own truthful success copy instead of
+    // falling through to the generic stored "not hydrated" fallback.
+    expect(presentation()).toBe('complete')
   })
 
   it('settles an explicit Retry to its terminal outcome after StrictMode remount', async () => {
