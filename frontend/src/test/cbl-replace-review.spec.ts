@@ -645,7 +645,7 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Stale Source/ }).click()
     await page.getByTestId('confirm-replace').click()
-    await expect(builder.getByRole('alert')).toContainText('changed since you reviewed it')
+    await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
       secondIssueId,
