@@ -68,7 +68,6 @@ describe('useRollCommittedPool face identity (#6029)', () => {
       {
         id: 2,
         title: 'X-Men',
-        format: 'Comic',
         tags: [mutants],
         last_activity_at: undefined,
         issue_id: 201,
