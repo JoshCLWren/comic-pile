@@ -34,7 +34,6 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    time::sleep,
 };
 use tower::ServiceExt;
 
@@ -678,81 +677,4 @@ async fn checkout_probe_overhead_is_measured_and_bounded() {
         recovered_median < Duration::from_millis(50),
         "a local probe must not become a reconnect: {recovered_median:?}"
     );
-}
-
-/// A transient pool-acquisition failure (no socket available within the pool
-/// deadline) is recovered by retrying acquisition inside the same bounded budget
-/// as probe failures, so a first checkout that exhausts the pool succeeds
-/// instead of surfacing a 503 (#6039).
-#[tokio::test]
-async fn transient_pool_acquisition_failure_is_retried_within_the_request_budget() {
-    let url = test_support::database_url().await;
-    let config = Config::from_lookup(|key| match key {
-        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-        "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-        "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-        "RUST_ROLL_POOL_TIMEOUT_MS" => Some("500".into()),
-        "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("5000".into()),
-        _ => None,
-    })
-    .expect("pool acquisition recovery test config");
-    let state = Arc::new(test_support::test_app_state(config));
-    let _db = test_support::reset_for_test(&state).await;
-
-    // Hold the single pool slot so the first acquisition times out.
-    let held = db::checkout(&state)
-        .await
-        .expect("hold the single pool slot");
-
-    // Run the checkout under test. Its first acquisition fails after pool
-    // timeout (500 ms); the retry waits for the slot we are about to free.
-    let checkout_state = state.clone();
-    let handle = tokio::spawn(async move { db::checkout(&checkout_state).await });
-
-    // Wait past the first acquisition deadline so the retry is in progress,
-    // then release the held slot. The retry picks up the released connection
-    // and must complete successfully.
-    sleep(Duration::from_millis(750)).await;
-    drop(held);
-
-    let result = handle.await.expect("checkout task must not panic");
-    assert!(
-        result.is_ok(),
-        "transient acquisition failure must be retried: {result:?}"
-    );
-    drop(result.unwrap());
-}
-
-/// A sustained pool-acquisition failure returns a bounded 503 instead of
-/// retrying forever (#6039).
-#[tokio::test]
-async fn sustained_pool_acquisition_failure_returns_database_unavailable() {
-    let url = test_support::database_url().await;
-    let config = Config::from_lookup(|key| match key {
-        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-        "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-        "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-        "RUST_ROLL_POOL_TIMEOUT_MS" => Some("1000".into()),
-        "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
-        _ => None,
-    })
-    .expect("sustained acquisition failure test config");
-    let state = Arc::new(test_support::test_app_state(config));
-    let _db = test_support::reset_for_test(&state).await;
-
-    // Hold the single pool slot for the whole test so every acquisition times
-    // out; after CHECKOUT_ATTEMPTS transient attempts the checkout must report
-    // unavailability instead of looping forever.
-    let held = db::checkout(&state)
-        .await
-        .expect("hold the single pool slot");
-
-    let result = db::checkout(&state)
-        .await
-        .expect_err("sustained acquisition failure must not succeed");
-    assert!(
-        result.is_database_unavailable(),
-        "sustained failure must classify as database unavailable, not {result:?}"
-    );
-    drop(held);
 }

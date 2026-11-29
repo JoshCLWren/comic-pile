@@ -54,7 +54,6 @@ body {
   --die-light: #c2e9f1;
   --die-dark: #658e97;
   --die-edge: #161c24;
-
   --bg-glow: var(--theme-bg-panel);
   --bg-main: var(--theme-bg-page);
   --bg-darker: var(--theme-bg-panel);

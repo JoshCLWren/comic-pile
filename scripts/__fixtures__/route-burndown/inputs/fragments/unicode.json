@@ -8,7 +8,7 @@
       "method": "GET",
       "path": "/api/v2/unicode",
       "runtime": "python-fastapi",
-      "dest": "/api/native_api.rs",
+      "dest": "/api/native_roll.rs",
       "consumers": ["café.ts 😀"]
     }
   ]

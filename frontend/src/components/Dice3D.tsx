@@ -1,25 +1,8 @@
-import { useRef, useEffect, useLayoutEffect, useState } from 'react'
+import { useRef, useEffect, useLayoutEffect } from 'react'
 import * as THREE from 'three'
 import { buildD10Faces } from './d10Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
-import ImageWithLoading from './ImageWithLoading'
-import { getWinningDiceFaceArt } from './diceFaceArt'
-import {
-  buildNumberNormals,
-  createComicTextureAtlas,
-  createD30Geometry,
-  createD50Geometry,
-  createD100Geometry,
-  getUVForNumber,
-  type DiceTextureAtlasInfo,
-  type NumberNormals,
-} from './diceComicAtlas'
-import type {
-  Dice3DProps,
-  DiceFaceArt,
-  DiceRenderGlobalConfig,
-  DiceSide,
-} from './diceTypes'
+import type { Dice3DProps, DiceRenderGlobalConfig, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 
 type Vector3Tuple = [number, number, number]
@@ -32,8 +15,9 @@ type NormalizedUvPoint = { uNorm: number; vNorm: number }
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
 type ProjectedOffset = { x: number; y: number }
 type FaceRotation = { x: number; y: number; z: number }
-type DiceTextureAtlas = DiceTextureAtlasInfo
+type DiceTextureAtlas = ReturnType<typeof createTextureAtlas>
 type ResolvedDiceConfig = DiceRenderGlobalConfig
+type NumberNormals = Map<number, THREE.Vector3>
 
 function normalize(v: Vector3Tuple): Vector3Tuple {
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
@@ -161,6 +145,20 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
   };
 }
 
+function getUVForNumber(number: number, cols: number, rows: number, uvInset = 0): TextureTileUv {
+  const col = (number - 1) % cols;
+  const row = Math.floor((number - 1) / cols);
+  const tileU = 1 / cols;
+  const tileV = 1 / rows;
+  const insetU = tileU * uvInset;
+  const insetV = tileV * uvInset;
+  return {
+    u0: col / cols + insetU,
+    v0: 1 - (row + 1) / rows + insetV,
+    u1: (col + 1) / cols - insetU,
+    v1: 1 - row / rows - insetV
+  };
+}
 
 function createD4Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   const { cols, rows, uvInset, triangleUvRadius } = atlasInfo;
@@ -738,6 +736,74 @@ function createD20Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   return geometry;
 }
 
+function createQuadSphereGeometry(
+  sides: number,
+  latBands: number,
+  lonSegs: number,
+  atlasInfo: DiceTextureAtlas,
+): THREE.BufferGeometry {
+  const { cols, rows, uvInset } = atlasInfo;
+  const verts: number[] = []
+  const uvs: number[] = []
+  const inds: number[] = []
+
+  const sphereVerts: Vector3Tuple[] = []
+  for (let latIdx = 0; latIdx <= latBands; latIdx++) {
+    const theta = (latIdx / latBands) * Math.PI
+    const y = Math.cos(theta)
+    const r = Math.sin(theta)
+    for (let lonIdx = 0; lonIdx < lonSegs; lonIdx++) {
+      const phi = (lonIdx / lonSegs) * 2 * Math.PI
+      sphereVerts.push([r * Math.cos(phi), y, r * Math.sin(phi)])
+    }
+  }
+
+  let faceNum = 1
+  for (let latIdx = 0; latIdx < latBands; latIdx++) {
+    for (let lonIdx = 0; lonIdx < lonSegs; lonIdx++) {
+      const nextLon = (lonIdx + 1) % lonSegs
+
+      const a = latIdx * lonSegs + lonIdx
+      const b = latIdx * lonSegs + nextLon
+      const c = (latIdx + 1) * lonSegs + nextLon
+      const d = (latIdx + 1) * lonSegs + lonIdx
+
+      const uv = getUVForNumber(faceNum, cols, rows, uvInset)
+      const idx = verts.length / 3
+
+      verts.push(
+        sphereVerts[a][0], sphereVerts[a][1], sphereVerts[a][2],
+        sphereVerts[b][0], sphereVerts[b][1], sphereVerts[b][2],
+        sphereVerts[c][0], sphereVerts[c][1], sphereVerts[c][2],
+        sphereVerts[d][0], sphereVerts[d][1], sphereVerts[d][2],
+      )
+      uvs.push(uv.u0, uv.v0, uv.u1, uv.v0, uv.u1, uv.v1, uv.u0, uv.v1)
+      inds.push(idx, idx + 1, idx + 2, idx, idx + 2, idx + 3)
+
+      faceNum++
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(inds), 1));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createD30Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
+  return createQuadSphereGeometry(30, 3, 10, atlasInfo)
+}
+
+function createD50Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
+  return createQuadSphereGeometry(50, 5, 10, atlasInfo)
+}
+
+function createD100Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
+  return createQuadSphereGeometry(100, 10, 10, atlasInfo)
+}
+
 function buildGeometry(sides: number, atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   switch (sides) {
     case 2:
@@ -763,6 +829,61 @@ function buildGeometry(sides: number, atlasInfo: DiceTextureAtlas): THREE.Buffer
     default:
       return createD6Geometry(atlasInfo);
   }
+}
+
+function getNumberFromUv(u: number, v: number, cols: number, rows: number): number {
+  const col = Math.max(0, Math.min(cols - 1, Math.floor(u * cols)))
+  const row = Math.max(0, Math.min(rows - 1, Math.floor((1 - v) * rows)))
+  return row * cols + col + 1
+}
+
+function buildNumberNormals(
+  geometry: THREE.BufferGeometry,
+  cols: number,
+  rows: number,
+): NumberNormals {
+  const position = geometry.getAttribute('position')
+  const uv = geometry.getAttribute('uv')
+  const index = geometry.getIndex()
+  const normals = new Map<number, THREE.Vector3>()
+  const counts = new Map<number, number>()
+
+  const triangleCount = index ? index.count / 3 : position.count / 3
+
+  for (let i = 0; i < triangleCount; i++) {
+    const a = index ? index.getX(i * 3) : i * 3
+    const b = index ? index.getX(i * 3 + 1) : i * 3 + 1
+    const c = index ? index.getX(i * 3 + 2) : i * 3 + 2
+
+    const ax = position.getX(a)
+    const ay = position.getY(a)
+    const az = position.getZ(a)
+    const bx = position.getX(b)
+    const by = position.getY(b)
+    const bz = position.getZ(b)
+    const cx = position.getX(c)
+    const cy = position.getY(c)
+    const cz = position.getZ(c)
+
+    const ab = new THREE.Vector3(bx - ax, by - ay, bz - az)
+    const ac = new THREE.Vector3(cx - ax, cy - ay, cz - az)
+    const normal = new THREE.Vector3().crossVectors(ab, ac).normalize()
+
+    const u = (uv.getX(a) + uv.getX(b) + uv.getX(c)) / 3
+    const v = (uv.getY(a) + uv.getY(b) + uv.getY(c)) / 3
+    const number = getNumberFromUv(u, v, cols, rows)
+
+    const current = normals.get(number) ?? new THREE.Vector3()
+    current.add(normal)
+    normals.set(number, current)
+    counts.set(number, (counts.get(number) ?? 0) + 1)
+  }
+
+  for (const [number, normal] of normals.entries()) {
+    normal.divideScalar(counts.get(number) ?? 1).normalize()
+  }
+
+  return normals
 }
 
 export function getFaceRotation(value: number, normalMap: NumberNormals | null): FaceRotation {
@@ -835,22 +956,6 @@ function lerp(start: number, end: number, alpha: number): number {
   return start + (end - start) * alpha;
 }
 
-/**
- * Content identity for the comic face projections. Callers legitimately build
- * a fresh array on every render; the GPU atlas must be rebuilt only when an
- * issue/thread/cover tuple actually changes, not when the array reference does.
- */
-function serializeDiceFaceArt(faceArt: readonly DiceFaceArt[] | null | undefined): string {
-  if (faceArt == null) return 'none'
-  return JSON.stringify(faceArt.map((entry) => [
-    entry.face,
-    entry.issueId,
-    entry.threadId ?? null,
-    entry.coverUrl,
-    entry.identityLabel ?? null,
-  ]))
-}
-
 export default function Dice3D({
   sides = 6,
   value = 1,
@@ -860,17 +965,12 @@ export default function Dice3D({
   color = NIGHT_SHIFT_DIE_COLOR,
   onRollComplete = null,
   renderConfig = null,
-  faceArt = null,
 }: Dice3DProps) {
-  const [showArtFallback, setShowArtFallback] = useState(false)
-  const [artReady, setArtReady] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
   const meshRef = useRef<THREE.Mesh | null>(null)
-  const atlasRef = useRef<DiceTextureAtlas | null>(null)
-  const artGenerationRef = useRef(0)
   const targetRotationRef = useRef<FaceRotation | null>(null)
   const numberNormalsRef = useRef<NumberNormals | null>(null)
   const previousSidesRef = useRef<number>(sides)
@@ -878,11 +978,8 @@ export default function Dice3D({
   const viewportSizeRef = useRef({ w: 200, h: 200 })
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
-  const faceArtRef = useRef(faceArt)
-  const faceArtSignature = serializeDiceFaceArt(faceArt)
   isRollingRef.current = isRolling;
   onRollCompleteRef.current = onRollComplete;
-  faceArtRef.current = faceArt;
 
   // Sync ref in layout so the animation loop sees it before the next frame.
   useLayoutEffect(() => {
@@ -911,7 +1008,6 @@ export default function Dice3D({
       console.error('WebGL initialization failed:', e);
       sceneRef.current = null;
       cameraRef.current = null;
-      setShowArtFallback(true);
       return;
     }
 
@@ -947,12 +1043,6 @@ export default function Dice3D({
     canvas.style.left = '50%';
     canvas.style.transform = 'translate(-50%, -50%)';
 
-    const handleContextLost = (event: Event) => {
-      event.preventDefault();
-      setShowArtFallback(true);
-    };
-    canvas.addEventListener('webglcontextlost', handleContextLost);
-
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
     scene.add(ambientLight);
 
@@ -966,11 +1056,9 @@ export default function Dice3D({
 
     return () => {
       if (resizeObserver) resizeObserver.disconnect();
-      canvas.removeEventListener('webglcontextlost', handleContextLost);
       if (container && renderer.domElement && renderer.domElement.parentNode) {
         renderer.domElement.parentNode.removeChild(renderer.domElement);
       }
-      atlasRef.current?.cancelImageLoads?.();
       if (meshRef.current) {
         scene.remove(meshRef.current);
         if (meshRef.current.geometry) meshRef.current.geometry.dispose();
@@ -986,7 +1074,6 @@ export default function Dice3D({
   useEffect(() => {
     if (!sceneRef.current) return;
 
-    atlasRef.current?.cancelImageLoads?.();
     if (meshRef.current) {
       sceneRef.current.remove(meshRef.current);
       if (meshRef.current.geometry) meshRef.current.geometry.dispose();
@@ -998,24 +1085,12 @@ export default function Dice3D({
 
     const resolvedSides: DiceSide = isDiceSide(sides) ? sides : 6
     const resolvedConfig = getDiceRenderConfigForSides(resolvedSides, renderConfig);
-    // Read the current descriptors through a ref: this effect is keyed on their
-    // serialized content, so an equal-but-fresh array never rebuilds the mesh.
-    const currentFaceArt = faceArtRef.current
-    const atlasInfo: DiceTextureAtlas = currentFaceArt === null
-      ? createTextureAtlas(sides, resolvedConfig)
-      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt);
-    atlasRef.current = atlasInfo
-    const artGeneration = ++artGenerationRef.current
-    setArtReady(false)
-    void atlasInfo.artworkReady?.then(() => {
-      if (artGenerationRef.current === artGeneration) setArtReady(true)
-    })
+    const atlasInfo = createTextureAtlas(sides, resolvedConfig);
     const geometry = buildGeometry(sides, atlasInfo);
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     const material = new THREE.MeshStandardMaterial({
       map: atlasInfo.texture,
-      // Exact provider artwork must not be tinted by the numeral-era die role.
-      color: currentFaceArt === null ? color : 0xffffff,
+      color,
       metalness: sides === 2 ? 0.65 : 0.15,
       roughness: sides === 2 ? 0.25 : 0.4
     });
@@ -1026,7 +1101,7 @@ export default function Dice3D({
     meshRef.current = mesh;
 
     previousSidesRef.current = sides;
-  }, [sides, color, renderConfig, faceArtSignature]);
+  }, [sides, color, renderConfig]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
@@ -1108,8 +1183,6 @@ export default function Dice3D({
     // Restart loop when isRolling changes so the new loop definitely sees current ref.
   }, [freeze, lockMotion, isRolling, sides]);
 
-  // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
-  // orientation is reapplied when the face-art content signature changes.
   useEffect(() => {
     if (!isRolling && meshRef.current) {
       // Keep d2 strictly binary and settle on an upright face after a flip.
@@ -1123,45 +1196,13 @@ export default function Dice3D({
         targetRotationRef.current = nextRotation
       }
     }
-  }, [value, isRolling, sides, renderConfig, lockMotion, faceArtSignature])
-
-  const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
+  }, [value, isRolling, sides, renderConfig, lockMotion])
 
   return (
     <div
       ref={containerRef}
       className={`dice-3d${isRolling ? ' dice-3d-rolling' : ''}`}
-      data-art-ready={faceArt !== null ? String(artReady) : undefined}
       style={{ width: '100%', height: '100%', position: 'relative', pointerEvents: 'none' }}
-    >
-      {showArtFallback && (
-        <div
-          data-testid="dice-3d-fallback"
-          data-die-face={winningFace.face}
-          data-issue-id={winningFace.issueId ?? ''}
-          className="dice-3d-fallback-surface"
-        >
-          {faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
-            <ImageWithLoading
-              src={winningFace.coverUrl}
-              alt=""
-              loading="eager"
-              className="dice-3d-fallback-art"
-            />
-          ) : (
-            <span className="dice-3d-fallback-label">
-              {faceArt !== null && winningFace.state === 'missing-art'
-                ? 'Artwork unavailable'
-                : `Die face ${winningFace.face}`}
-            </span>
-          )}
-          {faceArt !== null && (
-            <span className="dice-3d-fallback-identity">
-              {winningFace.identityLabel ?? `Face ${winningFace.face}`}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
+    />
   )
 }

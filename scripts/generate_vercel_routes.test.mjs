@@ -11,7 +11,7 @@ import {
 } from './generate_vercel_routes.mjs';
 import {CANONICAL_BUILDS} from './vercel_builds.mjs';
 
-const ROLL = '/api/native_api.rs';
+const ROLL = '/api/native_roll.rs';
 const FALLBACK = '/api(?:/.*)?';
 
 function baseConfig() {
@@ -103,12 +103,6 @@ test('non-native fragment destinations are rejected', () => {
   ]}], baseConfig().routes), /unknown destination/);
 });
 
-test('the removed native_roll fragment destination is rejected', () => {
-  assert.throws(() => fragmentVercelRoutes([{family: 'retired', defaults: {}, operations: [
-    {method: 'GET', path: '/api/v1/retired', dest: '/api/native_roll.rs'},
-  ]}], baseConfig().routes), /unknown destination/);
-});
-
 test('generation emits canonical builds, drops retired API ingress and keeps static routes', () => {
   const generated = generateVercel(baseConfig(), fragments());
   assert.deepEqual(generated.builds, CANONICAL_BUILDS);
@@ -124,18 +118,30 @@ test('generation emits canonical builds, drops retired API ingress and keeps sta
   assert.equal(resolve(generated, 'POST', '/api/v1/tags/7'), ROLL);
 });
 
-test('a stale previous artifact regenerates to the canonical native_api ingress', () => {
-  const staleConfig = {
-    ...baseConfig(),
-    routes: baseConfig().routes.map(route => (
-      route.dest === ROLL ? {...route, dest: '/api/native_roll.rs'} : route
+test('future native_api fragments and previous routes normalize to the legacy artifact', () => {
+  const config = baseConfig();
+  const legacy = generateVercel(config, fragments());
+  const aliasFragments = fragments().map(fragment => ({
+    ...fragment,
+    operations: fragment.operations.map(operation => ({
+      ...operation,
+      dest: '/api/native_api.rs',
+    })),
+  }));
+  const fromFutureFragments = generateVercel(config, aliasFragments);
+  assert.deepEqual(fromFutureFragments, legacy);
+  assert.equal(JSON.stringify(fromFutureFragments, null, 2), JSON.stringify(legacy, null, 2));
+  assert.equal(fromFutureFragments.routes.some(route => route.dest === '/api/native_api.rs'), false);
+
+  const aliasConfig = {
+    ...config,
+    routes: config.routes.map(route => (
+      route.dest === ROLL ? {...route, dest: '/api/native_api.rs'} : route
     )),
   };
-  const generated = generateVercel(staleConfig, fragments());
-  assert.deepEqual(generated.builds, CANONICAL_BUILDS);
-  assert.equal(generated.routes.some(route => route.dest === '/api/native_roll.rs'), false);
-  assert.deepEqual(generated.routes.find(route => route.src === FALLBACK), {src: FALLBACK, dest: ROLL});
-  assert.deepEqual(generateVercel(generated, fragments()), generated);
+  const fromFutureDocument = generateVercel(aliasConfig, fragments());
+  assert.deepEqual(fromFutureDocument, legacy);
+  assert.equal(JSON.stringify(fromFutureDocument, null, 2), JSON.stringify(legacy, null, 2));
 });
 
 test('current fragments regenerate their own artifact byte-for-byte with canonical ingress', () => {
@@ -146,8 +152,7 @@ test('current fragments regenerate their own artifact byte-for-byte with canonic
     JSON.stringify(second, null, 2) + '\n',
     JSON.stringify(first, null, 2) + '\n',
   );
-  assert.equal(first.routes.some(route => route.dest === ROLL), true);
-  assert.equal(first.routes.some(route => route.dest === '/api/native_roll.rs'), false);
+  assert.equal(first.routes.some(route => route.dest === '/api/native_api.rs'), false);
   for (const route of first.routes) {
     if ((route.src ?? '').startsWith('/api') || (route.src ?? '').startsWith('^/api/')) {
       assert.equal(route.dest, ROLL, `${route.src} resolves to the canonical ingress`);
@@ -186,9 +191,8 @@ test('generation is byte-stable across a second regeneration', () => {
   assert.equal(JSON.stringify(second, null, 2), JSON.stringify(first, null, 2));
 });
 
-test('generation requires fragments but not a canonical previous baseline', () => {
+test('generation requires fragments and an explicit native baseline', () => {
   assert.throws(() => generateVercel(baseConfig(), []), /without route fragments/);
-  const generated = generateVercel({routes: [{src: FALLBACK, dest: ROLL}]}, fragments());
-  assert.deepEqual(generated.routes.find(route => route.src === FALLBACK), {src: FALLBACK, dest: ROLL});
-  assert.equal(generated.routes.some(route => route.dest === ROLL), true);
+  assert.throws(() => generateVercel({routes: [{src: FALLBACK, dest: ROLL}]}, fragments()),
+    /without explicit native Rust routes/);
 });

@@ -113,53 +113,33 @@ test('node generator matches checked-in golden fixtures on hermetic inputs', (t)
 });
 
 
-test('a stale native_roll manifest regenerates the canonical golden artifacts', (t) => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-stale-ingress-'));
-  t.after(() => rmSync(tmp, {recursive: true, force: true}));
-
-  const files = stageInputs(tmp);
-  const config = JSON.parse(readFileSync(files.vercel, 'utf8'));
-  assert.ok(JSON.stringify(config).includes('native_api.rs'), 'fixture must use canonical ingress');
-  // A stale generated artifact records the retired entrypoint in both its
-  // build source and route destinations.
-  config.builds = [
-    {src: 'api/native_api.rs', use: '@vercel/rust'},
-    {src: 'package.json', use: '@vercel/static-build'},
-  ];
-  writeFileSync(
-    files.vercel,
-    JSON.stringify(config, null, 2).replaceAll('native_api.rs', 'native_roll.rs'),
-  );
-  run([process.execPath, nodeScript], generatorArgs(files), tmp);
-
-  for (const [key, golden] of Object.entries(GOLDEN_BY_KEY)) {
-    assert.deepEqual(
-      readBytes(files[key]),
-      readBytes(path.join(fixtureGolden, golden)),
-      `${golden} differs after regenerating a stale ingress artifact`,
-    );
-  }
-  const checkArgs = [...generatorArgs(files), '--check'];
-  run([process.execPath, nodeScript], checkArgs, tmp);
-});
-
-test('a removed native_roll fragment destination is rejected', (t) => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-retired-dest-'));
+test('future native_api inputs still generate the current golden artifacts', (t) => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-alias-'));
   t.after(() => rmSync(tmp, {recursive: true, force: true}));
 
   const files = stageInputs(tmp);
   const fragmentFiles = readdirSync(files.fragments)
     .filter(name => name.endsWith('.json'))
     .map(name => path.join(files.fragments, name));
-  let rewritten = false;
-  for (const file of fragmentFiles) {
+  // Rewrite every native destination in the staged inputs to the future
+  // spelling. Canonicalization happens at the generator input boundary, so
+  // the regenerated artifacts must remain byte-identical to the golden files.
+  for (const file of [files.vercel, ...fragmentFiles]) {
     const text = readFileSync(file, 'utf8');
-    if (!text.includes('/api/native_api.rs')) continue;
-    writeFileSync(file, text.replaceAll('/api/native_api.rs', '/api/native_roll.rs'));
-    rewritten = true;
+    assert.ok(text.includes('/api/native_roll.rs'), `${file} must exercise the legacy spelling`);
+    writeFileSync(file, text.replaceAll('/api/native_roll.rs', '/api/native_api.rs'));
   }
-  assert.ok(rewritten, 'a fixture fragment must exercise the canonical destination');
-  assert.throws(() => run([process.execPath, nodeScript], generatorArgs(files), tmp));
+  run([process.execPath, nodeScript], generatorArgs(files), tmp);
+
+  for (const [key, golden] of Object.entries(GOLDEN_BY_KEY)) {
+    assert.deepEqual(
+      readBytes(files[key]),
+      readBytes(path.join(fixtureGolden, golden)),
+      `${golden} differs after aliasing the native destination`,
+    );
+  }
+  const checkArgs = [...generatorArgs(files), '--check'];
+  run([process.execPath, nodeScript], checkArgs, tmp);
 });
 
 test('generator rejects invalid fragment input and leaves fixtures untouched', (t) => {

@@ -120,7 +120,6 @@ jobs:
             --repository "$GITHUB_REPOSITORY" \
             --lookback-hours 72
       - name: Dispatch exact-PR writer for the selected source
-        id: dispatch
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,42 +141,17 @@ jobs:
             -f "pr_number=${INPUT_PR}"
       - name: Write recovery summary
         if: always()
-        shell: bash
-        env:
-          SELECT_OUTCOME: ${{ steps.select.outcome }}
-          DISPATCH_OUTCOME: ${{ steps.dispatch.outcome }}
-          SELECT_NEEDED: ${{ steps.select.outputs.needed }}
-          SELECT_PR: ${{ steps.select.outputs.pr_number }}
-          MERGE_SHA: ${{ steps.select.outputs.merge_sha }}
-          DEPLOYED_REVISION: ${{ steps.select.outputs.deployed_revision }}
-          CANDIDATES: ${{ steps.select.outputs.candidates }}
-          DEPLOYED_CANDIDATES: ${{ steps.select.outputs.deployed_candidates }}
-          MISSING_COUNT: ${{ steps.select.outputs.missing_count }}
-          MISSING_SOURCES: ${{ steps.select.outputs.missing_sources }}
         run: |
-          set -Eeuo pipefail
           {
             echo '## Release recovery discovery'
             echo
-            printf -- '- Selection: %s\n' "${SELECT_OUTCOME:-unknown}"
-            printf -- '- Dispatch step: %s\n' "${DISPATCH_OUTCOME:-unknown}"
-            printf -- '- Needed: %s\n' "${SELECT_NEEDED:-unknown}"
-            printf -- '- PR: %s\n' "${SELECT_PR:-not selected}"
-            printf -- '- Merge SHA: %s\n' "${MERGE_SHA:-unknown}"
-            printf -- '- Deployed revision: %s\n' "${DEPLOYED_REVISION:-unknown}"
-            printf -- '- Candidates: %s\n' "${CANDIDATES:-unknown}"
-            printf -- '- Deployed candidates: %s\n' "${DEPLOYED_CANDIDATES:-unknown}"
-            if [[ -z "$MISSING_COUNT" || -z "$MISSING_SOURCES" ]]; then
-              echo '- Still missing: unknown (discovery did not establish ledger coverage; see selection logs).'
-            elif [[ "$MISSING_COUNT" == "0" ]]; then
-              echo '- Still missing: 0 (no missing deployed source identities at discovery).'
-            else
-              printf -- '- Still missing: %s exact deployed source identities at discovery\n' "$MISSING_COUNT"
-              echo
-              jq -r '.[] | "- PR #\(.pr_number), merge SHA `\(.merge_sha)`"' <<< "$MISSING_SOURCES"
-              echo
-              echo 'Dispatch alone does not establish ledger publication. Conflicting provenance requires reconciliation.'
-            fi
+            echo '- Needed: ${{ steps.select.outputs.needed }}'
+            echo '- PR: ${{ steps.select.outputs.pr_number }}'
+            echo '- Merge SHA: ${{ steps.select.outputs.merge_sha }}'
+            echo '- Deployed revision: ${{ steps.select.outputs.deployed_revision }}'
+            echo '- Candidates: ${{ steps.select.outputs.candidates }}'
+            echo '- Deployed candidates: ${{ steps.select.outputs.deployed_candidates }}'
+            echo '- Still missing: ${{ steps.select.outputs.missing_count }}'
           } >> "$GITHUB_STEP_SUMMARY"
 
   generate:

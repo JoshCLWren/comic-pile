@@ -48,8 +48,8 @@ function makeRoot(t) {
   writeFileSync(
     path.join(root, 'vercel.json'),
     JSON.stringify({routes: [
-      {src: '/api/v2/creators', methods: ['GET'], dest: '/api/native_api.rs'},
-      {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
+      {src: '/api/v2/creators', methods: ['GET'], dest: '/api/native_roll.rs'},
+      {src: '/api(?:/.*)?', dest: '/api/native_roll.rs'},
       {src: '/(.*)', dest: 'static/404.html'},
     ]}),
   );
@@ -60,7 +60,7 @@ function makeRoot(t) {
 function addLegacyIngress(root, src = '/api/v1/roll/dismiss-pending') {
   const file = path.join(root, 'vercel.json');
   const config = JSON.parse(readFileSync(file, 'utf8'));
-  config.routes.splice(1, 0, {src, methods: ['POST'], dest: '/api/native_api.rs'});
+  config.routes.splice(1, 0, {src, methods: ['POST'], dest: '/api/native_roll.rs'});
   writeFileSync(file, JSON.stringify(config));
 }
 

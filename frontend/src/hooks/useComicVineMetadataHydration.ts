@@ -15,7 +15,6 @@ import { invalidateComicVineHydrationProjections } from '../query/cacheEffects'
  */
 export type ComicVineMetadataPresentation =
   | 'not_hydrated'
-  | 'complete'
   | 'no_credits'
   | 'unavailable'
   | 'rate_limited'
@@ -23,7 +22,6 @@ export type ComicVineMetadataPresentation =
   | 'invalid_response'
   | 'not_confirmed'
   | 'provider_not_configured'
-  | 'persist_failed'
   | 'failed'
 
 export interface ComicVineMetadataHydrationState {
@@ -35,8 +33,6 @@ export interface ComicVineMetadataHydrationState {
   /** False for terminal results the reader cannot fix by retrying here. */
   canRetry: boolean
   retryAfterSeconds: number | null
-  /** True while a provider-requested delay is still in force; Retry is unavailable. */
-  retryLocked: boolean
   retry: () => Promise<void>
 }
 
@@ -64,18 +60,6 @@ const NOT_HYDRATED: PresentationDetails = {
   retryable: true,
 }
 
-const COMPLETE: PresentationDetails = {
-  presentation: 'complete',
-  message: 'Creator credits refresh completed.',
-  retryable: false,
-}
-
-const PERSIST_FAILED: PresentationDetails = {
-  presentation: 'persist_failed',
-  message: 'The refreshed credits could not be saved on this server. Your mapping is safe — try again.',
-  retryable: true,
-}
-
 const FAILED: PresentationDetails = {
   presentation: 'failed',
   message: 'Creator credits could not be loaded. Your mapping is safe — try again.',
@@ -83,8 +67,8 @@ const FAILED: PresentationDetails = {
 }
 
 const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, PresentationDetails> = {
-  complete: COMPLETE,
-  persist_failed: PERSIST_FAILED,
+  complete: FAILED,
+  persist_failed: FAILED,
   no_credits: NO_CREDITS,
   not_confirmed: {
     presentation: 'not_confirmed',
@@ -184,7 +168,6 @@ export function useComicVineMetadataHydration({
 }: UseComicVineMetadataHydrationOptions): ComicVineMetadataHydrationState {
   const [outcomeState, setOutcomeState] = useState<OutcomeState | null>(null)
   const [isHydrating, setIsHydrating] = useState(false)
-  const [retryLocked, setRetryLocked] = useState(false)
 
   const identity = metadata?.comicvine_issue_id ?? null
   const issueIdRef = useRef(issueId)
@@ -194,9 +177,6 @@ export function useComicVineMetadataHydration({
   const inFlightRef = useRef(false)
   const mountedRef = useRef(true)
   const nextRetryAtRef = useRef(0)
-  // One-shot UI unlock for the provider delay. It never schedules a retry; it
-  // only makes the explicit Retry button available again once the delay elapsed.
-  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const autoHydrationKeyRef = useRef<string | null>(null)
   const identityKeyRef = useRef<string | null>(null)
 
@@ -219,11 +199,6 @@ export function useComicVineMetadataHydration({
     inFlightRef.current = false
     setIsHydrating(false)
     nextRetryAtRef.current = 0
-    if (cooldownTimerRef.current !== null) {
-      clearTimeout(cooldownTimerRef.current)
-      cooldownTimerRef.current = null
-    }
-    setRetryLocked(false)
     setOutcomeState(null)
     autoHydrationKeyRef.current = null
   }, [issueId, identity])
@@ -236,21 +211,12 @@ export function useComicVineMetadataHydration({
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      // A pending unlock is UI-only state; drop it with the unmounted hook.
-      if (cooldownTimerRef.current !== null) {
-        clearTimeout(cooldownTimerRef.current)
-        cooldownTimerRef.current = null
-      }
     }
   }, [])
 
   const runHydration = useCallback(async (respectRetryAfter: boolean) => {
     const targetIssueId = issueIdRef.current
-    // An explicit Retry is identity-scoped: without a currently confirmed
-    // ComicVine identity there is nothing bounded to refresh. Auto-hydration
-    // already requires an identity, so this guard only gates manual retries.
-    const targetIdentity = identityRef.current
-    if (targetIssueId == null || targetIdentity == null || inFlightRef.current) return
+    if (targetIssueId == null || inFlightRef.current) return
 
     if (respectRetryAfter && Date.now() < nextRetryAtRef.current) {
       const waitSeconds = Math.ceil((nextRetryAtRef.current - Date.now()) / 1000)
@@ -264,6 +230,7 @@ export function useComicVineMetadataHydration({
     }
 
     const generation = generationRef.current
+    const targetIdentity = identityRef.current
     inFlightRef.current = true
     setIsHydrating(true)
     try {
@@ -282,25 +249,9 @@ export function useComicVineMetadataHydration({
         return
       }
 
-      // The provider delay is the only reason Retry becomes temporarily
-      // unavailable. A one-shot timer unlocks the button; it never starts a
-      // hydration, so there is no polling, scheduling or auto-loop.
-      if (cooldownTimerRef.current !== null) {
-        clearTimeout(cooldownTimerRef.current)
-        cooldownTimerRef.current = null
-      }
       const retryAfter = result.retry_after_seconds ?? null
       if (retryAfter != null && retryAfter > 0) {
         nextRetryAtRef.current = Date.now() + retryAfter * 1000
-        setRetryLocked(true)
-        cooldownTimerRef.current = setTimeout(() => {
-          cooldownTimerRef.current = null
-          if (!mountedRef.current) return
-          setRetryLocked(false)
-        }, retryAfter * 1000)
-      } else {
-        nextRetryAtRef.current = 0
-        setRetryLocked(false)
       }
       const outcome = result.outcome
       const refreshed = result.refreshed === true
@@ -311,7 +262,7 @@ export function useComicVineMetadataHydration({
           message: NO_CREDITS.message,
           retryAfterSeconds: null,
         })
-      } else if (outcome == null && refreshed) {
+      } else if (refreshed && (outcome === 'complete' || outcome == null)) {
         // An older deployment may report refreshed=true without an outcome
         // field. Do not invent a failure: the scoped re-read below decides the
         // truthful presentation, so a stored no-credits result stays an empty
@@ -389,7 +340,6 @@ export function useComicVineMetadataHydration({
     isHydrating,
     canRetry: active?.details.retryable ?? false,
     retryAfterSeconds: active?.retryAfterSeconds ?? null,
-    retryLocked,
     retry,
   }
 }

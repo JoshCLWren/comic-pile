@@ -133,7 +133,7 @@
       "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/threads/{thread_id}/readingOrders",
-      "dest": "/api/native_api.rs",
+      "dest": "/api/native_roll.rs",
       "src": "^/api/v2/threads/[^/]+/readingOrders$",
       "runtime": "native-rust",
       "status": "target",
@@ -321,6 +321,39 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 5709,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:migrateToIssues",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+:migrateToIssues$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5707,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:migrateToIssuesSimple",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+:migrateToIssuesSimple$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5707,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:setCurrentIssue",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+:setCurrentIssue$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5707,
       "exclude_from_inventory": true
     }
   ]

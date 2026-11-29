@@ -17,7 +17,7 @@ inventory) and the small migration slices #5701–#5718.
 
 The Python application runtime is retired; there is no Python handler, process,
 module, or deployed function behind any `/api/v1` path. Every remaining v1
-operation is served by the native Rust ingress `api/native_api.rs`
+operation is served by the native Rust ingress `api/native_roll.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 

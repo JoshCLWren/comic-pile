@@ -1009,28 +1009,17 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
 
   it('hydrates a roster-only exact issue once and never shows a queued spinner', async () => {
     getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'not_deep_fetched' }))
-    let resolveRefresh: ((value: ReturnType<typeof refreshResult>) => void) | undefined
-    refreshMetadata.mockImplementation(() => new Promise((resolve) => {
-      resolveRefresh = resolve
-    }))
+    refreshMetadata.mockResolvedValue(refreshResult('complete', { refreshed: true }))
 
     renderIdentity()
     await waitForLoaded()
 
-    // While the one bounded request is in flight a real loading state is shown;
-    // a fabricated queued state is never invented (#5841).
+    expect(screen.getByTestId('creator-status-not_hydrated')).toHaveTextContent('Creator credits not yet fetched')
+    expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeEnabled()
     expect(screen.queryByText(/queued for fetch/)).not.toBeInTheDocument()
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledWith(1))
     // No repeat request: one bounded awaited attempt per deliberate open.
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      resolveRefresh?.(refreshResult('complete', { refreshed: true }))
-    })
-    await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toHaveTextContent(
-      'Creator credits refresh completed.',
-    ))
     expect(refreshMetadata).toHaveBeenCalledTimes(1)
   })
 
@@ -1153,11 +1142,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByTestId('creator-status-rate_limited')).toHaveTextContent('in 30s'))
 
-    // The provider delay now gates the control itself: it is disabled and its
-    // label reports the remaining wait, so a second click cannot be issued.
-    const lockedButton = screen.getByRole('button', { name: 'Retry in 30s' })
-    expect(lockedButton).toBeDisabled()
-    fireEvent.click(lockedButton)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(refreshMetadata).toHaveBeenCalledTimes(1))
     expect(screen.getByTestId('creator-status-rate_limited')).toHaveTextContent('in 30s')
   })
@@ -1184,16 +1169,13 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await act(async () => {
       resolveRetry?.(refreshResult('complete', { refreshed: true }))
     })
-    // A completed refresh is terminal success, not a retryable failure: the
-    // Retry control is retired and its truthful success copy is shown instead.
-    await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(button).toBeEnabled())
   })
 
   it.each([
     ['timeout', 'timeout', 'did not answer in time'],
     ['invalid_response', 'invalid_response', 'invalid response'],
-    ['persist_failed', 'persist_failed', 'could not be saved on this server'],
+    ['persist_failed', 'failed', 'Creator credits could not be loaded'],
   ] as const)('reports %s as a truthful retryable outcome', async (outcome, presentation, expected) => {
     getIntelligence.mockResolvedValue(intelligenceResponse({ metadata_status: 'needs_hydration' }))
     refreshMetadata.mockResolvedValue(refreshResult(outcome))
@@ -1374,135 +1356,5 @@ describe('cached non-2:3 cover ratio on image URL change', () => {
       secondImage.dispatchEvent(new Event('load'))
     })
     expect(Number(secondCover.getAttribute('data-cover-aspect-ratio'))).toBeCloseTo(500 / 400)
-  })
-})
-
-describe('ComicIdentity related comic discovery (#5961)', () => {
-  beforeEach(() => {
-    getIntelligence.mockReset()
-    importIssue.mockReset()
-    refreshMetadata.mockReset()
-  })
-
-  it('renders shared character, team, and creator discovery groups with transparent reasons', async () => {
-    getIntelligence.mockResolvedValue({
-      comicvine_issue_id: '1000',
-      comicvine_url: null,
-      series_name: 'Alpha',
-      series_id: 1,
-      issue_number: '1',
-      name: 'Start',
-      description: null,
-      image_url: null,
-      cover_date: null,
-      store_date: null,
-      creators: [],
-      story_arcs: [],
-      related_characters: [{
-        kind: 'character',
-        entity_id: 10,
-        name: 'Batman',
-        comicvine_url: 'https://comicvine.example/character/10',
-        total_related_count: 2,
-        related_issues: [
-          {
-            comicvine_issue_id: '2001',
-            series_name: 'Alpha',
-            issue_number: '2',
-            name: 'Next',
-            cover_date: null,
-            comicvine_url: null,
-            comicpile_matches: [{ issue_id: 42, thread_id: 1, thread_title: 'Alpha', issue_number: '2', status: 'unread' }],
-          },
-          {
-            comicvine_issue_id: '2002',
-            series_name: 'Beta',
-            issue_number: '1',
-            name: null,
-            cover_date: null,
-            comicvine_url: null,
-            comicpile_matches: [],
-          },
-        ],
-      }],
-      related_teams: [{
-        kind: 'team',
-        entity_id: 20,
-        name: 'Justice League',
-        comicvine_url: null,
-        total_related_count: null,
-        related_issues: [{
-          comicvine_issue_id: '3001',
-          series_name: 'Gamma',
-          issue_number: '5',
-          name: null,
-          cover_date: null,
-          comicvine_url: null,
-          comicpile_matches: [],
-        }],
-      }],
-      related_creators: [{
-        kind: 'creator',
-        entity_id: 30,
-        name: 'Grant Morrison',
-        comicvine_url: null,
-        total_related_count: null,
-        related_issues: [{
-          comicvine_issue_id: '4001',
-          series_name: 'Delta',
-          issue_number: '7',
-          name: null,
-          cover_date: null,
-          comicvine_url: null,
-          comicpile_matches: [],
-        }],
-      }],
-    })
-
-    renderWithToast(<ComicIdentity issueId={77} />)
-    await waitForLoaded()
-
-    expect(screen.getByText('Shared characters (1)')).toBeInTheDocument()
-    expect(screen.getByText('Batman')).toBeInTheDocument()
-    expect(screen.getAllByText('Related by shared character.').length).toBeGreaterThan(0)
-    expect(screen.getByText('Shared teams (1)')).toBeInTheDocument()
-    expect(screen.getByText('Justice League')).toBeInTheDocument()
-    expect(screen.getAllByText('Related by shared team.').length).toBeGreaterThan(0)
-    expect(screen.getByText('Shared creators (1)')).toBeInTheDocument()
-    expect(screen.getByText('Grant Morrison')).toBeInTheDocument()
-    expect(screen.getAllByText('Related by shared creator.').length).toBeGreaterThan(0)
-
-    // Owned vs provider-only distinction.
-    expect(screen.getAllByText('Unread').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Not in ComicPile').length).toBeGreaterThan(0)
-
-    // Direct Read Now for exact owned issue is available through shared card action.
-    expect(screen.getByRole('button', { name: /Reading and mapping actions for Alpha #2/i })).toBeInTheDocument()
-    // Provider-only result offers add, not a false owned action.
-    expect(screen.getByRole('button', { name: /Add Beta #1 to ComicPile/i })).toBeInTheDocument()
-  })
-
-  it('handles empty and missing discovery metadata without crashing', async () => {
-    getIntelligence.mockResolvedValue({
-      comicvine_issue_id: '1001',
-      comicvine_url: null,
-      series_name: 'Alpha',
-      series_id: 1,
-      issue_number: '2',
-      name: null,
-      description: null,
-      image_url: null,
-      cover_date: null,
-      store_date: null,
-      creators: [],
-      story_arcs: [],
-      // missing related_* fields entirely
-    })
-
-    renderWithToast(<ComicIdentity issueId={78} />)
-    await waitForLoaded()
-    expect(screen.queryByText(/Shared characters/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Shared teams/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Shared creators/)).not.toBeInTheDocument()
   })
 })
