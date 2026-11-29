@@ -326,6 +326,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
             viewport: { width: window.innerWidth, height: window.innerHeight },
             deviceScaleFactor: window.devicePixelRatio,
           }))
+          expect(details.viewport).toEqual({ width: viewport.width, height: viewport.height })
           const metadata = [
             `head=${resolveExactHeadSha()}`,
             `browser=${browserName}`,

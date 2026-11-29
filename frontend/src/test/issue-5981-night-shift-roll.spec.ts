@@ -229,6 +229,42 @@ test.describe('Night Shift Roll (#5981)', () => {
     expect(eligibleTitles.some((label) => label.includes(announced))).toBe(true)
   })
 
+  test('phone Roll preserves die, reset, shuffle and manual-pick actions (#6027)', async ({ authenticatedPage }) => {
+    const page = authenticatedPage
+    await setupPopulatedPhoneRoll(page)
+    const header = page.locator('header')
+    const gallery = page.getByTestId('roll-mobile-gallery')
+
+    await header.getByRole('button', { name: /^current die d6$/i }).click()
+    const dieDialog = page.getByRole('dialog', { name: 'Select Die' })
+    await expect(dieDialog).toBeVisible()
+    await dieDialog.getByRole('button', { name: 'd4', exact: true }).click()
+    await expect(dieDialog).toBeHidden()
+    await expect(header.getByRole('button', { name: /^current die d4$/i })).toBeVisible()
+    await expect(gallery.locator('[data-roll-face]')).toHaveCount(4)
+
+    await header.getByLabel('More Roll actions').click()
+    await page.getByRole('menuitem', { name: 'Reset Dice', exact: true }).click()
+    await expect(dieDialog).toBeVisible()
+    await page.getByTestId('reset-dice').click()
+    await expect(dieDialog).toBeHidden()
+    await expect(header.getByRole('button', { name: /^current die d6$/i })).toBeVisible()
+    await expect(gallery.locator('[data-roll-face]')).toHaveCount(5)
+
+    await header.getByRole('button', { name: 'Shuffle queue', exact: true }).click()
+    const shuffleDialog = page.getByTestId('shuffle-queue-dialog')
+    await expect(shuffleDialog).toBeVisible()
+    await shuffleDialog.getByTestId('confirm-shuffle-queue').click()
+    await expect(shuffleDialog).toBeHidden()
+    await expect(gallery.locator('[data-roll-face]')).toHaveCount(5)
+
+    await header.getByRole('button', { name: 'Pick manually', exact: true }).click()
+    const picker = page.getByRole('dialog', { name: 'Pick manually' })
+    await expect(picker).toBeVisible()
+    await picker.getByRole('button', { name: 'Close modal' }).click()
+    await expect(picker).toBeHidden()
+  })
+
   test('Roll controls remain reachable at short, wide and enlarged viewports (#6027)', async ({ authenticatedPage }, testInfo) => {
     const page = authenticatedPage
     await setupPopulatedPhoneRoll(page)
