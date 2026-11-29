@@ -71,7 +71,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-cbl-sources.ts"
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -162,7 +163,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-cbl-sources.ts"
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -230,7 +232,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-threads.ts"
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -277,7 +280,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-threads.ts"
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -290,7 +294,8 @@
       "needs_owner_issue": false,
       "runtime": "native-rust",
       "consumers": [
-        "frontend/src/services/api-threads.ts"
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -304,7 +309,8 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-threads.ts",
-        "frontend/src/test/cbl-replace-review.spec.ts"
+        "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -321,6 +327,7 @@
         "frontend/src/services/api-migration.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues-coverage.test.ts",
@@ -343,6 +350,7 @@
         "frontend/src/services/api-migration.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues-coverage.test.ts",
@@ -364,6 +372,7 @@
         "frontend/src/services/api-migration.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues-coverage.test.ts",
@@ -385,6 +394,7 @@
         "frontend/src/services/api-migration.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues-coverage.test.ts",
@@ -403,6 +413,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx"
       ]
     },
@@ -500,6 +511,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/useReadingBoundaries.request-budget.test.tsx"
       ]
@@ -615,6 +627,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-comicvine.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-comicvine.test.ts"
       ]
     },
@@ -1040,6 +1053,7 @@
       "consumers": [
         "frontend/src/services/api-identity.ts",
         "frontend/src/test/issue-4503-request-budget.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/unit/api-identity.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
@@ -1141,6 +1155,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ]
     },
@@ -1155,6 +1170,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ]
     },
@@ -1169,6 +1185,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ]
     },
@@ -1183,6 +1200,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ]
     },
@@ -1338,6 +1356,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-threads.test.ts"
       ]
     },
@@ -1367,6 +1386,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-reading-boundaries.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/queue-boundary-retry.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/nativeV2Client.test.ts",
@@ -1384,6 +1404,7 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-reading-graph.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/reading-mode-acceptance.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
@@ -1416,6 +1437,7 @@
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/custom-cbl-create-cycle.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ]
@@ -1435,6 +1457,7 @@
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
         "frontend/src/test/issue-4657-recovery-actions.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/issue-5435-bulk-queue-exclusions.spec.ts",
         "frontend/src/test/reading-plan-reader.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
@@ -1455,6 +1478,7 @@
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/reading-list-discovery.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts"
       ]
@@ -1470,7 +1494,8 @@
       "runtime": "native-rust",
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
-        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts"
+        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ]
     },
     {
@@ -1487,6 +1512,7 @@
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/reading-list-discovery.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
@@ -1505,6 +1531,7 @@
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ]
@@ -1521,6 +1548,7 @@
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ]
@@ -1604,6 +1632,7 @@
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/reading-plan-reader.spec.ts"
       ]
     },
@@ -1771,6 +1800,7 @@
       "consumers": [
         "frontend/src/services/api-dependency-groups.ts",
         "frontend/src/test/core-views-request-budget.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-dependency-groups.test.ts"
       ]
