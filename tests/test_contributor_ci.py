@@ -42,6 +42,7 @@ FULL_PATH_REQUIRED_JOBS = (
     "factory-actionlint",
     "factory-shellcheck",
     "native-route-db-test-guard",
+    "native-db-resilience-guard",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
