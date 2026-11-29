@@ -1339,6 +1339,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/api/bug-reports/", post(bug_reports::create))
         .route("/api/v1/bug-reports/", post(bug_reports::create))
+        // #5718: canonical AIP-133 Create; the browser posts here with no
+        // trailing slash and no custom-method alias. The v1/unversioned
+        // handlers above stay mounted until production proof retires them.
+        .route("/api/v2/bugReports", post(bug_reports::create_v2))
         // #5958: the release-writer v1 endpoints are retired; the canonical
         // v2 releases list is the only live release read. Release writing is
         // performed by the dedicated release-writer workflow, not an alias.
