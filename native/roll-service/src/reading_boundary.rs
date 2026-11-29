@@ -568,6 +568,8 @@ async fn load_boundary_labels(
     }
 
     // Load enforced prerequisites (reader-authored and unknown-historical).
+    // Known-inert archival rows (cbl-order, canonical:rule) are not
+    // unknown-historical prerequisites and stay out of enforcement (#5993).
     let prerequisite_rows = db
         .query(
             r#"
@@ -579,7 +581,11 @@ async fn load_boundary_labels(
             JOIN threads st ON st.id = si.thread_id
             JOIN threads tt ON tt.id = ti.thread_id
             WHERE st.user_id = $1 AND tt.user_id = $1
-              AND (d.origin = 'reader' OR d.origin IS NULL)
+              AND (d.origin = 'reader'
+                   OR (d.origin IS NULL
+                       AND (d.note IS NULL
+                            OR (d.note NOT LIKE 'cbl-order:%'
+                                AND d.note NOT LIKE 'canonical:rule:%'))))
               AND (si.thread_id = ANY($2) OR ti.thread_id = ANY($2))
             ORDER BY d.id
             "#,

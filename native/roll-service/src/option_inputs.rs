@@ -150,7 +150,11 @@ enforced_prerequisites AS (
     SELECT d.id, d.source_issue_id, d.target_issue_id,
            d.origin, d.classification, d.provenance
     FROM dependencies d
-    WHERE (d.origin = 'reader' OR d.origin IS NULL)
+    WHERE (d.origin = 'reader'
+           OR (d.origin IS NULL
+               AND (d.note IS NULL
+                    OR (d.note NOT LIKE 'cbl-order:%'
+                        AND d.note NOT LIKE 'canonical:rule:%'))))
       AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
         OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
 ),
@@ -262,12 +266,14 @@ fn preauthenticated_statement() -> &'static str {
     })
 }
 
-/// The snapshot statement plus the inert converted dependency evidence
-/// for the read-only frontier audit (#4198), in one statement over the same
-/// owner-scoped CTEs. The Reading List snapshot loads reader-authored and
-/// unknown-historical enforced prerequisites; converted rows stay inert audit
-/// evidence (#2366, #3676). Unknown historical prerequisites stay enforced
-/// without fabricated reader origins.
+/// The snapshot statement plus the inert dependency evidence for the read-only
+/// frontier audit (#4198), in one statement over the same owner-scoped CTEs.
+///
+/// The Reading List snapshot loads reader-authored and unknown-historical
+/// enforced prerequisites. Converted rows and known-inert archival rows
+/// (`cbl-order:*`, `canonical:rule:*`) stay inert audit evidence (#2366, #3676).
+/// Unknown historical prerequisites (origin NULL, no known-inert note) stay
+/// enforced without fabricated reader origins (#5993).
 fn frontier_diagnostics_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
@@ -280,7 +286,11 @@ fn frontier_diagnostics_statement() -> &'static str {
              \x20 FROM dependencies d\n\
              \x20 JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'\n\
              \x20 LEFT JOIN owned_issues si ON si.id = d.source_issue_id\n\
-             \x20 WHERE d.origin = 'converted'\n\
+             \x20 WHERE (d.origin = 'converted'\n\
+             \x20        OR (d.origin IS NULL\n\
+             \x20            AND d.note IS NOT NULL\n\
+             \x20            AND (d.note LIKE 'cbl-order:%'\n\
+             \x20                 OR d.note LIKE 'canonical:rule:%')))\n\
              \x20   AND (si.id IS NULL OR si.status <> 'read')\n\
              )\n\
              SELECT snapshot.value::text,\n\
