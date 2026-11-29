@@ -17693,6 +17693,238 @@
         ],
         "type": "object"
       },
+      "StoryArcGroup": {
+        "description": "A stable ComicVine arc identity with owned and unowned references.",
+        "properties": {
+          "comicvine_arc_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "comicvine_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/StoryArcGroupMember"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order_known": {
+            "description": "True only when every owned member has deterministic order evidence.",
+            "type": "boolean"
+          },
+          "owned_reference_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reference_limit_reached": {
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Revision the reader must echo when confirming reviewed creation.",
+            "type": "string"
+          },
+          "total_reference_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unowned_reference_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "comicvine_arc_id",
+          "name",
+          "members",
+          "total_reference_count",
+          "owned_reference_count",
+          "unowned_reference_count",
+          "reference_limit_reached",
+          "order_known",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "StoryArcGroupList": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/StoryArcGroup"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "type": "object"
+      },
+      "StoryArcGroupListQuery": {
+        "properties": {
+          "page_size": {
+            "description": "Groups per page, 1..=50. Defaults to 20.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "page_token": {
+            "description": "Opaque offset token returned as `next_page_token`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "StoryArcGroupMember": {
+        "description": "One provider issue reference inside a story arc.",
+        "properties": {
+          "comicvine_issue_id": {
+            "type": "string"
+          },
+          "comicvine_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cover_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "issue_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order_key": {
+            "description": "Deterministic order evidence derived from confirmed metadata, or null\nwhen the provider supplies no trustworthy arc position.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "story_arc_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thread_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "comicvine_issue_id"
+        ],
+        "type": "object"
+      },
+      "StoryArcReadingListCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "comicvine_arc_id": {
+            "description": "Stable ComicVine arc id the reader reviewed.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "confirm": {
+            "description": "Explicit reviewed-creation signal. No list is written unless true.",
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_revision": {
+            "description": "Revision from the preview the reader reviewed.",
+            "type": "string"
+          },
+          "issue_ids": {
+            "description": "Reader-reviewed order. Required when provider order is unknown.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "comicvine_arc_id",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
       "SyncReport": {
         "properties": {
           "checked_sources": {
@@ -30283,6 +30515,113 @@
         ],
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/v2/storyArcGroups": {
+      "get": {
+        "description": "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
+        "operationId": "list_story_arc_groups_docs",
+        "parameters": [
+          {
+            "description": "Groups per page, 1..=50. Defaults to 20.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque offset token returned as `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryArcGroupList"
+                }
+              }
+            },
+            "description": "Story arc groups"
+          },
+          "400": {
+            "description": "Invalid pagination"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "storyArcGroups"
+        ]
+      }
+    },
+    "/api/v2/storyArcGroups:createReadingList": {
+      "post": {
+        "description": "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
+        "operationId": "create_reading_list_from_story_arc_docs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoryArcReadingListCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingList"
+                }
+              }
+            },
+            "description": "Created Reading List"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Story arc not owned"
+          },
+          "409": {
+            "description": "Reviewed revision is stale or the reading graph would cycle"
+          },
+          "422": {
+            "description": "Confirmation, reviewed order or owned membership is missing or invalid"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "storyArcGroups"
         ]
       }
     },
