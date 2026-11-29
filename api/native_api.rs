@@ -524,7 +524,7 @@ fn app() -> Router {
             get(native_dispatch),
         )
         .route(
-            "/api/v2/story-arc-groups/{arc_id}:createReadingList",
+            "/api/v2/story-arc-groups/{arc_id}/reading-list:create",
             post(native_dispatch),
         )
         .route("/api/v2/analytics/metrics", get(native_dispatch))

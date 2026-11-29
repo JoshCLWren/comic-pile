@@ -1021,7 +1021,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(story_arc_groups::list_story_arc_groups),
         )
         .route(
-            "/api/v2/story-arc-groups/{arc_id}:createReadingList",
+            "/api/v2/story-arc-groups/{arc_id}/reading-list:create",
             post(story_arc_groups::create_reading_list_from_story_arc),
         )
         .route(

@@ -229,7 +229,7 @@ async fn groups_multiple_arcs_with_unowned_references_and_exact_pagination() {
         seed_identity(&state, "4000-2", 10, "Arc Ten", Some("2"), Some("2020-02-01")).await;
     let arc_twenty =
         seed_identity(&state, "4000-3", 20, "Arc Twenty", Some("1"), Some("2021-01-01")).await;
-    seed_identity(&state, "4000-9", 10, "Arc Ten", Some("3"), Some("2020-03-01"));
+    seed_identity(&state, "4000-9", 10, "Arc Ten", Some("3"), Some("2020-03-01")).await;
     confirm(&state, first, arc_ten).await;
     confirm(&state, second, arc_ten_two).await;
     confirm(&state, other, arc_twenty).await;
@@ -310,7 +310,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     assert_eq!(group["comicvine_arc_id"], 50);
     assert_eq!(group["order_known"], false, "{group}");
     let revision = group["revision"].as_str().unwrap().to_owned();
-    let uri = "/api/v2/story-arc-groups/50:createReadingList";
+    let uri = "/api/v2/story-arc-groups/50/reading-list:create";
 
     // No write without the explicit reviewed signal.
     let (status, body) = authed(
@@ -482,7 +482,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, list) = authed(
         &state,
         "POST",
-        "/api/v2/story-arc-groups/60:createReadingList",
+        "/api/v2/story-arc-groups/60/reading-list:create",
         &reader,
         Some(json!({"confirm": true, "expected_revision": revision})),
     )
@@ -506,7 +506,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
     let (status, forbidden) = authed(
         &state,
         "POST",
-        "/api/v2/story-arc-groups/60:createReadingList",
+        "/api/v2/story-arc-groups/60/reading-list:create",
         &outsider,
         Some(json!({"confirm": true, "expected_revision": revision})),
     )
@@ -549,7 +549,7 @@ async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
     let (status, body) = authed(
         &state,
         "POST",
-        "/api/v2/story-arc-groups/999:createReadingList",
+        "/api/v2/story-arc-groups/999/reading-list:create",
         &reader,
         Some(json!({"confirm": true, "expected_revision": "x"})),
     )

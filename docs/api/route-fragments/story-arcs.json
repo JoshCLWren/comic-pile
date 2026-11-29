@@ -28,9 +28,9 @@
     {
       "bucket": "operations",
       "method": "POST",
-      "path": "/api/v2/story-arc-groups/{arc_id}:createReadingList",
+      "path": "/api/v2/story-arc-groups/{arc_id}/reading-list:create",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/story-arc-groups/[0-9]+:createReadingList$",
+      "src": "^/api/v2/story-arc-groups/[0-9]+/reading-list:create$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 5960,

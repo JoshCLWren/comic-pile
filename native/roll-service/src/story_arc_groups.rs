@@ -481,7 +481,7 @@ async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError>
     Ok(())
 }
 
-/// `POST /api/v2/story-arc-groups/{arc_id}:createReadingList`
+/// `POST /api/v2/story-arc-groups/{arc_id}/reading-list:create`
 pub async fn create_reading_list_from_story_arc(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -641,7 +641,7 @@ pub fn list_story_arc_groups_docs() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v2/story-arc-groups/{arc_id}:createReadingList",
+    path = "/api/v2/story-arc-groups/{arc_id}/reading-list:create",
     tag = "story-arc-groups",
     params(("arc_id" = i32, Path, description = "Stable ComicVine story arc id")),
     request_body = StoryArcReadingListCreate,
