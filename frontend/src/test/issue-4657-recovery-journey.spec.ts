@@ -25,6 +25,8 @@ interface SyntheticState {
   cycleRejected: boolean
   reviewCommitted: boolean
   reviewPayload: unknown
+  previewOriginId: number | null
+  siblingCommit: { rows: string[]; token: string | null } | null
   writes: string[]
 }
 
@@ -40,6 +42,8 @@ function initialState(): SyntheticState {
     cycleRejected: false,
     reviewCommitted: false,
     reviewPayload: null,
+    previewOriginId: null,
+    siblingCommit: null,
     writes: [],
   }
 }
@@ -451,15 +455,57 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       return route.fulfill(json([]))
     }
     if (path === '/api/v2/seriesMappings:preview') {
+      // SAFETY: this fixture handles only the sibling preview requested after
+      // the confirm step; it reads the origin issue id and returns synthetic rows.
+      const originId = (route.request().postDataJSON() as { origin_issue_id?: number }).origin_issue_id ?? ARC_LOCAL_ISSUE
+      state.previewOriginId = originId
       return route.fulfill(json({
         counts: {
           already_confirmed: 0, excluded_special: 0, needs_review_ambiguous: 0,
-          needs_review_conflict: 0, safe_exact_match: 0, unresolved: 0,
+          needs_review_conflict: 0, safe_exact_match: 1, unresolved: 0,
         },
         issued_at: 1795900000,
         preview_token: 'synthetic-preview-token',
-        rows: [],
-        scope: { origin_issue_id: ARC_LOCAL_ISSUE, scope_key: 'synthetic-scope', series_label: 'Synthetic Series' },
+        rows: [{
+          row_id: `issue:${OVERALL_ISSUE}`,
+          issue_id: OVERALL_ISSUE,
+          issue_number: '105',
+          title: 'Synthetic Overall 105',
+          classification: 'safe_exact_match',
+          thread_id: THREAD_ID,
+          thread_title: 'Synthetic Series',
+          current_mapping_status: 'unmapped',
+          proposed_mapping: true,
+          default_selected: true,
+          metadata_refresh_required: false,
+          reason: null,
+        }],
+        scope: {
+          status: 'available',
+          scope_key: 'synthetic-scope',
+          origin_issue_id: originId,
+          series_label: 'Synthetic Series',
+          basis: 'confirmed_origin',
+        },
+      }))
+    }
+    if (path === '/api/v2/series-mapping-commits' && method === 'POST') {
+      // SAFETY: the fixture owns the approval flow and reads only the approved ids.
+      const body = route.request().postDataJSON() as {
+        approved_row_ids?: string[]
+        preview_token?: string
+      }
+      state.siblingCommit = { rows: body.approved_row_ids ?? [], token: body.preview_token ?? null }
+      return route.fulfill(json({
+        idempotency_key: 'synthetic-sibling-idempotency-key',
+        confirmed_issue_ids: [OVERALL_ISSUE],
+        already_confirmed_issue_ids: [],
+        needs_review_issue_ids: [],
+        hydration_queued_issue_ids: [],
+        series_mapping: {
+          provider: 'comicvine', external_id: '99001',
+          status: 'confirmed', evidence_source: 'user_series_confirmation',
+        },
       }))
     }
     if (path === '/api/v2/identity-inbox') {
