@@ -559,7 +559,7 @@ mod tests {
         assert!(resolve_range(&valid).is_ok());
         let reversed = query(Some("2026-11-08"), Some("2026-11-01"), None);
         assert!(resolve_range(&reversed).is_err());
-        let too_long = query(Some("2020-01-01"), Some("2026-11-01"), None);
+        let too_long = query(Some("2010-01-01"), Some("2026-11-01"), None);
         assert!(resolve_range(&too_long).is_err());
         let ancient = query(Some("1999-01-01"), None, None);
         assert!(resolve_range(&ancient).is_err());
