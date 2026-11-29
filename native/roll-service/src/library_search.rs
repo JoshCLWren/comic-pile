@@ -307,6 +307,7 @@ const OWNED_CTE: &str = r#"
 WITH me AS (SELECT $1::int AS user_id),
 owned AS (
   SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
+         t.status AS thread_status,
          COALESCE(m.metadata, '{}'::jsonb) AS metadata
   FROM issues i
   JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
@@ -456,7 +457,8 @@ page AS (
   WHERE ($2::text IS NULL
            OR o.thread_title ILIKE $2 ESCAPE '\'
            OR i.issue_number ILIKE $2 ESCAPE '\')
-    AND ($3::text <> 'queue' OR (i.status = 'unread' AND o.queue_position >= 1))
+    AND ($3::text <> 'queue' OR (o.thread_status = 'active' AND i.status = 'unread'
+                                AND o.queue_position >= 1))
     AND o.id > $7::bigint
     AND (NOT EXISTS (SELECT 1 FROM requested_facets)
          OR EXISTS (SELECT 1 FROM facet_match fm WHERE fm.issue_id = o.id))
@@ -706,5 +708,9 @@ mod tests {
             "keyset predicate missing"
         );
         assert!(SEARCH_SQL.contains("LIMIT $8::bigint"), "unbounded page");
+        assert!(
+            SEARCH_SQL.contains("o.thread_status = 'active'"),
+            "queue scope must require an active thread"
+        );
     }
 }
