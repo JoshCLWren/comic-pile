@@ -542,7 +542,8 @@ def select_sources(
         lookup: Injectable ledger provenance lookup.
 
     Returns:
-        A summary with ``needed`` and exact source identity outputs.
+        A summary with ``needed``, exact source identity, and still-missing
+        source outputs.
     """
     if pr_number is not None and pr_number < 1:
         raise RecoveryError("--pr must be positive")
@@ -563,6 +564,13 @@ def select_sources(
             row == (source.number, source.merge_commit_sha) for row in existing
         )
     )
+    missing_sources = [
+        f"PR #{source.number}"
+        for source in deployed
+        if not any(
+            row == (source.number, source.merge_commit_sha) for row in existing
+        )
+    ]
     return {
         "needed": missing is not None,
         "pr_number": missing.number if missing else None,
@@ -571,6 +579,7 @@ def select_sources(
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
         "missing_count": missing_count,
+        "missing_sources": ", ".join(missing_sources) if missing_sources else "None",
     }
 
 

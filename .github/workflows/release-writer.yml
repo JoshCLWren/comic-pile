@@ -152,6 +152,7 @@ jobs:
             echo '- Candidates: ${{ steps.select.outputs.candidates }}'
             echo '- Deployed candidates: ${{ steps.select.outputs.deployed_candidates }}'
             echo '- Still missing: ${{ steps.select.outputs.missing_count }}'
+            echo '- Missing sources: ${{ steps.select.outputs.missing_sources }}'
           } >> "$GITHUB_STEP_SUMMARY"
 
   generate:

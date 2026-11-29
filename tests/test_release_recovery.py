@@ -137,6 +137,7 @@ def test_select_sources_uses_deployed_provenance_not_just_merge_time() -> None:
     # never become a release candidate.
     assert seen["numbers"] == [2]
     assert seen["shas"] == [DEPLOYED_SHA]
+    assert summary["missing_sources"] == "PR #2"
 
 
 def test_select_sources_reports_no_work_when_deployed_source_already_recorded() -> None:
@@ -151,6 +152,7 @@ def test_select_sources_reports_no_work_when_deployed_source_already_recorded() 
     assert summary["needed"] is False
     assert summary["pr_number"] is None
     assert summary["missing_count"] == 0
+    assert summary["missing_sources"] == "None"
 
 
 def test_select_sources_rejects_a_lookback_beyond_its_bound() -> None:
