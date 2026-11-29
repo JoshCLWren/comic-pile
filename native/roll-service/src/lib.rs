@@ -1020,7 +1020,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             patch(legacy_dependencies::update),
         )
         .route("/api/v2/activity", get(activity::list_activity))
-        .route("/api/v2/reader-stats", get(reader_stats::reader_stats))
+        .route("/api/v2/readerStats", get(reader_stats::reader_stats))
         .route("/api/v2/identity-inbox", get(identity_inbox::list_inbox))
         .route(
             "/api/v2/identity-inbox/issue-matches",

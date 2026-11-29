@@ -1,6 +1,6 @@
 //! Reader-facing reading statistics (issue #5694).
 //!
-//! `GET /api/v2/reader-stats` is a **reader-owned reflection** of durable
+//! `GET /api/v2/readerStats` is a **reader-owned reflection** of durable
 //! activity, not a second analytics/tracking system. It never records events of
 //! its own and never reads another reader's rows.
 //!
@@ -425,7 +425,7 @@ fn current_streak(days: &[NaiveDate], today: NaiveDate) -> i32 {
     run
 }
 
-/// `GET /api/v2/reader-stats` — bounded, owner-scoped reader reflections.
+/// `GET /api/v2/readerStats` — bounded, owner-scoped reader reflections.
 pub async fn reader_stats(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -493,7 +493,7 @@ pub async fn reader_stats(
 // OpenAPI declaration
 #[utoipa::path(
     get,
-    path = "/api/v2/reader-stats",
+    path = "/api/v2/readerStats",
     tag = "reader-stats",
     params(
         ("from" = Option<String>, Query, description = "Inclusive reader-local start date (YYYY-MM-DD)"),
@@ -606,7 +606,7 @@ mod tests {
     #[test]
     fn reader_stats_openapi_declares_bounded_range_and_json_response() {
         let schema = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
-        let operation = &schema["paths"]["/api/v2/reader-stats"]["get"];
+        let operation = &schema["paths"]["/api/v2/readerStats"]["get"];
         assert!(operation["responses"]["200"]["content"]["application/json"]["schema"].is_object());
         assert!(operation["responses"]["400"].is_object());
         let params = operation["parameters"].as_array().unwrap();
@@ -633,7 +633,7 @@ mod tests {
         let response = app
             .oneshot(
                 Request::builder()
-                    .uri("/api/v2/reader-stats?days=7&timezone=America%2FChicago")
+                    .uri("/api/v2/readerStats?days=7&timezone=America%2FChicago")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -659,9 +659,9 @@ mod tests {
         .unwrap();
         let app = router(Arc::new(AppState::new(config).unwrap()));
         for uri in [
-            "/api/v2/reader-stats?days=0",
-            "/api/v2/reader-stats?from=2026-11-08&to=2026-11-01",
-            "/api/v2/reader-stats?timezone=Not%2FAZone",
+            "/api/v2/readerStats?days=0",
+            "/api/v2/readerStats?from=2026-11-08&to=2026-11-01",
+            "/api/v2/readerStats?timezone=Not%2FAZone",
         ] {
             // No auth header: the router authenticates first, so a 401 here
             // still proves the route is mounted. Parameter tests below exercise

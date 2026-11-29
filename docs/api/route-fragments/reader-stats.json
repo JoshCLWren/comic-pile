@@ -1,7 +1,7 @@
 {
   "family": "reader-stats",
   "owned_path_patterns": [
-    "^/api/v2/reader-stats$"
+    "^/api/v2/readerStats$"
   ],
   "defaults": {
     "owning_issue": 5694,
@@ -15,9 +15,9 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/reader-stats",
+      "path": "/api/v2/readerStats",
       "dest": "/api/native_roll.rs",
-      "src": "^/api/v2/reader-stats$"
+      "src": "^/api/v2/readerStats$"
     }
   ]
 }
