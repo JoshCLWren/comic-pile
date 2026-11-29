@@ -614,14 +614,29 @@ async fn a_hung_probe_is_bounded_and_discards_the_physical_connection() {
     drop(connection);
 
     proxy.hang_next_statement();
-    let started = Instant::now();
+    // Freeze tokio time after real setup so probe/backoff timers are driven
+    // deterministically. Real IO (proxy/TCP/Postgres) still progresses while
+    // we advance tokio time in small steps, removing the wall-clock scheduling
+    // race that made the bound flaky on loaded runners. std::Instant budgets in
+    // db.rs remain wall-clock based, so the test completes in real milliseconds.
+    tokio::time::pause();
+    let _time_driver = tokio::spawn(async {
+        loop {
+            tokio::time::advance(Duration::from_millis(5)).await;
+            for _ in 0..20 {
+                tokio::task::yield_now().await;
+            }
+        }
+    });
+
+    let started = tokio::time::Instant::now();
     let connection = db::checkout(&proxied)
         .await
         .expect("recovery must replace the hung probe connection within budget");
+    let elapsed = started.elapsed();
     assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "the probe deadline must bound a half-open socket: {:?}",
-        started.elapsed()
+        elapsed < Duration::from_secs(2),
+        "the probe deadline must bound a half-open socket: {elapsed:?}"
     );
     drop(connection);
 

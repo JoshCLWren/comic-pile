@@ -48,6 +48,7 @@ name = "cbl_ingest"
 path = "src/bin/cbl_ingest.rs"
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 
 # Forbid panicking accessors in production code (#4742). Test code and the
