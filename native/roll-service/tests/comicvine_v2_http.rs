@@ -1953,8 +1953,6 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
     );
 }
 
-<<<<<<< HEAD
-=======
 /// #5921: a missing credential and a malformed provider answer are distinct,
 /// truthful failure outcomes. Neither claims a stored metadata state, and
 /// neither changes the confirmed mapping.
@@ -2481,7 +2479,6 @@ async fn metadata_refresh_discards_late_result_after_remap_to_b() {
     assert_eq!(confirmed, "7777", "the remap stands");
 }
 
->>>>>>> origin/main
 #[tokio::test]
 async fn identity_mutations_are_owner_scoped() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-owner").await;
