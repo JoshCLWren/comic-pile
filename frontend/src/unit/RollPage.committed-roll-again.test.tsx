@@ -282,7 +282,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     fireEvent.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 2'))
     expect(readRollSnoozes()).toEqual([1])
-    expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
+    expect(screen.getByTestId('comic-roll-result')).toHaveTextContent('d8')
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel roll', exact: true }))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))

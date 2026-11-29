@@ -359,6 +359,7 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         "Roll Again snoozes the passed series"
     );
     assert_eq!(second["die_size"], 8);
+    assert_eq!(reader.snooze_events().await, 1, "one committed snooze event");
     let b = second["thread_id"].as_i64().unwrap() as i32;
     assert_ne!(b, a);
     assert!(window(&threads, 8, &[a]).contains(&b));
@@ -391,6 +392,17 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
         );
         let boot = reader.bootstrap(&snoozed).await;
         assert_eq!(rollable_threads(&boot), ids, "d{die} bootstrap agrees");
+
+        // The actual offer must draw from the same ordered identities, not
+        // merely report a matching resource projection.
+        let offer = reader.offer(&snoozed).await;
+        assert_eq!(offer["die_size"], die, "d{die} offer die");
+        let winner = offer["thread_id"].as_i64().unwrap() as i32;
+        assert!(ids.contains(&winner), "d{die} offer winner {winner}");
+        let (status, dismissed) = reader
+            .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
+            .await;
+        assert!(status.is_success(), "d{die} dismiss: {status} {dismissed}");
     }
     // Rank 21 fills the vacant face at d20.
     assert!(ints(&reader.eligible(&snoozed).await, "thread_ids").contains(&threads[20]));
