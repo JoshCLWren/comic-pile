@@ -148,6 +148,12 @@ export default function HistoryPage() {
       <div>
         <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
         <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
+        <Link
+          to="/reader-stats"
+          className="mt-2 inline-block text-sm font-semibold text-[var(--theme-continuity-accent)] underline decoration-dotted underline-offset-2"
+        >
+          View Reading Stats
+        </Link>
         {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
         {bulkUndoMessage && (
           <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
@@ -253,21 +259,6 @@ export default function HistoryPage() {
   if (!activity || activity.length === 0) {
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
-<<<<<<< HEAD
-        <header className="flex flex-wrap items-end justify-between gap-3 px-2">
-          <div>
-            <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-            <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-            <Link
-              to="/reader-stats"
-              className="mt-2 inline-block text-sm font-semibold text-[var(--theme-continuity-accent)] underline decoration-dotted underline-offset-2"
-            >
-              View Reading Stats
-            </Link>
-          </div>
-        </header>
-        <div className="text-center text-[var(--theme-text-dim)]">No activity yet</div>
-=======
         {pageHeader}
         {filterPanel}
         {statusAnnouncement(
@@ -276,37 +267,17 @@ export default function HistoryPage() {
         <div className="text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
         </div>
->>>>>>> origin/main
       </div>
     )
   }
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-<<<<<<< HEAD
-      <header className="flex flex-wrap items-end justify-between gap-3 px-2">
-        <div>
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-          <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-          <Link
-            to="/reader-stats"
-            className="mt-2 inline-block text-sm font-semibold text-[var(--theme-continuity-accent)] underline decoration-dotted underline-offset-2"
-          >
-            View Reading Stats
-          </Link>
-          {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
-          {bulkUndoMessage && (
-            <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
-          )}
-        </div>
-      </header>
-=======
       {pageHeader}
       {filterPanel}
       {statusAnnouncement(
         `Showing ${activity.length} ${activity.length === 1 ? 'activity' : 'activities'}`,
       )}
->>>>>>> origin/main
 
       {bulkReadOperations.length > 0 && (
         <section
