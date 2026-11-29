@@ -2252,7 +2252,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     readerStats(args: ReaderStatsRequest = {}) {
       return client.get<ReaderStatsResponse>(
-        "/v2/reader-stats",
+        "/v2/readerStats",
         { params: compactQuery(args.query) },
       )
     },

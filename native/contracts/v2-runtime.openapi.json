@@ -4542,7 +4542,7 @@
         ]
       }
     },
-    "/api/v2/reader-stats": {
+    "/api/v2/readerStats": {
       "get": {
         "tags": [
           "reader-stats"

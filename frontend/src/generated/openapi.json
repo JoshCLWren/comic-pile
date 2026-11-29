@@ -27493,7 +27493,7 @@
         ]
       }
     },
-    "/api/v2/reader-stats": {
+    "/api/v2/readerStats": {
       "get": {
         "operationId": "reader_stats_documentation",
         "parameters": [

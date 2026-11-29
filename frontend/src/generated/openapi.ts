@@ -2417,7 +2417,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/reader-stats": {
+    "/api/v2/readerStats": {
         parameters: {
             query?: never;
             header?: never;
