@@ -85,7 +85,7 @@ describe('navigation collapse behavior (#2285)', () => {
     mocks.get.mockResolvedValue({ username: 'reader', email: 'reader@example.com' })
   })
 
-  it('defaults to the collapsed rail on tablet portrait widths', async () => {
+  it('shows a compact rail on tablet portrait widths without an expand toggle', async () => {
     setViewport(820)
     renderNavigation()
 
@@ -94,10 +94,8 @@ describe('navigation collapse behavior (#2285)', () => {
       expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
     })
     expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
-    expect(within(desktopNav).getByRole('button', { name: /expand navigation/i })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    )
+    expect(within(desktopNav).queryByRole('button', { name: /expand navigation/i })).not.toBeInTheDocument()
+    expect(within(desktopNav).queryByRole('button', { name: /collapse navigation/i })).not.toBeInTheDocument()
   })
 
   it('defaults to the expanded sidebar on wide desktop', async () => {
@@ -136,8 +134,8 @@ describe('navigation collapse behavior (#2285)', () => {
     )
   })
 
-  it('toggles the rail with the button and persists the choice to localStorage', async () => {
-    setViewport(800)
+  it('toggles the desktop sidebar and persists the choice to localStorage', async () => {
+    setViewport(1440)
     const user = userEvent.setup()
     renderNavigation()
 
@@ -146,15 +144,13 @@ describe('navigation collapse behavior (#2285)', () => {
       expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
     })
 
-    await user.click(within(desktopNav).getByRole('button', { name: /expand navigation/i }))
-
-    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
-    expect(localStorage.getItem(STORAGE_KEY)).toBe('false')
-
     await user.click(within(desktopNav).getByRole('button', { name: /collapse navigation/i }))
-
     expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
     expect(localStorage.getItem(STORAGE_KEY)).toBe('true')
+
+    await user.click(within(desktopNav).getByRole('button', { name: /expand navigation/i }))
+    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('false')
   })
 
   it('restores a persisted choice even when the viewport default disagrees', async () => {
@@ -170,31 +166,30 @@ describe('navigation collapse behavior (#2285)', () => {
     expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
   })
 
-  it('preserves persisted collapse preference across viewport band crossings', async () => {
+  it('keeps tablet as a compact rail even when desktop preference is expanded', async () => {
     localStorage.setItem(STORAGE_KEY, 'false')
     setViewport(800)
     renderNavigation()
 
     const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
     await waitFor(() => {
-      expect(within(desktopNav).getByRole('button', { name: /collapse navigation/i }))
-        .toBeInTheDocument()
+      expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
     })
-    // Stored preference is honored even when viewport band says collapsed
-    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
+    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
+    expect(within(desktopNav).queryByRole('button', { name: /collapse navigation/i })).not.toBeInTheDocument()
   })
 
-  it('gives correct default when no stored preference exists', async () => {
+  it('gives compact rail default on tablet with no stored preference', async () => {
     localStorage.clear()
     setViewport(800)
     renderNavigation()
 
     const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
     await waitFor(() => {
-      expect(within(desktopNav).getByRole('button', { name: /expand navigation/i }))
-        .toBeInTheDocument()
+      expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
     })
     expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
+    expect(within(desktopNav).queryByRole('button', { name: /expand navigation/i })).not.toBeInTheDocument()
   })
 
   it('keeps identity and logout reachable inside the compact rail', async () => {
@@ -203,8 +198,7 @@ describe('navigation collapse behavior (#2285)', () => {
 
     const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
     await waitFor(() => {
-      expect(within(desktopNav).getByRole('button', { name: /expand navigation/i }))
-        .toBeInTheDocument()
+      expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
     })
 
     expect(within(desktopNav).getByRole('button', { name: /log out/i })).toBeInTheDocument()
@@ -212,18 +206,18 @@ describe('navigation collapse behavior (#2285)', () => {
     expect(desktopNav.querySelectorAll('[data-theme]')).toHaveLength(0)
   })
 
-  it('toggles with the keyboard', async () => {
-    setViewport(800)
+  it('toggles the desktop sidebar with the keyboard', async () => {
+    setViewport(1440)
     const user = userEvent.setup()
     renderNavigation()
 
     const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
-    const toggle = await within(desktopNav).findByRole('button', { name: /expand navigation/i })
+    const toggle = await within(desktopNav).findByRole('button', { name: /collapse navigation/i })
 
     toggle.focus()
     await user.keyboard('{Enter}')
 
-    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
-    expect(localStorage.getItem(STORAGE_KEY)).toBe('false')
+    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('true')
   })
 })

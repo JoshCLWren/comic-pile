@@ -38,6 +38,9 @@ Disallow: /continuity-plans
 Disallow: /cbl-sources
 Disallow: /whats-new
 Disallow: /glossary
+Disallow: /search
+Disallow: /settings
+Disallow: /more
 Disallow: /identity-inbox
 Disallow: /duplicate-reconciliation
 Disallow: /api/

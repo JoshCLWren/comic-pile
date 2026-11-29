@@ -70,7 +70,7 @@ const ReadingPlanDetailPage = lazyRoute('readingPlanDetail')
 const ReadingListEditorPage = lazyRoute('readingListEditor')
 const CblBrowserPage = lazyRoute('cblBrowser')
 const HelpPage = lazyRoute('glossary')
-const WhatsNewPage = lazyRoute('whatsNew')
+const WhatsNewPage = lazyRoute('whatsNew'); const SearchPage = lazyRoute('search'); const SettingsPage = lazyRoute('settings'); const MorePage = lazyRoute('more')
 const LoginPage = lazyRoute('login')
 const RegisterPage = lazyRoute('register')
 const ForgotPasswordPage = lazyRoute('forgotPassword')
@@ -752,7 +752,7 @@ function AppRoutes() {
             </ServiceUnavailableWrapper>
           </ProtectedRoute>
         } />
-        <Route path="/help" element={<Navigate to="/glossary" replace />} />
+        <Route path="/search" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SearchPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/settings" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SettingsPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/more" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><MorePage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/help" element={<Navigate to="/glossary" replace />} />
         <Route path="/identity-inbox" element={
           <ProtectedRoute>
             <ServiceUnavailableWrapper>

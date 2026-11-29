@@ -69,6 +69,9 @@ describe('canonical route indexability table', () => {
       '/whats-new',
       '/glossary',
       '/identity-inbox',
+      '/search',
+      '/settings',
+      '/more',
       '/cbl-sources',
     ]
     for (const path of privatePaths) {
