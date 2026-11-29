@@ -262,6 +262,17 @@ pub struct StoryArc {
     total_related_count: Option<i32>,
 }
 
+/// One related-comic discovery group keyed by a shared metadata entity.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct RelatedDiscoveryGroup {
+    kind: String,
+    entity_id: i64,
+    name: String,
+    comicvine_url: Option<String>,
+    related_issues: Vec<RelatedIssue>,
+    total_related_count: Option<i32>,
+}
+
 /// Wire parity with Python's ComicVineIssueIntelligence.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct IssueIntelligence {
@@ -277,6 +288,12 @@ pub struct IssueIntelligence {
     store_date: Option<String>,
     creators: Vec<Creator>,
     story_arcs: Vec<StoryArc>,
+    #[serde(default)]
+    related_characters: Vec<RelatedDiscoveryGroup>,
+    #[serde(default)]
+    related_teams: Vec<RelatedDiscoveryGroup>,
+    #[serde(default)]
+    related_creators: Vec<RelatedDiscoveryGroup>,
     metadata_status: String,
     refresh_retry_after_seconds: Option<i64>,
 }
