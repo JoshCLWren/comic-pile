@@ -1432,7 +1432,7 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
     let selected = offer_body["thread_id"].as_i64().unwrap();
     let pick_offer_pos = offer_body["queue_position"].as_i64().unwrap();
-    let (selected_list_pos, selected_detail_pos, selected_stored) = if selected == pick as i64 {
+    let (selected_list_pos, selected_detail_pos, _selected_stored) = if selected == pick as i64 {
         (pick_list_pos, pick_detail_pos, 20i64)
     } else {
         (other_list_pos, other_detail_pos, 40i64)
@@ -1540,7 +1540,7 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
     assert_eq!(offer_status, StatusCode::OK, "{offer_body:?}");
     let selected = offer_body["thread_id"].as_i64().unwrap();
     let pick_offer_pos = offer_body["queue_position"].as_i64().unwrap();
-    let (selected_list_pos, selected_detail_pos, selected_stored) = if selected == pick as i64 {
+    let (selected_list_pos, selected_detail_pos, _selected_stored) = if selected == pick as i64 {
         (pick_list_pos, pick_detail_pos, 20i64)
     } else {
         (other_list_pos, other_detail_pos, 40i64)
@@ -1572,7 +1572,7 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
         "bootstrap reload must match queue list"
     );
     assert_ne!(
-        pick_bootstrap_pos, selected_stored,
+        pick_bootstrap_pos, _selected_stored,
         "bootstrap position must be canonical, not the stored raw value"
     );
 }
