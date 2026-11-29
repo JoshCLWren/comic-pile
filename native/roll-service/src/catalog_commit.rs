@@ -3,7 +3,7 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
-use crate::{auth::AuthenticatedUser, comicvine_provider, db, ApiError, AppState};
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use unicode_casefold::UnicodeCaseFold;
 
@@ -264,7 +264,6 @@ pub async fn commit_series_mapping_handler(
     user: AuthenticatedUser,
     AxumJson(req): AxumJson<CommitRequest>,
 ) -> Result<Json<CommitResponse>, ApiError> {
-    let started = Instant::now();
     let normalized_key = req.idempotency_key.trim().to_string();
     if normalized_key.is_empty() {
         return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
@@ -382,21 +381,12 @@ pub async fn commit_series_mapping_handler(
         plan.get("provider_series"),
     )
     .await?;
-    // The commit is durable. Do not hold this pooled connection while the
-    // post-commit hydration checks out its own and awaits the provider: on a
-    // small pool that would starve the hydrator.
+    // A series-mapping commit persists the confirmed roster identities only.
+    // It must never fan out one provider request per imported issue: deep
+    // metadata is fetched later by the exact-issue open or explicit Retry
+    // path (#5922). The commit is durable and the connection is dropped as
+    // soon as persistence finishes.
     drop(conn);
-
-    // Mirror Python's request-relative inline hydration deadline (#3776).
-    // No detached serverless work, and no provider error can roll back identity.
-    let budget = inline_hydration_budget(started.elapsed());
-    comicvine_provider::hydrate_catalog_commit(
-        &state,
-        user.id(),
-        &response.confirmed_issue_ids,
-        budget,
-    )
-    .await;
 
     Ok(Json(response))
 }
