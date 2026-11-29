@@ -87,6 +87,7 @@ export function LastReadStrip({
         <ComicIssueCover
           key={recordKey}
           coverImageUrl={view.coverUrl}
+          issueId={view.lastRead.issue_id}
           threadTitle={title}
           issueNumber={issueNumber ?? ''}
           variant="compact"
