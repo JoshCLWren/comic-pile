@@ -41,7 +41,7 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/set-pending",
+      "path": "/api/v1/threads/{thread_id}/set-archived",
       "version": "v1",
       "owner_issue": 4344,
       "disposition": "retire-without-replacement",
