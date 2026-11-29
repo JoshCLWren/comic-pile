@@ -567,19 +567,25 @@ async fn load_boundary_labels(
         }
     }
 
-    // Load reader prerequisites only (not historical)
+    // Load enforced prerequisites (reader-authored and unknown-historical).
+    // Known-inert archival rows (cbl-order, canonical:rule) are not
+    // unknown-historical prerequisites and stay out of enforcement (#5993).
     let prerequisite_rows = db
         .query(
             r#"
             SELECT d.id, d.source_issue_id, d.target_issue_id,
-                   d.classification, d.provenance
+                   d.origin, d.classification, d.provenance
             FROM dependencies d
             JOIN issues si ON si.id = d.source_issue_id
             JOIN issues ti ON ti.id = d.target_issue_id
             JOIN threads st ON st.id = si.thread_id
             JOIN threads tt ON tt.id = ti.thread_id
             WHERE st.user_id = $1 AND tt.user_id = $1
-              AND d.origin = 'reader'
+              AND (d.origin = 'reader'
+                   OR (d.origin IS NULL
+                       AND (d.note IS NULL
+                            OR (d.note NOT LIKE 'cbl-order:%'
+                                AND d.note NOT LIKE 'canonical:rule:%'))))
               AND (si.thread_id = ANY($2) OR ti.thread_id = ANY($2))
             ORDER BY d.id
             "#,
@@ -593,19 +599,22 @@ async fn load_boundary_labels(
 
     let mut prerequisites = HashMap::new();
     for row in prerequisite_rows {
+        let origin: Option<String> = row.get(3);
+        let classification: Option<String> = row.get(4);
+        let provenance: Option<String> = row.get(5);
         prerequisites.insert(
             row.get(0),
             BoundaryPrerequisiteLabels {
                 prerequisite_id: row.get(0),
                 source_issue_id: row.get(1),
                 target_issue_id: row.get(2),
-                origin: row.get(3),
+                origin: origin.clone(),
                 provenance: vec![
                     format!(
                         "classification:{}",
-                        row.get::<_, Option<String>>(3).unwrap_or_default()
+                        classification.as_deref().unwrap_or("None")
                     ),
-                    row.get::<_, Option<String>>(4).unwrap_or_default(),
+                    provenance.unwrap_or_default(),
                 ],
             },
         );
