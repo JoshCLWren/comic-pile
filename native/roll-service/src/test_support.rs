@@ -406,7 +406,7 @@ fn checked_database_name(name: String) -> String {
 }
 
 /// Point a postgres URI at another database, keeping host, credentials and query.
-fn url_with_database(url: &str, database: &str) -> String {
+pub(crate) fn url_with_database(url: &str, database: &str) -> String {
     let (main, query) = match url.split_once('?') {
         Some((main, query)) => (main, Some(query)),
         None => (url, None),

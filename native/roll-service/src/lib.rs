@@ -530,19 +530,15 @@ async fn bound_request(
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
     let timeout = request_timeout_for(request.uri().path(), state.request_timeout);
-    let deadline = started + timeout;
-    let response = tokio::time::timeout(
-        timeout,
-        crate::db::scope_request_deadline(deadline, next.run(request)),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        ApiError::RequestTimeout.into_response()
-    });
+    let response = tokio::time::timeout(timeout, db_scoped(started + timeout, next.run(request)))
+        .await
+        .unwrap_or_else(|e| {
+            tracing::debug!(
+                error_kind = crate::error_kind(&e),
+                "preserved underlying error before mapping"
+            );
+            ApiError::RequestTimeout.into_response()
+        });
     // No URI, query, headers, credentials, SQL or upstream error strings in request logs.
     tracing::info!(method = %method, status = response.status().as_u16(), elapsed_ms = started.elapsed().as_millis() as u64, "request completed");
     response
@@ -1446,6 +1442,17 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(axum::middleware::from_fn(catch_panic))
         .layer(axum::middleware::from_fn(runtime_identity))
         .with_state(state)
+}
+
+/// Run a middleware future with the request's shared database deadline.
+///
+/// Defined after the router registration so the generated router line evidence
+/// (`docs/api/live-route-census.json`) keeps matching the committed census.
+fn db_scoped<F>(deadline: Instant, future: F) -> impl std::future::Future<Output = F::Output>
+where
+    F: std::future::Future,
+{
+    crate::db::scope_request_deadline(deadline, future)
 }
 
 #[cfg(test)]

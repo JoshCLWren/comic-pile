@@ -102,6 +102,34 @@ fn is_transient_acquire_error(error: &deadpool_postgres::PoolError) -> bool {
     }
 }
 
+/// A backend rejection no retry can fix: bad credentials, a missing database,
+/// an invalid catalog/schema, or an access/syntax defect.
+fn is_permanent_acquire_error(error: &deadpool_postgres::PoolError) -> bool {
+    matches!(
+        error,
+        deadpool_postgres::PoolError::Backend(backend) if is_permanent_acquire_backend(backend)
+    )
+}
+
+/// Map an exhausted pool acquisition into the public status contract.
+///
+/// A permanent backend rejection cannot recover by retrying and is not
+/// reader-actionable availability, so it keeps the internal-error contract
+/// [`query_error_for`] already uses. Exhausted transient failures and a closed
+/// pool stay retryable `503 database_unavailable`.
+fn acquire_failure(error: &deadpool_postgres::PoolError) -> ApiError {
+    if is_permanent_acquire_error(error) {
+        tracing::error!(
+            operation = "database.checkout",
+            stage = "acquire",
+            class = "acquire_permanent",
+            "permanent database acquire failure"
+        );
+        return ApiError::Internal("Internal Server Error".to_string());
+    }
+    ApiError::database_unavailable()
+}
+
 fn log_exhausted_recovery(
     stage: &'static str,
     class: &'static str,
@@ -212,7 +240,7 @@ async fn recover(
                 );
                 if !is_transient_acquire_error(&error) || attempt >= CHECKOUT_ATTEMPTS {
                     log_exhausted_recovery("acquire", class, attempt, started, deadline);
-                    return Err(ApiError::database_unavailable());
+                    return Err(acquire_failure(&error));
                 }
                 tracing::warn!(
                     operation = "database.checkout",
@@ -278,7 +306,7 @@ async fn acquire_once(
                 "database acquire failed"
             );
             log_exhausted_recovery("acquire", class, attempt, started, deadline);
-            Err(ApiError::database_unavailable())
+            Err(acquire_failure(&error))
         }
         Err(_) => {
             log_exhausted_recovery("acquire", "acquire_timeout", attempt, started, deadline);
@@ -806,6 +834,45 @@ mod tests {
             .await
             .expect("recovered connection is usable");
         assert_eq!(row.get::<_, i32>(0), 1);
+    }
+
+    /// #6039: a permanent acquisition rejection (for example a missing
+    /// database) is a defect the reader cannot fix by retrying, so neither
+    /// checkout path may relabel it as retryable availability.
+    #[tokio::test]
+    async fn permanent_acquire_failure_is_internal_error_in_both_checkout_paths() {
+        let url = crate::test_support::database_url().await;
+        let missing = crate::test_support::url_with_database(
+            &url,
+            "comicpile_permanent_acquire_failure_test",
+        );
+        for recovery in [true, false] {
+            let config = Config::from_lookup(|key| match key {
+                "RUST_ROLL_DATABASE_URL" => Some(missing.clone()),
+                "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+                "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+                "RUST_ROLL_POOL_TIMEOUT_MS" => Some(CI_SAFE_POOL_TIMEOUT_MS.into()),
+                "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("5000".into()),
+                _ => None,
+            })
+            .unwrap();
+            let mut state = AppState::new(config).unwrap();
+            state.connection_recovery = recovery;
+            let started = Instant::now();
+            let error = checkout(&state)
+                .await
+                .expect_err("a missing database cannot be acquired");
+            assert_eq!(
+                error.status(),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "recovery={recovery} must not report retryable availability"
+            );
+            assert!(!error.is_database_unavailable(), "recovery={recovery}");
+            assert!(
+                started.elapsed() < Duration::from_secs(3),
+                "a permanent rejection must not be retried: recovery={recovery}"
+            );
+        }
     }
 
     #[test]

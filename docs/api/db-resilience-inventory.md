@@ -23,7 +23,9 @@ for code or tests.
 - **Classification**: transport/availability SQLSTATEs (`08*`, `53*`,
   `57P01/02/03`) and pre-execution transport failures map to
   `503 database_unavailable`; permanent SQL/data/constraint defects remain
-  internal errors. Deadlock victims remain `DeadlockDetected` (40P01).
+  internal errors, and that includes a permanent pool-acquisition rejection
+  (`28*`, `3D*`, `3F*`, `42*`, `22*`, `23*`), which is never retried. Deadlock
+  victims remain `DeadlockDetected` (40P01).
 
 ### Failure classification and recovery matrix
 
