@@ -715,7 +715,77 @@ fn status(mapped: &Mapped) -> (String, Option<i64>) {
 ///
 /// Constructs the IssueIntelligence struct by processing metadata,
 /// story arcs, and related issues. Sorts and limits related issues.
-fn response(mapped: Mapped, arcs: Vec<ArcReference>, related: Vec<Related>) -> IssueIntelligence {
+fn build_entity_groups(
+    kind: &str,
+    refs: Vec<EntityReference>,
+    related: Vec<EntityRelated>,
+) -> Vec<RelatedDiscoveryGroup> {
+    let mut groups = Vec::new();
+    for entity in refs {
+        let Some(name) = as_string(&entity.reference["name"]) else {
+            continue;
+        };
+        let mut issues: Vec<RelatedIssue> = related
+            .iter()
+            .filter(|item| item.entity_id == entity.id)
+            .map(|item| {
+                let (_, series_name) = series(&item.metadata);
+                RelatedIssue {
+                    comicvine_issue_id: item.external_id.clone(),
+                    series_name,
+                    issue_number: as_string(&item.metadata["issue_number"]),
+                    name: as_string(&item.metadata["name"]),
+                    cover_date: as_string(&item.metadata["cover_date"]),
+                    comicvine_url: item
+                        .external_url
+                        .clone()
+                        .or_else(|| as_string(&item.metadata["site_detail_url"])),
+                    comicpile_matches: item.comicpile_matches.clone(),
+                }
+            })
+            .collect();
+        issues.sort_by(|left, right| {
+            (
+                left.cover_date.as_deref().unwrap_or(""),
+                left.series_name.as_deref().unwrap_or(""),
+                left.issue_number.as_deref().unwrap_or(""),
+            )
+                .cmp(&(
+                    right.cover_date.as_deref().unwrap_or(""),
+                    right.series_name.as_deref().unwrap_or(""),
+                    right.issue_number.as_deref().unwrap_or(""),
+                ))
+        });
+        issues.truncate(60);
+        let total = if entity.total > issues.len() as i32 {
+            Some(entity.total)
+        } else {
+            None
+        };
+        groups.push(RelatedDiscoveryGroup {
+            kind: kind.to_string(),
+            entity_id: entity.id,
+            name,
+            comicvine_url: as_string(&entity.reference["site_detail_url"]),
+            related_issues: issues,
+            total_related_count: total,
+        });
+    }
+    groups
+}
+
+#[allow(clippy::too_many_arguments)]
+fn response(
+    mapped: Mapped,
+    arcs: Vec<ArcReference>,
+    related: Vec<Related>,
+    character_refs: Vec<EntityReference>,
+    character_related: Vec<EntityRelated>,
+    team_refs: Vec<EntityReference>,
+    team_related: Vec<EntityRelated>,
+    creator_refs: Vec<EntityReference>,
+    creator_related: Vec<EntityRelated>,
+) -> IssueIntelligence {
     let mut story_arcs = Vec::new();
     for arc in arcs {
         let Some(name) = as_string(&arc.reference["name"]) else {
@@ -766,6 +836,9 @@ fn response(mapped: Mapped, arcs: Vec<ArcReference>, related: Vec<Related>) -> I
             total_related_count: total,
         });
     }
+    let related_characters = build_entity_groups("character", character_refs, character_related);
+    let related_teams = build_entity_groups("team", team_refs, team_related);
+    let related_creators = build_entity_groups("creator", creator_refs, creator_related);
     let (series_id, series_name) = series(&mapped.metadata);
     let (metadata_status, refresh_retry_after_seconds) = status(&mapped);
     IssueIntelligence {
@@ -783,6 +856,9 @@ fn response(mapped: Mapped, arcs: Vec<ArcReference>, related: Vec<Related>) -> I
         store_date: as_string(&mapped.metadata["store_date"]),
         creators: creators(&mapped.metadata),
         story_arcs,
+        related_characters,
+        related_teams,
+        related_creators,
         metadata_status,
         refresh_retry_after_seconds,
     }
@@ -1055,7 +1131,7 @@ mod tests {
             }),
             needs_repair: false,
         };
-        let wire = serde_json::to_value(response(mapped, vec![], vec![])).unwrap();
+        let wire = serde_json::to_value(response(mapped, vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![])).unwrap();
         assert_eq!(wire["creators"].as_array().unwrap().len(), 7);
         assert_eq!(wire["metadata_status"], "complete");
     }
@@ -1069,10 +1145,13 @@ mod tests {
                 "cover_date":"1988-03-01","store_date":"1988-03-24"}),
             needs_repair: true,
         };
-        let wire = serde_json::to_value(response(mapped, vec![], vec![])).unwrap();
+        let wire = serde_json::to_value(response(mapped, vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![])).unwrap();
         assert_eq!(wire["creators"][0]["name"], "Jamie Delano");
         assert_eq!(wire["metadata_status"], "needs_hydration");
         assert!(wire["story_arcs"].is_array());
+        assert!(wire["related_characters"].is_array());
+        assert!(wire["related_teams"].is_array());
+        assert!(wire["related_creators"].is_array());
         assert_eq!(wire["series_name"], "Hellblazer");
     }
 }
