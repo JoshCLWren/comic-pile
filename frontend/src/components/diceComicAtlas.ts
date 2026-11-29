@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { getSquareCoverCrop, resolveDiceFaceArt } from './diceFaceArt'
 import type { DiceFaceArt, DiceRenderGlobalConfig } from './diceTypes'
+import { coverUrlForDisplay, getCoverImage } from '../utils/coverImageSource'
 
 type Vector3Tuple = [number, number, number]
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
@@ -55,28 +56,7 @@ function getComicSeamColor(): string {
   return token || COMIC_SEAM_FALLBACK
 }
 
-/** Bounded decoded-image cache: only the live die's faces are ever requested. */
-const COVER_IMAGE_CACHE_LIMIT = 48
-const coverImageCache = new Map<string, HTMLImageElement>()
 const COMIC_SEAM_INSET = 0.035
-
-function getCoverImage(url: string): HTMLImageElement | null {
-  if (typeof Image === 'undefined') return null
-  let image = coverImageCache.get(url)
-  if (!image) {
-    image = new Image()
-    // CORS must be set before src so a provider image can be uploaded to the GPU.
-    image.crossOrigin = 'anonymous'
-    image.decoding = 'async'
-    image.src = url
-    coverImageCache.set(url, image)
-    if (coverImageCache.size > COVER_IMAGE_CACHE_LIMIT) {
-      const oldest = coverImageCache.keys().next().value
-      if (oldest) coverImageCache.delete(oldest)
-    }
-  }
-  return image
-}
 
 export function createComicTextureAtlas(
   maxNumber: number,
@@ -176,7 +156,7 @@ export function createComicTextureAtlas(
     // fallback rather than leaving stale loading text.
     drawFaceNumber(faceNumber, x, y, size)
 
-    const image = getCoverImage(url)
+    const image = getCoverImage(coverUrlForDisplay(url, 'compact') ?? url, true)
     if (!image) {
       settleCover()
       return

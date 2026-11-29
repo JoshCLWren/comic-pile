@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { buildD10Faces } from './d10Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import ImageWithLoading from './ImageWithLoading'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { getWinningDiceFaceArt } from './diceFaceArt'
 import {
   buildNumberNormals,
@@ -1134,7 +1135,7 @@ export default function Dice3D({
         >
           {faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
             <ImageWithLoading
-              src={winningFace.coverUrl}
+              src={coverUrlForDisplay(winningFace.coverUrl, 'compact') ?? ''}
               alt=""
               loading="eager"
               className="dice-3d-fallback-art"

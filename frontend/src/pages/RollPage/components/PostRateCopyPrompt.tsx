@@ -12,6 +12,8 @@ export interface PostRateReference {
    * the notice never asks Comic Vine for the same cover again (#6111).
    */
   coverUrl?: string | null
+  /** Canonical issue id, used to publish the retained URL into the shared cache. */
+  issueId?: number | null
 }
 
 interface PostRateCopyPromptProps {
@@ -76,6 +78,7 @@ export function PostRateCopyPrompt({
       <div className="flex items-start gap-3">
         <ComicIssueCover
           coverImageUrl={reference.coverUrl ?? null}
+          issueId={reference.issueId}
           threadTitle={title}
           issueNumber={issueNumber}
           variant="compact"
