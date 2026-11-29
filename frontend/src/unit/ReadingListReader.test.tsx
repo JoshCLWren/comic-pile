@@ -312,7 +312,7 @@ it('#4657 shows the first actionable comic and exact blocker with recovery deep 
   expect(banner).toHaveTextContent('King of Fear #1')
   expect(banner).toHaveTextContent('Strict order in Julix')
   expect(within(banner).getByTestId('recovery-review-reading-order')).toHaveAttribute('href', '/reading-lists/2')
-  expect(within(banner).getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute('href', '/thread/1?prerequisites=1')
+  expect(within(banner).queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
 })
 
 it('#4657 explains an authored-order vs numbering conflict without reordering the list', async () => {

@@ -51,7 +51,7 @@ export interface RecoveryContext {
   duplicateAdvisory?: boolean
 }
 
-const ORDER_REASON_PATTERN = /strict order|wait for previous|reading constraint cycle|no available unread issue/i
+const ORDER_REASON_PATTERN = /\bstrict order\b|\bhold\b|\bwait for previous\b|\bafter previous\b|\b(?:reading constraint|dependency) cycle\b|\bno available unread issue\b/i
 const PREREQUISITE_REASON_PATTERN = /prerequisite/i
 const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional'])
 
@@ -97,14 +97,21 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   const links: RecoveryLink[] = []
   const reasons = ctx.reasons ?? []
   const blockers = ctx.blockers ?? []
+  const blockerKinds = blockers.map((blocker) => recoveryActionForReason(blocker.label))
   const reasonKinds = new Set(reasons.map(recoveryActionForReason))
 
   // The exact named prerequisite from the engine is the first actionable
-  // target; a prerequisite blocker takes precedence over generic order help.
-  const prerequisite = blockers.find((blocker) => blocker.issueId != null && blocker.issueId > 0)
-  const hasPrerequisiteReason = reasons.some(
-    (reason) => recoveryActionForReason(reason) === 'edit-blocked-prerequisite',
+  // target. A strict-order, hold or cycle dependency is not a prerequisite
+  // merely because the engine included an issue id for it.
+  const prerequisite = blockers.find(
+    (blocker) =>
+      blocker.issueId != null &&
+      blocker.issueId > 0 &&
+      recoveryActionForReason(blocker.label) === 'edit-blocked-prerequisite',
   )
+  const hasPrerequisiteReason =
+    blockerKinds.includes('edit-blocked-prerequisite') ||
+    reasons.some((reason) => recoveryActionForReason(reason) === 'edit-blocked-prerequisite')
   if (prerequisite || hasPrerequisiteReason) {
     const editorTarget = prerequisite
       ? readingBoundaryEditorHref({
@@ -117,10 +124,10 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
     links.push(link('edit-blocked-prerequisite', editorTarget ?? issueTarget(ctx)))
   }
 
-  const orderReason = reasons.find(
-    (reason) => recoveryActionForReason(reason) === 'review-reading-order',
-  )
-  if (orderReason || blockers.length > 0) {
+  const hasOrderReason =
+    blockerKinds.includes('review-reading-order') ||
+    reasons.some((reason) => recoveryActionForReason(reason) === 'review-reading-order')
+  if (hasOrderReason) {
     const editorTarget = ctx.listId && ctx.listId > 0
       ? readingBoundaryEditorHref({
           kind: 'reading_list',

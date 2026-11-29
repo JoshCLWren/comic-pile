@@ -28,8 +28,10 @@ function renderLinks(context: RecoveryContext) {
 describe('#4657 recovery deep links', () => {
   it('classifies each named blocker from the reading engine', () => {
     expect(recoveryActionForReason('Strict order in Julix: waiting on Other #2')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Hold in Julix: waiting on Other #2')).toBe('review-reading-order')
     expect(recoveryActionForReason('Wait for previous in Julix')).toBe('review-reading-order')
     expect(recoveryActionForReason('Reading constraint cycle in Julix')).toBe('review-reading-order')
+    expect(recoveryActionForReason('Dependency cycle in Julix')).toBe('review-reading-order')
     expect(recoveryActionForReason('Reader prerequisite: waiting on Other #55')).toBe('edit-blocked-prerequisite')
     expect(recoveryActionForReason('Converted prerequisite: waiting on Other #3')).toBe('edit-blocked-prerequisite')
     expect(recoveryActionForReason('Potential duplicate issue detected')).toBe('resolve-duplicate')
@@ -61,6 +63,45 @@ describe('#4657 recovery deep links', () => {
     expect(link).toHaveAttribute('href', '/thread/78?prerequisites=1')
     expect(link).not.toHaveTextContent('78')
   })
+
+  it('routes a strict-order-only blocker only to Review reading order', () => {
+    renderLinks({
+      ...BASE,
+      blockers: [{
+        label: 'Strict order in Julix: waiting on Other #2',
+        threadId: 78,
+        issueId: 90,
+      }],
+    })
+    expect(screen.getByTestId('recovery-review-reading-order')).toHaveAttribute(
+      'href', '/reading-lists/12',
+    )
+    expect(screen.queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
+  })
+
+  it('routes a prerequisite-only blocker only to Edit blocked prerequisite', () => {
+    renderLinks({
+      ...BASE,
+      blockers: [{
+        label: 'Reader prerequisite: waiting on Other #55',
+        threadId: 78,
+        issueId: 90,
+      }],
+    })
+    expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveAttribute(
+      'href', '/thread/78?prerequisites=1',
+    )
+    expect(screen.queryByTestId('recovery-review-reading-order')).not.toBeInTheDocument()
+  })
+
+  it.each(['Hold in Julix', 'Reading constraint cycle in Julix'])(
+    'routes a %s blocker only to Review reading order',
+    (label) => {
+      renderLinks({ ...BASE, blockers: [{ label, threadId: 78, issueId: 90 }] })
+      expect(screen.getByTestId('recovery-review-reading-order')).toBeInTheDocument()
+      expect(screen.queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
+    },
+  )
 
   it('links Map exact issue to the canonical issue deep link', () => {
     renderLinks({ ...BASE, mappingState: 'unmapped', hasConfirmedIdentity: false })
