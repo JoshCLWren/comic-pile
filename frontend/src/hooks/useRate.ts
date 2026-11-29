@@ -83,7 +83,7 @@ export function useRate(deps: RateDeps = {}) {
     const request: Promise<RateMutationOutcome> = (async () => {
       try {
         const result = await protectedRollApi.rate(data)
-        if (result.die_after != null) {
+        if (result?.die_after != null) {
           // The rating response is authoritative for the committed die. Seed
           // it before scoped invalidation so a failed refresh cannot leave
           // the pre-rating die or eligible pool looking current.
@@ -119,7 +119,7 @@ export function useRate(deps: RateDeps = {}) {
               protectedRollApi,
             )
             if (recovery.status === 'retried') {
-              if (recovery.value.die_after != null) {
+              if (recovery.value?.die_after != null) {
                 applyCommittedDie(client, recovery.value.die_after)
               }
               await applyCache(client, recovery.value, { refetchRollBootstrap: false })
