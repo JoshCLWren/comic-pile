@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { setThreadCurrentIssue } from './api-issues'
 import type {
   BulkQueueExclusionRequest,
   BulkQueueExclusionResponse,
@@ -125,8 +126,8 @@ export function createThreadsApi(client: HttpClient) {
         `/v1/threads/${id}/set-pending`,
         expectedIssueId === undefined ? undefined : { expected_issue_id: expectedIssueId },
       ),
-    setCurrentIssue: (id: number, issueNumber: string) =>
-      client.post<SetCurrentIssueResponse, { issue_number: string }>(`/v1/threads/${id}:setCurrentIssue`, { issue_number: issueNumber }),
+    setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
+      setThreadCurrentIssue(client, id, issueNumber),
     /**
      * Advisory existing-volume lookup for an Add Series or Edit/Rename
      * candidate (#3612, #5705). Read-only: it never creates, merges, or
