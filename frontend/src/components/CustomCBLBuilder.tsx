@@ -502,6 +502,8 @@ export default function CustomCBLBuilder({
   const progressIssue = entries[progressIndex]
   const nextUnreadIssueId = entries.find((entry) => !entry.skipped && entry.status === 'unread')?.issue_id
   useLayoutEffect(() => {
+    // A direct reader URL must not move keyboard focus into the hidden authoring UI.
+    if (readerOpen) return
     // Scroll to the progress issue if we have a ref and the IDs match
     if (pendingProgressRevealRef.current !== entries[progressIndex]?.issue_id) return
     if (!currentIssueRef.current) return
@@ -512,8 +514,9 @@ export default function CustomCBLBuilder({
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
     })
-  }, [entries, currentPage, entrySearch, progressIndex])
+  }, [entries, currentPage, entrySearch, progressIndex, readerOpen])
   useLayoutEffect(() => {
+    if (readerOpen) return
     if (!nextUnreadIssueId) return
     if (pendingUnreadRevealRef.current !== nextUnreadIssueId) return
     if (!currentUnreadIssueRef.current) return
@@ -524,7 +527,7 @@ export default function CustomCBLBuilder({
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
     })
-  }, [entries, currentPage, entrySearch, nextUnreadIssueId])
+  }, [entries, currentPage, entrySearch, nextUnreadIssueId, readerOpen])
   // A confirmed direct read/unread changes global issue state, but the editor's
   // staged draft is intentionally not re-seeded from a background detail refetch
   // (#5537). Adopt only the committed status so the Current position banner and

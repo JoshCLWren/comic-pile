@@ -186,7 +186,10 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   // Phone width keeps the explanatory copy and deep links reachable.
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
-  await expect(page.getByTestId('reading-list-first-actionable').getByTestId('recovery-map-exact-issue')).toBeVisible()
+  const mobileRecoveryLink = page.getByTestId('reading-list-first-actionable').getByTestId('recovery-map-exact-issue')
+  await expect(mobileRecoveryLink).toBeVisible()
+  const mobileTarget = await mobileRecoveryLink.boundingBox()
+  expect(mobileTarget?.height).toBeGreaterThanOrEqual(44)
 
   // Review reading order targets this same route without the reader query. The
   // canonical editor must replace the reader even though the route stays mounted.

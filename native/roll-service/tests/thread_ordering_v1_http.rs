@@ -1335,12 +1335,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
         .unwrap()
     {
         assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
-        assert!(
-            dependency["label"]
-                .as_str()
-                .unwrap()
-                .starts_with("Strict order in Mignolaverse — Julix Comics (Unread)")
-        );
+        assert!(dependency["label"]
+            .as_str()
+            .unwrap()
+            .starts_with("Strict order in Mignolaverse — Julix Comics (Unread)"));
     }
     let available: Vec<i64> = reader_entries
         .iter()

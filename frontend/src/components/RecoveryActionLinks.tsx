@@ -8,7 +8,7 @@ export function RecoveryActionLink({ link }: { link: RecoveryLink }) {
       to={link.to}
       data-testid={link.testId}
       data-recovery-kind={link.kind}
-      className="text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]"
+      className="inline-flex min-h-11 items-center text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]"
     >
       {link.label}
     </Link>

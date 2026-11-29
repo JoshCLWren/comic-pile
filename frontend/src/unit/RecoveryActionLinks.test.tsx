@@ -145,6 +145,7 @@ describe('#4657 recovery deep links', () => {
     renderLinks({ ...BASE, mappingState: 'unmapped', hasConfirmedIdentity: false })
     const link = screen.getByTestId('recovery-map-exact-issue')
     expect(link).toHaveTextContent(RECOVERY_LABELS['map-exact-issue'])
+    expect(link).toHaveClass('min-h-11')
     expect(link).toHaveAttribute('href', '/thread/34?issue=56#issue-56')
     expect(link).not.toHaveTextContent('56')
   })

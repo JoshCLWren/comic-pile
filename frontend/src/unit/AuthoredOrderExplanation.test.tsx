@@ -60,6 +60,30 @@ describe('#4657 authored-order conflict explanation', () => {
     ])).toEqual([])
   })
 
+  it('does not mix provider numbering with an unmapped authored number', () => {
+    expect(findAuthoredOrderConflicts([
+      { ...entry(10, '1', 1), provider_issue_number: '101' },
+      entry(11, '2', 2),
+    ])).toEqual([])
+    expect(findAuthoredOrderConflicts([
+      { ...entry(10, '1', 1), provider_issue_number: '101' },
+      { ...entry(11, '2', 2), issue_number_alias: '102' },
+    ])).toEqual([])
+  })
+
+  it('preserves conventional decimal issue order', () => {
+    expect(findAuthoredOrderConflicts([
+      entry(10, '1.9', 1),
+      entry(11, '1.10', 2),
+    ])).toEqual([])
+    const conflicts = findAuthoredOrderConflicts([
+      entry(10, '1.10', 1),
+      entry(11, '1.9', 2),
+    ])
+    expect(conflicts).toHaveLength(1)
+    expect(conflicts[0].message).toBe('This list places #1.10 before #1.9.')
+  })
+
   it('compares only consecutive placements from the same series', () => {
     const otherSeries = { ...entry(12, '1', 2), thread_id: 4, series_name: 'Other Synthetic Series' }
     expect(findAuthoredOrderConflicts([

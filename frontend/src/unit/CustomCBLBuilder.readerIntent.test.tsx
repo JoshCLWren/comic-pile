@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -97,6 +97,11 @@ describe('Reading List reader intent', () => {
     expect(await screen.findByTestId('reader-review-order')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Close list reader' })).toBeVisible()
     expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/9?view=reader')
+    const editorRow = (await screen.findByText('Synthetic Series #109')).closest(
+      '[data-testid="reading-list-entry"]',
+    )
+    expect(editorRow).not.toBeNull()
+    await waitFor(() => expect(editorRow).not.toHaveFocus())
 
     await user.click(screen.getByTestId('reader-review-order'))
 
