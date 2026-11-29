@@ -287,10 +287,7 @@ export interface CreateReadingListRequest {
 export type CreateReadingListResponse = components['schemas']['ReadingList']
 
 export interface CreateReadingListFromStoryArcDocsRequest {
-  path: {
-    arc_id: number
-  }
-  body: components['schemas']['StoryArcReadingListCreate']
+  body: components['schemas']['NativeStoryArcReadingListCreate']
 }
 
 export type CreateReadingListFromStoryArcDocsResponse = components['schemas']['ReadingList']
@@ -1827,7 +1824,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     createReadingListFromStoryArcDocs(args: CreateReadingListFromStoryArcDocsRequest) {
       return client.post<CreateReadingListFromStoryArcDocsResponse, CreateReadingListFromStoryArcDocsRequest['body']>(
-        `/v2/story-arc-groups/${encodeURIComponent(String(args.path.arc_id))}/reading-list:create`,
+        "/v2/storyArcGroups:createReadingList",
         args.body,
       )
     },
@@ -2164,7 +2161,7 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     },
     listStoryArcGroupsDocs(args: ListStoryArcGroupsDocsRequest) {
       return client.get<ListStoryArcGroupsDocsResponse>(
-        `/v2/story-arc-groups`,
+        `/v2/storyArcGroups`,
       )
     },
     listTags() {
