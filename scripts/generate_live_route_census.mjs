@@ -26,14 +26,15 @@
  * The census itself is an in-memory intermediate and is not committed: it used
  * to be checked in as docs/api/live-route-census.json and LIVE_ROUTE_CENSUS.md,
  * which made every parallel route PR conflict on (or go stale against) those
- * generated files. Only the retirement allowlist, which the final legacy-route
- * guard consumes, remains a checked-in output.
+ * generated files. The retirement allowlist is derived in memory the same way
+ * (docs/api/v1-retirement-allowlist.json is no longer committed); the final
+ * legacy-route guard calls generate() to get it.
  *
  * Usage:
- *   node scripts/generate_live_route_census.mjs                # write the allowlist
- *   node scripts/generate_live_route_census.mjs --check        # CI gate: census logic + allowlist drift
+ *   node scripts/generate_live_route_census.mjs --check        # CI gate: census logic + caller/owner validation
  *   node scripts/generate_live_route_census.mjs --root DIR     # fixture root
  */
+import {readInnerRouterSource} from './route_sources.mjs';
 import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -41,7 +42,6 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
 
-export const ALLOWLIST_PATH = 'docs/api/v1-retirement-allowlist.json';
 export const ROUTER_PATH = 'native/roll-service/src/lib.rs';
 export const DISPOSITIONS_PATH = 'docs/api/v1-route-dispositions.json';
 export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
@@ -742,7 +742,7 @@ function parseArgs(argv) {
  * retirement allowlist text plus validation failures.
  */
 export function generate(root = DEFAULT_ROOT) {
-  const routerText = readFileSync(path.join(root, ROUTER_PATH), 'utf8');
+  const routerText = readInnerRouterSource(root, ROUTER_PATH);
   const inventory = readJson(path.join(root, INVENTORY_PATH));
   const dispositions = readJson(path.join(root, DISPOSITIONS_PATH));
   const aipBaseline = readJson(path.join(root, AIP_BASELINE_PATH));
@@ -754,9 +754,6 @@ export function generate(root = DEFAULT_ROOT) {
   return {
     census,
     allowlist,
-    artifacts: {
-      [ALLOWLIST_PATH]: stableJson(allowlist),
-    },
     failures,
   };
 }
@@ -776,12 +773,6 @@ export function main(argv = process.argv) {
     const result = generate(args.root);
     if (args.check) {
       const problems = [...result.failures];
-      for (const [relative, text] of Object.entries(result.artifacts)) {
-        const file = path.join(args.root, relative);
-        if (!existsSync(file) || readFileSync(file, 'utf8') !== text) {
-          problems.push(`${relative} is stale; run node scripts/generate_live_route_census.mjs`);
-        }
-      }
       if (problems.length) {
         console.error('live route census check failed:');
         for (const problem of problems) console.error(`  - ${problem}`);
@@ -794,13 +785,11 @@ export function main(argv = process.argv) {
       );
       return 0;
     }
-    for (const [relative, text] of Object.entries(result.artifacts)) {
-      writeFileSync(path.join(args.root, relative), text, 'utf8');
-    }
     console.log(
-      `Wrote live route census: ${result.census.summary.total_routes} routes, `
+      `Live route census (in memory, nothing written): ${result.census.summary.total_routes} routes, `
       + `${result.allowlist.summary.total_entries} allowlist entries.`,
     );
+    for (const failure of result.failures) console.error(`  - ${failure}`);
     return result.failures.length ? 1 : 0;
   } catch (error) {
     if (error instanceof CensusError) {

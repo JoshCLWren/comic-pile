@@ -111,9 +111,11 @@ application runtime to install.
 
 ### API Development
 
-- HTTP handlers live in `native/roll-service/src/`, registered in
-  `native/roll-service/src/lib.rs` and reached through the Vercel entrypoint
-  `api/native_api.rs`.
+- HTTP handlers live in `native/roll-service/src/`, registered per family in
+  `native/roll-service/src/routes/<family>.rs` (`mount` for the inner router,
+  `ingress` for the Vercel allowlist served by `api/native_api.rs`). Adding a route
+  edits only its family file; `native/roll-service/src/lib.rs`, `native/roll-service/src/routes/mod.rs` and `api/native_api.rs` change
+  only for a brand-new family or a non-dispatch ingress exception.
 - Request/response types are Rust `serde`/`utoipa` DTOs. Generated native contracts
   are checked in under `native/contracts/`; the merged client contract is
   `frontend/src/generated/openapi.json`.
