@@ -243,7 +243,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Owner issue cross-reference
 
-Existing owner/disposition issues resolved for this census: #4299, #4335, #4342, #4344, #4443, #4459, #4595, #4623, #4653, #4684, #4822, #4835, #4836, #4838, #4839, #4841, #4844, #4849, #4850, #4851, #4855, #5435, #5701, #5703, #5704, #5705, #5706, #5707, #5708, #5709, #5710, #5712, #5713, #5714, #5715, #5716, #5717, #5718, #5958.
+Existing owner/disposition issues resolved for this census: #4299, #4335, #4342, #4443, #4459, #4595, #4623, #4653, #4684, #4822, #4835, #4836, #4838, #4839, #4841, #4844, #4849, #4850, #4851, #4855, #5435, #5701, #5703, #5704, #5705, #5706, #5707, #5708, #5709, #5710, #5712, #5713, #5714, #5715, #5716, #5717, #5718, #5958.
 No new backlog issue is created by this tooling task: every current live v1 method resolves to an existing owner issue and an AIP destination or an explicit retire-without-replacement decision.
 
 Non-browser / helper / infrastructure surface included in the census:
