@@ -557,7 +557,7 @@ pub async fn create_reading_list_from_story_arc(
     .await
     .map_err(db::query_error)?;
 
-    graph_preflight(&tx, user.clone()).await?;
+    graph_preflight(&tx, user).await?;
     let entries = load_entries(&tx, list_id).await?;
     let warnings = vec![format!(
         "Story arc membership is not reading order; the order of {} owned issue(s) was reviewed by the reader.",
