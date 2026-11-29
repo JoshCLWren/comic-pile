@@ -108,7 +108,9 @@ pub struct ReaderStatsResponse {
     /// Whether this reader has any recorded activity at all, so an empty
     /// period can be distinguished from a reader with no History (#5694).
     pub has_any_history: bool,
-    /// Consecutive days ending today, or yesterday before today's first read.
+    /// Consecutive reader-local dates ending today, or yesterday before
+    /// today's first read. Unlike `longest_streak`, this is independent of the
+    /// selected range: a short range must not truncate an active streak.
     pub current_streak: i32,
     /// Longest consecutive run of reading days in the selected range.
     pub longest_streak: i32,
