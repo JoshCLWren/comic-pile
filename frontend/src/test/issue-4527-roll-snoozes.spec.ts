@@ -83,6 +83,12 @@ for (const count of [1, 25]) {
           rollable: ids.map(id => ({ thread: thread(id), issue: { id: id * 10, number: '1' }, routes: [], overflow_routes_count: 0 })),
         } })
       }
+      if (path.endsWith('/reading-graph')) {
+        return route.fulfill({ json: {
+          status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [],
+          affected_lists: [], affected_threads: [], unresolved_reference_count: 0,
+        } })
+      }
       if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
       if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
       if (path.endsWith('/reader-context')) return route.fulfill({ json: null })
