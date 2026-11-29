@@ -205,7 +205,6 @@ export default function HistoryPage() {
     // back onto the bare splash.
     if (isRetrying) {
       return (
-<<<<<<< HEAD
         <div className="space-y-6 md:space-y-8 pb-20">
           {pageHeader}
           {filterPanel}
@@ -218,13 +217,6 @@ export default function HistoryPage() {
               Retry
             </HistorySecondaryButton>
           </div>
-=======
-        <div className="flex flex-col items-center justify-center h-screen gap-4">
-          <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
-            Still loading your history… your library is safe.
-          </p>
-          <RetryHistoryButton onRetry={() => void refetch()} />
->>>>>>> origin/main
         </div>
       )
     }
@@ -259,7 +251,6 @@ export default function HistoryPage() {
   if (!activity || activity.length === 0) {
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
-<<<<<<< HEAD
         {pageHeader}
         {filterPanel}
         {statusAnnouncement(
@@ -268,39 +259,17 @@ export default function HistoryPage() {
         <div className="text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
         </div>
-=======
-        <header className="flex flex-wrap items-end justify-between gap-3 px-2">
-          <div>
-            <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-            <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-          </div>
-        </header>
-        <div className="text-center text-[var(--theme-text-dim)]">No activity yet</div>
->>>>>>> origin/main
       </div>
     )
   }
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-<<<<<<< HEAD
       {pageHeader}
       {filterPanel}
       {statusAnnouncement(
         `Showing ${activity.length} ${activity.length === 1 ? 'activity' : 'activities'}`,
       )}
-=======
-      <header className="flex flex-wrap items-end justify-between gap-3 px-2">
-        <div>
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-          <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-          {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
-          {bulkUndoMessage && (
-            <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
-          )}
-        </div>
-      </header>
->>>>>>> origin/main
 
       {bulkReadOperations.length > 0 && (
         <section
@@ -408,11 +377,7 @@ export default function HistoryPage() {
       </div>
 
       {isLoadingMore && (
-<<<<<<< HEAD
         <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
-=======
-        <div className="flex items-center justify-center py-8">
->>>>>>> origin/main
           <div className="text-sm font-bold text-[var(--theme-text-muted)] animate-pulse">
             Loading more...
           </div>
