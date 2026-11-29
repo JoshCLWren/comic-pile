@@ -46,6 +46,7 @@ pub mod issue_read;
 pub mod issue_read_state;
 pub mod issue_service;
 pub mod legacy_dependencies;
+pub mod library_search;
 pub mod metrics;
 pub mod openapi;
 pub mod option_e_setting;
@@ -1372,6 +1373,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         // v2 releases list is the only live release read. Release writing is
         // performed by the dedicated release-writer workflow, not an alias.
         .route("/api/v2/releases", get(releases::list))
+        // #5959: read-only provider facets and bounded owned-library/Queue
+        // search. Filters never write Roll eligibility state.
+        .route("/api/v2/library/facets", get(library_search::facets))
+        .route("/api/v2/library/search", get(library_search::search))
         .route("/api/v2/tags", get(tags::list_tags))
         .route("/api/v2/tags", post(tags::create_tag))
         .route(

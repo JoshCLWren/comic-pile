@@ -82,6 +82,9 @@ use utoipa::OpenApi;
         crate::issue_read::get_thread_issue_dependencies_documentation,
         crate::issue_read::list_thread_issues_documentation,
         crate::issue_read::list_thread_issues_v2_documentation,
+        // #5959: read-only metadata facets and bounded owned-library search.
+        crate::library_search::facets_documentation,
+        crate::library_search::search_documentation,
         crate::thread_issues::creator_credits_documentation,
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,
@@ -181,6 +184,13 @@ use utoipa::OpenApi;
     ),
     components(schemas(
         crate::activity::ActivityTypeFilter,
+        crate::library_search::FacetValue,
+        crate::library_search::FacetGroup,
+        crate::library_search::FacetsResponse,
+        crate::library_search::SearchTag,
+        crate::library_search::SearchFacetRef,
+        crate::library_search::LibrarySearchItem,
+        crate::library_search::LibrarySearchResponse,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
         crate::auth::dto::RefreshTokenRequest,
