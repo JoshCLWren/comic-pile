@@ -930,7 +930,9 @@ async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces()
     let eligible_one = reader.eligible(&snoozed_one).await;
     let ids_one = ints(&eligible_one, "thread_ids");
     assert_eq!(ids_one, vec![only_one], "exactly one remaining comic");
-    let (status, offer_one) = reader.offer_with_key(&snoozed_one, &key("roll-offer-")).await;
+    let (status, offer_one) = reader
+        .offer_with_key(&snoozed_one, &key("roll-offer-"))
+        .await;
     assert_eq!(status, StatusCode::OK, "one remaining: {offer_one}");
     assert_eq!(offer_one["thread_id"], only_one);
     assert_eq!(
@@ -941,13 +943,22 @@ async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces()
     // Zero eligible non-snoozed series: every series snoozed.
     let snoozed_all: Vec<i32> = threads.clone();
     let eligible_zero = reader.eligible(&snoozed_all).await;
-    assert!(ints(&eligible_zero, "thread_ids").is_empty(), "zero eligible");
+    assert!(
+        ints(&eligible_zero, "thread_ids").is_empty(),
+        "zero eligible"
+    );
     assert_eq!(
         eligible_zero["pool_reason"], "ready",
         "an all-snoozed pool is still ready, not blocked/completed"
     );
-    let (status, exhausted) = reader.offer_with_key(&snoozed_all, &key("roll-offer-")).await;
-    assert_ne!(status, StatusCode::OK, "zero eligible must not offer: {exhausted}");
+    let (status, exhausted) = reader
+        .offer_with_key(&snoozed_all, &key("roll-offer-"))
+        .await;
+    assert_ne!(
+        status,
+        StatusCode::OK,
+        "zero eligible must not offer: {exhausted}"
+    );
     assert!(
         exhausted["detail"]
             .as_str()
@@ -955,7 +966,11 @@ async fn genuine_scarcity_shows_n_minus_one_one_and_zero_without_phantom_faces()
             .contains("Reset Dice"),
         "exhaustion explains recovery: {exhausted}"
     );
-    assert_eq!(reader.die().await, 20, "die unchanged by failed scarcity offer");
+    assert_eq!(
+        reader.die().await,
+        20,
+        "die unchanged by failed scarcity offer"
+    );
 
     // Unsnoozing restores eligibility without phantom faces.
     let snoozed_after_unsnooze: Vec<i32> = threads[..20].to_vec();
