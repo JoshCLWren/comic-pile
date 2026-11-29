@@ -291,7 +291,7 @@ SELECT jsonb_build_object(
            'calendar', (SELECT value FROM calendar_json),
            'reading_days', COALESCE((
                SELECT jsonb_agg(to_char(d.day, 'YYYY-MM-DD') ORDER BY d.day)
-                 FROM (SELECT DISTINCT local_day AS day FROM day_counts) d), '[]'::jsonb),
+                 FROM (SELECT DISTINCT day FROM day_counts) d), '[]'::jsonb),
            'range_reading_days', COALESCE((
                SELECT jsonb_agg(to_char(d.day, 'YYYY-MM-DD') ORDER BY d.day)
                  FROM (SELECT DISTINCT local_day AS day FROM range_effective) d), '[]'::jsonb),
