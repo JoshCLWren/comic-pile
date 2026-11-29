@@ -998,8 +998,8 @@ pub async fn bootstrap_v2(
     // The die is no longer serialized; it still bounds the offer pool. It is
     // event-derived only, the same die the offer and die-state read.
     let current_die = crate::dice_state::owner_die(&conn, user).await?;
-    // Match the offer: bound the eligible pool before removing the browser's
-    // temporary snoozes. The same cookie supplies the displayed snooze IDs.
+    // Match the offer: remove the browser's temporary snoozes before bounding
+    // the eligible pool. The same cookie supplies the displayed snooze IDs.
     let excluded = crate::roll_pool::browser_snoozes(&headers);
     let eligible = crate::roll_pool::offer_frontiers(&candidates, &excluded, current_die);
     // A single reason, derived from the same validated inputs, keeps the empty
