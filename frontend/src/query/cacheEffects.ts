@@ -543,6 +543,7 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.undo.all }),
     // Undo restores read state, ratings, blockers, and history across views.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
@@ -1308,6 +1309,8 @@ async function invalidateReadingEligibility(
     // Reading/rating actions emit logical history entries surfaced by the
     // owner-scoped Activity (History) view.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    // Reader Stats is derived from the same completed reads (#5694).
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
   ])
 }
 
