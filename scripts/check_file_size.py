@@ -5,15 +5,18 @@ Files over the limit that predate the rule have one record each under
 .file-size-baseline/, holding their current line count. They may only shrink,
 the record must be lowered (or deleted once the file is <= LIMIT) in the same
 change, so the baseline ratchets down to empty. One record per file means two
-PRs shrinking different files never touch the same path.
+PRs shrinking different files never touch the same path. Growth already present
+on FILE_SIZE_BASE_REF (default origin/main) is upstream, not PR growth; anything
+beyond that size still fails.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,16 +86,52 @@ def read_baseline(root: Path = ROOT) -> dict[str, int]:
     return baseline
 
 
-def problems(found: Mapping[str, int], baseline: Mapping[str, int]) -> list[str]:
+def base_line_counts(
+    root: Path, ref: str, paths: Iterable[str]
+) -> dict[str, int]:
+    """Line counts of baselined files on the base branch.
+
+    A PR must merge the base branch, so growth that already landed there is not
+    attributable to the PR. The reference is resolved once; an unavailable
+    reference yields no allowances and the recorded caps apply unchanged.
+    """
+    if not (root / ".git").exists():
+        return {}
+    resolved = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", ref],
+        capture_output=True,
+        check=False,
+    )
+    if resolved.returncode != 0:
+        return {}
+    counts: dict[str, int] = {}
+    for path in paths:
+        shown = subprocess.run(
+            ["git", "-C", str(root), "show", f"{ref}:{path}"],
+            capture_output=True,
+            check=False,
+        )
+        if shown.returncode == 0:
+            counts[path] = len(shown.stdout.decode("utf-8", "replace").splitlines())
+    return counts
+
+
+def problems(
+    found: Mapping[str, int],
+    baseline: Mapping[str, int],
+    base: Mapping[str, int] | None = None,
+) -> list[str]:
     """Describe every violation of the limit and the baseline ratchet."""
+    upstream = base or {}
     out: list[str] = []
     for path, lines in sorted(found.items()):
         if lines <= LIMIT:
             continue
         if path in baseline:
-            if lines > baseline[path]:
+            cap = max(baseline[path], upstream.get(path, 0))
+            if lines > cap:
                 out.append(
-                    f"{path}: {lines} lines, grew past its baseline of {baseline[path]}; split it"
+                    f"{path}: {lines} lines, grew past its baseline of {cap}; split it"
                 )
         else:
             out.append(f"{path}: {lines} lines, over the {LIMIT}-line limit; split it")
@@ -133,7 +172,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.rebaseline:
         write_baseline(args.root)
         return 0
-    found = problems(sizes(args.root), read_baseline(args.root))
+    baseline = read_baseline(args.root)
+    base = base_line_counts(
+        args.root, os.environ.get("FILE_SIZE_BASE_REF", "origin/main"), baseline
+    )
+    found = problems(sizes(args.root), baseline, base)
     for line in found:
         print(line, file=sys.stderr)
     return 1 if found else 0

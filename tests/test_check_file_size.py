@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,9 +35,9 @@ class FileSizeRatchetTest(unittest.TestCase):
         self.write(f"{check.BASELINE_DIR}/{check.record_name(path)}", 0)
         (self.root / check.BASELINE_DIR / check.record_name(path)).write_text(f"{path}\n{cap}\n")
 
-    def run_check(self) -> list[str]:
+    def run_check(self, base: dict[str, int] | None = None) -> list[str]:
         """Run check."""
-        return check.problems(check.sizes(self.root), check.read_baseline(self.root))
+        return check.problems(check.sizes(self.root), check.read_baseline(self.root), base)
 
     def test_new_file_at_limit_passes_and_one_over_fails(self) -> None:
         """Test new file at limit passes and one over fails."""
@@ -55,6 +56,47 @@ class FileSizeRatchetTest(unittest.TestCase):
         self.write("src/big.py", 901)
         self.assertEqual(
             self.run_check(), ["src/big.py: 901 lines, grew past its baseline of 900; split it"]
+        )
+
+    def test_growth_already_on_base_branch_is_not_attributed_to_this_change(self) -> None:
+        """Upstream growth after the cap was recorded is allowed up to the base size."""
+        self.baseline("src/big.py", 900)
+        self.write("src/big.py", 901)
+        self.assertEqual(self.run_check({"src/big.py": 901}), [])
+
+    def test_growth_beyond_base_branch_still_fails(self) -> None:
+        """A PR cannot hide its own growth behind a larger base-branch file."""
+        self.baseline("src/big.py", 900)
+        self.write("src/big.py", 902)
+        self.assertEqual(
+            self.run_check({"src/big.py": 901}),
+            ["src/big.py: 902 lines, grew past its baseline of 901; split it"],
+        )
+
+    def test_base_line_counts_reads_committed_file(self) -> None:
+        """Base sizes come from the committed reference, not the working tree."""
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write("src/big.py", 901)
+        subprocess.run(["git", "-C", str(self.root), "add", "src/big.py"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "base",
+            ],
+            check=True,
+        )
+        self.write("src/big.py", 902)
+        self.assertEqual(
+            check.base_line_counts(self.root, "HEAD", ["src/big.py"]),
+            {"src/big.py": 901},
         )
 
     def test_shrinking_without_lowering_baseline_fails(self) -> None:

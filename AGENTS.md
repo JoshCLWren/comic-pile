@@ -114,7 +114,7 @@ Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (ex
 Source files (`.rs .ts .tsx .js .mjs .py .sql .css`) must stay at or under 500 lines. `scripts/check_file_size.py` enforces it in CI (`File Size Ratchet`, part of CI Summary) and in `scripts/lint.sh` (pre-commit and pre-push).
 
 - A new file over 500 lines fails. Split it by responsibility instead.
-- Files that already exceeded 500 lines have a record in `.file-size-baseline/<path with / replaced by __>.txt` (two lines: the path, then the cap). A baselined file may never grow past its cap.
+- Files that already exceeded 500 lines have a record in `.file-size-baseline/<path with / replaced by __>.txt` (two lines: the path, then the cap). A baselined file may never grow past its cap, except for growth already present on the PR's base branch (`FILE_SIZE_BASE_REF`, default `origin/main`), which the PR had to merge; any growth beyond that still fails.
 - When you shrink a baselined file, lower its record in the same PR (the check fails if the cap is stale-high). When it reaches 500 lines or fewer, delete the record. Never raise a cap; never add a record for a new file.
 - Do not edit records except for the files your PR shrinks. There is deliberately no shared index, so parallel PRs do not conflict.
 - Excluded: `frontend/src/generated/`, `native/contracts/`, `native/migrate/migrations/` (append-only history), `tests/fixtures/`, `*.openapi.json`, lockfiles, vendor, dist, build output.
