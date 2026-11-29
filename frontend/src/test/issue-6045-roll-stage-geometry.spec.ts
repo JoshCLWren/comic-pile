@@ -239,7 +239,7 @@ for (const viewport of viewports) {
   }
 }
 
-test('before/after evidence: hero die and compact controls at desktop and mobile', async ({ page }) => {
+test('before/after evidence: hero die and compact controls at desktop and mobile', async ({ page }, testInfo) => {
   const selectedDie = { value: 6 }
   await installFixtures(page, selectedDie)
   for (const viewport of viewports.filter((entry) => ['desktop-1440x900', 'mobile-390x844'].includes(entry.name))) {
@@ -249,6 +249,6 @@ test('before/after evidence: hero die and compact controls at desktop and mobile
     await expect(
       page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
     ).toBeVisible()
-    await page.screenshot({ path: `/tmp/iss6045-after-${viewport.name}.png` })
+    await page.screenshot({ path: testInfo.outputPath(`iss6045-after-${viewport.name}.png`) })
   }
 })
