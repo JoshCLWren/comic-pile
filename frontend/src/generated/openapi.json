@@ -9375,7 +9375,7 @@
         "type": "object"
       },
       "LibrarySearchResponse": {
-        "description": "Response for `GET /api/v2/library/search`.",
+        "description": "Response for `GET /api/v2/library/issueMatches`.",
         "properties": {
           "items": {
             "items": {
@@ -27684,7 +27684,7 @@
         ]
       }
     },
-    "/api/v2/library/search": {
+    "/api/v2/library/issueMatches": {
       "get": {
         "operationId": "library_search_documentation",
         "parameters": [

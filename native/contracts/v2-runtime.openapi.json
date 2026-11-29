@@ -4497,7 +4497,7 @@
         ]
       }
     },
-    "/api/v2/library/search": {
+    "/api/v2/library/issueMatches": {
       "get": {
         "tags": [
           "library"
@@ -16224,7 +16224,7 @@
       },
       "LibrarySearchResponse": {
         "type": "object",
-        "description": "Response for `GET /api/v2/library/search`.",
+        "description": "Response for `GET /api/v2/library/issueMatches`.",
         "required": [
           "items",
           "scope"

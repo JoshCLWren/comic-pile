@@ -395,7 +395,12 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert!(token_param.is_none(), "pagination did not terminate");
 
     // Bad cursors and unknown scopes fail before any database work.
-    let (status, _) = get(&state, &token, "/api/v2/library/issueMatches?page_token=broken").await;
+    let (status, _) = get(
+        &state,
+        &token,
+        "/api/v2/library/issueMatches?page_token=broken",
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = get(&state, &token, "/api/v2/library/issueMatches?scope=secret").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
