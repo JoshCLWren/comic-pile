@@ -11,6 +11,87 @@ interface QueueSearchMatch {
   status: 'completed' | 'excluded'
 }
 
+interface QueueOtherMatchesProps {
+  completedMatches: QueueSearchMatch[]
+  excludedMatches: QueueSearchMatch[]
+  onOpenCompletedSeries?: (threadId: number) => void
+  onRestoreCompletedSeries?: (threadId: number) => void
+  onOpenExcludedSeries?: (threadId: number) => void
+}
+
+/**
+ * Completed/removed matches stay visible even when active matches are also
+ * returned (#4657). They are never silently dropped just because the live
+ * queue has a hit. The buttons reuse the existing review/restore controls;
+ * this component only presents them with a clear status label.
+ */
+function QueueOtherMatches({
+  completedMatches,
+  excludedMatches,
+  onOpenCompletedSeries,
+  onRestoreCompletedSeries,
+  onOpenExcludedSeries,
+}: QueueOtherMatchesProps) {
+  if (completedMatches.length === 0 && excludedMatches.length === 0) return null
+  return (
+    <div className="space-y-3 text-left max-w-xl mx-auto" data-testid="queue-other-matches">
+      <p className="text-sm text-[var(--theme-text-muted)]">
+        Found in completed or removed series:
+      </p>
+      {completedMatches.map((match) => (
+        <div
+          key={`completed-${match.id}`}
+          data-testid={`queue-completed-match-${match.id}`}
+          className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2"
+        >
+          <div>
+            <p className="text-sm font-semibold text-[var(--theme-text-primary)]">{match.title}</p>
+            <p className="text-xs text-[var(--theme-text-dim)]">Completed</p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid={`queue-review-reads-${match.id}`}
+              className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
+              onClick={() => onOpenCompletedSeries?.(match.id)}
+            >
+              Review reads
+            </button>
+            <button
+              type="button"
+              data-testid={`queue-restore-unread-${match.id}`}
+              className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
+              onClick={() => onRestoreCompletedSeries?.(match.id)}
+            >
+              Restore unread
+            </button>
+          </div>
+        </div>
+      ))}
+      {excludedMatches.map((match) => (
+        <div
+          key={`excluded-${match.id}`}
+          data-testid={`queue-excluded-match-${match.id}`}
+          className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2"
+        >
+          <div>
+            <p className="text-sm font-semibold text-[var(--theme-text-primary)]">{match.title}</p>
+            <p className="text-xs text-[var(--theme-text-dim)]">Removed</p>
+          </div>
+          <button
+            type="button"
+            data-testid={`queue-open-removed-${match.id}`}
+            className="text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] underline"
+            onClick={() => onOpenExcludedSeries?.(match.id)}
+          >
+            Open removed
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 interface QueueListProps {
   activeThreads: ThreadListItem[]
   filteredThreads: ThreadListItem[]
