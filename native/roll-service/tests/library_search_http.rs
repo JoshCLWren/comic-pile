@@ -410,7 +410,7 @@ async fn routes_require_authentication_before_database_access() {
     let state = Arc::new(
         AppState::new(
             Config::from_lookup(|key| match key {
-                "RUST_ROLL_DATABASE_URL" => Some(url),
+                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
                 "RUST_ROLL_JWT_SECRET" => Some("synthetic-library-search-secret".into()),
                 _ => None,
             })
