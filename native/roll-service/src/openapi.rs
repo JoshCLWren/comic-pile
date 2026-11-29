@@ -83,8 +83,8 @@ use utoipa::OpenApi;
         crate::issue_read::list_thread_issues_documentation,
         crate::issue_read::list_thread_issues_v2_documentation,
         // #5959: read-only metadata facets and bounded owned-library search.
-        crate::library_search::facets_documentation,
-        crate::library_search::search_documentation,
+        crate::library_search::library_facets_documentation,
+        crate::library_search::library_search_documentation,
         crate::thread_issues::creator_credits_documentation,
         crate::tags::list_tags_documentation,
         crate::tags::create_tag_documentation,

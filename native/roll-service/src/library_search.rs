@@ -590,7 +590,7 @@ pub async fn search(
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn facets_documentation() {}
+pub fn library_facets_documentation() {}
 
 #[utoipa::path(
     get,
@@ -615,7 +615,7 @@ pub fn facets_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn search_documentation() {}
+pub fn library_search_documentation() {}
 
 #[cfg(test)]
 mod tests {

@@ -2382,6 +2382,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/library/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["facets_documentation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/library/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search_documentation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/queue-entries/{thread_id}": {
         parameters: {
             query?: never;
@@ -6058,6 +6090,31 @@ export interface components {
             target_id: number;
             target_type: string;
         };
+        /** @description A single facet group. Groups are always present, even when empty. */
+        FacetGroup: {
+            kind: string;
+            values: components["schemas"]["FacetValue"][];
+        };
+        /** @description One distinct facet identity or viewer-visible tag. */
+        FacetValue: {
+            /**
+             * Format: int32
+             * @description Number of owned issues carrying this identity.
+             */
+            count: number;
+            /** @description `character`, `team`, `creator`, `story_arc`, or `tag`. */
+            kind: string;
+            /** @description Reader-facing label. */
+            name: string;
+            /** @description Provider external id (or tag id as text) — the stable identity. */
+            value: string;
+        };
+        /** @description Response for `GET /api/v2/library/facets`. */
+        FacetsResponse: {
+            groups: components["schemas"]["FacetGroup"][];
+            /** @description Echo of the applied suggestion filter, trimmed. */
+            query?: string | null;
+        };
         /** @description Request body for an enumeration-safe password-recovery email. */
         ForgotPasswordRequest: {
             email: string;
@@ -6666,6 +6723,29 @@ export interface components {
             status: string;
             /** Thread Id */
             thread_id: number;
+        };
+        /** @description One owned issue returned by the bounded library/Queue search. */
+        LibrarySearchItem: {
+            effective_tags: components["schemas"]["SearchTag"][];
+            facets: components["schemas"]["SearchFacetRef"][];
+            /** @description Provider CDN URL copied verbatim; `null` when metadata has no cover. */
+            image_url?: string | null;
+            /** Format: int32 */
+            issue_id: number;
+            issue_number: string;
+            /** Format: int32 */
+            position: number;
+            status: string;
+            /** Format: int32 */
+            thread_id: number;
+            thread_title: string;
+        };
+        /** @description Response for `GET /api/v2/library/search`. */
+        LibrarySearchResponse: {
+            items: components["schemas"]["LibrarySearchItem"][];
+            next_page_token?: string | null;
+            /** @description Echo of the resolved scope (`library` or `queue`). */
+            scope: string;
         };
         /** @description One bounded page of the canonical reading-session collection. */
         ListReadingSessionsResponse: {
@@ -9034,6 +9114,19 @@ export interface components {
             title: string;
             /** Total Issues */
             total_issues?: number | null;
+        };
+        /** @description A metadata facet reference attached to a search hit. */
+        SearchFacetRef: {
+            kind: string;
+            name: string;
+            value: string;
+        };
+        /** @description A tag attached to a search hit through direct assignment or inheritance. */
+        SearchTag: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            scope: string;
         };
         /** @description Wire parity with Python `SeriesImportStatusResponse`. */
         SeriesImportStatusResponse: {
@@ -16387,6 +16480,98 @@ export interface operations {
             };
             /** @description Database temporarily unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    facets_documentation: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive literal suggestion filter over facet and tag names */
+                q?: string;
+                /** @description Maximum values per group (1-50) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-scoped metadata facet and tag vocabulary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacetsResponse"];
+                };
+            };
+            /** @description Invalid facet filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_documentation: {
+        parameters: {
+            query?: {
+                /** @description Literal case-insensitive series title or issue number search */
+                q?: string;
+                /** @description library (all owned issues) or queue (active queued series) */
+                scope?: string;
+                /** @description Comma-separated effective tag ids; values in this group are OR-ed */
+                tag?: string;
+                /** @description Comma-separated ComicVine character identity ids */
+                character?: string;
+                /** @description Comma-separated ComicVine team identity ids */
+                team?: string;
+                /** @description Comma-separated ComicVine creator identity ids */
+                creator?: string;
+                /** @description Comma-separated ComicVine story arc identity ids */
+                story_arc?: string;
+                /** @description Maximum rows per page (1-100) */
+                limit?: number;
+                /** @description Opaque continuation token */
+                page_token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded owner-scoped library page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchResponse"];
+                };
+            };
+            /** @description Invalid filter or page token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
