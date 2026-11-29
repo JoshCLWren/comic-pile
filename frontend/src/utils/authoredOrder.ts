@@ -33,7 +33,11 @@ export function numericIssueNumber(value: string): number | null {
 }
 
 function publicationNumber(entry: AuthoredOrderEntry): string {
-  return entry.provider_issue_number?.trim() || entry.issue_number_alias?.trim() || entry.issue_number
+  const provider = entry.provider_issue_number?.trim() ?? ''
+  if (numericIssueNumber(provider) !== null) return provider
+  const alias = entry.issue_number_alias?.trim() ?? ''
+  if (numericIssueNumber(alias) !== null) return alias
+  return entry.issue_number
 }
 
 /**

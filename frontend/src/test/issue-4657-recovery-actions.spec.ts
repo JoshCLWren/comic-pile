@@ -180,6 +180,8 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
+  await expect(rows.nth(0)).toContainText('#109')
+  await expect(rows.nth(1)).toContainText('#105')
 
   // Phone width keeps the explanatory copy and deep links reachable.
   await page.setViewportSize({ width: 390, height: 844 })
