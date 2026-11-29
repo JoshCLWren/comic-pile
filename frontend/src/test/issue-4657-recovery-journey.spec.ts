@@ -222,7 +222,11 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       }))
     }
     if (path === `/api/v2/comicvine/issues/${ARC_LOCAL_ISSUE}/identity` && method === 'GET') {
-      return route.fulfill(json({ comicvine_issue_id: null, mapping_state: state.mappingState }))
+      return route.fulfill(json({
+        candidate_mappings: [], confirmed_mappings: [], comicvine_issue_id: null,
+        has_confirmed_identity: false, has_unresolved: false,
+        issue_id: ARC_LOCAL_ISSUE, thread_id: THREAD_ID, thread_title: 'Synthetic Series',
+      }))
     }
     if (path === '/api/v2/comicvine/search/series') {
       return route.fulfill(json({
@@ -252,7 +256,15 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     }
     if (path === `/api/v2/comicvine/issues/${ARC_LOCAL_ISSUE}/identity:confirm`) {
       state.mappingState = 'confirmed'
-      return route.fulfill(json({ comicvine_issue_id: '880109', mapping_state: 'confirmed' }))
+      return route.fulfill(json({
+        candidate_mappings: [],
+        confirmed_mappings: [{
+          comicvine_id: '880109', confidence: 1, external_identity_id: 880109,
+          provider: 'comicvine', status: 'confirmed',
+        }],
+        comicvine_issue_id: '880109', has_confirmed_identity: true, has_unresolved: false,
+        issue_id: ARC_LOCAL_ISSUE, thread_id: THREAD_ID, thread_title: 'Synthetic Series',
+      }))
     }
     if (path === '/api/v2/issue-duplicate-reconciliation/detect') {
       return route.fulfill(json({
@@ -381,5 +393,9 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await dialog.getByRole('textbox').fill('Synthetic Series overall')
   await expect(dialog.getByText('Synthetic Volume', { exact: false })).toBeVisible()
   await dialog.getByRole('button').filter({ hasText: 'Synthetic Volume' }).click()
-  await expect(dialog.getByText(/Synthetic Overall 109/)).toBeVisible()
+  const issueDialog = page.getByRole('dialog', { name: 'Select Issue' })
+  await expect(issueDialog.getByText(/Synthetic Overall 109/)).toBeVisible()
+  await issueDialog.getByRole('button').filter({ hasText: 'Synthetic Overall 109' }).click()
+  await expect(page.getByTestId('comicvine-confirm-card')).toContainText('Synthetic Overall 109')
+  await expect(page.getByTestId('comicvine-confirm-card').getByRole('button', { name: /Confirm/ }).first()).toBeVisible()
 })
