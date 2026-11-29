@@ -501,17 +501,17 @@ impl IntoResponse for ApiError {
     }
 }
 
-/// Absolute wall-clock deadline of the in-flight HTTP request (#6039).
-///
-/// Installed once by [`bound_request`] and read by the shared database helpers
-/// through [`request_deadline`]. Every database phase of a request — auth
-/// checkout, recovery retries, probes, statements and transactions — derives
-/// its own timeout from this single monotonic budget instead of resetting a
-/// full `request_timeout` at each layer. Task-locals are request-scoped, so
-/// concurrent requests never share a budget. Outside a request task (startup,
-/// tooling, direct unit tests) no deadline is installed and callers keep the
-/// configured cap.
 tokio::task_local! {
+    /// Absolute wall-clock deadline of the in-flight HTTP request (#6039).
+    ///
+    /// Installed once by [`bound_request`] and read by the shared database
+    /// helpers through [`request_deadline`]. Every database phase of a request —
+    /// auth checkout, recovery retries, probes, statements and transactions —
+    /// derives its timeout from this single monotonic budget instead of resetting
+    /// a full `request_timeout` at each layer. Task-locals are request-scoped, so
+    /// concurrent requests never share a budget. Outside a request task (startup,
+    /// tooling, direct unit tests) no deadline is installed and callers keep the
+    /// configured cap.
     pub(crate) static REQUEST_DEADLINE: Instant;
 }
 
