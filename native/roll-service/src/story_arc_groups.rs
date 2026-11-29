@@ -127,6 +127,7 @@ SELECT COALESCE(jsonb_agg(jsonb_build_object(
 "#;
 
 #[derive(Debug, Deserialize, utoipa::IntoParams, utoipa::ToSchema)]
+#[into_params(parameter_in = Query)]
 pub struct StoryArcGroupListQuery {
     /// Groups per page, 1..=50. Defaults to 20.
     #[serde(default)]
