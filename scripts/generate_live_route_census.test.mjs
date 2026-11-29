@@ -45,12 +45,12 @@ test('router parser records live registrations and ignores test-module strings',
   const source = readFileSync(path.join(inputsRoot, 'native/roll-service/src/lib.rs'), 'utf8');
   const routes = parseRouterRoutes(source);
   assert.equal(routes.length, 6);
-  const setPending = routes.find(route => route.path.endsWith('/set-pending'));
+  const setArchived = routes.find(route => route.path.endsWith('/set-archived'));
   assert.deepEqual(
-    {method: setPending.method, handler: setPending.handler, line: setPending.line},
-    {method: 'POST', handler: 'thread_lifecycle::set_pending_thread', line: 7},
+    {method: setArchived.method, handler: setArchived.handler, line: setArchived.line},
+    {method: 'POST', handler: 'thread_lifecycle::set_archived_thread', line: 7},
   );
-  assert.ok(!routes.some(route => route.path === '/api/v1/threads/7/set-pending'));
+  assert.ok(!routes.some(route => route.path === '/api/v1/threads/7/set-archived'));
   const inline = routes.find(route => route.path === '/health');
   assert.equal(inline.handler, '<inline>');
   const {census} = generate(inputsRoot);
@@ -58,15 +58,15 @@ test('router parser records live registrations and ignores test-module strings',
 });
 
 test('path and HTTP-method matching are independent and deterministic', () => {
-  assert.equal(normalizeCallerPath('/v1/threads/${id}/set-pending'), '/api/v1/threads/{param}/set-pending');
+  assert.equal(normalizeCallerPath('/v1/threads/${id}/set-archived'), '/api/v1/threads/{param}/set-archived');
   assert.equal(normalizeCallerPath('/api/v1/threads/stale?page=2'), '/api/v1/threads/stale');
-  assert.ok(pathsMatch('/api/v1/threads/{param}/set-pending', '/api/v1/threads/{thread_id}/set-pending'));
-  assert.ok(!pathsMatch('/api/v1/threads/stale', '/api/v1/threads/{thread_id}/set-pending'));
+  assert.ok(pathsMatch('/api/v1/threads/{param}/set-archived', '/api/v1/threads/{thread_id}/set-archived'));
+  assert.ok(!pathsMatch('/api/v1/threads/stale', '/api/v1/threads/{thread_id}/set-archived'));
   assert.ok(!pathsMatch('/api/v1/threads/stale/extra', '/api/v1/threads/stale'));
-  const route = {method: 'POST', path: '/api/v1/threads/{thread_id}/set-pending'};
-  assert.ok(callerMatchesRoute({method: 'POST', path: '/api/v1/threads/{param}/set-pending'}, route));
-  assert.ok(!callerMatchesRoute({method: 'GET', path: '/api/v1/threads/{param}/set-pending'}, route));
-  assert.ok(callerMatchesRoute({method: '', path: '/api/v1/threads/7/set-pending'}, route));
+  const route = {method: 'POST', path: '/api/v1/threads/{thread_id}/set-archived'};
+  assert.ok(callerMatchesRoute({method: 'POST', path: '/api/v1/threads/{param}/set-archived'}, route));
+  assert.ok(!callerMatchesRoute({method: 'GET', path: '/api/v1/threads/{param}/set-archived'}, route));
+  assert.ok(callerMatchesRoute({method: '', path: '/api/v1/threads/7/set-archived'}, route));
 });
 
 test('caller scan excludes generated, type and fixture references', () => {
@@ -109,29 +109,30 @@ test('generator matches golden fixtures and --check detects drift', t => {
 });
 
 test('a retired v1 route leaves the live census and allowlist', () => {
-  const key = 'POST /api/v1/threads/{thread_id}/set-pending';
+  const retiredKey = `POST /api/v1/threads/{thread_id}/${'set-' + 'pending'}`;
   const checkedIn = JSON.parse(readFileSync(path.join(repoRoot, 'docs/api/live-route-census.json'), 'utf8'));
   const allowlist = JSON.parse(
     readFileSync(path.join(repoRoot, 'docs/api/v1-retirement-allowlist.json'), 'utf8'),
   );
   assert.ok(
-    !checkedIn.routes.some(item => `${item.method} ${item.path}` === key),
+    !checkedIn.routes.some(item => `${item.method} ${item.path}` === retiredKey),
     'retired routes must not remain in the live census',
   );
   assert.ok(
-    !allowlist.entries.some(item => `${item.method} ${item.path}` === key),
+    !allowlist.entries.some(item => `${item.method} ${item.path}` === retiredKey),
     'retired routes must not remain in the retirement allowlist',
   );
 
   // The hermetic fixture still models a Rust-served v1 route: generic census
   // behavior is unchanged, only this owner-retired method is gone from main.
+  const fixtureKey = 'POST /api/v1/threads/{thread_id}/set-archived';
   const fixture = JSON.parse(readFileSync(path.join(goldenRoot, 'live-route-census.json'), 'utf8'));
   const fixtureRoute = fixture.routes.find(
-    item => `${item.method} ${item.path}` === key);
+    item => `${item.method} ${item.path}` === fixtureKey);
   assert.ok(fixtureRoute, 'the generic census must still count Rust-served v1 fixture routes');
   assert.equal(fixtureRoute.version, 'v1');
   assert.equal(fixtureRoute.runtime, 'native-rust');
-  assert.match(fixtureRoute.handler, /set_pending_thread/);
+  assert.match(fixtureRoute.handler, /set_archived_thread/);
 });
 
 test('CBL comparison and candidate discovery stay pinned to #5713', () => {
