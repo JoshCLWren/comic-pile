@@ -325,6 +325,7 @@
         "dependencies",
         "factory_github_oauth",
         "factory_github_runs",
+        "reader_stats",
         "releases",
         "story_arc_groups",
         "threads"

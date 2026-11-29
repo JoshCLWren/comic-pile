@@ -2456,6 +2456,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/readerStats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reader_stats_documentation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/reading-boundaries": {
         parameters: {
             query?: never;
@@ -4405,6 +4421,17 @@ export interface components {
             path: string;
             /** Format: int32 */
             total_list_count: number;
+        };
+        CalendarDay: {
+            /** @description Reader-local date in `YYYY-MM-DD` form. */
+            date: string;
+            /**
+             * Format: int32
+             * @description Completed reads on this date, including zero days.
+             */
+            reads: number;
+            /** @description Short local weekday name, so the calendar is readable without color. */
+            weekday: string;
         };
         CanonicalCorrection: {
             canonical_value: string;
@@ -7878,6 +7905,59 @@ export interface components {
             recent_ratings: components["schemas"]["ReaderContextRecentRating"][];
             series_name?: string | null;
         };
+        ReaderStatsResponse: {
+            /**
+             * Format: double
+             * @description Mean of the latest effective rating per issue; `null` without ratings.
+             */
+            average_rating?: number | null;
+            /** @description Every date in the range with its read count, including zero days. */
+            calendar: components["schemas"]["CalendarDay"][];
+            /** @description Truthful coverage note for legacy rows that lack an owned issue id. */
+            coverage_note?: string | null;
+            /**
+             * Format: int32
+             * @description Consecutive reader-local dates ending today, or yesterday before
+             *     today's first read. Unlike `longest_streak`, this is independent of the
+             *     selected range: a short range must not truncate an active streak.
+             */
+            current_streak: number;
+            /**
+             * Format: int32
+             * @description Distinct owned issues with a completed read in the selected range.
+             */
+            distinct_issues: number;
+            /** @description Inclusive reader-local start date of the selected range. */
+            from: string;
+            /**
+             * @description Whether this reader has any recorded activity at all, so an empty
+             *     period can be distinguished from a reader with no History (#5694).
+             */
+            has_any_history: boolean;
+            /**
+             * Format: int32
+             * @description Longest consecutive run of reading days in the selected range.
+             */
+            longest_streak: number;
+            /**
+             * Format: int32
+             * @description Issues with a recorded rating, corrected ratings counted once per issue.
+             */
+            rated_issues: number;
+            /** @description IANA time zone used for all day boundaries. */
+            timezone: string;
+            /** @description Inclusive reader-local end date of the selected range. */
+            to: string;
+            /** @description Whether the reader has a completed read on the local `today`. */
+            today_read: boolean;
+            /** @description Most-read owned series in the range, bounded to ten rows. */
+            top_series: components["schemas"]["TopSeries"][];
+            /**
+             * Format: int32
+             * @description Completed reading actions in the selected range (re-reads included).
+             */
+            total_reads: number;
+        };
         ReadingBoundaryBatchRequest: {
             thread_ids: number[];
         };
@@ -10142,6 +10222,25 @@ export interface components {
             access_token: string;
             refresh_token: string;
             token_type: string;
+        };
+        TopSeries: {
+            /**
+             * Format: int32
+             * @description Distinct owned issues read in the selected range.
+             */
+            distinct_issues: number;
+            /**
+             * Format: int32
+             * @description Completed reads in the selected range.
+             */
+            read_count: number;
+            /**
+             * Format: int32
+             * @description Owned thread id, safe to link to `/thread/{id}`.
+             */
+            thread_id: number;
+            /** @description Current title of the reader-owned series. */
+            title: string;
         };
         /** @description Full session response matching Python SessionResponse. */
         UndoApplyResponse: {
@@ -16751,6 +16850,49 @@ export interface operations {
                 };
             };
             /** @description Invalid idempotency key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reader_stats_documentation: {
+        parameters: {
+            query?: {
+                /** @description Inclusive reader-local start date (YYYY-MM-DD) */
+                from?: string;
+                /** @description Inclusive reader-local end date (YYYY-MM-DD) */
+                to?: string;
+                /** @description Days ending today when no range is supplied */
+                days?: number;
+                /** @description IANA time zone for all day boundaries */
+                timezone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-scoped reader statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderStatsResponse"];
+                };
+            };
+            /** @description Invalid date range, days or time zone */
             400: {
                 headers: {
                     [name: string]: unknown;
