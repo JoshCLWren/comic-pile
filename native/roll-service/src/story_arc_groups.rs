@@ -79,7 +79,11 @@ WITH owned_mappings AS MATERIALIZED (
   FROM provider_members pm
   LEFT JOIN issue_external_identity_mappings iem
     ON iem.external_identity_id=pm.identity_id AND iem.status='confirmed'
+  -- A provider identity may be confirmed on another reader's issue. Only an
+  -- issue in the current reader's own thread is an owned member; otherwise the
+  -- join yields NULL so the reference stays unowned (no cross-reader leak).
   LEFT JOIN issues i ON i.id=iem.issue_id
+    AND EXISTS (SELECT 1 FROM threads owned WHERE owned.id=i.thread_id AND owned.user_id=$1)
   LEFT JOIN threads t ON t.id=i.thread_id AND t.user_id=$1
 ), members AS (
   SELECT DISTINCT ON (arc_id, identity_id) * FROM member_candidates
@@ -379,7 +383,7 @@ async fn load_groups(
     Ok(wires.into_iter().map(project_group).collect())
 }
 
-/// `GET /api/v2/story-arc-groups`
+/// `GET /api/v2/storyArcGroups`
 pub async fn list_story_arc_groups(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
