@@ -16,7 +16,7 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
     <button
       type="button"
       onClick={onRetry}
-      className="h-9 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
+      className="min-h-11 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] transition-colors"
     >
       Retry
     </button>
@@ -195,7 +195,7 @@ export default function ReaderStatsPage() {
               type="button"
               aria-pressed={days === range.days}
               onClick={() => setDays(range.days)}
-              className={`h-9 px-3 rounded-lg border text-xs font-bold transition-colors ${
+              className={`min-h-11 px-3 rounded-lg border text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] transition-colors ${
                 days === range.days
                   ? 'border-[var(--theme-primary-action)] bg-[var(--theme-bg-hover)] text-[var(--theme-text-primary)]'
                   : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'

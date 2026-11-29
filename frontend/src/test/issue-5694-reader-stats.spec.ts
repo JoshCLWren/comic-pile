@@ -46,7 +46,7 @@ test.describe('Reader Stats (#5694)', () => {
     const csrfBody = (await csrfResponse.json()) as { csrf_token?: string }
     expect(csrfBody.csrf_token, 'CSRF bootstrap must return a token').toBeTruthy()
     const csrf = csrfBody.csrf_token!
-    const before = await page.request.get(`${STATS_PATH}?days=7`, {
+    const before = await page.request.get(`${STATS_PATH}?days=30`, {
       headers: {
         Authorization: `Bearer ${token}`,
         Cookie: `csrf_token=${csrf}`,
