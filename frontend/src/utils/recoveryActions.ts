@@ -104,9 +104,7 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   // target. A strict-order, hold or cycle dependency is not a prerequisite
   // merely because the engine included an issue id for it.
   const prerequisite = blockers.find(
-    (blocker) =>
-      blocker.threadId > 0 &&
-      recoveryActionForReason(blocker.label) === 'edit-blocked-prerequisite',
+    (blocker, index) => blocker.threadId > 0 && blockerKinds[index] === 'edit-blocked-prerequisite',
   )
   const hasPrerequisiteReason =
     blockerKinds.includes('edit-blocked-prerequisite') ||
