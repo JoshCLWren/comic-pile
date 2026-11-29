@@ -345,9 +345,15 @@ fn app() -> Router {
         // JSON 404 (`{"detail":"Not Found"}`) before either handler runs, so a
         // confirmed series delete and a title rename both failed in production.
         // Keep this table in sync with the inner comicpile_roll_service router.
+        // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom
+        // method uses this same inner path; the service dispatches on the
+        // colon suffix. The POST action dispatcher is merged with the
+        // PATCH/DELETE resource methods on the same path.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(native_dispatch).delete(native_dispatch),
+            post(native_dispatch)
+                .patch(native_dispatch)
+                .delete(native_dispatch),
         )
         .route(
             "/api/v2/issue-duplicate-reconciliation/detect",
