@@ -52,8 +52,6 @@ body {
   /* Dice faces keep the approved Night Shift highlight and shadow pair. */
   --die-light: #c2e9f1;
   --die-dark: #658e97;
-  --die-edge: #161c24;
-
   --bg-glow: var(--theme-bg-panel);
   --bg-main: var(--theme-bg-page);
   --bg-darker: var(--theme-bg-panel);
@@ -69,6 +67,9 @@ body {
   --text-dim: var(--theme-text-dim);
   --mobile-nav-height: 3.5rem;
   --desktop-nav-height: 5rem;
+
+  /* Charcoal die rim material coordinated with #6041. */
+  --die-edge: #161c24;
 }
 
 /* Keep mobile form controls inside their containers and at the iOS no-zoom font threshold. */
