@@ -22,7 +22,6 @@ function syntheticReader(listId: number, name: string): ReadingListReader {
     list_id: listId,
     name,
     mode: 'strict',
-    execution_mode: 'option_e',
     entries: [
       {
         id: 1,

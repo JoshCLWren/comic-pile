@@ -1,7 +1,7 @@
-//! Read-only Option E frontier audit (#4198).
+//! Read-only Reading List frontier audit (#4198).
 //!
 //! Identifies the current unread frontier of every active queued Thread that
-//! Option E would offer today while an inert legacy or converted `dependencies`
+//! Reading List would offer today while an inert legacy or converted `dependencies`
 //! row into that frontier from an incomplete source still records possible
 //! reader intent. The report exists so a human can decide — manually — whether
 //! a reader-authored prerequisite should be authored; it is never an execution
@@ -16,7 +16,7 @@
 //!   blanket conversion of the converted/legacy rows is suggested: findings
 //!   name single rows and recommend manual review only.
 //! * The frontier set comes from
-//!   [`ValidatedReadingInputs::frontier_blockers`], the same Option E authority
+//!   [`ValidatedReadingInputs::frontier_blockers`], the same Reading List authority
 //!   Roll, Queue and the reading-boundary resources consume, so a frontier
 //!   that any actionable constraint protects is never reported.
 #![forbid(unsafe_code)]
@@ -111,10 +111,10 @@ pub struct UnknownProvenancePrerequisite {
 pub struct FrontierAuditReport {
     /// Live frontiers examined (active queued Threads, one next unread each).
     pub frontiers_examined: usize,
-    /// Examined frontiers an actionable Option E constraint currently blocks
+    /// Examined frontiers an actionable Reading List constraint currently blocks
     /// (reader prerequisite or list order).
     pub frontiers_protected: usize,
-    /// Examined frontiers with no actionable Option E constraint while inert
+    /// Examined frontiers with no actionable Reading List constraint while inert
     /// legacy evidence records possible reader intent: the reported gaps.
     pub unprotected_frontiers: usize,
     /// The gap findings, bounded at [`MAX_REPORTED_FINDINGS`].
@@ -213,10 +213,10 @@ fn unknown_provenance_fingerprint(rows: &[UnknownProvenancePrerequisite]) -> Str
         .collect()
 }
 
-/// Audit the validated Option E inputs against the inert legacy evidence.
+/// Audit the validated Reading List inputs against the inert legacy evidence.
 ///
 /// Pure and read-only: nothing in this function mutates state, and the report
-/// never feeds eligibility. A frontier protected by any actionable Option E
+/// never feeds eligibility. A frontier protected by any actionable Reading List
 /// constraint (reader prerequisite or list order) is never reported.
 pub fn audit_frontiers(
     inputs: &OptionInputs,
@@ -262,7 +262,7 @@ pub fn audit_frontiers(
     let mut gaps = 0usize;
     for frontier in &frontiers {
         if !frontier.unsatisfied.is_empty() {
-            // An actionable Option E constraint protects this frontier.
+            // An actionable Reading List constraint protects this frontier.
             protected += 1;
             continue;
         }
@@ -516,7 +516,7 @@ mod tests {
             .into_iter()
             .map(|frontier| frontier.issue_id)
             .collect();
-        // Option E blocks #361 until the authored prerequisite is read; the
+        // Reading List blocks #361 until the authored prerequisite is read; the
         // unrelated X-Men frontier stays eligible.
         assert!(
             !eligible.contains(&2029),

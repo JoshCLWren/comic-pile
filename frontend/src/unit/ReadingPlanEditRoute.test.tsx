@@ -63,10 +63,10 @@ function renderEditRoute(planId = '29', search = '') {
 }
 
 function response(
-  execution_mode: 'option_e' | 'legacy',
+  readingListId: number | null,
   sources: Array<{ raw_source_path: string; display_name: string | null }> = [],
 ): ReadingPlanReaderView {
-  return cast<ReadingPlanReaderView>({ execution_mode, sources })
+  return cast<ReadingPlanReaderView>({ reading_list_id: readingListId, sources })
 }
 
 beforeEach(() => {
@@ -76,8 +76,8 @@ beforeEach(() => {
 })
 
 describe('ReadingPlanEditRoute', () => {
-  it('redirects a linked Option E Plan to its explicitly owned List', async () => {
-    getReader.mockResolvedValue(response('option_e', [
+  it('redirects a linked Reading List Plan to its explicitly owned List', async () => {
+    getReader.mockResolvedValue(response(1000018, [
       { raw_source_path: 'comicvine:4050-18250', display_name: null },
       { raw_source_path: 'custom-cbl:1000018', display_name: 'Planetary / Authority' },
     ]))
@@ -87,21 +87,14 @@ describe('ReadingPlanEditRoute', () => {
     expect(getReader).toHaveBeenCalledWith(29)
   })
 
-  it('preserves the legacy editor only when the reader explicitly reports legacy mode', async () => {
-    getReader.mockResolvedValue(response('legacy'))
+  it('preserves the legacy editor only when the Plan has no Reading List source', async () => {
+    getReader.mockResolvedValue(response(null))
     renderEditRoute()
     expect(await screen.findByText('Legacy Plan editor')).toBeInTheDocument()
   })
 
-  it('fails closed when the reader omits its execution mode', async () => {
-    getReader.mockResolvedValue(cast<ReadingPlanReaderView>({ sources: [] }))
-    renderEditRoute()
-    expect(await screen.findByText(/execution mode could not be verified/)).toBeInTheDocument()
-    expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
-  })
-
-  it('does not guess authority by name when an Option E List is not owner-resolved', async () => {
-    getReader.mockResolvedValue(response('option_e', [
+  it('does not guess authority by name when a Reading List is not owner-resolved', async () => {
+    getReader.mockResolvedValue(response(1000018, [
       { raw_source_path: 'custom-cbl:1000018', display_name: null },
     ]))
     renderEditRoute()
@@ -177,8 +170,8 @@ describe('ReadingPlanEditRoute', () => {
     expect(screen.queryByText('Legacy Plan editor')).not.toBeInTheDocument()
   })
 
-  it('still redirects a linked Option E plan from the authoring link', async () => {
-    getReader.mockResolvedValue(response('option_e', [
+  it('still redirects a linked Reading List plan from the authoring link', async () => {
+    getReader.mockResolvedValue(response(1000018, [
       { raw_source_path: 'custom-cbl:1000018', display_name: 'Planetary / Authority' },
     ]))
     renderEditRoute('29', '?authoring=1')

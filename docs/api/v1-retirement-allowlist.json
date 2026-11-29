@@ -562,6 +562,7 @@
         "frontend/src/test/auth-fixtures.ts",
         "frontend/src/test/fixtures.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
+        "frontend/src/test/issue-6045-roll-stage-geometry.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/unit/api-auth-recovery.test.ts",
@@ -1241,7 +1242,6 @@
       "consumers": [
         "frontend/src/services/api-issues.ts",
         "frontend/src/test/helpers.ts",
-        "frontend/src/test/reading-plan-reader.spec.ts",
         "frontend/src/unit/api-issues-coverage.test.ts"
       ]
     },

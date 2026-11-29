@@ -27,7 +27,7 @@
 //! Scope notes:
 //! * `stale` and `set-pending` resolve their candidate pool through the same
 //!   canonical Reading List evaluator as automatic Roll, unconditionally: no
-//!   `OPTION_E_ENABLED` mode switch, approval gate or stored `is_blocked`
+//!   mode switch, approval gate or stored `is_blocked`
 //!   fallback (issue #5525 A7/A16/A17). The dense Queue ordinal in lifecycle
 //!   responses keeps the preview's presentation contract for wire parity.
 //! * `test-backdate` is only available when `TEST_ENVIRONMENT` is set, matching
@@ -368,22 +368,17 @@ fn iso(column: &str) -> String {
 ///
 /// Presentation-only: the preview keeps the frozen Python response ordering,
 /// while the write authority paths below always use the canonical evaluator.
-async fn option_e_eligible(
+async fn evaluated_eligible(
     state: &AppState,
     user: AuthenticatedUser,
-) -> Result<Option<HashSet<i32>>, ApiError> {
-    if !state.option_e {
-        return Ok(None);
-    }
-    Ok(Some(queue::evaluated_eligible_ids(
-        &canonical_eligibility_inputs(state, user).await?,
-    )?))
+) -> Result<HashSet<i32>, ApiError> {
+    queue::evaluated_eligible_ids(&canonical_eligibility_inputs(state, user).await?)
 }
 
 /// Canonical reading-list inputs for the automatic-Roll authority paths.
 ///
 /// The evaluated graph is the only execution model: the snapshot is resolved
-/// unconditionally, never behind `OPTION_E_ENABLED` (#5525 A7/A17), so stored
+/// unconditionally, so stored
 /// `threads.is_blocked` is never consulted as permission. The loader checks
 /// out its own pooled connection; callers resolve it before opening a write
 /// transaction and never nest two checkouts.
@@ -454,7 +449,7 @@ fn canonical_block_reason(validated: &ValidatedReadingInputs, thread_id: i32) ->
 /// Staleness is not an automatic offer: threads without a next unread issue are
 /// still stale candidates. Only the graph's real blockers (prerequisites,
 /// holds, strict order, exclusions, cycles) remove them, replacing the stored
-/// `is_blocked` flag without a mode switch (#5525 A16/A17).
+/// `is_blocked` flag.
 fn canonical_available_ids(validated: &ValidatedReadingInputs) -> Result<HashSet<i32>, ApiError> {
     Ok(crate::reading_eligibility::evaluate(validated)?
         .into_iter()
@@ -472,14 +467,13 @@ async fn load_views(
     client: &impl tokio_postgres::GenericClient,
     user_id: i32,
     ids: &[i32],
-    eligible: Option<&HashSet<i32>>,
+    eligible: &HashSet<i32>,
 ) -> Result<Vec<ThreadResponse>, ApiError> {
     let sql = format!(
         "WITH ranked AS (
              SELECT id,
                     row_number() OVER (
-                        ORDER BY CASE WHEN $2::boolean THEN NOT (id = ANY($3::int[]))
-                                      ELSE is_blocked END,
+                        ORDER BY NOT (id = ANY($2::int[])),
                                  queue_position, id)::int AS pos
              FROM threads
              WHERE user_id = $1 AND status = 'active' AND queue_position >= 1
@@ -495,22 +489,17 @@ async fn load_views(
                 t.next_unread_issue_id,
                 (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
                 t.manual_creator_credits
-         FROM unnest($4::int[]) WITH ORDINALITY AS wanted(id, ord)
+         FROM unnest($3::int[]) WITH ORDINALITY AS wanted(id, ord)
          JOIN threads t ON t.id = wanted.id AND t.user_id = $1
          LEFT JOIN ranked r ON r.id = t.id
          ORDER BY wanted.ord",
         last_activity = iso("t.last_activity_at"),
         created = iso("t.created_at"),
     );
-    let eligible_ids: Vec<i32> = eligible
-        .map(|set| set.iter().copied().collect())
-        .unwrap_or_default();
+    let eligible_ids: Vec<i32> = eligible.iter().copied().collect();
     let ids_vec: Vec<i32> = ids.to_vec();
     let rows = client
-        .query(
-            &sql,
-            &[&user_id, &eligible.is_some(), &eligible_ids, &ids_vec],
-        )
+        .query(&sql, &[&user_id, &eligible_ids, &ids_vec])
         .await
         .map_err(db::query_error)?;
     rows.iter()
@@ -553,9 +542,9 @@ async fn respond_thread(
     thread_id: i32,
     status: StatusCode,
 ) -> HandlerResult {
-    let eligible = option_e_eligible(state, user).await?;
+    let eligible = evaluated_eligible(state, user).await?;
     let connection = db::checkout(state).await?;
-    let mut views = load_views(&**connection, user.id(), &[thread_id], eligible.as_ref()).await?;
+    let mut views = load_views(&**connection, user.id(), &[thread_id], &eligible).await?;
     let view = views.pop().ok_or_else(|| not_found(thread_id.into()))?;
     Ok(json_response(status, view))
 }
@@ -2402,7 +2391,7 @@ pub async fn list_stale_threads(
             .iter()
             .map(|row| row.get(0))
             .collect();
-        Ok(load_views(&*tx, user_id, &ids, Some(&available_ids)).await?)
+        Ok(load_views(&*tx, user_id, &ids, &available_ids).await?)
     })?;
     Ok(json_response(StatusCode::OK, views))
 }

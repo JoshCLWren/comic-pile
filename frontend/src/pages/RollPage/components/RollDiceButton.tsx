@@ -3,6 +3,7 @@ import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt } from '../../../components/diceTypes'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
+import { resolveHeroCameraDistance } from '../rollStageLayout'
 
 interface RollDiceButtonProps {
   /** Production die size (2/4/6/8/10/12/20). */
@@ -74,6 +75,7 @@ export function RollDiceButton({
             showValue={false}
             color={NIGHT_SHIFT_DIE_COLOR}
             faceArt={faceArt}
+            cameraDistance={resolveHeroCameraDistance(displaySides)}
           />
         </span>
       </button>
