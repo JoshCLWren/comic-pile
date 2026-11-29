@@ -73,6 +73,9 @@ describe('issuesApi', () => {
     await issuesApi.move(2, null)
     await issuesApi.reorder(3, [1, 2])
     await issuesApi.delete(4)
+    client.get.mockResolvedValueOnce({ issues: [
+      { id: 10, status: 'unread' }, { id: 11, status: 'unread' },
+    ], next_page_token: null })
     await issuesApi.migrateThread(5, 2, 10)
     expect(client.get).toHaveBeenCalledWith('/v2/issues/2')
     expect(client.post).toHaveBeenCalledWith('/v2/issues/2/read-markers')

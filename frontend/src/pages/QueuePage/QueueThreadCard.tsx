@@ -170,7 +170,7 @@ export default function QueueThreadCard({
     <>
     <div
       data-testid="queue-thread-item"
-      className={`queue-thread-card group relative flex flex-col gap-3 px-3 py-3 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:px-4 @2xl:py-3.5 cursor-pointer transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset`}
+      className={`queue-thread-card group relative flex flex-col gap-3 px-3 py-3 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:px-4 @2xl:py-3.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset`}
       role="link"
       tabIndex={0}
       aria-label={`Open ${thread.title} details`}
@@ -183,7 +183,7 @@ export default function QueueThreadCard({
         <div
           data-testid="queue-thread-drag-over"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-amber-500/10"
+          className="pointer-events-none absolute inset-0 bg-[var(--theme-comic-accent)]/10"
         />
       )}
       <div className="relative flex min-w-0 flex-1 items-start gap-2 @2xl:gap-3">
@@ -192,7 +192,7 @@ export default function QueueThreadCard({
             <Tooltip content="Drag to reorder within the queue.">
               <button
                 type="button"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--theme-text-dim)] hover:bg-white/5 hover:text-[var(--theme-text-muted)] transition-colors text-lg @2xl:h-8 @2xl:w-8"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--theme-text-dim)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-muted)] transition-colors text-lg @2xl:h-8 @2xl:w-8"
                 draggable
                 onDragStart={onDragStart}
                 onDragEnd={onDragEnd}
@@ -313,7 +313,7 @@ export default function QueueThreadCard({
             {crossoverGroupsLoading ? (
               <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers…</p>
             ) : crossoverGroupsError ? (
-              <p className="text-xs text-red-300/80">Crossovers unavailable</p>
+              <p className="text-xs text-[var(--theme-error)]/80">Crossovers unavailable</p>
             ) : (
               <CrossoverTags groups={crossoverGroups} label={`Crossovers for ${thread.title}`} />
             )}

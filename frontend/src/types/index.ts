@@ -70,6 +70,8 @@ export type Thread = components['schemas']['ThreadResponse']
 export type RateResponsePayload = components['schemas']['ThreadResponse'] & {
   /** Actual read time of the issue returned by the native v2 writer. */
   rated_issue_read_at?: string | null
+  /** Committed logical die after a Roll-offer rating; null for direct reads. */
+  die_after?: number | null
   roll_reconciliation?: {
     last_read: RollLastReadPayload
   }
@@ -570,6 +572,23 @@ export interface RollResponse {
   explanation?: string | null;
   /** Last rolled result for active thread context (when present) */
   last_rolled_result?: number | null;
+}
+
+/**
+ * Response from atomically correcting the current issue in an active thread
+ */
+export interface SetCurrentIssueResponse {
+  thread_id: number;
+  title: string;
+  format: string;
+  issues_remaining: number;
+  queue_position: number;
+  issue_id: number | null;
+  issue_number: string | null;
+  next_issue_id: number | null;
+  next_issue_number: string | null;
+  total_issues: number | null;
+  reading_progress: string | null;
 }
 
 export type BugReportResponse = components['schemas']['BugReportResponse']

@@ -90,8 +90,6 @@ test.describe('Auth Outage Recovery', () => {
       snoozed_threads: [],
       snoozed_count: 0,
       snoozed_thread_ids: [],
-      skipped_thread_ids: [],
-      skipped_threads: [],
       timezone: null,
     })
     mockApi.get('/api/v2/roll/die-state').as('dieState').replyAlways(200, {

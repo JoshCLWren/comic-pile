@@ -6,11 +6,14 @@ import type {
 } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
-/** Native unsnooze response; `restored` is false when only the snooze was removed. */
-export type RollUnsnoozeResponse = RollResponse & { restored: boolean }
+/**
+ * Native unsnooze response; `restored` is false when only the snooze was removed.
+ * It carries no snooze count: temporary snoozes are browser-owned.
+ */
+export type RollUnsnoozeResponse = Omit<RollResponse, 'snoozed_count'> & { restored: boolean }
 
 export interface RollApi {
-  roll: () => Promise<RollResponse>
+  roll: (expectedPendingThreadId?: number) => Promise<RollResponse>
   dismissPending: () => Promise<void>
   reroll: (expectedPendingThreadId?: number) => Promise<RollResponse>
   unsnooze: (threadId: number) => Promise<RollUnsnoozeResponse>
@@ -20,7 +23,7 @@ export interface RollApi {
 
 export interface ProtectedRollMutationApi {
   rate: (data: RatePayload) => Promise<RateResponsePayload>
-  snooze: () => Promise<SnoozeSessionResponse>
+  snooze: (expectedPendingThreadId?: number) => Promise<SnoozeSessionResponse>
   bootstrap: () => Promise<RollBootstrapResponse>
 }
 
@@ -37,7 +40,11 @@ export interface CacheEffectsApi {
     thread: RateResponsePayload,
     options?: { refetchRollBootstrap?: boolean },
   ) => Promise<void>
-  invalidateCurrentSessionAfterSnooze: (client: import('@tanstack/react-query').QueryClient) => Promise<void>
+  applyCommittedRollDie?: (
+    client: import('@tanstack/react-query').QueryClient,
+    die: number,
+  ) => void
+  invalidateRollResourcesAfterSnooze: (client: import('@tanstack/react-query').QueryClient) => Promise<void>
 }
 
 /** Injectable dependencies for the Roll mutation hooks (snooze/rate). */

@@ -1,9 +1,11 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type {
   Issue,
   IssueListResponse,
   ManualCreatorCredit,
   ReaderContextResponse,
+  SetCurrentIssueResponse,
   Thread,
 } from '../types'
 
@@ -102,25 +104,87 @@ export async function migrateThreadToIssues(
     throw new Error('Invalid migration values. Both must be whole numbers and last read must be 0-total.')
   }
 
-  const createdIds: number[] = []
   for (let start = 1; start <= totalIssues; start += MAX_ISSUES_PER_CREATE) {
     const end = Math.min(start + MAX_ISSUES_PER_CREATE - 1, totalIssues)
-    const created = await client.post<IssueListResponse, { issue_range: string }>(
+    await client.post<IssueListResponse, { issue_range: string }>(
       `/v2/threads/${threadId}/issues`,
       { issue_range: `${start}-${end}` },
     )
-    for (const issue of created.issues ?? []) createdIds.push(issue.id)
   }
-  const readIds = createdIds.slice(0, lastIssueRead)
-  for (let offset = 0; offset < readIds.length; offset += BULK_READ_MARKER_CHUNK_SIZE) {
-    await client.post('/v2/issue-read-markers', {
-      issue_ids: readIds.slice(offset, offset + BULK_READ_MARKER_CHUNK_SIZE),
-    })
+  if (lastIssueRead > 0) {
+    const issues = await listOwnedThreadIssues(client, threadId)
+    if (issues.length < lastIssueRead) {
+      throw new Error('Unable to verify migration reading progress; please retry.')
+    }
+    await markLeadingIssuesRead(client, issues.slice(0, lastIssueRead))
   }
 
   // There is no v2 single-thread GET; the existing v1 read keeps the dialog's
   // full Thread contract while #5701 owns the v2 thread-read migration.
   return client.get<Thread>(`/v1/threads/${threadId}`)
+}
+
+/** Read the persisted, position-ordered collection before changing progress.
+ * Create responses contain only newly created issues, and a retry may contain
+ * both newly created and already-read rows. Never mark a partial collection.
+ */
+async function listOwnedThreadIssues(client: HttpClient, threadId: number): Promise<Issue[]> {
+  const { items, stopReason } = await collectAllPages({
+    fetchPage: (pageToken) => client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, {
+      params: { page_size: 100, ...(pageToken === null ? {} : { page_token: pageToken }) },
+    }),
+    selectItems: (page) => page.issues,
+    selectNextToken: (page) => page.next_page_token,
+    maxPages: MAX_ISSUE_COLLECTION_PAGES,
+  })
+  if (stopReason !== 'exhausted' || new Set(items.map((issue) => issue.id)).size !== items.length) {
+    throw new Error('Unable to verify the complete issue list; please retry.')
+  }
+  return items
+}
+
+async function markLeadingIssuesRead(client: HttpClient, issues: Issue[]): Promise<void> {
+  // The marker endpoint rejects the entire batch if any issue is already read.
+  const ids = issues.filter((issue) => issue.status === 'unread').map((issue) => issue.id)
+  for (let offset = 0; offset < ids.length; offset += BULK_READ_MARKER_CHUNK_SIZE) {
+    await client.post('/v2/issue-read-markers', {
+      issue_ids: ids.slice(offset, offset + BULK_READ_MARKER_CHUNK_SIZE),
+    })
+  }
+}
+
+/** Correct the reading frontier without creating a pending Roll offer. */
+export async function setThreadCurrentIssue(
+  client: HttpClient,
+  threadId: number,
+  issueNumber: string,
+): Promise<SetCurrentIssueResponse> {
+  const thread = await client.get<Thread>(`/v1/threads/${threadId}`)
+  if (thread.status !== 'active') throw new Error('Series is not active.')
+  const issues = await listOwnedThreadIssues(client, threadId)
+  const targetIndex = issues.findIndex((issue) => issue.issue_number === issueNumber.trim())
+  if (targetIndex < 0) throw new Error('Issue not found in this series.')
+  const target = issues[targetIndex]
+  // Make the target unread first so marking the prefix cannot complete the
+  // series and change its queue position before reactivating it.
+  if (target.status === 'read') {
+    await client.post('/v2/issue-read-marker-removals', { issue_ids: [target.id] })
+  }
+  await markLeadingIssuesRead(client, issues.slice(0, targetIndex))
+  const updated = await client.get<Thread>(`/v1/threads/${threadId}`)
+  return {
+    thread_id: updated.id,
+    title: updated.title,
+    format: updated.format,
+    issues_remaining: updated.issues_remaining,
+    queue_position: updated.queue_position,
+    total_issues: updated.total_issues ?? null,
+    reading_progress: updated.reading_progress ?? null,
+    issue_id: updated.next_unread_issue_id ?? null,
+    issue_number: updated.next_unread_issue_number ?? null,
+    next_issue_id: updated.next_unread_issue_id ?? null,
+    next_issue_number: updated.next_unread_issue_number ?? null,
+  }
 }
 
 interface CreateIssuesPayload {

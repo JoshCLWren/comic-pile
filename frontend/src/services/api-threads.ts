@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { setThreadCurrentIssue } from './api-issues'
 import type {
   BulkQueueExclusionRequest,
   BulkQueueExclusionResponse,
@@ -7,6 +8,7 @@ import type {
   CheckPotentialDuplicatesResponse,
   ReactivateThreadPayload,
   RollResponse,
+  SetCurrentIssueResponse,
   Thread,
   ThreadCreatePayload,
   ThreadListResponse,
@@ -116,11 +118,16 @@ export function createThreadsApi(client: HttpClient) {
     reactivate: (data: ReactivateThreadPayload) =>
       client.post<Thread, ReactivateThreadPayload>('/v1/threads/reactivate', data),
     listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
+    // A manual pick is legal for a snoozed series but never an implicit
+    // Unsnooze: the browser-owned exclusion stays until explicit Unsnooze,
+    // Reset Dice or midnight (#6029).
     setPending: (id: number, expectedIssueId?: number) =>
       client.post<RollResponse, { expected_issue_id: number }>(
         `/v1/threads/${id}/set-pending`,
         expectedIssueId === undefined ? undefined : { expected_issue_id: expectedIssueId },
       ),
+    setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
+      setThreadCurrentIssue(client, id, issueNumber),
     /**
      * Advisory existing-volume lookup for an Add Series or Edit/Rename
      * candidate (#3612, #5705). Read-only: it never creates, merges, or

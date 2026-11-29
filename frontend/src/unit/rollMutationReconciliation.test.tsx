@@ -7,10 +7,12 @@ import {
   isAmbiguousNetworkFailure,
   publishRollBootstrap,
   reconcileAmbiguousRollMutation,
+  reconcileAmbiguousRollOffer,
   ROLL_BOOTSTRAP_RECONCILED_EVENT,
 } from '../hooks/rollMutationReconciliation'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { rollBootstrapApi } from '../services/rollBootstrapApi'
+import { readRollSnoozes } from '../services/api-roll'
 import { queryClient } from '../query/queryClient'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
@@ -52,13 +54,12 @@ const bootstrapState = (
   roll_pool: [],
   snoozed_threads: [],
   snoozed_count: 0,
-  skipped_thread_ids: [],
-  skipped_threads: [],
 })
 
 beforeEach(() => {
   mockedBootstrap.mockReset()
   localStorage.clear()
+  globalThis.document.cookie = 'comicpile_roll_snoozes=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
 })
 
 describe('Roll mutation reconciliation', () => {
@@ -90,6 +91,32 @@ describe('Roll mutation reconciliation', () => {
     await expect(reconcileAmbiguousRollMutation(7)).resolves.toMatchObject({ committed: true })
     await expect(reconcileAmbiguousRollMutation()).resolves.toMatchObject({ committed: true })
     expect(mockedBootstrap).toHaveBeenCalledTimes(5)
+  })
+
+  it('records the passed snooze before republishing a committed replacement pool', async () => {
+    const onCommitted = vi.fn()
+    mockedBootstrap
+      .mockResolvedValueOnce(bootstrapState(12, 9))
+      .mockResolvedValueOnce(bootstrapState(12, 9))
+
+    const recovered = await reconcileAmbiguousRollOffer(7, rollBootstrapApi, onCommitted)
+
+    expect(recovered.committed).toBe(true)
+    expect(onCommitted).toHaveBeenCalledTimes(1)
+    expect(readRollSnoozes()).toEqual([7])
+    expect(mockedBootstrap).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not invent a snooze when the passed series is still pending', async () => {
+    const onCommitted = vi.fn()
+    mockedBootstrap.mockResolvedValue(bootstrapState(12, 7))
+
+    const recovered = await reconcileAmbiguousRollOffer(7, rollBootstrapApi, onCommitted)
+
+    expect(recovered.committed).toBe(false)
+    expect(onCommitted).not.toHaveBeenCalled()
+    expect(readRollSnoozes()).toEqual([])
+    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
   })
 
   it('does not publish when the browser CustomEvent API is unavailable', () => {

@@ -12,6 +12,7 @@ import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rol
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
 import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
+import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
 
@@ -89,6 +90,7 @@ export function useRollActions({
     selectedThread,
     setSelectedThread,
     setIsActionSheetOpen,
+    setIsSetCurrentIssueOpen,
     setIsShuffleOpen,
     setShuffleError,
     setErrorMessage,
@@ -131,6 +133,10 @@ export function useRollActions({
           // Explicit Read Now never enters the automatic Roll offer lifecycle.
           // Resolve the exact owned issue in the shared card and write only on Save.
           state.setIsDirectReadOpen(true)
+          break
+        }
+        case 'set-current-issue': {
+          setIsSetCurrentIssueOpen(true)
           break
         }
         case 'move-front':
@@ -305,7 +311,7 @@ export function useRollActions({
           } catch (error: unknown) {
             const status = getApiErrorStatus(error)
             const detail = getApiErrorDetail(error)
-            if (status === 409) {
+            if (status === 409 || isAmbiguousNetworkFailure(error)) {
               const recovered = await recoverPendingRollConflict()
               if (!recovered) {
                 rollGuardRef.current = false

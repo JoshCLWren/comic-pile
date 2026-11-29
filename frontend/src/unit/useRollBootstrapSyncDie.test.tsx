@@ -45,8 +45,6 @@ function bootstrapWith(
     roll_pool: [],
     snoozed_threads: [],
     snoozed_count: 0,
-    skipped_thread_ids: [],
-    skipped_threads: [],
     ...overrides,
   }
 }
@@ -176,6 +174,7 @@ describe('pending session hydration (#4352 wider source kept)', () => {
       overrideErrorMessage: '',
       snoozedExpanded: false,
       isDieModalOpen: false,
+      isSetCurrentIssueOpen: false,
       selectedThread: null,
       isActionSheetOpen: false,
       isDirectReadOpen: false,
@@ -199,6 +198,7 @@ describe('pending session hydration (#4352 wider source kept)', () => {
       setOverrideErrorMessage: vi.fn(),
       setSnoozedExpanded: vi.fn(),
       setIsDieModalOpen: vi.fn(),
+      setIsSetCurrentIssueOpen: vi.fn(),
       setSelectedThread: vi.fn(),
       setIsActionSheetOpen: vi.fn(),
       setIsDirectReadOpen: vi.fn(),

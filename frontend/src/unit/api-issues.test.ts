@@ -17,6 +17,7 @@ it('migrates a thread through scoped v2 issue resources', async () => {
   const issues = Array.from({ length: 12 }, (_, index) => ({
     id: index + 100,
     issue_number: String(index + 1),
+    status: 'unread',
   }))
   client.post.mockResolvedValueOnce({ issues, next_page_token: null })
   const updatedThread = {
@@ -27,7 +28,7 @@ it('migrates a thread through scoped v2 issue resources', async () => {
     queue_position: 3,
     next_unread_issue_id: issues[7].id,
   }
-  client.get.mockResolvedValueOnce(updatedThread)
+  client.get.mockResolvedValueOnce({ issues, next_page_token: null }).mockResolvedValueOnce(updatedThread)
 
   const thread = await issuesApi.migrateThread(42, 7, 12)
 
@@ -48,8 +49,9 @@ it('migrates a thread through scoped v2 issue resources', async () => {
 })
 
 it('leaves rating and Roll state to their own v2 resources', async () => {
-  const issues = Array.from({ length: 3 }, (_, index) => ({ id: index + 1 }))
+  const issues = Array.from({ length: 3 }, (_, index) => ({ id: index + 1, status: 'unread' }))
   client.post.mockResolvedValueOnce({ issues, next_page_token: null })
+  client.get.mockResolvedValueOnce({ issues, next_page_token: null })
 
   await issuesApi.migrateThread(42, 2, 3)
 
@@ -69,8 +71,11 @@ it('leaves rating and Roll state to their own v2 resources', async () => {
 })
 
 it('chunks bulk read markers at 100 issues without per-issue requests', async () => {
-  const issues = Array.from({ length: 205 }, (_, index) => ({ id: index + 1 }))
+  const issues = Array.from({ length: 205 }, (_, index) => ({ id: index + 1, status: 'unread' }))
   client.post.mockResolvedValueOnce({ issues, next_page_token: null })
+  client.get.mockResolvedValueOnce({ issues: issues.slice(0, 100), next_page_token: '100' })
+    .mockResolvedValueOnce({ issues: issues.slice(100, 200), next_page_token: '200' })
+    .mockResolvedValueOnce({ issues: issues.slice(200), next_page_token: null })
 
   await issuesApi.migrateThread(9, 205, 205)
 
@@ -87,12 +92,19 @@ it('chunks bulk read markers at 100 issues without per-issue requests', async ()
 })
 
 it('splits large migrations into server-bounded create ranges', async () => {
-  const first = Array.from({ length: 1000 }, (_, index) => ({ id: index + 1 }))
-  const second = Array.from({ length: 205 }, (_, index) => ({ id: index + 1001 }))
+  const first = Array.from({ length: 1000 }, (_, index) => ({ id: index + 1, status: 'unread' }))
+  const second = Array.from({ length: 205 }, (_, index) => ({ id: index + 1001, status: 'unread' }))
   client.post
     .mockResolvedValueOnce({ issues: first, next_page_token: null })
     .mockResolvedValueOnce({ issues: second, next_page_token: null })
 
+  const allIssues = [...first, ...second]
+  for (let offset = 0; offset < allIssues.length; offset += 100) {
+    client.get.mockResolvedValueOnce({
+      issues: allIssues.slice(offset, offset + 100),
+      next_page_token: offset + 100 < allIssues.length ? String(offset + 100) : null,
+    })
+  }
   await issuesApi.migrateThread(42, 1205, 1205)
 
   // The v2 create endpoint caps one issue range at 1,000, while the retired
@@ -127,4 +139,48 @@ it('propagates an ownership denial without later progress writes', async () => {
 
   expect(client.post).toHaveBeenCalledTimes(1)
   expect(client.get).not.toHaveBeenCalled()
+})
+
+it('resumes a partial migration without marking already-read issues again', async () => {
+  const rows = Array.from({ length: 205 }, (_, index) => ({
+    id: index + 1, status: 'unread',
+  }))
+  const mockPages = () => {
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      client.get.mockResolvedValueOnce({
+        issues: rows.slice(offset, offset + 100),
+        next_page_token: offset + 100 < rows.length ? String(offset + 100) : null,
+      })
+    }
+  }
+  mockPages()
+  client.post.mockResolvedValueOnce({ issues: rows })
+    .mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('lost connection'))
+  await expect(issuesApi.migrateThread(42, 205, 205)).rejects.toThrow('lost connection')
+  for (const row of rows.slice(0, 100)) row.status = 'read'
+  client.post.mockClear()
+  client.post.mockResolvedValueOnce({ issues: [] })
+  mockPages()
+  client.get.mockResolvedValueOnce({ id: 42, issues_remaining: 0 })
+  await issuesApi.migrateThread(42, 205, 205)
+  expect(client.post).toHaveBeenCalledTimes(3)
+  expect(client.post).toHaveBeenNthCalledWith(2, '/v2/issue-read-markers', {
+    issue_ids: rows.slice(100, 200).map((row) => row.id),
+  })
+  expect(client.post).toHaveBeenNthCalledWith(3, '/v2/issue-read-markers', {
+    issue_ids: rows.slice(200).map((row) => row.id),
+  })
+})
+
+it('does not mark a partial collection when the server repeats a cursor', async () => {
+  client.get.mockResolvedValueOnce({ issues: [{ id: 1, status: 'unread' }], next_page_token: 'loop' })
+    .mockResolvedValueOnce({ issues: [{ id: 2, status: 'unread' }], next_page_token: 'loop' })
+  await expect(issuesApi.migrateThread(42, 2, 3)).rejects.toThrow('complete issue list')
+  expect(client.post).toHaveBeenCalledTimes(1)
+})
+
+it('does not mark a truncated frontier', async () => {
+  client.get.mockResolvedValueOnce({ issues: [{ id: 1, status: 'unread' }], next_page_token: null })
+  await expect(issuesApi.migrateThread(42, 2, 3)).rejects.toThrow('migration reading progress')
+  expect(client.post).toHaveBeenCalledTimes(1)
 })

@@ -1915,6 +1915,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/cron/release-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documentation-only operation for the secret-gated scheduled cron moved to
+         *     canonical v2 by #5958. The handler and `CRON_SECRET` gate are unchanged.
+         */
+        get: operations["scheduled_release_sync_cron"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/demo-roll": {
         parameters: {
             query?: never;
@@ -4029,8 +4049,6 @@ export interface components {
             /** Format: int32 */
             session_id: number;
             session_mode: components["schemas"]["BootstrapSessionMode"];
-            skipped_thread_ids: number[];
-            skipped_threads: components["schemas"]["BootstrapThreadSummary"][];
             /** Format: int64 */
             snoozed_count: number;
             /**
@@ -6201,6 +6219,7 @@ export interface components {
             external_identity_id: number;
             /** Format: int32 */
             issue_id: number;
+            metadata_hydration?: components["schemas"]["MetadataHydration"] | null;
             /** Format: int32 */
             position?: number | null;
             /** Format: int32 */
@@ -6448,6 +6467,7 @@ export interface components {
             has_unresolved: boolean;
             /** Format: int32 */
             issue_id: number;
+            metadata_hydration?: components["schemas"]["MetadataHydration"] | null;
             /** Format: int32 */
             thread_id: number;
             thread_title: string;
@@ -6646,11 +6666,35 @@ export interface components {
             /** Format: int32 */
             issue_id: number;
         };
+        /** @description Outcome plus the provider-requested delay before another explicit Retry. */
+        MetadataHydration: {
+            outcome: components["schemas"]["MetadataHydrationOutcome"];
+            /** Format: int32 */
+            retry_after_seconds?: number | null;
+        };
+        /**
+         * @description Terminal, user-visible result of one synchronous ComicVine metadata
+         *     hydration attempt (#5840). The vocabulary is the one the frontend Retry
+         *     flow already renders; `persist_failed` is the only addition and falls
+         *     through to its generic failure copy.
+         * @enum {string}
+         */
+        MetadataHydrationOutcome: "complete" | "no_credits" | "not_confirmed" | "provider_not_configured" | "provider_unavailable" | "rate_limited" | "timeout" | "invalid_response" | "persist_failed";
         MetadataRefreshResponse: {
             comicvine_issue_id?: string | null;
             /** Format: int32 */
             issue_id: number;
+            outcome: components["schemas"]["MetadataHydrationOutcome"];
+            /**
+             * @description `true` only when this attempt stored a truthful metadata state
+             *     (`outcome` is `complete` or `no_credits`).
+             */
             refreshed: boolean;
+            /**
+             * Format: int32
+             * @description Provider-requested delay before another explicit Retry, when throttled.
+             */
+            retry_after_seconds?: number | null;
         };
         /**
          * MigrateToIssuesRequest
@@ -8022,6 +8066,11 @@ export interface components {
             issue_id?: number | null;
             issue_number: string;
             label: string;
+            /**
+             * Format: int32
+             * @description Reading List that owns an order/hold blocker, when one exists.
+             */
+            list_id?: number | null;
             /** Format: int32 */
             thread_id: number;
             thread_title: string;
@@ -9975,8 +10024,6 @@ export interface components {
             /** Format: int32 */
             result: number;
             /** Format: int32 */
-            snoozed_count: number;
-            /** Format: int32 */
             thread_id: number;
             title: string;
             /** Format: int32 */
@@ -9991,16 +10038,18 @@ export interface components {
         /**
          * @description Partial update of the authenticated user's preferences.
          *
-         *     `theme` is optional: when omitted or explicit JSON null the current
-         *     preference is left unchanged and a missing row is seeded with the
-         *     default, exactly like the Python `UserPreferencesPatchRequest`.
+         *     The request is intentionally empty. Serde ignores legacy unknown fields, so
+         *     an older client that still sends `theme` cannot restore or persist a retired
+         *     appearance preference.
          */
-        UserPreferencesPatchRequest: {
-            theme?: string | null;
-        };
-        /** @description Current preference values for the authenticated user. */
+        UserPreferencesPatchRequest: Record<string, never>;
+        /**
+         * @description Current preference values for the authenticated user.
+         *
+         *     Night Shift is fixed, so no appearance field is exposed. The user id keeps
+         *     the existing endpoint shape available for unrelated preference fields.
+         */
         UserPreferencesResponse: {
-            theme: string;
             /** Format: int32 */
             user_id: number;
         };
@@ -14955,6 +15004,38 @@ export interface operations {
             };
             /** @description Series not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scheduled_release_sync_cron: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Multi-owner release sync report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid CRON_SECRET bearer */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cron secret not configured or database unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20114,7 +20195,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unknown theme id */
+            /** @description Invalid request body */
             422: {
                 headers: {
                     [name: string]: unknown;

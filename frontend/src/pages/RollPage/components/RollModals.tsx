@@ -1,7 +1,6 @@
-import type { FormEvent } from 'react'
-import { useMemo } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import Modal from '../../../components/Modal'
-import { DirectReadIssuePanel } from '../../../components/DirectReadIssuePanel'
 import MigrationDialog from '../../../components/MigrationDialog'
 import SimpleMigrationDialog from '../../../components/SimpleMigrationDialog'
 import ShuffleQueueDialog from '../../QueuePage/ShuffleQueueDialog'
@@ -15,6 +14,75 @@ import type { RollBootstrapThread } from '../../../types/rollBootstrap'
 import type { RatingThread } from '../types'
 import { buildManualPickerOptions } from '../manualPickerOptions'
 import { ManualPickerSearch } from './ManualPickerSearch'
+
+interface SetCurrentIssueModalProps {
+  onSubmit: (issueNumber: string) => Promise<void>
+  onClose: () => void
+}
+
+function SetCurrentIssueModal({ onSubmit, onClose }: SetCurrentIssueModalProps) {
+  const [issueNumber, setIssueNumber] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!issueNumber.trim()) return
+
+    setIsSubmitting(true)
+    setError('')
+    try {
+      await onSubmit(issueNumber.trim())
+      onClose()
+    } catch (err) {
+      setError('Failed to set current issue. Please try again.')
+      console.error('Set current issue failed:', err)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <p className="text-xs text-[var(--theme-text-muted)]">
+        Enter the issue number to set as the current/next issue. All earlier issues will be marked read.
+      </p>
+      <div className="space-y-2">
+        <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+          Issue Number
+        </label>
+        <input
+          type="text"
+          value={issueNumber}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => setIssueNumber(event.target.value)}
+          placeholder="e.g., 20"
+          className="w-full rounded-xl px-3 py-2 text-sm form-control"
+          required
+          autoFocus
+          disabled={isSubmitting}
+        />
+      </div>
+      {error && <p className="text-xs text-[var(--theme-error)]">{error}</p>}
+      <div className="flex gap-2 pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isSubmitting}
+          className="flex-1 py-3 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors disabled:opacity-60"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isSubmitting || !issueNumber.trim()}
+          className="flex-1 py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors disabled:opacity-60"
+        >
+          {isSubmitting ? 'Setting...' : 'Set Current Issue'}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 interface RollModalsProps {
   showMigrationDialog: boolean
@@ -43,9 +111,6 @@ interface RollModalsProps {
   resetDiceError: string
   setDiePending: boolean
   isActionSheetOpen: boolean
-  isDirectReadOpen: boolean
-  onCloseDirectRead: () => void
-  onMigrateDirectRead?: () => void
   selectedThread: RollBootstrapThread | null
   /**
    * The reading session's pending thread. The native Roll offer acts on this
@@ -54,6 +119,9 @@ interface RollModalsProps {
   pendingThreadId: number | null
   onCloseActionSheet: () => void
   onAction: (action: string) => void
+  isSetCurrentIssueOpen: boolean
+  onCloseSetCurrentIssue: () => void
+  onSetCurrentIssue: (issueNumber: string) => Promise<void>
   isShuffleOpen: boolean
   onShuffleConfirm: () => void
   onShuffleCancel: () => void
@@ -95,13 +163,13 @@ export function RollModals({
   resetDiceError,
   setDiePending,
   isActionSheetOpen,
-  isDirectReadOpen,
-  onCloseDirectRead,
-  onMigrateDirectRead,
   selectedThread,
   pendingThreadId,
   onCloseActionSheet,
   onAction,
+  isSetCurrentIssueOpen,
+  onCloseSetCurrentIssue,
+  onSetCurrentIssue,
   isShuffleOpen,
   onShuffleConfirm,
   onShuffleCancel,
@@ -161,11 +229,11 @@ export function RollModals({
         onClose={onCloseOverride}
       >
         <form className="space-y-4" onSubmit={onSubmitOverride}>
-          <p className="text-xs text-stone-400">
+          <p className="text-xs text-[var(--theme-text-muted)]">
             Choose a series to read directly. This does not replace a pending Roll offer.
           </p>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-stone-500">
+            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
               Series
             </label>
             <ManualPickerSearch
@@ -175,36 +243,19 @@ export function RollModals({
               onChange={onOverrideThreadIdChange}
             />
           </div>
-          {overrideErrorMessage && <p className="text-xs text-red-400">{overrideErrorMessage}</p>}
+          {overrideErrorMessage && <p className="text-xs text-[var(--theme-error)]">{overrideErrorMessage}</p>}
           <button
             type="submit"
             disabled={!overrideThreadId}
-            className="w-full py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-stone-950 hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60"
+            className="w-full py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60"
           >
             Open issue card
           </button>
         </form>
       </Modal>
 
-      {isDirectReadOpen && selectedThread && (
-        <Modal
-          isOpen={isDirectReadOpen}
-          title={`Read ${selectedThread.title}`}
-          onClose={onCloseDirectRead}
-          size="large"
-        >
-          <DirectReadIssuePanel
-            key={selectedThread.id}
-            threadId={selectedThread.id}
-            threadTitle={selectedThread.title}
-            preferredIssueId={selectedThread.issue_id}
-            onMigrate={onMigrateDirectRead}
-          />
-        </Modal>
-      )}
-
       <Modal isOpen={isDieModalOpen} title="Select Die" onClose={onCloseDieModal}>
-        <p className="mb-3 text-xs text-stone-400">
+        <p className="mb-3 text-xs text-[var(--theme-text-muted)]">
           The die is currently d{currentDie}. Choosing a die replaces it until the
           next rating, snooze, or Reset Dice.
         </p>
@@ -219,7 +270,7 @@ export function RollModals({
               className={`px-3 py-3 text-sm font-black rounded-lg border transition-colors ${
                 die === currentDie
                   ? 'bg-[var(--theme-comic-accent)]/20 border-[var(--theme-comic-accent)] text-[var(--theme-comic-accent)]'
-                  : 'bg-[var(--theme-bg-panel)] border-[var(--theme-border)] hover:bg-white/10'
+                  : 'bg-[var(--theme-bg-panel)] border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)]'
               }`}
             >
               d{die}
@@ -231,7 +282,7 @@ export function RollModals({
             }}
             disabled={resetDicePending}
             data-testid="reset-dice"
-            className="px-3 py-3 text-sm font-black rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] transition-colors hover:bg-white/10"
+            className="px-3 py-3 text-sm font-black rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] transition-colors hover:bg-[var(--theme-bg-hover)]"
           >
             {resetDicePending ? 'Resetting…' : 'Reset Dice'}
           </button>
@@ -252,15 +303,23 @@ export function RollModals({
           <button
             type="button"
             onClick={() => onAction('read')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-stone-300 hover:bg-white/10 transition-all flex items-center gap-3"
+            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
           >
             <span className="text-lg">📖</span>
             <span>Read Now</span>
           </button>
           <button
             type="button"
+            onClick={() => onAction('set-current-issue')}
+            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
+          >
+            <span className="text-lg">🎯</span>
+            <span>Set Current Issue</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onAction('move-front')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-stone-300 hover:bg-white/10 transition-all flex items-center gap-3"
+            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
           >
             <span className="text-lg">⬆️</span>
             <span>Move to Front</span>
@@ -268,7 +327,7 @@ export function RollModals({
           <button
             type="button"
             onClick={() => onAction('move-back')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-stone-300 hover:bg-white/10 transition-all flex items-center gap-3"
+            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
           >
             <span className="text-lg">⬇️</span>
             <span>Move to Back</span>
@@ -282,7 +341,7 @@ export function RollModals({
                 ? SNOOZE_REQUIRES_PENDING_SERIES_REASON
                 : undefined
             }
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-stone-300 hover:bg-white/10 transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--theme-bg-panel)]"
+            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--theme-bg-panel)]"
           >
             <span className="text-lg">
               {actionSheetThreadIsSnoozed ? '🔔' : '😴'}
@@ -294,13 +353,26 @@ export function RollModals({
           <button
             type="button"
             onClick={() => onAction('edit')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-stone-300 hover:bg-white/10 transition-all flex items-center gap-3"
+            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
           >
             <span className="text-lg">✏️</span>
             <span>Edit Series</span>
           </button>
         </div>
       </Modal>
+
+      {isSetCurrentIssueOpen && selectedThread && (
+        <Modal
+          isOpen={isSetCurrentIssueOpen}
+          title={`Set Current Issue: ${selectedThread.title}`}
+          onClose={onCloseSetCurrentIssue}
+        >
+          <SetCurrentIssueModal
+            onSubmit={onSetCurrentIssue}
+            onClose={onCloseSetCurrentIssue}
+          />
+        </Modal>
+      )}
 
       {isShuffleOpen && (
         <ShuffleQueueDialog

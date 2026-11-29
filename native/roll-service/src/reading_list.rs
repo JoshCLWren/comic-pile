@@ -90,6 +90,8 @@ pub struct ReadingListDependency {
     pub issue_number: String,
     pub label: String,
     pub issue_id: Option<i32>,
+    /// Reading List that owns an order/hold blocker, when one exists.
+    pub list_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -1199,6 +1201,7 @@ pub async fn read_reading_list(
                             issue_number: number,
                             label,
                             issue_id: Some(issue_id),
+                            list_id: gate.blocker.list_id,
                         });
                     }
                 }

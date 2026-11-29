@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { addRollSnooze, createRollApi, readRollSnoozes } from '../services/api-roll'
 import { createHttpClientStub } from './httpClientStub'
 
@@ -67,6 +67,21 @@ it('adds a low-rating snooze while preserving existing temporary snoozes', () =>
   addRollSnooze(7)
 
   expect(readRollSnoozes()).toEqual([42, 7])
+})
+
+it('expires temporary snoozes at local midnight', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 10, 29, 23, 59, 50))
+  try {
+    addRollSnooze(7)
+    expect(readRollSnoozes()).toEqual([7])
+
+    vi.advanceTimersByTime(20_000)
+
+    expect(readRollSnoozes()).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('discards a pending offer key whose stored thread intent is malformed', async () => {
