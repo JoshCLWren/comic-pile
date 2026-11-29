@@ -236,8 +236,8 @@ calendar_json AS (
                'reads', COALESCE(c.reads, 0)
            ) ORDER BY d.day) AS value
       FROM scan_window w
-      CROSS JOIN LATERAL generate_series(w.from_date, w.to_date, interval '1 day') g(d)
-      LEFT JOIN day_counts c ON c.day = g.d::date
+      CROSS JOIN LATERAL generate_series(w.from_date, w.to_date, interval '1 day') AS d(day)
+      LEFT JOIN day_counts c ON c.day = d.day::date
 ),
 totals AS (
     SELECT count(*)::int AS total_reads,
