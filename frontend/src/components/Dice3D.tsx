@@ -826,6 +826,22 @@ function lerp(start: number, end: number, alpha: number): number {
   return start + (end - start) * alpha;
 }
 
+/**
+ * Content identity for the comic face projections. Callers legitimately build
+ * a fresh array on every render; the GPU atlas must be rebuilt only when an
+ * issue/thread/cover tuple actually changes, not when the array reference does.
+ */
+function serializeDiceFaceArt(faceArt: readonly DiceFaceArt[] | null | undefined): string {
+  if (faceArt == null) return 'none'
+  return JSON.stringify(faceArt.map((entry) => [
+    entry.face,
+    entry.issueId,
+    entry.threadId ?? null,
+    entry.coverUrl,
+    entry.identityLabel ?? null,
+  ]))
+}
+
 export default function Dice3D({
   sides = 6,
   value = 1,
@@ -853,8 +869,11 @@ export default function Dice3D({
   const viewportSizeRef = useRef({ w: 200, h: 200 })
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
+  const faceArtRef = useRef(faceArt)
+  const faceArtSignature = serializeDiceFaceArt(faceArt)
   isRollingRef.current = isRolling;
   onRollCompleteRef.current = onRollComplete;
+  faceArtRef.current = faceArt;
 
   // Sync ref in layout so the animation loop sees it before the next frame.
   useLayoutEffect(() => {
@@ -970,9 +989,12 @@ export default function Dice3D({
 
     const resolvedSides: DiceSide = isDiceSide(sides) ? sides : 6
     const resolvedConfig = getDiceRenderConfigForSides(resolvedSides, renderConfig);
-    const atlasInfo: DiceTextureAtlas = faceArt === null
+    // Read the current descriptors through a ref: this effect is keyed on their
+    // serialized content, so an equal-but-fresh array never rebuilds the mesh.
+    const currentFaceArt = faceArtRef.current
+    const atlasInfo: DiceTextureAtlas = currentFaceArt === null
       ? createTextureAtlas(sides, resolvedConfig)
-      : createComicTextureAtlas(sides, resolvedConfig, faceArt);
+      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt);
     atlasRef.current = atlasInfo
     const artGeneration = ++artGenerationRef.current
     setArtReady(false)
@@ -984,7 +1006,7 @@ export default function Dice3D({
     const material = new THREE.MeshStandardMaterial({
       map: atlasInfo.texture,
       // Exact provider artwork must not be tinted by the numeral-era die role.
-      color: faceArt === null ? color : 0xffffff,
+      color: currentFaceArt === null ? color : 0xffffff,
       metalness: sides === 2 ? 0.65 : 0.15,
       roughness: sides === 2 ? 0.25 : 0.4
     });
@@ -995,7 +1017,7 @@ export default function Dice3D({
     meshRef.current = mesh;
 
     previousSidesRef.current = sides;
-  }, [sides, color, renderConfig, faceArt]);
+  }, [sides, color, renderConfig, faceArtSignature]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
