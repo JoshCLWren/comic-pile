@@ -7,6 +7,7 @@ import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
 import type { ReplacementPreviewResponse } from '../services/api-custom-cbl'
+import { forgetReplacementUndo } from '../utils/cblReplacementReview'
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),

@@ -129,7 +129,11 @@ export default function CustomCBLBuilder({
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
   // Commit only against the immutable preview the reader actually reviewed.
   const [reviewedPreview, setReviewedPreview] = useState<ReplacementPreviewResponse | null>(null)
-  const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
+  // A commit navigates to the owned list editor and remounts this builder;
+  // restore the server-issued snapshot so Undo stays available there.
+  const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(() =>
+    readReplacementUndo(selectedId),
+  )
   // Pre-existing generic-save Undo remains separate from the server-owned
   // replacement snapshot; its payload is never used as a replacement guard.
   const [genericUndo, setGenericUndo] = useState<{
@@ -269,7 +273,10 @@ export default function CustomCBLBuilder({
       // Install the stable target before cache changes so every completion
       // render restores focus to a connected element after the trigger unmounts.
       deleteReturnFocusRef.current = customCBLHeadingRef.current
-      if (selectedId) await applyDeletedCustomCBL(queryClient, selectedId)
+      if (selectedId) {
+        forgetReplacementUndo(selectedId)
+        await applyDeletedCustomCBL(queryClient, selectedId)
+      }
       saveMutation.reset()
       setGenericUndo(null)
       setConfirmDeleteOpen(false)
@@ -379,12 +386,15 @@ export default function CustomCBLBuilder({
       }
     },
     onSuccess: async ({ committed, sourceLabel }) => {
-      // Record the server-owned snapshot before the follow-up read.
-      setUndoSnapshot({
+      // Record the server-owned snapshot before the follow-up read and before
+      // navigation remounts this component on the exact owned list editor.
+      const snapshot: ReplacementUndoSnapshot = {
         listId: committed.target_list_id,
         snapshotId: committed.snapshot_id,
         expectedUpdatedAt: committed.updated_at,
-      })
+      }
+      rememberReplacementUndo(snapshot)
+      setUndoSnapshot(snapshot)
       undoKeyRef.current = null
       commitKeyRef.current = null
       setReplaceOpen(false)
@@ -420,6 +430,7 @@ export default function CustomCBLBuilder({
     },
     onSuccess: async (undone) => {
       // Undo already succeeded; a failed refresh must not report a write error.
+      forgetReplacementUndo(undoSnapshot?.listId ?? undone.target_list_id)
       setUndoSnapshot(null)
       undoKeyRef.current = null
       setReplaceError(null)
@@ -434,6 +445,7 @@ export default function CustomCBLBuilder({
         detail.code === 'replacement_undo_stale'
         || detail.code === 'replacement_snapshot_not_found'
       ) {
+        forgetReplacementUndo(undoSnapshot?.listId ?? null)
         setUndoSnapshot(null)
         undoKeyRef.current = null
       }
@@ -790,7 +802,9 @@ export default function CustomCBLBuilder({
     commitKeyRef.current = null
     undoKeyRef.current = null
     setReplaceError(null)
-    setUndoSnapshot(null)
+    // A retained snapshot belongs to its exact list; restore it when that list
+    // is reopened instead of dropping a still-reversible replacement.
+    setUndoSnapshot(readReplacementUndo(next))
     clearRefreshError()
     setGenericUndo(null)
     setSelectedId(next)
