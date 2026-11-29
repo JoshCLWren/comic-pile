@@ -286,6 +286,12 @@ export interface CreateReadingListRequest {
 
 export type CreateReadingListResponse = components['schemas']['ReadingList']
 
+export interface CreateReadingListFromStoryArcDocsRequest {
+  body: components['schemas']['StoryArcReadingListCreate']
+}
+
+export type CreateReadingListFromStoryArcDocsResponse = components['schemas']['ReadingList']
+
 export interface CreateTagRequest {
   body: components['schemas']['CreateTagRequest']
 }
@@ -768,6 +774,15 @@ export interface ListSessionSnapshotsRequest {
 }
 
 export type ListSessionSnapshotsResponse = components['schemas']['SessionSnapshotsResponse']
+
+export interface ListStoryArcGroupsDocsRequest {
+  query?: {
+    page_size?: number
+    page_token?: string
+  }
+}
+
+export type ListStoryArcGroupsDocsResponse = components['schemas']['StoryArcGroupList']
 
 export type ListTagsResponse = components['schemas']['TagListResponse']
 
@@ -1469,6 +1484,7 @@ export interface NativeV2Client {
   createIssues(args: CreateIssuesRequest): Promise<CreateIssuesResponse>
   createQueueOrder(args: CreateQueueOrderRequest): Promise<CreateQueueOrderResponse>
   createReadingList(args: CreateReadingListRequest): Promise<CreateReadingListResponse>
+  createReadingListFromStoryArcDocs(args: CreateReadingListFromStoryArcDocsRequest): Promise<CreateReadingListFromStoryArcDocsResponse>
   createTag(args: CreateTagRequest): Promise<CreateTagResponse>
   createThreadV2(args: CreateThreadV2Request): Promise<CreateThreadV2Response>
   creatorsList(args?: CreatorsListRequest): Promise<CreatorsListResponse>
@@ -1536,6 +1552,7 @@ export interface NativeV2Client {
   listReadingLists(): Promise<ListReadingListsResponse>
   listReadingSessions(args?: ListReadingSessionsRequest): Promise<ListReadingSessionsResponse>
   listSessionSnapshots(args: ListSessionSnapshotsRequest): Promise<ListSessionSnapshotsResponse>
+  listStoryArcGroupsDocs(args?: ListStoryArcGroupsDocsRequest): Promise<ListStoryArcGroupsDocsResponse>
   listTags(): Promise<ListTagsResponse>
   listThreadIssues(args: ListThreadIssuesRequest): Promise<ListThreadIssuesResponse>
   listThreadIssuesV2(args: ListThreadIssuesV2Request): Promise<ListThreadIssuesV2Response>
@@ -1814,6 +1831,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     createReadingList(args: CreateReadingListRequest) {
       return client.post<CreateReadingListResponse, CreateReadingListRequest['body']>(
         "/v2/reading-lists",
+        args.body,
+      )
+    },
+    createReadingListFromStoryArcDocs(args: CreateReadingListFromStoryArcDocsRequest) {
+      return client.post<CreateReadingListFromStoryArcDocsResponse, CreateReadingListFromStoryArcDocsRequest['body']>(
+        "/v2/storyArcGroups:createReadingList",
         args.body,
       )
     },
@@ -2146,6 +2169,12 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     listSessionSnapshots(args: ListSessionSnapshotsRequest) {
       return client.get<ListSessionSnapshotsResponse>(
         `/v2/readingSessions/${encodeURIComponent(String(args.path.session_id))}/snapshots`,
+      )
+    },
+    listStoryArcGroupsDocs(args: ListStoryArcGroupsDocsRequest = {}) {
+      return client.get<ListStoryArcGroupsDocsResponse>(
+        "/v2/storyArcGroups",
+        { params: compactQuery(args.query) },
       )
     },
     listTags() {
