@@ -387,7 +387,20 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       return route.fulfill(json({ reconciliation_id: 9501, undone: true, warnings: [] }))
     }
     if (path === '/api/v2/activity') {
-      return route.fulfill(json({ items: [], next_page_token: null }))
+      // History needs one owner-scoped action to mount its reviewable bulk-read
+      // section; the undo itself is still backed by the synthetic operation below.
+      return route.fulfill(json({
+        items: [{
+          event_id: 7701,
+          type: 'issue_read',
+          timestamp: '2026-11-29T00:00:00Z',
+          issue_id: ARC_LOCAL_ISSUE,
+          thread_id: THREAD_ID,
+          thread_title: 'Synthetic Series',
+          issue_number: '1',
+        }],
+        next_page_token: null,
+      }))
     }
     if (path.startsWith('/api/v2/readingSessions')) {
       return route.fulfill(json({ sessions: [], next_page_token: null }))
@@ -585,7 +598,21 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await expect(page.getByRole('dialog', { name: 'Confirm Match' })).toContainText('Synthetic Overall 109')
   await page.getByRole('button', { name: 'Confirm Identity' }).click()
   await expect.poll(() => state.mappingState).toBe('confirmed')
-  await page.getByRole('dialog').getByRole('button', { name: 'Close modal' }).click()
+
+  // Confirming one exact volume licenses a read-only sibling preview. The
+  // sibling is an explicitly approved existing control, never a silent mapping.
+  await expect.poll(() => state.previewOriginId).toBe(ARC_LOCAL_ISSUE)
+  const siblingOffer = page.getByTestId('sibling-mapping-offer')
+  await expect(siblingOffer).toBeVisible()
+  await expect(siblingOffer.getByTestId('sibling-mapping-row')).toHaveCount(1)
+  await expect(siblingOffer.getByTestId('sibling-mapping-row')).toHaveAttribute('data-classification', 'safe_exact_match')
+  await siblingOffer.getByTestId('sibling-mapping-approve').click()
+  await expect.poll(() => state.siblingCommit).toEqual({
+    rows: [`issue:${OVERALL_ISSUE}`],
+    token: 'synthetic-preview-token',
+  })
+  await expect(siblingOffer).toContainText('1 sibling issue')
+  await siblingOffer.getByTestId('sibling-mapping-dismiss').click()
   await expect(page.getByTestId('comic-mapping-status').first()).toHaveAttribute('data-mapping-status', 'linked')
 })
 
@@ -612,13 +639,22 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
   await expect.poll(() => state.duplicateUndone).toBe(true)
 
   // The accidental bulk completion is reachable from the originating surface:
-  // the deep link lands on History with the owner's undo receipt still present.
+  // the deep link lands on History with the owner's undo receipt still present,
+  // and History is where the reader actually reopens it through the existing control.
   await page.goto(`/reading-lists/${LIST_ID}?view=reader`)
   await page.getByTestId('reading-list-first-actionable').getByTestId('recovery-undo-bulk-action').click()
   await expect(page).toHaveURL(/\/history$/)
+  const bulkReads = page.getByTestId('bulk-read-operations')
+  await expect(bulkReads).toBeVisible()
+  await expect(bulkReads).toContainText('Operation #77')
+  await bulkReads.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(() =>
+    state.writes.includes('POST /api/v2/issue-read-operations/77/undo'),
+  ).toBe(true)
+  await expect(page.getByRole('status').filter({ hasText: 'Bulk read undone.' })).toBeVisible()
   expect(await page.evaluate(() =>
     Object.keys(window.localStorage).some((key) => key.startsWith('issueReadOperation:')),
-  )).toBe(true)
+  )).toBe(false)
 
   // Returning to Roll keeps the scoped eligible face from the same fixtures.
   await page.goto('/roll', { waitUntil: 'domcontentloaded' })
