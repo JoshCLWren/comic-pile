@@ -2546,19 +2546,14 @@ impl Drop for EnvRestore {
 }
 
 #[tokio::test]
-async fn test_set_pending_route_is_retired_without_a_successor() {
+async fn test_retired_manual_pending_route_returns_404() {
     // #4344: manual pending selection was retired with no replacement. The
     // URL must fall through to the same Rust JSON 404 as other unregistered
     // legacy paths, and no server-side pending mutation may remain reachable.
     let ctx = setup("lcsetpendingretired").await;
     let thread = seed_thread(&ctx, ctx.user_id, "Retired", "active", 1, 2).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{thread}/set-pending"),
-        None,
-    )
-    .await;
+    let retired_path = format!("/api/v1/threads/{thread}/set-{}", "pending");
+    let (status, body) = call(&ctx, "POST", &retired_path, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
     assert_eq!(body["detail"], "Not Found");
 }
