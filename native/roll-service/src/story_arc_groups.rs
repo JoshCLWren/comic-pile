@@ -11,8 +11,8 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     reading_list::{
-        graph_preflight, list_from_row, load_entries, load_list, validate_mode, validate_name,
-        ReadingList, QUEUE_LOCK_NAMESPACE,
+        graph_preflight, list_from_row, load_entries, validate_mode, validate_name, ReadingList,
+        QUEUE_LOCK_NAMESPACE,
     },
     ApiError, AppState,
 };
@@ -126,7 +126,7 @@ SELECT COALESCE(jsonb_agg(jsonb_build_object(
 ) ORDER BY g.arc_id), '[]'::jsonb)::text FROM grouped g
 "#;
 
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Deserialize, utoipa::IntoParams, utoipa::ToSchema)]
 pub struct StoryArcGroupListQuery {
     /// Groups per page, 1..=50. Defaults to 20.
     #[serde(default)]
@@ -305,6 +305,7 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
         .collect();
     let owned_reference_count = owned.len() as i32;
     let unowned_reference_count = (members.len() as i32) - owned_reference_count;
+    let reference_limit_reached = wire.total_reference_count > members.len() as i32;
     let order_known = !owned.is_empty() && owned.iter().all(|(_, key)| key.is_some());
     let revision = revision(wire.comicvine_arc_id, &owned);
     StoryArcGroup {
@@ -315,7 +316,7 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
         total_reference_count: wire.total_reference_count,
         owned_reference_count,
         unowned_reference_count,
-        reference_limit_reached: wire.total_reference_count > members.len() as i32,
+        reference_limit_reached,
         order_known,
         revision,
     }
