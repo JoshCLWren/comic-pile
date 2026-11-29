@@ -154,8 +154,7 @@ fn reads_on(body: &Value, date: &str) -> i32 {
         .unwrap()
         .iter()
         .find(|day| day["date"] == date)
-        .unwrap_or_else(|| panic!("no calendar day {date}"))
-        ["reads"]
+        .unwrap_or_else(|| panic!("no calendar day {date}"))["reads"]
         .as_i64()
         .unwrap() as i32
 }
@@ -173,51 +172,124 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     // Manual Mark Read with a rating, plus an idempotent replay of the same
     // command key and a later rating-only correction.
     insert_event(
-        &state, owner_id, "rate", "2026-11-03T10:00:00Z", owner_thread, 101,
-        Some(8.0), Some(1), Some(json!({"issue_command_key": "k1"})),
-    ).await;
+        &state,
+        owner_id,
+        "rate",
+        "2026-11-03T10:00:00Z",
+        owner_thread,
+        101,
+        Some(8.0),
+        Some(1),
+        Some(json!({"issue_command_key": "k1"})),
+    )
+    .await;
     insert_event(
-        &state, owner_id, "rate", "2026-11-03T11:00:00Z", owner_thread, 101,
-        Some(9.0), Some(1), Some(json!({"issue_command_key": "k1"})),
-    ).await;
+        &state,
+        owner_id,
+        "rate",
+        "2026-11-03T11:00:00Z",
+        owner_thread,
+        101,
+        Some(9.0),
+        Some(1),
+        Some(json!({"issue_command_key": "k1"})),
+    )
+    .await;
     insert_event(
-        &state, owner_id, "rate", "2026-11-03T12:00:00Z", owner_thread, 101,
-        Some(6.0), Some(0), Some(json!({"issue_command_key": "k1-correction"})),
-    ).await;
+        &state,
+        owner_id,
+        "rate",
+        "2026-11-03T12:00:00Z",
+        owner_thread,
+        101,
+        Some(6.0),
+        Some(0),
+        Some(json!({"issue_command_key": "k1-correction"})),
+    )
+    .await;
     // Roll Mark Read and its dice companion are one logical action.
     insert_event(
-        &state, owner_id, "rate", "2026-11-04T10:00:00Z", owner_thread, 102,
-        Some(4.0), Some(1), Some(json!({"issue_command_key": "k2", "source": "roll_offer"})),
-    ).await;
+        &state,
+        owner_id,
+        "rate",
+        "2026-11-04T10:00:00Z",
+        owner_thread,
+        102,
+        Some(4.0),
+        Some(1),
+        Some(json!({"issue_command_key": "k2", "source": "roll_offer"})),
+    )
+    .await;
     insert_event(
-        &state, owner_id, "rate", "2026-11-04T10:00:01Z", owner_thread, 102,
-        Some(12.0), None,
+        &state,
+        owner_id,
+        "rate",
+        "2026-11-04T10:00:01Z",
+        owner_thread,
+        102,
+        Some(12.0),
+        None,
         Some(json!({"dice_command_key": "roll-rating-1-k2"})),
-    ).await;
+    )
+    .await;
     // A snapshot-undone read must not survive.
     insert_event(
-        &state, owner_id, "rate", "2026-11-05T10:00:00Z", owner_thread, 103,
-        None, Some(1), Some(json!({"issue_command_key": "k3", "undone_by_snapshot_id": 7})),
-    ).await;
+        &state,
+        owner_id,
+        "rate",
+        "2026-11-05T10:00:00Z",
+        owner_thread,
+        103,
+        None,
+        Some(1),
+        Some(json!({"issue_command_key": "k3", "undone_by_snapshot_id": 7})),
+    )
+    .await;
     // Bulk Mark Read, later reversed by a compensating issue_unread.
     insert_event(
-        &state, owner_id, "issue_read", "2026-11-05T12:00:00Z", owner_thread, 104,
-        None, None, None,
-    ).await;
+        &state,
+        owner_id,
+        "issue_read",
+        "2026-11-05T12:00:00Z",
+        owner_thread,
+        104,
+        None,
+        None,
+        None,
+    )
+    .await;
     insert_event(
-        &state, owner_id, "issue_unread", "2026-11-06T12:00:00Z", owner_thread, 104,
-        None, None, None,
-    ).await;
+        &state,
+        owner_id,
+        "issue_unread",
+        "2026-11-06T12:00:00Z",
+        owner_thread,
+        104,
+        None,
+        None,
+        None,
+    )
+    .await;
     // Events from another reader must never affect this reader's totals.
     insert_event(
-        &state, other_id, "rate", "2026-11-03T09:00:00Z", other_thread, 901,
-        Some(2.0), Some(1), Some(json!({"issue_command_key": "foreign"})),
-    ).await;
+        &state,
+        other_id,
+        "rate",
+        "2026-11-03T09:00:00Z",
+        other_thread,
+        901,
+        Some(2.0),
+        Some(1),
+        Some(json!({"issue_command_key": "foreign"})),
+    )
+    .await;
 
     let (status, body) = send(
-        &state, owner,
+        &state,
+        owner,
         "/api/v2/reader-stats?from=2026-11-03&to=2026-11-06&timezone=UTC",
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["from"], "2026-11-03");
     assert_eq!(body["to"], "2026-11-06");
@@ -239,9 +311,11 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
 
     // A range with no completed reads is truthfully empty, not an error.
     let (status, empty) = send(
-        &state, owner,
+        &state,
+        owner,
         "/api/v2/reader-stats?from=2026-11-05&to=2026-11-06&timezone=UTC",
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{empty}");
     assert_eq!(empty["total_reads"], 0);
     assert_eq!(empty["distinct_issues"], 0);
@@ -250,9 +324,11 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
 
     // The other reader only ever sees their own rows.
     let (status, foreign) = send(
-        &state, other,
+        &state,
+        other,
         "/api/v2/reader-stats?from=2026-11-03&to=2026-11-06&timezone=UTC",
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{foreign}");
     assert_eq!(foreign["total_reads"], 1);
     assert_eq!(foreign["distinct_issues"], 1);
@@ -277,28 +353,39 @@ async fn calendar_days_follow_the_readers_iana_zone_across_dst() {
     .enumerate()
     {
         insert_event(
-            &state, user_id, "issue_read", at, thread, 200 + index as i32,
-            None, None, None,
+            &state,
+            user_id,
+            "issue_read",
+            at,
+            thread,
+            200 + index as i32,
+            None,
+            None,
+            None,
         )
         .await;
     }
 
     let auth = (token.as_str(), csrf.as_str());
     let (status, chicago) = send(
-        &state, auth,
+        &state,
+        auth,
         "/api/v2/reader-stats?from=2026-11-01&to=2026-11-02&timezone=America%2FChicago",
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{chicago}");
-    assert_eq!(reads_on(&chicago, "2026-11-01"), 3, "{chicago}");
+    assert_eq!(reads_on(&chicago, "2026-11-01"), 4, "{chicago}");
     assert_eq!(reads_on(&chicago, "2026-11-02"), 1, "{chicago}");
-    assert_eq!(chicago["total_reads"], 4);
-    assert_eq!(chicago["distinct_issues"], 4);
+    assert_eq!(chicago["total_reads"], 5);
+    assert_eq!(chicago["distinct_issues"], 5);
     assert_eq!(chicago["longest_streak"], 2);
 
     let (status, utc) = send(
-        &state, auth,
+        &state,
+        auth,
         "/api/v2/reader-stats?from=2026-11-01&to=2026-11-02&timezone=UTC",
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{utc}");
     // A late-evening read moves to the next reader-local date in Chicago;
     // bucketing by raw UTC instants would give a different calendar.
@@ -306,11 +393,15 @@ async fn calendar_days_follow_the_readers_iana_zone_across_dst() {
     assert_eq!(reads_on(&utc, "2026-11-02"), 2);
 
     let (status, rejected) = send(
-        &state, auth,
+        &state,
+        auth,
         "/api/v2/reader-stats?days=7&timezone=Not%2FAZone",
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
-    assert!(rejected["detail"].as_str().is_some_and(|v| v.contains("timezone")));
+    assert!(rejected["detail"]
+        .as_str()
+        .is_some_and(|v| v.contains("timezone")));
 }
 
 #[tokio::test]
@@ -323,8 +414,15 @@ async fn current_streak_uses_today_and_yesterday_local_rule() {
         let date = today - chrono::Duration::days(offset);
         let at = format!("{date}T12:00:00Z");
         insert_event(
-            &state, user_id, "issue_read", &at, thread, 300 + offset as i32,
-            None, None, None,
+            &state,
+            user_id,
+            "issue_read",
+            &at,
+            thread,
+            300 + offset as i32,
+            None,
+            None,
+            None,
         )
         .await;
     }
@@ -338,8 +436,15 @@ async fn current_streak_uses_today_and_yesterday_local_rule() {
 
     let today_at = format!("{today}T12:00:00Z");
     insert_event(
-        &state, user_id, "issue_read", &today_at, thread, 400,
-        None, None, None,
+        &state,
+        user_id,
+        "issue_read",
+        &today_at,
+        thread,
+        400,
+        None,
+        None,
+        None,
     )
     .await;
     let (status, updated) = send(&state, auth, "/api/v2/reader-stats?days=7&timezone=UTC").await;

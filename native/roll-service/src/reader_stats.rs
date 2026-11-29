@@ -248,6 +248,7 @@ ratings AS (
     SELECT DISTINCT ON (issue_id) issue_id, rating
       FROM raw
      WHERE type = 'rate' AND rating IS NOT NULL
+       AND context->>'dice_command_key' IS NULL
        AND context->>'undone_by_snapshot_id' IS NULL
      ORDER BY issue_id, timestamp DESC, id DESC
 ),
@@ -338,11 +339,17 @@ fn validate_timezone(value: Option<&str>) -> Result<String, ApiError> {
 }
 
 /// Resolve and bound the inclusive local date range.
-fn resolve_range(
-    query: &ReaderStatsQuery,
-) -> Result<(Option<String>, Option<String>), ApiError> {
-    let from = query.from.as_deref().map(|v| local_date(v, "from")).transpose()?;
-    let to = query.to.as_deref().map(|v| local_date(v, "to")).transpose()?;
+fn resolve_range(query: &ReaderStatsQuery) -> Result<(Option<String>, Option<String>), ApiError> {
+    let from = query
+        .from
+        .as_deref()
+        .map(|v| local_date(v, "from"))
+        .transpose()?;
+    let to = query
+        .to
+        .as_deref()
+        .map(|v| local_date(v, "to"))
+        .transpose()?;
     if let (Some(from), Some(to)) = (from, to) {
         if to < from {
             return Err(bad_request("to must not precede from"));
@@ -436,13 +443,14 @@ pub async fn reader_stats(
         )
         .await
         .map_err(db::query_error)?;
-    let payload: StatsPayload = serde_json::from_value(row.get::<_, Value>(0)).map_err(|error| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&error),
-            "preserved underlying error before mapping"
-        );
-        ApiError::Internal("Reader statistics projection is invalid".into())
-    })?;
+    let payload: StatsPayload =
+        serde_json::from_value(row.get::<_, Value>(0)).map_err(|error| {
+            tracing::debug!(
+                error_kind = crate::error_kind(&error),
+                "preserved underlying error before mapping"
+            );
+            ApiError::Internal("Reader statistics projection is invalid".into())
+        })?;
 
     let reading_days = parse_days(&payload.reading_days);
     let range_days = parse_days(&payload.range_reading_days);
@@ -515,8 +523,17 @@ mod tests {
     #[test]
     fn strict_local_dates_reject_out_of_range_and_malformed_values() {
         assert_eq!(local_date("2026-11-08", "from").unwrap(), day("2026-11-08"));
-        for value in ["2026-11-8", "2026-13-01", "2026-02-30", "2026-11-08T00:00:00Z", ""] {
-            assert!(local_date(value, "from").is_err(), "{value} must be rejected");
+        for value in [
+            "2026-11-8",
+            "2026-13-01",
+            "2026-02-30",
+            "2026-11-08T00:00:00Z",
+            "",
+        ] {
+            assert!(
+                local_date(value, "from").is_err(),
+                "{value} must be rejected"
+            );
         }
     }
 
@@ -528,7 +545,10 @@ mod tests {
         assert!(validate_days(Some(3661)).is_err());
         assert!(validate_days(Some(i32::MAX)).is_err());
         assert_eq!(validate_timezone(None).unwrap(), "UTC");
-        assert_eq!(validate_timezone(Some(" America/Chicago ")).unwrap(), "America/Chicago");
+        assert_eq!(
+            validate_timezone(Some(" America/Chicago ")).unwrap(),
+            "America/Chicago"
+        );
         assert!(validate_timezone(Some("Not/AZone")).is_err());
         assert!(validate_timezone(Some("../etc/passwd")).is_err());
     }
