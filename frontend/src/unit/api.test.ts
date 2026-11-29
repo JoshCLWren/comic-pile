@@ -182,11 +182,7 @@ it('calls every remaining API resource endpoint', async () => {
     params: { page_size: 100, page_token: undefined },
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
-<<<<<<< HEAD
   expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
-=======
-  expect(post).toHaveBeenCalledWith('/v1/bug-reports/', { title: 'Bug', description: 'Description', diagnostics: {} })
->>>>>>> origin/main
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', undefined)
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(post).toHaveBeenCalledWith('/v2/auth/forgot-password', { email: 'reader@example.com' })

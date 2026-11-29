@@ -485,16 +485,6 @@ export default function RollPage() {
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
   const ratingIssueId =
     state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
-<<<<<<< HEAD
-  const ratingArtUrl = useMemo(
-    () =>
-      ratingIssueId == null
-        ? null
-        : scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
-            ?.cover_image_url ?? null,
-    [ratingIssueId, scopedIssueCards],
-  )
-=======
   const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
   // A restored offer can outlive the eligible batch. Read only its exact card
   // when the batch cannot supply it, without restarting the board's card query.
@@ -505,7 +495,6 @@ export default function RollPage() {
   const ratingCardRead = useIssueCards(ratingCardOutsidePool ? [ratingIssueId] : [])
   const ratingCard = poolRatingCard ?? ratingCardRead.data?.find((card) => card.issue_id === ratingIssueId)
   const ratingArtUrl = ratingCard?.cover_image_url ?? null
->>>>>>> origin/main
   // The 3D faces use the same one-based pool order and bounded card projection
   // as the existing board. Missing cards stay honest; issue 0 is preserved.
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
