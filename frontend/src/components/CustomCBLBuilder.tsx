@@ -23,13 +23,17 @@ import ReadingListEntryCard from './ReadingListEntryCard'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
-import { buildReplacementModel, type SavedReplacementChoices } from '../utils/readingListReplacementModel'
-import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import {
-  parseCommittedSelections,
-  parseDecisionMap,
-  type CblDecisionMap,
-} from '../utils/cblAdoptionOwnership'
+  committedReplacementDecisions,
+  newIdempotencyKey,
+  replacementErrorMessage,
+  replacementReviewVersion,
+  savedReplacementChoices,
+  type ReplacementUndoSnapshot,
+} from '../utils/cblReplacementReview'
+import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import type { CblDecisionMap } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -61,99 +65,7 @@ interface CustomCBLBuilderProps {
 const DEFAULT_MODE: ReadingListMode = 'loose'
 const DEFAULT_GATE: ReadingListGate = 'none'
 const ENTRY_PAGE_SIZE = 30
-/** Server-issued snapshot that Undo restores; never a client-side list rewrite. */
-interface ReplacementUndoSnapshot {
-  listId: number
-  snapshotId: number
-  expectedUpdatedAt: string
-}
 
-/** Stable retry key so a concurrent or retried submit cannot commit twice. */
-function newIdempotencyKey(): string {
-  const random = globalThis.crypto?.randomUUID?.()
-  return random ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
-}
-
-/**
- * Identity of one reviewed replacement preview.
- *
- * The panel's checkboxes and manual-removal consent describe one exact source
- * revision and owned-list version. A refetch that changes those fields must
- * remount the review and cannot be committed with choices made against the old
- * preview, even when the ordered issue IDs are unchanged.
- */
-function replacementReviewVersion(preview: ReplacementPreviewResponse | null): string {
-  if (!preview) return ''
-  const before = preview.before
-    .map((entry) => `${entry.issue_id}:${entry.manual === true}:${entry.gate}:${entry.skipped}`)
-    .join(',')
-  const after = preview.after
-    .map((entry) =>
-      `${entry.issue_id}:${entry.manual === true}:${entry.saved === true}:${entry.gate}:${entry.skipped}`,
-    )
-    .join(',')
-  return [
-    preview.target_list_id,
-    preview.source_list_id,
-    preview.content_hash,
-    preview.revision_sha,
-    preview.expected_updated_at,
-    before,
-    after,
-  ].join('|')
-}
-
-/** Named owner contract for the reviewed checklist choices sent with a commit. */
-interface CommittedReplacementDecisions {
-  series_decisions: CblDecisionMap
-  entry_decisions: CblDecisionMap
-}
-
-/**
- * Reuse the exact checklist choices already committed by the source-linked
- * Add/Update flow so a replacement does not silently reset them. The stored
- * document is decoded at its I/O boundary; no caller sees raw JSON values.
- */
-function committedReplacementDecisions(list: CustomCBL | null) {
-  const selections = parseCommittedSelections(list?.selections)
-  const decisions = {
-    series_decisions: parseDecisionMap(selections?.series_decisions),
-    entry_decisions: parseDecisionMap(selections?.entry_decisions),
-  } satisfies CommittedReplacementDecisions
-  return decisions
-}
-
-/** Decode the full saved checklist document for the review panel's initial state. */
-function savedReplacementChoices(list: CustomCBL | null): SavedReplacementChoices {
-  const selections = parseCommittedSelections(list?.selections)
-  return {
-    entry_decisions: parseDecisionMap(selections?.entry_decisions),
-    series_overrides: parseDecisionMap(selections?.series_overrides),
-    series_decisions: parseDecisionMap(selections?.series_decisions),
-  }
-}
-
-/** Explicit reader-facing text for a structured replacement failure. */
-function replacementErrorMessage(error: unknown): string {
-  const detail = decodeCustomCBLError(error)
-  switch (detail.code) {
-    case 'reading_list_replacement_stale':
-      return 'This Reading List changed after you reviewed it. Reopen the replacement review before saving.'
-    case 'cbl_source_revision_stale':
-      return 'The chosen CBL source changed after you reviewed it. Reopen the replacement review before saving.'
-    case 'manual_entry_removal_requires_confirmation':
-      return 'Saved entries would be dropped. Check “Remove saved entries not in this CBL” to confirm.'
-    case 'replacement_idempotency_conflict':
-      return 'This replacement was already submitted. Reopen the review to see what was saved.'
-    case 'replacement_undo_stale':
-      return 'Undo is no longer available because this Reading List changed after the replacement. Nothing was changed.'
-    case 'reading_list_replacement_not_found':
-    case 'replacement_snapshot_not_found':
-      return 'No reversible replacement snapshot is available for this Reading List.'
-    default:
-      return messageFor(error, 'Unable to replace this Reading List from the chosen CBL.')
-  }
-}
 export default function CustomCBLBuilder({
   planId,
   initialListId,
@@ -214,8 +126,7 @@ export default function CustomCBLBuilder({
   // Commit only against the immutable preview the reader actually reviewed.
   const [reviewedPreview, setReviewedPreview] = useState<ReplacementPreviewResponse | null>(null)
   const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
-  // A successful write is recorded before its follow-up read. A failed read is
-  // presentation-only and gets its own reload path, never a repeated write.
+  // A failed follow-up read stays separate from a successful write outcome.
   const [listRefreshError, setListRefreshError] = useState<{
     listId: number
     message: string
@@ -411,7 +322,7 @@ export default function CustomCBLBuilder({
       await adoptCommittedList(listId)
       setListRefreshError(null)
     } catch {
-      // The write already succeeded; keep its outcome and retry only the read.
+      // Only the read is retried; the write already succeeded.
       setListRefreshError({
         listId,
         message: 'The latest Reading List state could not be reloaded. Retry to refresh it; the saved write and its Undo are unchanged.',
