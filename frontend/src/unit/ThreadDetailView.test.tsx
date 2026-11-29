@@ -12,7 +12,7 @@ import { dependenciesApi } from '../services/api-dependencies'
 import { readingBoundariesApi } from '../services/api-reading-boundaries'
 import { issuesApi } from '../services/api-issues'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
-import { tagsApi } from '../services/api-tags'
+import { tagsApi, type Tag } from '../services/api-tags'
 
 const navigateSpy = vi.fn()
 const routeParams = { id: '1' }
@@ -77,6 +77,8 @@ vi.mock('../services/api-tags', async (importOriginal) => {
         effective_tags: [],
       }),
       threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
+      bulkAssign: vi.fn(),
+      bulkUnassign: vi.fn(),
     },
   }
 })
@@ -114,6 +116,8 @@ beforeEach(() => {
   mockedConnectedThreads.mockResolvedValue({ thread_id: 1, connected_threads: [] })
   mockedThreadIssuesTags.mockReset()
   mockedThreadIssuesTags.mockResolvedValue({ thread_id: 1, issues: [] })
+  vi.mocked(tagsApi.bulkAssign).mockReset()
+  vi.mocked(tagsApi.bulkUnassign).mockReset()
 })
 
 function renderPage() {
@@ -124,6 +128,50 @@ function renderPage() {
       </ToastProvider>
     </MemoryRouter>,
   )
+}
+
+const bulkTag: Tag = {
+  id: 1,
+  name: 'Private 1',
+  normalized_name: 'private 1',
+  scope: 'private',
+  owner_user_id: 1,
+  color: '#DC2626',
+  created_at: '',
+  updated_at: '',
+}
+
+function mockMigratedThreadWithTwoIssues() {
+  // SAFETY: the stubbed thread supplies every field this view reads for bulk selection.
+  mockedThreadsApiGet.mockResolvedValue({
+    id: 1,
+    title: 'Saga',
+    format: 'Comics',
+    issues_remaining: 2,
+    queue_position: 1,
+    status: 'active',
+    total_issues: 2,
+    next_unread_issue_number: '1',
+    notes: null,
+  } as never)
+  mockedIssuesApiList.mockResolvedValue({
+    issues: [
+      { id: 1, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
+      { id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
+    ],
+    next_page_token: null,
+    total_count: 2,
+    page_size: 100,
+  })
+  vi.mocked(tagsApi.list).mockResolvedValue({ tags: [bulkTag] })
+}
+
+async function selectTwoIssues(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Expand' }))
+  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await user.click(screen.getByRole('button', { name: 'Select' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Select issue #1' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Select issue #2' }))
 }
 
 function canonicalNextBoundary(title: string) {
@@ -501,6 +549,80 @@ it('renders migrated progress, paginated issues, and saves edits', async () => {
   await user.type(screen.getAllByDisplayValue('')[0]!, 'Updated')
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
   await waitFor(() => expect(mutate).toHaveBeenCalled())
+})
+
+it('clears controlled bulk-tag selection after a successful page mutation (#3709)', async () => {
+  mockMigratedThreadWithTwoIssues()
+  vi.mocked(tagsApi.bulkAssign).mockResolvedValue({
+    tag_id: 1,
+    target_type: 'Issue',
+    requested_ids: [1, 2],
+    affected_ids: [1, 2],
+    already_ids: [],
+    still_inherited_ids: [],
+  })
+  const user = userEvent.setup()
+  renderPage()
+  await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
+
+  await selectTwoIssues(user)
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).toBeChecked()
+  await user.click(await screen.findByRole('button', { name: 'Private 1' }))
+  await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
+    ).not.toBeInTheDocument(),
+  )
+  expect(tagsApi.bulkAssign).toHaveBeenCalledWith(1, {
+    target_type: 'Issue',
+    target_ids: [1, 2],
+  })
+  expect(screen.getByText('Tagged “Private 1” on 2 of 2 selected issues.')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).not.toBeChecked()
+})
+
+it('retains controlled bulk-tag selection after failure so the same issues can be retried (#3709)', async () => {
+  mockMigratedThreadWithTwoIssues()
+  vi.mocked(tagsApi.bulkAssign)
+    .mockRejectedValueOnce({
+      response: { data: { detail: 'Tag is managed by an admin' } },
+    })
+    .mockResolvedValueOnce({
+      tag_id: 1,
+      target_type: 'Issue',
+      requested_ids: [1, 2],
+      affected_ids: [1, 2],
+      already_ids: [],
+      still_inherited_ids: [],
+    })
+  const user = userEvent.setup()
+  renderPage()
+  await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
+
+  await selectTwoIssues(user)
+  await user.click(await screen.findByRole('button', { name: 'Private 1' }))
+  await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Tag is managed by an admin')
+  expect(
+    screen.getByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).toBeChecked()
+
+  await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
+    ).not.toBeInTheDocument(),
+  )
+  expect(tagsApi.bulkAssign).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).not.toBeChecked()
 })
 
 it('shows a visible save error and keeps the Edit Series draft when PATCH fails (#5951)', async () => {
