@@ -18,6 +18,11 @@ interface UseRollRatingParams {
   dismissPendingMutation: { mutate: () => Promise<void>; isPending: boolean }
   refetchBootstrap: () => Promise<RollBootstrapResponse | undefined>
   /**
+   * Exact card-projection cover URL already loaded for the rating view. It is
+   * retained in the post-rate notice instead of being fetched again (#6111).
+   */
+  coverUrl?: string | null
+  /**
    * Reports that a committed cancel could not refresh Roll state. The rating
    * view has closed by then, so the page owns the visible recovery.
    */
@@ -36,6 +41,7 @@ export function useRollRating({
   rateMutation,
   dismissPendingMutation,
   refetchBootstrap,
+  coverUrl,
   onRefreshFailed,
 }: UseRollRatingParams) {
   const {
@@ -214,6 +220,7 @@ export function useRollRating({
             title: activeRatingThread!.title,
             issueNumber,
             rating,
+            coverUrl,
           })
           suppressPendingAutoOpenRef.current = true
           setIsRolling(false)
@@ -230,6 +237,7 @@ export function useRollRating({
     [
       activeRatingThread,
       rating,
+      coverUrl,
       rateMutation,
       setShowSimpleMigration,
       suppressPendingAutoOpenRef,
@@ -303,12 +311,14 @@ export function useRollRating({
       }
 
       // Capture the just-rated comic reference before the thread state is cleared
-      // so the post-rate copy prompt can offer the clipboard string on the die view.
+      // so the post-rate notice can offer the clipboard string and the exact
+      // cover URL the rating card already loaded (#6111).
       setLastRated({
         title: activeRatingThread.title,
         issueNumber:
           activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
         rating,
+        coverUrl,
       })
       setIsRolling(false)
       setIsRatingView(false)
