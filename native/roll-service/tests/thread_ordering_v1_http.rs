@@ -1439,16 +1439,16 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     };
 
     assert_eq!(
-        pick_detail_pos, pick_list_pos,
+        selected_detail_pos, selected_list_pos,
         "detail must match queue list"
     );
     assert_eq!(
-        pick_offer_pos, pick_list_pos,
+        pick_offer_pos, selected_list_pos,
         "roll offer must match queue list"
     );
     assert_ne!(
-        pick_list_pos, 20,
-        "position must be canonical, not the stored 20"
+        selected_list_pos, _selected_stored,
+        "position must be canonical, not the stored raw value"
     );
 }
 
