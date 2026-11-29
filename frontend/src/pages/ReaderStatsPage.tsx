@@ -62,6 +62,7 @@ function Calendar({ stats }: { stats: ReaderStats }) {
           <div
             key={day.date}
             data-testid={`reader-stats-day-${day.date}`}
+            role="img"
             aria-label={`${day.date}: ${day.reads} completed reads`}
             title={`${day.weekday} ${day.date}: ${day.reads} reads`}
             className={`rounded-lg border p-1.5 text-center ${
@@ -160,7 +161,7 @@ function StatBreakdowns({ stats }: { stats: ReaderStats }) {
           </span>
         </p>
         <p className="text-xs text-[var(--theme-text-dim)]">
-          All recorded ratings, counted once per issue after corrections and separately from read actions.
+          Counted once per issue after corrections, separately from read actions.
         </p>
       </section>
     </div>
@@ -249,7 +250,13 @@ export default function ReaderStatsPage() {
             <Stat
               label="Current streak"
               value={`${data.current_streak} ${data.current_streak === 1 ? 'day' : 'days'}`}
-              note={data.today_read ? 'Read today' : 'No read today yet — yesterday still counts'}
+              note={
+                data.today_read
+                  ? 'Read today'
+                  : data.current_streak > 0
+                    ? 'No read today yet — yesterday still counts'
+                    : 'No read today yet'
+              }
             />
             <Stat label="Longest streak" value={`${data.longest_streak} days`} note={`In the last ${days} days`} />
             <Stat label="Completed reads" value={`${data.total_reads}`} note="Reading actions, re-reads included" />
