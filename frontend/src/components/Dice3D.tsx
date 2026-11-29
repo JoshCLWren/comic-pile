@@ -56,6 +56,7 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     textColor,
     borderColor,
     backgroundColor,
+    edgeColor,
     fontFamily,
     fontWeight,
     triangleUvRadius,
@@ -79,7 +80,8 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     throw new Error('Unable to create 2D canvas context for dice texture atlas')
   }
 
-  ctx.fillStyle = backgroundColor;
+  // The uncovered canvas margin is sampled for the die's edge material.
+  ctx.fillStyle = edgeColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   for (let i = 1; i <= maxNumber; i++) {
@@ -218,12 +220,9 @@ function createD2Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   const rimRadius = 0.96
   const faceZ = 0.15
   const rimZ = 0.075
-  const tile1 = getUVForNumber(1, cols, rows, uvInset)
-  // Sample the plain background in a corner of tile 1 for the metallic edge.
-  const edgeUv: Vector2Tuple = [
-    tile1.u0 + (tile1.u1 - tile1.u0) * 0.08,
-    tile1.v0 + (tile1.v1 - tile1.v0) * 0.08,
-  ]
+  // Sample the uncovered atlas margin for the canonical edge material instead
+  // of a tile interior, which always carries the lit face background.
+  const edgeUv: Vector2Tuple = [0.01, 0.01]
 
   function point(radius: number, z: number, angle: number): Vector3Tuple {
     return [radius * Math.cos(angle), radius * Math.sin(angle), z]

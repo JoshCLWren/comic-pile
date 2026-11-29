@@ -17,7 +17,9 @@ const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
 
 const PALETTE_TOKENS = [
   '--theme-bg-page',
+  '--theme-bg-nav',
   '--theme-bg-panel',
+  '--theme-bg-hover',
   '--theme-text-primary',
   '--theme-text-muted',
   '--theme-comic-accent',
@@ -27,22 +29,26 @@ const PALETTE_TOKENS = [
   '--theme-primary-action-text',
   '--die-light',
   '--die-dark',
+  '--die-edge',
 ] as const
 
 type Palette = Record<(typeof PALETTE_TOKENS)[number], string>
 
 const EXPECTED_PALETTE: Palette = {
-  '--theme-bg-page': '#20242d',
-  '--theme-bg-panel': '#303644',
+  '--theme-bg-page': '#14171d',
+  '--theme-bg-nav': '#1b1f27',
+  '--theme-bg-panel': '#222832',
+  '--theme-bg-hover': '#2b3340',
   '--theme-text-primary': '#eef1f4',
   '--theme-text-muted': '#b2bdcb',
   '--theme-comic-accent': '#9cdbe9',
   '--theme-continuity-accent': '#c1a7f5',
-  '--theme-border': '#4d5767',
+  '--theme-border': '#363e4c',
   '--theme-primary-action': '#9cdbe9',
   '--theme-primary-action-text': '#111111',
   '--die-light': '#c2e9f1',
   '--die-dark': '#658e97',
+  '--die-edge': '#161c24',
 }
 
 async function readPalette(page: import('@playwright/test').Page): Promise<Palette> {
@@ -116,6 +122,22 @@ test.describe('Night Shift single visual identity (#5980)', () => {
         await settle(page)
 
         expect(await readPalette(page), `${label} palette at ${viewportName}`).toEqual(EXPECTED_PALETTE)
+        const navigationBackgrounds = await page.evaluate(() => {
+          const background = (selector: string) => {
+            const element = document.querySelector(selector)
+            return element ? getComputedStyle(element).backgroundColor : null
+          }
+          return {
+            desktop: background('nav[aria-label="Desktop navigation"]'),
+            mobile: background('nav[aria-label="Mobile navigation"]'),
+          }
+        })
+        expect(navigationBackgrounds.desktop, `${label} desktop nav at ${viewportName}`).toBe(
+          'rgb(27, 31, 39)',
+        )
+        expect(navigationBackgrounds.mobile, `${label} mobile nav at ${viewportName}`).toBe(
+          'rgb(27, 31, 39)',
+        )
         expect(
           await page.evaluate(() => document.documentElement.getAttribute('data-theme')),
         ).toBeNull()

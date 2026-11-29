@@ -22,6 +22,7 @@ export interface DiceRenderGlobalConfig {
   textColor: string
   borderColor: string
   backgroundColor: string
+  edgeColor: string
   fontFamily: string
   fontWeight: string
 }
