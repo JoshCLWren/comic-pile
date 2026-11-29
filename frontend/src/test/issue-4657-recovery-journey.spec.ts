@@ -324,6 +324,7 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     if (path.startsWith('/api/v2/readingSessions')) {
       return route.fulfill(json({ sessions: [], next_page_token: null }))
     }
+    if (path.includes('issue-read-operations')) console.log('SYNTHETIC BULK', method, path)
     if (path === '/api/v2/issue-read-operations/77' && method === 'GET') {
       return route.fulfill(json({
         id: 77, operation_type: 'bulk_mark_read', created_at: '2026-11-29T00:00:00Z',
@@ -332,6 +333,7 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
       }))
     }
     if (path === '/api/v2/issue-read-operations/77/undo' && method === 'POST') {
+      state.bulkUndone = true
       return route.fulfill(json({ skipped_issue_ids: [] }))
     }
     if (path.startsWith('/api/v2/roll/')) {
@@ -440,4 +442,44 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await expect.poll(() => state.mappingState).toBe('confirmed')
   await page.getByRole('dialog').getByRole('button', { name: 'Close modal' }).click()
   await expect(page.getByTestId('comic-mapping-status').first()).toHaveAttribute('data-mapping-status', 'linked')
+})
+
+test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async ({ page }) => {
+  const state = initialState()
+  state.bulkUndoAvailable = true
+  await installSyntheticApi(page, state)
+  await openReader(page)
+
+  const banner = page.getByTestId('reading-list-first-actionable')
+  await expect(banner.getByTestId('recovery-resolve-duplicate')).toHaveAttribute('href', '/duplicate-reconciliation')
+  await expect(banner.getByTestId('recovery-undo-bulk-action')).toHaveAttribute('href', '/history')
+
+  // Duplicate resolution is previewed and explicitly applied with an undo receipt.
+  await banner.getByTestId('recovery-resolve-duplicate').click()
+  await expect(page).toHaveURL(/\/duplicate-reconciliation$/)
+  await page.getByRole('button', { name: 'Synthetic duplicate advisory' }).click()
+  await page.getByRole('button', { name: 'Preview resolution' }).click()
+  await expect(page.getByText('Synthetic safe link')).toBeVisible()
+  await expect.poll(() => state.duplicatePreviewed).toBe(true)
+  await page.getByRole('button', { name: 'Apply reconciliation' }).click()
+  await expect.poll(() => state.duplicateApplied).toBe(true)
+  await page.getByRole('button', { name: 'Undo #9501' }).click()
+  await expect.poll(() => state.duplicateUndone).toBe(true)
+
+  // Return to the originating list and reopen the accidental bulk completion.
+  await page.goto(`/reading-lists/${LIST_ID}?view=reader`)
+  await expect(page.getByTestId('reading-list-first-actionable').getByTestId('recovery-undo-bulk-action')).toBeVisible()
+  await page.getByTestId('reading-list-first-actionable').getByTestId('recovery-undo-bulk-action').click()
+  await expect(page).toHaveURL(/\/history$/)
+  await expect(page.getByTestId('bulk-read-operations')).toBeVisible()
+  await page.getByTestId('bulk-read-operations').getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => state.bulkUndone).toBe(true)
+
+  // The originating surface no longer advertises the spent undo, and Roll still
+  // offers the synthetic face from the scoped eligible projection.
+  await page.goto(`/reading-lists/${LIST_ID}?view=reader`)
+  await expect(page.getByTestId('reading-list-first-actionable')).toBeVisible()
+  await expect(page.getByTestId('recovery-undo-bulk-action')).toHaveCount(0)
+  await page.goto('/roll', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('Synthetic Series', { exact: false }).first()).toBeVisible()
 })
