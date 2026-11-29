@@ -163,8 +163,8 @@ describe('Roll candidate actions surface (#6032)', () => {
       .mockResolvedValueOnce(issueList([{ id: 88, issue_number: '12', status: 'unread' }]))
     setup(modal(pickerThread))
 
-    const alert = screen.getByRole('alert')
-    await waitFor(() => expect(alert).toHaveTextContent('Issue lookup failed'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Issue lookup failed')
     expect(screen.queryByTestId('roll-candidate-exact-identity')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry issue lookup' }))
@@ -181,8 +181,8 @@ describe('Roll candidate actions surface (#6032)', () => {
     const onAction = vi.fn()
     setup(modal(pickerThread, { onAction }))
 
-    const alert = screen.getByRole('alert')
-    await waitFor(() => expect(alert).toHaveTextContent('no substitute issue is created here'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('no substitute issue is created here')
     expect(screen.queryByTestId('roll-candidate-exact-identity')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
     expect(onAction).not.toHaveBeenCalled()
