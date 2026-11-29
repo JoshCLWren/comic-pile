@@ -23,11 +23,7 @@ interface ComicIssueCoverArtworkProps {
   displaySize: CoverDisplaySize
   imageClassName: string
   altText?: string
-<<<<<<< HEAD
-  onImageLoad?: (img: HTMLImageElement) => void
-=======
   onImageLoad?: (img: HTMLImageElement, displayUrl: string) => void
->>>>>>> origin/main
   onImageError?: () => void
   placeholderTestId: string
   children?: ReactNode
@@ -59,15 +55,9 @@ function ComicIssueCoverArtwork({
           alt={altText ?? `Cover for ${issueLabel}`}
           loading={eager ? 'eager' : 'lazy'}
           className={imageClassName}
-<<<<<<< HEAD
-          onLoad={onImageLoad}
-          onError={() => {
-            setFailedUrl(coverImageUrl)
-=======
           onLoad={(img) => onImageLoad?.(img, displayUrl ?? '')}
           onError={() => {
             if (displayUrl) setFailedUrl(displayUrl)
->>>>>>> origin/main
             onImageError?.()
           }}
         />
@@ -153,14 +143,10 @@ export function ComicIssueCover({
         displaySize={variant}
         imageClassName={imageClassName}
         altText={altText}
-<<<<<<< HEAD
-        onImageLoad={onImageLoad}
-=======
         onImageLoad={(img, loadedUrl) => {
           if (issueId != null) rememberIssueCover(queryClient, issueId, loadedUrl)
           onImageLoad?.(img)
         }}
->>>>>>> origin/main
         onImageError={onImageError}
         placeholderTestId={placeholderTestId}
       >

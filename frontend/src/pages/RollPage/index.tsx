@@ -4,12 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import ImageWithLoading from '../../components/ImageWithLoading'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
-<<<<<<< HEAD
-import { useIssueCards } from '../../hooks/useIssueCards'
-=======
 import { useIssueCover } from '../../hooks/useIssueCover'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
->>>>>>> origin/main
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -507,21 +503,6 @@ export default function RollPage() {
     void invalidateAfterRollDieModeUpdate(queryClient)
   }, [queryClient])
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
-<<<<<<< HEAD
-  const ratingIssueId =
-    state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
-  const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
-  // A restored offer can outlive the eligible batch. Read only its exact card
-  // when the batch cannot supply it, without restarting the board's card query.
-  const ratingCardOutsidePool = state.isRatingView && !manualReadOpen && ratingIssueId != null
-    && !poolRatingCard
-    && (eligibleRead.isError || (scopedEligibleIssueIds != null
-      && (!scopedEligibleIssueIds.issue_ids.includes(ratingIssueId) || cardsRead.isError)))
-  const ratingCardRead = useIssueCards(ratingCardOutsidePool ? [ratingIssueId] : [])
-  const ratingCard = poolRatingCard ?? ratingCardRead.data?.find((card) => card.issue_id === ratingIssueId)
-  const ratingArtUrl = ratingCard?.cover_image_url ?? null
-=======
->>>>>>> origin/main
   // The 3D faces use the same one-based pool order and bounded card projection
   // as the existing board. Missing cards stay honest; issue 0 is preserved.
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {

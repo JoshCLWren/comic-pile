@@ -1193,15 +1193,6 @@ describe('RollPage parent handlers', () => {
     }
     eligibleHook.value = { data: { die: 6, issue_ids: [11], thread_ids: [1], pool_reason: 'ready' } }
     const coverUrl = 'https://images.example/pending-issue.jpg'
-<<<<<<< HEAD
-    spies.fetchRatingCard.mockImplementation((issueIds) => ({
-      data: issueIds.includes(10) ? [{ issue_id: 10, cover_image_url: coverUrl }] : undefined,
-    }))
-    render(<RollPage />)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
-    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
-    expect(spies.fetchRatingCard).toHaveBeenCalledWith([10])
-=======
     // A restored offer outside the eligible batch reuses the cover another
     // surface already cached; it must not issue a second issue-card request.
     queryClient.setQueryData(queryKeys.covers.issue(10), coverUrl)
@@ -1209,7 +1200,6 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'save rating' })).toBeInTheDocument())
     expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Saga:4')
     expect(spies.fetchRatingCard).not.toHaveBeenCalledWith([10])
->>>>>>> origin/main
     expect(screen.getByRole('img', { name: 'Rating cover' })).toHaveAttribute('src', coverUrl)
     cleanup()
     bootstrapHook.value = null
