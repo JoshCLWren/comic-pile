@@ -978,7 +978,7 @@ mod tests {
 /// retry path or parallel handler is involved.
 #[cfg(test)]
 mod resilience_matrix_tests {
-    use super::{test_faults, CHECKOUT_ATTEMPTS};
+    use super::{checkout, test_faults, CHECKOUT_ATTEMPTS};
     use crate::{router, test_support};
     use axum::{
         body::Body,
@@ -1013,7 +1013,7 @@ mod resilience_matrix_tests {
         VALUES (1, 1, 10, 101, '2026-10-01T00:00:00Z', 6, now());
     "#;
 
-    #[derive(Clone, Copy)]
+    #[derive(Debug, Clone, Copy)]
     enum Family {
         Auth,
         Read,
@@ -1052,9 +1052,7 @@ mod resilience_matrix_tests {
                 Self::Roll => (
                     "POST",
                     "/api/v2/roll/dice-command",
-                    format!(
-                        r#"{{"kind":"manual_select","die":12,"idempotency_key":"{key}"}}"#
-                    ),
+                    format!(r#"{{"kind":"manual_select","die":12,"idempotency_key":"{key}"}}"#),
                 ),
             };
             Request::builder()
@@ -1146,7 +1144,8 @@ mod resilience_matrix_tests {
         jsonwebtoken::encode(
             &jsonwebtoken::Header::default(),
             &claims,
-            &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()),
+            &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes())
+                .unwrap(),
         )
         .unwrap()
     }
@@ -1250,9 +1249,7 @@ mod resilience_matrix_tests {
 
                 let mut acquire = vec![None; case.skip];
                 if case.sustained {
-                    acquire.extend(
-                        std::iter::repeat(Some(case.fault)).take(CHECKOUT_ATTEMPTS + 2),
-                    );
+                    acquire.extend(std::iter::repeat(Some(case.fault)).take(CHECKOUT_ATTEMPTS + 2));
                 } else {
                     acquire.push(Some(case.fault));
                 }
@@ -1268,11 +1265,14 @@ mod resilience_matrix_tests {
                     acquire,
                     probe,
                     attempts.clone(),
-                    app.clone().oneshot(family.request(&token(&label), if family.label() == "roll" {
-                        DICE_KEY
-                    } else {
-                        RATING_KEY
-                    })),
+                    app.clone().oneshot(family.request(
+                        &token(&label),
+                        if family.label() == "roll" {
+                            DICE_KEY
+                        } else {
+                            RATING_KEY
+                        },
+                    )),
                 )
                 .await
                 .unwrap();
@@ -1365,8 +1365,14 @@ mod resilience_matrix_tests {
         let _guard = test_support::reset_for_test(&state).await;
         let phases = [
             ("auth_lookup", "SELECT pg_sleep(5)"),
-            ("read_query", "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM issues)"),
-            ("mutation", "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM sessions)"),
+            (
+                "read_query",
+                "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM issues)",
+            ),
+            (
+                "mutation",
+                "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM sessions)",
+            ),
             ("transaction_probe", "BEGIN"),
         ];
         for (phase, sql) in phases {
@@ -1379,13 +1385,18 @@ mod resilience_matrix_tests {
                 super::query_one_optional(&state, connection, "SELECT pg_sleep(5)", &[]),
             )
             .await;
-            assert!(cancelled.is_err(), "{phase} must be cancelled deterministically");
+            assert!(
+                cancelled.is_err(),
+                "{phase} must be cancelled deterministically"
+            );
             assert_eq!(
                 state.pool.status().size,
                 0,
                 "{phase} must discard its connection on cancellation"
             );
-            let recovered = checkout(&state).await.expect("pool recovers after cancellation");
+            let recovered = checkout(&state)
+                .await
+                .expect("pool recovers after cancellation");
             drop(recovered);
         }
     }
