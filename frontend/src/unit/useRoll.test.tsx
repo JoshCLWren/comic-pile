@@ -10,11 +10,16 @@ import {
 } from '../hooks/useRoll'
 import { rollApi } from '../services/api-roll'
 import { cast } from '../utils/cast'
-import { applyCommittedRollDie, invalidateAfterRollDieModeUpdate } from '../query/cacheEffects'
+import {
+  applyCommittedRollDie,
+  invalidateAfterRollDieModeUpdate,
+  markRollSilentRefresh,
+} from '../query/cacheEffects'
 
 vi.mock('../query/cacheEffects', () => ({
   invalidateAfterRollDieModeUpdate: vi.fn().mockResolvedValue(undefined),
   applyCommittedRollDie: vi.fn(),
+  markRollSilentRefresh: vi.fn(),
 }))
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -100,6 +105,24 @@ it('seeds the committed die from the write before the refetch (#6029)', async ()
   vi.mocked(applyCommittedRollDie).mockClear()
   await setupMutation(useSetDie, 12)
   expect(applyCommittedRollDie).toHaveBeenCalledWith(expect.anything(), 12)
+})
+
+it('marks only a roll with no passed series for a silent pool refresh (#6107)', async () => {
+  vi.mocked(markRollSilentRefresh).mockClear()
+  // SAFETY: only the snooze identity is read from these mocked offer responses.
+  mockedRollApi.roll.mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({
+    die_size: 6,
+    snoozed_thread_id: null,
+  }))
+  await setupMutation(useRoll, undefined)
+  expect(markRollSilentRefresh).toHaveBeenCalledTimes(1)
+
+  mockedRollApi.roll.mockResolvedValueOnce(cast<Awaited<ReturnType<typeof mockedRollApi.roll>>>({
+    die_size: 8,
+    snoozed_thread_id: 1,
+  }))
+  await setupMutation(useRoll, undefined)
+  expect(markRollSilentRefresh).toHaveBeenCalledTimes(1)
 })
 
 it('replays a Roll Again whose committed response was lost, once (#6029)', async () => {

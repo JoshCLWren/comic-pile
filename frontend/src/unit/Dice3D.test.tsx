@@ -566,7 +566,8 @@ it('draws center-cropped exact covers into every occupied comic face', async () 
   const { container } = render(<Dice3D sides={6} value={3} faceArt={art} />)
   const root = container.querySelector('.dice-3d')
   expect(diceMock.drawImageCalls).toHaveLength(0)
-  expect(diceMock.contextText).toContain('Loading…')
+  expect(diceMock.contextText).not.toContain('Loading…')
+  expect(diceMock.contextText).toEqual(expect.arrayContaining(['1', '2', '3', '4', '5', '6']))
   expect(root).toHaveAttribute('data-art-ready', 'false')
 
   act(() => {
@@ -599,12 +600,13 @@ it('distinguishes missing artwork from unused faces on the atlas', () => {
   })
 
   expect(diceMock.drawImageCalls).toHaveLength(1)
-  expect(diceMock.contextText).toContain('No art')
+  expect(diceMock.contextText).toContain('1')
   expect(diceMock.contextText).toContain('—')
-  expect(diceMock.contextText).not.toContain('2')
+  expect(diceMock.contextText).not.toContain('No art')
+  expect(diceMock.contextText).not.toContain('Loading…')
 })
 
-it('keeps the loading placeholder when a cover request fails', async () => {
+it('shows number fallback when a cover request fails', async () => {
   const images = stubDiceImages()
   const { container } = render(
     <Dice3D
@@ -622,16 +624,77 @@ it('keeps the loading placeholder when a cover request fails', async () => {
     />,
   )
 
-  expect(diceMock.contextText).toContain('Loading…')
+  expect(diceMock.contextText).toContain('1')
+  expect(diceMock.contextText).not.toContain('Loading…')
   expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'false')
 
   act(() => { images.instances[0]?.fail() })
 
   expect(diceMock.drawImageCalls).toHaveLength(0)
-  expect(diceMock.contextText).toContain('Loading…')
+  expect(diceMock.contextText).toContain('1')
+  expect(diceMock.contextText).not.toContain('Loading…')
   await waitFor(() =>
     expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'true'),
   )
+})
+
+it('shows numeric face labels during d2 cover loading and preserves fallback on error', async () => {
+  const images = stubDiceImages()
+  const { container } = render(
+    <Dice3D
+      sides={2}
+      value={1}
+      faceArt={[
+        { face: 1, issueId: 10, threadId: 1, coverUrl: 'https://covers.test/d2-face-1.jpg', identityLabel: 'Face 1' },
+        { face: 2, issueId: 11, threadId: 2, coverUrl: 'https://covers.test/d2-face-2.jpg', identityLabel: 'Face 2' },
+      ]}
+    />,
+  )
+
+  expect(diceMock.contextText).toContain('1')
+  expect(diceMock.contextText).toContain('2')
+  expect(diceMock.contextText).not.toContain('Loading…')
+  expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'false')
+
+  act(() => { images.instances[0]?.load() })
+  act(() => { images.instances[1]?.fail() })
+
+  expect(diceMock.drawImageCalls).toHaveLength(1)
+  expect(diceMock.contextText).toContain('2')
+  expect(diceMock.contextText).not.toContain('Loading…')
+  await waitFor(() =>
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'true'),
+  )
+})
+
+it('shows numeric face labels during cover loading across denominations', () => {
+  for (const sides of [4, 6, 8, 10, 12, 20] as const) {
+    diceMock.contextText = []
+    diceMock.drawImageCalls = []
+    diceMock.textureUpdates = 0
+    const images = stubDiceImages()
+    const art = Array.from({ length: sides }, (_, index) => ({
+      face: index + 1,
+      issueId: index + 1,
+      threadId: index + 1,
+      coverUrl: `https://covers.test/d${sides}-face-${index + 1}.jpg`,
+      identityLabel: `Face ${index + 1}`,
+    }))
+
+    const { unmount } = render(<Dice3D sides={sides} value={1} faceArt={art} />)
+
+    expect(diceMock.contextText).not.toContain('Loading…')
+    expect(diceMock.contextText).toContain('1')
+    expect(diceMock.contextText).toContain(String(sides))
+
+    act(() => {
+      for (const image of images.instances) image.fail()
+    })
+
+    expect(diceMock.contextText).not.toContain('Loading…')
+    expect(diceMock.contextText).toContain('1')
+    unmount()
+  }
 })
 
 it('replaces artwork and disposes the previous GPU texture', () => {

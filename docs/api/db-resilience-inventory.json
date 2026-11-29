@@ -310,7 +310,7 @@
         "query",
         "transactional-mutation"
       ],
-      "route_count": 22,
+      "route_count": 23,
       "sample_routes": [
         "POST /api/bug-reports/",
         "GET /api/threads/{thread_id}",
@@ -325,6 +325,7 @@
         "dependencies",
         "factory_github_oauth",
         "factory_github_runs",
+        "reader_stats",
         "releases",
         "story_arc_groups",
         "threads"
@@ -350,7 +351,7 @@
       "operation_semantics": [
         "transactional-mutation"
       ],
-      "route_count": 21,
+      "route_count": 22,
       "sample_routes": [
         "GET /api/v1/threads/excluded/threads",
         "POST /api/v1/threads/reactivate",
@@ -538,8 +539,8 @@
     }
   ],
   "summary": {
-    "live_routes": 217,
-    "covered_routes": 217,
+    "live_routes": 219,
+    "covered_routes": 219,
     "family_count": 11
   }
 }

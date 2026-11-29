@@ -157,6 +157,15 @@ export const queryKeys = {
     list: ({ pageSize, filters }: { pageSize: number; filters?: ActivityFilters }) =>
       ['activity', 'pages', { pageSize, filters: normalizeActivityFilters(filters) }] as const,
   },
+  /**
+   * Reader-owned aggregates derived from the same activity stream as History
+   * (#5694). Invalidated with activity after every read/unread/undo write.
+   */
+  readerStats: {
+    all: ['readerStats'] as const,
+    range: ({ days, timezone }: { days: number; timezone: string }) =>
+      ['readerStats', 'range', { days, timezone }] as const,
+  },
   roll: {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
@@ -167,6 +176,13 @@ export const queryKeys = {
      * describes the pre-write pool and must not be shown as current (#6029).
      */
     committedWriteAt: () => ['roll', 'committed-write-at'] as const,
+    /**
+     * Timestamp of the latest committed write that leaves the pool unchanged
+     * (a plain roll with no passed series). Only that write may reuse the last
+     * ready faces while its reads refresh; snoozes, die changes and other pool
+     * writes must withhold them (#6029/#6107).
+     */
+    silentRefreshAt: () => ['roll', 'silent-refresh-at'] as const,
     eligibleIssueIds: (snoozedThreadIds: readonly number[] = []) =>
       ['roll', 'eligible-issue-ids', [...new Set(snoozedThreadIds)].sort((a, b) => a - b)] as const,
     /**

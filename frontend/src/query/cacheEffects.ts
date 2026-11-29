@@ -260,6 +260,17 @@ export function markRollCommittedWrite(client: QueryClient): void {
   client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
 }
 
+/**
+ * Mark a committed write whose pool is unchanged (a plain roll, with no passed
+ * series). The board may hold its last ready faces while the reads refresh;
+ * every other write leaves this marker older than the committed write and must
+ * withhold stale faces until a fresh read lands (#6029/#6107).
+ */
+export function markRollSilentRefresh(client: QueryClient): void {
+  const writtenAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt()) ?? 0
+  client.setQueryData(queryKeys.roll.silentRefreshAt(), writtenAt)
+}
+
 export function applyCommittedRollDie(client: QueryClient, die: number): void {
   markRollCommittedWrite(client)
   if (!DICE_LADDER.includes(die)) return
@@ -331,6 +342,8 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
     client.resetQueries({ queryKey: queryKeys.excluded.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    // Reader Stats is derived from the same completed reads as History.
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
@@ -518,6 +531,7 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.undo.all }),
     // Undo restores read state, ratings, blockers, and history across views.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
@@ -1284,6 +1298,8 @@ async function invalidateReadingEligibility(
     // Reading/rating actions emit logical history entries surfaced by the
     // owner-scoped Activity (History) view.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    // Reader Stats is derived from the same completed reads (#5694).
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
   ])
 }
 

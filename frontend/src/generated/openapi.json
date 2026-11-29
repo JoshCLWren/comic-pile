@@ -1582,6 +1582,29 @@
         ],
         "type": "object"
       },
+      "CalendarDay": {
+        "properties": {
+          "date": {
+            "description": "Reader-local date in `YYYY-MM-DD` form.",
+            "type": "string"
+          },
+          "reads": {
+            "description": "Completed reads on this date, including zero days.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "weekday": {
+            "description": "Short local weekday name, so the calendar is readable without color.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "weekday",
+          "reads"
+        ],
+        "type": "object"
+      },
       "CanonicalCorrection": {
         "properties": {
           "canonical_value": {
@@ -12691,6 +12714,99 @@
         ],
         "type": "object"
       },
+      "ReaderStatsResponse": {
+        "properties": {
+          "average_rating": {
+            "description": "Mean of the latest effective rating per issue; `null` without ratings.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "calendar": {
+            "description": "Every date in the range with its read count, including zero days.",
+            "items": {
+              "$ref": "#/components/schemas/CalendarDay"
+            },
+            "type": "array"
+          },
+          "coverage_note": {
+            "description": "Truthful coverage note for legacy rows that lack an owned issue id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_streak": {
+            "description": "Consecutive reader-local dates ending today, or yesterday before\ntoday's first read. Unlike `longest_streak`, this is independent of the\nselected range: a short range must not truncate an active streak.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "distinct_issues": {
+            "description": "Distinct owned issues with a completed read in the selected range.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "from": {
+            "description": "Inclusive reader-local start date of the selected range.",
+            "type": "string"
+          },
+          "has_any_history": {
+            "description": "Whether this reader has any recorded activity at all, so an empty\nperiod can be distinguished from a reader with no History (#5694).",
+            "type": "boolean"
+          },
+          "longest_streak": {
+            "description": "Longest consecutive run of reading days in the selected range.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "rated_issues": {
+            "description": "Issues with a recorded rating, corrected ratings counted once per issue.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "timezone": {
+            "description": "IANA time zone used for all day boundaries.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Inclusive reader-local end date of the selected range.",
+            "type": "string"
+          },
+          "today_read": {
+            "description": "Whether the reader has a completed read on the local `today`.",
+            "type": "boolean"
+          },
+          "top_series": {
+            "description": "Most-read owned series in the range, bounded to ten rows.",
+            "items": {
+              "$ref": "#/components/schemas/TopSeries"
+            },
+            "type": "array"
+          },
+          "total_reads": {
+            "description": "Completed reading actions in the selected range (re-reads included).",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "has_any_history",
+          "current_streak",
+          "longest_streak",
+          "today_read",
+          "total_reads",
+          "distinct_issues",
+          "calendar",
+          "top_series",
+          "rated_issues"
+        ],
+        "type": "object"
+      },
       "ReadingBoundaryBatchRequest": {
         "properties": {
           "thread_ids": {
@@ -19565,6 +19681,36 @@
           "access_token",
           "refresh_token",
           "token_type"
+        ],
+        "type": "object"
+      },
+      "TopSeries": {
+        "properties": {
+          "distinct_issues": {
+            "description": "Distinct owned issues read in the selected range.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "read_count": {
+            "description": "Completed reads in the selected range.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "thread_id": {
+            "description": "Owned thread id, safe to link to `/thread/{id}`.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Current title of the reader-owned series.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "title",
+          "read_count",
+          "distinct_issues"
         ],
         "type": "object"
       },
@@ -27789,6 +27935,76 @@
         "summary": "Documentation-only operation used to emit the generated OpenAPI contract.",
         "tags": [
           "queue-orders"
+        ]
+      }
+    },
+    "/api/v2/readerStats": {
+      "get": {
+        "operationId": "reader_stats_documentation",
+        "parameters": [
+          {
+            "description": "Inclusive reader-local start date (YYYY-MM-DD)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive reader-local end date (YYYY-MM-DD)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Days ending today when no range is supplied",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "IANA time zone for all day boundaries",
+            "in": "query",
+            "name": "timezone",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderStatsResponse"
+                }
+              }
+            },
+            "description": "Owner-scoped reader statistics"
+          },
+          "400": {
+            "description": "Invalid date range, days or time zone"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "reader-stats"
         ]
       }
     },

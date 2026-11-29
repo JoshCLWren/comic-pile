@@ -60,6 +60,7 @@ const CreatorDetailPage = lazyRoute('creatorDetail')
 const CreatorComparisonPage = lazyRoute('creatorComparison')
 const CreatorsPage = lazyRoute('creators')
 const HistoryPage = lazyRoute('history')
+const ReaderStatsPage = lazyRoute('readerStats')
 const SessionPage = lazyRoute('session')
 const CrossoversPage = lazyRoute('crossovers')
 const CrossoverDetailPage = lazyRoute('crossoverDetail')
@@ -616,6 +617,15 @@ function AppRoutes() {
             <ServiceUnavailableWrapper>
               <AuthenticatedLayout onBugReportSubmit={submit}>
                 <HistoryPage />
+              </AuthenticatedLayout>
+            </ServiceUnavailableWrapper>
+          </ProtectedRoute>
+        } />
+        <Route path="/reader-stats" element={
+          <ProtectedRoute>
+            <ServiceUnavailableWrapper>
+              <AuthenticatedLayout onBugReportSubmit={submit}>
+                <ReaderStatsPage />
               </AuthenticatedLayout>
             </ServiceUnavailableWrapper>
           </ProtectedRoute>
