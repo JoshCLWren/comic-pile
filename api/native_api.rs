@@ -1769,6 +1769,42 @@ mod tests {
     }
 
     #[tokio::test]
+    #[tokio::test]
+    async fn v2_thread_reactivate_ingress_reaches_rust_not_the_404_fallback() {
+        // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom
+        // method shares the `/api/v2/threads/{thread_id}` entry. The POST
+        // method must be merged into that entry here or the fallback returns
+        // the Rust JSON 404 before the dispatched handler can authenticate.
+        for (method, uri) in [
+            ("POST", "/api/v2/threads/42:reactivate"),
+            ("PATCH", "/api/v2/threads/42"),
+            ("DELETE", "/api/v2/threads/42"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(
+                response.headers().get("x-comicpile-api-runtime").unwrap(),
+                "rust",
+                "{method} {uri} runtime header"
+            );
+            assert_ne!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "{method} {uri} must reach Rust dispatch, not the 404 fallback"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn v2_reading_order_group_ingress_reaches_rust_and_old_v1_is_404() {
         // #5711: the membership operations moved to v2 URLs. Register them in
         // this Vercel entry table or the fallback returns the Rust JSON 404
