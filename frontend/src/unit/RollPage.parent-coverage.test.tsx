@@ -393,6 +393,31 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'cancel rating' }))
   })
 
+  it('returns from an unrelated manual pick to the existing pending rating without a Roll mutation', async () => {
+    const user = userEvent.setup()
+    bootstrapData.pending_thread_id = 2
+    bootstrapData.last_rolled_result = 4
+    bootstrapData.active_thread = { id: 2, title: 'Pending Comic', format: 'Comic', issues_remaining: 2, queue_position: 1, total_issues: 8, issue_id: 21, issue_number: '4', next_issue_id: 22 }
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4'))
+    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    const picker = screen.getAllByRole('combobox').at(-1)!
+    await user.click(picker)
+    await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
+    await user.click(screen.getByRole('button', { name: 'Open issue card' }))
+    expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
+    expect(screen.queryByTestId('rating-thread-metadata')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
+    expect(screen.getByTestId('rating-thread-metadata')).toHaveTextContent('Pending Comic:4')
+    expect(spies.setPending).not.toHaveBeenCalled()
+    expect(spies.roll).not.toHaveBeenCalled()
+    expect(spies.rate).not.toHaveBeenCalled()
+    expect(spies.dismissPending).not.toHaveBeenCalled()
+    expect(spies.setDie).not.toHaveBeenCalled()
+    expect(spies.snooze).not.toHaveBeenCalled()
+  })
+
   it('leaves for the queue from the header chrome without dropping the pending read', async () => {
     const user = userEvent.setup()
     render(<RollPage />)
