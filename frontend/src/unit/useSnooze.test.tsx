@@ -95,6 +95,7 @@ describe('snooze hooks', () => {
       await act(async () => await snooze.result.current.mutate(7))
 
       expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(1)
+      expect(protectedRollMutationApi.snooze).toHaveBeenCalledWith(7)
       expect(rollBootstrapApi.get).toHaveBeenCalledTimes(1)
       expect(reconciled).toHaveBeenCalledTimes(1)
       expect(invalidateRollResourcesAfterSnooze).toHaveBeenCalledWith(client)
@@ -236,11 +237,34 @@ describe('snooze hooks', () => {
     expect(snooze.result.current.isError).toBe(false)
   })
 
-  it('surfaces the original failure when the replay is also lost (#6029)', async () => {
+  it('reconciles a committed snooze when the replay is also lost (#6029)', async () => {
     const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
       code: 'ECONNABORTED',
     })
     protectedRollMutationApi.snooze.mockRejectedValue(timeout)
+    rollBootstrapApi.get
+      .mockResolvedValueOnce(bootstrapState(9))
+      .mockResolvedValueOnce(bootstrapState(null))
+
+    const snooze = renderSnooze()
+    let outcome: Awaited<ReturnType<typeof snooze.result.current.mutate>> | undefined
+    await act(async () => {
+      outcome = await snooze.result.current.mutate(7)
+    })
+
+    expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
+    expect(rollBootstrapApi.get).toHaveBeenCalledTimes(2)
+    expect(globalThis.document.cookie).toContain('%5B7%5D')
+    expect(outcome).toEqual({ response: undefined, refreshed: true, refreshError: null })
+    expect(snooze.result.current.isError).toBe(false)
+  })
+
+  it('surfaces the original failure when reconciliation still shows the passed series pending', async () => {
+    const timeout = Object.assign(new Error('timeout of 10000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
+    protectedRollMutationApi.snooze.mockRejectedValue(timeout)
+    rollBootstrapApi.get.mockResolvedValue(bootstrapState(7))
 
     const snooze = renderSnooze()
     await act(async () => {
@@ -248,9 +272,8 @@ describe('snooze hooks', () => {
     })
 
     expect(protectedRollMutationApi.snooze).toHaveBeenCalledTimes(2)
-    // Nothing is published as if it were fresh.
-    expect(rollBootstrapApi.get).not.toHaveBeenCalled()
-    expect(invalidateRollResourcesAfterSnooze).not.toHaveBeenCalled()
+    expect(rollBootstrapApi.get).toHaveBeenCalledTimes(1)
+    expect(globalThis.document.cookie).not.toContain('%5B7%5D')
     expect(snooze.result.current.isError).toBe(true)
   })
 
