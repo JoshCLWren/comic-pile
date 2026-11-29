@@ -398,6 +398,14 @@ async function assertPopulatedRollCockpit(
   await assertDeterministicRollArtwork(gallery, artwork)
   const active = gallery.locator('.roll-cover-center')
   const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
+  // Candidate inspection may have scrolled the shared root scroller to reveal
+  // the arrow buttons; return to the top so pointer swipes land on the track.
+  await page.evaluate(() => {
+    const root = document.getElementById('root')
+    if (root) root.scrollTop = 0
+    window.scrollTo(0, 0)
+  })
+  await settleRender(page)
   const expectedThreadIds = await gallery.locator('[data-roll-face]').evaluateAll((faces) =>
     faces.map((face) => face.getAttribute('data-roll-thread-id') ?? ''))
   expect(expectedThreadIds).not.toContain('')
