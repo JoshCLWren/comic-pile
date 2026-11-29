@@ -94,7 +94,9 @@ async fn get(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Val
         .unwrap();
     (
         status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            json!({ "raw": String::from_utf8_lossy(&bytes).to_string() })
+        }),
     )
 }
 
