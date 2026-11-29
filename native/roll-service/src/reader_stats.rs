@@ -96,6 +96,9 @@ pub struct ReaderStatsResponse {
     pub to: String,
     /// IANA time zone used for all day boundaries.
     pub timezone: String,
+    /// Whether this reader has any recorded activity at all, so an empty
+    /// period can be distinguished from a reader with no History (#5694).
+    pub has_any_history: bool,
     /// Consecutive days ending today, or yesterday before today's first read.
     pub current_streak: i32,
     /// Longest consecutive run of reading days in the selected range.
@@ -125,6 +128,7 @@ struct StatsPayload {
     to: String,
     today: String,
     timezone: String,
+    has_any_history: bool,
     calendar: Vec<CalendarDay>,
     reading_days: Vec<String>,
     range_reading_days: Vec<String>,
@@ -283,8 +287,8 @@ legacy AS (
     SELECT count(*)::int AS value
       FROM events e CROSS JOIN scan_window w
      WHERE e.user_id = $1
-       AND e.timestamp >= (w.horizon_from::timestamp AT TIME ZONE $5::text)
-       AND e.timestamp < ((w.horizon_to + 1)::timestamp AT TIME ZONE $5::text)
+       AND e.timestamp >= (w.from_date::timestamp AT TIME ZONE $5::text)
+       AND e.timestamp < ((w.to_date + 1)::timestamp AT TIME ZONE $5::text)
        AND e.issue_id IS NULL
        AND (e.type = 'issue_read'
             OR (e.type = 'rate' AND COALESCE(e.issues_read, 0) = 1
