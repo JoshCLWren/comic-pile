@@ -173,7 +173,7 @@ async fn seed_identity(
     conn.query_one(
         "INSERT INTO external_identities
            (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at)
-         VALUES ('comicvine','issue',$1,NULL,$2::json,NOW(),NOW())
+         VALUES ('comicvine','issue',$1,NULL,$2::text::json,NOW(),NOW())
          ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity
          DO UPDATE SET metadata_json=EXCLUDED.metadata_json, updated_at=NOW()
          RETURNING id",
@@ -526,6 +526,7 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
 
 #[tokio::test]
 async fn invalid_pagination_and_unknown_issue_ids_are_rejected() {
+    let _ = tracing_subscriber::fmt::try_init();
     let (state, _guard) = database().await;
     let reader = register(&state, "arc-validation").await;
     let (status, body) = authed(
