@@ -215,13 +215,14 @@ jobs:
           node-version: '24'
       - name: Reject newly introduced non-AIP v2 URL shapes
         run: node scripts/check_v2_aip_shapes.mjs
-      # The census is built in memory (nothing generated is committed); this
-      # still fails on route-logic errors and a stale retirement allowlist.
-      - name: Verify the all-version live route census logic and retirement allowlist
+      # The census and retirement allowlist are derived in memory (nothing
+      # generated is committed); this fails on route-logic errors and on any
+      # new first-party v1 call or v1 route registration without a curated owner.
+      - name: Verify the all-version live route census logic and owners
         run: node scripts/generate_live_route_census.mjs --check
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs
-      - run: node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs
+      - run: node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
 
   build:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
@@ -811,10 +812,32 @@ jobs:
             pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
           )
 
+  file-size-ratchet:
+    name: File Size Ratchet
+    # Cheap and required on every event: new source files stay <= 500 lines and
+    # oversize files only shrink (baseline records in .file-size-baseline/).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Growth that already landed on the base branch is upstream, not PR growth.
+      FILE_SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch PR base revision
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+      - name: Test file size ratchet
+        run: python3 -m unittest discover -s tests -p test_check_file_size.py
+      - name: Check file sizes
+        run: python3 scripts/check_file_size.py
+
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
     if: always()
     steps:
       - name: Check job results
@@ -829,6 +852,7 @@ jobs:
               "${{ needs.factory-fast-contracts.result }}" \
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
               "${{ needs.dependency-integrity.result }}" \
               "${{ needs.factory-actionlint.result }}" \
               "${{ needs.factory-shellcheck.result }}"; do
@@ -846,6 +870,7 @@ jobs:
           echo "Rust default route discovery: ${{ needs.rust-ingress.result }}"
           echo "Route fragment guard: ${{ needs.route-fragment-guard.result }}"
           echo "Conflict markers: ${{ needs.conflict-markers.result }}"
+          echo "File size ratchet: ${{ needs.file-size-ratchet.result }}"
           echo "Dependency integrity: ${{ needs.dependency-integrity.result }}"
           echo "Docs code paths: ${{ needs.docs-code-paths.result }}"
           echo "Node script tests: ${{ needs.script-checks.result }}"
@@ -867,6 +892,7 @@ jobs:
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
              [ "${{ needs.route-fragment-guard.result }}" != "success" ] || \
              [ "${{ needs.conflict-markers.result }}" != "success" ] || \
+             [ "${{ needs.file-size-ratchet.result }}" != "success" ] || \
              [ "${{ needs.dependency-integrity.result }}" != "success" ] || \
              [ "${{ needs.docs-code-paths.result }}" != "success" ] || \
              [ "${{ needs.script-checks.result }}" != "success" ] || \

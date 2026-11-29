@@ -11,8 +11,8 @@ import type { RollBootstrapThread } from '../types/rollBootstrap'
 type ThreadPoolProps = Parameters<typeof ThreadPool>[0]
 
 const pool: RollBootstrapThread[] = [
-  { id: 1, title: 'Series 1', format: 'Comic', issue_id: 100, issue_number: '1' },
-  { id: 2, title: 'Series 2', format: 'Comic', issue_id: 200, issue_number: '1' },
+  { id: 1, title: 'Series 1', issue_id: 100, issue_number: '1' },
+  { id: 2, title: 'Series 2', issue_id: 200, issue_number: '1' },
 ]
 
 const baseProps: ThreadPoolProps = {

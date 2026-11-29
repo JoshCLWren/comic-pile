@@ -147,8 +147,8 @@ async fn seed_strict_wait(state: &Arc<AppState>, owner: i32) -> (i32, i32, i32) 
     let conn = state.pool.get().await.unwrap();
     let sources = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at)
-             VALUES ($1,'comic',1,1,'active',$2,NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at)
+             VALUES ($1,1,1,'active',$2,NOW()) RETURNING id",
             &[&"Fourth World", &owner],
         )
         .await
@@ -156,8 +156,8 @@ async fn seed_strict_wait(state: &Arc<AppState>, owner: i32) -> (i32, i32, i32) 
         .get(0);
     let waiting: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at)
-             VALUES ($1,'comic',1,2,'active',$2,NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at)
+             VALUES ($1,1,2,'active',$2,NOW()) RETURNING id",
             &[&"JLI", &owner],
         )
         .await

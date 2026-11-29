@@ -238,3 +238,6 @@ docs/typing/mypy-inventory.json
 
 # Generated nginx ingress for make docker-test-up
 /.docker-test-ingress.conf
+
+# Derived in memory by scripts/generate_live_route_census.mjs; never committed.
+/docs/api/v1-retirement-allowlist.json

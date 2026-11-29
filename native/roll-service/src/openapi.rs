@@ -48,6 +48,7 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
         crate::reader_stats::reader_stats_documentation,
+        crate::image_proxy::image_proxy_documentation,
         crate::bootstrap::bootstrap_documentation,
         crate::bootstrap::initialize_session_documentation,
         crate::dice_api::manual_die_documentation,
@@ -1000,7 +1001,6 @@ mod tests {
             &[
                 "id",
                 "title",
-                "format",
                 "issues_remaining",
                 "queue_position",
                 "last_rolled_result",
@@ -1032,7 +1032,7 @@ mod tests {
         assert_fields(
             &document,
             "BootstrapThreadSummary",
-            &["id", "title", "format", "last_activity_at", "tags"],
+            &["id", "title", "last_activity_at", "tags"],
         );
         assert_fields(
             &document,

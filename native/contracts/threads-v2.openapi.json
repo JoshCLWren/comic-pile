@@ -394,12 +394,16 @@
         "description": "Body of `POST /api/v1/threads/`.",
         "required": [
           "title",
-          "format",
           "issues_remaining"
         ],
         "properties": {
           "format": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
+            "deprecated": true
           },
           "is_test": {
             "type": "boolean"
@@ -436,7 +440,6 @@
         "required": [
           "id",
           "title",
-          "format",
           "issues_remaining",
           "queue_position",
           "status",
@@ -464,9 +467,6 @@
             ]
           },
           "created_at": {
-            "type": "string"
-          },
-          "format": {
             "type": "string"
           },
           "id": {
@@ -595,7 +595,8 @@
               "string",
               "null"
             ],
-            "description": "Format observed by the client."
+            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
+            "deprecated": true
           },
           "manual_creator_credits": {
             "type": [
@@ -641,7 +642,8 @@
               "string",
               "null"
             ],
-            "description": "New format; normalized to the reader's canonical vocabulary."
+            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
+            "deprecated": true
           },
           "is_test": {
             "type": [
@@ -698,7 +700,6 @@
         "required": [
           "id",
           "title",
-          "format",
           "issues_remaining",
           "queue_position",
           "status",
@@ -716,9 +717,6 @@
             }
           },
           "created_at": {
-            "type": "string"
-          },
-          "format": {
             "type": "string"
           },
           "id": {

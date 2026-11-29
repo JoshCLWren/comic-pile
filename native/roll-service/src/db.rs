@@ -1106,9 +1106,9 @@ mod resilience_matrix_tests {
     const SEED: &str = r#"
         INSERT INTO users (id, username) VALUES (1, 'resilience-reader');
         INSERT INTO threads
-            (id, user_id, title, format, status, issues_remaining, reading_progress,
+            (id, user_id, title, status, issues_remaining, reading_progress,
              queue_position, queue_position_is_manual, is_blocked, total_issues)
-        VALUES (10, 1, 'Resilience run', 'Comic', 'active', 2, 'in_progress', 1,
+        VALUES (10, 1, 'Resilience run', 'active', 2, 'in_progress', 1,
                 false, false, 2);
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (101, 10, '1', 'unread', now(), 1),
