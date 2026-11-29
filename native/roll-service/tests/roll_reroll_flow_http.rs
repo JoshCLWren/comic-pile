@@ -331,19 +331,21 @@ fn rollable_threads(bootstrap: &Value) -> Vec<i32> {
         .collect()
 }
 
+/// Seed the pending pair directly for a deterministic Roll fixture. The
+/// retired thread-selection route is gone; tests only need committed pending
+/// state, not a selection HTTP mutation.
 async fn manual_pick(reader: &Reader, thread_id: i32) {
-    let (status, body) = reader
-        .send(
-            "POST",
-            &format!("/api/v1/threads/{thread_id}/set-pending"),
-            None,
-            &[],
+    let client = reader.state.pool.get().await.unwrap();
+    client
+        .execute(
+            "UPDATE sessions s SET pending_thread_id = $1,
+                pending_thread_updated_at = NOW(),
+                pending_issue_id = (SELECT next_unread_issue_id FROM threads WHERE id = $1)
+             WHERE s.user_id = (SELECT user_id FROM threads WHERE id = $1)",
+            &[&thread_id],
         )
-        .await;
-    assert!(
-        status.is_success(),
-        "manual pick {thread_id}: {status} {body}"
-    );
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -778,7 +780,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
             .find(|id| **id != pending && **id != passed)
             .unwrap()
     };
-    let supersede: [&str; 4] = ["manual die", "set-pending", "setCurrentIssue", "dismiss"];
+    let supersede: [&str; 3] = ["manual die", "setCurrentIssue", "dismiss"];
     for decision in supersede {
         reader.reset_dice().await;
         let (passed, pending) = roll_then_roll_again(&reader).await;
@@ -788,18 +790,6 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
             "manual die" => {
                 reader.manual(12).await;
                 Some(pending)
-            }
-            "set-pending" => {
-                let (status, body) = reader
-                    .send(
-                        "POST",
-                        &format!("/api/v1/threads/{picked}/set-pending"),
-                        None,
-                        &[],
-                    )
-                    .await;
-                assert_eq!(status, StatusCode::OK, "set-pending: {body}");
-                Some(picked)
             }
             "setCurrentIssue" => {
                 let (status, body) = reader
