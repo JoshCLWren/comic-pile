@@ -378,6 +378,8 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await card.getByTestId('comic-mapping-map').click()
   const dialog = page.getByRole('dialog', { name: 'Find ComicVine Match' })
   await expect(dialog).toBeVisible()
+  await dialog.getByRole('textbox').fill('Synthetic Series overall')
   await expect(dialog.getByText('Synthetic Volume', { exact: false })).toBeVisible()
+  await dialog.getByRole('button').filter({ hasText: 'Synthetic Volume' }).click()
   await expect(dialog.getByText(/Synthetic Overall 109/)).toBeVisible()
 })
