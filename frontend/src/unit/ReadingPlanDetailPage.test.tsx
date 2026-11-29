@@ -135,6 +135,7 @@ const laterIssue = {
 }
 
 const readerView: ReadingPlanReaderView = {
+    reading_list_id: null,
     plan_id: 12,
     name: 'Age of Apocalypse',
     ordering_mode: 'informational',
@@ -293,7 +294,7 @@ describe('ReadingPlanDetailPage', () => {
   it('opens a linked Reading List directly instead of the obsolete plan editor', async () => {
     mockGetReader.mockResolvedValue({
       ...readerView,
-      execution_mode: 'option_e',
+      reading_list_id: 2,
       sources: [
         { ...readerView.sources[0], raw_source_path: 'custom-cbl:9999', display_name: null },
         { ...readerView.sources[0], id: 2, raw_source_path: 'custom-cbl:2', display_name: 'Mignolaverse' },
@@ -307,10 +308,10 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Edit plan' })).not.toBeInTheDocument()
   })
 
-  it('does not expose legacy Plan mutation controls for an unresolved Option E List', async () => {
+  it('does not expose legacy Plan mutation controls for an unresolved Reading List', async () => {
     mockGetReader.mockResolvedValue({
       ...readerView,
-      execution_mode: 'option_e',
+      reading_list_id: 9999,
       sources: [{ ...readerView.sources[0], raw_source_path: 'custom-cbl:9999', display_name: null }],
     })
     renderPage()
@@ -321,8 +322,8 @@ describe('ReadingPlanDetailPage', () => {
     expect(screen.getByText(/owned Reading List link is required/)).toBeInTheDocument()
   })
 
-  it('keeps legacy Add from CBL controls only for the legacy reader', async () => {
-    mockGetReader.mockResolvedValue({ ...readerView, execution_mode: 'legacy' })
+  it('keeps legacy Add from CBL controls only for a Plan with no Reading List', async () => {
+    mockGetReader.mockResolvedValue({ ...readerView })
     renderPage()
     expect(await screen.findByRole('button', { name: 'Edit plan' })).toBeInTheDocument()
     expect(screen.getByTestId('add-from-cbl')).toBeInTheDocument()
@@ -431,7 +432,8 @@ describe('ReadingPlanDetailPage', () => {
       ...readerView,
       name: 'Mignolaverse',
       ordering_mode: 'strict_sequential',
-      execution_mode: 'option_e',
+      reading_list_id: 2,
+      sources: [{ ...readerView.sources[0], raw_source_path: 'custom-cbl:2', display_name: 'Mignolaverse' }],
       progress: { total_issues: 100, read_issues: 82 },
       available_now: [],
       blocked_next: Array.from({ length: 8 }, (_, index) => ({
