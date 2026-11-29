@@ -323,6 +323,15 @@ fn bad_request(detail: impl Into<String>) -> ApiError {
     ApiError::BadRequest(detail.into())
 }
 
+/// Truthful coverage note for legacy read rows that lack an owned issue id.
+fn coverage_note(undated_reads: i32) -> Option<String> {
+    (undated_reads > 0).then(|| {
+        format!(
+            "{undated_reads} legacy read record(s) in this period have no owned issue and are excluded."
+        )
+    })
+}
+
 /// Parse a strict reader-local calendar date.
 fn local_date(value: &str, field: &str) -> Result<NaiveDate, ApiError> {
     if value.len() != 10 {
@@ -471,14 +480,7 @@ pub async fn reader_stats(
     let range_days = parse_days(&payload.range_reading_days);
     let today = local_date(&payload.today, "today")?;
     let today_read = reading_days.contains(&today);
-    let coverage_note = if payload.undated_reads > 0 {
-        Some(format!(
-            "{} legacy read record(s) in this period have no owned issue and are excluded.",
-            payload.undated_reads
-        ))
-    } else {
-        None
-    };
+    let coverage_note = coverage_note(payload.undated_reads);
 
     Ok(Json(ReaderStatsResponse {
         from: payload.from,
@@ -522,6 +524,15 @@ pub fn reader_stats_documentation() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coverage_note_is_truthful_only_for_excluded_legacy_rows() {
+        assert_eq!(coverage_note(0), None);
+        let note = coverage_note(2).expect("excluded legacy rows produce a note");
+        assert!(note.contains("in this period"));
+        assert!(note.contains("no owned issue"));
+        assert!(!note.contains("date"));
+    }
 
     fn query(from: Option<&str>, to: Option<&str>, days: Option<i32>) -> ReaderStatsQuery {
         ReaderStatsQuery {
