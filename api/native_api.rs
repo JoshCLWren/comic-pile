@@ -52,7 +52,7 @@ async fn native_demo() -> Response {
     response
         .headers_mut()
         .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
-    eprintln!("native_roll route=/api/v2/demo-roll runtime=rust status=200");
+    eprintln!("native_api route=/api/v2/demo-roll runtime=rust status=200");
     response
 }
 
@@ -66,7 +66,7 @@ async fn native_metrics(method: Method, OriginalUri(uri): OriginalUri) -> Respon
         .headers_mut()
         .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
     if method == Method::GET {
-        eprintln!("native_roll route={} runtime=rust status=200", path);
+        eprintln!("native_api route={} runtime=rust status=200", path);
     }
     response
 }
@@ -122,7 +122,7 @@ fn resolve_roll_state() -> Result<Arc<AppState>, &'static str> {
                 .map(Arc::new)
                 .map_err(|err| {
                     // ConfigError is a static, credential-free message.
-                    eprintln!("native_roll initialisation failed: {err}");
+                    eprintln!("native_api initialisation failed: {err}");
                     err.0
                 })
         })
@@ -156,7 +156,7 @@ async fn native_dispatch(request: Request) -> Response {
         .headers_mut()
         .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
     eprintln!(
-        "native_roll route={} runtime=rust status={} elapsed_ms={}",
+        "native_api route={} runtime=rust status={} elapsed_ms={}",
         ingress_path,
         result.status().as_u16(),
         started.elapsed().as_millis()
@@ -1893,7 +1893,7 @@ mod tests {
         }
 
         let inner = routes(include_str!("../native/roll-service/src/lib.rs"));
-        let ingress = routes(include_str!("native_roll.rs"));
+        let ingress = routes(include_str!("native_api.rs"));
         assert!(!inner.is_empty() && !ingress.is_empty());
         let missing: Vec<_> = inner.difference(&ingress).collect();
         assert!(
@@ -3179,7 +3179,7 @@ mod tests {
     #[tokio::test]
     async fn custom_cbl_overlap_decisions_ingress_reaches_rust_dispatch() {
         // Both overlap-decision path shapes must be registered in the Vercel
-        // native_roll ingress (not just the inner service) so production
+        // native_api ingress (not just the inner service) so production
         // requests do not fall through to the Rust JSON 404 fallback.
         let cases = [
             ("GET", "/api/v2/reading-lists/26/overlap-decisions"),

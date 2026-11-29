@@ -436,7 +436,7 @@
       "path": "/api/v1/threads/{thread_id}/exclude",
       "version": "v1",
       "owner_issue": 5704,
-      "disposition": "POST /api/v2/queue-exclusions | DELETE /api/v2/queue-exclusions/{exclusion_id}",
+      "disposition": "POST /api/v2/queue-exclusions (source omitted)",
       "rollout_status": "slice-open",
       "needs_owner_issue": false,
       "runtime": "native-rust",

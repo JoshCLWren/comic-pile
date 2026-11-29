@@ -695,7 +695,7 @@
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
       "needs_owner_issue": false,
-      "disposition": "POST /api/v2/queue-exclusions | DELETE /api/v2/queue-exclusions/{exclusion_id}",
+      "disposition": "POST /api/v2/queue-exclusions (source omitted)",
       "rollout_status": "slice-open",
       "notes": "Durable queue exclusion; do not conflate with prerequisite blocking (#5704)."
     },
