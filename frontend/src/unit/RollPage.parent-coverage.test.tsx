@@ -219,7 +219,7 @@ describe('RollPage parent handlers', () => {
     render(<RollPage />)
     await fireEvent.click(screen.getByRole('button', { name: 'thread' }))
     expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Read Now/ }))
     expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
     expect(spies.setPending).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
@@ -240,7 +240,7 @@ describe('RollPage parent handlers', () => {
   it('offers the existing migration dialog for a counter-only manual Roll selection', async () => {
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Read Now/ }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
     expect(screen.queryByTestId('direct-read-issue-panel')).not.toBeInTheDocument()
@@ -254,7 +254,7 @@ describe('RollPage parent handlers', () => {
   it('returns to the direct issue card after successfully setting up tracking', async () => {
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Read Now/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
     expect(screen.getByRole('button', { name: 'complete migration' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'complete migration' }))
@@ -266,7 +266,7 @@ describe('RollPage parent handlers', () => {
   it('closes manual issue tracking without starting an automatic Roll rating', async () => {
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Read Now/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Set up issue tracking' }))
     fireEvent.click(screen.getByRole('button', { name: 'close migration' }))
     await waitFor(() => expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument())
@@ -729,7 +729,7 @@ describe('RollPage parent handlers', () => {
   it('manual Read Now never calls legacy setPending or enters automatic rating mode', async () => {
     render(<RollPage />)
     fireEvent.click(screen.getByRole('button', { name: 'thread' }))
-    fireEvent.click(screen.getByRole('button', { name: /Read Now/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Read Now/ }))
     expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
     expect(spies.setPending).not.toHaveBeenCalled()
     expect(spies.rate).not.toHaveBeenCalled()
