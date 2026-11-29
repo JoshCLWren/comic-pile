@@ -145,6 +145,15 @@ export default function CustomCBLBuilder({
   // submit replays the original commit instead of writing a duplicate list.
   const commitKeyRef = useRef<string | null>(null)
   const undoKeyRef = useRef<string | null>(null)
+  // One seeding path for a freshly loaded, saved, or post-write owned list.
+  const seedEditorFromList = useCallback((list: CustomCBL) => {
+    setDraftBaseline(list)
+    setName(list.name)
+    setDescription(list.description ?? '')
+    setEntries(normalizePositions(list.entries))
+    setMode(list.mode ?? DEFAULT_MODE)
+    setLoadedListId(list.id)
+  }, [])
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
@@ -203,11 +212,7 @@ export default function CustomCBLBuilder({
     // run this effect triggers via setLoadedListId); reseeding then would discard
     // in-progress mode/gate/skip edits before the reader saves them.
     if (list.id === loadedListId) return
-    setDraftBaseline(list)
-    setName(list.name)
-    setDescription(list.description ?? '')
-    setMode(list.mode ?? DEFAULT_MODE)
-    setEntries(normalizePositions(list.entries))
+    seedEditorFromList(list)
     setEntrySearch('')
     const progressIndex = getReadingListProgressIndex(list.entries)
     setEntryPage(Math.floor(progressIndex / ENTRY_PAGE_SIZE))
@@ -221,10 +226,9 @@ export default function CustomCBLBuilder({
     setMoveDestinations({})
     setMoveTargets({})
     setInsertAt(null)
-    setLoadedListId(list.id)
     setMessage(null)
     setExportError(null)
-  }, [detailQuery.data, loadedListId])
+  }, [detailQuery.data, loadedListId, seedEditorFromList])
   // Fresh server data can arrive without changing the list identity (a
   // cross-tab Thread rename, a focus refresh, or an ordinary refetch). Seed
   // above intentionally skips that case to protect in-progress edits, so
@@ -258,11 +262,7 @@ export default function CustomCBLBuilder({
     },
     onSuccess: async (saved, variables) => {
       await applyUpdatedCustomCBL(queryClient, saved)
-      setDraftBaseline(saved)
-      setName(saved.name)
-      setDescription(saved.description ?? '')
-      setEntries(normalizePositions(saved.entries))
-      setMode(saved.mode ?? DEFAULT_MODE)
+      seedEditorFromList(saved)
       setGenericUndo(variables.undo ? { payload: variables.undo, baseline: saved.updated_at } : null)
       setMessage('Custom CBL saved.')
     },
@@ -310,14 +310,9 @@ export default function CustomCBLBuilder({
   const adoptCommittedList = useCallback(async (listId: number) => {
     const fresh = await customCBLApi.get(listId)
     await applyUpdatedCustomCBL(queryClient, fresh)
-    setDraftBaseline(fresh)
-    setName(fresh.name)
-    setDescription(fresh.description ?? '')
-    setEntries(normalizePositions(fresh.entries))
-    setMode(fresh.mode ?? DEFAULT_MODE)
-    setLoadedListId(fresh.id)
+    seedEditorFromList(fresh)
     return fresh
-  }, [queryClient])
+  }, [queryClient, seedEditorFromList])
   const {
     refreshError: listRefreshError,
     refreshCommittedList,
