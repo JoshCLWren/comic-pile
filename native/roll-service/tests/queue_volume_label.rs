@@ -149,6 +149,7 @@ async fn call(ctx: &Ctx, method: &str, path: &str, body: Option<Value>) -> (Stat
 async fn queue_row(ctx: &Ctx, title: &str) -> Value {
     let (status, body) = call(ctx, "GET", "/api/v2/threads", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
+    eprintln!("DEBUG QUEUE BODY: {body:?}");
     body["threads"]
         .as_array()
         .unwrap()
