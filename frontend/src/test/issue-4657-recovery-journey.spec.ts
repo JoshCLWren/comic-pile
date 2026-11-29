@@ -22,8 +22,10 @@ interface SyntheticState {
   duplicatePreviewed: boolean
   duplicateApplied: boolean
   duplicateUndone: boolean
+  cycleErrorArmed: boolean
   cycleRejected: boolean
   reviewCommitted: boolean
+  reviewPayload: unknown
   writes: string[]
 }
 
@@ -36,8 +38,10 @@ function initialState(): SyntheticState {
     duplicatePreviewed: false,
     duplicateApplied: false,
     duplicateUndone: false,
+    cycleErrorArmed: false,
     cycleRejected: false,
     reviewCommitted: false,
+    reviewPayload: null,
     writes: [],
   }
 }
@@ -186,6 +190,66 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     }
     if (path === `/api/v2/reading-lists/${LIST_ID}` && method === 'GET') {
       return route.fulfill(json(syntheticList()))
+    }
+    if (path === `/api/v2/reading-lists/${LIST_ID}` && method === 'PUT') {
+      if (state.cycleErrorArmed) {
+        state.cycleRejected = true
+        return route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: {
+            code: 'reading_list_cycle',
+            message: 'Reading constraint cycle: Synthetic Series #2 → Synthetic Series #1',
+            path: [{
+              source_issue_id: OVERALL_ISSUE, target_issue_id: ARC_LOCAL_ISSUE,
+              source_issue_name: 'Synthetic Series #2', target_issue_name: 'Synthetic Series #1',
+              source_thread_id: THREAD_ID, target_thread_id: THREAD_ID,
+              origin: 'strict order in Synthetic List', prerequisite_origin: null, provenance: [],
+            }],
+          } }),
+        })
+      }
+      state.reviewPayload = route.request().postDataJSON()
+      state.reviewCommitted = true
+      return route.fulfill(json(syntheticList()))
+    }
+    if (path === '/api/v1/issue-identity/cbl-sources') {
+      return route.fulfill(json([{
+        id: 9001, name: 'Synthetic Reviewed Source', source_path: 'synthetic.cbl',
+        source_repository: 'synthetic/cbls', declared_issue_count: 2,
+        content_hash: 'synthetic-hash', revision_sha: 'synthetic-revision',
+      }]))
+    }
+    if (path === '/api/v1/issue-identity/cbl/9001/adoption-preview') {
+      const entries = [
+        {
+          cbl_position: 0, cbl_entry_id: 1, series_name: 'Synthetic Series',
+          issue_number: '105', series_group_id: 'synthetic-group', adoption_class: 'existing',
+          adoption_decision: 'included_existing', adopted: true,
+          resolved_issue_id: OVERALL_ISSUE, resolution_status: 'resolved_exact',
+        },
+        {
+          cbl_position: 1, cbl_entry_id: 2, series_name: 'Synthetic Series',
+          issue_number: '109', series_group_id: 'synthetic-group', adoption_class: 'existing',
+          adoption_decision: 'included_existing', adopted: true,
+          resolved_issue_id: ARC_LOCAL_ISSUE, resolution_status: 'resolved_exact',
+        },
+      ]
+      return route.fulfill(json({
+        source: {
+          source_list_id: 9001, source_repository: 'synthetic/cbls',
+          source_path: 'synthetic.cbl', content_hash: 'synthetic-hash', revision_sha: 'synthetic-revision',
+        },
+        total_positions: entries.length,
+        entries,
+        summary: {
+          reused_existing_count: 2, missing_would_create_count: 0, excluded_count: 0,
+          unresolved_count: 0, awaiting_opt_in_count: 0, final_adopted_count: 2,
+          final_adopted_order: [0, 1], reused_existing_positions: [0, 1],
+          missing_would_create_positions: [], excluded_positions: [], unresolved_positions: [],
+          awaiting_opt_in_positions: [],
+        },
+      }))
     }
     if (path === `/api/v2/reading-lists/${LIST_ID}/reader`) {
       return route.fulfill(json(syntheticReader()))
@@ -514,4 +578,51 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
   // Returning to Roll keeps the scoped eligible face from the same fixtures.
   await page.goto('/roll', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('button', { name: /Die face 1: Synthetic Series, issue 1/ })).toBeVisible()
+})
+
+test('synthetic cycle is caught before commit and authored order changes only by reviewed choice', async ({ page }) => {
+  const state = initialState()
+  await installSyntheticApi(page, state)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/reading-lists/${LIST_ID}`, { waitUntil: 'domcontentloaded' })
+
+  const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+  await expect(builder).toBeVisible()
+  await builder.getByLabel('Name').fill('Synthetic List Reviewed')
+  state.cycleErrorArmed = true
+  await builder.getByRole('button', { name: 'Save custom CBL' }).click()
+
+  const cycleAlert = page.getByRole('alert').filter({ hasText: 'Reading constraint cycle' })
+  await expect(cycleAlert).toContainText('Synthetic Series #2 → Synthetic Series #1')
+  expect(state.cycleRejected).toBe(true)
+  expect(state.reviewCommitted).toBe(false)
+  await cycleAlert.getByRole('link', { name: /Review prerequisites/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/thread\/4101\?prerequisites=1/)
+
+  // A reviewed replacement is the only path that changes the authored sequence.
+  state.cycleErrorArmed = false
+  await page.goto(`/reading-lists/${LIST_ID}`, { waitUntil: 'domcontentloaded' })
+  await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+  await page.getByLabel('Search global CBL sources').fill('Synthetic Reviewed')
+  await page.getByRole('button', { name: 'Find CBLs' }).click()
+  await page.getByRole('button', { name: /Synthetic Reviewed Source/ }).click()
+  const review = page.getByTestId('cbl-replace-review')
+  await expect(review).toBeVisible()
+  await expect(review.getByTestId(`after-${OVERALL_ISSUE}`)).toBeVisible()
+  await expect(review.getByTestId(`after-${ARC_LOCAL_ISSUE}`)).toBeVisible()
+  await review.getByTestId('confirm-replace').click()
+  await expect.poll(() => state.reviewCommitted).toBe(true)
+  expect(state.reviewPayload).toMatchObject({ issue_ids: [OVERALL_ISSUE, ARC_LOCAL_ISSUE] })
+
+  // The reader still explains the authored order and never silently reorders it.
+  await page.goto(`/reading-lists/${LIST_ID}?view=reader`)
+  const conflict = page.getByTestId('authored-order-conflict')
+  await expect(conflict).toContainText('This list places #109 before #105.')
+  const rows = page.getByTestId('reading-list-reader-entry')
+  await expect(rows.nth(0)).toContainText('#109')
+  await expect(rows.nth(1)).toContainText('#105')
+  await conflict.getByTestId('recovery-review-reading-order').focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/reading-lists/${LIST_ID}$`))
 })
