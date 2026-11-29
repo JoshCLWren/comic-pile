@@ -389,6 +389,7 @@ export function useComicVineMetadataHydration({
     isHydrating,
     canRetry: active?.details.retryable ?? false,
     retryAfterSeconds: active?.retryAfterSeconds ?? null,
+    retryLocked,
     retry,
   }
 }
