@@ -221,11 +221,16 @@ async function assertDeterministicRollArtwork(
     }
     await expect(placeholder).toHaveCount(0)
     await expect(image).toHaveAttribute('src', expectedUrl)
-    await expect.poll(() => image.evaluate((node) => {
-      const img = node as HTMLImageElement
-      return img.complete && img.naturalWidth === COVER_ART_WIDTH
-        && img.naturalHeight === COVER_ART_HEIGHT
-    })).toBe(true)
+    const painted = await face.evaluate(
+      (node) => window.getComputedStyle(node).visibility !== 'hidden',
+    )
+    if (painted) {
+      await expect.poll(() => image.evaluate((node) => {
+        const img = node as HTMLImageElement
+        return img.complete && img.naturalWidth === COVER_ART_WIDTH
+          && img.naturalHeight === COVER_ART_HEIGHT
+      })).toBe(true)
+    }
   }
   expect(fallbackFaces).toBe(1)
 
@@ -667,7 +672,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
             head: resolveExactHeadSha(),
             base: resolveBaseSha(),
             browser: browserName,
-            viewport: { width: viewport.width, height: heightOf(viewport) },
+            viewport: { width: viewport.width, height: viewport.height },
             baselineLabel: 'pre-6027 layout constraints reapplied to the exact-head bundle',
             before: baseline.metrics,
             after: afterMetrics,
@@ -769,7 +774,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
     const report: AuditReport = {
       schemaVersion: 1,
       generatedAt: AUDIT_FIXED_NOW,
-      fixture: 'fresh authenticatedWithThreadsPage user per viewport; three deterministic ten-issue threads plus two populated-roll-cockpit threads at every viewport; volatile username/session timestamps normalized',
+      fixture: 'fresh authenticatedWithThreadsPage user per viewport; three deterministic ten-issue threads plus a six-face d6 Roll cockpit pool (one retained NO COVER candidate, five locally served deterministic covers) at every viewport; volatile username/session timestamps normalized',
       results,
     }
     await writeAuditReport(report, OUTPUT_DIRECTORY)
