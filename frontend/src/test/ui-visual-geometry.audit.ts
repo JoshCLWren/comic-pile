@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
   captureRenderedAudit,
@@ -32,6 +33,43 @@ const VIEWPORTS: AuditViewport[] = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'wide-desktop', width: 1920, height: 1080 },
 ]
+
+/**
+ * Locally generated, provider-free cover artwork for the populated Roll
+ * fixture. The URL is deliberately on an invalid host: the browser request is
+ * intercepted below, so the audit never contacts a real image provider.
+ */
+const COVER_ART_ORIGIN = 'https://comicpile.invalid/audit-art'
+const COVER_ART_WIDTH = 200
+const COVER_ART_HEIGHT = 300
+/** One of the six mapped faces intentionally keeps the NO COVER fallback. */
+const MISSING_ART_TITLE = 'Gallery Five'
+const MOBILE_BREAKPOINT = 768
+
+/**
+ * The pre-#6027 layout constraints, re-applied over the exact-head bundle so a
+ * matched baseline can be rendered in the same authenticated browser session.
+ * No authenticated production base build is available to a CI worker, so the
+ * baseline is explicitly labeled as a reproduced base layout, not a deployed
+ * base screenshot. These declarations are the ones removed by this PR.
+ */
+const BASE_ROLL_LAYOUT_CSS = `
+  [data-app-shell-ready][data-roll-shell] > main {
+    display: block !important;
+    min-height: 100vh !important;
+    padding-bottom: calc(var(--mobile-nav-height) + 5rem) !important;
+  }
+  .roll-cockpit { min-height: 100vh !important; }
+  .roll-header-layout { display: flex !important; flex-wrap: wrap !important; }
+  .roll-header-controls { width: 100% !important; flex-wrap: wrap !important; }
+  .roll-pool-layout { min-height: 300px !important; padding-bottom: 5rem !important; }
+  .roll-populated-pool { display: block !important; flex: none !important; }
+  .roll-mobile-gallery-wrap { flex: none !important; }
+  .roll-gallery { flex: none !important; min-height: 0 !important; }
+  .roll-gallery-track { flex: none !important; height: auto !important; }
+  .roll-gallery-cover { top: 0 !important; }
+  .roll-gallery-title { display: none !important; }
+`
 
 type Scenario = {
   name: string
@@ -96,13 +134,191 @@ async function enterDeterministicRatingState(page: Page): Promise<void> {
   await page.locator('#rating-input').fill('4')
 }
 
+type RollArtworkFixture = {
+  /** Exact URL (or null for the retained missing-art face) expected per candidate. */
+  coverUrlByThreadId: Map<number, string | null>
+  missingArtTitle: string
+}
+
+function deterministicCoverSvg(issueId: number): string {
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${COVER_ART_WIDTH}" height="${COVER_ART_HEIGHT}" viewBox="0 0 ${COVER_ART_WIDTH} ${COVER_ART_HEIGHT}">`,
+    '<rect width="100%" height="100%" fill="#20242D"/>',
+    '<rect x="8" y="8" width="184" height="284" fill="#9CDBE9"/>',
+    `<text x="100" y="170" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="bold" fill="#111111">#${issueId}</text>`,
+    '</svg>',
+  ].join('')
+}
+
+/**
+ * Give the shared card projection deterministic, locally served artwork. The
+ * real card data, mapping state and identity are untouched; only the CDN URL
+ * string is replaced, and the image request is fulfilled from a fixture so the
+ * audit never calls an external provider. One titled candidate keeps a null URL
+ * to retain NO COVER fallback coverage.
+ */
+async function installDeterministicRollArtwork(page: Page): Promise<RollArtworkFixture> {
+  const coverUrlByThreadId = new Map<number, string | null>()
+  await page.route('**/api/v2/issues/cards', async (route) => {
+    const response = await route.fetch()
+    const contentType = response.headers()['content-type'] ?? ''
+    if (!contentType.includes('application/json')) {
+      await route.fulfill({ response })
+      return
+    }
+    const payload = await response.json() as { items?: Array<Record<string, unknown>> }
+    const items = Array.isArray(payload.items) ? payload.items : []
+    const rewritten = items.map((item) => {
+      const issueId = Number(item.issue_id)
+      const threadId = Number(item.thread_id)
+      const missingArt = item.thread_title === MISSING_ART_TITLE
+      const coverUrl = missingArt || !Number.isInteger(issueId)
+        ? null
+        : `${COVER_ART_ORIGIN}/${issueId}.svg`
+      if (Number.isInteger(threadId)) coverUrlByThreadId.set(threadId, coverUrl)
+      return { ...item, cover_image_url: coverUrl }
+    })
+    await route.fulfill({ response, json: { ...payload, items: rewritten } })
+  })
+  await page.route(`${COVER_ART_ORIGIN}/*.svg`, async (route) => {
+    // A short deterministic delay exercises the delayed-load path before the
+    // assertions wait for naturalWidth/naturalHeight below.
+    await new Promise<void>((resolve) => setTimeout(resolve, 60))
+    const issueId = Number(new URL(route.request().url()).pathname.split('/').pop())
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: deterministicCoverSvg(issueId),
+    })
+  })
+  return { coverUrlByThreadId, missingArtTitle: MISSING_ART_TITLE }
+}
+
+/** Assert loaded artwork, the retained fallback and exact candidate identity. */
+async function assertDeterministicRollArtwork(
+  gallery: Locator,
+  fixture: RollArtworkFixture,
+): Promise<void> {
+  const faces = gallery.locator('[data-roll-face]')
+  const faceIds = await faces.evaluateAll((nodes) =>
+    nodes.map((node) => Number(node.getAttribute('data-roll-thread-id'))))
+  expect(faceIds).toHaveLength(6)
+  expect(new Set(faceIds).size).toBe(6)
+  expect(faceIds.every((id) => fixture.coverUrlByThreadId.has(id))).toBe(true)
+
+  let fallbackFaces = 0
+  for (const threadId of faceIds) {
+    const face = gallery.locator(`[data-roll-thread-id="${threadId}"]`)
+    const expectedUrl = fixture.coverUrlByThreadId.get(threadId) ?? null
+    const image = face.locator('img.roll-cover-art')
+    const placeholder = face.getByTestId('comic-issue-cover-placeholder')
+    if (expectedUrl == null) {
+      fallbackFaces += 1
+      await expect(placeholder).toBeVisible()
+      await expect(image).toHaveCount(0)
+      expect(await face.getAttribute('aria-label')).toContain(fixture.missingArtTitle)
+      continue
+    }
+    await expect(placeholder).toHaveCount(0)
+    await expect(image).toHaveAttribute('src', expectedUrl)
+    await expect.poll(() => image.evaluate((node) => {
+      const img = node as HTMLImageElement
+      return img.complete && img.naturalWidth === COVER_ART_WIDTH
+        && img.naturalHeight === COVER_ART_HEIGHT
+    })).toBe(true)
+  }
+  expect(fallbackFaces).toBe(1)
+
+  const activeImage = gallery.locator('.roll-cover-center img.roll-cover-art')
+  await expect(activeImage).toBeVisible()
+  const activeBox = await activeImage.boundingBox()
+  expect(activeBox && activeBox.width > 0 && activeBox.height > 0).toBe(true)
+  const activeLabel = await gallery.locator('.roll-cover-center').getAttribute('aria-label') ?? ''
+  const candidateTitle = activeLabel.replace(/^Die face \d+:\s*/, '').split('#')[0].trim()
+  expect(candidateTitle.length).toBeGreaterThan(0)
+  expect(await activeImage.getAttribute('alt')).toContain(candidateTitle)
+}
+
+async function settleRender(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  })
+}
+
+function pngDimensions(png: Buffer): { width: number; height: number } {
+  if (png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+    throw new Error('Roll cockpit evidence must be a PNG screenshot')
+  }
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }
+}
+
+function resolveBaseSha(): string {
+  const explicit = process.env.PR_BASE_SHA ?? process.env.FACTORY_BASE_SHA
+  if (explicit) return explicit
+  const eventPath = process.env.GITHUB_EVENT_PATH
+  if (eventPath) {
+    try {
+      const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as {
+        pull_request?: { base?: { sha?: string } }
+      }
+      const base = payload.pull_request?.base?.sha
+      if (base) return base
+    } catch {
+      // Local runs have no GitHub event payload.
+    }
+  }
+  return 'unknown'
+}
+
+type RollComparisonMetrics = {
+  viewport: { width: number; height: number }
+  document: { scrollWidth: number; scrollHeight: number }
+  gallery: { x: number; y: number; width: number; height: number } | null
+  board: { x: number; y: number; width: number; height: number } | null
+  cover: { x: number; y: number; width: number; height: number } | null
+  nav: { x: number; y: number; width: number; height: number } | null
+  coverAboveNav: boolean
+}
+
+async function readRollComparisonMetrics(page: Page): Promise<RollComparisonMetrics> {
+  return page.evaluate(() => {
+    const rectOf = (selector: string) => {
+      const element = document.querySelector(selector)
+      if (element == null) return null
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    }
+    const cover = rectOf('.roll-cover-center') ?? rectOf('[data-testid="roll-pool-cover"]')
+    const nav = rectOf('[aria-label="Mobile navigation"]')
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      document: {
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+      },
+      gallery: rectOf('[data-testid="roll-mobile-gallery"]'),
+      board: rectOf('[data-testid="roll-cover-board"]'),
+      cover,
+      nav,
+      coverAboveNav: !!cover && (nav ? cover.y + cover.height <= nav.y + 1
+        : cover.y + cover.height <= window.innerHeight + 1),
+    }
+  })
+}
+
 /**
  * Issue #6027: populated Roll geometry and interaction evidence for the
  * CI-matched audit. This runs inside the existing viewport audit test so it
  * reuses that fixture; a separate audit test would need another authenticated
  * registration, which the isolated test backend rate-limits (HTTP 429).
  */
-async function assertPopulatedRollCockpit(page: Page, viewport: AuditViewport): Promise<void> {
+async function assertPopulatedRollCockpit(
+  page: Page,
+  viewport: AuditViewport,
+  artwork: RollArtworkFixture,
+): Promise<void> {
   // Five faces in play on d6 plus a long title exercise the owner-reported
   // wrapping and partial-pool case at every viewport class.
   await createThread(page, {
