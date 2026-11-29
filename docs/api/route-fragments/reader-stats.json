@@ -1,0 +1,23 @@
+{
+  "family": "reader-stats",
+  "owned_path_patterns": [
+    "^/api/v2/reader-stats$"
+  ],
+  "defaults": {
+    "owning_issue": 5694,
+    "runtime": "native-rust",
+    "status": "target",
+    "consumers": [
+      "frontend/src/services/api-reader-stats.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/reader-stats",
+      "dest": "/api/native_roll.rs",
+      "src": "^/api/v2/reader-stats$"
+    }
+  ]
+}
