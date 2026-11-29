@@ -16,6 +16,11 @@ import {
   readAppScrollDimensions,
 } from './rollCockpitGeometry'
 
+const COVER_DATA_URI = (() => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#9cdbe9"/></svg>'
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+})()
+
 async function setupPopulatedPhoneRoll(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const title of ['Long comic title with an extended subtitle for wrapping', 'Gallery Beta', 'Gallery Gamma', 'Gallery Delta', 'Gallery Epsilon']) {
@@ -155,6 +160,39 @@ test.describe('Night Shift Roll (#5981)', () => {
       await assertRollCockpitGeometry(page, { width, height })
       await testInfo.attach(`roll-${width}x${height}`, { body: await page.screenshot(), contentType: 'image/png' })
     }
+  })
+
+  test('phone Roll renders a full d6 pool with loaded cover art (#6027)', async ({ authenticatedPage }) => {
+    const page = authenticatedPage
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.route('**/api/v2/issues/cards', async (route) => {
+      const response = await route.fetch()
+      const payload = await response.json() as { items?: Array<{ cover_image_url?: string | null }> }
+      for (const card of payload.items ?? []) card.cover_image_url = COVER_DATA_URI
+      await route.fulfill({ response, json: payload })
+    })
+    for (let index = 1; index <= 6; index += 1) {
+      await createThread(page, {
+        title: `Full Pool Comic ${index}`,
+        format: 'Comic',
+        issues_remaining: 2,
+        total_issues: 2,
+      })
+    }
+    await gotoRollPage(page)
+    await waitForRollPageReady(page)
+
+    const gallery = page.getByTestId('roll-mobile-gallery')
+    await expect(page.getByText('6 in play', { exact: true })).toBeVisible()
+    await expect(page.locator('[data-smaller-than-die]')).toHaveCount(0)
+    await expect(gallery.locator('[data-roll-face]')).toHaveCount(6)
+    const activeImage = gallery.locator('.roll-cover-center img')
+    await expect(activeImage).toBeVisible()
+    await expect.poll(() => activeImage.evaluate((image) => {
+      const artwork = image as HTMLImageElement
+      return artwork.complete && artwork.naturalWidth === 400 && artwork.naturalHeight === 600
+    })).toBe(true)
+    await assertRollCockpitGeometry(page, { width: 390, height: 844 })
   })
 
   test('phone Roll respects safe-area clearance (#6027)', async ({ authenticatedPage }) => {
