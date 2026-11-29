@@ -149,7 +149,6 @@ async fn call(ctx: &Ctx, method: &str, path: &str, body: Option<Value>) -> (Stat
 async fn queue_row(ctx: &Ctx, title: &str) -> Value {
     let (status, body) = call(ctx, "GET", "/api/v2/threads", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    eprintln!("DEBUG QUEUE BODY: {body:?}");
     body["threads"]
         .as_array()
         .unwrap()
@@ -196,6 +195,7 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
         .unwrap();
     // The confirmed series document is the source of the Queue year/volume/
     // publisher label. Its volume name deliberately repeats the thread title.
+    // Confidence stays inside the table's 0..1 check constraint.
     let series_identity: i32 = client
         .query_one(
             "INSERT INTO external_identities
@@ -213,7 +213,7 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
             "INSERT INTO thread_external_series_mappings
                 (thread_id, external_identity_id, status, evidence_source, confidence,
                  created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, NOW(), NOW())",
+             VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 0.8, NOW(), NOW())",
             &[&thread_id, &series_identity],
         )
         .await
@@ -244,12 +244,11 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
     issue_id
 }
 
-fn assert_superman_label(row: &Value, cover: &str) {
+fn assert_superman_label(row: &Value) {
     let metadata = &row["series_metadata"];
     assert_eq!(metadata["year"], json!(2023), "{row:?}");
     assert_eq!(metadata["volume"], json!("Superman"), "{row:?}");
     assert_eq!(metadata["publisher"], json!("DC Comics"), "{row:?}");
-    assert_eq!(row["series_cover_image_url"], json!(cover), "{row:?}");
     assert_eq!(
         row["manual_creator_credits"],
         json!([{"name": "Clark Kent", "role": "writer"}]),
@@ -266,7 +265,8 @@ async fn queue_volume_label_survives_exact_issue_unmap_and_remap() {
     // Before the unmap the row must report the confirmed volume, not a
     // misleading "Volume unknown".
     let before = queue_row(&ctx, "Superman").await;
-    assert_superman_label(&before, cover);
+    assert_superman_label(&before);
+    assert_eq!(before["series_cover_image_url"], json!(cover), "{before:?}");
 
     // Remove the exact issue mapping the way the UI does.
     let path = format!("/api/v2/comicvine/issues/{issue_id}/identity");
@@ -274,10 +274,20 @@ async fn queue_volume_label_survives_exact_issue_unmap_and_remap() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["has_confirmed_identity"], false, "{body:?}");
     let after_unmap = queue_row(&ctx, "Superman").await;
-    assert_superman_label(&after_unmap, cover);
+    // The series label must not depend on the issue mapping. Only the derived
+    // cover loses its source while the exact issue is unmapped.
+    assert_superman_label(&after_unmap);
+    assert_eq!(
+        after_unmap["series_metadata"], before["series_metadata"],
+        "unmap must not change confirmed series metadata"
+    );
+    assert!(
+        after_unmap["series_cover_image_url"].is_null(),
+        "{after_unmap:?}"
+    );
 
     // Re-add it through the same confirm route the Find ComicVine Match dialog
-    // uses. The Queue label, cover, credits and series identity stay put.
+    // uses. The Queue label, cover, credits and series identity all return.
     let confirm = format!("{path}:confirm");
     let (status, body) = call(
         &ctx,
@@ -290,7 +300,12 @@ async fn queue_volume_label_survives_exact_issue_unmap_and_remap() {
     assert_eq!(body["has_confirmed_identity"], true, "{body:?}");
     assert_eq!(body["comicvine_issue_id"], "4", "{body:?}");
     let after_remap = queue_row(&ctx, "Superman").await;
-    assert_superman_label(&after_remap, cover);
+    assert_superman_label(&after_remap);
+    assert_eq!(
+        after_remap["series_cover_image_url"],
+        json!(cover),
+        "{after_remap:?}"
+    );
 
     // A second read is the reload/cache-invalidation boundary: the projection
     // is derived from the same confirmed series row every time.
@@ -333,7 +348,7 @@ async fn queue_volume_label_prefers_a_specific_alias_over_the_title() {
             "INSERT INTO thread_external_series_mappings
                 (thread_id, external_identity_id, status, evidence_source, confidence,
                  created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 2.0, NOW(), NOW())",
+             VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 0.9, NOW(), NOW())",
             &[&thread_id, &identity],
         )
         .await
