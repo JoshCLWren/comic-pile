@@ -3705,6 +3705,12 @@ async fn import_worker_and_roll_issue_read_show_hydrated_creators() {
     assert_eq!(after["creators"][0]["creator_id"], 77);
     assert_eq!(after["creators"][0]["name"], "Roll Writer");
     assert_eq!(after["creators"][0]["roles"], json!(["writer"]));
+    assert_eq!(after["related_creators"], json!([]));
+    let related_path = format!("{intelligence_path}?include_related=true");
+    let (status, discovery) = send(&state, get(&related_path, &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{discovery:?}");
+    assert_eq!(discovery["creators"], after["creators"]);
+    assert_eq!(discovery["related_creators"][0]["name"], "Roll Writer");
     let singular_calls = fake(&state)
         .calls()
         .iter()
