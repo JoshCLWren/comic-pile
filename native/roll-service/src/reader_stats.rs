@@ -25,6 +25,12 @@
 //! rows are collapsed by `issue_command_key` (or by instant for legacy bulk
 //! rows) while genuine later re-reads remain separate actions.
 //!
+//! Undoing a bulk operation writes a compensating row tagged
+//! `context.undo_of_issue_read_operation`. Reversing an unread restores the
+//! issue's read state at `NOW()` but is not a new completed read: the row keeps
+//! the balance correct while being excluded from every read count and streak,
+//! so the original read is preserved without fabricating a read today.
+//!
 //! ## Calendar days and time zone
 //!
 //! Every event instant is bucketed with `timestamp AT TIME ZONE <reader zone>`.
@@ -208,8 +214,14 @@ undo_compensations AS (
 ),
 reads AS (
     SELECT DISTINCT ON (issue_id, dedup_key)
-           id, timestamp, local_day, issue_id, thread_id
-      FROM read_candidates
+           id, timestamp, local_day, issue_id, thread_id, is_compensation
+      FROM (
+            SELECT id, timestamp, local_day, issue_id, thread_id, is_compensation, dedup_key
+              FROM read_candidates
+            UNION ALL
+            SELECT id, timestamp, local_day, issue_id, thread_id, is_compensation, dedup_key
+              FROM undo_compensations
+           ) AS candidates
      ORDER BY issue_id, dedup_key, timestamp, id
 ),
 unreads AS (
@@ -219,10 +231,11 @@ unreads AS (
        AND context->>'undone_by_snapshot_id' IS NULL
 ),
 timeline AS (
-    SELECT issue_id, timestamp, id, local_day, thread_id, 1 AS delta FROM reads
+    SELECT issue_id, timestamp, id, local_day, thread_id, 1 AS delta,
+           is_compensation FROM reads
     UNION ALL
     SELECT issue_id, timestamp, id, NULL::date AS local_day,
-           NULL::int AS thread_id, -1 AS delta FROM unreads
+           NULL::int AS thread_id, -1 AS delta, FALSE AS is_compensation FROM unreads
 ),
 prior AS (
     SELECT *, COALESCE(MAX(delta) FILTER (WHERE delta = 1) OVER (
@@ -247,7 +260,7 @@ effective AS (
                   ) AS final_balance
           FROM balances
     ) resolved
-     WHERE delta = 1 AND final_balance > 0
+     WHERE delta = 1 AND NOT is_compensation AND final_balance > 0
 ),
 range_effective AS (
     SELECT e.* FROM effective e CROSS JOIN scan_window w

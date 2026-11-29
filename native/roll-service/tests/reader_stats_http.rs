@@ -576,3 +576,66 @@ async fn legitimate_rereads_after_mark_unread_are_kept_but_duplicate_commands_ar
     assert_eq!(body["longest_streak"], 1, "{body}");
     assert_eq!(body["top_series"][0]["read_count"], 3);
 }
+
+#[tokio::test]
+async fn undoing_a_mark_unread_restores_state_without_fabricating_a_read() {
+    let (state, _guard) = database().await;
+    let (token, csrf, user_id) = register(&state, "stats_undo_unread").await;
+    let thread = insert_thread(&state, user_id, "Undo Read Series").await;
+    insert_issue(&state, thread, 601).await;
+
+    // One genuine completed read, then an explicit mark-unread.
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-10T10:00:00Z",
+        thread,
+        601,
+        None,
+        None,
+        None,
+    )
+    .await;
+    insert_event(
+        &state,
+        user_id,
+        "issue_unread",
+        "2026-11-11T10:00:00Z",
+        thread,
+        601,
+        None,
+        None,
+        None,
+    )
+    .await;
+    // Undoing that unread writes a compensating issue_read at NOW() tagged by
+    // issue_read_state. It restores the balance but is not a second read.
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-29T10:00:00Z",
+        thread,
+        601,
+        None,
+        None,
+        Some(json!({"undo_of_issue_read_operation": 42})),
+    )
+    .await;
+
+    let auth = (token.as_str(), csrf.as_str());
+    let (status, body) = send(
+        &state,
+        auth,
+        "/api/v2/readerStats?from=2026-11-10&to=2026-11-29&timezone=UTC",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total_reads"], 1, "{body}");
+    assert_eq!(body["distinct_issues"], 1, "{body}");
+    assert_eq!(reads_on(&body, "2026-11-10"), 1, "{body}");
+    assert_eq!(reads_on(&body, "2026-11-11"), 0, "{body}");
+    assert_eq!(reads_on(&body, "2026-11-29"), 0, "{body}");
+    assert_eq!(body["current_streak"], 0, "{body}");
+}

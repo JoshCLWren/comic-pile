@@ -331,6 +331,8 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
     client.resetQueries({ queryKey: queryKeys.excluded.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    // Reader Stats is derived from the same completed reads as History.
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
