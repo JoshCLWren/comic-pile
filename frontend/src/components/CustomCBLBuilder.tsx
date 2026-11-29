@@ -5,12 +5,16 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
+import { useReplacementListRefresh } from '../hooks/useReplacementListRefresh'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
 import {
   customCBLApi, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
-  type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
+  type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode,
+  type ReadingListPredecessorChange,
+  type ReplacementCommitPayload, type ReplacementEntryIntentPayload, type ReplacementPreviewResponse,
+  type ReplacementUndoPayload,
 } from '../services/api-custom-cbl'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
@@ -21,7 +25,16 @@ import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
+import {
+  committedReplacementDecisions,
+  newIdempotencyKey,
+  replacementErrorMessage,
+  replacementReviewVersion,
+  savedReplacementChoices,
+  type ReplacementUndoSnapshot,
+} from '../utils/cblReplacementReview'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
+import type { CblDecisionMap } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -53,26 +66,7 @@ interface CustomCBLBuilderProps {
 const DEFAULT_MODE: ReadingListMode = 'loose'
 const DEFAULT_GATE: ReadingListGate = 'none'
 const ENTRY_PAGE_SIZE = 30
-/**
- * Raised when the owned list changed after the reader opened the replacement
- * review, so the reviewed before/after would no longer describe the target.
- */
-class StaleReadingListReviewError extends Error {
-  constructor() {
-    super('This Reading List changed after you reviewed it. Reopen the replacement review before saving.')
-    this.name = 'StaleReadingListReviewError'
-  }
-}
-/**
- * Raised when another save changed the list after the replacement Undo snapshot
- * was taken. Applying that snapshot would silently discard the later edits.
- */
-class StaleReadingListUndoError extends Error {
-  constructor() {
-    super('This Reading List changed after the replacement, so Undo is no longer available. Nothing was changed.')
-    this.name = 'StaleReadingListUndoError'
-  }
-}
+
 export default function CustomCBLBuilder({
   planId,
   initialListId,
@@ -130,17 +124,20 @@ export default function CustomCBLBuilder({
   const [cblQuery, setCblQuery] = useState('')
   const [cblSubmittedQuery, setCblSubmittedQuery] = useState('')
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
-  const [replaceBaseline, setReplaceBaseline] = useState<string | null>(null)
-  const [undoPayload, setUndoPayload] = useState<CustomCBLWrite | null>(null)
-  const [undoBaseline, setUndoBaseline] = useState<string | null>(null)
-  const [replaceConfirmation, setReplaceConfirmation] = useState<{
-    issueIds: number[]
-    changes: ReadingListPredecessorChange[]
+  // Commit only against the immutable preview the reader actually reviewed.
+  const [reviewedPreview, setReviewedPreview] = useState<ReplacementPreviewResponse | null>(null)
+  const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
+  // Pre-existing generic-save Undo remains separate from the server-owned
+  // replacement snapshot; its payload is never used as a replacement guard.
+  const [genericUndo, setGenericUndo] = useState<{
+    payload: CustomCBLWrite
+    baseline: string
   } | null>(null)
-  const [undoConfirmation, setUndoConfirmation] = useState<
-    ReadingListPredecessorChange[] | null
-  >(null)
   const [replaceError, setReplaceError] = useState<string | null>(null)
+  // Reused across retries of the same review so a second click or a concurrent
+  // submit replays the original commit instead of writing a duplicate list.
+  const commitKeyRef = useRef<string | null>(null)
+  const undoKeyRef = useRef<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
@@ -165,16 +162,32 @@ export default function CustomCBLBuilder({
     queryFn: () => cblSourcesApi.discover(cblSubmittedQuery),
     enabled: open && replaceOpen && cblSubmittedQuery.length > 0,
   })
-  const cblPreviewQuery = useQuery({
-    queryKey: cblSource
-      ? queryKeys.cblSources.preview(cblSource.id)
-      : queryKeys.cblSources.preview(0),
+  const cblPreviewQuery = useQuery<ReplacementPreviewResponse>({
+    queryKey: queryKeys.customCBLs.replacementPreview(selectedId ?? 0, cblSource?.id ?? 0),
     queryFn: () => {
-      if (!cblSource) throw new Error('Choose a CBL source first.')
-      return cblSourcesApi.preview(cblSource.id)
+      if (!selectedId || !cblSource) throw new Error('Choose a Reading List and a CBL source first.')
+      const decisions = committedReplacementDecisions(
+        draftBaseline?.id === selectedId ? draftBaseline : null,
+      )
+      return customCBLApi.previewReplacement(selectedId, {
+        source_list_id: cblSource.id,
+        series_decisions: decisions.series_decisions,
+        entry_decisions: decisions.entry_decisions,
+      })
     },
-    enabled: open && replaceOpen && cblSource !== null,
+    enabled: open && replaceOpen && cblSource !== null && selectedId !== null,
   })
+  const livePreview = cblPreviewQuery.data ?? null
+  const liveReviewVersion = replacementReviewVersion(livePreview)
+  useEffect(() => {
+    if (!livePreview) {
+      setReviewedPreview(null)
+      return
+    }
+    setReviewedPreview((current) =>
+      replacementReviewVersion(current) === liveReviewVersion ? current : livePreview,
+    )
+  }, [livePreview, liveReviewVersion])
   useEffect(() => {
     const list = detailQuery.data
     if (!list) return
@@ -243,13 +256,7 @@ export default function CustomCBLBuilder({
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      if (variables.undo) {
-        setUndoPayload(variables.undo)
-        setUndoBaseline(saved.updated_at)
-      } else {
-        setUndoPayload(null)
-        setUndoBaseline(null)
-      }
+      setGenericUndo(variables.undo ? { payload: variables.undo, baseline: saved.updated_at } : null)
       setMessage('Custom CBL saved.')
     },
   })
@@ -261,6 +268,7 @@ export default function CustomCBLBuilder({
       deleteReturnFocusRef.current = customCBLHeadingRef.current
       if (selectedId) await applyDeletedCustomCBL(queryClient, selectedId)
       saveMutation.reset()
+      setGenericUndo(null)
       setConfirmDeleteOpen(false)
       setSelectedId(null)
       setLoadedListId(null)
@@ -287,104 +295,159 @@ export default function CustomCBLBuilder({
       setMessage(`Applied to Reading Plan: ${added} added${skipped ? `, ${skipped} already present` : ''}.`)
     },
   })
+  /**
+   * Adopt the authoritative list state after a replacement or an Undo.
+   *
+   * The transactional endpoints return ids and a version token, not a full
+   * list, so the editor re-reads the exact owned list instead of reconstructing
+   * membership from local state.
+   */
+  const adoptCommittedList = useCallback(async (listId: number) => {
+    const fresh = await customCBLApi.get(listId)
+    await applyUpdatedCustomCBL(queryClient, fresh)
+    setDraftBaseline(fresh)
+    setName(fresh.name)
+    setDescription(fresh.description ?? '')
+    setEntries(normalizePositions(fresh.entries))
+    setMode(fresh.mode ?? DEFAULT_MODE)
+    setLoadedListId(fresh.id)
+    return fresh
+  }, [queryClient])
+  const {
+    refreshError: listRefreshError,
+    refreshCommittedList,
+    clearRefreshError,
+  } = useReplacementListRefresh(adoptCommittedList)
   const replaceMutation = useMutation({
     mutationFn: async ({
       issueIds: selectedIssueIds,
-      confirmed,
+      confirmManualRemovals,
     }: {
       issueIds: number[]
-      confirmed: ReadingListPredecessorChange[] | null
+      confirmManualRemovals?: boolean
     }) => {
-      if (!selectedId || !persisted || !cblSource) {
+      const preview = reviewedPreview
+      if (!selectedId || !preview || preview.target_list_id !== selectedId) {
         throw new Error('Choose a Reading List and a CBL source first.')
       }
-      // Reject a stale review against the list the reader actually saw.
-      const current = await customCBLApi.get(selectedId)
-      if (replaceBaseline !== null && current.updated_at !== replaceBaseline) {
-        throw new StaleReadingListReviewError()
+      if (replacementReviewVersion(preview) !== liveReviewVersion) {
+        throw new Error('This replacement review changed. Review it again before confirming.')
       }
-      const savedByIssue = new Map(current.entries.map((entry) => [entry.issue_id, entry]))
-      const entryIntents: Record<number, ReadingListEntryIntent> = {}
-      const checkpointIssueIds: number[] = []
-      for (const issueId of selectedIssueIds) {
-        const saved = savedByIssue.get(issueId)
-        entryIntents[issueId] = { gate: saved?.gate ?? DEFAULT_GATE, skipped: saved?.skipped ?? false }
-        if (saved?.is_checkpoint) checkpointIssueIds.push(issueId)
+      clearRefreshError()
+      const selected = new Set(selectedIssueIds)
+      const entryIntents: Record<string, ReplacementEntryIntentPayload> = {}
+      for (const entry of preview.after) {
+        if (!selected.has(entry.issue_id)) continue
+        entryIntents[String(entry.issue_id)] = {
+          gate: entry.gate,
+          skipped: entry.skipped,
+          is_checkpoint: entry.is_checkpoint,
+          checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids,
+        }
       }
-      const undo = buildWritePayload(
-        current.name,
-        current.description ?? '',
-        current.mode ?? DEFAULT_MODE,
-        current.entries,
-        null,
-        checkpointTargetsFor(current.entries),
+      // Carry the source-linked Add/Update choices forward, then apply the
+      // exact per-occurrence outcome of this review by stable cbl_entry_id.
+      const decisions = committedReplacementDecisions(
+        draftBaseline?.id === selectedId ? draftBaseline : null,
       )
-      const payload: CustomCBLWrite = {
-        name: name.trim(),
-        description: description.trim() || null,
-        mode,
+      const entryDecisions = { ...decisions.entry_decisions } satisfies CblDecisionMap
+      for (const [issueId, adoption] of replacement?.adoptionByIssue ?? []) {
+        entryDecisions[String(adoption.cbl_entry_id)] = selected.has(issueId)
+      }
+      const idempotencyKey = commitKeyRef.current ?? newIdempotencyKey()
+      commitKeyRef.current = idempotencyKey
+      const payload: ReplacementCommitPayload = {
+        source_list_id: preview.source_list_id,
+        content_hash: preview.content_hash,
+        revision_sha: preview.revision_sha,
+        expected_updated_at: preview.expected_updated_at,
         issue_ids: selectedIssueIds,
         entry_intents: entryIntents,
-        checkpoint_issue_ids: checkpointIssueIds,
-        expected_updated_at: current.updated_at,
+        overlap_decisions: preview.overlap_decisions ?? null,
+        confirm_manual_removals: confirmManualRemovals === true,
+        idempotency_key: idempotencyKey,
+        series_decisions: decisions.series_decisions,
+        entry_decisions: entryDecisions,
       }
-      if (confirmed) payload.confirmed_predecessor_changes = confirmed
-      const saved = await customCBLApi.update(selectedId, payload)
-      return { saved, undo, sourceLabel: cblSource.name || cblSource.source_path }
+      const committed = await customCBLApi.commitReplacement(selectedId, payload)
+      return {
+        committed,
+        sourceLabel: cblSource?.name || cblSource?.source_path || 'the chosen CBL',
+      }
     },
-    onSuccess: async ({ saved, undo, sourceLabel }) => {
-      await applyUpdatedCustomCBL(queryClient, saved)
-      setDraftBaseline(saved)
-      setName(saved.name)
-      setDescription(saved.description ?? '')
-      setEntries(normalizePositions(saved.entries))
-      setMode(saved.mode ?? DEFAULT_MODE)
-      setUndoPayload(undo)
-      setUndoBaseline(saved.updated_at)
-      setReplaceConfirmation(null)
+    onSuccess: async ({ committed, sourceLabel }) => {
+      // Record the server-owned snapshot before the follow-up read.
+      setUndoSnapshot({
+        listId: committed.target_list_id,
+        snapshotId: committed.snapshot_id,
+        expectedUpdatedAt: committed.updated_at,
+      })
+      undoKeyRef.current = null
+      commitKeyRef.current = null
       setReplaceOpen(false)
       setCblSource(null)
       setCblSubmittedQuery('')
       setCblQuery('')
       setReplaceError(null)
+      // Navigate back to the exact owned list, never to a same-named sibling.
+      onListSelected?.(committed.target_list_id)
       setMessage(
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
+      await refreshCommittedList(committed.target_list_id)
     },
-    onError: (error, variables) => {
-      const detail = decodeCustomCBLError(error)
-      if (
-        detail.code === 'reading_list_predecessor_confirmation_required' &&
-        detail.predecessorChanges.length > 0
-      ) {
-        setReplaceConfirmation({ issueIds: variables.issueIds, changes: detail.predecessorChanges })
-        setReplaceError(null)
-        return
-      }
-      setReplaceConfirmation(null)
-      setReplaceError(
-        messageFor(error, 'Unable to replace this Reading List from the chosen CBL.'),
-      )
+    onError: (error) => {
+      // A stale/conflicting confirmation changes nothing server-side. Keep the
+      // review open so the reader can reopen it against the current version.
+      setReplaceError(replacementErrorMessage(error))
     },
   })
   const undoReplacementMutation = useMutation({
-    mutationFn: async ({
-      payload,
-      confirmed,
-    }: {
-      payload: CustomCBLWrite
-      confirmed: ReadingListPredecessorChange[] | null
-    }) => {
-      if (!selectedId) throw new Error('Choose a custom CBL first.')
-      const current = await customCBLApi.get(selectedId)
-      if (undoBaseline !== null && current.updated_at !== undoBaseline) {
-        throw new StaleReadingListUndoError()
+    mutationFn: async () => {
+      if (!undoSnapshot) throw new Error('No reversible replacement snapshot is available.')
+      clearRefreshError()
+      const idempotencyKey = undoKeyRef.current ?? newIdempotencyKey()
+      undoKeyRef.current = idempotencyKey
+      const payload: ReplacementUndoPayload = {
+        expected_updated_at: undoSnapshot.expectedUpdatedAt,
+        snapshot_id: undoSnapshot.snapshotId,
+        idempotency_key: idempotencyKey,
       }
-      // Restoring a snapshot can re-change stored waits (for example, undoing a
-      // confirmed strict reorder), so the same confirmation contract applies.
-      const body: CustomCBLWrite = { ...payload, expected_updated_at: current.updated_at }
-      if (confirmed) body.confirmed_predecessor_changes = confirmed
-      return customCBLApi.update(selectedId, body)
+      return customCBLApi.undoReplacement(undoSnapshot.listId, payload)
+    },
+    onSuccess: async (undone) => {
+      // Undo already succeeded; a failed refresh must not report a write error.
+      setUndoSnapshot(null)
+      undoKeyRef.current = null
+      setReplaceError(null)
+      setMessage(
+        'Restored the previous list membership and order. Read history and ratings were not changed.',
+      )
+      await refreshCommittedList(undone.target_list_id)
+    },
+    onError: (error) => {
+      const detail = decodeCustomCBLError(error)
+      if (
+        detail.code === 'replacement_undo_stale'
+        || detail.code === 'replacement_snapshot_not_found'
+      ) {
+        setUndoSnapshot(null)
+        undoKeyRef.current = null
+      }
+      setReplaceError(replacementErrorMessage(error))
+    },
+  })
+  const genericUndoMutation = useMutation({
+    mutationFn: async () => {
+      if (!genericUndo || !selectedId) throw new Error('No saved list state to restore.')
+      const current = await customCBLApi.get(selectedId)
+      if (current.updated_at !== genericUndo.baseline) {
+        throw new Error('This Reading List changed since you saved it. Nothing was restored.')
+      }
+      return customCBLApi.update(selectedId, {
+        ...genericUndo.payload,
+        expected_updated_at: current.updated_at,
+      })
     },
     onSuccess: async (saved) => {
       await applyUpdatedCustomCBL(queryClient, saved)
@@ -393,32 +456,12 @@ export default function CustomCBLBuilder({
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      setUndoPayload(null)
-      setUndoBaseline(null)
-      setUndoConfirmation(null)
-      setReplaceError(null)
-      setMessage('Restored the previous list membership and order. Read history and ratings were not changed.')
+      setGenericUndo(null)
+      setMessage('Restored the previous saved list state. Read history and ratings were not changed.')
     },
-    onError: (error) => {
-      const detail = decodeCustomCBLError(error)
-      if (
-        detail.code === 'reading_list_predecessor_confirmation_required' &&
-        detail.predecessorChanges.length > 0
-      ) {
-        // Keep the Undo snapshot so the reader can confirm this exact restore.
-        setUndoConfirmation(detail.predecessorChanges)
-        setReplaceError(null)
-        return
-      }
-      if (error instanceof StaleReadingListUndoError) {
-        setUndoPayload(null)
-        setUndoBaseline(null)
-      }
-      setUndoConfirmation(null)
-      setReplaceError(messageFor(error, 'Unable to undo this Reading List replacement.'))
-    },
+    onError: () => setGenericUndo(null),
   })
-  const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending
+  const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending || genericUndoMutation.isPending
   useEffect(() => {
     onPendingChange?.(isPending)
     return () => onPendingChange?.(false)
@@ -738,14 +781,15 @@ export default function CustomCBLBuilder({
     setConfirmDeleteOpen(false)
     setReplaceOpen(false)
     setCblSource(null)
+    setReviewedPreview(null)
     setCblSubmittedQuery('')
     setCblQuery('')
-    setReplaceBaseline(null)
+    commitKeyRef.current = null
+    undoKeyRef.current = null
     setReplaceError(null)
-    setReplaceConfirmation(null)
-    setUndoConfirmation(null)
-    setUndoPayload(null)
-    setUndoBaseline(null)
+    setUndoSnapshot(null)
+    clearRefreshError()
+    setGenericUndo(null)
     setSelectedId(next)
     setEntrySearch('')
     setEntryPage(0)
@@ -787,11 +831,13 @@ export default function CustomCBLBuilder({
   const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
-    () =>
-      persisted && cblPreviewQuery.data
-        ? buildReplacementModel(persisted, cblPreviewQuery.data)
-        : null,
-    [persisted, cblPreviewQuery.data],
+    () => (reviewedPreview
+      ? buildReplacementModel(
+        reviewedPreview,
+        savedReplacementChoices(draftBaseline?.id === selectedId ? draftBaseline : null),
+      )
+      : null),
+    [reviewedPreview, draftBaseline, selectedId],
   )
 
   const searchCblSources = (event: FormEvent) => {
@@ -799,16 +845,16 @@ export default function CustomCBLBuilder({
     if (disabled || isPending) return
     setCblSubmittedQuery(cblQuery.trim())
     setCblSource(null)
-    setReplaceBaseline(null)
-    setReplaceConfirmation(null)
+    setReviewedPreview(null)
+    commitKeyRef.current = null
     setReplaceError(null)
   }
   const chooseCblSource = (source: CBLSourceListDiscoveryItem) => {
     if (disabled || isPending) return
     const reload = cblSource?.id === source.id
     setCblSource(source)
-    setReplaceBaseline(persisted?.updated_at ?? null)
-    setReplaceConfirmation(null)
+    setReviewedPreview(null)
+    commitKeyRef.current = null
     setReplaceError(null)
     if (reload) void cblPreviewQuery.refetch()
   }
@@ -816,21 +862,15 @@ export default function CustomCBLBuilder({
     if (replaceMutation.isPending) return
     setReplaceOpen(false)
     setCblSource(null)
+    setReviewedPreview(null)
     setCblSubmittedQuery('')
     setCblQuery('')
-    setReplaceBaseline(null)
-    setReplaceConfirmation(null)
+    commitKeyRef.current = null
     setReplaceError(null)
   }
   const undoReplacement = () => {
-    if (!undoPayload || isPending) return
-    undoReplacementMutation.mutate({ payload: undoPayload, confirmed: null })
-  }
-  const confirmUndoReplacement = () => {
-    const changes = undoConfirmation
-    if (!undoPayload || !changes || undoReplacementMutation.isPending) return
-    setUndoConfirmation(null)
-    undoReplacementMutation.mutate({ payload: undoPayload, confirmed: changes })
+    if (!undoSnapshot || isPending) return
+    undoReplacementMutation.mutate()
   }
 
   return (
@@ -1196,17 +1236,21 @@ export default function CustomCBLBuilder({
                           </p>
                         )}
                         <CblReplaceReviewPanel
-                          key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
-                          listName={persisted.name}
-                          listId={persisted.id}
+                          key={replacementReviewVersion(reviewedPreview)}
+                          listName={replacement.targetListName}
+                          listId={replacement.targetListId}
                           mode={mode}
                           before={replacement.before}
                           after={replacement.after}
-                          onConfirm={(selectedIssueIds) =>
-                            replaceMutation.mutate({ issueIds: selectedIssueIds, confirmed: null })
+                          pending={isPending}
+                          onConfirm={(selectedIssueIds, confirmManualRemovals) =>
+                            replaceMutation.mutate({
+                              issueIds: selectedIssueIds,
+                              confirmManualRemovals,
+                            })
                           }
                           onCancel={closeReplaceReview}
-                          onUndo={undoPayload ? undoReplacement : undefined}
+                          onUndo={undoSnapshot ? undoReplacement : undefined}
                         />
                       </>
                     )}
@@ -1217,15 +1261,47 @@ export default function CustomCBLBuilder({
                   </div>
                 )}
 
-                {undoPayload && !replaceOpen && (
+                {listRefreshError && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert" className="text-xs text-[var(--theme-error)]">
+                      {listRefreshError.message}
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="reload-list"
+                      onClick={() => void refreshCommittedList(listRefreshError.listId)}
+                      disabled={disabled || isPending}
+                      className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
+                    >
+                      Reload list
+                    </button>
+                  </div>
+                )}
+                {undoSnapshot && !replaceOpen && (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={undoReplacement}
+                      data-testid="undo-replacement"
                       disabled={disabled || isPending || dirty}
                       className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
                     >
-                      {undoReplacementMutation.isPending ? 'Undoing…' : 'Undo last save'}
+                      {undoReplacementMutation.isPending ? 'Undoing…' : 'Undo last replacement'}
+                    </button>
+                    <span className="text-xs text-[var(--theme-text-muted)]">
+                      Restores the previous saved list state; read history and ratings stay.
+                    </span>
+                  </div>
+                )}
+                {genericUndo && !replaceOpen && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => genericUndoMutation.mutate()}
+                      disabled={disabled || isPending || dirty}
+                      className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
+                    >
+                      {genericUndoMutation.isPending ? 'Undoing…' : 'Undo last save'}
                     </button>
                     <span className="text-xs text-[var(--theme-text-muted)]">
                       Restores the previous saved list state; read history and ratings stay.
@@ -1310,61 +1386,6 @@ export default function CustomCBLBuilder({
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => saveMutation.reset()} disabled={saveMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
             <button type="button" onClick={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })} disabled={saveMutation.isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Confirm and save'}</button>
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        isOpen={replaceConfirmation !== null}
-        title="Confirm replacement waiting changes"
-        onClose={() => setReplaceConfirmation(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">Replacing this Reading List changes which issues wait on which. Review the new waits, then confirm the same replacement review. Cancel leaves the saved list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Replacement waiting changes">
-            {(replaceConfirmation?.changes ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => setReplaceConfirmation(null)} disabled={replaceMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button
-              type="button"
-              onClick={() => {
-                const pending = replaceConfirmation
-                if (!pending) return
-                setReplaceConfirmation(null)
-                replaceMutation.mutate({ issueIds: pending.issueIds, confirmed: pending.changes })
-              }}
-              disabled={replaceMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            >
-              {replaceMutation.isPending ? 'Replacing…' : 'Confirm and replace'}
-            </button>
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        isOpen={undoConfirmation !== null}
-        title="Confirm undo waiting changes"
-        onClose={() => setUndoConfirmation(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">Restoring the previous list changes which issues wait on which. Review the restored waits, then confirm. Cancel keeps the replaced list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Undo waiting changes">
-            {(undoConfirmation ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => setUndoConfirmation(null)} disabled={undoReplacementMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button
-              type="button"
-              onClick={confirmUndoReplacement}
-              disabled={undoReplacementMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            >
-              {undoReplacementMutation.isPending ? 'Restoring…' : 'Confirm and restore'}
-            </button>
           </div>
         </div>
       </Modal>

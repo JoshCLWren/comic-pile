@@ -169,6 +169,18 @@ describe('canonical query keys', () => {
       'blocking',
       7,
     ])
+
+    // A replace review is keyed by the exact owned list and chosen source;
+    // a same-named sibling list can never share its cache entry.
+    expect(queryKeys.customCBLs.replacementPreview(9, 101)).toEqual([
+      'customCBLs',
+      'replacementPreview',
+      9,
+      101,
+    ])
+    expect(queryKeys.customCBLs.replacementPreview(10, 101)).not.toEqual(
+      queryKeys.customCBLs.replacementPreview(9, 101),
+    )
   })
 
 })

@@ -1,7 +1,56 @@
 import type { components } from '../generated/openapi'
 export type ReadingListReader = components['schemas']['ReadingListReader']
+import { createNativeV2Client } from '../generated/nativeV2Client'
+import type {
+  ReplacementCommitResponse,
+  ReplacementPreviewResponse,
+  ReplacementUndoResponse,
+} from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { ContinuityPlan } from './api-continuity-plans'
+
+export type {
+  ReplacementCommitResponse,
+  ReplacementPreviewResponse,
+  ReplacementUndoResponse,
+}
+
+/** Per-entry stored intent carried into a transactional replacement. */
+export type ReplacementEntryIntentPayload =
+  components['schemas']['ReplacementEntryIntent']
+
+/** Read-only preview of one explicitly targeted owned Reading List. */
+export interface ReplacementPreviewPayload {
+  source_list_id: number
+  series_decisions?: Record<string, boolean>
+  entry_decisions?: Record<string, boolean>
+}
+
+/**
+ * Transactional replacement commit. The target is the URL path list ID; source
+ * identity, reviewed membership and the preview's version token are sent
+ * verbatim so the server can guard the write atomically.
+ */
+export interface ReplacementCommitPayload {
+  source_list_id: number
+  content_hash: string
+  revision_sha: string
+  expected_updated_at: string
+  issue_ids: number[]
+  entry_intents?: Record<string, ReplacementEntryIntentPayload> | null
+  overlap_decisions?: unknown | null
+  confirm_manual_removals?: boolean
+  idempotency_key?: string | null
+  series_decisions?: Record<string, boolean>
+  entry_decisions?: Record<string, boolean>
+}
+
+/** List-only snapshot restore issued after a committed replacement. */
+export interface ReplacementUndoPayload {
+  expected_updated_at: string
+  snapshot_id?: number | null
+  idempotency_key?: string | null
+}
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
 export type ReadingListMode = 'strict' | 'loose'
@@ -110,6 +159,7 @@ export interface CustomCBLApplyResult extends ContinuityPlan {
  * @returns The custom CBL API bound to `client`.
  */
 export function createCustomCBLApi(client: HttpClient) {
+  const nativeV2 = createNativeV2Client(client)
   return {
     getReader: (listId: number) => client.get<ReadingListReader>(`/v2/reading-lists/${listId}/reader`),
     list: () => client.get<CustomCBLListItem[]>('/v2/reading-lists'),
@@ -140,6 +190,15 @@ export function createCustomCBLApi(client: HttpClient) {
       ),
     exportXml: (listId: number) =>
       client.get<string>(`/v2/reading-lists/${listId}/export`, { responseType: 'text' }),
+    /** Read-only, owner-scoped before/after review for one exact list ID. */
+    previewReplacement: (listId: number, payload: ReplacementPreviewPayload) =>
+      nativeV2.replacementPreview({ path: { list_id: listId }, body: payload }),
+    /** Atomically commit the reviewed replacement and retain its Undo snapshot. */
+    commitReplacement: (listId: number, payload: ReplacementCommitPayload) =>
+      nativeV2.replacementCommit({ path: { list_id: listId }, body: payload }),
+    /** Restore only the list state captured by the replacement snapshot. */
+    undoReplacement: (listId: number, payload: ReplacementUndoPayload) =>
+      nativeV2.replacementUndo({ path: { list_id: listId }, body: payload }),
   }
 }
 

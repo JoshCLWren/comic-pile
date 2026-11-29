@@ -3,6 +3,8 @@ import type { CBLAdoptionCommitResult, CBLAdoptionPreview } from '../services/ap
 import {
   canonicalListId,
   forgetOwnedCblList,
+  parseCommittedOverlapDecisions,
+  parseDecisionMap,
   readOwnedCblList,
   restoreCommittedChoices,
   restoreOverlapChoices,
@@ -133,6 +135,24 @@ describe('cblAdoptionOwnership', () => {
     })
   })
 
+  it('decodes boolean and legacy string decisions and ignores unknown values', () => {
+    expect(parseDecisionMap({
+      included: true,
+      excluded: false,
+      legacyInclude: 'include',
+      legacyExclude: 'exclude',
+      unknownString: 'maybe',
+      number: 1,
+      nil: null,
+    })).toEqual({
+      included: true,
+      excluded: false,
+      legacyInclude: true,
+      legacyExclude: false,
+    })
+    expect(parseDecisionMap(null)).toEqual({})
+  })
+
   it('records a uniform volume decision as a series choice', () => {
     const restored = restoreCommittedChoices(preview, {
       series_overrides: { '1': 'exclude', '2': 'exclude' },
@@ -168,5 +188,39 @@ describe('cblAdoptionOwnership', () => {
     expect(readOwnedCblList(8)).toBeNull()
     forgetOwnedCblList(7)
     expect(readOwnedCblList(7)).toBeNull()
+  })
+
+  it('ignores malformed stored links and corrupted storage', () => {
+    localStorage.setItem('comicpile.cbl-adoption-owned-lists.v1', '{not json')
+    expect(readOwnedCblList(7)).toBeNull()
+
+    localStorage.setItem('comicpile.cbl-adoption-owned-lists.v1', JSON.stringify({
+      '7': { sourceId: 7, listId: 900, listVersion: 3, contentHash: 'h', revisionSha: 'r' },
+      '8': { sourceId: 'bad', listId: 1, listVersion: 1, contentHash: 'h', revisionSha: 'r' },
+      '9': { sourceId: 9, listId: 9, listVersion: 0, contentHash: 'h', revisionSha: 1 },
+    }))
+    expect(readOwnedCblList(7)).toEqual({
+      sourceId: 7,
+      listId: 900,
+      listVersion: 3,
+      contentHash: 'h',
+      revisionSha: 'r',
+    })
+    expect(readOwnedCblList(8)).toBeNull()
+    expect(readOwnedCblList(9)).toBeNull()
+  })
+
+  it('filters malformed committed overlap decisions', () => {
+    expect(parseCommittedOverlapDecisions(null)).toBeNull()
+    expect(parseCommittedOverlapDecisions([
+      { overlap_id: 'a', choice: 'continue_series' },
+      'bad',
+      { overlap_id: 1, choice: 'continue_series' },
+      { overlap_id: 'b', choice: 2 },
+      { overlap_id: 'c', choice: 'keep_both' },
+    ])).toEqual([
+      { overlap_id: 'a', choice: 'continue_series' },
+      { overlap_id: 'c', choice: 'keep_both' },
+    ])
   })
 })

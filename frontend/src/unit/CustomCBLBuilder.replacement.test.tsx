@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
+import type { ReplacementPreviewResponse } from '../services/api-custom-cbl'
+
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
@@ -15,35 +17,31 @@ const mocks = vi.hoisted(() => ({
   searchIssues: vi.fn(),
   apply: vi.fn(),
   exportXml: vi.fn(),
+  previewReplacement: vi.fn(),
+  commitReplacement: vi.fn(),
+  undoReplacement: vi.fn(),
 }))
 vi.mock('../services/api-custom-cbl', async () => {
   const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
     '../services/api-custom-cbl',
   )
-  return {
-    ...actual,
-    customCBLApi: mocks,
-  }
+  return { ...actual, customCBLApi: mocks }
 })
-const cblMocks = vi.hoisted(() => ({
-  discover: vi.fn(),
-  preview: vi.fn(),
-}))
+const cblMocks = vi.hoisted(() => ({ discover: vi.fn() }))
 vi.mock('../services/api-cbl-sources', async () => {
   const actual = await vi.importActual<typeof import('../services/api-cbl-sources')>(
     '../services/api-cbl-sources',
   )
-  return {
-    ...actual,
-    cblSourcesApi: cblMocks,
-  }
+  return { ...actual, cblSourcesApi: cblMocks }
 })
-function renderBuilder(onApplied = vi.fn()) {
+
+function renderBuilder(
+  onApplied = vi.fn(),
+  props: { initialListId?: number; onListSelected?: (id: number) => void } = {},
+) {
   const client = new QueryClient({
     defaultOptions: {
       queries: {
-        // Mirror the production client so background refetches never race the
-        // imperative edits these tests make between renders.
         staleTime: 30_000,
         gcTime: 5 * 60_000,
         refetchOnWindowFocus: false,
@@ -54,77 +52,156 @@ function renderBuilder(onApplied = vi.fn()) {
   })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder planId={18} onApplied={onApplied} /></MemoryRouter>
+      <MemoryRouter>
+        <CustomCBLBuilder
+          planId={18}
+          onApplied={onApplied}
+          initialListId={props.initialListId}
+          onListSelected={props.onListSelected}
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
   return { client, onApplied }
 }
+
 const globalSource = {
-  id: 9001,
+  id: 101,
   name: 'Global Starman CBL',
   source_path: 'starman.cbl',
   source_repository: 'shared/cbls',
   declared_issue_count: 2,
-  content_hash: 'review-hash',
-  revision_sha: 'review-revision',
+  content_hash: 'hash-101',
+  revision_sha: 'revision-101',
 }
-type PreviewRow = {
+
+type View = {
+  issue_id: number
+  position: number
+  series_name: string
+  issue_number: string
+  gate?: string
+  skipped?: boolean
+  is_checkpoint?: boolean
+  checkpoint_target_issue_ids?: number[]
+  saved?: boolean
+  manual?: boolean
+}
+
+type AdoptionRow = {
   cbl_position: number
   cbl_entry_id: number
   series_name: string
   issue_number: string
   series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
+  comicvine_issue_id: string | null
+  comicvine_series_id: string | null
   resolved_issue_id: number | null
-  resolution_status: string
-  collection_excluded?: boolean
+  adopted: boolean
 }
-function previewResponse(entries: PreviewRow[]) {
+
+const starmanRow: AdoptionRow = {
+  cbl_position: 0,
+  cbl_entry_id: 1,
+  series_name: 'Starman',
+  issue_number: '55',
+  series_group_id: 'starman',
+  comicvine_issue_id: '4050-1',
+  comicvine_series_id: '4050',
+  resolved_issue_id: 26360,
+  adopted: true,
+}
+const jsaRow: AdoptionRow = {
+  cbl_position: 1,
+  cbl_entry_id: 2,
+  series_name: 'JSA',
+  issue_number: '1',
+  series_group_id: 'jsa',
+  comicvine_issue_id: '4051-1',
+  comicvine_series_id: '4051',
+  resolved_issue_id: 30002,
+  adopted: true,
+}
+
+const beforeViews: View[] = [
+  { issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55', gate: 'none', skipped: false, saved: true },
+  { issue_id: 30001, position: 1, series_name: 'All-Star Comics', issue_number: '1', gate: 'none', skipped: false, saved: true, manual: true },
+]
+
+function defaultAfterViews(): View[] {
+  return [
+    { issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55', gate: 'none', skipped: false, saved: true },
+    { issue_id: 30002, position: 1, series_name: 'JSA', issue_number: '1', gate: 'none', skipped: false, saved: true },
+    { issue_id: 30001, position: 2, series_name: 'All-Star Comics', issue_number: '1', gate: 'none', skipped: false, saved: false, manual: true },
+  ]
+}
+
+interface PreviewOptions {
+  before?: View[]
+  after?: View[]
+  adoptionRows?: AdoptionRow[]
+  unresolvedCount?: number
+  overlapDecisions?: unknown
+  expectedUpdatedAt?: string
+  targetListId?: number
+  targetListName?: string
+  source?: typeof globalSource
+}
+
+/**
+ * Decode a hand-built preview fixture at the test boundary. The generated
+ * schema types its untyped JSON columns as `Record<string, never>`, so the
+ * fixture is asserted once instead of chained through `unknown`.
+ */
+function asPreviewResponse(value: unknown): ReplacementPreviewResponse {
+  // SAFETY: the fixture uses the exact native v2 preview wire fields below.
+  return value as ReplacementPreviewResponse
+}
+
+function replacementPreview(options: PreviewOptions = {}): ReplacementPreviewResponse {
+  const source = options.source ?? globalSource
+  return asPreviewResponse({
+    target_list_id: options.targetListId ?? existingList.id,
+    target_list_name: options.targetListName ?? existingList.name,
+    source_list_id: source.id,
+    content_hash: source.content_hash,
+    revision_sha: source.revision_sha,
+    expected_updated_at: options.expectedUpdatedAt ?? existingList.updated_at,
+    before: options.before ?? beforeViews,
+    after: options.after ?? defaultAfterViews(),
+    omitted_manual_issue_ids: options.after === undefined ? [30001] : [],
+    unresolved_count: options.unresolvedCount ?? 0,
+    adoption_entries: options.adoptionRows ?? [starmanRow, jsaRow],
+    overlap_decisions: options.overlapDecisions ?? [],
+  })
+}
+
+const committed = {
+  target_list_id: 9,
+  snapshot_id: 42,
+  updated_at: '2026-09-14T03:10:00Z',
+  applied_issue_ids: [26360, 30002, 30001],
+  preserved_manual_issue_ids: [30001],
+  replayed: false,
+}
+const undone = {
+  target_list_id: 9,
+  snapshot_id: 42,
+  updated_at: '2026-09-14T03:20:00Z',
+  restored_issue_ids: [26360, 30001],
+  replayed: false,
+}
+
+function structuredError(code: string, message: string, status = 409) {
   return {
-    source: {
-      source_list_id: globalSource.id,
-      source_repository: globalSource.source_repository,
-      source_path: globalSource.source_path,
-      content_hash: globalSource.content_hash,
-      revision_sha: globalSource.revision_sha,
-    },
-    total_positions: entries.length,
-    entries,
-    summary: {
-      reused_existing_count: 0,
-      missing_would_create_count: 0,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: [],
-      missing_would_create_positions: [],
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
-    },
+    isAxiosError: true,
+    response: { status, data: { detail: { code, message } } },
   }
 }
-async function openReplacementReview(repeatSourceEntry = false) {
+
+async function openReview(preview = replacementPreview()) {
   cblMocks.discover.mockResolvedValue([globalSource])
-  const rows = existingList.entries.map((entry) => ({
-    cbl_position: entry.position,
-    cbl_entry_id: entry.id,
-    series_name: entry.series_name,
-    issue_number: entry.issue_number,
-    series_group_id: String(entry.thread_id),
-    adoption_class: 'existing',
-    adoption_decision: 'included_existing',
-    adopted: true,
-    resolved_issue_id: entry.issue_id,
-    resolution_status: 'resolved_exact',
-  }))
-  if (repeatSourceEntry) rows.push({ ...rows[0]! })
-  cblMocks.preview.mockResolvedValue(previewResponse(rows))
-  renderBuilder()
+  mocks.previewReplacement.mockResolvedValue(preview)
   fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
   fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
   await screen.findByText('Starman #55')
@@ -134,25 +211,8 @@ async function openReplacementReview(repeatSourceEntry = false) {
   fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
   await screen.findByTestId('confirm-replace')
 }
-const waitingChange = {
-  issue_id: 30001,
-  issue_name: 'All-Star Comics #1',
-  before_issue_ids: [],
-  before_issue_names: [],
-  after_issue_ids: [26360],
-  after_issue_names: ['Starman #55'],
-}
-const waitingConfirmationError = {
-  isAxiosError: true,
-  response: {
-    status: 409,
-    data: { detail: {
-      code: 'reading_list_predecessor_confirmation_required',
-      predecessor_changes: [waitingChange],
-    } },
-  },
-}
-describe('CustomCBLBuilder replacement flows', () => {
+
+describe('CustomCBLBuilder transactional replacement', () => {
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
   beforeEach(() => {
     vi.resetAllMocks()
@@ -168,715 +228,310 @@ describe('CustomCBLBuilder replacement flows', () => {
       },
     ])
     mocks.get.mockResolvedValue(existingList)
-    mocks.searchIssues.mockResolvedValue([
-      {
-        issue_id: 30002,
-        thread_id: 9002,
-        series_name: 'JSA',
-        issue_number: '1',
-        status: 'unread',
-      },
-    ])
+    mocks.searchIssues.mockResolvedValue([])
+    mocks.commitReplacement.mockResolvedValue(committed)
+    mocks.undoReplacement.mockResolvedValue(undone)
   })
-  it('replaces only the selected Reading List from a global CBL and undoes list membership only', async () => {
+
+  it('commits through the transactional endpoint with exact source identity and undoes via the server snapshot', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([
-      {
-        id: 101,
-        name: 'Global Starman CBL',
-        source_path: 'starman.cbl',
-        source_repository: 'shared/cbls',
-        declared_issue_count: 3,
-        content_hash: 'hash-101',
-        revision_sha: 'revision-101',
-      },
-    ])
-    cblMocks.preview.mockResolvedValue({
-      source: {
-        source_list_id: 101,
-        source_repository: 'shared/cbls',
-        source_path: 'starman.cbl',
-        content_hash: 'hash-101',
-        revision_sha: 'revision-101',
-      },
-      total_positions: 3,
-      summary: {
-        reused_existing_count: 2,
-        missing_would_create_count: 1,
-        excluded_count: 0,
-        unresolved_count: 1,
-        awaiting_opt_in_count: 0,
-        final_adopted_count: 2,
-        final_adopted_order: [0, 1],
-        reused_existing_positions: [0, 1],
-        missing_would_create_positions: [2],
-        excluded_positions: [],
-        unresolved_positions: [],
-        awaiting_opt_in_positions: [],
-      },
-      entries: [
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-        {
-          cbl_position: 1,
-          cbl_entry_id: 2,
-          series_name: 'JSA',
-          issue_number: '1',
-          series_group_id: 'jsa',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 30002,
-          resolution_status: 'resolved_exact',
-        },
-        {
-          cbl_position: 2,
-          cbl_entry_id: 3,
-          series_name: 'JSA',
-          issue_number: '2',
-          series_group_id: 'jsa',
-          adoption_class: 'missing_importable',
-          adoption_decision: 'awaiting_opt_in',
-          adopted: false,
-          resolved_issue_id: null,
-          resolution_status: 'missing',
-        },
-      ],
-    })
-    mocks.update.mockResolvedValue({
-      ...existingList,
-      updated_at: '2026-09-14T03:10:00Z',
-      issue_count: 3,
-      entries: [
-        { ...existingList.entries[0], position: 0 },
-        {
-          id: 94,
-          position: 1,
-          issue_id: 30002,
-          thread_id: 9002,
-          series_name: 'JSA',
-          issue_number: '1',
-          status: 'unread',
-          is_checkpoint: false,
-          gate: 'none',
-          skipped: false,
-        },
-        { ...existingList.entries[1], position: 2 },
-      ],
-    })
-    const replacedList = {
-      ...existingList,
-      updated_at: '2026-09-14T03:10:00Z',
-      issue_count: 3,
-      entries: [
-        { ...existingList.entries[0], position: 0 },
-        {
-          id: 94,
-          position: 1,
-          issue_id: 30002,
-          thread_id: 9002,
-          series_name: 'JSA',
-          issue_number: '1',
-          status: 'unread',
-          is_checkpoint: false,
-          gate: 'none',
-          skipped: false,
-        },
-        { ...existingList.entries[1], position: 2 },
-      ],
-    }
-    // Detail load, then the replacement's stale-review check read the original
-    // version; Undo must see the version the replacement wrote.
-    mocks.get
-      .mockResolvedValueOnce(existingList)
-      .mockResolvedValueOnce(existingList)
-      .mockResolvedValue(replacedList)
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    expect(await screen.findByTestId('cbl-replace-review')).toBeInTheDocument()
+    await openReview()
+
+    expect(mocks.previewReplacement).toHaveBeenCalledWith(9, {
+      source_list_id: globalSource.id,
+      series_decisions: {},
+      entry_decisions: {},
+    })
+    const review = screen.getByTestId('cbl-replace-review')
+    expect(review).toHaveTextContent('Reading List #9')
+    expect(screen.getByTestId('comicvine-26360')).toHaveTextContent('CV 4050-1')
     expect(screen.getByTestId('cbl-replace-graph-impact')).toHaveTextContent('Waits-on links')
-    expect(screen.getByTestId('default-30002')).toHaveTextContent('default')
-    expect(screen.getByTestId('manual-30001')).toHaveTextContent('(manual)')
-    expect(screen.getByText(/1 source entry is not in your library yet/)).toBeInTheDocument()
+
     await user.click(screen.getByTestId('confirm-replace'))
-    await waitFor(() =>
-      expect(mocks.update).toHaveBeenCalledWith(9, {
-        expected_updated_at: '2026-09-14T03:00:00Z',
-        name: 'Starman into JSA',
-        description: 'The bridge I actually want',
-        mode: 'loose',
-        issue_ids: [26360, 30002, 30001],
-        entry_intents: {
-          26360: { gate: 'none', skipped: false },
-          30002: { gate: 'none', skipped: false },
-          30001: { gate: 'none', skipped: false },
-        },
-        checkpoint_issue_ids: [],
-      }),
-    )
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      source_list_id: globalSource.id,
+      content_hash: globalSource.content_hash,
+      revision_sha: globalSource.revision_sha,
+      expected_updated_at: existingList.updated_at,
+      issue_ids: [26360, 30002, 30001],
+      confirm_manual_removals: false,
+      overlap_decisions: [],
+      idempotency_key: expect.any(String),
+      entry_intents: {
+        26360: expect.objectContaining({ gate: 'none', skipped: false }),
+        30002: expect.objectContaining({ gate: 'none', skipped: false }),
+        30001: expect.objectContaining({ gate: 'none', skipped: false }),
+      },
+      entry_decisions: { 1: true, 2: true },
+    }))
+    // The commit never routes through the generic list update.
+    expect(mocks.update).not.toHaveBeenCalled()
     expect(await screen.findByRole('status')).toHaveTextContent('Replaced this Reading List')
-    await user.click(screen.getByRole('button', { name: 'Undo last save' }))
-    await waitFor(() =>
-      expect(mocks.update).toHaveBeenLastCalledWith(9, {
-        expected_updated_at: '2026-09-14T03:10:00Z',
-        name: 'Starman into JSA',
-        description: 'The bridge I actually want',
-        mode: 'loose',
-        issue_ids: [26360, 30001],
-        entry_intents: {
-          26360: { gate: 'none', skipped: false },
-          30001: { gate: 'none', skipped: false },
-        },
-        checkpoint_issue_ids: [],
-      }),
-    )
+
+    await user.click(screen.getByTestId('undo-replacement'))
+    await waitFor(() => expect(mocks.undoReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.undoReplacement).toHaveBeenCalledWith(9, {
+      snapshot_id: 42,
+      expected_updated_at: committed.updated_at,
+      idempotency_key: expect.any(String),
+    })
     expect(await screen.findByRole('status')).toHaveTextContent('Read history and ratings were not changed')
+    expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument()
   })
-  it('rejects a replacement review whose Reading List changed before confirmation', async () => {
-    const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([
-      {
-        id: 101,
-        name: 'Global Starman CBL',
-        source_path: 'starman.cbl',
-        source_repository: 'shared/cbls',
-        declared_issue_count: 1,
-        content_hash: 'hash-101',
-        revision_sha: 'revision-101',
-      },
+
+  it('targets the exact owned list when two lists share a name', async () => {
+    const onListSelected = vi.fn()
+    const sibling = { ...existingList, id: 10, name: existingList.name, updated_at: '2026-09-14T03:30:00Z' }
+    mocks.list.mockResolvedValue([
+      { id: 9, name: sibling.name, description: null, mode: 'loose', issue_count: 2, updated_at: existingList.updated_at },
+      { id: 10, name: sibling.name, description: null, mode: 'loose', issue_count: 2, updated_at: sibling.updated_at },
     ])
-    cblMocks.preview.mockResolvedValue({
-      source: {
-        source_list_id: 101,
-        source_repository: 'shared/cbls',
-        source_path: 'starman.cbl',
-        content_hash: 'hash-101',
-        revision_sha: 'revision-101',
-      },
-      total_positions: 1,
-      summary: {
-        reused_existing_count: 1,
-        missing_would_create_count: 0,
-        excluded_count: 0,
-        unresolved_count: 0,
-        awaiting_opt_in_count: 0,
-        final_adopted_count: 1,
-        final_adopted_order: [0],
-        reused_existing_positions: [0],
-        missing_would_create_positions: [],
-        excluded_positions: [],
-        unresolved_positions: [],
-        awaiting_opt_in_positions: [],
-      },
-      entries: [
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-      ],
-    })
+    mocks.get.mockImplementation(async (id: number) => (id === 10 ? sibling : existingList))
+    renderBuilder(vi.fn(), { initialListId: 10, onListSelected })
+    cblMocks.discover.mockResolvedValue([globalSource])
+    mocks.previewReplacement.mockResolvedValue(
+      replacementPreview({ targetListId: 10, expectedUpdatedAt: sibling.updated_at }),
+    )
+    mocks.commitReplacement.mockResolvedValue({ ...committed, target_list_id: 10 })
+
+    await screen.findByText('Starman #55')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
+    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    const review = await screen.findByTestId('cbl-replace-review')
+    expect(review).toHaveTextContent('Reading List #10')
+    expect(mocks.previewReplacement).toHaveBeenCalledWith(10, expect.objectContaining({ source_list_id: 101 }))
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledWith(10, expect.anything()))
+    expect(onListSelected).toHaveBeenCalledWith(10)
+  })
+
+  it('writes nothing when the server rejects a stale list review', async () => {
+    const user = userEvent.setup()
+    mocks.commitReplacement.mockRejectedValueOnce(
+      structuredError('reading_list_replacement_stale', 'This Reading List changed since you reviewed it'),
+    )
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    expect(await screen.findByTestId('cbl-replace-review')).toBeInTheDocument()
-    mocks.get.mockResolvedValue({
-      ...existingList,
-      updated_at: '2026-09-14T04:00:00Z',
-    })
+    await openReview()
     await user.click(screen.getByTestId('confirm-replace'))
     expect(await screen.findByRole('alert')).toHaveTextContent('changed after you reviewed it')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument()
+  })
+
+  it('writes nothing when the source revision changed after the review', async () => {
+    mocks.commitReplacement.mockRejectedValueOnce(
+      structuredError('cbl_source_revision_stale', 'The CBL source revision changed after you reviewed it'),
+    )
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('chosen CBL source changed')
     expect(mocks.update).not.toHaveBeenCalled()
   })
-  it('asks for changed-wait confirmation before persisting a replacement', async () => {
+
+  it('explains the manual-removal guard and the idempotency conflict without a second write', async () => {
     const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
-      previewResponse([
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'All-Star Comics',
-          issue_number: '1',
-          series_group_id: 'all-star',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 30001,
-          resolution_status: 'resolved_exact',
-        },
-        {
-          cbl_position: 1,
-          cbl_entry_id: 2,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-      ]),
-    )
-    const predecessorChange = {
-      issue_id: 30001,
-      issue_name: 'All-Star Comics #1',
-      before_issue_ids: [],
-      before_issue_names: [],
-      after_issue_ids: [26360],
-      after_issue_names: ['Starman #55'],
-    }
-    mocks.update
-      .mockRejectedValueOnce({
-        isAxiosError: true,
-        response: {
-          status: 409,
-          data: {
-            detail: {
-              code: 'reading_list_predecessor_confirmation_required',
-              predecessor_changes: [predecessorChange],
-            },
-          },
-        },
-      })
-      .mockResolvedValueOnce({
-        ...existingList,
-        updated_at: '2026-09-14T03:20:00Z',
-        entries: [
-          { ...existingList.entries[1], position: 0 },
-          { ...existingList.entries[0], position: 1 },
-        ],
-      })
-    mocks.get.mockResolvedValue(existingList)
+    mocks.commitReplacement
+      .mockRejectedValueOnce(structuredError(
+        'manual_entry_removal_requires_confirmation',
+        'Saved manual entries require an explicit opt-out',
+      ))
+      .mockRejectedValueOnce(structuredError(
+        'replacement_idempotency_conflict',
+        'This replacement was already submitted',
+      ))
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    await user.click(await screen.findByTestId('confirm-replace'))
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Confirm replacement waiting changes',
-    })
-    expect(dialog).toHaveTextContent('All-Star Comics #1 now waits on Starman #55.')
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    await user.click(screen.getByRole('button', { name: 'Confirm and replace' }))
-    await waitFor(() => {
-      expect(mocks.update).toHaveBeenNthCalledWith(2, 9, {
-        expected_updated_at: '2026-09-14T03:00:00Z',
-        name: 'Starman into JSA',
-        description: 'The bridge I actually want',
-        mode: 'loose',
-        issue_ids: [30001, 26360],
-        entry_intents: {
-          30001: { gate: 'none', skipped: false },
-          26360: { gate: 'none', skipped: false },
-        },
-        checkpoint_issue_ids: [],
-        confirmed_predecessor_changes: [predecessorChange],
-      })
-    })
-    expect(await screen.findByRole('status')).toHaveTextContent('Replaced this Reading List')
+    await openReview()
+
+    await user.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Saved entries would be dropped')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.update).not.toHaveBeenCalled()
+
+    await user.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already submitted')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(2)
   })
-  it('clears Undo after another save and rejects a stale Undo snapshot', async () => {
-    const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
-      previewResponse([
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-      ]),
+
+  it('reports a missing replacement target and clears a missing Undo snapshot', async () => {
+    mocks.commitReplacement.mockRejectedValueOnce(
+      structuredError('reading_list_replacement_not_found', 'No target list for this review'),
     )
-    const replacedList = {
-      ...existingList,
-      updated_at: '2026-09-14T03:10:00Z',
-      entries: existingList.entries,
-    }
-    const savedAfterMove = {
-      ...existingList,
-      updated_at: '2026-09-14T03:20:00Z',
-      entries: [
-        { ...existingList.entries[1], position: 0 },
-        { ...existingList.entries[0], position: 1 },
-      ],
-    }
-    mocks.update.mockResolvedValueOnce(replacedList).mockResolvedValueOnce(savedAfterMove)
-    mocks.get.mockResolvedValue(existingList)
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    await user.click(await screen.findByTestId('confirm-replace'))
-    expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
-    // A later save creates a new list-scoped undo snapshot for that save.
-    await user.click(screen.getByRole('button', { name: 'Move All-Star Comics #1 earlier' }))
-    await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
-    })
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No reversible replacement snapshot')
+    expect(mocks.update).not.toHaveBeenCalled()
   })
-  it('refuses a stale Undo snapshot without writing the old membership', async () => {
-    const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
-      previewResponse([
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-      ]),
+
+  it('clears the Undo affordance when the retained snapshot no longer exists', async () => {
+    mocks.undoReplacement.mockRejectedValueOnce(
+      structuredError('replacement_snapshot_not_found', 'Snapshot already restored'),
     )
-    mocks.update.mockResolvedValue({
-      ...existingList,
-      updated_at: '2026-09-14T03:10:00Z',
-      issue_count: 1,
-      entries: [existingList.entries[0]],
-    })
-    mocks.get
-      .mockResolvedValueOnce(existingList)
-      .mockResolvedValueOnce(existingList)
-      .mockResolvedValue({ ...existingList, updated_at: '2026-09-14T04:00:00Z' })
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    await user.click(await screen.findByTestId('confirm-replace'))
-    await user.click(await screen.findByRole('button', { name: 'Undo last save' }))
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    fireEvent.click(screen.getByTestId('undo-replacement'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No reversible replacement snapshot')
+    await waitFor(() => expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument())
+  })
+
+  it('preserves manual extras by default and requires an explicit opt-out to drop them', async () => {
+    const user = userEvent.setup()
+    renderBuilder()
+    await openReview()
+    expect(screen.getByTestId('toggle-30001')).toBeChecked()
+    await user.click(screen.getByTestId('toggle-30001'))
+    expect(screen.queryByTestId('confirm-replace')).toBeDisabled()
+    const optOut = screen.getByTestId('confirm-manual-removals')
+    expect(optOut).toHaveTextContent('Remove 1 saved entry')
+    await user.click(within(optOut).getByRole('checkbox'))
+    expect(screen.getByTestId('confirm-replace')).toBeEnabled()
+    await user.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      confirm_manual_removals: true,
+      issue_ids: [26360, 30002],
+    })))
+  })
+
+  it('canceling the review commits nothing', async () => {
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('cancel-replace'))
+    expect(screen.queryByTestId('cbl-replace-review')).not.toBeInTheDocument()
+    expect(mocks.commitReplacement).not.toHaveBeenCalled()
+    expect(mocks.undoReplacement).not.toHaveBeenCalled()
+  })
+
+  it('reuses one idempotency key across retries so a retry cannot duplicate the replacement', async () => {
+    mocks.commitReplacement
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce(committed)
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(2))
+    const firstKey = mocks.commitReplacement.mock.calls[0][1].idempotency_key
+    const secondKey = mocks.commitReplacement.mock.calls[1][1].idempotency_key
+    expect(firstKey).toBeTruthy()
+    expect(secondKey).toBe(firstKey)
+  })
+
+  it('clears Undo when a later list change makes the retained snapshot stale', async () => {
+    mocks.undoReplacement.mockRejectedValueOnce(
+      structuredError('replacement_undo_stale', 'This Reading List changed since the replacement'),
+    )
+    renderBuilder()
+    await openReview()
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    fireEvent.click(screen.getByTestId('undo-replacement'))
     expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
-    })
+    expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument())
   })
-  it('restores original checkpoint targets in the Undo payload', async () => {
-    const user = userEvent.setup()
-    const checkpointList = {
+
+  it('carries committed checklist choices and overlap decisions into preview and commit', async () => {
+    const overlapDecisions = [
+      { overlap_id: '4050:jsa', choice: 'protect_order' },
+    ]
+    const withChoices = {
       ...existingList,
-      entries: [
-        {
-          ...existingList.entries[0],
-          is_checkpoint: true,
-          checkpoint_target_issue_ids: [30001],
-        },
-        existingList.entries[1],
-      ],
+      selections: {
+        entry_decisions: { 1: true, 2: false },
+        series_decisions: { starman: true },
+      },
+      overlap_decisions: overlapDecisions,
     }
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
-      previewResponse([
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-      ]),
-    )
-    const replacedList = {
-      ...checkpointList,
-      updated_at: '2026-09-14T03:10:00Z',
-      issue_count: 1,
-      entries: [{ ...checkpointList.entries[0], position: 0 }],
-    }
-    mocks.update.mockResolvedValue(replacedList)
-    mocks.get
-      .mockResolvedValueOnce(checkpointList)
-      .mockResolvedValueOnce(checkpointList)
-      .mockResolvedValue(replacedList)
+    mocks.get.mockResolvedValue(withChoices)
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    await user.click(await screen.findByTestId('confirm-replace'))
-    await user.click(await screen.findByRole('button', { name: 'Undo last save' }))
-    await waitFor(() => {
-      expect(mocks.update).toHaveBeenLastCalledWith(9, expect.objectContaining({
-        expected_updated_at: '2026-09-14T03:10:00Z',
-        name: 'Starman into JSA',
-        description: 'The bridge I actually want',
-        mode: 'loose',
-        issue_ids: [26360, 30001],
-        entry_intents: {
-          26360: { gate: 'none', skipped: false },
-          30001: { gate: 'none', skipped: false },
-        },
-        checkpoint_issue_ids: [26360],
-      }))
+    await openReview(replacementPreview({ overlapDecisions }))
+
+    expect(mocks.previewReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      entry_decisions: { 1: true, 2: false },
+      series_decisions: { starman: true },
+    }))
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      overlap_decisions: overlapDecisions,
+      // The saved per-entry exclusion must be restored, not overwritten by
+      // the panel's default-included state (#4027 A7).
+      entry_decisions: expect.objectContaining({ 1: true, 2: false }),
+      series_decisions: { starman: true },
+    }))
+  })
+
+  it('keeps a volume choice already made in the source-linked Add/Update flow', async () => {
+    // #4023 persists whole-volume exclusions as position-keyed series_overrides.
+    // The replacement review must start with that volume unchecked and carry
+    // the choice into the transactional commit (#4027 A7).
+    mocks.get.mockResolvedValue({
+      ...existingList,
+      selections: { series_overrides: { 1: false } },
     })
-  })
-  it('leaves collection-excluded source rows unchecked unless they were already saved', async () => {
-    const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview.mockResolvedValue(
-      previewResponse([
-        {
-          cbl_position: 0,
-          cbl_entry_id: 1,
-          series_name: 'Starman',
-          issue_number: '55',
-          series_group_id: 'starman',
-          adoption_class: 'existing',
-          adoption_decision: 'included_existing',
-          adopted: true,
-          resolved_issue_id: 26360,
-          resolution_status: 'resolved_exact',
-        },
-        {
-          cbl_position: 1,
-          cbl_entry_id: 2,
-          series_name: 'All-Star Comics',
-          issue_number: '1',
-          series_group_id: 'all-star',
-          adoption_class: 'existing',
-          adoption_decision: 'excluded',
-          adopted: false,
-          resolved_issue_id: 30001,
-          resolution_status: 'resolved_exact',
-          collection_excluded: true,
-        },
-        {
-          cbl_position: 2,
-          cbl_entry_id: 3,
-          series_name: 'JSA',
-          issue_number: '1',
-          series_group_id: 'jsa',
-          adoption_class: 'existing',
-          adoption_decision: 'excluded',
-          adopted: false,
-          resolved_issue_id: 30002,
-          resolution_status: 'resolved_exact',
-          collection_excluded: true,
-        },
-      ]),
-    )
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    // An excluded row that was already saved stays visible as a saved selection;
-    // a never-saved excluded row does not become a checked default.
-    expect(await screen.findByTestId('toggle-30001')).toBeChecked()
-    expect(screen.getByTestId('saved-30001')).toBeInTheDocument()
-    expect(screen.queryByTestId('default-30001')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('after-30002')).not.toBeInTheDocument()
+    await openReview()
+
+    expect(screen.getByTestId('toggle-30002')).not.toBeChecked()
+    expect(screen.getByTestId('toggle-26360')).toBeChecked()
+
+    await userEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      issue_ids: [26360, 30001],
+      entry_decisions: expect.objectContaining({ 2: false }),
+    }))
   })
-  it('shows a source search failure with a retry action instead of an empty result', async () => {
-    const user = userEvent.setup()
+
+  it('shows unresolved source material clearly', async () => {
+    renderBuilder()
+    await openReview(replacementPreview({ unresolvedCount: 2 }))
+    expect(screen.getByText(/2 source entries are not in your library yet/)).toBeInTheDocument()
+  })
+
+  it('shows a preview failure with a retry action', async () => {
+    cblMocks.discover.mockResolvedValue([globalSource])
+    mocks.previewReplacement
+      .mockRejectedValueOnce(new Error('Preview unavailable'))
+      .mockResolvedValueOnce(replacementPreview())
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    await screen.findByText('Starman #55')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
+    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Preview unavailable')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry preview' }))
+    expect(await screen.findByTestId('cbl-replace-review')).toBeInTheDocument()
+  })
+
+  it('shows a source search failure with a retry action', async () => {
     cblMocks.discover
       .mockRejectedValueOnce(new Error('Source registry unavailable'))
       .mockResolvedValueOnce([globalSource])
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Source registry unavailable')
-    await user.click(screen.getByRole('button', { name: 'Retry source search' }))
-    expect(await screen.findByRole('button', { name: /Global Starman CBL/ })).toBeInTheDocument()
-  })
-  it('shows a preview failure with a retry action instead of a silent source', async () => {
-    const user = userEvent.setup()
-    cblMocks.discover.mockResolvedValue([globalSource])
-    cblMocks.preview
-      .mockRejectedValueOnce(new Error('Preview unavailable'))
-      .mockResolvedValueOnce(
-        previewResponse([
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: 'Starman',
-            issue_number: '55',
-            series_group_id: 'starman',
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: 26360,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      )
-    renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    await user.type(screen.getByLabelText('Search global CBL sources'), 'Starman')
-    await user.click(screen.getByRole('button', { name: 'Find CBLs' }))
-    await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Preview unavailable')
-    await user.click(screen.getByRole('button', { name: 'Retry preview' }))
-    expect(await screen.findByTestId('cbl-replace-review')).toBeInTheDocument()
-  })
-  it('shows export failures and revokes a created object URL', async () => {
-    mocks.exportXml.mockResolvedValue('<ReadingList />')
-    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
-      throw new Error('Download blocked')
-    })
-    Object.defineProperty(URL, 'createObjectURL', {
-      configurable: true,
-      value: vi.fn(() => 'blob:failed-custom-cbl'),
-    })
-    Object.defineProperty(URL, 'revokeObjectURL', {
-      configurable: true,
-      value: vi.fn(),
-    })
-    renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
-    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Export .cbl' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Download blocked')
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:failed-custom-cbl')
-    expect(document.querySelector('a[download]')).not.toBeInTheDocument()
-    anchorClick.mockRestore()
+    await screen.findByText('Starman #55')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
+    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Source registry unavailable')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry source search' }))
+    expect(await screen.findByRole('button', { name: /Global Starman CBL/ })).toBeInTheDocument()
   })
-  it('confirms restored waits before Undo and sends only the reviewed confirmation', async () => {
-    const replaced = { ...existingList, updated_at: '2026-09-14T03:10:00Z' }
-    mocks.update.mockResolvedValueOnce(replaced)
-      .mockRejectedValueOnce(waitingConfirmationError).mockResolvedValueOnce(existingList)
-    await openReplacementReview()
-    fireEvent.click(screen.getByTestId('confirm-replace'))
-    await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue(replaced)
-    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Confirm undo waiting changes' })
-    expect(dialog).toHaveTextContent('All-Star Comics #1 now waits on Starman #55.')
-    expect(mocks.update).toHaveBeenCalledTimes(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm and restore' }))
-    await screen.findByText(/Restored the previous list membership/)
-    expect(mocks.update).toHaveBeenLastCalledWith(9, expect.objectContaining({
-      issue_ids: [26360, 30001], confirmed_predecessor_changes: [waitingChange],
-    }))
-    expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
-  })
-  it('cancels an Undo confirmation without discarding its retryable snapshot', async () => {
-    const replaced = { ...existingList, updated_at: '2026-09-14T03:10:00Z' }
-    mocks.update.mockResolvedValueOnce(replaced).mockRejectedValueOnce(waitingConfirmationError)
-    await openReplacementReview()
-    fireEvent.click(screen.getByTestId('confirm-replace'))
-    await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue(replaced)
-    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    const undoDialog = await screen.findByRole('dialog', { name: 'Confirm undo waiting changes' })
-    fireEvent.click(within(undoDialog).getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog', { name: 'Confirm undo waiting changes' })).not.toBeInTheDocument()
-    expect(mocks.update).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('button', { name: 'Undo last save' })).toBeEnabled()
-  })
-  it('retains Undo after a transient write failure so the reader can retry', async () => {
-    const replaced = { ...existingList, updated_at: '2026-09-14T03:10:00Z' }
-    mocks.update.mockResolvedValueOnce(replaced).mockRejectedValueOnce(new Error('Connection lost'))
-      .mockResolvedValueOnce(existingList)
-    await openReplacementReview()
-    fireEvent.click(screen.getByTestId('confirm-replace'))
-    await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue(replaced)
-    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost')
-    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    await screen.findByText(/Restored the previous list membership/)
-    expect(mocks.update).toHaveBeenCalledTimes(3)
-  })
-  it('cancels replacement waiting changes without sending a second write', async () => {
-    mocks.update.mockRejectedValueOnce(waitingConfirmationError)
-    await openReplacementReview()
-    fireEvent.click(screen.getByTestId('confirm-replace'))
-    await screen.findByRole('dialog', { name: 'Confirm replacement waiting changes' })
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('confirm-replace')).toBeEnabled()
-  })
-  it('shows a replacement write failure and lets the reader dismiss the review', async () => {
-    mocks.update.mockRejectedValueOnce(new Error('Replacement unavailable'))
-    await openReplacementReview()
-    fireEvent.click(screen.getByTestId('confirm-replace'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Replacement unavailable')
-    fireEvent.click(screen.getByTestId('cancel-replace'))
-    expect(screen.queryByTestId('cbl-replace-review')).not.toBeInTheDocument()
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-  })
-  it('deduplicates repeated source occurrences and can reload the selected source', async () => {
-    mocks.update.mockResolvedValue(existingList)
-    await openReplacementReview(true)
-    fireEvent.click(screen.getByRole('button', { name: /Global Starman CBL/ }))
-    await waitFor(() => expect(cblMocks.preview).toHaveBeenCalledTimes(2))
-    fireEvent.click(screen.getByTestId('confirm-replace'))
-    await screen.findByText(/Replaced this Reading List/)
-    expect(mocks.update).toHaveBeenCalledWith(9, expect.objectContaining({ issue_ids: [26360, 30001] }))
-  })
+
   it('reports an unstructured creation failure and keeps the draft name for retry', async () => {
     mocks.create.mockRejectedValue({ unavailable: true })
     renderBuilder()
@@ -886,6 +541,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Custom CBL operation failed.')
     expect(screen.getByLabelText('New custom CBL name')).toHaveValue('Retry me')
   })
+
   it('keeps a list editable after apply and delete requests fail', async () => {
     mocks.apply.mockRejectedValue(new Error('Apply unavailable'))
     mocks.delete.mockRejectedValue(new Error('Delete unavailable'))
@@ -895,8 +551,6 @@ describe('CustomCBLBuilder replacement flows', () => {
     await screen.findByText('Starman #55')
     fireEvent.click(screen.getByRole('button', { name: 'Apply to this Reading Plan' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Apply unavailable')
-    // The delete failure keeps the in-page confirmation open with the error
-    // visible, so the list stays editable and retryable without a reload.
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
@@ -904,18 +558,76 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(screen.getByLabelText('Custom CBL')).toHaveValue('9')
     expect(screen.getByRole('list', { name: 'Custom CBL ordered issues' })).toHaveTextContent('Starman #55')
   })
-  it('accepts older lists without optional mode, description, or gate fields', async () => {
-    mocks.get.mockResolvedValue({ ...existingList, mode: undefined, description: null, entries: existingList.entries.map(
-      (entry) => ({ ...entry, gate: undefined }),
-    ) })
-    mocks.update.mockResolvedValue(existingList)
-    await openReplacementReview()
+
+  it('discards old selection and consent when the same issue IDs return at a new version', async () => {
+    const user = userEvent.setup()
+    renderBuilder()
+    await openReview()
+
+    // Review decision #1: drop the saved manual extra and approve its removal.
+    await user.click(screen.getByTestId('toggle-30001'))
+    await user.click(within(screen.getByTestId('confirm-manual-removals')).getByRole('checkbox'))
+    expect(screen.getByTestId('confirm-replace')).toBeEnabled()
+
+    // A refetch returns the exact same ordered issue IDs but a new list version
+    // and changed saved/manual intent. The old decision must not survive it.
+    const nextVersion = '2026-11-29T00:00:00Z'
+    mocks.previewReplacement.mockResolvedValue(replacementPreview({
+      expectedUpdatedAt: nextVersion,
+      after: [
+        { issue_id: 26360, position: 0, series_name: 'Starman', issue_number: '55', gate: 'none', skipped: false, saved: true },
+        { issue_id: 30002, position: 1, series_name: 'JSA', issue_number: '1', gate: 'none', skipped: false, saved: true },
+        { issue_id: 30001, position: 2, series_name: 'All-Star Comics', issue_number: '1', gate: 'none', skipped: false, saved: true },
+      ],
+    }))
+    fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
+    await waitFor(() => expect(screen.getByTestId('toggle-30001')).toBeChecked())
+    expect(screen.queryByTestId('confirm-manual-removals')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      expected_updated_at: nextVersion,
+      issue_ids: [26360, 30002, 30001],
+      confirm_manual_removals: false,
+    }))
+  })
+
+  it('retains the Undo affordance when the refresh after commit fails', async () => {
+    renderBuilder()
+    await openReview()
+    const readsBeforeCommit = mocks.get.mock.calls.length
+    mocks.get.mockRejectedValueOnce(new Error('Refresh unavailable'))
+
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    expect(await screen.findByRole('status')).toHaveTextContent('Replaced this Reading List')
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be reloaded')
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.get.mock.calls.length).toBeGreaterThan(readsBeforeCommit)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.getByTestId('undo-replacement')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('reload-list'))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(mocks.commitReplacement).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports Undo success separately when the refresh after Undo fails', async () => {
+    renderBuilder()
+    await openReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    expect(mocks.update).toHaveBeenCalledWith(9, expect.objectContaining({
-      description: null, mode: 'loose', entry_intents: {
-        26360: { gate: 'none', skipped: false }, 30001: { gate: 'none', skipped: false },
-      },
-    }))
+    mocks.get.mockRejectedValueOnce(new Error('Refresh unavailable'))
+
+    fireEvent.click(screen.getByTestId('undo-replacement'))
+    expect(await screen.findByRole('status')).toHaveTextContent('Restored the previous list membership')
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be reloaded')
+    expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('undo-replacement')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('reload-list'))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(mocks.undoReplacement).toHaveBeenCalledTimes(1)
   })
 })

@@ -305,9 +305,36 @@ describe('CblReplaceReviewPanel', () => {
     await user.click(screen.getByTestId('toggle-11'))
     expect(screen.getByTestId('toggle-11')).not.toBeChecked()
     expect(screen.getByTestId('toggle-12')).toBeChecked()
-
+    // Dropping a saved manual entry requires an explicit opt-out first.
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
+    await user.click(screen.getByTestId('confirm-manual-removals'))
     await user.click(screen.getByTestId('confirm-replace'))
-    expect(onConfirm).toHaveBeenCalledWith([12])
+    expect(onConfirm).toHaveBeenCalledWith([12], true)
+  })
+
+  it('uses plural opt-out copy when several saved manual entries would be dropped', async () => {
+    const user = userEvent.setup()
+    render(
+      <CblReplaceReviewPanel
+        listName="Manual only"
+        listId={9}
+        mode="loose"
+        before={[]}
+        after={[
+          { comicId: 11, title: 'A #1', included: true, manual: true, saved: true },
+          { comicId: 12, title: 'B #1', included: true, manual: true, saved: true },
+        ]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByTestId('toggle-11'))
+    await user.click(screen.getByTestId('toggle-12'))
+    expect(screen.getByTestId('confirm-manual-removals')).toHaveTextContent(
+      'Remove 2 saved entries that are not in this CBL',
+    )
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
   })
 
   it('shows each issue submitted reading-order position in the preview', () => {
