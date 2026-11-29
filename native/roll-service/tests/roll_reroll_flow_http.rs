@@ -335,7 +335,7 @@ async fn manual_pick(reader: &Reader, thread_id: i32) {
     let (status, body) = reader
         .send(
             "POST",
-            &format!("/v1/threads/{thread_id}/set-pending"),
+            &format!("/api/v1/threads/{thread_id}/set-pending"),
             None,
             &[],
         )
@@ -455,6 +455,13 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     );
     assert_eq!(boot["pending_thread_id"], b);
 
+    // Dismiss the pending winner before testing fresh offers at each die.
+    let (status, dismissed) = reader
+        .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
+        .await;
+    assert!(status.is_success(), "dismiss before manual dice: {status} {dismissed}");
+    assert_eq!(reader.pending().await, None);
+
     // Every manual die keeps the snooze and replenishes from the queue.
     for (die, expected) in [(2, 2), (4, 4), (6, 6), (8, 8), (10, 10), (12, 12), (20, 20)] {
         reader.manual(die).await;
@@ -481,6 +488,7 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
             .send("POST", "/api/v2/roll/dismiss-pending", None, &[])
             .await;
         assert!(status.is_success(), "d{die} dismiss: {status} {dismissed}");
+        assert_eq!(reader.pending().await, None);
     }
     // Rank 21 fills the vacant face at d20.
     assert!(ints(&reader.eligible(&snoozed).await, "thread_ids").contains(&threads[20]));
@@ -488,6 +496,9 @@ async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     // Manual selection is not a pin: consecutive rerolls advance one step each,
     // keep every earlier snooze and saturate at d20.
     reader.manual(10).await;
+    let pending = reader.offer(&snoozed).await;
+    assert_eq!(pending["die_size"], 10);
+    assert!(pending["snoozed_thread_id"].is_null());
     for expected_die in [12, 20, 20] {
         let offer = reader.offer(&snoozed).await;
         let passed = offer["snoozed_thread_id"].as_i64().unwrap() as i32;
