@@ -235,6 +235,18 @@ impl Reader {
             .get(0)
     }
 
+    async fn roll_events(&self) -> i64 {
+        self.state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one("SELECT count(*) FROM events WHERE type = 'roll'", &[])
+            .await
+            .unwrap()
+            .get(0)
+    }
+
     async fn die(&self) -> i64 {
         let (status, body) = self.send("GET", "/api/v2/roll/die-state", None, &[]).await;
         assert_eq!(status, StatusCode::OK, "die-state: {body}");
@@ -862,11 +874,25 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
     let mut pending = first["thread_id"].as_i64().unwrap() as i32;
     let mut die = 2;
     loop {
+        let snoozes_before = reader.snooze_events().await;
+        let rolls_before = reader.roll_events().await;
+        let pending_before = reader.pending().await;
+        let die_before = reader.die().await;
         let (status, body) = reader.offer_with_key(&snoozed, &key("roll-offer-")).await;
         if status != StatusCode::OK {
             assert!(
                 body["detail"].as_str().unwrap().contains("Reset Dice"),
                 "exhaustion explains the recovery: {body}"
+            );
+            // A failed offer records nothing: no snooze, no roll, no pending/die change.
+            assert_eq!(reader.snooze_events().await, snoozes_before);
+            assert_eq!(reader.roll_events().await, rolls_before);
+            assert_eq!(reader.pending().await, pending_before);
+            assert_eq!(reader.die().await, die_before);
+            assert_eq!(
+                ints(&reader.eligible(&snoozed).await, "thread_ids"),
+                vec![pending],
+                "only the final candidate remains eligible before exhaustion"
             );
             break;
         }
@@ -876,12 +902,12 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
         die = body["die_size"].as_i64().unwrap();
         assert!(snoozed.len() < threads.len(), "the library must exhaust");
     }
-    // A failed offer records nothing: the die stays where the last commit left it.
     assert_eq!(snoozed.len(), threads.len() - 1);
     assert_eq!(reader.die().await, die);
-    assert!(ints(&reader.eligible(&snoozed).await, "thread_ids")
-        .iter()
-        .all(|id| *id == pending));
+    assert_eq!(
+        ints(&reader.eligible(&snoozed).await, "thread_ids"),
+        vec![pending]
+    );
 
     reader.reset_dice().await;
     assert_eq!(reader.die().await, 6);
