@@ -1,8 +1,8 @@
-//! Sessionless Roll/Reroll offer over the Option E candidate pool.
+//! Sessionless Roll/Reroll offer over the Reading List candidate pool.
 //!
 //! The logical die comes from the owner-scoped dice event history, never from
 //! the legacy session die. Selection is uniform among the highest-ranked `N`
-//! eligible Option E frontiers, where `N` is that die. Pressing Roll while an
+//! eligible Reading List frontiers, where `N` is that die. Pressing Roll while an
 //! offer is pending records one snooze event, steps the die up, excludes the
 //! previous offer, and immediately selects again.
 use crate::{
@@ -87,7 +87,7 @@ fn empty_pool(has_candidates: bool) -> ApiError {
         }.to_string())
 }
 
-/// Cookie IDs are exclusion hints only. Intersecting with the live Option E
+/// Cookie IDs are exclusion hints only. Intersecting with the live Reading List
 /// frontier keeps them from granting or removing anything else, and clearing
 /// the cookie restores the thread without touching die history.
 fn cookie_exclusions(snoozed: &[i32], eligible: &HashSet<i32>) -> HashSet<i32> {
@@ -110,17 +110,16 @@ struct OfferMetadata {
 }
 
 /// Load the retained thread projection only. Issue identity always comes from
-/// the live Option E frontier, never from the denormalized stored pointer.
+/// the live evaluated frontier, never from the denormalized stored pointer.
 async fn offer_metadata(
     conn: &tokio_postgres::Client,
     user: AuthenticatedUser,
     thread_id: i32,
-    option_e: bool,
     candidates: Vec<i32>,
 ) -> Result<OfferMetadata, ApiError> {
     // The pending Roll view must show the same canonical display position as
     // the Queue list and Thread Detail, not the raw stored `queue_position`.
-    let position = crate::threads::display_position_expr("$2", "$1", "$3", "$4");
+    let position = crate::threads::display_position_expr("$2", "$1", "$3");
     let sql = format!(
         "SELECT t.id,t.title,t.issues_remaining,t.queue_position,
                 t.total_issues,t.reading_progress,
@@ -132,7 +131,7 @@ async fn offer_metadata(
           WHERE t.id=$1 AND t.user_id=$2",
     );
     let row = conn
-        .query_opt(&sql, &[&thread_id, &user.id(), &option_e, &candidates])
+        .query_opt(&sql, &[&thread_id, &user.id(), &candidates])
         .await
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
@@ -324,17 +323,12 @@ pub async fn offer(
         SessionPolicy::default(),
     )
     .await?;
-    // Compute the read-only Option E snapshot before taking the write
+    // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
     // The canonical position shown for a pending Roll comes from the same
-    // Option E ordering the Queue list and Thread Detail use.
-    let option_e = state.option_e;
-    let eligible_ids = if option_e {
-        crate::threads::eligible_candidate_ids(&validated)?
-    } else {
-        Vec::new()
-    };
+    // evaluated ordering the Queue list and Thread Detail use.
+    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
     let candidates = validated.eligible_frontiers().map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),
@@ -374,7 +368,6 @@ pub async fn offer(
             &*pending.connection(),
             user,
             stored.thread_id,
-            option_e,
             eligible_ids.clone(),
         )
         .await?;
@@ -474,7 +467,6 @@ pub async fn offer(
         &*pending.connection(),
         user,
         selected.thread_id,
-        option_e,
         eligible_ids,
     )
     .await?;
@@ -531,15 +523,10 @@ pub async fn unsnooze(
 ) -> Result<Json<UnsnoozeResponse>, ApiError> {
     let active = reading_session::bootstrap(&state, user, None, SessionPolicy::default()).await?;
 
-    // Compute the read-only Option E snapshot before taking the write
+    // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let option_e = state.option_e;
-    let eligible_ids = if option_e {
-        crate::threads::eligible_candidate_ids(&validated)?
-    } else {
-        Vec::new()
-    };
+    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
 
     let mut pending = crate::dice_api::Pending::new(db::checkout(&state).await?);
     let tx = pending
@@ -639,14 +626,8 @@ pub async fn unsnooze(
     tx.commit().await.map_err(db::query_error)?;
 
     // Fetch metadata for the restored thread.
-    let metadata = offer_metadata(
-        &*pending.connection(),
-        user,
-        snoozed_thread,
-        option_e,
-        eligible_ids,
-    )
-    .await?;
+    let metadata =
+        offer_metadata(&*pending.connection(), user, snoozed_thread, eligible_ids).await?;
     pending.release();
 
     Ok(Json(UnsnoozeResponse {
@@ -913,12 +894,12 @@ mod tests {
             .unwrap()
             .is_none());
 
-        let metadata = offer_metadata(&client, owner, 10, false, Vec::new())
+        let metadata = offer_metadata(&client, owner, 10, Vec::new())
             .await
             .unwrap();
         assert_eq!(metadata.thread_id, 10);
         assert_eq!(metadata.title, "Saga");
-        assert!(offer_metadata(&client, other, 10, false, Vec::new())
+        assert!(offer_metadata(&client, other, 10, Vec::new())
             .await
             .is_err());
     }
@@ -939,18 +920,18 @@ mod tests {
         .await;
         let owner = AuthenticatedUser::for_test(1);
 
-        // All stored is_blocked flags are false, so the canonical ranking is
+        // Every thread is an evaluated candidate, so the canonical ranking is
         // purely queue_position: Early -> 1, Middle -> 2, Late -> 3. The old
         // code forwarded the raw stored positions (10/20/30) instead.
-        let late = offer_metadata(&client, owner, 10, false, Vec::new())
+        let late = offer_metadata(&client, owner, 10, vec![10, 11, 12])
             .await
             .unwrap();
         assert_eq!(late.queue_position, 3);
-        let middle = offer_metadata(&client, owner, 12, false, Vec::new())
+        let middle = offer_metadata(&client, owner, 12, vec![10, 11, 12])
             .await
             .unwrap();
         assert_eq!(middle.queue_position, 2);
-        let early = offer_metadata(&client, owner, 11, false, Vec::new())
+        let early = offer_metadata(&client, owner, 11, vec![10, 11, 12])
             .await
             .unwrap();
         assert_eq!(early.queue_position, 1);

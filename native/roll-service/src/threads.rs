@@ -8,20 +8,14 @@
 //! unread counts, tags, confirmed ComicVine mapping health and the confirmed
 //! provider series metadata that distinguishes same-titled runs.
 //!
-//! Two execution authorities are preserved from the Python service:
-//!
-//! * Legacy (production default, `OPTION_E_ENABLED` off) uses the stored
-//!   `threads.is_blocked` flag for readable/blocked grouping. Authentication,
-//!   the page, the whole-queue total, tags, mapping health and series identity
-//!   are one PostgreSQL statement, including the token's revocation and
-//!   credential-epoch check.
-//! * The owner-activated Option E preview evaluates the reading graph in Rust
-//!   and uses that result for grouping, availability, frontier and blocking
-//!   reasons. It needs the bounded Option E input snapshot in addition to the
-//!   page statement, so the default path is the only one-statement path.
+//! Grouping, availability, frontier and blocking reasons come from the
+//! canonical Reading List evaluator, which is the only execution authority. The
+//! handler loads the bounded reading-order input snapshot, evaluates it in Rust,
+//! and orders and slices the page with that result. The stored
+//! `threads.is_blocked` column is not consulted for the active Queue.
 //!
 //! `POST /api/v2/threads` is the paired AIP-133 standard Create (#5702); its
-//! handler lives in `thread_lifecycle` and shares the legacy write path.
+//! handler lives in `thread_lifecycle` and shares the write path.
 
 use axum::http::StatusCode;
 
@@ -169,7 +163,6 @@ struct QueueCursor {
     sort: String,
     search: String,
     values: Vec<String>,
-    execution: String,
 }
 
 fn bad_request(detail: &str) -> ApiError {
@@ -189,14 +182,11 @@ fn normalize_search(search: Option<&str>) -> String {
 /// Canonical SQL expression that groups blocked rows last in display order.
 ///
 /// The Queue list, the single-thread detail and the pending Roll offer all use
-/// this expression, so the owner-approved Option E preview (evaluated reading
-/// eligibility) cannot drift from the stored `is_blocked` grouping. `bool_param`
-/// and `ids_param` are the calling statement's bind placeholders for the
-/// Option E flag and the sorted eligible-thread id array.
-pub(crate) fn blocked_order_expr(bool_param: &str, ids_param: &str) -> String {
-    format!(
-        "(CASE WHEN {bool_param}::boolean THEN NOT (t.id = ANY({ids_param}::int[])) ELSE t.is_blocked END)"
-    )
+/// this expression, so evaluated reading eligibility is the single grouping
+/// authority. `ids_param` is the calling statement's bind placeholder for the
+/// sorted eligible-thread id array.
+pub(crate) fn blocked_order_expr(ids_param: &str) -> String {
+    format!("(NOT (t.id = ANY({ids_param}::int[])))")
 }
 
 /// Total display order for one threads collection sort.
@@ -259,13 +249,8 @@ fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str)
 /// caller's active queue. It yields SQL NULL when `thread_expr` is not in that
 /// queue (for example a completed thread), so callers must fall back to the
 /// stored `queue_position` instead of reading NULL into an integer.
-pub(crate) fn display_position_expr(
-    user_expr: &str,
-    thread_expr: &str,
-    bool_param: &str,
-    ids_param: &str,
-) -> String {
-    let blocked = blocked_order_expr(bool_param, ids_param);
+pub(crate) fn display_position_expr(user_expr: &str, thread_expr: &str, ids_param: &str) -> String {
+    let blocked = blocked_order_expr(ids_param);
     format!(
         "(SELECT ranked.display_position FROM (
              SELECT t.id,
@@ -277,12 +262,12 @@ pub(crate) fn display_position_expr(
     )
 }
 
-/// Sorted Option E eligible thread ids for the canonical block-grouping
+/// Sorted eligible thread ids for the canonical block-grouping
 /// expression, built from the same projection the Queue list uses.
 pub(crate) fn eligible_candidate_ids(
     validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<Vec<i32>, ApiError> {
-    let projection = OptionEProjection::build(validated)?;
+    let projection = ReadingProjection::build(validated)?;
     let mut ids: Vec<i32> = projection.candidates.into_iter().collect();
     ids.sort_unstable();
     Ok(ids)
@@ -302,19 +287,11 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
                 .collect(),
         ),
     );
-    if cursor.execution != "legacy" {
-        payload.insert("execution", Value::String(cursor.execution.clone()));
-    }
     #[allow(clippy::expect_used)]
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
 }
 
-fn decode_cursor(
-    token: &str,
-    sort: &str,
-    search: &str,
-    execution: &str,
-) -> Result<QueueCursor, ApiError> {
+fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, ApiError> {
     let invalid = || bad_request("Invalid Queue page token");
     let padded = token.trim_end_matches('=');
     let raw = URL_SAFE_NO_PAD.decode(padded).map_err(|e| {
@@ -346,13 +323,6 @@ fn decode_cursor(
         .get("values")
         .and_then(Value::as_array)
         .ok_or_else(invalid)?;
-    let cursor_execution = object
-        .get("execution")
-        .and_then(Value::as_str)
-        .unwrap_or("legacy");
-    if cursor_execution != execution {
-        return Err(bad_request("Queue ordering changed; reload the Queue"));
-    }
     if !matches!(cursor_sort, "position" | "title" | "created") {
         return Err(bad_request("Invalid Queue page token sort"));
     }
@@ -379,7 +349,6 @@ fn decode_cursor(
         sort: cursor_sort.to_string(),
         search: cursor_search.to_string(),
         values,
-        execution: cursor_execution.to_string(),
     })
 }
 
@@ -405,33 +374,25 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    let option_e = state.option_e;
-    let execution = if option_e { "option_e" } else { "legacy" };
     let cursor = query
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, execution))
+        .map(|token| decode_cursor(token, sort, &search))
         .transpose()?;
 
-    // Option E grouping, availability and frontier require the evaluated graph
-    // before the page can be ordered or sliced. The legacy/default authority
-    // needs no second statement.
-    let mut option_e_state = None;
-    let mut preauthenticated = None;
-    if option_e {
-        let user = crate::auth::authenticate_claims(&state, &claims).await?;
-        let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-        option_e_state = Some(OptionEProjection::build(&validated)?);
-        preauthenticated = Some(user.id());
-    }
+    // Grouping, availability and frontier require the evaluated graph before
+    // the page can be ordered or sliced.
+    let user = crate::auth::authenticate_claims(&state, &claims).await?;
+    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let projection = ReadingProjection::build(&validated)?;
+    let preauthenticated = Some(user.id());
 
-    let (auth, active_count, filtered_count, list_names, rows) = query_page(
+    let (_auth, active_count, filtered_count, list_names, rows) = query_page(
         &state,
         &claims,
         preauthenticated,
-        option_e,
-        option_e_state.as_ref(),
+        Some(&projection),
         search.as_str(),
         sort,
         page_size,
@@ -439,12 +400,7 @@ pub async fn list_threads(
         "active",
     )
     .await?;
-    if option_e_state.is_none() {
-        validate_auth(&claims, &auth)?;
-    }
-    let option_e_reasons = option_e_state
-        .as_ref()
-        .map(|projection| projection.reasons(&list_names));
+    let reasons = projection.reasons(&list_names);
 
     let mut rows = rows;
     let next_page_token = if rows.len() > page_size as usize {
@@ -456,12 +412,7 @@ pub async fn list_threads(
             search,
             values: match sort {
                 "position" => vec![
-                    if option_e_state
-                        .as_ref()
-                        .map_or(last.is_blocked, |projection| {
-                            !projection.candidates.contains(&last.id)
-                        })
-                    {
+                    if !projection.candidates.contains(&last.id) {
                         "1".into()
                     } else {
                         "0".into()
@@ -481,7 +432,6 @@ pub async fn list_threads(
                     last.id.to_string(),
                 ],
             },
-            execution: execution.to_string(),
         }))
     } else {
         None
@@ -489,7 +439,7 @@ pub async fn list_threads(
 
     let threads: Vec<ThreadListItem> = rows
         .into_iter()
-        .map(|row| row.into_item(option_e_state.as_ref(), option_e_reasons.as_ref()))
+        .map(|row| row.into_item(Some(&projection), Some(&reasons)))
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     Ok(Json(ThreadListResponse {
@@ -500,23 +450,18 @@ pub async fn list_threads(
     }))
 }
 
-/// Read one owned thread using the exact legacy ThreadDetail wire contract.
+/// Read one owned thread using the exact ThreadDetail wire contract.
 pub async fn get_thread_detail(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
     axum::extract::Path(thread_id): axum::extract::Path<i32>,
 ) -> Result<Json<ThreadDetailResponse>, ApiError> {
-    // The detail must rank by the same blocked expression as the Queue list,
-    // otherwise a stored `is_blocked` flag that disagrees with the Option E
-    // evaluation gives the two views different positions for the same thread.
-    let option_e = state.option_e;
-    let mut candidates: Vec<i32> = Vec::new();
-    if option_e {
-        let user = crate::auth::authenticate_claims(&state, &claims).await?;
-        let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-        candidates = eligible_candidate_ids(&validated)?;
-    }
-    let position = display_position_expr("(SELECT user_id FROM auth)", "$4", "$5", "$6");
+    // The detail must rank by the same blocked expression as the Queue list so
+    // the two views give the same position for the same thread.
+    let user = crate::auth::authenticate_claims(&state, &claims).await?;
+    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let candidates = eligible_candidate_ids(&validated)?;
+    let position = display_position_expr("(SELECT user_id FROM auth)", "$4", "$5");
     let sql = format!(
         "WITH auth AS (
                  SELECT u.id AS user_id
@@ -547,7 +492,6 @@ pub async fn get_thread_detail(
                 &claims.jti(),
                 &claims.expected_epoch()?,
                 &thread_id,
-                &option_e,
                 &candidates,
             ],
         )
@@ -564,14 +508,10 @@ pub async fn get_thread_detail(
     let computed_position: Option<i32> = row.get(16);
     let stored_position: i32 = row.get(3);
     let queue_position = computed_position.unwrap_or(stored_position);
-    // Position and visibility must use the same Option E answer as Queue. A
+    // Position and visibility must use the same evaluated answer as Queue. A
     // stale stored flag must not make a strictly blocked frontier look readable
     // when the reader opens its Thread Detail.
-    let is_blocked = if option_e {
-        !candidates.contains(&thread_id)
-    } else {
-        row.get(9)
-    };
+    let is_blocked = !candidates.contains(&thread_id);
 
     Ok(Json(ThreadDetailResponse {
         id: row.get(0),
@@ -626,13 +566,12 @@ pub async fn list_completed_threads(
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, "legacy"))
+        .map(|token| decode_cursor(token, sort, &search))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
         &state,
         &claims,
         None,
-        false,
         None,
         &search,
         sort,
@@ -656,7 +595,6 @@ pub async fn list_completed_threads(
                         .unwrap_or_else(|| last.created_at.clone()),
                     last.id.to_string(),
                 ],
-                execution: "legacy".to_string(),
             })
         })
     } else {
@@ -697,13 +635,12 @@ pub(crate) async fn list_excluded_page(
     let search = normalize_search(raw_search);
     let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, "legacy"))
+        .map(|token| decode_cursor(token, sort, &search))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
         state,
         claims,
         None,
-        false,
         None,
         &search,
         sort,
@@ -730,7 +667,6 @@ pub(crate) async fn list_excluded_page(
                         last.id.to_string(),
                     ],
                 },
-                execution: "legacy".to_string(),
             })
         })
     } else {
@@ -862,14 +798,14 @@ struct PageRow {
 impl PageRow {
     fn into_item(
         self,
-        option_e: Option<&OptionEProjection>,
+        projection: Option<&ReadingProjection>,
         reasons: Option<&HashMap<i32, Vec<String>>>,
     ) -> Result<ThreadListItem, ApiError> {
         let mut is_blocked = self.is_blocked;
         let mut blocking_reasons = Vec::new();
         let mut issues_remaining = self.issues_remaining;
         let mut next_unread_issue_number = self.next_issue_number;
-        if let Some(projection) = option_e {
+        if let Some(projection) = projection {
             is_blocked = !projection.candidates.contains(&self.id);
             blocking_reasons = reasons
                 .and_then(|reasons| reasons.get(&self.id))
@@ -1056,8 +992,8 @@ struct BlockerGate {
     issue_ids: Vec<i32>,
 }
 
-/// Evaluated Option E projection for the active queue rows.
-struct OptionEProjection {
+/// Evaluated reading-order projection for the active queue rows.
+struct ReadingProjection {
     candidates: HashSet<i32>,
     unread_counts: HashMap<i32, i32>,
     frontiers: HashMap<i32, Option<i32>>,
@@ -1067,7 +1003,7 @@ struct OptionEProjection {
     gates: HashMap<i32, Vec<BlockerGate>>,
 }
 
-impl OptionEProjection {
+impl ReadingProjection {
     fn build(
         validated: &crate::reading_constraints::ValidatedReadingInputs,
     ) -> Result<Self, ApiError> {
@@ -1433,17 +1369,16 @@ async fn query_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     preauthenticated: Option<i32>,
-    option_e: bool,
-    projection: Option<&OptionEProjection>,
+    projection: Option<&ReadingProjection>,
     search: &str,
     sort: &str,
     page_size: i64,
     cursor: Option<&QueueCursor>,
     status: &str,
 ) -> Result<(Option<AuthRow>, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
-    // Reference both mode parameters unconditionally so the statement keeps a
-    // stable bind count whether the Option E preview is active or not.
-    let blocked = blocked_order_expr("$7", "$8");
+    // The completed and excluded collections pass no projection and an empty
+    // candidate list; their ordering never uses the blocked grouping.
+    let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
     let sql = build_threads_sql(status, &order, &cursor_sql, &blocked);
@@ -1463,7 +1398,6 @@ async fn query_page(
         Param::Text(search.to_string()),
         Param::BigInt(page_size + 1),
         Param::OptionalInt(preauthenticated),
-        Param::Bool(option_e),
         Param::IntArray(candidates),
     ];
     params.extend(cursor_bindings);
@@ -1524,9 +1458,9 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
             let position: i32 = cursor.values[1].parse().unwrap_or(0);
             let id: i32 = cursor.values[2].parse().unwrap_or(0);
             (
-                "AND (NOT $9::boolean OR (CASE WHEN $10::boolean \
-                 THEN ({blocked}) AND (t.queue_position, t.id) > ($11::int, $12::int) \
-                 ELSE (((NOT ({blocked})) AND (t.queue_position, t.id) > ($11::int, $12::int)) \
+                "AND (NOT $8::boolean OR (CASE WHEN $9::boolean \
+                 THEN ({blocked}) AND (t.queue_position, t.id) > ($10::int, $11::int) \
+                 ELSE (((NOT ({blocked})) AND (t.queue_position, t.id) > ($10::int, $11::int)) \
                  OR ({blocked})) END))"
                     .to_string(),
                 vec![
@@ -1541,7 +1475,7 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
             let title = cursor.values[0].clone();
             let id: i32 = cursor.values[1].parse().unwrap_or(0);
             (
-                "AND (NOT $9::boolean OR (t.title, t.id) > ($10::text, $11::int))".to_string(),
+                "AND (NOT $8::boolean OR (t.title, t.id) > ($9::text, $10::int))".to_string(),
                 vec![Param::Bool(true), Param::Text(title), Param::Int(id)],
             )
         }
@@ -1549,8 +1483,8 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
             let created = cursor.values[0].clone();
             let id: i32 = cursor.values[1].parse().unwrap_or(0);
             (
-                "AND (NOT $9::boolean OR t.created_at < ($10::text)::timestamptz \
-                 OR (t.created_at = ($10::text)::timestamptz AND t.id < $11::int))"
+                "AND (NOT $8::boolean OR t.created_at < ($9::text)::timestamptz \
+                 OR (t.created_at = ($9::text)::timestamptz AND t.id < $10::int))"
                     .to_string(),
                 vec![Param::Bool(true), Param::Text(created), Param::Int(id)],
             )
@@ -1623,7 +1557,7 @@ pub(crate) fn list_threads_documentation() {}
 
 /// Documentation-only operation for the AIP-133 standard Create on the v2
 /// threads collection (#5702). The handler lives in `thread_lifecycle` and
-/// shares the legacy write path; only the URL and the `Location` response
+/// shares the write path; only the URL and the `Location` response
 /// header differ.
 #[utoipa::path(
     post,
@@ -1751,29 +1685,20 @@ mod tests {
     }
 
     #[test]
-    fn cursor_round_trip_binds_search_sort_and_execution() {
+    fn cursor_round_trip_binds_search_and_sort() {
         let cursor = QueueCursor {
             sort: "position".to_string(),
             search: "saga".to_string(),
             values: vec!["0".into(), "4".into(), "7".into()],
-            execution: "legacy".to_string(),
         };
         let token = encode_cursor(&cursor);
         assert_eq!(
-            decode_cursor(&token, "position", "saga", "legacy").expect("valid cursor"),
+            decode_cursor(&token, "position", "saga").expect("valid cursor"),
             cursor
         );
         assert_eq!(
-            decode_cursor(&token, "title", "saga", "legacy")
-                .unwrap_err()
-                .detail(),
+            decode_cursor(&token, "title", "saga").unwrap_err().detail(),
             "Queue page token does not match current search or sort"
-        );
-        assert_eq!(
-            decode_cursor(&token, "position", "saga", "option_e")
-                .unwrap_err()
-                .detail(),
-            "Queue ordering changed; reload the Queue"
         );
     }
 
@@ -1782,13 +1707,11 @@ mod tests {
         let token =
             URL_SAFE_NO_PAD.encode(br#"{"search":"","sort":"position","values":["2","1","2"]}"#);
         assert_eq!(
-            decode_cursor(&token, "position", "", "legacy")
-                .unwrap_err()
-                .detail(),
+            decode_cursor(&token, "position", "").unwrap_err().detail(),
             "Invalid Queue page token values"
         );
         assert_eq!(
-            decode_cursor("not-base64", "position", "", "legacy")
+            decode_cursor("not-base64", "position", "")
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token"
@@ -1931,7 +1854,7 @@ mod tests {
 
     #[test]
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
-        let blocked = blocked_order_expr("$7", "$8");
+        let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
         let sql = build_threads_sql("active", &order, "", &blocked);
 
@@ -1968,7 +1891,7 @@ mod tests {
 
     #[test]
     fn non_queue_collections_keep_their_own_membership() {
-        let blocked = blocked_order_expr("$7", "$8");
+        let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
             let sql = build_threads_sql(status, &order, "", &blocked);
@@ -1991,7 +1914,7 @@ mod tests {
 
     #[test]
     fn every_thread_sort_ends_in_a_unique_id_tie_breaker() {
-        let blocked = blocked_order_expr("$7", "$8");
+        let blocked = blocked_order_expr("$7");
         assert_eq!(
             order_expression("position", &blocked),
             format!("({blocked}), t.queue_position, t.id")
@@ -2018,11 +1941,10 @@ mod tests {
                 sort: "position".to_string(),
                 search: String::new(),
                 values: vec!["0".into(), "4".into(), "7".into()],
-                execution: "legacy".to_string(),
             }),
         );
         assert!(
-            position_sql.contains("(t.queue_position, t.id) > ($11::int, $12::int)"),
+            position_sql.contains("(t.queue_position, t.id) > ($10::int, $11::int)"),
             "position cursor must continue after the full (position, id) key"
         );
         assert!(
@@ -2036,10 +1958,9 @@ mod tests {
                 sort: "title".to_string(),
                 search: String::new(),
                 values: vec!["Saga".into(), "7".into()],
-                execution: "legacy".to_string(),
             }),
         );
-        assert!(title_sql.contains("(t.title, t.id) > ($10::text, $11::int)"));
+        assert!(title_sql.contains("(t.title, t.id) > ($9::text, $10::int)"));
 
         let (created_sql, _) = cursor_clause(
             "created",
@@ -2047,21 +1968,20 @@ mod tests {
                 sort: "created".to_string(),
                 search: String::new(),
                 values: vec!["2026-01-01T00:00:00+00:00".into(), "7".into()],
-                execution: "legacy".to_string(),
             }),
         );
-        assert!(created_sql.contains("t.created_at = ($10::text)::timestamptz AND t.id < $11::int"));
+        assert!(created_sql.contains("t.created_at = ($9::text)::timestamptz AND t.id < $10::int"));
     }
 
     #[test]
     fn thread_page_position_uses_the_same_queue_membership() {
-        let expression = display_position_expr("1", "t.id", "$1", "$2");
+        let expression = display_position_expr("1", "t.id", "$1");
         assert!(
             expression.contains("AND t.queue_position >= 1"),
             "thread-page rank must match the Queue list's membership: {expression}"
         );
         assert!(
-            expression.contains("ORDER BY (CASE WHEN $1::boolean THEN NOT (t.id = ANY($2::int[])) ELSE t.is_blocked END), t.queue_position, t.id"),
+            expression.contains("ORDER BY (NOT (t.id = ANY($1::int[]))), t.queue_position, t.id"),
             "thread-page rank must use the Queue list's total order: {expression}"
         );
     }

@@ -196,7 +196,7 @@ export interface ReleaseSourceCreateRequest {
 }
 
 export interface ReadingPlanReaderView {
-  execution_mode?: 'legacy' | 'option_e'
+  reading_list_id: number | null
   plan_id: number
   name: string
   ordering_mode: ContinuityPlanOrderingMode

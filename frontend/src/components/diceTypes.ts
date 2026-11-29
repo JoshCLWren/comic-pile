@@ -22,6 +22,7 @@ export interface DiceRenderGlobalConfig {
   textColor: string
   borderColor: string
   backgroundColor: string
+  edgeColor: string
   fontFamily: string
   fontWeight: string
 }
@@ -54,4 +55,10 @@ export interface Dice3DProps {
   showValue?: boolean
   /** Optional exact-issue artwork. Omit for the legacy numeral renderer. */
   faceArt?: readonly DiceFaceArt[] | null
+  /**
+   * Presentation-only camera framing. The shared default (4) keeps every
+   * existing caller's framing unchanged; the Roll hero passes a closer camera
+   * so the projected solid fills its measured stage (issue #6045).
+   */
+  cameraDistance?: number
 }

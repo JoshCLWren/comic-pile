@@ -104,7 +104,6 @@ function inboxItem(mappingId: number, threadTitle: string, identityId: number) {
 
 function planReader(planId: number) {
   return {
-    execution_mode: 'legacy',
     plan_id: planId,
     name: 'Plan Seven',
     ordering_mode: 'informational',

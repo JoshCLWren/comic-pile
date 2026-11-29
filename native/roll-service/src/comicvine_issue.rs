@@ -1,16 +1,15 @@
-//! Owner-scoped ComicVine issue intelligence and durable metadata enqueue.
-//! A single SQL statement validates authentication, reads the complete display
-//! projection and idempotently writes the work record when deep metadata is stale.
+//! Owner-scoped exact-issue ComicVine metadata and optional related discovery.
 use crate::{auth::VerifiedAccessClaims, db, ApiError, AppState};
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 
-const READ_SQL: &str = r#"
+macro_rules! metadata_ctes {
+    () => { r#"
 WITH auth AS (
   SELECT u.id AS user_id,
          COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) AS password_epoch,
@@ -105,7 +104,25 @@ WITH auth AS (
         )
     END AS needs_repair
   FROM mapped m
-), arc_refs AS (
+ )"# };
+}
+
+const CORE_READ_SQL: &str = concat!(
+    metadata_ctes!(),
+    r#"
+SELECT jsonb_build_object(
+ 'auth', (SELECT jsonb_build_object('password_epoch',password_epoch,'revoked',revoked) FROM auth),
+ 'owned', EXISTS(SELECT 1 FROM owned),
+ 'mapped', (SELECT jsonb_build_object(
+   'external_id',external_id,'external_url',external_url,
+   'metadata',metadata, 'needs_repair',needs_repair) FROM freshness)
+)::text
+"#
+);
+
+const READ_SQL: &str = concat!(
+    metadata_ctes!(),
+    r#", arc_refs AS (
   SELECT arc_id, reference, ordinality FROM (
     SELECT DISTINCT ON ((arc.value->>'id')::int)
            (arc.value->>'id')::int AS arc_id,
@@ -377,7 +394,8 @@ SELECT jsonb_build_object(
    'metadata',metadata,'comicpile_matches',comicpile_matches))
    FROM creator_related_projected),'[]'::jsonb)
 )::text
-"#;
+"#
+);
 
 #[derive(Deserialize)]
 struct Auth {
@@ -679,8 +697,8 @@ fn plain_text(value: &Value) -> Option<String> {
 /// Determine the metadata status from freshness and content only.
 ///
 /// There is no queue state to report: a confirmed issue whose stored metadata
-/// is stale is `needs_hydration`, which is the explicit, user-driven Retry
-/// signal. No retry delay is emitted because nothing retries automatically.
+/// is stale is `needs_hydration`, which permits a bounded exact-issue hydration.
+/// No retry delay is emitted by a stored read.
 fn status(mapped: &Mapped) -> (String, Option<i64>) {
     if mapped.needs_repair {
         return ("needs_hydration".into(), None);
@@ -868,11 +886,18 @@ fn unauthorized(detail: &'static str) -> ApiError {
     ApiError::Unauthorized(detail.into())
 }
 
-/// The only live issue-intelligence read and queue producer. No provider I/O.
+#[derive(Deserialize, Default)]
+pub struct IntelligenceQuery {
+    #[serde(default)]
+    include_related: bool,
+}
+
+/// Read the exact issue projection. Related discovery is explicitly requested.
 pub async fn issue_intelligence(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
     Path(issue_id): Path<i32>,
+    Query(query): Query<IntelligenceQuery>,
 ) -> Result<Json<Option<IssueIntelligence>>, ApiError> {
     let username = claims.username().to_owned();
     let jti = claims.jti().to_owned();
@@ -881,7 +906,11 @@ pub async fn issue_intelligence(
     let row = db::query_one_optional(
         &state,
         connection,
-        READ_SQL,
+        if query.include_related {
+            READ_SQL
+        } else {
+            CORE_READ_SQL
+        },
         &[&username, &jti, &epoch, &issue_id],
     )
     .await?
@@ -975,7 +1004,7 @@ impl utoipa::Modify for IssueSecurityAddon {
 #[utoipa::path(
     get,
     path="/api/v2/issues/{issue_id}/comicvine",
-    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id")),
+    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id"), ("include_related"=Option<bool>,Query,description="Explicitly load related comic discovery; defaults to false")),
     tag="issues",
     responses(
         (status=200, description="Stored ComicVine intelligence, or null without a mapping",
@@ -1004,6 +1033,18 @@ mod tests {
         assert_eq!(people[0].roles, vec!["writer", "co-plotter"]);
         assert_eq!(people[1].creator_id, None);
     }
+    #[test]
+    fn default_metadata_query_has_no_related_issue_scans() {
+        assert!(CORE_READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
+        assert!(CORE_READ_SQL.contains("'metadata',metadata, 'needs_repair',needs_repair"));
+        assert_eq!(CORE_READ_SQL.matches("FROM external_identities").count(), 0);
+        assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 1);
+        assert!(!CORE_READ_SQL.contains("LATERAL"));
+        assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
+        assert!(READ_SQL.contains("JOIN LATERAL"));
+        assert!(!IntelligenceQuery::default().include_related);
+    }
+
     #[test]
     fn read_is_owner_scoped_and_never_enqueues_background_work() {
         assert!(READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));

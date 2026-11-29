@@ -1963,7 +1963,7 @@ export interface paths {
         put?: never;
         /**
          * Documentation-only operation for the mounted dependency create.
-         * @description Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Option E graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.
+         * @description Create one owner-scoped issue-level reader dependency after combined reading-graph preflight. The complete projected Reading List graph is validated inside the write transaction before commit; a cyclic edge is rejected with the named series/issues and nothing is changed.
          */
         post: operations["create_dependency_documentation"];
         delete?: never;
@@ -2481,7 +2481,7 @@ export interface paths {
         };
         /**
          * Documentation-only operation for the mounted reading-graph read.
-         * @description Owner-scoped projection of the complete Option E graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Option E would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).
+         * @description Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).
          */
         get: operations["reading_graph_documentation"];
         put?: never;
@@ -3504,7 +3504,7 @@ export interface paths {
         /**
          * Documentation-only operation for the AIP-133 standard Create on the v2
          *     threads collection (#5702). The handler lives in `thread_lifecycle` and
-         *     shares the legacy write path; only the URL and the `Location` response
+         *     shares the write path; only the URL and the `Location` response
          *     header differ.
          * @description Create a thread at the end of the authenticated reader's queue. The created resource (including its stable `id`) is returned at 201 with a `Location` header naming the v2 collection member. The write preserves owner assignment, the five-second duplicate-merge guard and the Python validation envelope; it creates no Plan, dependency or issue rows.
          */
@@ -3564,7 +3564,7 @@ export interface paths {
         get?: never;
         /**
          * Documentation-only operation for the mounted issue-order resource.
-         * @description Replace the complete issue order atomically. The projected Option E graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.
+         * @description Replace the complete issue order atomically. The projected Reading List graph is validated before commit, so a manual reorder cannot introduce a strict-list/series-order cycle.
          */
         put: operations["issue_order_documentation"];
         post?: never;
@@ -4233,12 +4233,11 @@ export interface components {
             thread_id?: number | null;
         };
         /**
-         * @description Deployment-level capability for the canonical evaluator behind this batch.
+         * @description Capability of the canonical evaluator behind this batch.
          *
-         *     It mirrors the same `AppState::option_e` switch every handler resolves, so
-         *     a client that has already observed one batch can skip the canonical read
-         *     entirely on later loads when the evaluator cannot answer (`unavailable`)
-         *     and consult the legacy blocking authority directly.
+         *     The Reading List evaluator is the only blocking authority, so the server
+         *     always reports `enabled`. `unavailable` is never emitted; it stays in the
+         *     contract only so clients that still cache the capability keep working.
          * @enum {string}
          */
         BoundaryEvaluator: "enabled" | "unavailable";
@@ -4699,6 +4698,12 @@ export interface components {
             comicvine_volume_id?: number | null;
             /** Format: int32 */
             exclude_thread_id?: number | null;
+            /**
+             * @deprecated
+             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
+             *     clients that have not yet stopped sending it keep working; never stored.
+             */
+            format?: string | null;
             title: string;
         };
         /** @description Response of `POST /api/v1/threads/check-duplicates`. */
@@ -6146,7 +6151,7 @@ export interface components {
             /** @description Live frontiers examined (active queued Threads, one next unread each). */
             frontiers_examined: number;
             /**
-             * @description Examined frontiers an actionable Option E constraint currently blocks
+             * @description Examined frontiers an actionable Reading List constraint currently blocks
              *     (reader prerequisite or list order).
              */
             frontiers_protected: number;
@@ -6159,7 +6164,7 @@ export interface components {
             /** @description Report-only disclaimer; the audit is never an execution input. */
             note: string;
             /**
-             * @description Examined frontiers with no actionable Option E constraint while inert
+             * @description Examined frontiers with no actionable Reading List constraint while inert
              *     legacy evidence records possible reader intent: the reported gaps.
              */
             unprotected_frontiers: number;
@@ -7325,13 +7330,18 @@ export interface components {
         PlanReaderResponse: {
             available_now: components["schemas"]["PlanReaderIssue"][];
             blocked_next: components["schemas"]["PlanReaderIssue"][];
-            execution_mode: string;
             lanes: components["schemas"]["PlanReaderLane"][];
             name: string;
             ordering_mode: string;
             /** Format: int32 */
             plan_id: number;
             progress: components["schemas"]["PlanReaderProgress"];
+            /**
+             * Format: int32
+             * @description The single authoritative Reading List this Plan follows; `null` for a
+             *     Plan that never had one and stays editable in the Plan editor.
+             */
+            reading_list_id?: number | null;
             release_candidates: components["schemas"]["PlanReleaseCandidate"][];
             release_sources: components["schemas"]["PlanReleaseSourceStatus"][];
             sources: components["schemas"]["PlanReaderSource"][];
@@ -7413,7 +7423,7 @@ export interface components {
         /**
          * @description Why the Roll pool has no in-play faces.
          *
-         *     Derived from the already-loaded Option E inputs and the eligible frontier
+         *     Derived from the already-loaded Reading List inputs and the eligible frontier
          *     set. This is a single reason, never a list or a whole-library report, and it
          *     adds no database work: it exists so a genuinely non-empty library does not
          *     render the false "reading queue is empty" state (#4441).
@@ -8277,7 +8287,6 @@ export interface components {
         };
         ReadingListReader: {
             entries: components["schemas"]["ReadingListReaderEntry"][];
-            execution_mode: string;
             /** Format: int32 */
             list_id: number;
             mode: string;
@@ -8997,7 +9006,7 @@ export interface components {
             issue_ids: number[];
             /**
              * @description Why an empty in-play pool has no faces, when it does.
-             *     Derived from the already-loaded Option E inputs and the eligible
+             *     Derived from the already-loaded Reading List inputs and the eligible
              *     frontiers before the die bound and browser snoozes, exactly as
              *     `GET /api/v2/roll/bootstrap` reports it. `ready` means at least one
              *     frontier is eligible; the other variants name why an empty pool has
@@ -9874,6 +9883,12 @@ export interface components {
         };
         /** @description Body of `POST /api/v1/threads/`. */
         ThreadCreateRequest: {
+            /**
+             * @deprecated
+             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
+             *     clients that have not yet stopped sending it keep working; never stored.
+             */
+            format?: string | null;
             is_test?: boolean;
             /** Format: int32 */
             issues_remaining: number;
@@ -10029,6 +10044,12 @@ export interface components {
         };
         /** @description Committed values a stale client read before issuing a Thread patch. */
         ThreadPatchPrecondition: {
+            /**
+             * @deprecated
+             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
+             *     clients that have not yet stopped sending it keep working; never stored.
+             */
+            format?: string | null;
             /** @description Manual creator credits observed by the client. */
             manual_creator_credits?: unknown[] | null;
             /** @description Notes observed by the client; `null` means it observed no notes. */
@@ -10046,6 +10067,12 @@ export interface components {
          */
         ThreadPatchRequest: {
             expected?: components["schemas"]["ThreadPatchPrecondition"] | null;
+            /**
+             * @deprecated
+             * @description Deprecated and ignored: `Thread.format` is retired. Accepted only so
+             *     clients that have not yet stopped sending it keep working; never stored.
+             */
+            format?: string | null;
             /** @description Test-series flag. Omit to preserve it. */
             is_test?: boolean | null;
             /**
@@ -11229,7 +11256,10 @@ export interface operations {
     };
     issue_intelligence_docs___api_v1_issues__issue_id__comicvine: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly load related comic discovery; defaults to false */
+                include_related?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Owner-scoped ComicPile issue id */
@@ -14575,7 +14605,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Option E plan projected from its authoritative Reading List */
+            /** @description Reading List plan projected from its authoritative Reading List */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -16285,7 +16315,10 @@ export interface operations {
     };
     issue_intelligence_docs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly load related comic discovery; defaults to false */
+                include_related?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Owner-scoped ComicPile issue id */

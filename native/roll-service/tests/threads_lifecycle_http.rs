@@ -595,38 +595,49 @@ async fn create_validation_matches_the_fastapi_422_envelope() {
     assert_eq!(count, 0, "rejected requests must not write");
 }
 
+async fn stored_format(ctx: &Ctx, thread: i32) -> Option<String> {
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT format FROM threads WHERE id = $1", &[&thread])
+        .await
+        .unwrap()
+        .get(0)
+}
+
 #[tokio::test]
-async fn retired_format_is_rejected_by_create_patch_and_duplicate_check() {
+async fn deprecated_format_is_accepted_and_ignored_by_create_patch_and_duplicate_check() {
     let ctx = setup("lcretired").await;
     let (status, body) = call(
         &ctx,
         "POST",
         "/api/v2/threads",
-        Some(json!({"title": "Saga", "format": "Comic", "issues_remaining": 1})),
+        Some(json!({"title": "Saga", "format": "Bogus", "issues_remaining": 1})),
     )
     .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
-    assert!(
-        body["errors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|error| { error["field"] == "body.format" && error["type"] == "extra_forbidden" }),
-        "{body:?}"
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert!(body.get("format").is_none(), "format must not be returned");
+    let created = body["id"].as_i64().unwrap() as i32;
+    assert_eq!(
+        stored_format(&ctx, created).await.as_deref(),
+        Some("Comic"),
+        "an incoming format must not be stored; the column default applies"
     );
-    let count: i64 = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT count(*) FROM threads", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(count, 0, "rejected create must not write");
+
+    let (status, body) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({"title": "Maus", "issues_remaining": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert!(body.get("format").is_none());
 
     let thread = seed_thread(&ctx, ctx.user_id, "Original", "active", 1, 2).await;
+    let before = stored_format(&ctx, thread).await;
     let path = format!("/api/v2/threads/{thread}");
     let (status, body) = call(
         &ctx,
@@ -635,43 +646,42 @@ async fn retired_format_is_rejected_by_create_patch_and_duplicate_check() {
         Some(json!({"title": "Changed", "format": "Digital"})),
     )
     .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
-    assert!(
-        body["errors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|error| { error["field"] == "body.format" && error["type"] == "extra_forbidden" }),
-        "{body:?}"
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["title"], "Changed");
+    assert!(body.get("format").is_none());
+    assert_eq!(
+        stored_format(&ctx, thread).await,
+        before,
+        "an incoming format must leave the stored column unchanged"
     );
-    let title: String = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT title FROM threads WHERE id = $1", &[&thread])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(title, "Original", "rejected patch must not write");
+
+    let (status, body) = call(
+        &ctx,
+        "PATCH",
+        &path,
+        Some(json!({"title": "Again", "format": "Digital", "update_mask": ["title", "format"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["title"], "Again");
+    assert_eq!(stored_format(&ctx, thread).await, before);
 
     let (status, body) = call(
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "Original", "format": "Comic"})),
+        Some(json!({"title": "Again", "format": "Comic"})),
     )
     .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
-    assert!(
-        body["errors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|error| { error["field"] == "body.format" && error["type"] == "extra_forbidden" }),
-        "{body:?}"
-    );
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let (status, body) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads:checkDuplicates",
+        Some(json!({"title": "Again"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
 }
 
 // ---------------------------------------------------------------------------
@@ -2238,11 +2248,11 @@ async fn set_pending_and_exclude_do_not_deadlock() {
     assert_eq!(e_status, StatusCode::OK, "exclude: {e_status} {e_body:?}");
 }
 
-/// Production fixture: `OPTION_E_ENABLED` is unset, yet `set-pending` is
+/// Production fixture: `set-pending` is
 /// authorized by canonical Reading List eligibility, never by the stored
-/// `is_blocked` flag and never by the retired Option E 503 guard (#5525 A16/A17).
+/// `is_blocked` flag and never by the retired 503 guard (#5525 A16/A17).
 #[tokio::test]
-async fn set_pending_uses_canonical_eligibility_with_option_e_unset() {
+async fn set_pending_uses_canonical_eligibility_without_a_mode_switch() {
     let ctx = setup("lcpendcanon").await;
     let source = seed_thread(&ctx, ctx.user_id, "Prerequisite Series", "active", 1, 0).await;
     let source_issues = track(&ctx, source, &["unread"]).await;
@@ -2418,10 +2428,10 @@ async fn stale_rejects_invalid_parameters() {
     }
 }
 
-/// Production fixture (`OPTION_E_ENABLED` unset): `stale` must not report a
+/// Production fixture: `stale` must not report a
 /// canonically blocked thread just because its stored flag is false (#5525 A16).
 #[tokio::test]
-async fn stale_uses_canonical_eligibility_with_option_e_unset() {
+async fn stale_uses_canonical_eligibility_without_a_mode_switch() {
     let ctx = setup("lcstalecanon").await;
     let source = seed_thread(&ctx, ctx.user_id, "Prerequisite Series", "active", 1, 0).await;
     let source_issues = track(&ctx, source, &["unread"]).await;

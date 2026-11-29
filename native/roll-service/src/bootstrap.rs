@@ -1,4 +1,4 @@
-//! Authenticated Roll v2 bootstrap using the already merged native session and Option E loaders.
+//! Authenticated Roll v2 bootstrap using the already merged native session and Reading List loaders.
 //! No Python hop and no synthetic "success" values for missing database rows.
 use crate::{
     auth::AuthenticatedUser,
@@ -484,7 +484,6 @@ async fn current_active_thread(
     user: AuthenticatedUser,
     session_id: i32,
     pending_thread_id: Option<i32>,
-    option_e: bool,
     candidates: Vec<i32>,
 ) -> Result<Option<BootstrapActiveThread>, ApiError> {
     let Some(thread_id) = pending_thread_id else {
@@ -493,7 +492,7 @@ async fn current_active_thread(
     // The pending Roll view must show the same canonical display position as
     // the Queue list, Thread Detail and Roll offer, not the raw stored
     // `queue_position` (issue #5263).
-    let position = crate::threads::display_position_expr("$3", "$1", "$4", "$5");
+    let position = crate::threads::display_position_expr("$3", "$1", "$4");
     let sql = format!(
         "SELECT t.id,t.title,t.issues_remaining,t.queue_position,
                t.total_issues,t.reading_progress,t.last_rating,t.next_unread_issue_id,
@@ -521,10 +520,7 @@ async fn current_active_thread(
          WHERE t.id=$1 AND t.user_id=$3",
     );
     let row = conn
-        .query_opt(
-            &sql,
-            &[&thread_id, &session_id, &user.id(), &option_e, &candidates],
-        )
+        .query_opt(&sql, &[&thread_id, &session_id, &user.id(), &candidates])
         .await
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::Internal("Invalid native Roll response".to_string()))?;
@@ -1087,18 +1083,12 @@ pub async fn bootstrap_v2(
         &excluded,
         &candidates,
     )?;
-    let option_e = state.option_e;
-    let eligible_candidate_ids = if option_e {
-        crate::threads::eligible_candidate_ids(&validated)?
-    } else {
-        Vec::new()
-    };
+    let eligible_candidate_ids = crate::threads::eligible_candidate_ids(&validated)?;
     let active_thread = current_active_thread(
         &conn,
         user,
         session.id,
         session.pending_thread_id,
-        option_e,
         eligible_candidate_ids,
     )
     .await?;
@@ -1418,7 +1408,7 @@ mod pool_parity_tests {
     }
 
     /// A legacy session can carry skip/snooze arrays and durable snooze
-    /// history while the Option E frontier still contains those threads.
+    /// history while the Reading List frontier still contains those threads.
     /// Bootstrap must display the same top-die faces the offer draws from;
     /// temporary exclusions are applied before the die bound.
     #[tokio::test]
@@ -1471,7 +1461,7 @@ mod pool_parity_tests {
         assert_eq!(
             bootstrap_ids,
             (1..=10).collect::<Vec<_>>(),
-            "bootstrap must show the full Option E d10 pool"
+            "bootstrap must show the full Reading List d10 pool"
         );
         assert_eq!(
             bootstrap_ids, offer_ids,

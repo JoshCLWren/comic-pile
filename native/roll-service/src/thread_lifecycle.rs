@@ -27,7 +27,7 @@
 //! Scope notes:
 //! * `stale` and `set-pending` resolve their candidate pool through the same
 //!   canonical Reading List evaluator as automatic Roll, unconditionally: no
-//!   `OPTION_E_ENABLED` mode switch, approval gate or stored `is_blocked`
+//!   mode switch, approval gate or stored `is_blocked`
 //!   fallback (issue #5525 A7/A16/A17). The dense Queue ordinal in lifecycle
 //!   responses keeps the preview's presentation contract for wire parity.
 //! * `test-backdate` is only available when `TEST_ENVIRONMENT` is set, matching
@@ -140,6 +140,11 @@ pub struct ThreadCreateRequest {
     pub manual_creator_credits: Vec<Value>,
     #[serde(default)]
     pub is_test: bool,
+    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
+    /// clients that have not yet stopped sending it keep working; never stored.
+    #[serde(default)]
+    #[schema(deprecated)]
+    pub format: Option<String>,
 }
 
 /// Body of `PUT /api/v1/threads/{thread_id}`.
@@ -150,6 +155,11 @@ pub struct ThreadUpdateRequest {
     pub notes: Option<String>,
     pub manual_creator_credits: Option<Vec<Value>>,
     pub is_test: Option<bool>,
+    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
+    /// clients that have not yet stopped sending it keep working; never stored.
+    #[serde(default)]
+    #[schema(deprecated)]
+    pub format: Option<String>,
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
@@ -185,6 +195,10 @@ pub struct ThreadPatchRequest {
     /// Optional stale-client precondition. Every supplied value must still
     /// match the committed row; otherwise the patch returns HTTP 409.
     pub expected: Option<ThreadPatchPrecondition>,
+    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
+    /// clients that have not yet stopped sending it keep working; never stored.
+    #[schema(deprecated)]
+    pub format: Option<String>,
 }
 
 /// Committed values a stale client read before issuing a Thread patch.
@@ -196,6 +210,10 @@ pub struct ThreadPatchPrecondition {
     pub notes: Option<Option<String>>,
     /// Manual creator credits observed by the client.
     pub manual_creator_credits: Option<Vec<Value>>,
+    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
+    /// clients that have not yet stopped sending it keep working; never stored.
+    #[schema(deprecated)]
+    pub format: Option<String>,
 }
 
 /// Body of `POST /api/v1/threads/reactivate`.
@@ -217,6 +235,11 @@ pub struct CheckDuplicatesRequest {
     pub title: String,
     pub comicvine_volume_id: Option<i32>,
     pub exclude_thread_id: Option<i32>,
+    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
+    /// clients that have not yet stopped sending it keep working; never stored.
+    #[serde(default)]
+    #[schema(deprecated)]
+    pub format: Option<String>,
 }
 
 /// Body of `POST /api/v2/reading-order-groups:resolveMemberships`.
@@ -276,17 +299,12 @@ fn json_response(status: StatusCode, body: impl Serialize) -> Response {
     (status, Json(body)).into_response()
 }
 
-/// The `format` field is retired: create, update and advisory bodies reject it
-/// with the same Pydantic `extra_forbidden` envelope as any other extra input.
-fn reject_retired_format(check: &mut Check, map: &serde_json::Map<String, Value>) {
-    if map.contains_key("format") {
-        check.push(
-            &["body", "format"],
-            "extra_forbidden",
-            "Extra inputs are not permitted",
-        );
-    }
-}
+/// Deprecated request field. `Thread.format` is retired, but clients that have
+/// not yet been redeployed still send it. It is accepted and ignored on create,
+/// update, patch and duplicate-check bodies (never stored, never returned) so the
+/// frontend and backend can deploy in either order. Rejecting it outright is a
+/// later follow-up once no client sends it.
+const IGNORED_DEPRECATED_THREAD_FIELD: &str = "format";
 
 /// Mirror `app.models.thread.normalize_notes_value`.
 fn normalize_notes_value(notes: Option<&str>) -> Option<String> {
@@ -359,22 +377,17 @@ fn iso(column: &str) -> String {
 ///
 /// Presentation-only: the preview keeps the frozen Python response ordering,
 /// while the write authority paths below always use the canonical evaluator.
-async fn option_e_eligible(
+async fn evaluated_eligible(
     state: &AppState,
     user: AuthenticatedUser,
-) -> Result<Option<HashSet<i32>>, ApiError> {
-    if !state.option_e {
-        return Ok(None);
-    }
-    Ok(Some(queue::evaluated_eligible_ids(
-        &canonical_eligibility_inputs(state, user).await?,
-    )?))
+) -> Result<HashSet<i32>, ApiError> {
+    queue::evaluated_eligible_ids(&canonical_eligibility_inputs(state, user).await?)
 }
 
 /// Canonical reading-list inputs for the automatic-Roll authority paths.
 ///
 /// The evaluated graph is the only execution model: the snapshot is resolved
-/// unconditionally, never behind `OPTION_E_ENABLED` (#5525 A7/A17), so stored
+/// unconditionally, so stored
 /// `threads.is_blocked` is never consulted as permission. The loader checks
 /// out its own pooled connection; callers resolve it before opening a write
 /// transaction and never nest two checkouts.
@@ -445,7 +458,7 @@ fn canonical_block_reason(validated: &ValidatedReadingInputs, thread_id: i32) ->
 /// Staleness is not an automatic offer: threads without a next unread issue are
 /// still stale candidates. Only the graph's real blockers (prerequisites,
 /// holds, strict order, exclusions, cycles) remove them, replacing the stored
-/// `is_blocked` flag without a mode switch (#5525 A16/A17).
+/// `is_blocked` flag.
 fn canonical_available_ids(validated: &ValidatedReadingInputs) -> Result<HashSet<i32>, ApiError> {
     Ok(crate::reading_eligibility::evaluate(validated)?
         .into_iter()
@@ -463,14 +476,13 @@ async fn load_views(
     client: &impl tokio_postgres::GenericClient,
     user_id: i32,
     ids: &[i32],
-    eligible: Option<&HashSet<i32>>,
+    eligible: &HashSet<i32>,
 ) -> Result<Vec<ThreadResponse>, ApiError> {
     let sql = format!(
         "WITH ranked AS (
              SELECT id,
                     row_number() OVER (
-                        ORDER BY CASE WHEN $2::boolean THEN NOT (id = ANY($3::int[]))
-                                      ELSE is_blocked END,
+                        ORDER BY NOT (id = ANY($2::int[])),
                                  queue_position, id)::int AS pos
              FROM threads
              WHERE user_id = $1 AND status = 'active' AND queue_position >= 1
@@ -486,22 +498,17 @@ async fn load_views(
                 t.next_unread_issue_id,
                 (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
                 t.manual_creator_credits
-         FROM unnest($4::int[]) WITH ORDINALITY AS wanted(id, ord)
+         FROM unnest($3::int[]) WITH ORDINALITY AS wanted(id, ord)
          JOIN threads t ON t.id = wanted.id AND t.user_id = $1
          LEFT JOIN ranked r ON r.id = t.id
          ORDER BY wanted.ord",
         last_activity = iso("t.last_activity_at"),
         created = iso("t.created_at"),
     );
-    let eligible_ids: Vec<i32> = eligible
-        .map(|set| set.iter().copied().collect())
-        .unwrap_or_default();
+    let eligible_ids: Vec<i32> = eligible.iter().copied().collect();
     let ids_vec: Vec<i32> = ids.to_vec();
     let rows = client
-        .query(
-            &sql,
-            &[&user_id, &eligible.is_some(), &eligible_ids, &ids_vec],
-        )
+        .query(&sql, &[&user_id, &eligible_ids, &ids_vec])
         .await
         .map_err(db::query_error)?;
     rows.iter()
@@ -541,9 +548,9 @@ async fn respond_thread(
     thread_id: i32,
     status: StatusCode,
 ) -> HandlerResult {
-    let eligible = option_e_eligible(state, user).await?;
+    let eligible = evaluated_eligible(state, user).await?;
     let connection = db::checkout(state).await?;
-    let mut views = load_views(&**connection, user.id(), &[thread_id], eligible.as_ref()).await?;
+    let mut views = load_views(&**connection, user.id(), &[thread_id], &eligible).await?;
     let view = views.pop().ok_or_else(|| not_found(thread_id.into()))?;
     Ok(json_response(status, view))
 }
@@ -760,7 +767,6 @@ fn parse_create(body: Option<Value>) -> Result<CreateInput, LifecycleError> {
         true,
     );
     validate_title(&mut check, &["body", "title"], &title);
-    reject_retired_format(&mut check, &map);
     let issues_remaining = int_field(
         &mut check,
         &["body", "issues_remaining"],
@@ -952,7 +958,6 @@ fn parse_update(
         false,
     );
     validate_title(check, &["body", "title"], &title);
-    reject_retired_format(check, &map);
     let issues_remaining = int_field(
         check,
         &["body", "issues_remaining"],
@@ -1057,6 +1062,10 @@ fn parse_update_mask(check: &mut Check, value: Option<&Value>) -> Option<Vec<Str
             Vec::new()
         }
     };
+    let names: Vec<String> = names
+        .into_iter()
+        .filter(|name| name != IGNORED_DEPRECATED_THREAD_FIELD)
+        .collect();
     for name in &names {
         if !THREAD_PATCH_FIELDS.contains(&name.as_str()) {
             check.push(
@@ -1081,7 +1090,10 @@ fn parse_precondition(check: &mut Check, value: &Value) -> PatchPrecondition {
         return precondition;
     };
     for key in object.keys() {
-        if !matches!(key.as_str(), "title" | "notes" | "manual_creator_credits") {
+        if !matches!(
+            key.as_str(),
+            "title" | "notes" | "manual_creator_credits" | IGNORED_DEPRECATED_THREAD_FIELD
+        ) {
             check.push(
                 &["body", "expected", key],
                 "extra_forbidden",
@@ -2328,7 +2340,7 @@ pub async fn list_stale_threads(
             .iter()
             .map(|row| row.get(0))
             .collect();
-        Ok(load_views(&*tx, user_id, &ids, Some(&available_ids)).await?)
+        Ok(load_views(&*tx, user_id, &ids, &available_ids).await?)
     })?;
     Ok(json_response(StatusCode::OK, views))
 }
@@ -2528,7 +2540,6 @@ pub async fn check_potential_duplicates(
         false,
         true,
     );
-    reject_retired_format(&mut check, &map);
     let volume = int_field(
         &mut check,
         &["body", "comicvine_volume_id"],
@@ -3189,47 +3200,33 @@ mod tests {
     }
 
     #[test]
-    fn retired_format_field_is_rejected_by_create_update_mask_and_precondition() {
-        let error = parse_create(Some(json!({
+    fn deprecated_format_field_is_accepted_and_ignored_everywhere() {
+        let created = parse_create(Some(json!({
             "title": "Saga",
             "format": "Comic",
             "issues_remaining": 1
         })))
-        .err()
-        .expect("create must reject the retired field");
-        let LifecycleError::Validation { errors, .. } = error else {
-            panic!("expected a validation failure for retired format");
-        };
-        assert!(errors.iter().any(|error| {
-            error["field"] == "body.format" && error["type"] == "extra_forbidden"
-        }));
+        .expect("create tolerates the deprecated field");
+        assert_eq!(created.title, "Saga");
+        parse_create(Some(json!({"title": "Saga", "issues_remaining": 1})))
+            .expect("create without format is valid");
 
         let mut check = Check::default();
         parse_update(&mut check, Some(json!({"format": "Comic"})))
             .expect("update parses other fields before finish");
-        assert!(!check.is_clean());
-        assert!(check_errors(&check).iter().any(|error| {
-            error["field"] == "body.format" && error["type"] == "extra_forbidden"
-        }));
+        assert!(check.is_clean());
 
         let mut check = Check::default();
         parse_patch(
             &mut check,
-            Some(json!({"title": "renamed", "update_mask": ["format"]})),
+            Some(json!({"title": "renamed", "format": "x", "update_mask": ["title", "format"]})),
         )
-        .expect("mask validation is accumulated");
-        assert!(!check.is_clean());
-        assert!(check_errors(&check).iter().any(|error| {
-            error["field"] == "body.update_mask"
-                && error["message"] == "Unsupported field mask: format"
-        }));
+        .expect("patch tolerates format in body and mask");
+        assert!(check.is_clean());
 
         let mut check = Check::default();
         parse_precondition(&mut check, &json!({"format": "Comic"}));
-        assert!(!check.is_clean());
-        assert!(check_errors(&check).iter().any(|error| {
-            error["field"] == "body.expected.format" && error["type"] == "extra_forbidden"
-        }));
+        assert!(check.is_clean());
     }
 
     #[test]

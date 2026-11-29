@@ -681,40 +681,29 @@ async fn display_position(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     thread_id: i32,
-    option_e: bool,
 ) -> Result<i32, ApiError> {
     let rows = tx
         .query(
-            "SELECT id, is_blocked, queue_position FROM threads \
+            "SELECT id, queue_position FROM threads \
              WHERE user_id = $1 AND status = 'active' AND queue_position >= 1 \
              ORDER BY queue_position, id",
             &[&user.id()],
         )
         .await
         .map_err(db::query_error)?;
-    let candidates: Option<HashSet<i32>> = if option_e {
-        let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-        let frontiers = validated
-            .eligible_frontiers()
-            .map_err(|_| ApiError::Internal("Invalid reading constraints".to_string()))?;
-        Some(
-            frontiers
-                .iter()
-                .map(|frontier| frontier.thread_id)
-                .collect(),
-        )
-    } else {
-        None
-    };
+    let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    let frontiers = validated
+        .eligible_frontiers()
+        .map_err(|_| ApiError::Internal("Invalid reading constraints".to_string()))?;
+    let candidates: HashSet<i32> = frontiers
+        .iter()
+        .map(|frontier| frontier.thread_id)
+        .collect();
     let mut ordered: Vec<(bool, i32, i32)> = rows
         .iter()
         .map(|row| {
             let id: i32 = row.get(0);
-            let blocked = match &candidates {
-                Some(set) => !set.contains(&id),
-                None => row.get(1),
-            };
-            (blocked, row.get::<_, i32>(2), id)
+            (!candidates.contains(&id), row.get::<_, i32>(1), id)
         })
         .collect();
     ordered.sort();
@@ -729,7 +718,6 @@ async fn thread_response(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     thread_id: i32,
-    option_e: bool,
 ) -> Result<ThreadResponse, ApiError> {
     let sql = format!(
         "SELECT t.title, t.issues_remaining, t.status, t.last_rating, {last_activity}, \
@@ -753,7 +741,7 @@ async fn thread_response(
     } else {
         row.get(1)
     };
-    let queue_position = display_position(tx, user, thread_id, option_e).await?;
+    let queue_position = display_position(tx, user, thread_id).await?;
     let credits: Option<String> = row.get(12);
     Ok(ThreadResponse {
         id: thread_id,
@@ -1475,7 +1463,7 @@ pub(crate) async fn migrate_to_issues(
         .await
         .map_err(db::query_error)?;
     }
-    let response = thread_response(&tx, user, thread_id, state.option_e).await?;
+    let response = thread_response(&tx, user, thread_id).await?;
     tx.commit().await.map_err(db::tx_error)?;
     Ok(Json(response).into_response())
 }
@@ -1574,7 +1562,7 @@ pub(crate) async fn migrate_to_issues_simple(
     )
     .await
     .map_err(db::query_error)?;
-    let response = thread_response(&tx, user, thread_id, state.option_e).await?;
+    let response = thread_response(&tx, user, thread_id).await?;
     tx.commit().await.map_err(db::tx_error)?;
     Ok(Json(response).into_response())
 }
@@ -1592,29 +1580,21 @@ pub(crate) async fn set_current_issue(
 ) -> Result<Response, ApiError> {
     let thread_id = thread_ordering::parse_int_text(raw_id).ok_or_else(validation_failed)?;
     let requested = parse_set_current_body(body)?;
-    let option_e = state.option_e;
-
     // Reject before any session side effect, exactly as Python orders it.
     {
         let connection = db::checkout(state).await?;
         let row = connection
             .query_opt(
-                "SELECT status, total_issues FROM threads WHERE id = $1 AND user_id = $2",
+                "SELECT status FROM threads WHERE id = $1 AND user_id = $2",
                 &[&thread_id, &user.id()],
             )
             .await
             .map_err(db::query_error)?
             .ok_or_else(|| thread_not_found(thread_id))?;
         let status: String = row.get(0);
-        let total: Option<i32> = row.get(1);
         if status != "active" {
             return Err(ApiError::BadRequest(format!(
                 "Thread {thread_id} is not active"
-            )));
-        }
-        if !option_e && total.is_none() {
-            return Err(ApiError::BadRequest(format!(
-                "Thread {thread_id} does not use issue tracking"
             )));
         }
     }
@@ -1637,11 +1617,6 @@ pub(crate) async fn set_current_issue(
     if thread.status != "active" {
         return Err(ApiError::BadRequest(format!(
             "Thread {thread_id} is not active"
-        )));
-    }
-    if !option_e && thread.total_issues.is_none() {
-        return Err(ApiError::BadRequest(format!(
-            "Thread {thread_id} does not use issue tracking"
         )));
     }
 
@@ -1699,25 +1674,23 @@ pub(crate) async fn set_current_issue(
     .await
     .map_err(db::query_error)?;
 
-    let queue_position = display_position(&tx, user, thread_id, option_e).await?;
+    let queue_position = display_position(&tx, user, thread_id).await?;
     let meta = tx
         .query_one("SELECT title FROM threads WHERE id = $1", &[&thread_id])
         .await
         .map_err(db::query_error)?;
     let title: String = meta.get(0);
 
-    if option_e {
-        select_manual_pick(
-            &tx,
-            user,
-            thread_id,
-            target_id,
-            &target_number,
-            session_id,
-            crate::dice_state::current_die(&tx, user).await?,
-        )
-        .await?;
-    }
+    select_manual_pick(
+        &tx,
+        user,
+        thread_id,
+        target_id,
+        &target_number,
+        session_id,
+        crate::dice_state::current_die(&tx, user).await?,
+    )
+    .await?;
     tx.commit().await.map_err(db::tx_error)?;
 
     Ok(Json(SetCurrentIssueResponse {
@@ -1735,7 +1708,7 @@ pub(crate) async fn set_current_issue(
     .into_response())
 }
 
-/// Option E tail of `set_current_issue`: verify the corrected frontier is the
+/// Reading-order tail of `set_current_issue`: verify the corrected frontier is the
 /// thread's derived next issue, then perform the manual selection
 /// (`thread_service.set_pending_thread`): unsnooze, manual roll event and the
 /// session pending pair.
