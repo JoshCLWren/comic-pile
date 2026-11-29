@@ -495,14 +495,16 @@ async fn rating_down_from_d20_keeps_replenished_pool_and_both_snoozes() {
     let passed = first["thread_id"].as_i64().unwrap() as i32;
     let second = reader.offer(&[passed]).await;
     assert_eq!(second["die_size"], 8);
-    let second_passed = second["snoozed_thread_id"].as_i64().unwrap() as i32;
-    let snoozed = [passed, second_passed];
-    let third = reader.offer(&snoozed).await;
+    assert_eq!(second["snoozed_thread_id"].as_i64().unwrap() as i32, passed);
+    let second_winner = second["thread_id"].as_i64().unwrap() as i32;
+    // The browser adds the pending series only after the reroll commits.
+    let third = reader.offer(&[passed]).await;
     assert_eq!(third["die_size"], 10);
     assert_eq!(
         third["snoozed_thread_id"].as_i64().unwrap() as i32,
-        second_passed
+        second_winner
     );
+    let snoozed = [passed, second_winner];
     assert_eq!(reader.snooze_events().await, 2);
     let pending = third["thread_id"].as_i64().unwrap() as i32;
     let issue_id = third["issue_id"].as_i64().unwrap();
@@ -571,7 +573,10 @@ async fn rating_down_from_d20_keeps_replenished_pool_and_both_snoozes() {
     assert_eq!(pool12, expected12);
     assert_eq!(pool12.len(), 12);
     assert!(pool12.iter().all(|id| !snoozed.contains(id)));
-    assert!(!pool12.contains(&pending), "the rated series is not in play");
+    assert!(
+        !pool12.contains(&pending),
+        "the rated series is not in play"
+    );
     assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), pool12);
     assert_eq!(reader.snooze_events().await, 2, "rating records no snooze");
 }
