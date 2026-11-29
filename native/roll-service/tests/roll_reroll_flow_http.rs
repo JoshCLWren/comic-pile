@@ -485,6 +485,98 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
 }
 
 #[tokio::test]
+async fn rating_down_from_d20_keeps_replenished_pool_and_both_snoozes() {
+    let (reader, threads) = reader_with_series(26).await;
+    reader.bootstrap(&[]).await;
+
+    // Two consecutive Roll Agains: d6 -> d8 -> d10, one snooze each. The
+    // winners are deliberately data-driven; only the snoozed identities matter.
+    let first = reader.offer(&[]).await;
+    let passed = first["thread_id"].as_i64().unwrap() as i32;
+    let second = reader.offer(&[passed]).await;
+    assert_eq!(second["die_size"], 8);
+    let second_passed = second["snoozed_thread_id"].as_i64().unwrap() as i32;
+    let snoozed = [passed, second_passed];
+    let third = reader.offer(&snoozed).await;
+    assert_eq!(third["die_size"], 10);
+    assert_eq!(
+        third["snoozed_thread_id"].as_i64().unwrap() as i32,
+        second_passed
+    );
+    assert_eq!(reader.snooze_events().await, 2);
+    let pending = third["thread_id"].as_i64().unwrap() as i32;
+    let issue_id = third["issue_id"].as_i64().unwrap();
+
+    // At d20 both vacant faces are filled from deeper eligible ranks, not
+    // left empty by a top-die window that was chosen before the snoozes.
+    reader.manual(20).await;
+    let pool20 = ints(&reader.eligible(&snoozed).await, "thread_ids");
+    assert_eq!(pool20, window(&threads, 20, &snoozed));
+    assert_eq!(pool20.len(), 20);
+    for rank in [20, 21] {
+        assert!(
+            pool20.contains(&threads[rank]),
+            "rank {} replaces a snoozed face",
+            rank + 1
+        );
+    }
+    assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), pool20);
+
+    // A 4.5 rating steps d20 down to d12. The committed pool replenishes to
+    // twelve faces and never restores either passed series.
+    let (status, rated) = reader
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            Some(json!({
+                "status": "read",
+                "rating": 4.5,
+                "idempotency_key": key("rate-"),
+                "source": "roll_offer",
+            })),
+            &snoozed,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "rate: {rated}");
+    assert_eq!(rated["die_after"], 12);
+    assert_eq!(reader.die().await, 12);
+
+    let client = reader.state.pool.get().await.unwrap();
+    let user_id: i32 = client
+        .query_one("SELECT id FROM users ORDER BY id DESC LIMIT 1", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let rows = client
+        .query(
+            "SELECT id FROM threads
+             WHERE user_id = $1 AND status = 'active'
+             ORDER BY queue_position, id",
+            &[&user_id],
+        )
+        .await
+        .unwrap();
+    drop(client);
+    let current_order: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
+    let expected12: Vec<i32> = current_order
+        .iter()
+        .copied()
+        .filter(|id| !snoozed.contains(id) && *id != pending)
+        .take(12)
+        .collect();
+
+    let eligible12 = reader.eligible(&snoozed).await;
+    assert_eq!(eligible12["die"], 12);
+    let pool12 = ints(&eligible12, "thread_ids");
+    assert_eq!(pool12, expected12);
+    assert_eq!(pool12.len(), 12);
+    assert!(pool12.iter().all(|id| !snoozed.contains(id)));
+    assert!(!pool12.contains(&pending), "the rated series is not in play");
+    assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), pool12);
+    assert_eq!(reader.snooze_events().await, 2, "rating records no snooze");
+}
+
+#[tokio::test]
 async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_nothing() {
     let (reader, threads) = reader_with_series(12).await;
     reader.bootstrap(&[]).await;
