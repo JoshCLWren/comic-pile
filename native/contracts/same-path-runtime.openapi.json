@@ -5937,6 +5937,51 @@
         ]
       }
     },
+    "/api/v2/images/proxy": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "OpenAPI declaration.",
+        "operationId": "image_proxy_documentation",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Allowlisted ComicVine https cover URL",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cover image bytes",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "description": "URL is not an allowlisted https cover URL"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "429": {
+            "description": "Too many image fetches in flight"
+          },
+          "502": {
+            "description": "Upstream failed, redirected, was not an image or was too large"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v2/issue-duplicate-reconciliation/apply": {
       "post": {
         "tags": [],

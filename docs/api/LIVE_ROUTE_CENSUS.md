@@ -13,11 +13,11 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Coverage summary
 
-- Live API routes: 219 (v1 33, v2 183, unversioned 3).
+- Live API routes: 220 (v1 33, v2 184, unversioned 3).
 - v1 routes with a named retirement owner: 33.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
-- Scanned first-party call sites: 931.
+- Scanned first-party call sites: 933.
 - Stale AIP baseline entries (no live route): 4.
 - Allowlist entries: 135 (owner 135, baseline debt 0, nonconforming v2 99).
 
@@ -133,6 +133,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/v2/identity-inbox/{mapping_id}/deferrals` | `identity_inbox::defer` | v2 | frontend/src/services/api-identity.ts, frontend/src/unit/api-identity.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/identity-inbox/{mapping_id}/rejections` | `identity_inbox::reject` | v2 | frontend/src/services/api-identity.ts, frontend/src/unit/api-identity.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/identity-inbox/{mapping_id}/skips` | `identity_inbox::skip` | v2 | frontend/src/services/api-identity.ts, frontend/src/unit/api-identity.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
+| GET | `/api/v2/images/proxy` | `image_proxy::image_proxy` | v2 | frontend/src/components/diceComicAtlas.ts, frontend/src/unit/Dice3D.test.tsx | /api/native_api.rs | baseline debt | canonical-v2 | live-target |
 | POST | `/api/v2/issue-duplicate-reconciliation/apply` | `issue_duplicate_reconciliation::apply_reconciliation` | v2 | frontend/src/services/api-issue-duplicate-reconciliation.ts, frontend/src/unit/api-issue-duplicate-reconciliation.test.ts | /api/native_api.rs | #4653 | canonical-v2 | live-target |
 | GET | `/api/v2/issue-duplicate-reconciliation/detect` | `issue_duplicate_reconciliation::detect_duplicates` | v2 | frontend/src/services/api-issue-duplicate-reconciliation.ts, frontend/src/unit/api-issue-duplicate-reconciliation.test.ts | /api/native_api.rs | #4653 | canonical-v2 | live-target |
 | POST | `/api/v2/issue-duplicate-reconciliation/preview` | `issue_duplicate_reconciliation::preview_reconciliation` | v2 | frontend/src/services/api-issue-duplicate-reconciliation.ts, frontend/src/unit/api-issue-duplicate-reconciliation.test.ts | /api/native_api.rs | #4653 | canonical-v2 | live-target |

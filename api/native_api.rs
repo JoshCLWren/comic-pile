@@ -260,6 +260,7 @@ fn app() -> Router {
         )
         .route("/api/v2/activity", get(native_dispatch))
         .route("/api/v2/readerStats", get(native_dispatch))
+        .route("/api/v2/images/proxy", get(native_dispatch))
         .route("/api/v2/roll/bootstrap", get(native_dispatch))
         .route("/api/v2/readingSessions", get(native_dispatch))
         .route("/api/v2/readingSessions", post(native_dispatch))

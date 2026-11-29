@@ -310,7 +310,7 @@
         "query",
         "transactional-mutation"
       ],
-      "route_count": 23,
+      "route_count": 24,
       "sample_routes": [
         "POST /api/bug-reports/",
         "GET /api/threads/{thread_id}",
@@ -325,6 +325,7 @@
         "dependencies",
         "factory_github_oauth",
         "factory_github_runs",
+        "image_proxy",
         "reader_stats",
         "releases",
         "story_arc_groups",
@@ -539,8 +540,8 @@
     }
   ],
   "summary": {
-    "live_routes": 219,
-    "covered_routes": 219,
+    "live_routes": 220,
+    "covered_routes": 220,
     "family_count": 11
   }
 }

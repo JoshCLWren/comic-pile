@@ -643,7 +643,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         apply_custom_cbl, delete_overlap_decision, export_custom_cbl, get_overlap_decisions,
         save_overlap_decision, search_custom_cbl_issues,
     };
-    use image_proxy;
     use reading_list_replacement::{commit_replacement, preview_replacement, undo_replacement};
     Router::new()
         .route(
@@ -654,7 +653,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v2/health",
             get(|| async { Json(serde_json::json!({"status": "ok"})) }),
         )
-        // Image proxy for external cover images (enables CORS for WebGL textures)
+        // #6104: authenticated, allowlisted cover proxy for WebGL textures
         .route("/api/v2/images/proxy", get(image_proxy::image_proxy))
         .route("/api/v2/auth/register", post(auth::handlers::register))
         .route("/api/v2/auth/login", post(auth::handlers::login))
