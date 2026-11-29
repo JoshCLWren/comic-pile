@@ -7850,7 +7850,9 @@ export interface components {
             coverage_note?: string | null;
             /**
              * Format: int32
-             * @description Consecutive days ending today, or yesterday before today's first read.
+             * @description Consecutive reader-local dates ending today, or yesterday before
+             *     today's first read. Unlike `longest_streak`, this is independent of the
+             *     selected range: a short range must not truncate an active streak.
              */
             current_streak: number;
             /**
