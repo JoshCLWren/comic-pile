@@ -38,6 +38,21 @@ pub(crate) fn db_budget(state: &AppState) -> Duration {
     remaining_request_timeout(state.request_timeout)
 }
 
+/// Classify a per-phase timeout without mislabeling an exhausted request as a
+/// dependency outage.
+///
+/// When the shared request deadline has passed, the honest outcome is the
+/// request deadline error already used by the ingress middleware, not a
+/// retryable `database_unavailable` with `Retry-After: 30`. Pool
+/// wait/create/recycle and probe timeouts that still have budget left remain
+/// transient unavailability (#6039).
+fn request_deadline_error() -> ApiError {
+    match crate::request_deadline() {
+        Some(deadline) if deadline <= Instant::now() => ApiError::RequestTimeout,
+        _ => ApiError::database_unavailable(),
+    }
+}
+
 /// Pool wait/create deadlines are configured at startup; no unbounded retry loop.
 ///
 /// Every checkout first proves the physical socket can carry a statement. A
@@ -63,7 +78,7 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(ApiError::database_unavailable())
+            Err(request_deadline_error())
         })
 }
 
