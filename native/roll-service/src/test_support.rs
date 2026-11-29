@@ -31,9 +31,13 @@ fn canonical_schema() -> String {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrate/migrations");
     // Refinery applies forward migrations from `future/` by version. The test
     // schema must include them too, or fixtures omitting `format` would still
-    // be written against the pre-migration NOT NULL column (#3035).
-    let mut paths: Vec<std::path::PathBuf> = [&migrations_dir, &migrations_dir.join("future")]
+    // be written against the pre-migration NOT NULL column (#3035). The
+    // directory is optional: promoted migrations live beside the numbered
+    // files, so an absent `future/` must not abort schema loading.
+    let future_dir = migrations_dir.join("future");
+    let mut paths: Vec<std::path::PathBuf> = [&migrations_dir, &future_dir]
         .into_iter()
+        .filter(|dir| dir.is_dir())
         .flat_map(|dir| {
             std::fs::read_dir(dir)
                 .unwrap_or_else(|error| {
