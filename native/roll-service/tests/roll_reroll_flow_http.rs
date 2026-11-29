@@ -331,6 +331,80 @@ fn rollable_threads(bootstrap: &Value) -> Vec<i32> {
         .collect()
 }
 
+async fn manual_pick(reader: &Reader, thread_id: i32) {
+    let (status, body) = reader
+        .send(
+            "POST",
+            &format!("/v1/threads/{thread_id}/set-pending"),
+            None,
+            &[],
+        )
+        .await;
+    assert!(
+        status.is_success(),
+        "manual pick {thread_id}: {status} {body}"
+    );
+}
+
+#[tokio::test]
+async fn deterministic_snooze_example_replenishes_and_rating_steps_down() {
+    let (reader, threads) = reader_with_series(45).await;
+    reader.bootstrap(&[]).await;
+    reader.manual(20).await;
+
+    let a = threads[0];
+    manual_pick(&reader, a).await;
+    let first = reader.offer(&[]).await;
+    assert_eq!(first["snoozed_thread_id"], a);
+    assert_eq!(first["die_size"], 20);
+
+    let b = threads[1];
+    manual_pick(&reader, b).await;
+    let second = reader.offer(&[a]).await;
+    assert_eq!(second["snoozed_thread_id"], b);
+    assert_eq!(second["die_size"], 20, "the ladder stays capped");
+    assert_eq!(
+        ints(&reader.eligible(&[a, b]).await, "thread_ids"),
+        threads[2..22],
+        "two snoozes at d20 replenish C-V"
+    );
+
+    // Rate an eligible rank outside d20 so the controlled C-N window is not
+    // changed by the rating itself. The committed d20 -> d12 step still applies.
+    let outside = threads[29];
+    manual_pick(&reader, outside).await;
+    let client = reader.state.pool.get().await.unwrap();
+    let issue_id: i32 = client
+        .query_one(
+            "SELECT next_unread_issue_id FROM threads WHERE id = $1",
+            &[&outside],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(client);
+    let (status, rated) = reader
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            Some(json!({
+                "status": "read",
+                "rating": 4.5,
+                "idempotency_key": key("rate-"),
+                "source": "roll_offer"
+            })),
+            &[],
+        )
+        .await;
+    assert!(status.is_success(), "rate: {status} {rated}");
+    assert_eq!(reader.die().await, 12);
+    assert_eq!(
+        ints(&reader.eligible(&[a, b]).await, "thread_ids"),
+        threads[2..14],
+        "rating 4.5 steps down to the replenished C-N window"
+    );
+}
+
 #[tokio::test]
 async fn roll_again_snoozes_steps_the_die_and_every_die_keeps_the_snooze() {
     let (reader, threads) = reader_with_series(24).await;
@@ -481,15 +555,7 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
     let outside_d2 = threads[10];
     assert!(expected[..20].contains(&outside_d2));
     assert!(!expected[..2].contains(&outside_d2));
-    let (status, picked) = reader
-        .send(
-            "POST",
-            &format!("/v1/threads/{outside_d2}/set-pending"),
-            None,
-            &[],
-        )
-        .await;
-    assert!(status.is_success(), "manual pick: {status} {picked}");
+    manual_pick(&reader, outside_d2).await;
 
     // Reducing the manual die does not erase the pending winner or snoozes.
     // A reroll excludes that winner even when it lies outside the d2 window.
