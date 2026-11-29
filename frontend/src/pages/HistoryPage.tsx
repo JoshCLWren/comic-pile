@@ -160,6 +160,11 @@ export default function HistoryPage() {
       <HistoryFilters filters={filterDraft} onChange={setFilterDraft} onClear={clearFilters} />
     </div>
   )
+  const statusAnnouncement = (message: string) => (
+    <p className="sr-only" role="status" aria-live="polite">
+      {message}
+    </p>
+  )
 
   const handleRestoreUnread = useCallback(async (threadId: number) => {
     setRestoringThreadId(threadId)
