@@ -563,6 +563,7 @@
         "frontend/src/test/auth-fixtures.ts",
         "frontend/src/test/fixtures.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
+        "frontend/src/test/issue-6029-roll-again-replenishes.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/unit/api-auth-recovery.test.ts",

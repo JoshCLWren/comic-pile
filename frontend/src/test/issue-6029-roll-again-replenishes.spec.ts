@@ -33,7 +33,11 @@ async function browserSnoozes(request: Request): Promise<number[]> {
   try {
     const parsed: unknown = JSON.parse(decodeURIComponent(raw))
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((id): id is number => typeof id === 'number' && id > 0)
+    return parsed.flatMap((id) => {
+      // SAFETY: cookie payload is JSON from the same browser-owned snooze contract; only positive integer IDs are valid snoozes.
+      const numericId = id as unknown
+      return Number.isInteger(numericId) && (numericId as number) > 0 ? [numericId as number] : []
+    })
   } catch {
     return []
   }
@@ -104,8 +108,9 @@ async function stubRollApi(page: Page, state: RollState): Promise<void> {
       return route.fulfill({ json: {} })
     }
     if (path.endsWith('/roll/dice-command')) {
+      // SAFETY: Playwright route body is the JSON sent by the app under test; die is a ladder value when present.
       const body = request.postDataJSON() as { die?: number }
-      if (typeof body.die === 'number') state.die = body.die
+      if (Number.isInteger(body.die)) state.die = body.die as number
       return route.fulfill({ json: { die_after: state.die } })
     }
     if (path.endsWith('/roll/reset')) {
@@ -128,7 +133,7 @@ async function stubRollApi(page: Page, state: RollState): Promise<void> {
       })
     }
     if (path.endsWith('/issues/cards')) {
-      // SAFETY: only this harness' issue_ids reach this mock.
+      // SAFETY: Playwright route body is the JSON sent by the app under test; this harness only posts issue_ids.
       const body = request.postDataJSON() as { issue_ids: number[] }
       return route.fulfill({
         json: {
