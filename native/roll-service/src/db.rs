@@ -465,8 +465,8 @@ pub(crate) mod test_faults {
     /// Run `future` with ordered acquire/probe faults injected at the shared
     /// seams. Every acquisition counts toward `attempts`, including successes.
     pub(crate) async fn scope<F: Future>(
-        acquire: Vec<AcquireFault>,
-        probe: Vec<ProbeFault>,
+        acquire: Vec<Option<AcquireFault>>,
+        probe: Vec<Option<ProbeFault>>,
         attempts: Arc<AtomicUsize>,
         future: F,
     ) -> F::Output {
@@ -486,7 +486,7 @@ pub(crate) mod test_faults {
         INJECTED
             .try_with(|faults| {
                 faults.attempts.fetch_add(1, Ordering::SeqCst);
-                faults.acquire.borrow_mut().pop_front()
+                faults.acquire.borrow_mut().pop_front().flatten()
             })
             .ok()
             .flatten()
@@ -494,7 +494,7 @@ pub(crate) mod test_faults {
 
     pub(super) fn next_probe() -> Option<ProbeFault> {
         INJECTED
-            .try_with(|faults| faults.probe.borrow_mut().pop_front())
+            .try_with(|faults| faults.probe.borrow_mut().pop_front().flatten())
             .ok()
             .flatten()
     }
@@ -818,5 +818,134 @@ mod tests {
             .await;
         // A timeout with budget still left is a transient dependency failure.
         assert!(request_deadline_error().is_database_unavailable());
+    }
+
+    /// #6039 / A12: jittered backoff is bounded so retries cannot amplify a
+    /// slow dependency into a long request or a synchronized second wave.
+    #[test]
+    fn recovery_backoff_stays_inside_its_ceiling() {
+        for attempt in 1..=8 {
+            for _ in 0..200 {
+                let delay = recovery_backoff(attempt);
+                assert!(delay <= BACKOFF_CAP, "backoff {delay:?} exceeded its cap");
+            }
+        }
+        assert_eq!(DbFailureClass::Wait.as_str(), "wait");
+        assert_eq!(DbFailureClass::Create.as_str(), "create");
+        assert_eq!(DbFailureClass::Recycle.as_str(), "recycle");
+        assert_eq!(DbFailureClass::Connect.as_str(), "connect");
+        assert_eq!(DbFailureClass::Probe.as_str(), "probe");
+        assert_eq!(DbFailureClass::Permanent.as_str(), "permanent");
+        assert_eq!(DbFailureClass::Deadline.as_str(), "deadline");
+        for fault in [
+            test_faults::AcquireFault::Wait,
+            test_faults::AcquireFault::Connect,
+        ] {
+            assert!(test_faults::as_phase_error(fault).retryable());
+        }
+        assert!(!test_faults::as_phase_error(test_faults::AcquireFault::Permanent).retryable());
+    }
+
+    /// #6039 / A10: driver timeout variants are transient; a closed pool is a
+    /// permanent configuration defect and must never re-enter the retry loop.
+    #[test]
+    fn pool_acquisition_timeout_classes_are_retryable_but_closed_pool_is_not() {
+        for timeout in [TimeoutType::Wait, TimeoutType::Create, TimeoutType::Recycle] {
+            let class = match timeout {
+                TimeoutType::Wait => DbFailureClass::Wait,
+                TimeoutType::Create => DbFailureClass::Create,
+                TimeoutType::Recycle => DbFailureClass::Recycle,
+            };
+            assert_eq!(DbPhaseError::Transient(class).class(), class);
+            assert!(DbPhaseError::Transient(class).retryable());
+        }
+        let closed = DbPhaseError::Permanent(ApiError::database_unavailable());
+        assert!(!closed.retryable());
+        assert_eq!(closed.class(), DbFailureClass::Permanent);
+        let deadline = DbPhaseError::Deadline;
+        assert!(!deadline.retryable());
+        assert_eq!(deadline.class(), DbFailureClass::Deadline);
+    }
+
+    /// A6/A24/A25: an acquisition that fails before any handler statement is
+    /// now retried inside the same budget, and a stale probe socket is
+    /// replaced. The request succeeds without replaying handler SQL.
+    #[tokio::test]
+    async fn transient_acquire_and_probe_failures_recover_in_one_checkout() {
+        let state = crate::test_support::test_state(4).await.unwrap();
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let connection = test_faults::scope(
+            vec![Some(test_faults::AcquireFault::Wait), None],
+            vec![Some(test_faults::ProbeFault::Stale), None],
+            attempts.clone(),
+            checkout(&state),
+        )
+        .await
+        .expect("transient faults must recover before the handler runs");
+        drop(connection);
+        // attempt 1: acquire timeout; attempt 2: acquire ok + stale probe;
+        // attempt 3: acquire ok + probe ok. No extra acquisitions were made.
+        assert_eq!(attempts.load(Ordering::SeqCst), CHECKOUT_ATTEMPTS);
+    }
+
+    /// A10/A22/A25: a permanent configuration error is reported immediately
+    /// and is never retried, even though it shares the retryable 503 envelope.
+    #[tokio::test]
+    async fn permanent_acquire_failure_is_not_retried() {
+        let state = crate::test_support::test_state(2).await.unwrap();
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let error = test_faults::scope(
+            vec![Some(test_faults::AcquireFault::Permanent)],
+            vec![],
+            attempts.clone(),
+            checkout(&state),
+        )
+        .await
+        .expect_err("permanent failures must surface");
+        assert!(error.is_database_unavailable());
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    }
+
+    /// A12/A25: a sustained transient outage is bounded by the attempt budget
+    /// and classifies as retryable unavailability, not an indefinite wait.
+    #[tokio::test]
+    async fn sustained_transient_acquire_failure_exhausts_the_budget() {
+        let state = crate::test_support::test_state(2).await.unwrap();
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let started = Instant::now();
+        let error = test_faults::scope(
+            vec![Some(test_faults::AcquireFault::Connect); CHECKOUT_ATTEMPTS + 4],
+            vec![],
+            attempts.clone(),
+            checkout(&state),
+        )
+        .await
+        .expect_err("a sustained outage must not succeed");
+        assert!(error.is_database_unavailable());
+        assert_eq!(attempts.load(Ordering::SeqCst), CHECKOUT_ATTEMPTS);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "bounded retries must not wait for the full request timeout"
+        );
+    }
+
+    /// A21/A25: real pool contention (a single-slot pool whose only socket is
+    /// held) times out within the shared budget and recovers automatically
+    /// once the dependency becomes available again.
+    #[tokio::test]
+    async fn pool_contention_times_out_then_recovers() {
+        let state = crate::test_support::test_state(1).await.unwrap();
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let held = checkout(&state).await.expect("initial connection");
+        state.request_timeout = Duration::from_millis(120);
+        let timeout = checkout(&state).await.expect_err("single slot is held");
+        assert!(timeout.is_database_unavailable() || matches!(timeout, ApiError::RequestTimeout));
+        drop(held);
+        state.request_timeout = Duration::from_secs(2);
+        let recovered = checkout(&state).await.expect("pool slot released");
+        drop(recovered);
     }
 }
