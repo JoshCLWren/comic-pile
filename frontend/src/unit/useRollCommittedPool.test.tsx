@@ -46,7 +46,6 @@ const mutants = cast<Tag>({ id: 7, name: 'mutants' })
 const staleRow: RollBootstrapThread = {
   id: 2,
   title: 'X-Men',
-  format: 'Comic',
   issue_id: 200,
   issue_number: '1',
   route_labels: ['Inferno'],
