@@ -222,7 +222,7 @@ export function QueueList({
           {reorderError}
         </div>
       )}
-      {isSearching && (
+      {isSearching && (completedMatches.length > 0 || excludedMatches.length > 0) && (
         <div className="mb-3" data-testid="queue-other-matches-inline">
           <QueueOtherMatches
             completedMatches={completedMatches}
