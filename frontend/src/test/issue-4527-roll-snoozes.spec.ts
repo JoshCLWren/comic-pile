@@ -13,7 +13,7 @@ for (const count of [1, 25]) {
       total_issues: 2, reading_progress: null,
     })
     await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
-    await page.route('**/api/**', async route => {
+    await page.context().route('**/api/**', async route => {
       const request = route.request()
       const path = new URL(request.url()).pathname
       if (path.endsWith('/v2/auth/me')) {
@@ -123,6 +123,17 @@ for (const count of [1, 25]) {
       await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
       // After reload the committed d20 and its snoozed-cookie pool must survive.
       await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+
+      // The same browser context owns the cookie in another tab. Verify the
+      // mobile gallery as well as the desktop board after that reload.
+      const secondTab = await page.context().newPage()
+      await secondTab.setViewportSize({ width: 390, height: 844 })
+      await secondTab.goto('/')
+      await expect(secondTab.locator('[data-roll-pool]')).toBeVisible()
+      await expect(secondTab.getByTestId('roll-mobile-gallery')).toBeVisible()
+      await expect(secondTab.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
+      await expect(secondTab.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+      await secondTab.close()
     }
   })
 }
