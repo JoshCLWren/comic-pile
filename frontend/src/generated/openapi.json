@@ -8773,6 +8773,24 @@
               "null"
             ]
           },
+          "related_characters": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedDiscoveryGroup"
+            },
+            "type": "array"
+          },
+          "related_creators": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedDiscoveryGroup"
+            },
+            "type": "array"
+          },
+          "related_teams": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedDiscoveryGroup"
+            },
+            "type": "array"
+          },
           "series_id": {
             "format": "int64",
             "type": [
@@ -15217,6 +15235,47 @@
           "username",
           "email",
           "password"
+        ],
+        "type": "object"
+      },
+      "RelatedDiscoveryGroup": {
+        "description": "One related-comic discovery group keyed by a shared metadata entity.",
+        "properties": {
+          "comicvine_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entity_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "related_issues": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedIssue"
+            },
+            "type": "array"
+          },
+          "total_related_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "entity_id",
+          "name",
+          "related_issues"
         ],
         "type": "object"
       },
