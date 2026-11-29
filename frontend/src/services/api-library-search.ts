@@ -21,15 +21,15 @@ export function createLibrarySearchApi(client: HttpClient) {
     /** Distinct facet identities and viewer-visible tags, with owned counts. */
     facets: async (
       query: LibraryFacetsRequest['query'] = {},
-    ): Promise<LibraryFacetsResponse> => nativeV2.libraryFacets({ query }),
+    ): Promise<FacetsWire> => nativeV2.libraryFacets({ query }),
     /** One bounded, owner-scoped page of library or Queue issues. */
     search: async (
       query: LibrarySearchRequest['query'] = {},
-    ): Promise<LibrarySearchResponse> => nativeV2.librarySearch({ query }),
+    ): Promise<SearchWire> => nativeV2.librarySearch({ query }),
   }
 }
 
 export const librarySearchApi = createLibrarySearchApi(defaultHttpClient())
 
-export type LibraryFacetsResponse = LibraryFacetsResponse
-export type LibrarySearchResponse = LibrarySearchResponse
+export type LibraryFacetsResponse = FacetsWire
+export type LibrarySearchResponse = SearchWire
