@@ -1680,8 +1680,24 @@ pub(crate) async fn adoption_preview_for(
     entry_decisions: &HashMap<String, bool>,
 ) -> Result<CblAdoptionPreviewResponse, IdentityError> {
     let pool = checkout(state).await?;
-    let list_meta = load_active_cbl_list_meta(&pool, list_id).await?;
-    let report_entries = reconcile_entries_for_adoption(&pool, user_id, &list_meta).await?;
+    adoption_preview_for_exec(&pool, user_id, list_id, series_decisions, entry_decisions).await
+}
+
+/// Run the canonical adoption preview through an existing transaction.
+///
+/// Replacement commits use this while holding the source-list row lock, so
+/// source ingest cannot advance the fingerprint or entries between projection
+/// and the guarded write. The HTTP preview path continues to use a pooled
+/// connection through [`adoption_preview_for`].
+pub(crate) async fn adoption_preview_for_exec<E: DbExec>(
+    exec: &E,
+    user_id: i32,
+    list_id: i32,
+    series_decisions: &HashMap<String, bool>,
+    entry_decisions: &HashMap<String, bool>,
+) -> Result<CblAdoptionPreviewResponse, IdentityError> {
+    let list_meta = load_active_cbl_list_meta(exec, list_id).await?;
+    let report_entries = reconcile_entries_for_adoption(exec, user_id, &list_meta).await?;
     let planned =
         calculate_adoption_plan_entries(&report_entries, series_decisions, entry_decisions);
     Ok(build_adoption_preview_response(&list_meta, &planned))

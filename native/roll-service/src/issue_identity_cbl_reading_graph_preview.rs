@@ -56,6 +56,33 @@ impl From<ApiError> for PreviewError {
     }
 }
 
+impl PreviewError {
+    /// Convert the preview-specific error into the shared structured API error.
+    pub(crate) fn into_api_error(self) -> ApiError {
+        match self {
+            Self::Api(error) => error,
+            Self::Json(status, body) => {
+                let detail = body.get("detail").cloned().unwrap_or(Value::Null);
+                let code = detail
+                    .get("code")
+                    .and_then(Value::as_str)
+                    .unwrap_or("reading_graph_preview_failed")
+                    .to_string();
+                let message = detail
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| "Reading graph preview failed".to_string());
+                ApiError::StructuredDetail {
+                    status,
+                    message: message.clone(),
+                    detail: serde_json::json!({"code": code, "message": message}),
+                }
+            }
+        }
+    }
+}
+
 impl IntoResponse for PreviewError {
     fn into_response(self) -> Response {
         match self {
