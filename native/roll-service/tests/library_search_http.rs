@@ -334,7 +334,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     let (status, body) = get(
         &state,
         &token,
-        &format!("/api/v2/library/search?tag={tag_id}&character=21"),
+        &format!("/api/v2/library/issueMatches?tag={tag_id}&character=21"),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -345,7 +345,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     let (status, body) = get(
         &state,
         &token,
-        &format!("/api/v2/library/search?tag={foreign_tag_id}"),
+        &format!("/api/v2/library/issueMatches?tag={foreign_tag_id}"),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -355,7 +355,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     let (status, body) = get(
         &state,
         &token,
-        "/api/v2/library/search?character=21,22&team=31&limit=100",
+        "/api/v2/library/issueMatches?character=21,22&team=31&limit=100",
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -372,7 +372,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     let mut seen = Vec::new();
     let mut token_param: Option<String> = None;
     for _ in 0..10 {
-        let mut path = "/api/v2/library/search?scope=library&limit=2".to_owned();
+        let mut path = "/api/v2/library/issueMatches?scope=library&limit=2".to_owned();
         if let Some(ref page_token) = token_param {
             path.push_str(&format!("&page_token={page_token}"));
         }
@@ -395,9 +395,9 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert!(token_param.is_none(), "pagination did not terminate");
 
     // Bad cursors and unknown scopes fail before any database work.
-    let (status, _) = get(&state, &token, "/api/v2/library/search?page_token=broken").await;
+    let (status, _) = get(&state, &token, "/api/v2/library/issueMatches?page_token=broken").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = get(&state, &token, "/api/v2/library/search?scope=secret").await;
+    let (status, _) = get(&state, &token, "/api/v2/library/issueMatches?scope=secret").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
@@ -421,7 +421,7 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     let identity_id = identity(&conn, "cdn-1", metadata("41", "Hero", cdn)).await;
     mapping(&conn, queued_issue, identity_id, "confirmed").await;
 
-    let (status, body) = get(&state, &token, "/api/v2/library/search?scope=library").await;
+    let (status, body) = get(&state, &token, "/api/v2/library/issueMatches?scope=library").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 2);
@@ -437,7 +437,7 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     assert_eq!(hit["facets"][0]["kind"], "character");
     assert_eq!(hit["facets"][1]["kind"], "team");
 
-    let (status, body) = get(&state, &token, "/api/v2/library/search?scope=queue").await;
+    let (status, body) = get(&state, &token, "/api/v2/library/issueMatches?scope=queue").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 1);
@@ -472,7 +472,7 @@ async fn routes_require_authentication_before_database_access() {
         )
         .unwrap(),
     );
-    for path in ["/api/v2/library/facets", "/api/v2/library/search"] {
+    for path in ["/api/v2/library/facets", "/api/v2/library/issueMatches"] {
         let response = router(state.clone())
             .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
             .await

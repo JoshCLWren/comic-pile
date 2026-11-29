@@ -1,7 +1,7 @@
 {
   "family": "library-search",
   "owned_path_patterns": [
-    "^/api/v2/library/(?:facets|search)$"
+    "^/api/v2/library/(?:facets|issueMatches)$"
   ],
   "defaults": {
     "runtime": "native-rust",
@@ -22,9 +22,9 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/library/search",
+      "path": "/api/v2/library/issueMatches",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/library/search$"
+      "src": "^/api/v2/library/issueMatches$"
     }
   ]
 }

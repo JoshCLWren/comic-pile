@@ -1376,7 +1376,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         // #5959: read-only provider facets and bounded owned-library/Queue
         // search. Filters never write Roll eligibility state.
         .route("/api/v2/library/facets", get(library_search::facets))
-        .route("/api/v2/library/search", get(library_search::search))
+        .route("/api/v2/library/issueMatches", get(library_search::search))
         .route("/api/v2/tags", get(tags::list_tags))
         .route("/api/v2/tags", post(tags::create_tag))
         .route(

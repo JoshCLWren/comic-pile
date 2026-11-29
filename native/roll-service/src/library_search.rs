@@ -21,7 +21,7 @@
 //! vocabulary in its own group. A `q` filter narrows each group to relevant
 //! suggestions instead of issuing a second request.
 //!
-//! `GET /api/v2/library/search` keyset-paginates owned issues (or only the
+//! `GET /api/v2/library/issueMatches` keyset-paginates owned issues (or only the
 //! active Queue) by title/issue number, effective tags and any combination of
 //! facet kinds. Several values in one facet group are OR-ed; different groups
 //! are AND-ed. The returned cover URL is copied verbatim from provider
@@ -59,7 +59,7 @@ pub struct FacetsQuery {
     pub limit: Option<i64>,
 }
 
-/// Query contract for `GET /api/v2/library/search`.
+/// Query contract for `GET /api/v2/library/issueMatches`.
 #[derive(Debug, Default, Deserialize)]
 pub struct SearchQuery {
     /// Case-insensitive literal substring over series title and issue number.
@@ -146,7 +146,7 @@ pub struct LibrarySearchItem {
     pub facets: Vec<SearchFacetRef>,
 }
 
-/// Response for `GET /api/v2/library/search`.
+/// Response for `GET /api/v2/library/issueMatches`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct LibrarySearchResponse {
     pub items: Vec<LibrarySearchItem>,
@@ -518,7 +518,7 @@ pub async fn facets(
     }))
 }
 
-/// `GET /api/v2/library/search` — bounded, owner-scoped library/Queue search.
+/// `GET /api/v2/library/issueMatches` — bounded, owner-scoped library/Queue search.
 pub async fn search(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -594,7 +594,7 @@ pub fn library_facets_documentation() {}
 
 #[utoipa::path(
     get,
-    path = "/api/v2/library/search",
+    path = "/api/v2/library/issueMatches",
     tag = "library",
     params(
         ("q" = Option<String>, Query, description = "Literal case-insensitive series title or issue number search"),
