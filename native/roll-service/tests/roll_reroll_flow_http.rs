@@ -879,35 +879,62 @@ async fn an_exhausted_library_asks_for_reset_and_reset_restores_d6() {
         let pending_before = reader.pending().await;
         let die_before = reader.die().await;
         let (status, body) = reader.offer_with_key(&snoozed, &key("roll-offer-")).await;
-        if status != StatusCode::OK {
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let snoozes_after = reader.snooze_events().await;
+        let rolls_after = reader.roll_events().await;
+        let pending_after = reader.pending().await;
+
+        // One-candidate Read Now: deterministic, no roll recorded, no state advanced.
+        if snoozes_after == snoozes_before
+            && rolls_after == rolls_before
+            && pending_after == pending_before
+        {
+            let read_now_id = body["thread_id"].as_i64().unwrap() as i32;
+            assert_eq!(body["result"], 1);
+            assert_eq!(body["snoozed_thread_id"], serde_json::Value::Null);
+            assert_eq!(reader.die().await, die_before);
+            assert!(
+                !snoozed.contains(&read_now_id),
+                "Read Now candidate must not be snoozed"
+            );
+            assert_eq!(
+                ints(&reader.eligible(&snoozed).await, "thread_ids"),
+                vec![read_now_id],
+                "final eligible candidate before zero-candidate exhaustion"
+            );
+
+            // Snoozing the final candidate exhausts the library.
+            snoozed.push(read_now_id);
+            let snoozes_before_exhaust = reader.snooze_events().await;
+            let rolls_before_exhaust = reader.roll_events().await;
+            let pending_before_exhaust = reader.pending().await;
+            let die_before_exhaust = reader.die().await;
+            let (status, body) =
+                reader.offer_with_key(&snoozed, &key("roll-offer-")).await;
             assert!(
                 body["detail"].as_str().unwrap().contains("Reset Dice"),
                 "exhaustion explains the recovery: {body}"
             );
-            // A failed offer records nothing: no snooze, no roll, no pending/die change.
-            assert_eq!(reader.snooze_events().await, snoozes_before);
-            assert_eq!(reader.roll_events().await, rolls_before);
-            assert_eq!(reader.pending().await, pending_before);
-            assert_eq!(reader.die().await, die_before);
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(reader.snooze_events().await, snoozes_before_exhaust);
+            assert_eq!(reader.roll_events().await, rolls_before_exhaust);
+            assert_eq!(reader.pending().await, pending_before_exhaust);
+            assert_eq!(reader.die().await, die_before_exhaust);
             assert_eq!(
                 ints(&reader.eligible(&snoozed).await, "thread_ids"),
-                vec![pending],
-                "only the final candidate remains eligible before exhaustion"
+                Vec::<i32>::new()
             );
             break;
         }
+
         snoozed.push(pending);
         assert_eq!(body["snoozed_thread_id"], pending);
         pending = body["thread_id"].as_i64().unwrap() as i32;
         die = body["die_size"].as_i64().unwrap();
         assert!(snoozed.len() < threads.len(), "the library must exhaust");
     }
-    assert_eq!(snoozed.len(), threads.len() - 1);
+    assert_eq!(snoozed.len(), threads.len());
     assert_eq!(reader.die().await, die);
-    assert_eq!(
-        ints(&reader.eligible(&snoozed).await, "thread_ids"),
-        vec![pending]
-    );
 
     reader.reset_dice().await;
     assert_eq!(reader.die().await, 6);
