@@ -8067,6 +8067,8 @@ export interface components {
             issue_number: string;
             label: string;
             /** Format: int32 */
+            list_id?: number | null;
+            /** Format: int32 */
             thread_id: number;
             thread_title: string;
         };
