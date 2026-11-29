@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 929,
+    "first_party_call_sites": 930,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -2846,7 +2846,7 @@
       "consumers": [
         "frontend/src/services/api-comicvine.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4623,
