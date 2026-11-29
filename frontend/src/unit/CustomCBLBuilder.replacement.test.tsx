@@ -217,6 +217,10 @@ describe('CustomCBLBuilder transactional replacement', () => {
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
   beforeEach(() => {
     vi.resetAllMocks()
+    // The retained snapshot is module-scoped so it survives a navigation
+    // remount; each test starts from a clean review.
+    forgetReplacementUndo(9)
+    forgetReplacementUndo(10)
     fetchCards.mockResolvedValue([])
     mocks.list.mockResolvedValue([
       {

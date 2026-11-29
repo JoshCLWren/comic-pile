@@ -393,6 +393,9 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const removedIssueId = await getFirstIssueId(page, removed.id)
 
+    // Land on a plan detail page, where the Reading List editor is mounted but
+    // collapsed, so the review flow opens from its real entry point.
+    await createReadingPlan(page, `Replace Plan ${suffix}`)
     const listId = await createReadingList(page, `Replace Review List ${suffix}`, 'replace target', [firstIssueId, removedIssueId])
     const created = await getReadingList(page, listId)
     const source: SourceIdentity = {
@@ -555,7 +558,10 @@ test.describe('CBL replacement review', () => {
       targetListId: firstListId,
       targetListName: sharedName,
       before: [view(firstIssueId, 0, firstTitle, '1', false)],
-      after: [view(replacementIssueId, 0, replacementTitle, '1', true)],
+      after: [
+        view(replacementIssueId, 0, replacementTitle, '1', true),
+        view(firstIssueId, 1, firstTitle, '1', false),
+      ],
       adoptionRows,
       expectedUpdatedAt: (await getReadingList(page, firstListId)).updated_at,
     }, commits, undos)
@@ -568,6 +574,7 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Same Name Source/ }).click()
     await expect(page.getByTestId('cbl-replace-review')).toContainText(`Reading List #${firstListId}`)
+    await page.getByTestId(`toggle-${firstIssueId}`).uncheck()
     await page.getByTestId('confirm-manual-removals').locator('input').check()
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
@@ -598,12 +605,22 @@ test.describe('CBL replacement review', () => {
     const created = await getReadingList(page, listId)
 
     const source: SourceIdentity = {
-      id: 9201,
+      id: 920000 + Math.floor(Math.random() * 100000),
       name: 'Stale Source',
       source_path: `stale-${suffix}.cbl`,
       content_hash: 'stale-hash',
       revision_sha: 'stale-revision',
     }
+    seedCblSourceFixture({
+      source,
+      issues: [{
+        issueId: firstIssueId,
+        seriesName: firstTitle,
+        issueNumber: '1',
+        comicvineIssueId: `4053-1-${suffix}`,
+        comicvineSeriesId: `4053-${suffix}`,
+      }],
+    })
     const commits: CommitCapture[] = []
     const undos: UndoCapture[] = []
     const state: ReplacementState = {
@@ -757,7 +774,7 @@ test.describe('CBL replacement review', () => {
     expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
   })
 
-  test('graph impact agrees with Roll blocking after the replacement is committed', async ({
+  test('graph impact and committed order agree after the replacement is applied', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
