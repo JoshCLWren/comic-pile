@@ -244,6 +244,8 @@ async function assertDeterministicRollArtwork(
       (node) => window.getComputedStyle(node).visibility !== 'hidden',
     )
     if (painted) {
+      // SAFETY: the locator matches img.roll-cover-art, so evaluate's generic
+      // Element is the HTMLImageElement whose intrinsic size is asserted.
       await expect.poll(() => image.evaluate((node, size) => {
         const img = node as HTMLImageElement
         return img.complete && img.naturalWidth === size.width
@@ -291,7 +293,7 @@ async function settleRender(page: Page): Promise<void> {
   })
 }
 
-function pngDimensions(png: Buffer): { width: number; height: number } {
+function pngDimensions(png: Buffer): PngDimensions {
   if (png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
     throw new Error('Roll cockpit evidence must be a PNG screenshot')
   }
@@ -304,9 +306,9 @@ function resolveBaseSha(): string {
   const eventPath = process.env.GITHUB_EVENT_PATH
   if (eventPath) {
     try {
-      const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as {
-        pull_request?: { base?: { sha?: string } }
-      }
+      // SAFETY: GITHUB_EVENT_PATH holds the pull_request event JSON; this
+      // audit reads only its base.sha string to label the rendered evidence.
+      const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as GithubEventPayload
       const base = payload.pull_request?.base?.sha
       if (base) return base
     } catch {
