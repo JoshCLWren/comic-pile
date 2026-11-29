@@ -499,6 +499,7 @@ pub async fn create_reading_list_from_story_arc(
             }),
         ));
     }
+    let reader_reviewed_order = request.issue_ids.is_some();
     let order = reviewed_order(&group, request.issue_ids)?;
     if order.is_empty() {
         return Err(ApiError::structured(
@@ -513,9 +514,14 @@ pub async fn create_reading_list_from_story_arc(
     let default_name = format!("Story Arc: {}", group.name);
     let name = validate_name(request.name.as_deref().unwrap_or(&default_name))?;
     let mode = validate_mode(request.mode.as_deref())?;
+    let order_source = if reader_reviewed_order {
+        "this order was reviewed by the reader"
+    } else {
+        "this order uses the explicit numeric arc positions in confirmed metadata"
+    };
     let description = request.description.or_else(|| {
         Some(format!(
-            "Confirmed ComicVine arc {} with {} owned issue(s). Provider metadata does not define reading order; this order was reviewed by the reader.",
+            "Confirmed ComicVine arc {} with {} owned issue(s). Provider membership does not define reading order; {order_source}.",
             group.comicvine_arc_id,
             order.len()
         ))
@@ -558,7 +564,7 @@ pub async fn create_reading_list_from_story_arc(
     graph_preflight(&tx, user).await?;
     let entries = load_entries(&tx, list_id).await?;
     let warnings = vec![format!(
-        "Story arc membership is not reading order; the order of {} owned issue(s) was reviewed by the reader.",
+        "Story arc membership is not reading order; for {} owned issue(s), {order_source}.",
         order.len()
     )];
     let list = list_from_row(
