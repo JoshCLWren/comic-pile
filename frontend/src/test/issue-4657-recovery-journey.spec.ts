@@ -290,6 +290,7 @@ async function installSyntheticApi(page: Page, state: SyntheticState): Promise<v
     if (path === '/api/v2/reading-lists/issue-candidates') {
       return route.fulfill(json([]))
     }
+    console.log('SYNTHETIC UNMATCHED', method, path)
     return route.fulfill(json({}))
   })
 }
