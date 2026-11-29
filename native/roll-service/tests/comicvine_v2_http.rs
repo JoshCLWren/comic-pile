@@ -2044,13 +2044,12 @@ async fn seed_confirmed_issue_identity(
     external_id: &str,
     metadata: &Value,
 ) -> i32 {
-    let metadata = metadata.to_string();
     let identity_id: i32 = conn
         .query_one(
             "INSERT INTO external_identities \
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'issue', $1, $2::json, now(), now()) RETURNING id",
-            &[&external_id, &metadata],
+             VALUES ('comicvine', 'issue', $1, $2::jsonb, now(), now()) RETURNING id",
+            &[&external_id, metadata],
         )
         .await
         .unwrap()
