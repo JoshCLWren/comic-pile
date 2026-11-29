@@ -184,7 +184,8 @@ async function installDeterministicRollArtwork(page: Page): Promise<RollArtworkF
     // A short deterministic delay exercises the delayed-load path before the
     // assertions wait for naturalWidth/naturalHeight below.
     await new Promise<void>((resolve) => setTimeout(resolve, 60))
-    const issueId = Number(new URL(route.request().url()).pathname.split('/').pop())
+    const filename = new URL(route.request().url()).pathname.split('/').pop() ?? ''
+    const issueId = Number(filename.replace(/\.svg$/, ''))
     await route.fulfill({
       status: 200,
       contentType: 'image/svg+xml',
@@ -395,7 +396,6 @@ async function assertPopulatedRollCockpit(
   const counter = gallery.locator('.roll-gallery-count')
   const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
   expect(total).toBe(6)
-  await assertDeterministicRollArtwork(gallery, artwork)
   const active = gallery.locator('.roll-cover-center')
   const track = gallery.getByRole('group', { name: 'Comic gallery, use arrow keys to browse' })
   // Candidate inspection may have scrolled the shared root scroller to reveal
@@ -435,6 +435,7 @@ async function assertPopulatedRollCockpit(
   await expect(counter).toHaveText(`${total} / ${total}`)
   await track.press('ArrowRight')
   await expect(counter).toHaveText(`1 / ${total}`)
+  await assertDeterministicRollArtwork(gallery, artwork)
 
   // A11 action matrix in the CI-matched audit: die selection, Shuffle
   // confirmation, Reset Dice mutation and the overflow disclosure. Each action
