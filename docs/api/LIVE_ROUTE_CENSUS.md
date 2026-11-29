@@ -28,7 +28,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | POST | `/api/bug-reports/` | `bug_reports::create` | unversioned | none | /api/native_api.rs | #5718 | POST /api/v2/bugReports | compatibility-alias-debt |
 | GET | `/api/metrics` | `metrics::get_metrics` | unversioned | none | /api/native_api.rs | #4335 | retain-infrastructure | active-infrastructure |
 | GET | `/api/threads/{thread_id}` | `threads::get_thread_detail` | unversioned | none | /api/native_api.rs | #5701 | GET /api/v2/threads/{thread_id} | compatibility-alias-debt |
-| POST | `/api/v1/bug-reports/` | `bug_reports::create` | v1 | frontend/src/services/api-bug-reports.ts, frontend/src/unit/api.test.ts | /api/native_api.rs | #5718 | POST /api/v2/bugReports | slice-open |
+| POST | `/api/v1/bug-reports/` | `bug_reports::create` | v1 | frontend/src/services/api-bug-reports.ts | /api/native_api.rs | #5718 | POST /api/v2/bugReports | slice-open |
 | GET | `/api/v1/issue-identity/cbl-sources` | `issue_identity::discover_cbl_source_lists` | v1 | frontend/src/services/api-cbl-sources.ts | /api/native_api.rs | #5712 | GET /api/v2/cblSources | slice-open |
 | GET | `/api/v1/issue-identity/cbl-sources/browse` | `cbl_catalog::browse_cbl_source_catalog` | v1 | frontend/src/services/api-cbl-sources.ts | /api/native_api.rs | #5712 | GET /api/v2/cblSources | slice-open |
 | GET | `/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}` | `issue_identity::find_cbl_sources_by_comicvine_issue` | v1 | frontend/src/services/api-cbl-sources.ts | /api/native_api.rs | #5712 | GET /api/v2/cblSources | slice-open |

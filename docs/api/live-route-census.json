@@ -95,10 +95,9 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-bug-reports.ts",
-        "frontend/src/unit/api.test.ts"
+        "frontend/src/services/api-bug-reports.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 1,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5718,
