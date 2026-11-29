@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 import {
   checkDbResilienceContract,
   findBypasses,
@@ -114,7 +117,9 @@ test('the guard rejects a missing or stale route-family inventory', async () => 
     );
     let findings = checkDbResilienceContract(root);
     assert(findings.some(f => f.includes(INVENTORY_PATH)));
-    fs.mkdirSync(path.join(root, path.dirname(INVENTORY_PATH)), {recursive: true});
+    const docs = path.join(root, 'docs', 'api');
+    fs.mkdirSync(docs, {recursive: true});
+    fs.copyFileSync(path.join(repoRoot, 'docs/api/live-route-census.json'), path.join(docs, 'live-route-census.json'));
     fs.writeFileSync(path.join(root, INVENTORY_PATH), '{}\n');
     findings = checkDbResilienceContract(root);
     assert(findings.some(f => f.includes('missing or invalid') || f.includes('stale')));
@@ -124,17 +129,34 @@ test('the guard rejects a missing or stale route-family inventory', async () => 
 });
 
 test('the guard rejects an early acquisition exit in recover() (A6)', t => {
-  const source = `\
-pub async fn recover(state: &AppState) -> Result<Object, ApiError> {
-    let connection = acquire(state).await?;
-    probe(state, connection).await
-}
-`;
-  assert.match(
-    findBypasses(source, 'native/roll-service/src/db.rs')[0] ?? '',
-    /$/,
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'db-resilience-a6-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const src = path.join(root, 'native', 'roll-service', 'src');
+  fs.mkdirSync(src, {recursive: true});
+  for (const file of ['lib.rs', 'db.rs']) {
+    fs.copyFileSync(
+      path.join(repoRoot, 'native', 'roll-service', 'src', file),
+      path.join(src, file),
+    );
+  }
+  for (const file of [
+    'docs/api/live-route-census.json',
+    'docs/api/db-resilience-inventory.json',
+  ]) {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), {recursive: true});
+    fs.copyFileSync(path.join(repoRoot, file), target);
+  }
+  const dbFile = path.join(src, 'db.rs');
+  const original = fs.readFileSync(dbFile, 'utf8');
+  assert(original.includes('match acquire(state).await'));
+  fs.writeFileSync(
+    dbFile,
+    original.replace(
+      'match acquire(state).await {',
+      'let _connection = acquire(state).await?; if false {',
+    ),
   );
-  // The architectural invariant is enforced by checkDbResilienceContract on
-  // the real file; a direct bypass test keeps the regression visible here.
-  assert.match(source, /acquire\(state\)\.await\?/);
+  const findings = checkDbResilienceContract(root);
+  assert(findings.some(f => f.includes('exits on a transient acquisition error')));
 });

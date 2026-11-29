@@ -145,7 +145,13 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
     findings.push(`${INVENTORY_PATH}: missing or invalid route-family inventory`);
     return findings;
   }
-  const expected = buildInventory(root);
+  let expected;
+  try {
+    expected = buildInventory(root);
+  } catch {
+    findings.push(`${INVENTORY_PATH}: live route census is missing or invalid`);
+    return findings;
+  }
   if (JSON.stringify(inventory) !== JSON.stringify(expected)) {
     findings.push(`${INVENTORY_PATH}: stale; regenerate from the live route census`);
   }

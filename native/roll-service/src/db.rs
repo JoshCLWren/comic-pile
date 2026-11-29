@@ -325,12 +325,8 @@ async fn acquire(state: &AppState) -> Result<Object, DbPhaseError> {
     #[cfg(test)]
     if let Some(fault) = test_faults::next_acquire() {
         return Err(match fault {
-            test_faults::AcquireFault::Wait => {
-                DbPhaseError::Transient(DbFailureClass::Wait)
-            }
-            test_faults::AcquireFault::Connect => {
-                DbPhaseError::Transient(DbFailureClass::Connect)
-            }
+            test_faults::AcquireFault::Wait => DbPhaseError::Transient(DbFailureClass::Wait),
+            test_faults::AcquireFault::Connect => DbPhaseError::Transient(DbFailureClass::Connect),
             test_faults::AcquireFault::Permanent => {
                 DbPhaseError::Permanent(ApiError::database_unavailable())
             }
@@ -504,7 +500,9 @@ pub(crate) mod test_faults {
         match fault {
             AcquireFault::Wait => DbPhaseError::Transient(DbFailureClass::Wait),
             AcquireFault::Connect => DbPhaseError::Transient(DbFailureClass::Connect),
-            AcquireFault::Permanent => DbPhaseError::Permanent(crate::ApiError::database_unavailable()),
+            AcquireFault::Permanent => {
+                DbPhaseError::Permanent(crate::ApiError::database_unavailable())
+            }
         }
     }
 }
