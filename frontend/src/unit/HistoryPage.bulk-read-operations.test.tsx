@@ -88,7 +88,7 @@ describe('HistoryPage bulk read undo and restore', () => {
 
     const section = screen.getByTestId('bulk-read-operations')
     expect(section).toHaveTextContent('Operation #7 · 2 issues · series 42')
-    expect(screen.getByRole('status')).toHaveTextContent('Bulk read undone.')
+    expect(screen.getByText('Bulk read undone.')).toHaveAttribute('role', 'status')
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(mocks.undo).toHaveBeenCalledWith(42, 7)
   })
