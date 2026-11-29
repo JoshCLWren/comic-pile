@@ -299,6 +299,16 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     )
     .await;
 
+    {
+        let conn = state.pool.get().await.unwrap();
+        let debug = conn.query(
+            "SELECT type, issue_id, issues_read, context::text FROM events WHERE user_id=$1 ORDER BY id",
+            &[&owner_id],
+        ).await.unwrap();
+        for row in debug {
+            eprintln!("EVENT {:?} {:?} {:?} {:?}", row.get::<_, String>(0), row.get::<_, i32>(1), row.get::<_, Option<i32>>(2), row.get::<_, Option<String>>(3));
+        }
+    }
     let (status, body) = send(
         &state,
         owner,

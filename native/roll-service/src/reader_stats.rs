@@ -220,7 +220,14 @@ balances AS (
       FROM steps
 ),
 effective AS (
-    SELECT * FROM balances WHERE delta = 1 AND balance > 0
+    SELECT * FROM (
+        SELECT *, LAST_VALUE(balance) OVER (
+                      PARTITION BY issue_id ORDER BY timestamp, id
+                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                  ) AS final_balance
+          FROM balances
+    ) resolved
+     WHERE delta = 1 AND final_balance > 0
 ),
 range_effective AS (
     SELECT e.* FROM effective e CROSS JOIN scan_window w
