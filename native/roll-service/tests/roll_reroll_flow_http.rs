@@ -459,22 +459,35 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
         assert_eq!(ints(&eligible, "thread_ids"), ids);
         assert_eq!(rollable_threads(&reader.bootstrap(&snoozed).await), ids);
     }
-    let first = reader.offer(&snoozed).await;
-    let winner = first["thread_id"].as_i64().unwrap() as i32;
-    assert!(expected[..20].contains(&winner));
+    // Pick a known eligible rank outside the prospective d2 window through
+    // the real manual-selection path. A random offer here could land inside
+    // d2 and leave the out-of-window reroll case untested.
+    let outside_d2 = threads[10];
+    assert!(expected[..20].contains(&outside_d2));
+    assert!(!expected[..2].contains(&outside_d2));
+    let (status, picked) = reader
+        .send(
+            "POST",
+            &format!("/v1/threads/{outside_d2}/set-pending"),
+            None,
+            &[],
+        )
+        .await;
+    assert!(status.is_success(), "manual pick: {status} {picked}");
 
     // Reducing the manual die does not erase the pending winner or snoozes.
     // A reroll excludes that winner even when it lies outside the d2 window.
     reader.manual(2).await;
+    assert_eq!(reader.pending().await, Some(outside_d2));
     let second = reader.offer(&snoozed).await;
     assert_eq!(second["die_size"], 4);
-    assert_eq!(second["snoozed_thread_id"], winner);
+    assert_eq!(second["snoozed_thread_id"], outside_d2);
     let mut after = snoozed.to_vec();
-    after.push(winner);
+    after.push(outside_d2);
     let expected_after: Vec<i32> = expected
         .iter()
         .copied()
-        .filter(|id| *id != winner)
+        .filter(|id| *id != outside_d2)
         .take(4)
         .collect();
     assert_eq!(
