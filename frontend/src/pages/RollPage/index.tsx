@@ -632,6 +632,7 @@ export default function RollPage() {
                     state.setThreadToMigrate({
                       id: state.selectedThread.id,
                       title: state.selectedThread.title,
+                      format: state.selectedThread.format,
                       issues_remaining: 0,
                       queue_position: 0,
                       total_issues: null,
