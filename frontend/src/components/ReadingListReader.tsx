@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from './ReadingGraphProblemCard'
 import { Link } from 'react-router-dom'
-import { customCBLApi } from '../services/api-custom-cbl'
+import { customCBLApi, type ReadingListReader as ReaderView } from '../services/api-custom-cbl'
+import type { IssueCard } from '../services/issueCardsApi'
 import { queryKeys } from '../query/queryKeys'
 import { EligibilityExplanation } from './EligibilityExplanation'
 import { ReaderIssueActions } from './ReaderIssueActions'
@@ -11,6 +12,8 @@ import { RecoveryActionLinks } from './RecoveryActionLinks'
 import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
+import { findBulkReadReceipt } from '../hooks/useBulkReadOperations'
+import type { RecoveryContext } from '../utils/recoveryActions'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -22,6 +25,35 @@ function availabilityLabel(availability: string): string {
   // schema types availability as plain string, so indexing needs this narrowing assertion. An unexpected
   // value falls back to the raw string instead of rendering undefined.
   return AVAILABILITY[availability as keyof typeof AVAILABILITY] ?? availability
+}
+
+/** One recovery vocabulary for the first-actionable banner and every list row. */
+function recoveryContext(
+  listId: number,
+  entry: NonNullable<ReaderView['entries']>[number],
+  card: IssueCard | undefined,
+): RecoveryContext {
+  return {
+    listId,
+    threadId: entry.thread_id,
+    issueId: entry.issue_id,
+    authoredIssueNumber: entry.issue_number,
+    mappingState: card?.mapping_state,
+    hasConfirmedIdentity: card?.has_confirmed_identity,
+    issueNumberAlias: card?.issue_number_alias,
+    providerIssueNumber: card?.provider_issue_number,
+    reasons: entry.explanation?.blocking_reasons,
+    blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
+      label: dependency.label,
+      threadId: dependency.thread_id,
+      issueId: dependency.issue_id,
+      listId: dependency.list_id,
+    })),
+    // A bulk-read receipt is the owner's local record of an undoable change in
+    // this series. The History surface authoritatively confirms it before an
+    // undo is applied, so the reader only needs to offer the existing link.
+    undoAvailable: findBulkReadReceipt(entry.thread_id) !== null,
+  }
 }
 
 /** Current authored membership, never the shorter historical plan copy. */
@@ -92,23 +124,9 @@ export function ReadingListReader({
         <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
           {firstActionable.explanation?.blocking_reasons?.[0] ?? availabilityLabel(firstActionable.availability)}
         </p>
-        <RecoveryActionLinks links={readingRecoveryLinks({
-          listId,
-          threadId: firstActionable.thread_id,
-          issueId: firstActionable.issue_id,
-          authoredIssueNumber: firstActionable.issue_number,
-          mappingState: cardsByIssue.get(firstActionable.issue_id)?.mapping_state,
-          hasConfirmedIdentity: cardsByIssue.get(firstActionable.issue_id)?.has_confirmed_identity,
-          issueNumberAlias: cardsByIssue.get(firstActionable.issue_id)?.issue_number_alias,
-          providerIssueNumber: cardsByIssue.get(firstActionable.issue_id)?.provider_issue_number,
-          reasons: firstActionable.explanation?.blocking_reasons,
-          blockers: firstActionable.explanation?.blocking_dependencies?.map((dependency) => ({
-            label: dependency.label,
-            threadId: dependency.thread_id,
-            issueId: dependency.issue_id,
-            listId: dependency.list_id,
-          })),
-        })} />
+        <RecoveryActionLinks links={readingRecoveryLinks(
+          recoveryContext(listId, firstActionable, cardsByIssue.get(firstActionable.issue_id)),
+        )} />
       </div>
     )}
     {recoveryEnabled && (
@@ -131,23 +149,9 @@ export function ReadingListReader({
         {entry.skipped && <p className="text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
         <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
         {recoveryEnabled && (
-          <RecoveryActionLinks links={readingRecoveryLinks({
-            listId,
-            threadId: entry.thread_id,
-            issueId: entry.issue_id,
-            authoredIssueNumber: entry.issue_number,
-            mappingState: cardsByIssue.get(entry.issue_id)?.mapping_state,
-            hasConfirmedIdentity: cardsByIssue.get(entry.issue_id)?.has_confirmed_identity,
-            issueNumberAlias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
-            providerIssueNumber: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
-            reasons: entry.explanation?.blocking_reasons,
-            blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
-              label: dependency.label,
-              threadId: dependency.thread_id,
-              issueId: dependency.issue_id,
-              listId: dependency.list_id,
-            })),
-          })} />
+          <RecoveryActionLinks links={readingRecoveryLinks(
+            recoveryContext(listId, entry, cardsByIssue.get(entry.issue_id)),
+          )} />
         )}
         <ReaderIssueActions issueId={entry.issue_id} threadId={entry.thread_id} issueNumber={entry.issue_number} isRead={entry.status === 'read'} available={entry.availability === 'available'} availability={entry.availability} seriesTitle={entry.series_name} card={cardsByIssue.get(entry.issue_id)} />
       </li>)}
