@@ -168,10 +168,13 @@ nothing was written), `provider_not_configured`, `provider_unavailable`,
 `persist_failed`. A failure never changes the confirmed mapping and never
 overwrites valid stored metadata; the provider call runs outside any
 transaction or lock, and the result is persisted only if the issue is still
-confirmed to the identity that was fetched. Series imports never fan out one
-provider request per issue. Opening a `not_deep_fetched` exact issue fetches its
-deep metadata once; a `needs_hydration` issue stays incomplete on open and is
-loaded only by an explicit Retry.
+confirmed to the identity that was fetched. Series imports and series-mapping
+commits persist only the confirmed roster identities and their lightweight
+provider data: they make zero per-issue provider requests and expose no enqueue,
+dispatch, queue or worker path. Deep metadata is fetched only when a
+`not_deep_fetched` exact issue is deliberately opened or a `needs_hydration`
+issue is loaded by an explicit Retry, through the single-issue path; one request
+hydrates exactly that issue.
 
 ### Concurrency and retry behavior
 
