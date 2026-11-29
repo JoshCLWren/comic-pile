@@ -484,6 +484,8 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
     console.log('SYNTHETIC CONSOLE', message.type(), message.text().slice(0, 300))
   })
   await page.evaluate(() => window.dispatchEvent(new Event('comicpile:bulk-read-receipts-changed')))
+  await page.waitForTimeout(2000)
+  console.log('SYNTHETIC HISTORY DOM', await page.locator('main').count(), (await page.locator('body').innerText()).slice(0, 800))
   await expect(page.getByTestId('bulk-read-operations')).toBeVisible()
   await page.getByTestId('bulk-read-operations').getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => state.bulkUndone).toBe(true)
