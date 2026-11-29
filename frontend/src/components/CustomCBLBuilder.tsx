@@ -211,7 +211,15 @@ export default function CustomCBLBuilder({
   const [cblQuery, setCblQuery] = useState('')
   const [cblSubmittedQuery, setCblSubmittedQuery] = useState('')
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
+  // Commit only against the immutable preview the reader actually reviewed.
+  const [reviewedPreview, setReviewedPreview] = useState<ReplacementPreviewResponse | null>(null)
   const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(null)
+  // A successful write is recorded before its follow-up read. A failed read is
+  // presentation-only and gets its own reload path, never a repeated write.
+  const [listRefreshError, setListRefreshError] = useState<{
+    listId: number
+    message: string
+  } | null>(null)
   // Pre-existing generic-save Undo remains separate from the server-owned
   // replacement snapshot; its payload is never used as a replacement guard.
   const [genericUndo, setGenericUndo] = useState<{
@@ -262,6 +270,17 @@ export default function CustomCBLBuilder({
     },
     enabled: open && replaceOpen && cblSource !== null && selectedId !== null,
   })
+  const livePreview = cblPreviewQuery.data ?? null
+  const liveReviewVersion = replacementReviewVersion(livePreview)
+  useEffect(() => {
+    if (!livePreview) {
+      setReviewedPreview(null)
+      return
+    }
+    setReviewedPreview((current) =>
+      replacementReviewVersion(current) === liveReviewVersion ? current : livePreview,
+    )
+  }, [livePreview, liveReviewVersion])
   useEffect(() => {
     const list = detailQuery.data
     if (!list) return
@@ -385,9 +404,20 @@ export default function CustomCBLBuilder({
     setEntries(normalizePositions(fresh.entries))
     setMode(fresh.mode ?? DEFAULT_MODE)
     setLoadedListId(fresh.id)
-    setMessage(null)
     return fresh
   }, [queryClient])
+  const refreshCommittedList = useCallback(async (listId: number) => {
+    try {
+      await adoptCommittedList(listId)
+      setListRefreshError(null)
+    } catch {
+      // The write already succeeded; keep its outcome and retry only the read.
+      setListRefreshError({
+        listId,
+        message: 'The latest Reading List state could not be reloaded. Retry to refresh it; the saved write and its Undo are unchanged.',
+      })
+    }
+  }, [adoptCommittedList])
   const replaceMutation = useMutation({
     mutationFn: async ({
       issueIds: selectedIssueIds,
@@ -396,10 +426,14 @@ export default function CustomCBLBuilder({
       issueIds: number[]
       confirmManualRemovals?: boolean
     }) => {
-      const preview = cblPreviewQuery.data
+      const preview = reviewedPreview
       if (!selectedId || !preview || preview.target_list_id !== selectedId) {
         throw new Error('Choose a Reading List and a CBL source first.')
       }
+      if (replacementReviewVersion(preview) !== liveReviewVersion) {
+        throw new Error('This replacement review changed. Review it again before confirming.')
+      }
+      setListRefreshError(null)
       const selected = new Set(selectedIssueIds)
       const entryIntents: Record<string, ReplacementEntryIntentPayload> = {}
       for (const entry of preview.after) {
@@ -442,8 +476,8 @@ export default function CustomCBLBuilder({
       }
     },
     onSuccess: async ({ committed, sourceLabel }) => {
-      await adoptCommittedList(committed.target_list_id)
-      // The server owns the reversible snapshot; no client write payload is kept.
+      // The server owns the reversible snapshot. Record the successful write
+      // before the follow-up read so a read failure cannot hide the Undo path.
       setUndoSnapshot({
         listId: committed.target_list_id,
         snapshotId: committed.snapshot_id,
@@ -461,6 +495,7 @@ export default function CustomCBLBuilder({
       setMessage(
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
+      await refreshCommittedList(committed.target_list_id)
     },
     onError: (error) => {
       // A stale/conflicting confirmation changes nothing server-side. Keep the
@@ -471,6 +506,7 @@ export default function CustomCBLBuilder({
   const undoReplacementMutation = useMutation({
     mutationFn: async () => {
       if (!undoSnapshot) throw new Error('No reversible replacement snapshot is available.')
+      setListRefreshError(null)
       const idempotencyKey = undoKeyRef.current ?? newIdempotencyKey()
       undoKeyRef.current = idempotencyKey
       const payload: ReplacementUndoPayload = {
@@ -481,13 +517,15 @@ export default function CustomCBLBuilder({
       return customCBLApi.undoReplacement(undoSnapshot.listId, payload)
     },
     onSuccess: async (undone) => {
-      await adoptCommittedList(undone.target_list_id)
+      // Undo has already succeeded; clear its affordance before refreshing so a
+      // failed read cannot turn a completed restore into a reported write error.
       setUndoSnapshot(null)
       undoKeyRef.current = null
       setReplaceError(null)
       setMessage(
         'Restored the previous list membership and order. Read history and ratings were not changed.',
       )
+      await refreshCommittedList(undone.target_list_id)
     },
     onError: (error) => {
       const detail = decodeCustomCBLError(error)
@@ -845,12 +883,14 @@ export default function CustomCBLBuilder({
     setConfirmDeleteOpen(false)
     setReplaceOpen(false)
     setCblSource(null)
+    setReviewedPreview(null)
     setCblSubmittedQuery('')
     setCblQuery('')
     commitKeyRef.current = null
     undoKeyRef.current = null
     setReplaceError(null)
     setUndoSnapshot(null)
+    setListRefreshError(null)
     setGenericUndo(null)
     setSelectedId(next)
     setEntrySearch('')
@@ -893,13 +933,13 @@ export default function CustomCBLBuilder({
   const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
-    () => (cblPreviewQuery.data
+    () => (reviewedPreview
       ? buildReplacementModel(
-        cblPreviewQuery.data,
+        reviewedPreview,
         savedReplacementChoices(draftBaseline?.id === selectedId ? draftBaseline : null),
       )
       : null),
-    [cblPreviewQuery.data, draftBaseline, selectedId],
+    [reviewedPreview, draftBaseline, selectedId],
   )
 
   const searchCblSources = (event: FormEvent) => {
