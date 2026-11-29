@@ -129,8 +129,8 @@ export default function CustomCBLBuilder({
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
   // Commit only against the immutable preview the reader actually reviewed.
   const [reviewedPreview, setReviewedPreview] = useState<ReplacementPreviewResponse | null>(null)
-  // A commit navigates to the owned list editor and remounts this builder;
-  // restore the server-issued snapshot so Undo stays available there.
+  // A commit remounts this builder on the owned list editor; the module-scoped
+  // snapshot keeps Undo available there.
   const [undoSnapshot, setUndoSnapshot] = useState<ReplacementUndoSnapshot | null>(() =>
     readReplacementUndo(selectedId),
   )
@@ -305,13 +305,8 @@ export default function CustomCBLBuilder({
       setMessage(`Applied to Reading Plan: ${added} added${skipped ? `, ${skipped} already present` : ''}.`)
     },
   })
-  /**
-   * Adopt the authoritative list state after a replacement or an Undo.
-   *
-   * The transactional endpoints return ids and a version token, not a full
-   * list, so the editor re-reads the exact owned list instead of reconstructing
-   * membership from local state.
-   */
+  // The transactional endpoints return ids and a version token, not a full
+  // list, so re-read the exact owned list instead of rebuilding local state.
   const adoptCommittedList = useCallback(async (listId: number) => {
     const fresh = await customCBLApi.get(listId)
     await applyUpdatedCustomCBL(queryClient, fresh)
@@ -386,8 +381,7 @@ export default function CustomCBLBuilder({
       }
     },
     onSuccess: async ({ committed, sourceLabel }) => {
-      // Record the server-owned snapshot before the follow-up read and before
-      // navigation remounts this component on the exact owned list editor.
+      // Keep the server snapshot across the navigation remount.
       const snapshot: ReplacementUndoSnapshot = {
         listId: committed.target_list_id,
         snapshotId: committed.snapshot_id,
