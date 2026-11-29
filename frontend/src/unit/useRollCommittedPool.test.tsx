@@ -106,6 +106,7 @@ describe('useRollCommittedPool face identity (#6029)', () => {
       isError: false,
       isFetching: false,
     }
+    const cards: IssueCard[] = []
     const { result, rerender } = renderHook(() =>
       useRollCommittedPool({
         bootstrapPool,
