@@ -545,7 +545,10 @@ async fn rating_down_from_d20_keeps_replenished_pool_and_both_snoozes() {
 
     let client = reader.state.pool.get().await.unwrap();
     let user_id: i32 = client
-        .query_one("SELECT id FROM users ORDER BY id DESC LIMIT 1", &[])
+        .query_one(
+            "SELECT DISTINCT user_id FROM threads WHERE id = ANY($1::int[])",
+            &[&threads],
+        )
         .await
         .unwrap()
         .get(0);
