@@ -323,8 +323,9 @@ async fn queue_volume_label_prefers_a_specific_alias_over_the_title() {
     let issue_id = seed_fixture(&ctx).await;
     let cover = "https://cv.example/superman-4.jpg";
 
-    // Add a second confirmed series document with a more specific volume name
-    // and higher confidence, the way a series remap can reorder documents.
+    // A second confirmed series document with a more specific volume name and
+    // higher confidence must win deterministically from the same set-based
+    // projection, independent of any issue mapping state.
     let client = ctx.state.pool.get().await.unwrap();
     let identity: i32 = client
         .query_one(
