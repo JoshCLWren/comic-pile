@@ -63,7 +63,7 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 175 (175 native-rust + 0 python-fastapi).
+- Live v2 operations: 178 (178 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Full Python-handler surface: 15 operations (v1 15 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -92,6 +92,7 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #4851 (4): `GET /api/v2/reading-orders/ -> native-rust`; `POST /api/v2/reading-orders/{reading_order_id}/items -> native-rust`; `POST /api/v2/reading-plan-sync/runs -> native-rust`; `GET /api/v2/reading-plan-sync/status -> native-rust`
 - #4855 (1): `GET /api/v2/demo-roll -> native-rust`
 - #5435 (5): `POST /api/v2/queue-exclusion-groups/{group_id}/restore -> native-rust`; `POST /api/v2/queue-exclusions -> native-rust`; `POST /api/v2/queue-exclusions/restore -> native-rust`; `POST /api/v2/queue-exclusions/status:check -> native-rust`; `POST /api/v2/reading-lists/memberships:check -> native-rust`
+- #5694 (1): `GET /api/v2/readerStats -> native-rust`
 - #5702 (1): `POST /api/v2/threads -> native-rust`
 - #5703 (2): `DELETE /api/v2/threads/{thread_id} -> native-rust`; `PATCH /api/v2/threads/{thread_id} -> native-rust`
 - #5705 (1): `POST /api/v2/threads:checkDuplicates -> native-rust`
@@ -101,6 +102,7 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5715 (2): `POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection -> native-rust`; `GET /api/v2/threads/{thread_id}/readingOrders -> native-rust`
 - #5716 (1): `POST /api/v2/seriesMappings:preview -> native-rust`
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
+- #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
 <!-- route-burndown:end -->
 
 ### Route generation ownership (bot-owned)
