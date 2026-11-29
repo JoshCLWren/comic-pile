@@ -968,3 +968,425 @@ mod tests {
         drop(recovered);
     }
 }
+
+/// #6039 / A20-A26: table-driven fault injection through the real router.
+///
+/// Every representative route family runs the same fault matrix at the shared
+/// acquire/probe seams. Successful recovery must produce exactly the family's
+/// durable effects; permanent and sustained failures must produce none and
+/// must not spend more than the bounded checkout budget. No endpoint-specific
+/// retry path or parallel handler is involved.
+#[cfg(test)]
+mod resilience_matrix_tests {
+    use super::{test_faults, CHECKOUT_ATTEMPTS};
+    use crate::{router, test_support};
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use serde_json::{json, Value};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio_postgres::Client;
+    use tower::ServiceExt;
+
+    const USERNAME: &str = "resilience-reader";
+    const CSRF: &str = "resilience-csrf";
+    const RATING_KEY: &str = "resilience-rating-0001";
+    const DICE_KEY: &str = "resilience-dice-0001";
+
+    /// Canonical-schema fixture shared by every table case (DML only).
+    const SEED: &str = r#"
+        INSERT INTO users (id, username) VALUES (1, 'resilience-reader');
+        INSERT INTO threads
+            (id, user_id, title, format, status, issues_remaining, reading_progress,
+             queue_position, queue_position_is_manual, is_blocked, total_issues)
+        VALUES (10, 1, 'Resilience run', 'Comic', 'active', 2, 'in_progress', 1,
+                false, false, 2);
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+        VALUES (101, 10, '1', 'unread', now(), 1),
+               (102, 10, '2', 'unread', now(), 2);
+        UPDATE threads SET next_unread_issue_id = 101 WHERE id = 10;
+        INSERT INTO sessions
+            (id, user_id, pending_thread_id, pending_issue_id, started_at, start_die,
+             pending_thread_updated_at)
+        VALUES (1, 1, 10, 101, '2026-10-01T00:00:00Z', 6, now());
+    "#;
+
+    #[derive(Clone, Copy)]
+    enum Family {
+        Auth,
+        Read,
+        SimpleWrite,
+        TransactionalWrite,
+        Roll,
+    }
+
+    impl Family {
+        const fn label(self) -> &'static str {
+            match self {
+                Self::Auth => "auth",
+                Self::Read => "read-query",
+                Self::SimpleWrite => "simple-mutation",
+                Self::TransactionalWrite => "transactional-mutation",
+                Self::Roll => "roll",
+            }
+        }
+
+        fn request(self, token: &str, key: &str) -> Request<Body> {
+            let (method, uri, body) = match self {
+                Self::Auth => ("GET", "/api/v2/auth/me", String::new()),
+                Self::Read => ("GET", "/api/v2/issues/101", String::new()),
+                Self::SimpleWrite => (
+                    "PUT",
+                    "/api/v2/reading-mode",
+                    r#"{"source":"manual","bandwidth":"balanced","intent":"momentum"}"#.into(),
+                ),
+                Self::TransactionalWrite => (
+                    "PATCH",
+                    "/api/v2/issues/101",
+                    format!(
+                        r#"{{"status":"read","rating":4.5,"idempotency_key":"{key}","source":"roll_offer"}}"#
+                    ),
+                ),
+                Self::Roll => (
+                    "POST",
+                    "/api/v2/roll/dice-command",
+                    format!(
+                        r#"{{"kind":"manual_select","die":12,"idempotency_key":"{key}"}}"#
+                    ),
+                ),
+            };
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .header("cookie", format!("csrf_token={CSRF}"))
+                .header("x-csrf-token", CSRF)
+                .body(Body::from(body))
+                .unwrap()
+        }
+    }
+
+    const FAMILIES: &[Family] = &[
+        Family::Auth,
+        Family::Read,
+        Family::SimpleWrite,
+        Family::TransactionalWrite,
+        Family::Roll,
+    ];
+
+    #[derive(Clone, Copy)]
+    struct FaultCase {
+        name: &'static str,
+        /// Successful acquisitions before the first injected failure. `0` is
+        /// the auth checkout; `1` is the handler's first checkout, before any
+        /// mutation can run.
+        skip: usize,
+        fault: test_faults::AcquireFault,
+        /// A stale socket seen by the next successful acquisition.
+        stale_probe: bool,
+        /// Keep injecting the acquisition fault until the budget is spent.
+        sustained: bool,
+        expected_status: StatusCode,
+        /// Exact acquisition count; `None` only requires recovery (>= 3).
+        expected_attempts: Option<usize>,
+    }
+
+    const CASES: &[FaultCase] = &[
+        FaultCase {
+            name: "auth_checkout_transient_recovers",
+            skip: 0,
+            fault: test_faults::AcquireFault::Connect,
+            stale_probe: true,
+            sustained: false,
+            expected_status: StatusCode::OK,
+            expected_attempts: None,
+        },
+        FaultCase {
+            name: "pre_write_handler_checkout_transient_recovers",
+            skip: 1,
+            fault: test_faults::AcquireFault::Wait,
+            stale_probe: true,
+            sustained: false,
+            expected_status: StatusCode::OK,
+            expected_attempts: None,
+        },
+        FaultCase {
+            name: "sustained_outage_is_bounded",
+            skip: 1,
+            fault: test_faults::AcquireFault::Connect,
+            stale_probe: false,
+            sustained: true,
+            expected_status: StatusCode::SERVICE_UNAVAILABLE,
+            expected_attempts: Some(1 + CHECKOUT_ATTEMPTS),
+        },
+        FaultCase {
+            name: "permanent_error_is_not_retried",
+            skip: 1,
+            fault: test_faults::AcquireFault::Permanent,
+            stale_probe: false,
+            sustained: false,
+            expected_status: StatusCode::SERVICE_UNAVAILABLE,
+            expected_attempts: Some(2),
+        },
+    ];
+
+    fn token(label: &str) -> String {
+        let now = jsonwebtoken::get_current_timestamp();
+        let claims = json!({
+            "sub": USERNAME,
+            "jti": label,
+            "type": "access",
+            "iat": now,
+            "exp": now + 3600,
+            "pc": 0,
+        });
+        jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()),
+        )
+        .unwrap()
+    }
+
+    async fn connect(url: &str) -> Client {
+        let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable PostgreSQL");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+    }
+
+    /// Durable-state and duplicate-effect assertions for one route family.
+    async fn assert_effects(client: &Client, family: Family, success: bool) {
+        let events: i64 = client
+            .query_one("SELECT COUNT(*) FROM events WHERE user_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        match family {
+            Family::Auth | Family::Read => {
+                assert_eq!(events, 0, "{} is read-only", family.label());
+            }
+            Family::SimpleWrite => {
+                let row = client
+                    .query_one(
+                        "SELECT reading_bandwidth, reading_intent FROM sessions WHERE id = 1",
+                        &[],
+                    )
+                    .await
+                    .unwrap();
+                let bandwidth: Option<String> = row.get(0);
+                let intent: Option<String> = row.get(1);
+                if success {
+                    assert_eq!(bandwidth.as_deref(), Some("balanced"));
+                    assert_eq!(intent.as_deref(), Some("momentum"));
+                } else {
+                    assert_eq!(bandwidth, None, "a failed write left no mode change");
+                    assert_eq!(intent, None, "a failed write left no mode change");
+                }
+                assert_eq!(events, 0, "reading mode must not create rating events");
+            }
+            Family::TransactionalWrite => {
+                let status: String = client
+                    .query_one("SELECT status FROM issues WHERE id = 101", &[])
+                    .await
+                    .unwrap()
+                    .get(0);
+                let keyed: i64 = client
+                    .query_one(
+                        "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                        &[&RATING_KEY],
+                    )
+                    .await
+                    .unwrap()
+                    .get(0);
+                let snapshots: i64 = client
+                    .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+                    .await
+                    .unwrap()
+                    .get(0);
+                if success {
+                    assert_eq!(status, "read");
+                    assert_eq!(keyed, 1, "exactly one logical rating/read event");
+                    assert_eq!(snapshots, 1, "exactly one undo point");
+                } else {
+                    assert_eq!(status, "unread", "a failed write left no issue progress");
+                    assert_eq!(keyed, 0, "a failed write left no event");
+                    assert_eq!(snapshots, 0, "a failed write left no undo point");
+                }
+            }
+            Family::Roll => {
+                let keyed: i64 = client
+                    .query_one(
+                        "SELECT COUNT(*) FROM events WHERE context->>'dice_command_key' = $1",
+                        &[&DICE_KEY],
+                    )
+                    .await
+                    .unwrap()
+                    .get(0);
+                assert_eq!(keyed, i64::from(success), "die command is exactly-once");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn route_families_recover_or_fail_bounded_with_correct_durable_state() {
+        let state = test_support::test_state(6).await.unwrap();
+        let _guard = test_support::reset_for_test(&state).await;
+        let url = test_support::database_url().await;
+        let app = router(state.clone());
+
+        for &family in FAMILIES {
+            for (case_index, case) in CASES.iter().enumerate() {
+                let label = format!("{}:{}:{}", family.label(), case_index, case.name);
+                test_support::reset(&state).await;
+                let client = connect(&url).await;
+                client.batch_execute(SEED).await.unwrap();
+
+                let mut acquire = vec![None; case.skip];
+                if case.sustained {
+                    acquire.extend(
+                        std::iter::repeat(Some(case.fault)).take(CHECKOUT_ATTEMPTS + 2),
+                    );
+                } else {
+                    acquire.push(Some(case.fault));
+                }
+                let probe = if case.stale_probe {
+                    let mut queue = vec![None; case.skip];
+                    queue.push(Some(test_faults::ProbeFault::Stale));
+                    queue
+                } else {
+                    Vec::new()
+                };
+                let attempts = Arc::new(AtomicUsize::new(0));
+                let response = test_faults::scope(
+                    acquire,
+                    probe,
+                    attempts.clone(),
+                    app.clone().oneshot(family.request(&token(&label), if family.label() == "roll" {
+                        DICE_KEY
+                    } else {
+                        RATING_KEY
+                    })),
+                )
+                .await
+                .unwrap();
+                let observed = attempts.load(Ordering::SeqCst);
+                assert_eq!(
+                    response.status(),
+                    case.expected_status,
+                    "{label}: expected {} got {}",
+                    case.expected_status,
+                    response.status()
+                );
+                match case.expected_attempts {
+                    Some(expected) => assert_eq!(observed, expected, "{label}: attempt budget"),
+                    None => assert!(observed >= 3, "{label}: recovery used {observed} attempts"),
+                }
+                assert_effects(&client, family, case.expected_status == StatusCode::OK).await;
+                drop(client);
+            }
+        }
+    }
+
+    /// #6039 / A11/A22/A26: when a commit succeeds but the response is lost,
+    /// replaying the same key must report the receipt and never write a second
+    /// event, undo point or rating effect. Table-driven across both write
+    /// families that expose an idempotency key.
+    #[tokio::test]
+    async fn ambiguous_commit_replay_is_exactly_once_across_write_families() {
+        let state = test_support::test_state(6).await.unwrap();
+        let _guard = test_support::reset_for_test(&state).await;
+        let url = test_support::database_url().await;
+        let app = router(state.clone());
+
+        for &(family, key, effect_sql) in &[
+            (
+                Family::TransactionalWrite,
+                RATING_KEY,
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+            ),
+            (
+                Family::Roll,
+                DICE_KEY,
+                "SELECT COUNT(*) FROM events WHERE context->>'dice_command_key' = $1",
+            ),
+        ] {
+            test_support::reset(&state).await;
+            let client = connect(&url).await;
+            client.batch_execute(SEED).await.unwrap();
+
+            let first = app
+                .clone()
+                .oneshot(family.request(&token("ambiguous-commit"), key))
+                .await
+                .unwrap();
+            assert_eq!(first.status(), StatusCode::OK);
+            // Durable commit happened, but the client never consumed the
+            // response: this is the ambiguous commit / response-loss boundary.
+            drop(first);
+
+            let replay = app
+                .clone()
+                .oneshot(family.request(&token("ambiguous-replay"), key))
+                .await
+                .unwrap();
+            assert_eq!(replay.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(replay.into_body(), 16 * 1024)
+                .await
+                .unwrap();
+            let value: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(value["replayed"], true, "{:?} must report a replay", family);
+            let effects: i64 = client.query_one(effect_sql, &[&key]).await.unwrap().get(0);
+            assert_eq!(effects, 1, "{} committed exactly once", family.label());
+            if let Family::TransactionalWrite = family {
+                let snapshots: i64 = client
+                    .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+                    .await
+                    .unwrap()
+                    .get(0);
+                assert_eq!(snapshots, 1, "response loss created no second undo point");
+            }
+            drop(client);
+        }
+    }
+
+    /// #6039 / A11/A21: cancellation at each database phase discards the
+    /// physical socket instead of returning a busy or half-executed connection
+    /// to the pool, and the next checkout recovers automatically.
+    #[tokio::test]
+    async fn cancellation_discards_connections_for_each_database_phase() {
+        let state = test_support::test_state(1).await.unwrap();
+        let _guard = test_support::reset_for_test(&state).await;
+        let phases = [
+            ("auth_lookup", "SELECT pg_sleep(5)"),
+            ("read_query", "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM issues)"),
+            ("mutation", "SELECT pg_sleep(5) WHERE EXISTS (SELECT 1 FROM sessions)"),
+            ("transaction_probe", "BEGIN"),
+        ];
+        for (phase, sql) in phases {
+            let connection = checkout(&state).await.expect("fresh connection");
+            if phase == "transaction_probe" {
+                connection.batch_execute(sql).await.unwrap();
+            }
+            let cancelled = tokio::time::timeout(
+                std::time::Duration::from_millis(20),
+                super::query_one_optional(&state, connection, "SELECT pg_sleep(5)", &[]),
+            )
+            .await;
+            assert!(cancelled.is_err(), "{phase} must be cancelled deterministically");
+            assert_eq!(
+                state.pool.status().size,
+                0,
+                "{phase} must discard its connection on cancellation"
+            );
+            let recovered = checkout(&state).await.expect("pool recovers after cancellation");
+            drop(recovered);
+        }
+    }
+}
