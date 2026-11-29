@@ -46,7 +46,6 @@ import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirect
 import { resolveRollSelectedDie } from './selectedDie'
 import { useCommittedRollWriteAt, useIsRollBootstrapCurrent, useRollCommittedPool } from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
-import { resolveDisplayedPool } from './displayPool'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
@@ -460,31 +459,10 @@ export default function RollPage() {
     cards: scopedIssueCards?.items ?? [],
     cardsPending: cardsRead.isFetching ?? false,
   })
-<<<<<<< HEAD
-  // The committed pool is already the single authoritative projection (#6029).
-  // Bound it to the active die and re-apply the ordered scoped ids only when
-  // that read postdates the latest committed write; a stale eligible read must
-  // not drop faces from a current bootstrap window (#6027).
-  const eligibleIdsForDisplay =
-    committedPool.status === 'ready'
-    && scopedEligibleIssueIds != null
-    && (eligibleRead.dataUpdatedAt ?? 0) >= committedWriteAt
-    && scopedEligibleIssueIds.die === dieSize
-      ? scopedEligibleIssueIds.thread_ids
-      : null
-  const pool = committedPool.pool
-    .filter(
-      (thread) =>
-        !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
-    )
-    .slice(0, dieSize)
-  const displayPool = resolveDisplayedPool(pool, eligibleIdsForDisplay)
-=======
   const pool = committedPool.pool.filter(
     (thread) =>
       !state.isRatingView || thread.id !== (state.selectedThreadId ? Number(state.selectedThreadId) : null),
   )
->>>>>>> origin/main
   // Refresh-only recovery: refetch the Roll reads, never repeat a write.
   const retryPoolRefresh = useCallback(() => {
     void invalidateAfterRollDieModeUpdate(queryClient)
@@ -596,7 +574,7 @@ export default function RollPage() {
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
         onShuffle={actions.handleShufflePool}
-        shuffleDisabled={shuffleQueueMutation.isPending || displayPool.length < 2}
+        shuffleDisabled={shuffleQueueMutation.isPending || pool.length < 2}
       />
 
       <ReadingModeLauncher />
@@ -670,7 +648,7 @@ export default function RollPage() {
             )}
 
             <ThreadPool
-              pool={displayPool}
+              pool={pool}
               dieSize={dieSize}
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
