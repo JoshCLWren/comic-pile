@@ -107,10 +107,10 @@ export async function assertRollCockpitGeometry(
       pick.boundingBox(), shuffle.boundingBox(), overflow.boundingBox(),
     ])
     if (!cover || !bottom || controls.some((box) => !box)) return false
-    const scroll = await page.evaluate(() => ({
-      width: document.documentElement.scrollWidth,
-      height: document.documentElement.scrollHeight,
-    }))
+    const scroll = await page.evaluate(() => {
+      const scroller = document.getElementById('root') ?? document.scrollingElement ?? document.documentElement
+      return { width: scroller.scrollWidth, height: scroller.scrollHeight }
+    })
     return scroll.width <= width + 1 && scroll.height <= height + 1
       && [cover, ...controls].every((box) => box != null && box.x >= -1 && box.y >= -1
         && box.x + box.width <= width + 1 && box.y + box.height <= bottom.y + 1)
@@ -154,7 +154,10 @@ export async function assertPopulatedCoverBoardGeometry(
     }))
     const [dieBox, rollBox, pickBox, scrollWidth] = await Promise.all([
       die.boundingBox(), roll.boundingBox(), pick.boundingBox(),
-      page.evaluate(() => document.documentElement.scrollWidth),
+      page.evaluate(() => {
+        const scroller = document.getElementById('root') ?? document.scrollingElement ?? document.documentElement
+        return scroller.scrollWidth
+      }),
     ])
     return coverBoxes.length >= 5
       && coverBoxes.every((box) => box.width > 0 && box.height > 0

@@ -341,8 +341,8 @@ async function readRollComparisonMetrics(page: Page): Promise<RollComparisonMetr
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       document: {
-        scrollWidth: document.documentElement.scrollWidth,
-        scrollHeight: document.documentElement.scrollHeight,
+        scrollWidth: (document.getElementById('root') ?? document.scrollingElement ?? document.documentElement).scrollWidth,
+        scrollHeight: (document.getElementById('root') ?? document.scrollingElement ?? document.documentElement).scrollHeight,
       },
       gallery: rectOf('[data-testid="roll-mobile-gallery"]'),
       board: rectOf('[data-testid="roll-cover-board"]'),

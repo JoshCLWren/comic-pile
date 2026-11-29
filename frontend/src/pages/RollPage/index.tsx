@@ -594,7 +594,7 @@ export default function RollPage() {
             workspace keeps its own region framing (issue #2712). */}
         <div
           data-testid="roll-workspace"
-          className={`flex-1 flex flex-col relative roll-workspace-layout ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
+          className={`flex-1 flex flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
