@@ -558,15 +558,16 @@ async fn bound_request(
         Some(deadline) => deadline,
         None => started,
     };
-    let response = tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
-        .await
-        .unwrap_or_else(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::RequestTimeout.into_response()
-        });
+    let response =
+        tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
+            .await
+            .unwrap_or_else(|e| {
+                tracing::debug!(
+                    error_kind = crate::error_kind(&e),
+                    "preserved underlying error before mapping"
+                );
+                ApiError::RequestTimeout.into_response()
+            });
     // No URI, query, headers, credentials, SQL or upstream error strings in request logs.
     tracing::info!(method = %method, status = response.status().as_u16(), elapsed_ms = started.elapsed().as_millis() as u64, "request completed");
     response
@@ -1884,7 +1885,12 @@ mod tests {
             .layer(middleware::from_fn_with_state(state.clone(), bound_request))
             .with_state(state);
         let response = app
-            .oneshot(Request::builder().uri("/probe").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/probe")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
