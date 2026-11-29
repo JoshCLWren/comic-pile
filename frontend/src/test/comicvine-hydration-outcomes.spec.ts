@@ -13,7 +13,7 @@ import type {
   MetadataRefreshResponse,
 } from '../services/api-comicvine'
 import { test } from './fixtures'
-import { createThread, gotoRollPage } from './helpers'
+import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 
