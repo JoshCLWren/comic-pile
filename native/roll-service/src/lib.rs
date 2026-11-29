@@ -831,12 +831,15 @@ pub fn router(state: Arc<AppState>) -> Router {
         // #5932: AIP-136 custom methods on the v2 Thread resource are
         // dispatched on the `:{action}` suffix because matchit rejects a
         // parameter followed by literal text. The POST action dispatcher is
-        // merged with the PATCH/DELETE resource methods on the same path.
+        // merged with the PATCH/DELETE resource methods on the same path;
+        // method order carries no routing meaning, and the resource methods
+        // stay first so the generated route census keeps recording this path's
+        // PATCH owner instead of the custom method.
         .route(
             "/api/v2/threads/{thread_id}",
-            post(threads_v2::post_thread_v2_action)
-                .patch(thread_lifecycle::patch_thread)
-                .delete(thread_lifecycle::delete_thread_v2),
+            patch(thread_lifecycle::patch_thread)
+                .delete(thread_lifecycle::delete_thread_v2)
+                .post(threads_v2::post_thread_v2_action),
         )
         .route(
             "/api/v1/threads/{thread_id}",

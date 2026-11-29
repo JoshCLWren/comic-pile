@@ -348,12 +348,14 @@ fn app() -> Router {
         // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom
         // method uses this same inner path; the service dispatches on the
         // colon suffix. The POST action dispatcher is merged with the
-        // PATCH/DELETE resource methods on the same path.
+        // PATCH/DELETE resource methods on the same path; method order
+        // carries no routing meaning, and the resource methods stay first so
+        // the generated route census keeps recording this path's PATCH owner.
         .route(
             "/api/v2/threads/{thread_id}",
-            post(native_dispatch)
-                .patch(native_dispatch)
-                .delete(native_dispatch),
+            patch(native_dispatch)
+                .delete(native_dispatch)
+                .post(native_dispatch),
         )
         .route(
             "/api/v2/issue-duplicate-reconciliation/detect",
