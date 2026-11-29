@@ -513,5 +513,5 @@ test('synthetic duplicate, bulk-undo and Roll eligibility recovery loop', async 
 
   // Returning to Roll keeps the scoped eligible face from the same fixtures.
   await page.goto('/roll', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByText('Synthetic Series', { exact: false }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Die face 1: Synthetic Series, issue 1/ })).toBeVisible()
 })
