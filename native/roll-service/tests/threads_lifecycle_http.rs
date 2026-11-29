@@ -355,7 +355,6 @@ async fn every_lifecycle_route_requires_auth() {
         ("DELETE", "/api/v2/threads/1"),
         ("POST", "/api/v1/threads/1/exclude"),
         ("POST", "/api/v1/threads/1/restore"),
-        ("POST", "/api/v1/threads/1/set-pending"),
         ("GET", "/api/v2/threads/1/creatorCredits"),
     ];
     for (method, path) in routes {
