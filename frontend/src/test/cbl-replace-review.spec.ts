@@ -436,6 +436,7 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: created.updated_at,
     }, commits, undos)
 
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
@@ -555,6 +556,7 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: (await getReadingList(page, firstListId)).updated_at,
     }, commits, undos)
 
+    await page.goto(`/reading-lists/${firstListId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstListId))
@@ -622,6 +624,7 @@ test.describe('CBL replacement review', () => {
     }
     await installReplacementRoutes(page, state, commits, undos)
 
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
@@ -708,6 +711,7 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: created.updated_at,
     }, commits, undos)
 
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
@@ -808,6 +812,7 @@ test.describe('CBL replacement review', () => {
       expectedUpdatedAt: created.updated_at,
     }, commits, undos)
 
+    await page.goto(`/reading-lists/${listId}`, { waitUntil: "domcontentloaded" })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
