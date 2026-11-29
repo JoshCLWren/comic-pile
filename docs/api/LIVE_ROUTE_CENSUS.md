@@ -13,11 +13,11 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Coverage summary
 
-- Live API routes: 216 (v1 33, v2 180, unversioned 3).
+- Live API routes: 218 (v1 33, v2 182, unversioned 3).
 - v1 routes with a named retirement owner: 33.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
-- Scanned first-party call sites: 925.
+- Scanned first-party call sites: 927.
 - Stale AIP baseline entries (no live route): 4.
 - Allowlist entries: 135 (owner 135, baseline debt 0, nonconforming v2 99).
 
@@ -150,6 +150,8 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 | PUT | `/api/v2/issues/{issue_id}/position` | `issue_read_state::put_issue_position` | v2 | frontend/src/services/api-issues.ts, frontend/src/unit/api-issues-coverage.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/issues/{issue_id}/read-markers` | `issue_read_state::create_read_marker` | v2 | frontend/src/services/api-issues.ts, frontend/src/test/helpers.ts, frontend/src/test/reading-plan-reader.spec.ts, frontend/src/unit/api-issues-coverage.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | GET | `/api/v2/issues/{issue_id}/reader-context` | `reader_context::get_issue_reader_context` | v2 | frontend/src/services/api-issues.ts, frontend/src/services/api-reader-context.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
+| GET | `/api/v2/library/facets` | `library_search::facets` | v2 | frontend/src/unit/api-library-search.test.ts | /api/native_api.rs | baseline debt | canonical-v2 | live-target |
+| GET | `/api/v2/library/issueMatches` | `library_search::search` | v2 | frontend/src/unit/api-library-search.test.ts | /api/native_api.rs | baseline debt | canonical-v2 | live-target |
 | GET | `/api/v2/queue-entries/{thread_id}` | `queue::get_queue_entry` | v2 | frontend/src/test/p0-roll-selection.spec.ts, frontend/src/unit/api.test.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | PATCH | `/api/v2/queue-entries/{thread_id}` | `queue::update_queue_entry` | v2 | frontend/src/test/p0-roll-selection.spec.ts, frontend/src/unit/api.test.ts, frontend/src/unit/coreRouteRequestBudget.test.tsx, frontend/src/unit/nativeV2Client.test.ts | /api/native_api.rs | #4335 | canonical-v2 | live-target |
 | POST | `/api/v2/queue-exclusion-groups/{group_id}/restore` | `queue_exclusions::restore_group` | v2 | frontend/src/services/api-threads.ts | /api/native_api.rs | #5435 | canonical-v2 | live-target |

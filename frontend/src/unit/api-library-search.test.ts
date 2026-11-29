@@ -57,6 +57,6 @@ describe('librarySearchApi (issue #5959)', () => {
     expect(hasLibraryFilters({ scope: 'queue' })).toBe(false)
     expect(hasLibraryFilters({ scope: 'queue', q: '  ' })).toBe(false)
     expect(hasLibraryFilters({ scope: 'queue', story_arc: '7' })).toBe(true)
-    expect(typeof useLibraryFacets).toBe('function')
+    expect(useLibraryFacets).toBeDefined()
   })
 })

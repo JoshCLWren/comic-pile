@@ -94,9 +94,10 @@ export default function LibrarySearchPanel({
   const groups = useMemo(() => {
     const byKind = new Map<string, LibraryFacetsResponse['groups'][number]>()
     for (const group of facets.data?.groups ?? []) byKind.set(group.kind, group)
-    return GROUP_ORDER.map((kind) => byKind.get(kind)).filter(
-      (group): group is LibraryFacetsResponse['groups'][number] => Boolean(group),
-    )
+    return GROUP_ORDER.flatMap((kind) => {
+      const group = byKind.get(kind)
+      return group ? [group] : []
+    })
   }, [facets.data])
 
   const clear = () => {
@@ -106,11 +107,11 @@ export default function LibrarySearchPanel({
   }
 
   const toggle = (kind: string, value: string) => {
-    const param = FACET_PARAM[kind]
+    const param = facetParam(kind)
     if (!param) return
     setSelection((current) => ({
       ...current,
-      [param]: toggleValue(current[param] as string | undefined, value),
+      [param]: toggleValue(current[param], value),
     }))
   }
 
@@ -177,19 +178,17 @@ export default function LibrarySearchPanel({
           {groups.map((group) => (
             <div key={group.kind} className="space-y-2">
               <h3 className="text-base font-bold text-[var(--theme-text-primary)]">
-                {GROUP_LABEL[group.kind] ?? group.kind}
+                {groupLabel(group.kind)}
               </h3>
               {group.values.length === 0 ? (
                 <p className="text-sm text-[var(--theme-text-muted)]">
-                  No {GROUP_LABEL[group.kind]?.toLowerCase() ?? group.kind} in your library yet.
+                  No {groupLabel(group.kind).toLowerCase()} in your library yet.
                 </p>
               ) : (
                 <ul className="flex flex-wrap gap-2">
                   {group.values.map((value) => {
-                    const selected = isSelected(
-                      selection[FACET_PARAM[group.kind]],
-                      value.value,
-                    )
+                    const param = facetParam(group.kind)
+                    const selected = param ? isSelected(selection[param], value.value) : false
                     return (
                       <li key={`${value.kind}:${value.value}`}>
                         <button
