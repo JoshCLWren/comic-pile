@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import Dice3D, { getFaceRotation, getProjectedCenterOffsetPx } from '../components/Dice3D'
@@ -19,6 +19,9 @@ const diceMock = vi.hoisted(() => ({
   materialDisposals: 0,
   // SAFETY: renders only ever call setSize with [width, height] number tuples recorded verbatim.
   setSizeCalls: [] as Array<[number, number]>,
+  drawImageCalls: Array.of<{ src: string | null; args: unknown[] }>(),
+  contextText: Array.of<string>(),
+  textureUpdates: 0,
   // SAFETY: prefixed mesh slot stays null until a Mesh is constructed, so the union is only read post-assignment.
   lastMesh: null as { rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
 }))
@@ -85,12 +88,16 @@ vi.mock('three', () => {
   }
   class CanvasTexture {
     canvas: unknown
-    needsUpdate: boolean
+    private _needsUpdate = false
 
     constructor(canvas: unknown) {
       this.canvas = canvas
-      this.needsUpdate = false
     }
+    set needsUpdate(value: boolean) {
+      this._needsUpdate = value
+      if (value) diceMock.textureUpdates += 1
+    }
+    get needsUpdate() { return this._needsUpdate }
     dispose() { diceMock.materialDisposals += 1 }
   }
   class Scene {
@@ -233,6 +240,9 @@ beforeEach(() => {
   diceMock.geometryDisposals = 0
   diceMock.materialDisposals = 0
   diceMock.setSizeCalls = []
+  diceMock.drawImageCalls = []
+  diceMock.contextText = []
+  diceMock.textureUpdates = 0
   diceMock.lastMesh = null
   diceMock.throwBox = false
 // SAFETY: partial 2D context stub covers only the surface Dice3D draws with; getContext resolves to this mock.
@@ -246,7 +256,10 @@ beforeEach(() => {
       textBaseline: 'top',
       fillRect: vi.fn(),
       strokeRect: vi.fn(),
-      fillText: vi.fn(),
+      fillText: vi.fn((text: string) => { diceMock.contextText.push(text) }),
+      drawImage: vi.fn((image: { src?: string }, ...args: unknown[]) => {
+        diceMock.drawImageCalls.push({ src: image.src ?? null, args })
+      }),
     }),
   )
   vi.stubGlobal('requestAnimationFrame', vi.fn())
@@ -487,4 +500,207 @@ it('skips resize observation when ResizeObserver is unavailable', () => {
   const { unmount } = render(<Dice3D sides={4} value={1} />)
 
   unmount()
+})
+
+interface FakeCoverImage {
+  src: string
+  crossOrigin: string
+  decoding: string
+  complete: boolean
+  naturalWidth: number
+  naturalHeight: number
+  load: () => void
+  fail: () => void
+}
+
+function stubDiceImages() {
+  const instances: FakeCoverImage[] = []
+
+  class FakeImage {
+    crossOrigin = ''
+    decoding = ''
+    complete = false
+    naturalWidth = 0
+    naturalHeight = 0
+    private _src = ''
+    private listeners = new Map<string, Set<() => void>>()
+
+    set src(value: string) {
+      this._src = value
+      instances.push(this)
+    }
+    get src() { return this._src }
+    addEventListener(type: string, listener: () => void) {
+      const listeners = this.listeners.get(type) ?? new Set<() => void>()
+      listeners.add(listener)
+      this.listeners.set(type, listeners)
+    }
+    removeEventListener(type: string, listener: () => void) {
+      this.listeners.get(type)?.delete(listener)
+    }
+    load() {
+      this.complete = true
+      this.naturalWidth = 400
+      this.naturalHeight = 600
+      for (const listener of this.listeners.get('load') ?? []) listener()
+    }
+    fail() {
+      for (const listener of this.listeners.get('error') ?? []) listener()
+    }
+  }
+
+  vi.stubGlobal('Image', FakeImage)
+  return { instances }
+}
+
+it('draws center-cropped exact covers into every occupied comic face', async () => {
+  const images = stubDiceImages()
+  const art = Array.from({ length: 6 }, (_, index) => ({
+    face: index + 1,
+    issueId: index === 0 ? 0 : index + 100,
+    threadId: 800 + index,
+    coverUrl: `https://covers.test/b1-full-d6-${index + 1}.jpg`,
+    identityLabel: `Fixture issue #${index === 0 ? 0 : index + 100}`,
+  }))
+
+  const { container } = render(<Dice3D sides={6} value={3} faceArt={art} />)
+  const root = container.querySelector('.dice-3d')
+  expect(diceMock.drawImageCalls).toHaveLength(0)
+  expect(diceMock.contextText).toContain('Loading…')
+  expect(root).toHaveAttribute('data-art-ready', 'false')
+
+  act(() => {
+    for (const image of images.instances) image.load()
+  })
+
+  expect(images.instances).toHaveLength(6)
+  expect(diceMock.drawImageCalls).toHaveLength(6)
+  expect(diceMock.drawImageCalls[0].args.slice(0, 4)).toEqual([0, 100, 400, 400])
+  expect(diceMock.textureUpdates).toBeGreaterThanOrEqual(6)
+  await waitFor(() => expect(root).toHaveAttribute('data-art-ready', 'true'))
+})
+
+it('distinguishes missing artwork from unused faces on the atlas', () => {
+  const images = stubDiceImages()
+  const art = [
+    { face: 1, issueId: 0, threadId: 1, coverUrl: null, identityLabel: 'Fixture issue #0' },
+    {
+      face: 2,
+      issueId: 101,
+      threadId: 2,
+      coverUrl: 'https://covers.test/b1-missing-d6-2.jpg',
+      identityLabel: 'Fixture issue #101',
+    },
+  ]
+
+  render(<Dice3D sides={6} value={1} faceArt={art} />)
+  act(() => {
+    for (const image of images.instances) image.load()
+  })
+
+  expect(diceMock.drawImageCalls).toHaveLength(1)
+  expect(diceMock.contextText).toContain('No art')
+  expect(diceMock.contextText).toContain('—')
+  expect(diceMock.contextText).not.toContain('2')
+})
+
+it('keeps the loading placeholder when a cover request fails', async () => {
+  const images = stubDiceImages()
+  const { container } = render(
+    <Dice3D
+      sides={6}
+      value={1}
+      faceArt={[
+        {
+          face: 1,
+          issueId: 0,
+          threadId: 1,
+          coverUrl: 'https://covers.test/b1-failed-cover.jpg',
+          identityLabel: 'Fixture issue #0',
+        },
+      ]}
+    />,
+  )
+
+  expect(diceMock.contextText).toContain('Loading…')
+  expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'false')
+
+  act(() => { images.instances[0]?.fail() })
+
+  expect(diceMock.drawImageCalls).toHaveLength(0)
+  expect(diceMock.contextText).toContain('Loading…')
+  await waitFor(() =>
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'true'),
+  )
+})
+
+it('replaces artwork and disposes the previous GPU texture', () => {
+  const images = stubDiceImages()
+  const firstUrl = 'https://covers.test/b1-replace-first.jpg'
+  const secondUrl = 'https://covers.test/b1-replace-second.jpg'
+  const art = (coverUrl: string) => [
+    { face: 1, issueId: 0, threadId: 1, coverUrl, identityLabel: 'Fixture issue #0' },
+  ]
+
+  const { rerender, unmount } = render(<Dice3D sides={6} value={1} faceArt={art(firstUrl)} />)
+  act(() => { images.instances[0]?.load() })
+  expect(diceMock.drawImageCalls.some((call) => call.src === firstUrl)).toBe(true)
+
+  const disposalsBeforeReplace = diceMock.materialDisposals
+  rerender(<Dice3D sides={6} value={1} faceArt={art(secondUrl)} />)
+  act(() => { images.instances.at(-1)?.load() })
+  expect(diceMock.drawImageCalls.some((call) => call.src === secondUrl)).toBe(true)
+  expect(diceMock.materialDisposals).toBeGreaterThan(disposalsBeforeReplace)
+  unmount()
+})
+
+it('keeps exact identity in the fallback when WebGL is unavailable', () => {
+  diceMock.failRenderer = true
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { container } = render(
+    <Dice3D
+      sides={2}
+      value={2}
+      faceArt={[
+        { face: 1, issueId: 0, threadId: 1, coverUrl: null },
+        { face: 2, issueId: 101, threadId: 2, coverUrl: null, identityLabel: 'Fixture issue #101' },
+      ]}
+    />,
+  )
+
+  const fallback = container.querySelector('[data-testid="dice-3d-fallback"]')
+  expect(fallback).toHaveAttribute('data-die-face', '2')
+  expect(fallback).toHaveAttribute('data-issue-id', '101')
+  expect(fallback).toHaveTextContent('Fixture issue #101')
+  errorSpy.mockRestore()
+  diceMock.failRenderer = false
+})
+
+it('switches to the exact-identity fallback when the WebGL context is lost', () => {
+  const { container } = render(
+    <Dice3D
+      sides={6}
+      value={3}
+      faceArt={[
+        {
+          face: 3,
+          issueId: 103,
+          threadId: 3,
+          coverUrl: 'https://covers.test/b1-context-loss.jpg',
+          identityLabel: 'Fixture issue #103',
+        },
+      ]}
+    />,
+  )
+  const canvas = container.querySelector('canvas')
+  expect(canvas).not.toBeNull()
+
+  act(() => {
+    canvas?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+  })
+
+  const fallback = container.querySelector('[data-testid="dice-3d-fallback"]')
+  expect(fallback).toHaveAttribute('data-die-face', '3')
+  expect(fallback).toHaveAttribute('data-issue-id', '103')
+  expect(fallback).toHaveTextContent('Fixture issue #103')
 })
