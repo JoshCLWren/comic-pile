@@ -463,8 +463,32 @@ describe('CustomCBLBuilder transactional replacement', () => {
     await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
     expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
       overlap_decisions: overlapDecisions,
-      entry_decisions: expect.objectContaining({ 1: true, 2: true }),
+      // The saved per-entry exclusion must be restored, not overwritten by
+      // the panel's default-included state (#4027 A7).
+      entry_decisions: expect.objectContaining({ 1: true, 2: false }),
       series_decisions: { starman: true },
+    }))
+  })
+
+  it('keeps a volume choice already made in the source-linked Add/Update flow', async () => {
+    // #4023 persists whole-volume exclusions as position-keyed series_overrides.
+    // The replacement review must start with that volume unchecked and carry
+    // the choice into the transactional commit (#4027 A7).
+    mocks.get.mockResolvedValue({
+      ...existingList,
+      selections: { series_overrides: { 1: false } },
+    })
+    renderBuilder()
+    await openReview()
+
+    expect(screen.getByTestId('toggle-30002')).not.toBeChecked()
+    expect(screen.getByTestId('toggle-26360')).toBeChecked()
+
+    await userEvent.click(screen.getByTestId('confirm-replace'))
+    await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
+    expect(mocks.commitReplacement).toHaveBeenCalledWith(9, expect.objectContaining({
+      issue_ids: [26360, 30001],
+      entry_decisions: expect.objectContaining({ 2: false }),
     }))
   })
 
