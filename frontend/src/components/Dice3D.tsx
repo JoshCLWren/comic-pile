@@ -1099,6 +1099,8 @@ export default function Dice3D({
     // Restart loop when isRolling changes so the new loop definitely sees current ref.
   }, [freeze, lockMotion, isRolling, sides]);
 
+  // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
+  // orientation is reapplied when the face-art content signature changes.
   useEffect(() => {
     if (!isRolling && meshRef.current) {
       // Keep d2 strictly binary and settle on an upright face after a flip.
@@ -1112,7 +1114,7 @@ export default function Dice3D({
         targetRotationRef.current = nextRotation
       }
     }
-  }, [value, isRolling, sides, renderConfig, lockMotion])
+  }, [value, isRolling, sides, renderConfig, lockMotion, faceArtSignature])
 
   const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
 

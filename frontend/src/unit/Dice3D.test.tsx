@@ -654,6 +654,52 @@ it('replaces artwork and disposes the previous GPU texture', () => {
   unmount()
 })
 
+it('does not rebuild the atlas when equivalent face art arrives as a fresh array', () => {
+  const images = stubDiceImages()
+  const art = () => [
+    { face: 1, issueId: 0, threadId: 1, coverUrl: 'https://covers.test/b1-stable.jpg', identityLabel: 'Fixture #0' },
+  ]
+  const { container, rerender, unmount } = render(
+    <Dice3D sides={6} value={1} faceArt={art()} />,
+  )
+  act(() => { images.instances[0]?.load() })
+  const meshBefore = diceMock.lastMesh
+  const geometryDisposalsBefore = diceMock.geometryDisposals
+  const materialDisposalsBefore = diceMock.materialDisposals
+  const root = container.querySelector('.dice-3d')
+  expect(root).toHaveAttribute('data-art-ready', 'true')
+
+  // A parent render produces a new array with identical issue/thread/cover
+  // tuples. The mesh, texture and art-ready state must survive it (#6086).
+  rerender(<Dice3D sides={6} value={1} faceArt={art()} />)
+
+  expect(diceMock.lastMesh).toBe(meshBefore)
+  expect(diceMock.geometryDisposals).toBe(geometryDisposalsBefore)
+  expect(diceMock.materialDisposals).toBe(materialDisposalsBefore)
+  expect(images.instances).toHaveLength(1)
+  expect(container.querySelector('.dice-3d')).toHaveAttribute('data-art-ready', 'true')
+  unmount()
+})
+
+it('reapplies the settled face after a legitimate artwork rebuild', () => {
+  const images = stubDiceImages()
+  const art = (coverUrl: string) => [
+    { face: 2, issueId: 102, threadId: 2, coverUrl, identityLabel: 'Fixture #102' },
+  ]
+  const { rerender, unmount } = render(
+    <Dice3D sides={2} value={2} lockMotion faceArt={art('https://covers.test/b1-settle-a.jpg')} />,
+  )
+  act(() => { images.instances[0]?.load() })
+  expect(diceMock.lastMesh?.rotation.set).toHaveBeenCalledWith(Math.PI, 0, 0)
+
+  // Only the cover changes: the new mesh is unrotated until the settle effect
+  // reapplies the same winning face value.
+  rerender(<Dice3D sides={2} value={2} lockMotion faceArt={art('https://covers.test/b1-settle-b.jpg')} />)
+  expect(diceMock.geometryDisposals).toBeGreaterThan(0)
+  expect(diceMock.lastMesh?.rotation.set).toHaveBeenCalledWith(Math.PI, 0, 0)
+  unmount()
+})
+
 it('keeps exact identity in the fallback when WebGL is unavailable', () => {
   diceMock.failRenderer = true
   const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
