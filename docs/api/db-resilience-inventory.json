@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "issue": 6039,
   "generated_from": "docs/api/live-route-census.json",
   "canonical_guarantees": [
@@ -11,6 +11,40 @@
     "structured-warning-on-exhaustion",
     "no-blind-write-replay",
     "stable-public-error-contract"
+  ],
+  "documented_equivalents": [
+    {
+      "pattern": "db::checkout(",
+      "description": "Canonical checked-out connection with bounded recovery and probe."
+    },
+    {
+      "pattern": "db::query_one_optional(",
+      "description": "Canonical single-row read using shared checkout and db_budget."
+    },
+    {
+      "pattern": "db::load_thread_for_owner(",
+      "description": "Canonical owned thread lookup through shared checkout helpers."
+    },
+    {
+      "pattern": "db::load_issue_for_owner(",
+      "description": "Canonical owned issue lookup through shared checkout helpers."
+    },
+    {
+      "pattern": "db::require_owned_thread(",
+      "description": "Canonical owned thread authorization through shared checkout helpers."
+    },
+    {
+      "pattern": "db::require_owned_issue(",
+      "description": "Canonical owned issue authorization through shared checkout helpers."
+    },
+    {
+      "pattern": "db::require_owned_reading_session(",
+      "description": "Canonical owned reading-session lookup through shared checkout helpers."
+    },
+    {
+      "pattern": "db::db_budget(",
+      "description": "Shared monotonic request deadline budget for any database phase."
+    }
   ],
   "failure_classification_and_recovery": [
     {
@@ -97,6 +131,13 @@
         "GET /api/v2/auth/me",
         "POST /api/v2/auth/refresh"
       ],
+      "handler_modules": [
+        "auth",
+        "identity_inbox"
+      ],
+      "observed_access_patterns": [
+        "db::checkout"
+      ],
       "guarantees": [
         "single-monotonic-request-deadline",
         "bounded-acquire-and-probe-attempts",
@@ -122,6 +163,13 @@
         "POST /api/v2/continuity-plans/release-sources/",
         "PATCH /api/v2/continuity-plans/release-sources/{source_id}",
         "DELETE /api/v2/continuity-plans/release-sources/{source_id}"
+      ],
+      "handler_modules": [
+        "continuity_plans",
+        "continuity_plans_project_preview"
+      ],
+      "observed_access_patterns": [
+        "db::checkout"
       ],
       "guarantees": [
         "single-monotonic-request-deadline",
@@ -149,6 +197,16 @@
         "GET /api/v2/creators",
         "GET /api/v2/creators/compare"
       ],
+      "handler_modules": [
+        "activity",
+        "creators_v2",
+        "metrics",
+        "taste_discoveries"
+      ],
+      "observed_access_patterns": [
+        "db::checkout",
+        "db::query_one_optional"
+      ],
       "guarantees": [
         "single-monotonic-request-deadline",
         "bounded-acquire-and-probe-attempts",
@@ -174,6 +232,19 @@
         "GET /api/v1/issue-identity/cbl-sources/{list_id}",
         "POST /api/v1/issue-identity/cbl/{list_id}/adoption-plan",
         "GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview"
+      ],
+      "handler_modules": [
+        "issue_duplicate_reconciliation",
+        "issue_handler",
+        "issue_identity",
+        "issue_identity_adoption_preview",
+        "issue_identity_cbl_reading_graph_preview",
+        "issue_mutation",
+        "issue_read",
+        "issue_read_state"
+      ],
+      "observed_access_patterns": [
+        "db::checkout"
       ],
       "guarantees": [
         "single-monotonic-request-deadline",
@@ -202,6 +273,25 @@
         "POST /api/v2/comicvine/issues/{issue_id}/identity:replace",
         "POST /api/v2/comicvine/issues/{issue_id}/metadata:correct"
       ],
+      "handler_modules": [
+        "apply_custom_cbl",
+        "catalog_commit",
+        "catalog_series_mapping_preview",
+        "cbl_catalog",
+        "comicvine_issue",
+        "comicvine_v2",
+        "commit_replacement",
+        "delete_overlap_decision",
+        "export_custom_cbl",
+        "get_overlap_decisions",
+        "preview_replacement",
+        "save_overlap_decision",
+        "search_custom_cbl_issues"
+      ],
+      "observed_access_patterns": [
+        "db::checkout",
+        "db::query_one_optional"
+      ],
       "guarantees": [
         "single-monotonic-request-deadline",
         "bounded-acquire-and-probe-attempts",
@@ -229,6 +319,19 @@
         "GET /api/v1/threads/completed/threads",
         "POST /api/v1/threads/groups:batch"
       ],
+      "handler_modules": [
+        "<inline>",
+        "bug_reports",
+        "dependencies",
+        "factory_github_oauth",
+        "factory_github_runs",
+        "releases",
+        "threads"
+      ],
+      "observed_access_patterns": [
+        "db::checkout",
+        "db::query_one_optional"
+      ],
       "guarantees": [
         "single-monotonic-request-deadline",
         "bounded-acquire-and-probe-attempts",
@@ -254,6 +357,16 @@
         "POST /api/v1/threads/{thread_id}",
         "GET /api/v1/threads/{thread_id}/connected",
         "GET /api/v1/threads/{thread_id}/dependency-order-check"
+      ],
+      "handler_modules": [
+        "queue",
+        "queue_exclusions",
+        "thread_issues",
+        "thread_lifecycle",
+        "thread_ordering"
+      ],
+      "observed_access_patterns": [
+        "db::checkout"
       ],
       "guarantees": [
         "single-monotonic-request-deadline",
@@ -282,6 +395,20 @@
         "GET /api/v2/dependencies/blocked",
         "GET /api/v2/dependencies/{dependency_id}"
       ],
+      "handler_modules": [
+        "dependency_groups",
+        "legacy_dependencies",
+        "reading_graph",
+        "reading_list",
+        "reading_mode",
+        "reading_orders",
+        "reading_plan_reader",
+        "reading_plan_recovery",
+        "reading_plan_sync"
+      ],
+      "observed_access_patterns": [
+        "db::checkout"
+      ],
       "guarantees": [
         "single-monotonic-request-deadline",
         "bounded-acquire-and-probe-attempts",
@@ -307,6 +434,21 @@
         "GET /api/v2/readingSessions",
         "GET /api/v2/readingSessions/{session_id}",
         "GET /api/v2/readingSessions/{session_id}/details"
+      ],
+      "handler_modules": [
+        "reader_context",
+        "reading_boundary",
+        "session_details",
+        "session_history",
+        "session_list",
+        "undo_apply",
+        "undo_replacement",
+        "undo_snapshots"
+      ],
+      "observed_access_patterns": [
+        "db::checkout",
+        "db::db_budget",
+        "db::query_one_optional"
       ],
       "guarantees": [
         "single-monotonic-request-deadline",
@@ -334,6 +476,21 @@
         "GET /api/v2/roll/die-state",
         "POST /api/v2/roll/dismiss-pending"
       ],
+      "handler_modules": [
+        "bootstrap",
+        "demo",
+        "dice_api",
+        "dismiss_pending",
+        "roll_offer",
+        "roll_reset",
+        "roll_resources",
+        "roll_switch_prerequisite"
+      ],
+      "observed_access_patterns": [
+        "db::checkout",
+        "db::db_budget",
+        "db::query_one_optional"
+      ],
       "guarantees": [
         "single-monotonic-request-deadline",
         "bounded-acquire-and-probe-attempts",
@@ -359,6 +516,13 @@
         "POST /api/v2/tags",
         "GET /api/v2/tags/effective/issues/{issue_id}",
         "GET /api/v2/tags/effective/plans/{plan_id}"
+      ],
+      "handler_modules": [
+        "preferences",
+        "tags"
+      ],
+      "observed_access_patterns": [
+        "db::checkout"
       ],
       "guarantees": [
         "single-monotonic-request-deadline",

@@ -216,7 +216,10 @@ export function buildInventory(root = REPO_ROOT) {
       const files = moduleFiles(moduleName, root);
       const observed = new Set();
       for (const file of files) {
-        for (const pattern of observeAccessPatterns(fs.readFileSync(file, 'utf8'))) {
+        for (const pattern of observeAccessPatterns(
+          fs.readFileSync(file, 'utf8'),
+          path.relative(root, file),
+        )) {
           observed.add(pattern);
         }
       }
