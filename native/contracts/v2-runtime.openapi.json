@@ -17607,6 +17607,7 @@
           "from",
           "to",
           "timezone",
+          "has_any_history",
           "current_streak",
           "longest_streak",
           "today_read",
@@ -17637,7 +17638,7 @@
               "string",
               "null"
             ],
-            "description": "Truthful coverage note for legacy rows that cannot be dated reliably."
+            "description": "Truthful coverage note for legacy rows that lack an owned issue id."
           },
           "current_streak": {
             "type": "integer",
@@ -17652,6 +17653,10 @@
           "from": {
             "type": "string",
             "description": "Inclusive reader-local start date of the selected range."
+          },
+          "has_any_history": {
+            "type": "boolean",
+            "description": "Whether this reader has any recorded activity at all, so an empty\nperiod can be distinguished from a reader with no History (#5694)."
           },
           "longest_streak": {
             "type": "integer",
@@ -22593,7 +22598,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Series title at read time."
+            "description": "Current title of the reader-owned series."
           }
         }
       },

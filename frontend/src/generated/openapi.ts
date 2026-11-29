@@ -7792,7 +7792,7 @@ export interface components {
             average_rating?: number | null;
             /** @description Every date in the range with its read count, including zero days. */
             calendar: components["schemas"]["CalendarDay"][];
-            /** @description Truthful coverage note for legacy rows that cannot be dated reliably. */
+            /** @description Truthful coverage note for legacy rows that lack an owned issue id. */
             coverage_note?: string | null;
             /**
              * Format: int32
@@ -7806,6 +7806,11 @@ export interface components {
             distinct_issues: number;
             /** @description Inclusive reader-local start date of the selected range. */
             from: string;
+            /**
+             * @description Whether this reader has any recorded activity at all, so an empty
+             *     period can be distinguished from a reader with no History (#5694).
+             */
+            has_any_history: boolean;
             /**
              * Format: int32
              * @description Longest consecutive run of reading days in the selected range.
@@ -10031,7 +10036,7 @@ export interface components {
              * @description Owned thread id, safe to link to `/thread/{id}`.
              */
             thread_id: number;
-            /** @description Series title at read time. */
+            /** @description Current title of the reader-owned series. */
             title: string;
         };
         /** @description Full session response matching Python SessionResponse. */

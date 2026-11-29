@@ -23,6 +23,7 @@ function stats(overrides: Partial<ReaderStats> = {}): ReaderStats {
     from: '2026-11-24',
     to: '2026-11-29',
     timezone: 'America/Chicago',
+    has_any_history: true,
     current_streak: 3,
     longest_streak: 4,
     today_read: false,

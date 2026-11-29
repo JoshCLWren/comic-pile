@@ -160,7 +160,7 @@ function StatBreakdowns({ stats }: { stats: ReaderStats }) {
           </span>
         </p>
         <p className="text-xs text-[var(--theme-text-dim)]">
-          Ratings are counted once per issue after corrections, separately from read actions.
+          All recorded ratings, counted once per issue after corrections and separately from read actions.
         </p>
       </section>
     </div>
@@ -228,10 +228,12 @@ export default function ReaderStatsPage() {
           {data.total_reads === 0 ? (
             <div className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 space-y-2">
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
-                No recorded reads in this period
+                {data.has_any_history ? 'No recorded reads in this period' : 'No recorded history yet'}
               </p>
               <p className="text-xs text-[var(--theme-text-muted)]">
-                Completed reads appear here after you mark an issue as read.
+                {data.has_any_history
+                  ? 'Try a longer range, or mark an issue as read to see it here.'
+                  : 'Your History is empty. Completed reads appear here after you mark an issue as read.'}
               </p>
               <Link to="/history" className="text-sm font-semibold underline decoration-dotted underline-offset-2">
                 View History
