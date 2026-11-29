@@ -638,6 +638,7 @@ describe('CustomCBLBuilder transactional replacement', () => {
       description: null,
       entries: existingList.entries.map((entry) => ({ ...entry, gate: undefined })),
     })
+    renderBuilder()
     await openReview()
     await userEvent.click(screen.getByTestId('confirm-replace'))
     await waitFor(() => expect(mocks.commitReplacement).toHaveBeenCalledTimes(1))
