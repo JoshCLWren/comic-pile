@@ -4,7 +4,8 @@
  * router. The inventory is coverage evidence, not a new routing source: every
  * family must resolve to the one canonical database resilience contract.
  *
- * `--check` verifies the checked-in inventory matches the live router.
+ * The inventory is built in memory from the router and validated by
+ * check_db_resilience_contract.mjs; nothing generated is committed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,8 @@ import {fileURLToPath} from 'node:url';
 import {METHODS as METHOD_ORDER, parseRouterRoutes} from './generate_live_route_census.mjs';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const INVENTORY_PATH = path.join('docs', 'api', 'db-resilience-inventory.json');
+/** Label for findings; the inventory is derived in memory and never committed. */
+export const INVENTORY_LABEL = 'db-resilience route-family inventory';
 export const ROUTER_PATH = path.join('native', 'roll-service', 'src', 'lib.rs');
 
 /** Handler-module prefixes grouped by the API families named in #6039. */
@@ -300,17 +302,5 @@ export function buildInventory(root = REPO_ROOT) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const built = buildInventory();
-  const target = path.join(REPO_ROOT, INVENTORY_PATH);
-  if (process.argv.includes('--check')) {
-    const checkedIn = JSON.parse(fs.readFileSync(target, 'utf8'));
-    if (JSON.stringify(checkedIn) !== JSON.stringify(built)) {
-      console.error('Database resilience inventory is stale; run without --check to regenerate.');
-      process.exitCode = 1;
-    } else {
-      console.log('Database resilience inventory matches the live router.');
-    }
-  } else {
-    fs.writeFileSync(target, `${JSON.stringify(built, null, 2)}\n`);
-    console.log(`Wrote ${INVENTORY_PATH} (${built.summary.covered_routes} routes).`);
-  }
+  console.log(`${INVENTORY_LABEL}: ${built.summary.covered_routes}/${built.summary.live_routes} routes in ${built.summary.family_count} families.`);
 }
