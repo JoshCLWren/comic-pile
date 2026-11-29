@@ -291,6 +291,17 @@ export default function RollPage() {
   // winner are untouched by this capture; a missing cover or reduced motion
   // simply skips the decorative expansion.
   const [coverFlight, setCoverFlight] = useState<CoverFlightState | null>(null)
+  // A durable settle signal for #6031: the die unmounts when Rate opens, so the
+  // exact face/issue that settled is mirrored on the persistent workspace.
+  const [rollSettleSignal, setRollSettleSignal] = useState<{
+    face: number
+    issueId: number | null
+    threadId: number | null
+  } | null>(null)
+
+  // One reduced-motion decision for the die, the cover flight and the spin
+  // settle path; every one of them reaches the same authoritative result.
+  const reducedMotion = prefersReducedMotion()
 
   const captureCoverFlight = useCallback((threadId: number): CoverFlightState | null => {
     if (prefersReducedMotion()) return null
@@ -363,6 +374,9 @@ export default function RollPage() {
     refetchBootstrap,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
+    getFaceArt: () => dieFaceArt,
+    getDieSides: () => displayDie,
+    reducedMotion,
   })
 
   const modals = useRollModals({
@@ -625,6 +639,9 @@ export default function RollPage() {
             workspace keeps its own region framing (issue #2712). */}
         <div
           data-testid="roll-workspace"
+          data-roll-settled-face={rollSettleSignal?.face ?? undefined}
+          data-roll-settled-issue-id={rollSettleSignal != null ? String(rollSettleSignal.issueId ?? '') : undefined}
+          data-roll-settled-thread-id={rollSettleSignal != null ? String(rollSettleSignal.threadId ?? '') : undefined}
           className={`flex min-h-0 flex-1 flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
@@ -767,7 +784,20 @@ export default function RollPage() {
                     hasRolled={hasRolled}
                     dieRef={mainDieRef}
                     faceArt={dieFaceArt}
-                    onRoll={actions.handleRoll}
+                    spin={actions.spin}
+                    onSettled={(token, face) => {
+                      setRollSettleSignal({
+                        face,
+                        issueId: actions.spin?.issueId ?? null,
+                        threadId: actions.spin?.threadId ?? null,
+                      })
+                      actions.handleSettled(token, face)
+                    }}
+                    reducedMotion={reducedMotion}
+                    onRoll={() => {
+                      setRollSettleSignal(null)
+                      actions.handleRoll()
+                    }}
                   />
                 ),
               }}

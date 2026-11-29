@@ -1,7 +1,7 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
-import type { DiceFaceArt } from '../../../components/diceTypes'
+import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroCameraDistance } from '../rollStageLayout'
 
@@ -15,6 +15,10 @@ interface RollDiceButtonProps {
   disabled?: boolean
   dieRef?: RefObject<HTMLButtonElement | null>
   faceArt?: readonly DiceFaceArt[] | null
+  /** Authoritative spin-to-face command; one token per activation (#6046). */
+  spin?: DiceSpinCommand | null
+  onSettled?: ((token: number, face: number) => void) | null
+  reducedMotion?: boolean
   onRoll: () => void
 }
 
@@ -33,6 +37,9 @@ export function RollDiceButton({
   disabled = false,
   dieRef,
   faceArt = null,
+  spin = null,
+  onSettled = null,
+  reducedMotion = false,
   onRoll,
 }: RollDiceButtonProps) {
   const displaySides = isDiceSide(sides) ? sides : 6
@@ -76,6 +83,9 @@ export function RollDiceButton({
             color={NIGHT_SHIFT_DIE_COLOR}
             faceArt={faceArt}
             cameraDistance={resolveHeroCameraDistance(displaySides)}
+            spin={spin}
+            onSettled={onSettled}
+            reducedMotion={reducedMotion}
           />
         </span>
       </button>
