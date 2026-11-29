@@ -348,11 +348,12 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await banner.getByTestId('recovery-fix-number-alias').focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/thread/${THREAD_ID}\\?issue=${ARC_LOCAL_ISSUE}`))
+  await page.getByTestId(`issue-card-trigger-${ARC_LOCAL_ISSUE}`).locator('button').first().click()
   const card = page.getByTestId('comic-issue-card').filter({ hasText: 'Synthetic Series #1' }).first()
   await expect(card.getByTestId('comic-issue-edit-alias')).toBeVisible()
 
   await card.getByTestId('comic-issue-edit-alias').click()
-  const editor = card.getByTestId('comic-issue-alias-editor')
+  const editor = page.getByTestId('comic-issue-alias-editor')
   await expect(editor.getByRole('button', { name: 'Save alias' })).toBeVisible()
   await editor.getByRole('textbox').fill('109')
   await editor.getByRole('button', { name: 'Save alias' }).click()
