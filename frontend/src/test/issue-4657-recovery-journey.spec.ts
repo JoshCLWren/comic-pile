@@ -50,7 +50,8 @@ function syntheticCard(issueId: number, state: SyntheticState) {
     status: 'unread',
     rating: null,
     mapping_state: state.mappingState,
-    has_confirmed_identity: false,
+    has_confirmed_identity: state.mappingState === 'confirmed',
+    comicvine_issue_id: state.mappingState === 'confirmed' ? '880109' : null,
     issue_number_alias: alias,
     provider_issue_number: issueId === ARC_LOCAL_ISSUE ? '109' : '105',
   }
@@ -355,15 +356,6 @@ async function openReader(page: Page): Promise<void> {
 
 test('synthetic arc-local alias and exact match are reached from the Reading List', async ({ page }) => {
   const state = initialState()
-  page.on('console', (message) => {
-    if (message.type() !== 'error') return
-    void Promise.all(message.args().map((arg) => arg.jsonValue().catch(() => null)))
-      .then((values) => console.log('SYNTHETIC CONSOLE', JSON.stringify(values).slice(0, 1600)))
-  })
-  page.on('pageerror', (error) => console.log('SYNTHETIC PAGEERROR', error.message.slice(0, 400)))
-  page.on('request', (request) => {
-    if (request.method() !== 'GET') console.log('SYNTHETIC REQUEST', request.method(), request.url())
-  })
   await installSyntheticApi(page, state)
   await openReader(page)
 
@@ -390,11 +382,9 @@ test('synthetic arc-local alias and exact match are reached from the Reading Lis
   await editor.getByRole('textbox').fill('109')
   const aliasWrite = page.waitForResponse(
     (response) => response.url().includes(`/api/v2/issues/${ARC_LOCAL_ISSUE}`) && response.request().method() === 'PATCH',
-    { timeout: 5000 },
-  ).catch(() => null)
+  )
   await editor.getByRole('button', { name: 'Save alias' }).click()
   await aliasWrite
-  console.log('SYNTHETIC STATE', JSON.stringify(state))
   await expect(page.getByTestId('comic-issue-alias-number')).toContainText('109')
   expect(state.alias).toBe('109')
 
