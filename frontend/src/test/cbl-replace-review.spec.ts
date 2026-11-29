@@ -559,7 +559,6 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Same Name Source/ }).click()
     await expect(page.getByTestId('cbl-replace-review')).toContainText(`Reading List #${firstListId}`)
-    await page.getByTestId('confirm-manual-removals').locator('input').check()
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
@@ -597,6 +596,13 @@ test.describe('CBL replacement review', () => {
     }
     const commits: CommitCapture[] = []
     const undos: UndoCapture[] = []
+    seedCblSourceFixture({
+      source,
+      issues: [
+        { issueId: firstIssueId, seriesName: firstTitle, issueNumber: '1', comicvineIssueId: '4053-1', comicvineSeriesId: '4053' },
+        { issueId: secondIssueId, seriesName: secondTitle, issueNumber: '1', comicvineIssueId: '4053-2', comicvineSeriesId: '4053' },
+      ],
+    })
     const state: ReplacementState = {
       source,
       targetListId: listId,
