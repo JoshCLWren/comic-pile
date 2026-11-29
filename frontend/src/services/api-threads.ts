@@ -16,6 +16,11 @@ import type {
   ThreadQueryParams,
 } from '../types'
 
+// The backend still requires `format` on thread writes until #6128 lands.
+// Keep it out of UI state and boundary types, and supply a neutral value only
+// at this transport edge. Remove this shim when #6128 merges.
+const CURRENT_BACKEND_THREAD_FORMAT = 'issue';
+
 /**
  * Build the thread service bound to an HTTP client.
  *
@@ -59,7 +64,11 @@ export function createThreadsApi(client: HttpClient) {
       return response
     },
     get: (id: number) => client.get<Thread>(`/v1/threads/${id}`),
-    create: (data: ThreadCreatePayload) => client.post<Thread, ThreadCreatePayload>('/v2/threads', data),
+    create: (data: ThreadCreatePayload) =>
+      client.post<Thread, ThreadCreatePayload & { format: string }>('/v2/threads', {
+        ...data,
+        format: CURRENT_BACKEND_THREAD_FORMAT,
+      }),
     /**
      * AIP-134 partial update on the canonical v2 Thread resource. The field mask
      * is derived from the keys the caller actually supplied, so an omitted field
@@ -135,10 +144,13 @@ export function createThreadsApi(client: HttpClient) {
      * method, so it never competes with `GET /v2/threads`'s filter/search.
      */
     checkPotentialDuplicates: (data: CheckPotentialDuplicatesRequest) =>
-      client.post<CheckPotentialDuplicatesResponse, CheckPotentialDuplicatesRequest>(
-        '/v2/threads:checkDuplicates',
-        data,
-      ),
+      client.post<
+        CheckPotentialDuplicatesResponse,
+        CheckPotentialDuplicatesRequest & { format: string }
+      >('/v2/threads:checkDuplicates', {
+        ...data,
+        format: CURRENT_BACKEND_THREAD_FORMAT,
+      }),
   }
 }
 
