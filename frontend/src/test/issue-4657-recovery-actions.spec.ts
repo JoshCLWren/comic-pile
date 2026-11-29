@@ -47,7 +47,7 @@ function syntheticReader(listId: number, name: string): ReadingListReader {
               thread_title: 'Synthetic Prerequisite',
               issue_number: '105',
               label: 'Reader prerequisite: waiting on Synthetic Prerequisite #105',
-              list_id: listId,
+              list_id: null,
             },
           ],
         },
@@ -181,6 +181,7 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('authored-order-conflict')).toBeVisible()
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).not.toBe('reading-list-entry')
   await expect(rows.nth(0)).toContainText('#109')
   await expect(rows.nth(1)).toContainText('#105')
 
