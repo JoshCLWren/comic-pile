@@ -104,6 +104,24 @@ describe('ReaderStatsPage (#5694)', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('distinguishes a reader with no History from an empty period', async () => {
+    getMock.mockResolvedValue(stats({
+      has_any_history: false,
+      total_reads: 0,
+      distinct_issues: 0,
+      calendar: stats().calendar.map((day) => ({ ...day, reads: 0 })),
+      top_series: [],
+      rated_issues: 0,
+      average_rating: null,
+    }))
+
+    renderPage()
+
+    expect(await screen.findByText('No recorded history yet')).toBeDefined()
+    expect(screen.queryByText('No recorded reads in this period')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('keeps a failed load distinct from an empty period and recovers on Retry', async () => {
     getMock
       .mockRejectedValueOnce(new Error('network down'))

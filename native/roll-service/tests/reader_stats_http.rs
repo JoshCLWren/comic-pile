@@ -309,6 +309,7 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     assert_eq!(body["from"], "2026-11-03");
     assert_eq!(body["to"], "2026-11-06");
     assert_eq!(body["timezone"], "UTC");
+    assert_eq!(body["has_any_history"], true, "{body}");
     assert_eq!(body["total_reads"], 2, "{body}");
     assert_eq!(body["distinct_issues"], 2, "{body}");
     assert_eq!(reads_on(&body, "2026-11-03"), 1);
@@ -332,6 +333,7 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(empty["has_any_history"], true, "{empty}");
     assert_eq!(empty["total_reads"], 0);
     assert_eq!(empty["distinct_issues"], 0);
     assert_eq!(empty["longest_streak"], 0);
@@ -347,7 +349,21 @@ async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
     assert_eq!(status, StatusCode::OK, "{foreign}");
     assert_eq!(foreign["total_reads"], 1);
     assert_eq!(foreign["distinct_issues"], 1);
+    assert_eq!(foreign["has_any_history"], true, "{foreign}");
     assert_eq!(foreign["top_series"][0]["thread_id"], other_thread);
+
+    // A reader with no History at all is distinct from a reader with an empty
+    // selected period, so the UI can tell the two states apart (#5694).
+    let (fresh_token, fresh_csrf, _) = register(&state, "stats_fresh").await;
+    let (status, fresh) = send(
+        &state,
+        (fresh_token.as_str(), fresh_csrf.as_str()),
+        "/api/v2/readerStats?from=2026-11-03&to=2026-11-06&timezone=UTC",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fresh}");
+    assert_eq!(fresh["total_reads"], 0, "{fresh}");
+    assert_eq!(fresh["has_any_history"], false, "{fresh}");
 }
 
 #[tokio::test]
