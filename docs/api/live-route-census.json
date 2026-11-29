@@ -24,7 +24,7 @@
     "v1_with_owner": 33,
     "v1_needing_owner": 0,
     "unknown_ingress": 0,
-    "first_party_call_sites": 925,
+    "first_party_call_sites": 964,
     "stale_aip_baseline_entries": 4
   },
   "routes": [
@@ -117,9 +117,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-cbl-sources.ts"
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5712,
@@ -264,9 +265,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-cbl-sources.ts"
+        "frontend/src/services/api-cbl-sources.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5714,
@@ -373,9 +375,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-threads.ts"
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 4,
+      "caller_count": 5,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -445,9 +448,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-threads.ts"
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 4,
+      "caller_count": 5,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -467,9 +471,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-threads.ts"
+        "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 5,
+      "caller_count": 6,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5704,
@@ -490,9 +495,10 @@
       "consumers": [
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
-        "frontend/src/test/cbl-replace-review.spec.ts"
+        "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 7,
+      "caller_count": 8,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
@@ -515,12 +521,13 @@
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 27,
+      "caller_count": 28,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5701,
@@ -543,12 +550,13 @@
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 25,
+      "caller_count": 26,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5707,
@@ -571,12 +579,13 @@
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 25,
+      "caller_count": 26,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -599,12 +608,13 @@
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/api-threads.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-auth-failure-isolation.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 25,
+      "caller_count": 26,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5958,
@@ -624,9 +634,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx"
       ],
-      "caller_count": 4,
+      "caller_count": 5,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
@@ -777,10 +788,11 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-dependencies.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/useReadingBoundaries.request-budget.test.tsx"
       ],
-      "caller_count": 5,
+      "caller_count": 6,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5709,
@@ -843,12 +855,13 @@
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
         "frontend/src/test/issue-3429-bootstrap-recovery.spec.ts",
         "frontend/src/test/issue-3575-history-filters.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/ui-audit/stabilize.ts",
         "frontend/src/unit/api-activity.test.ts",
         "frontend/src/unit/coreRouteRequestBudget.test.tsx",
         "frontend/src/unit/ui-audit-stabilize.test.ts"
       ],
-      "caller_count": 11,
+      "caller_count": 12,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4822,
@@ -883,6 +896,7 @@
         "frontend/src/test/issue-2298-crossover-reading-order.spec.ts",
         "frontend/src/test/issue-3268-threads-route-redirect.spec.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/issue-5435-bulk-queue-exclusions.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
@@ -894,7 +908,7 @@
         "frontend/src/unit/api.test.ts",
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
-      "caller_count": 30,
+      "caller_count": 31,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
@@ -1006,6 +1020,7 @@
         "frontend/src/test/auth-fixtures.ts",
         "frontend/src/test/fixtures.ts",
         "frontend/src/test/issue-4527-roll-snoozes.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/network-budget/auth-public.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/shared-issue-reader.spec.ts",
@@ -1021,7 +1036,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/ui-audit-stabilize.test.ts"
       ],
-      "caller_count": 36,
+      "caller_count": 37,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4459,
@@ -1127,9 +1142,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-comicvine.ts"
+        "frontend/src/services/api-comicvine.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
@@ -1148,9 +1164,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-comicvine.ts"
+        "frontend/src/services/api-comicvine.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
@@ -1319,9 +1336,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-comicvine.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-comicvine.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
@@ -1364,9 +1382,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-comicvine.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-comicvine.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4835,
@@ -2385,11 +2404,12 @@
       "consumers": [
         "frontend/src/services/api-identity.ts",
         "frontend/src/test/issue-4503-request-budget.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/unit/api-identity.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 9,
+      "caller_count": 10,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
@@ -2542,9 +2562,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
@@ -2564,9 +2585,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
@@ -2586,9 +2608,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
@@ -2608,9 +2631,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issue-duplicate-reconciliation.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-issue-duplicate-reconciliation.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4653,
@@ -2675,9 +2699,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-issues.ts"
+        "frontend/src/services/api-issues.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
@@ -2696,9 +2721,10 @@
       "runtime": "native-rust",
       "runtime_source": "native-router",
       "consumers": [
-        "frontend/src/services/api-issues.ts"
+        "frontend/src/services/api-issues.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 1,
+      "caller_count": 2,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": null,
@@ -2721,6 +2747,7 @@
         "frontend/src/services/issueCardsApi.ts",
         "frontend/src/services/nativeRollMutationApi.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/p0-native-issue-verification.spec.ts",
         "frontend/src/test/shared-issue-reader.spec.ts",
@@ -2730,7 +2757,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
-      "caller_count": 14,
+      "caller_count": 17,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4443,
@@ -2752,6 +2779,7 @@
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/issueCardsApi.ts",
         "frontend/src/services/nativeRollMutationApi.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-native-issue-verification.spec.ts",
         "frontend/src/test/shared-issue-reader.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
@@ -2761,7 +2789,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
-      "caller_count": 23,
+      "caller_count": 26,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
@@ -2785,6 +2813,7 @@
         "frontend/src/services/nativeRollMutationApi.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-native-issue-verification.spec.ts",
         "frontend/src/test/shared-issue-reader.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
@@ -2794,7 +2823,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
-      "caller_count": 26,
+      "caller_count": 29,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4443,
@@ -2816,6 +2845,7 @@
         "frontend/src/services/api-issues.ts",
         "frontend/src/services/issueCardsApi.ts",
         "frontend/src/services/nativeRollMutationApi.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-native-issue-verification.spec.ts",
         "frontend/src/test/shared-issue-reader.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
@@ -2825,7 +2855,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollResourcesApi.test.ts"
       ],
-      "caller_count": 22,
+      "caller_count": 25,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3068,9 +3098,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-threads.test.ts"
       ],
-      "caller_count": 3,
+      "caller_count": 4,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
@@ -3113,12 +3144,13 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-reading-boundaries.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/queue-boundary-retry.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/useReadingBoundaries.request-budget.test.tsx"
       ],
-      "caller_count": 9,
+      "caller_count": 10,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4335,
@@ -3138,12 +3170,13 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-reading-graph.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/reading-mode-acceptance.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/coreRouteRequestBudget.test.tsx"
       ],
-      "caller_count": 5,
+      "caller_count": 6,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3186,10 +3219,11 @@
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/custom-cbl-create-cycle.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 9,
+      "caller_count": 10,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3213,12 +3247,13 @@
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
         "frontend/src/test/issue-4657-recovery-actions.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/issue-5435-bulk-queue-exclusions.spec.ts",
         "frontend/src/test/reading-plan-reader.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 12,
+      "caller_count": 13,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3241,10 +3276,11 @@
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/reading-list-discovery.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts"
       ],
-      "caller_count": 14,
+      "caller_count": 17,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
@@ -3264,9 +3300,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
-        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts"
+        "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts"
       ],
-      "caller_count": 7,
+      "caller_count": 9,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5435,
@@ -3289,11 +3326,12 @@
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-confirm.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/reading-list-discovery.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 19,
+      "caller_count": 22,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3315,10 +3353,11 @@
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/cbl-replace-review.spec.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 16,
+      "caller_count": 19,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3339,10 +3378,11 @@
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-custom-cbl.test.ts",
         "frontend/src/unit/continuityIdentityRequestBudget.test.tsx"
       ],
-      "caller_count": 15,
+      "caller_count": 18,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3470,9 +3510,10 @@
       "consumers": [
         "frontend/src/services/api-custom-cbl.ts",
         "frontend/src/test/custom-cbl-delete-prerequisite-survival.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/reading-plan-reader.spec.ts"
       ],
-      "caller_count": 3,
+      "caller_count": 4,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,
@@ -3782,10 +3823,11 @@
       "consumers": [
         "frontend/src/services/api-dependency-groups.ts",
         "frontend/src/test/core-views-request-budget.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-dependency-groups.test.ts"
       ],
-      "caller_count": 6,
+      "caller_count": 7,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4841,
@@ -4010,6 +4052,7 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/rollBootstrapApi.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-roll-selection.spec.ts",
         "frontend/src/test/reading-mode-acceptance.spec.ts",
         "frontend/src/unit/api.test.ts",
@@ -4017,7 +4060,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollBootstrapTimezone.test.ts"
       ],
-      "caller_count": 18,
+      "caller_count": 19,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
@@ -4037,6 +4080,7 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/rollBootstrapApi.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/p0-roll-selection.spec.ts",
         "frontend/src/test/reading-mode-acceptance.spec.ts",
@@ -4045,7 +4089,7 @@
         "frontend/src/unit/nativeV2Client.test.ts",
         "frontend/src/unit/rollBootstrapTimezone.test.ts"
       ],
-      "caller_count": 19,
+      "caller_count": 20,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5708,
@@ -4375,9 +4419,10 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-series-mapping.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-series-mapping.test.ts"
       ],
-      "caller_count": 2,
+      "caller_count": 3,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4844,
@@ -4397,10 +4442,11 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-series-mapping.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-proxy.test.ts",
         "frontend/src/unit/api-series-mapping.test.ts"
       ],
-      "caller_count": 4,
+      "caller_count": 5,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5716,
@@ -4759,6 +4805,7 @@
         "frontend/src/test/helpers.ts",
         "frontend/src/test/issue-2725-queue-virtualization-blank-region.spec.ts",
         "frontend/src/test/issue-4503-request-budget.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/test/night-shift-visual-identity.spec.ts",
         "frontend/src/test/p0-auth-outage-recovery.spec.ts",
         "frontend/src/test/p0-snooze-unsnooze.spec.ts",
@@ -4769,7 +4816,7 @@
         "frontend/src/unit/coreRouteRequestBudget.test.tsx",
         "frontend/src/unit/nativeV2Client.test.ts"
       ],
-      "caller_count": 27,
+      "caller_count": 28,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4342,
@@ -4789,10 +4836,11 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-threads.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/api-auth-v2.test.ts",
         "frontend/src/unit/api-threads.test.ts"
       ],
-      "caller_count": 8,
+      "caller_count": 9,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5703,
@@ -4812,10 +4860,11 @@
       "runtime_source": "native-router",
       "consumers": [
         "frontend/src/services/api-issues.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-issues-coverage.test.ts"
       ],
-      "caller_count": 4,
+      "caller_count": 5,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 5706,
@@ -4860,12 +4909,13 @@
         "frontend/src/test/fixtures.ts",
         "frontend/src/test/helpers.ts",
         "frontend/src/test/issue-3626-creator-issue-deep-link.spec.ts",
+        "frontend/src/test/issue-4657-recovery-journey.spec.ts",
         "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
         "frontend/src/unit/api-issues-coverage.test.ts",
         "frontend/src/unit/api-issues.test.ts",
         "frontend/src/unit/api.test.ts"
       ],
-      "caller_count": 23,
+      "caller_count": 24,
       "ingress_destination": "/api/native_api.rs",
       "ingress_source": "vercel-route",
       "owner_issue": 4684,

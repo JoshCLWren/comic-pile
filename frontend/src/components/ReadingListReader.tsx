@@ -123,23 +123,9 @@ export function ReadingListReader({
         <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
           {firstActionable.explanation?.blocking_reasons?.[0] ?? availabilityLabel(firstActionable.availability)}
         </p>
-        <RecoveryActionLinks links={readingRecoveryLinks({
-          listId,
-          threadId: firstActionable.thread_id,
-          issueId: firstActionable.issue_id,
-          authoredIssueNumber: firstActionable.issue_number,
-          mappingState: cardsByIssue.get(firstActionable.issue_id)?.mapping_state,
-          hasConfirmedIdentity: cardsByIssue.get(firstActionable.issue_id)?.has_confirmed_identity,
-          issueNumberAlias: cardsByIssue.get(firstActionable.issue_id)?.issue_number_alias,
-          providerIssueNumber: cardsByIssue.get(firstActionable.issue_id)?.provider_issue_number,
-          reasons: firstActionable.explanation?.blocking_reasons,
-          blockers: firstActionable.explanation?.blocking_dependencies?.map((dependency) => ({
-            label: dependency.label,
-            threadId: dependency.thread_id,
-            issueId: dependency.issue_id,
-            listId: dependency.list_id,
-          })),
-        })} />
+        <RecoveryActionLinks links={readingRecoveryLinks(
+          recoveryContext(listId, firstActionable, cardsByIssue.get(firstActionable.issue_id)),
+        )} />
       </div>
     )}
     {recoveryEnabled && (
@@ -162,23 +148,9 @@ export function ReadingListReader({
         {entry.skipped && <p className="text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
         <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
         {recoveryEnabled && (
-          <RecoveryActionLinks links={readingRecoveryLinks({
-            listId,
-            threadId: entry.thread_id,
-            issueId: entry.issue_id,
-            authoredIssueNumber: entry.issue_number,
-            mappingState: cardsByIssue.get(entry.issue_id)?.mapping_state,
-            hasConfirmedIdentity: cardsByIssue.get(entry.issue_id)?.has_confirmed_identity,
-            issueNumberAlias: cardsByIssue.get(entry.issue_id)?.issue_number_alias,
-            providerIssueNumber: cardsByIssue.get(entry.issue_id)?.provider_issue_number,
-            reasons: entry.explanation?.blocking_reasons,
-            blockers: entry.explanation?.blocking_dependencies?.map((dependency) => ({
-              label: dependency.label,
-              threadId: dependency.thread_id,
-              issueId: dependency.issue_id,
-              listId: dependency.list_id,
-            })),
-          })} />
+          <RecoveryActionLinks links={readingRecoveryLinks(
+            recoveryContext(listId, entry, cardsByIssue.get(entry.issue_id)),
+          )} />
         )}
         <ReaderIssueActions issueId={entry.issue_id} threadId={entry.thread_id} issueNumber={entry.issue_number} isRead={entry.status === 'read'} available={entry.availability === 'available'} availability={entry.availability} seriesTitle={entry.series_name} card={cardsByIssue.get(entry.issue_id)} />
       </li>)}
