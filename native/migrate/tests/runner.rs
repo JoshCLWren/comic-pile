@@ -318,6 +318,9 @@ async fn release_list_backfill_preserves_subscriptions_and_requires_unambiguous_
     client
         .batch_execute(
             "INSERT INTO users (id, username) VALUES (3874, 'release-owner'), (3875, 'other-owner');
+             -- This fixture models an Alembic-managed database before the Rust
+             -- runner applies the pending migrations, so `format` is still NOT
+             -- NULL here; the inert-column migration is applied by run() below.
              INSERT INTO threads
                (id, user_id, title, format, issues_remaining, queue_position, status)
              VALUES (387400, 3874, 'Release thread', 'Comic', 0, 1, 'active');

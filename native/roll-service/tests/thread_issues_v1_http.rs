@@ -937,7 +937,10 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     assert_eq!(body["reading_progress"], "in_progress");
     assert_eq!(body["next_unread_issue_number"], "4");
     assert_eq!(body["queue_position"], 1);
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
     assert_eq!(body["blocking_reasons"], json!([]));
     assert_eq!(body["manual_creator_credits"], json!([]));
     let rows = positions(&conn, thread).await;
@@ -1219,7 +1222,10 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     assert_eq!(body["issues_remaining"], 3);
     assert_eq!(body["reading_progress"], "in_progress");
     assert_eq!(body["queue_position"], 1);
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format field must be absent"
+    );
     let rows = positions(&conn, thread).await;
     assert_eq!(rows[0].2, "read");
     assert_eq!(rows[1].2, "unread");

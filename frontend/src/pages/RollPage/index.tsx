@@ -364,7 +364,6 @@ export default function RollPage() {
       const threadMetadata: ThreadMetadata = {
         id: response.thread_id,
         title: response.title,
-        format: response.format,
         issues_remaining: response.issues_remaining,
         queue_position: response.queue_position,
         total_issues: response.total_issues,

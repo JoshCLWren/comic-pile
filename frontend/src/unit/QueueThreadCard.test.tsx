@@ -103,7 +103,6 @@ function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListIt
   return {
     id: 1,
     title: 'Test Thread',
-    format: 'Comic',
     issues_remaining: 5,
     total_issues: 10,
     next_unread_issue_number: null,
@@ -667,10 +666,10 @@ describe('QueueThreadCard', () => {
     unmount()
   })
 
-  it('renders format label', () => {
-    const thread = createMockThread({ format: 'Trade Paperback' })
+  it('does not render the retired format label', () => {
+    const thread = createMockThread({})
     renderCard(thread)
-    expect(screen.getByText('Trade Paperback')).toBeInTheDocument()
+    expect(screen.queryByText('Trade Paperback')).not.toBeInTheDocument()
   })
 
   it('renders series metadata for a fully mapped series with year, volume, and publisher', () => {
