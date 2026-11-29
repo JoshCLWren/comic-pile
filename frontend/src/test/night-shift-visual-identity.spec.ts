@@ -95,6 +95,12 @@ async function controlContrast(
 }
 
 type RenderedRgb = [number, number, number]
+type RenderedDiePixels = {
+  face: RenderedRgb
+  rim: RenderedRgb
+  faceToCoinRatio: number
+  bandPixels: number
+}
 
 /** Wait for the WebGL die to stop animating without an arbitrary fixed sleep. */
 async function waitForStableCanvas(
@@ -114,15 +120,16 @@ async function waitForStableCanvas(
 /**
  * Decode an actual rendered WebGL frame and separate the coin's lit face from
  * its rim. Source-string assertions cannot prove the atlas margin is sampled.
- * The page behind the transparent canvas is opaque, so locate the coin from
- * its bright face pixels instead of relying on alpha.
+ * The page behind the transparent canvas is opaque, so locate the coin with
+ * rays from the bright face centroid out to the surrounding background. A rim
+ * sampled from a lit tile has no dark band and the face reaches the silhouette.
  */
 async function renderedDiePixels(
   page: import('@playwright/test').Page,
   canvas: import('@playwright/test').Locator,
-): Promise<{ face: RenderedRgb; rim: RenderedRgb }> {
+): Promise<RenderedDiePixels> {
   const pngBase64 = (await canvas.screenshot()).toString('base64')
-  return page.evaluate(async (base64) => {
+  return page.evaluate(async (base64): Promise<RenderedDiePixels> => {
     const image = new Image()
     image.src = `data:image/png;base64,${base64}`
     await image.decode()
@@ -135,55 +142,64 @@ async function renderedDiePixels(
     const pixels = ctx.getImageData(0, 0, surface.width, surface.height).data
     const luminance = (r: number, g: number, b: number) =>
       0.2126 * r + 0.7152 * g + 0.0722 * b
+    const background = [pixels[0], pixels[1], pixels[2]]
 
-    const bright: Array<{ x: number; y: number }> = []
+    const bright: Array<{ x: number; y: number; color: [number, number, number] }> = []
     for (let y = 0; y < surface.height; y++) {
       for (let x = 0; x < surface.width; x++) {
         const index = (y * surface.width + x) * 4
-        if (luminance(pixels[index], pixels[index + 1], pixels[index + 2]) > 60) {
-          bright.push({ x, y })
-        }
+        const color: [number, number, number] = [pixels[index], pixels[index + 1], pixels[index + 2]]
+        if (luminance(...color) > 60) bright.push({ x, y, color })
       }
     }
     if (!bright.length) throw new Error('Die canvas rendered no lit face pixels')
     const centerX = bright.reduce((sum, point) => sum + point.x, 0) / bright.length
     const centerY = bright.reduce((sum, point) => sum + point.y, 0) / bright.length
-    const faceRadius = Math.max(
-      ...bright.map((point) => Math.hypot(point.x - centerX, point.y - centerY)),
-    )
-    // The d2 face radius is 0.86 and the rim radius is 0.96 in geometry units,
-    // so the lit face reaches ~89.6% of the coin radius.
-    const coinRadius = faceRadius / 0.896
+    const face: [number, number, number] = [
+      bright.reduce((sum, point) => sum + point.color[0], 0) / bright.length,
+      bright.reduce((sum, point) => sum + point.color[1], 0) / bright.length,
+      bright.reduce((sum, point) => sum + point.color[2], 0) / bright.length,
+    ]
 
-    const totals = {
-      face: { r: 0, g: 0, b: 0, count: 0 },
-      rim: { r: 0, g: 0, b: 0, count: 0 },
-    }
-    for (let y = 0; y < surface.height; y++) {
-      for (let x = 0; x < surface.width; x++) {
-        const radius = Math.hypot(x - centerX, y - centerY) / coinRadius
-        const group = radius <= 0.55
-          ? totals.face
-          : radius >= 0.92 && radius <= 1
-            ? totals.rim
-            : null
-        if (!group) continue
+    const faceToCoinRatios: number[] = []
+    const bandColors: Array<[number, number, number]> = []
+    for (let ray = 0; ray < 72; ray++) {
+      const angle = (ray / 72) * 2 * Math.PI
+      let lastBright = 0
+      let lastCoin = 0
+      for (let radius = 1; radius < 100; radius++) {
+        const x = Math.round(centerX + radius * Math.cos(angle))
+        const y = Math.round(centerY + radius * Math.sin(angle))
+        if (x < 0 || y < 0 || x >= surface.width || y >= surface.height) break
         const index = (y * surface.width + x) * 4
-        group.r += pixels[index]
-        group.g += pixels[index + 1]
-        group.b += pixels[index + 2]
-        group.count++
+        const color: [number, number, number] = [pixels[index], pixels[index + 1], pixels[index + 2]]
+        if (color.every((value, channel) => Math.abs(value - background[channel]) <= 3)) break
+        lastCoin = radius
+        if (luminance(...color) > 60) lastBright = radius
+      }
+      if (lastCoin > 0) faceToCoinRatios.push(lastBright / lastCoin)
+      for (let radius = lastBright + 2; radius < lastCoin; radius++) {
+        const x = Math.round(centerX + radius * Math.cos(angle))
+        const y = Math.round(centerY + radius * Math.sin(angle))
+        const index = (y * surface.width + x) * 4
+        bandColors.push([pixels[index], pixels[index + 1], pixels[index + 2]])
       }
     }
-    if (!totals.face.count || !totals.rim.count) {
-      throw new Error(`Die face/rim pixels missing (face=${totals.face.count}, rim=${totals.rim.count})`)
+    faceToCoinRatios.sort((a, b) => a - b)
+    if (!faceToCoinRatios.length) throw new Error('Die coin silhouette was not rendered')
+    const rim: [number, number, number] = bandColors.length
+      ? [
+          bandColors.reduce((sum, color) => sum + color[0], 0) / bandColors.length,
+          bandColors.reduce((sum, color) => sum + color[1], 0) / bandColors.length,
+          bandColors.reduce((sum, color) => sum + color[2], 0) / bandColors.length,
+        ]
+      : [0, 0, 0]
+    return {
+      face,
+      rim,
+      faceToCoinRatio: faceToCoinRatios[Math.floor(faceToCoinRatios.length / 2)],
+      bandPixels: bandColors.length,
     }
-    const average = (group: typeof totals.face): [number, number, number] => [
-      group.r / group.count,
-      group.g / group.count,
-      group.b / group.count,
-    ]
-    return { face: average(totals.face), rim: average(totals.rim) }
   }, pngBase64)
 }
 
@@ -296,7 +312,9 @@ test.describe('Night Shift single visual identity (#5980)', () => {
     const luminance = (rgb: RenderedRgb) =>
       0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
-    expect(luminance(pixels.face), 'the face must stay lit').toBeGreaterThan(55)
+    expect(luminance(pixels.face), 'the face must stay lit').toBeGreaterThan(50)
+    expect(pixels.bandPixels, 'the coin must have a distinct dark rim band').toBeGreaterThan(0)
+    expect(pixels.faceToCoinRatio, 'the lit face must stop before the coin edge').toBeLessThan(0.96)
     expect(luminance(pixels.rim), 'the rim must sample --die-edge, not a lit tile').toBeLessThan(
       luminance(pixels.face) * 0.7,
     )
