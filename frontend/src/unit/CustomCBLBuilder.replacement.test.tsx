@@ -655,6 +655,7 @@ describe('CustomCBLBuilder transactional replacement', () => {
     // the same owned list; the snapshot must survive that remount.
     cleanup()
     renderBuilder(vi.fn(), { initialListId: 9 })
+    await screen.findByText('Starman #55')
     expect(screen.getByTestId('undo-replacement')).toBeInTheDocument()
     await user.click(screen.getByTestId('undo-replacement'))
     await waitFor(() => expect(mocks.undoReplacement).toHaveBeenCalledTimes(1))
