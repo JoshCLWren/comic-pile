@@ -31,9 +31,9 @@ export function numericIssueNumber(value: string): number | null {
 }
 
 /**
- * Find adjacent authored placements where a higher number precedes a lower
- * one. Provider numbering may refine the comparison but never overrides the
- * authored sequence: the list stays exactly as the reader saved it.
+ * Find consecutive placements within each series where a higher number
+ * precedes a lower one. Provider numbering may refine the comparison but never
+ * overrides the authored sequence: the list stays exactly as the reader saved it.
  */
 export function findAuthoredOrderConflicts(
   entries: readonly AuthoredOrderEntry[],
