@@ -592,12 +592,15 @@ export default function RollPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    // The shell owns viewport padding and bottom-nav clearance. Roll fills the
+    // remaining dynamic viewport so the measured die stage cannot create a
+    // manufactured second screen; genuinely short/zoomed states still scroll
+    // naturally inside this region (issues #6027/#6045).
+    <div className="flex h-[calc(100dvh-8rem)] min-h-0 flex-col overflow-y-auto md:h-[calc(100dvh-3rem)]">
       <RollHeader
         bootstrap={bootstrap}
         currentDie={selectedDie}
         dieSize={dieSize}
-        displayDie={displayDie}
         snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
@@ -622,7 +625,7 @@ export default function RollPage() {
             workspace keeps its own region framing (issue #2712). */}
         <div
           data-testid="roll-workspace"
-          className={`flex-1 flex flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
+          className={`flex min-h-0 flex-1 flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
@@ -641,7 +644,7 @@ export default function RollPage() {
           {state.isRatingView && !manualReadOpen && coverFlight ? (
             <CoverFlight flight={coverFlight} onDone={finishCoverFlight} />
           ) : null}
-          <div className="flex-1 flex flex-col">
+          <div className="flex min-h-0 flex-1 flex-col">
             {manualReadOpen && state.selectedThread ? (
               <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
                 <DirectReadIssuePanel

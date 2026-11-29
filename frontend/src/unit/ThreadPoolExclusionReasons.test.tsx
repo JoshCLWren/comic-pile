@@ -54,6 +54,7 @@ describe('Retired Roll exclusion details (#4441)', () => {
     const onThreadClick = vi.fn()
     mount({ pool: [eligible], onThreadClick })
 
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
     fireEvent.click(screen.getByRole('button', { name: /Die face 1: Planetary/i }))
     expect(onThreadClick).toHaveBeenCalledWith(eligible)
   })
@@ -92,9 +93,12 @@ describe('Retired Roll exclusion details (#4441)', () => {
     const onThreadClick = vi.fn()
     mount({ pool: [eligible], onThreadClick })
 
-    fireEvent.keyDown(screen.getByRole('button', { name: /Die face 1: Planetary/i }), {
-      key: 'Enter',
-    })
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    const candidate = screen.getByRole('button', { name: /Die face 1: Planetary/i })
+    // A native button owns Enter/Space activation; no custom key handler is
+    // needed once the retired div-based cover is gone (#6045).
+    expect(candidate.tagName).toBe('BUTTON')
+    fireEvent.click(candidate)
     expect(onThreadClick).toHaveBeenCalledWith(eligible)
   })
 
