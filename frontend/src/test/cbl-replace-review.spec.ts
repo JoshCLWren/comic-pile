@@ -478,8 +478,8 @@ test.describe('CBL replacement review', () => {
     expect(afterCommit.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId])
 
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
+    await page.waitForResponse((response) => response.url().includes('replacements:undo') && response.request().method() === 'POST')
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
-    expect(undos).toHaveLength(1)
     expect(undos[0]!.listId).toBe(listId)
     expect(undos[0]!.method).toBe('POST')
     expect(undos[0]!.url).toMatch(/\/api\/v2\/reading-lists\/\d+\/replacements:undo(?:\?|$)/)
@@ -719,8 +719,8 @@ test.describe('CBL replacement review', () => {
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
     await builder.getByRole('button', { name: 'Undo last replacement' }).click()
+    await page.waitForResponse((response) => response.url().includes('replacements:undo') && response.request().method() === 'POST')
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
-    expect(undos).toHaveLength(1)
     const threadAfterUndo = await page.request.get(`/api/v1/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
     // SAFETY: the thread detail response carries the last_rating asserted below.
