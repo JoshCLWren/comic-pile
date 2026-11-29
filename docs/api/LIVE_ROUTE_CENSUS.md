@@ -13,7 +13,7 @@ node scripts/generate_live_route_census.mjs --check      # CI drift gate
 
 ## Coverage summary
 
-- Live API routes: 219 (v1 33, v2 183, unversioned 3).
+- Live API routes: 220 (v1 33, v2 184, unversioned 3).
 - v1 routes with a named retirement owner: 33.
 - v1 routes needing an owner issue: 0 (visible baseline debt, not a pass).
 - Routes with unresolved production ingress: 0.
