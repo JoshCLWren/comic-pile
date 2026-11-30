@@ -22,8 +22,10 @@ function IssueLabel({ issue }: { issue: BoundaryIssue }) {
 
 /** An owned issue gets a covered shared action that fetches only when opened. */
 function BoundaryIssueActions({ issue, card }: { issue: BoundaryIssue; card?: IssueCard | null }) {
+  const canonicalIssueId = Number.isInteger(issue.issue_id) && issue.issue_id > 0 ? issue.issue_id : null
+  if (canonicalIssueId == null) return null
   return <CompactIssueCardTrigger
-    issueId={issue.issue_id}
+    issueId={canonicalIssueId}
     card={card}
     threadTitle={issue.thread_title}
     issueNumber={issue.issue_number}

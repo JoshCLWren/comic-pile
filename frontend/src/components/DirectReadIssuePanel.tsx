@@ -258,6 +258,7 @@ export function DirectReadIssuePanel({
                 >
                   {threadTitle} #{candidate.issue_number} ({candidate.status})
                 </button>
+                {Number.isInteger(candidate.id) && candidate.id > 0 ? (
                 <CompactIssueCardTrigger
                   issueId={candidate.id}
                   threadTitle={threadTitle}
@@ -266,6 +267,7 @@ export function DirectReadIssuePanel({
                   card={browseCardsByIssue.get(candidate.id) ?? null}
                   hideTitle
                 />
+                ) : null}
               </div>
             ))}
           </div>

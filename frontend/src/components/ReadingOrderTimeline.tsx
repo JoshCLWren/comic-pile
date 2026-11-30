@@ -42,7 +42,9 @@ export default function ReadingOrderTimeline({ thread, dependencies }: Props) {
     return buildReadingOrderTimelineEntries({ thread, dependencies })
   }, [thread, dependencies])
   const cards = useIssueCards(issueTimeline.flatMap((entry) =>
-    entry.kind === 'gate' ? [entry.gate.targetIssueId] : [],
+    entry.kind === 'gate' && Number.isInteger(entry.gate.targetIssueId) && entry.gate.targetIssueId > 0
+      ? [entry.gate.targetIssueId]
+      : [],
   ))
   const cardsByIssue = indexIssueCards(cards.data)
 
@@ -91,7 +93,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
     <div className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/40 p-3 text-sm text-[var(--theme-text-primary)] shadow-inner">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          {card ? (
+          {card && Number.isInteger(gate.targetIssueId) && gate.targetIssueId > 0 ? (
             <CompactIssueCardTrigger
               issueId={gate.targetIssueId}
               card={card}
