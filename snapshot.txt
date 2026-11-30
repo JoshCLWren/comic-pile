@@ -1,39 +1,39 @@
-utc: 2026-11-30T01:03:38Z
-uptime: 408.05s load: 1.79 1.43 0.67
-processes: 190
+utc: 2026-11-30T01:03:55Z
+uptime: 424.51s load: 1.91 1.47 0.70
+processes: 189
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1914        6846         100        7667       14069
+Mem:           15983        1685        6976         100        7766       14297
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   63G   82G  44% /
 /dev/root       145G   63G   82G  44% /
 --- top rss (KiB, name only)
-381840 opencode.exe
-319252 rustc
-253868 rustc
-155336 Runner.Worker
-116880 provjobd4273755
-111180 Runner.Listener
+380420 opencode.exe
+221716 clippy-driver
+155316 Runner.Worker
+118012 provjobd4273755
+111372 Runner.Listener
 101840 dockerd
-89540 opencode
-68200 cargo
+89044 opencode
+68628 cargo
 56104 php-fpm8.5
-53676 containerd
-43832 ExtHandler
+53684 containerd
+43880 ExtHandler
 36996 Daemon
 36328 postgres
 32940 opencode-pty
+29776 networkd-dispat
 --- top cpu (name only)
- 100 rustc
- 100 rustc
- 4.7 cargo
- 2.9 opencode.exe
- 1.9 Runner.Worker
+ 100 ps
+48.2 clippy-driver
+ 3.2 cargo
+ 2.7 opencode.exe
+ 1.8 Runner.Worker
  1.3 provjobd4273755
- 0.8 cargo-clippy
  0.7 systemd
+ 0.5 containerd
 --- kernel oom/kill
 --- shutdown/session signals
 2026-11-30T00:57:04+00:00 runnervm3lb7s hosted-compute-agent[1969]: {"level":"INFO","ts":1796000224.8402321,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
