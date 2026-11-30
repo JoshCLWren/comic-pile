@@ -266,15 +266,11 @@ jobs:
           export COMICPILE_BUILD_SHA
           COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
           export COMICPILE_EXPECTED_LOCK_SHA256
-          vercel build --prod
+          # The default CLI output records FileFsRef binaries in filePathMap.
+          # Standalone materializes the actual handler, independently of ignored target/.
+          vercel build --prod --standalone
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
-          test -s .vercel/output/config.json
-          test -s .vercel/output/static/index.html
-          native="$(find .vercel/output/functions -type f -name executable -perm -111 -print -quit)"
-          if [[ -z "$native" ]]; then
-            echo "::error::Prebuilt output has no executable Rust function" >&2
-            exit 1
-          fi
+          node scripts/check_vercel_prebuilt.mjs
           echo "Prebuilt output verified for $COMICPILE_BUILD_SHA"
 
       - name: Get production database connection string
