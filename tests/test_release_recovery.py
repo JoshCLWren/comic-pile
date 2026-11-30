@@ -284,6 +284,36 @@ def test_select_sources_rejects_a_lookback_beyond_its_bound() -> None:
         )
 
 
+def test_gap_source_is_visible_only_with_the_wider_bounded_lookback() -> None:
+    """A Nov 25 gap needs the manual 168h window, not the deploy-time 72h one."""
+    # ~100 hours old: outside the deploy-triggered default but inside the
+    # bounded maximum used by a manual gap recovery dispatch.
+    gap_pull = _pull(5867, OLDER_SHA, hours_ago=100)
+    recent_pull = _pull(5881, DEPLOYED_SHA, hours_ago=2)
+
+    def summary(since_hours: int) -> recovery.JsonObject:
+        return recovery.select_sources(
+            "JoshCLWren/comic-pile",
+            since_hours=since_hours,
+            request_json=_pull_pages([gap_pull, recent_pull]),
+            fetch_revision=lambda: DEPLOYED_SHA,
+            is_ancestor=lambda sha, live: True,
+            lookup=lambda repository, numbers, shas: [(5881, DEPLOYED_SHA)],
+        )
+
+    default_run = summary(72)
+    assert default_run["needed"] is False
+    assert default_run["missing_count"] == 0
+
+    gap_run = summary(recovery.MAX_LOOKBACK_HOURS)
+    assert gap_run["needed"] is True
+    assert gap_run["pr_number"] == 5867
+    assert gap_run["merge_sha"] == OLDER_SHA
+    assert gap_run["missing_sources"] == [
+        {"pr_number": 5867, "merge_sha": OLDER_SHA}
+    ]
+
+
 def test_select_sources_fails_closed_when_discovery_exceeds_page_bound() -> None:
     """An unbounded discovery page chain fails closed."""
     full_page = [_pull(index + 1, DEPLOYED_SHA) for index in range(100)]
