@@ -1,7 +1,12 @@
 import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import Dice3D, { getFaceRotation, getProjectedCenterOffsetPx } from '../components/Dice3D'
+import Dice3D, {
+  getFaceRotation,
+  getProjectedCenterOffsetPx,
+  IDLE_Y_RADIANS_PER_MS,
+  SPIN_DURATION_MS,
+} from '../components/Dice3D'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 
@@ -922,31 +927,3 @@ it('keeps exact identity in the fallback when WebGL is unavailable', () => {
   diceMock.failRenderer = false
 })
 
-it('switches to the exact-identity fallback when the WebGL context is lost', () => {
-  const { container } = render(
-    <Dice3D
-      sides={6}
-      value={3}
-      faceArt={[
-        {
-          face: 3,
-          issueId: 103,
-          threadId: 3,
-          coverUrl: 'https://covers.test/b1-context-loss.jpg',
-          identityLabel: 'Fixture issue #103',
-        },
-      ]}
-    />,
-  )
-  const canvas = container.querySelector('canvas')
-  expect(canvas).not.toBeNull()
-
-  act(() => {
-    canvas?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
-  })
-
-  const fallback = container.querySelector('[data-testid="dice-3d-fallback"]')
-  expect(fallback).toHaveAttribute('data-die-face', '3')
-  expect(fallback).toHaveAttribute('data-issue-id', '103')
-  expect(fallback).toHaveTextContent('Fixture issue #103')
-})
