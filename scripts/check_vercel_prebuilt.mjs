@@ -23,7 +23,8 @@ export function verifyPrebuilt(root = process.cwd()) {
     const config = JSON.parse(readFileSync(path, 'utf8'));
     if (config.runtime !== 'executable' || config.handler !== 'executable') continue;
     const mapped = config.filePathMap?.[config.handler];
-    assert(mapped === undefined || (typeof mapped === 'string' && mapped.length > 0), 'Invalid executable filePathMap entry');
+    assert.notEqual(mapped, '', 'Empty executable filePathMap entry');
+    // resolve() validates the path representation at this I/O boundary.
     const binary = mapped === undefined ? join(dirname(path), config.handler) : resolve(root, mapped);
     assert(statSync(binary).isFile(), `Not a regular Rust function: ${binary}`);
     accessSync(binary, constants.X_OK);

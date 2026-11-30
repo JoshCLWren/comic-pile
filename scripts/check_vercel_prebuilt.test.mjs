@@ -50,3 +50,10 @@ test('rejects non-executable and non-ELF files', t => {
 test('rejects unrelated executable files without a Rust runtime config', t => {
   assert.throws(() => verifyPrebuilt(fixture(t, { runtime: 'nodejs24.x', handler: 'index.js' }, local)), /no executable Rust function/);
 });
+
+test('rejects malformed mapped paths', t => {
+  for (const executable of ['', null, 42]) {
+    const root = fixture(t, { ...config, filePathMap: { executable } }, local);
+    assert.throws(() => verifyPrebuilt(root));
+  }
+});
