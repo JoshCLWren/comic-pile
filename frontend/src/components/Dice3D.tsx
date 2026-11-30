@@ -15,15 +15,21 @@ import {
   type DiceTextureAtlasInfo,
   type NumberNormals,
 } from './diceComicAtlas'
-import type {
-  Dice3DProps,
-  DiceFaceArt,
-  DiceRenderGlobalConfig,
-  DiceSide,
-  DiceSpinCommand,
-} from './diceTypes'
+import type { Dice3DProps, DiceRenderGlobalConfig, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
-import { isFunction, isWindowDefined } from '../utils/runtimeChecks'
+import { createTextureAtlas } from './diceAtlas'
+import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import {
+  IDLE_X_RADIANS_PER_MS,
+  IDLE_Y_RADIANS_PER_MS,
+  SPIN_DURATION_MS,
+  easeInOutCubic,
+  getSettledFaceRotation,
+  prefersReducedMotionFallback,
+  serializeDiceFaceArt,
+  type ActiveSpin,
+  type DiceMotionPhase,
+} from './diceMotion'
 
 type Vector3Tuple = [number, number, number]
 type Vector2Tuple = [number, number]
@@ -33,10 +39,7 @@ type FaceBasis = { uAxis: Vector3Tuple; vAxis: Vector3Tuple }
 type UVBounds = { uMin: number; uMax: number; vMin: number; vMax: number }
 type NormalizedUvPoint = { uNorm: number; vNorm: number }
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
-type ProjectedOffset = { x: number; y: number }
-type FaceRotation = { x: number; y: number; z: number }
 type DiceTextureAtlas = DiceTextureAtlasInfo
-type ResolvedDiceConfig = DiceRenderGlobalConfig
 
 function normalize(v: Vector3Tuple): Vector3Tuple {
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
@@ -62,106 +65,6 @@ function addTriangle(
   uvs.push(uv1[0], uv1[1]);
   uvs.push(uv2[0], uv2[1]);
   inds.push(idx, idx + 1, idx + 2)
-}
-
-function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig) {
-  const {
-    tileSize,
-    uvInset,
-    fontScale,
-    textOffsetX,
-    textOffsetY,
-    borderWidth,
-    textColor,
-    borderColor,
-    backgroundColor,
-    edgeColor,
-    fontFamily,
-    fontWeight,
-    triangleUvRadius,
-    d12UvRadius,
-    d10UvPadding,
-    d10AutoCenter,
-    d10TopOffsetX,
-    d10TopOffsetY,
-    d10BottomOffsetX,
-    d10BottomOffsetY,
-  } = renderConfig;
-
-  const canvas = document.createElement('canvas')
-  const cols = Math.ceil(Math.sqrt(maxNumber))
-  const rows = Math.ceil(maxNumber / cols)
-  // Every tile keeps an unpainted margin outside the face UV inset. That
-  // margin is the canonical edge material sampled by the d2 rim; keep a thin
-  // margin even if a custom render config asks for no UV inset.
-  const faceInset = Math.max(uvInset, 0.01)
-
-  canvas.width = tileSize * cols;
-  canvas.height = tileSize * rows;
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('Unable to create 2D canvas context for dice texture atlas')
-  }
-
-  // Reserve the whole atlas for the edge material first. Only the face inset
-  // of each tile is repainted with the lit face background below.
-  ctx.fillStyle = edgeColor;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  for (let i = 1; i <= maxNumber; i++) {
-    const col = (i - 1) % cols;
-    const row = Math.floor((i - 1) / cols);
-    const x = col * tileSize;
-    const y = row * tileSize;
-    const faceWidth = tileSize * (1 - 2 * faceInset);
-
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(x + tileSize * faceInset, y + tileSize * faceInset, faceWidth, faceWidth);
-
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = borderWidth;
-    ctx.strokeRect(
-      x + borderWidth / 2,
-      y + borderWidth / 2,
-      tileSize - borderWidth,
-      tileSize - borderWidth,
-    );
-
-    ctx.fillStyle = textColor;
-    ctx.font = `${fontWeight} ${tileSize * fontScale}px ${fontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const text = i.toString();
-    ctx.fillText(
-      text,
-      x + tileSize * (0.5 + textOffsetX),
-      y + tileSize * (0.5 + textOffsetY),
-    );
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  // Avoid mipmap/tile bleeding artifacts on tiny dice faces (mobile rating view).
-  texture.generateMipmaps = false;
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return {
-    texture,
-    cols,
-    rows,
-    uvInset: faceInset,
-    triangleUvRadius,
-    d12UvRadius,
-    d10UvPadding,
-    d10AutoCenter,
-    d10TopOffsetX,
-    d10TopOffsetY,
-    d10BottomOffsetX,
-    d10BottomOffsetY,
-  };
 }
 
 
@@ -766,134 +669,6 @@ function buildGeometry(sides: number, atlasInfo: DiceTextureAtlas): THREE.Buffer
     default:
       return createD6Geometry(atlasInfo);
   }
-}
-
-export function getFaceRotation(value: number, normalMap: NumberNormals | null): FaceRotation {
-  const normal = normalMap?.get(value)
-  if (!normal) {
-    return { x: 0, y: 0, z: 0 }
-  }
-
-  const target = new THREE.Vector3(0, 0, 1)
-  const quaternion = new THREE.Quaternion().setFromUnitVectors(normal.clone().normalize(), target)
-  const euler = new THREE.Euler().setFromQuaternion(quaternion)
-  return { x: euler.x, y: euler.y, z: euler.z }
-}
-
-export function getProjectedCenterOffsetPx(
-  mesh: THREE.Mesh,
-  camera: THREE.PerspectiveCamera,
-  width: number,
-  height: number,
-): ProjectedOffset {
-  try {
-    const worldBox = new THREE.Box3().setFromObject(mesh);
-    if (worldBox.isEmpty()) {
-      return { x: 0, y: 0 };
-    }
-
-    const { min, max } = worldBox;
-    const corners = [
-      new THREE.Vector3(min.x, min.y, min.z),
-      new THREE.Vector3(min.x, min.y, max.z),
-      new THREE.Vector3(min.x, max.y, min.z),
-      new THREE.Vector3(min.x, max.y, max.z),
-      new THREE.Vector3(max.x, min.y, min.z),
-      new THREE.Vector3(max.x, min.y, max.z),
-      new THREE.Vector3(max.x, max.y, min.z),
-      new THREE.Vector3(max.x, max.y, max.z),
-    ];
-
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-
-    for (const corner of corners) {
-      const projected = corner.project(camera);
-      minX = Math.min(minX, projected.x);
-      maxX = Math.max(maxX, projected.x);
-      minY = Math.min(minY, projected.y);
-      maxY = Math.max(maxY, projected.y);
-    }
-
-    const centerNdcX = (minX + maxX) * 0.5;
-    const centerNdcY = (minY + maxY) * 0.5;
-
-    const offsetX = -centerNdcX * (width * 0.5);
-    const offsetY = centerNdcY * (height * 0.5);
-
-    // Guard against occasional projection spikes during init/resizing.
-    const maxOffset = Math.min(width, height) * 0.18;
-    return {
-      x: THREE.MathUtils.clamp(offsetX, -maxOffset, maxOffset),
-      y: THREE.MathUtils.clamp(offsetY, -maxOffset, maxOffset),
-    };
-  } catch {
-    return { x: 0, y: 0 };
-  }
-}
-
-function lerp(start: number, end: number, alpha: number): number {
-  return start + (end - start) * alpha;
-}
-
-type DiceMotionPhase = 'idle' | 'tumble' | 'spin' | 'target' | 'settled'
-
-interface ActiveSpin {
-  token: number
-  face: number
-  startedAt: number | null
-  from: FaceRotation
-  identity: Pick<DiceSpinCommand, 'issueId' | 'threadId' | 'identityLabel'>
-}
-
-/**
- * B3 motion budget. Timestamps come from the renderer's own clock, never from
- * a selection timer: the authoritative offer is already committed when a spin
- * begins. The envelope is short enough to stay responsive, but long enough to
- * show acceleration, actual comic faces and a natural deceleration.
- */
-export const SPIN_DURATION_MS = 1080
-export const IDLE_Y_RADIANS_PER_MS = 0.00016
-export const IDLE_X_RADIANS_PER_MS = 0.00006
-
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-}
-
-function prefersReducedMotionFallback(): boolean {
-  return (
-    isWindowDefined() &&
-    isFunction(window.matchMedia) &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
-
-/** Target rotation for a face, with d2's binary coin landing kept explicit. */
-export function getSettledFaceRotation(
-  face: number,
-  sides: number,
-  normals: NumberNormals | null,
-): FaceRotation {
-  if (sides === 2) return { x: face === 2 ? Math.PI : 0, y: 0, z: 0 }
-  return getFaceRotation(face, normals)
-}
-
-/**
- * Content identity for the comic face projections. Callers legitimately build
- * a fresh array on every render; the GPU atlas must be rebuilt only when an
- * issue/thread/cover tuple actually changes, not when the array reference does.
- */
-function serializeDiceFaceArt(faceArt: readonly DiceFaceArt[] | null | undefined): string {
-  if (faceArt == null) return 'none'
-  return JSON.stringify(faceArt.map((entry) => [
-    entry.face,
-    entry.issueId,
-    entry.threadId ?? null,
-    entry.coverUrl,
-    entry.identityLabel ?? null,
-  ]))
 }
 
 export default function Dice3D({

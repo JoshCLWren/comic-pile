@@ -23,7 +23,6 @@ const script = path.join(repoRoot, 'scripts', 'generate_live_route_census.mjs');
 const fixturesRoot = path.join(repoRoot, 'scripts', '__fixtures__', 'live-route-census');
 const inputsRoot = path.join(fixturesRoot, 'inputs');
 const goldenRoot = path.join(fixturesRoot, 'golden');
-const ARTIFACTS = ['docs/api/v1-retirement-allowlist.json'];
 
 /** Stage hermetic fixture inputs into a temporary repository root. */
 function stage(tmp) {
@@ -81,28 +80,16 @@ test('caller scan excludes generated, type and fixture references', () => {
   );
 });
 
-test('generator matches golden fixtures and --check detects drift', t => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), 'live-census-golden-'));
+test('the retirement allowlist is derived in memory and never written', t => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'live-census-derived-'));
   t.after(() => rmSync(tmp, {recursive: true, force: true}));
   stage(tmp);
-  run(tmp);
-
-  for (const artifact of ARTIFACTS) {
-    assert.deepEqual(
-      readFileSync(path.join(tmp, artifact)),
-      readFileSync(path.join(goldenRoot, path.basename(artifact))),
-      `${artifact} differs from the golden fixture`,
-    );
-  }
   assert.match(run(tmp, '--check'), /Verified live route census/);
-
-  // A freshly generated tree is stable across runs.
-  const first = readFileSync(path.join(tmp, ARTIFACTS[0]), 'utf8');
-  run(tmp);
-  assert.equal(readFileSync(path.join(tmp, ARTIFACTS[0]), 'utf8'), first);
-
-  writeFileSync(path.join(tmp, ARTIFACTS[0]), `${first}\n`);
-  assert.throws(() => run(tmp, '--check'), error => error.status === 1);
+  assert.ok(!existsSync(path.join(tmp, 'docs/api/v1-retirement-allowlist.json')));
+  const {allowlist} = generate(tmp);
+  assert.ok(allowlist.entries.length > 0);
+  assert.match(run(tmp), /nothing written/);
+  assert.ok(!existsSync(path.join(tmp, 'docs/api/v1-retirement-allowlist.json')));
 });
 
 test('set-pending stays in the census because Rust implementation is not v1 retirement', () => {
@@ -146,9 +133,7 @@ test('CBL comparison and candidate discovery stay pinned to #5713', () => {
 
 test('every current live v1 method has an owner and a disposition', () => {
   const census = generate(repoRoot).census;
-  const allowlist = JSON.parse(
-    readFileSync(path.join(repoRoot, 'docs/api/v1-retirement-allowlist.json'), 'utf8'),
-  );
+  const allowlist = generate(repoRoot).allowlist;
   const v1 = census.routes.filter(route => route.version === 'v1');
   assert.ok(v1.length > 0);
   for (const route of v1) {
@@ -231,11 +216,7 @@ test('declared stale callers owned by an open migration are not new v1 drift', t
   assert.deepEqual(after, [], 'the declared stale caller must be exempt from drift');
 });
 
-test('fixture artifacts are complete and the live repository passes the census gate', () => {
-  for (const artifact of ARTIFACTS) {
-    assert.ok(existsSync(path.join(goldenRoot, path.basename(artifact))));
-    assert.ok(existsSync(path.join(repoRoot, artifact)));
-  }
+test('the live repository passes the census gate', () => {
   const check = execFileSync(process.execPath, [script, '--check'], {cwd: repoRoot, encoding: 'utf8'});
   assert.match(check, /Verified live route census/);
 });

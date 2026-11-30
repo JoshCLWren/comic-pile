@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
 import { GLOSSARY_TERMS, type GlossaryTerm } from '../utils/glossaryTerms'
+import PublicPageFrame from '../components/public/PublicPageFrame'
 
 // Simple, static glossary help page for core app concepts.
 // This is intentionally content-forward and does not touch backend.
@@ -238,13 +239,17 @@ export default function HelpPage() {
   }
 
   return (
-    <section aria-label="Help and glossary" className="pt-4 pb-12 w-full" data-testid="glossary-list">
-      <h1 className="text-2xl font-bold mb-4">Glossary</h1>
-      <p className="text-sm text-[var(--theme-text-muted)] mb-6">Definitions for every reader-facing concept in ComicPile. 1–2 sentence explanations, mobile-friendly layout.</p>
+    <PublicPageFrame
+      eyebrow="Comic Pile · Support"
+      title="Glossary"
+      description="Definitions for every reader-facing concept in ComicPile. Short explanations, mobile-friendly layout."
+      contentClassName="max-w-4xl"
+      testId="glossary-list"
+    >
       <span aria-live="polite" data-testid="glossary-permalink-status" className="sr-only">
         {copyAnnouncement}
       </span>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {GLOSSARY_TERMS.map((d) => {
           const highlighted = isHighlighted(d)
           const permalink = glossaryPermalinkPath(d.id)
@@ -274,6 +279,6 @@ export default function HelpPage() {
           )
         })}
       </div>
-    </section>
+    </PublicPageFrame>
   )
 }

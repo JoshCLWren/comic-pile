@@ -1,6 +1,8 @@
 # Native OpenAPI contracts
 
-The checked-in contracts are generated from Rust `serde`/`utoipa` declarations. No Python application or runtime OpenAPI endpoint exists.
+The `v2-runtime` and `same-path-runtime` contracts are generated from Rust `serde`/`utoipa` declarations. No Python application or runtime OpenAPI endpoint exists.
+
+**Generated files are not committed.** `v2-runtime.openapi.json`, `same-path-runtime.openapi.json`, `threads-v2.openapi.json` and everything under `frontend/src/generated/` are gitignored build outputs (owner rule: parallel PRs must not share generated files, so a route or DTO PR changes only Rust source). CI's `rust-ingress` job generates them and fails if a generator fails; frontend jobs download them and typecheck against the fresh types; the production deploy generates them before `vercel deploy`.
 
 ## Canonical generation pipeline
 
@@ -8,22 +10,21 @@ The checked-in contracts are generated from Rust `serde`/`utoipa` declarations. 
 2. `same-path-runtime.openapi.json` describes native operations that intentionally retain v1 or unversioned method/path contracts.
 3. `python-legacy.openapi.json` is a frozen compatibility-schema input for retained legacy DTOs. It is not a live Python handler.
 4. `scripts/export_openapi_schema.mjs` merges those inputs into `frontend/src/generated/openapi.json`.
-5. `scripts/generate_openapi_types.mjs` emits `frontend/src/generated/openapi.ts` and the thin `nativeV2Client.ts` request-method client.
+5. `scripts/generate_openapi_types.mjs` emits `frontend/src/generated/openapi.ts` and the thin `frontend/src/generated/nativeV2Client.ts` request-method client.
 
 The generated client delegates to the existing `HttpClient`; it does not replace authentication refresh, CSRF, retry, or error handling.
 
 ```sh
-cargo run --locked -p comicpile-roll-service --example v2_openapi \
-  > native/contracts/v2-runtime.openapi.json
-cargo run --locked -p comicpile-roll-service --example same_path_openapi \
-  > native/contracts/same-path-runtime.openapi.json
-node scripts/export_openapi_schema.mjs
-node scripts/generate_openapi_types.mjs
-node scripts/generate_openapi_types.mjs --check
-node scripts/export_openapi_schema.mjs --check
+node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
+node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
+node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
 ```
 
-Do not hand-edit generated JSON or TypeScript. Rust drift tests and the Node generator tests fail when checked-in artifacts diverge.
+The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
+`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
+already produced), so a clean checkout builds, typechecks and tests with no manual step.
+
+Do not hand-edit generated JSON or TypeScript, and do not commit them. The Node generator tests and frontend typecheck run against freshly generated output in CI.
 
 ## Scope and routing
 
@@ -33,7 +34,7 @@ API version is a wire-contract version, not an implementation language. Retained
 
 ## Domain and historical artifacts
 
-- `issue-v2.openapi.json`, `threads-v2.openapi.json`, `bug-reports-v1.openapi.json`, and `preferences-v1.openapi.json` are domain contract artifacts with their own Rust drift tests.
+- `issue-v2.openapi.json`, `bug-reports-v1.openapi.json`, and `preferences-v1.openapi.json` are domain contract artifacts with their own Rust drift tests.
 - `roll-bootstrap-v1.openapi.json` is a frozen historical schema from the retired Python bootstrap operation. It is provenance, not a live oracle.
 - The retired Python endpoint-oracle scripts/tests and SQL transcript are historical evidence only. Current verification uses Rust contract tests, Node route/generator tests, and DB-backed HTTP tests.
 

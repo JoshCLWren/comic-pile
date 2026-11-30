@@ -187,12 +187,14 @@ describe('QueueControls', () => {
     expect(active.className).not.toMatch(/amber|stone-/)
   })
 
-  it('carries the same danger signal as the Roll shuffle control (#3261)', () => {
+  it('carries the same quiet secondary signal as the Roll shuffle control (#3261, #6043)', () => {
     render(<QueueControls {...baseProps} />)
 
-    // One destructive action must not read as a neutral utility on one surface
-    // and as danger on another.
-    expect(screen.getByRole('button', { name: 'Shuffle' }).className).toContain('var(--theme-danger)')
+    // Shuffle is a secondary, non-destructive action: it must read as the same
+    // quiet utility on Queue and Roll, never as a danger control.
+    const shuffle = screen.getByRole('button', { name: 'Shuffle' })
+    expect(shuffle.className).toContain('action-quiet')
+    expect(shuffle.className).not.toContain('var(--theme-danger)')
   })
 
   it('invokes shuffle, create, and sort callbacks', async () => {

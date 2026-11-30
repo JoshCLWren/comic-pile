@@ -23,6 +23,7 @@
  * in ALLOWLIST with an explicit reason. Every gap carries a TODO referencing
  * the PR that adds this guard; those tests are deliberately not written there.
  */
+import {readInnerRouterSource} from './route_sources.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -376,7 +377,7 @@ export function checkNativeRouteDbTests(root, allowlist = ALLOWLIST) {
       throw new Error(`Gap allowlist entry for ${module} must include a TODO follow-up`);
     }
   }
-  const lib = fs.readFileSync(path.join(root, LIB_RS), 'utf8');
+  const lib = readInnerRouterSource(root, LIB_RS);
   const openapi = fs.readFileSync(path.join(root, OPENAPI_RS), 'utf8');
   const discovered = routeModulesFromLib(lib);
   const routeTable = buildRouteTable(discovered);

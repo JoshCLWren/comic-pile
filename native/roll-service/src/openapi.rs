@@ -8,9 +8,7 @@
 //! `IssueApi`) with the v2 auth, bootstrap, dice, offer, reset
 //! and reading-boundary declarations.
 //!
-//! The checked-in artifact is `native/contracts/v2-runtime.openapi.json`; see
-//! `native/contracts/README.md` for regeneration. `scripts/export_openapi_schema.mjs`
-//! merges this runtime contract into the single generated frontend client.
+//! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
 
 use utoipa::OpenApi;
 
@@ -422,6 +420,9 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        // #5932: merge the typed `ThreadResponse` (array-of-objects
+        // `manual_creator_credits`) before `ThreadsApi`'s raw-`Value` emission.
+        .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
@@ -899,20 +900,6 @@ mod tests {
             &document,
             "DependencyGroupDetailResponse",
             &["id", "name", "created_at", "memberships", "linked_plans"],
-        );
-    }
-
-    #[test]
-    fn checked_in_runtime_contract_is_current() {
-        let checked_in = include_str!("../../../native/contracts/v2-runtime.openapi.json");
-        let generated = canonical_openapi()
-            .to_pretty_json()
-            .expect("serializable OpenAPI document");
-        assert_eq!(
-            checked_in.trim_end(),
-            generated.trim_end(),
-            "Regenerate native/contracts/v2-runtime.openapi.json with \
-             cargo run --example v2_openapi"
         );
     }
 
