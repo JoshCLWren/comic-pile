@@ -1,38 +1,38 @@
-utc: 2026-11-30T19:36:55Z
-uptime: 3310.88s load: 1.70 2.41 1.77
-processes: 196
+utc: 2026-11-30T19:37:11Z
+uptime: 3327.39s load: 2.49 2.54 1.82
+processes: 215
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1535        5252          77        9617       14447
+Mem:           15983        2344        4441         122        9665       13638
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   65G   80G  46% /
 /dev/root       145G   65G   80G  46% /
 --- top rss (KiB, name only)
-374696 opencode.exe
-168452 Runner.Worker
+359480 opencode.exe
+202820 chrome-headless
+199332 MainThread
+194976 chrome-headless
+191256 MainThread
+190176 MainThread
+168436 Runner.Worker
+124928 chrome-headless
 124320 Runner.Listener
-117632 provjobd2335088
-97868 dockerd
-91396 opencode
-56132 php-fpm8.5
-52920 containerd
-48804 ExtHandler
-46360 comicpile-roll-
-42144 opencode-pty
-36872 Daemon
-36524 postgres
-35480 python3
-29844 networkd-dispat
+124288 chrome-headless
+123936 chrome-headless
+121844 chrome-headless
+116184 provjobd2335088
+101148 MainThread
+97872 dockerd
 --- top cpu (name only)
- 100 ps
- 9.0 comicpile-roll-
- 3.6 provjobd2335088
- 2.3 opencode.exe
- 1.4 hv_kvp_daemon
- 0.6 python3
- 0.5 Runner.Worker
- 0.4 redis-server
+63.1 chrome-headless
+49.3 chrome-headless
+16.5 MainThread
+16.2 chrome-headless
+12.8 MainThread
+12.0 chrome-headless
+11.4 chrome-headless
+ 9.8 MainThread
 --- kernel oom/kill
 --- shutdown/session signals
