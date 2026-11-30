@@ -14,7 +14,8 @@
 # Cargo mutates the lockfile while resolving the production binary.
 set -Eeuo pipefail
 
-readonly workspace_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+workspace_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly workspace_root
 cd "$workspace_root"
 
 command -v cargo >/dev/null || {
@@ -35,4 +36,19 @@ readonly lock_sha256
 export COMICPILE_EXPECTED_LOCK_SHA256="$lock_sha256"
 printf 'Canonical Cargo.lock SHA-256: %s\n' "$lock_sha256"
 
-cargo build --release --locked --package comicpile-vercel-native --bins
+# @vercel/rust compiles the function again after this script. Outside Vercel's
+# build image (VERCEL_BUILD_IMAGE unset: the GitHub prebuilt deploy) it runs
+# `cargo zigbuild --target x86_64-unknown-linux-gnu --bin native_api --release`
+# into target/x86_64-unknown-linux-gnu/, so a host `cargo build` here was a full,
+# discarded second compile (~7 minutes). Build the identical target here so the
+# builder's own invocation is a fingerprint-level no-op.
+if [[ -z "${VERCEL_BUILD_IMAGE:-}" ]]; then
+  command -v cargo-zigbuild >/dev/null || {
+    echo "cargo-zigbuild is required for the prebuilt Vercel Rust build" >&2
+    exit 1
+  }
+  cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu \
+    --package comicpile-vercel-native --bin native_api
+else
+  cargo build --release --locked --package comicpile-vercel-native --bin native_api
+fi

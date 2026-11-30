@@ -177,9 +177,9 @@ async fn seed_threads(state: &Arc<AppState>, owner: i32) {
     for id in 1..=3 {
         connection
             .execute(
-                "INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                "INSERT INTO threads (id, user_id, title, issues_remaining, status, \
                  queue_position, is_blocked) \
-                 VALUES ($1, $2, $3, 'Comic', 1, 'active', $1, false)",
+                 VALUES ($1, $2, $3, 1, 'active', $1, false)",
                 &[&id, &owner, &format!("Thread {id}")],
             )
             .await

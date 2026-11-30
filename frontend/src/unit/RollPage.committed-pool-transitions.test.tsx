@@ -82,7 +82,6 @@ function fakeServer() {
       return {
         thread_id: winner,
         title: title(winner ?? 0),
-        format: 'Comic',
         die_size: state.die,
         result: 1,
         snoozed_thread_id: passed,
@@ -122,7 +121,7 @@ function fakeServer() {
       pending_thread_id: state.pending,
       last_rolled_result: null,
       active_thread: null,
-      roll_pool: ids.map((id) => ({ id, title: title(id), format: 'Comic', issue_id: id * 100, issue_number: '1' })),
+      roll_pool: ids.map((id) => ({ id, title: title(id), issue_id: id * 100, issue_number: '1' })),
       snoozed_threads: [],
       snoozed_count: 0,
       pool_reason: 'ready',

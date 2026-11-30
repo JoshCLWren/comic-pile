@@ -168,8 +168,8 @@ async fn seed_series(
     let thread: i32 = conn
         .query_one(
             "INSERT INTO threads
-               (title, format, issues_remaining, queue_position, status, user_id, created_at)
-             VALUES ($1,'comic',0,$2,'active',$3,NOW()) RETURNING id",
+               (title, issues_remaining, queue_position, status, user_id, created_at)
+             VALUES ($1,0,$2,'active',$3,NOW()) RETURNING id",
             &[&title, &queue, &owner],
         )
         .await

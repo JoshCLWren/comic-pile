@@ -21,10 +21,10 @@ const flight: CoverFlightState = {
 }
 
 const pool: RollBootstrapThread[] = [
-  { id: 1, title: 'Alpha', format: 'Comic' },
-  { id: 2, title: 'Beta', format: 'Comic' },
-  { id: 3, title: 'Gamma', format: 'Comic' },
-  { id: 4, title: 'Delta', format: 'Comic' },
+  { id: 1, title: 'Alpha' },
+  { id: 2, title: 'Beta' },
+  { id: 3, title: 'Gamma' },
+  { id: 4, title: 'Delta' },
 ]
 
 /** Fully typed card fixture: presentation guards only read status/title/number. */
@@ -234,7 +234,6 @@ describe('RollStage presentation guards (#6045)', () => {
       {
         id: 9,
         title: 'Omega',
-        format: 'Comic',
         issue_number: '7',
         tags: [tag, { ...tag, id: 5, name: '', normalized_name: '' }],
         route_labels: ['Crossover', ''],
@@ -290,7 +289,7 @@ describe('RollStage presentation guards (#6045)', () => {
   it('keeps the picker reachable with exact identity and disables it while rolling or empty', () => {
     const cardMap = new Map([[100, { ...issueCardFixture, status: 'read' }]])
     const issuePool: RollBootstrapThread[] = [
-      { id: 1, title: 'Alpha', format: 'Comic', issue_id: 100 },
+      { id: 1, title: 'Alpha', issue_id: 100 },
     ]
     const onThreadClick = vi.fn()
     const { rerender } = render(
@@ -358,7 +357,7 @@ describe('RollCover guard branches (#5981)', () => {
     const onOpen = vi.fn()
     const { rerender } = render(
       <RollCover
-        thread={{ id: 1, title: 'Alpha', format: 'Comic' }}
+        thread={{ id: 1, title: 'Alpha' }}
         face={1}
         card={null}
         winner={false}
@@ -372,7 +371,7 @@ describe('RollCover guard branches (#5981)', () => {
 
     rerender(
       <RollCover
-        thread={{ id: 2, title: 'Beta', format: 'Comic', issue_id: 2 }}
+        thread={{ id: 2, title: 'Beta', issue_id: 2 }}
         face={2}
         card={{ ...issueCardFixture, status: 'read' }}
         winner={true}
@@ -383,7 +382,7 @@ describe('RollCover guard branches (#5981)', () => {
 
     rerender(
       <RollCover
-        thread={{ id: 3, title: 'Gamma', format: 'Comic', issue_id: 3 }}
+        thread={{ id: 3, title: 'Gamma', issue_id: 3 }}
         face={3}
         card={{ ...issueCardFixture, status: 'unread' }}
         winner={false}
@@ -407,7 +406,6 @@ describe('RollCover guard branches (#5981)', () => {
     const richThread: RollBootstrapThread = {
       id: 11,
       title: 'Omega',
-      format: 'Comic',
       issue_id: 300,
       tags: [tag, { ...tag, id: 5, name: '', normalized_name: '' }],
       route_labels: ['Crossover', ''],
@@ -444,7 +442,7 @@ describe('RollCover guard branches (#5981)', () => {
     const onOpen = vi.fn()
     render(
       <RollCover
-        thread={{ id: 12, title: 'No card', format: 'Comic', issue_id: 400 }}
+        thread={{ id: 12, title: 'No card', issue_id: 400 }}
         face={4}
         card={null}
         far
@@ -462,7 +460,7 @@ describe('RollCover guard branches (#5981)', () => {
     const onOpen = vi.fn()
     render(
       <RollCover
-        thread={{ id: 13, title: 'No issue', format: 'Comic' }}
+        thread={{ id: 13, title: 'No issue' }}
         face={5}
         onOpen={onOpen}
       />,

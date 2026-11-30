@@ -113,7 +113,7 @@ beforeEach(() => {
 describe('Queue shuffle availability', () => {
   it('disables shuffle when fewer than two active threads are available', () => {
     mockedUseQueueThreads.mockReturnValue({
-      data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5 }],
+      data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 }],
       isLoading: false,
       refetch: vi.fn(),
     })
@@ -127,8 +127,8 @@ describe('Queue shuffle availability', () => {
   it('keeps shuffle disabled while a shuffle mutation is pending', () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5 },
-        { id: 2, title: 'Spawn', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 5 },
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+        { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
       ],
       isLoading: false,
       refetch: vi.fn(),
@@ -143,8 +143,8 @@ describe('Queue shuffle availability', () => {
   it('enables shuffle when at least two active threads are available and no shuffle is pending', () => {
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5 },
-        { id: 2, title: 'Spawn', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 5 },
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+        { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
       ],
       isLoading: false,
       refetch: vi.fn(),
@@ -158,7 +158,7 @@ describe('Queue shuffle availability', () => {
 
   it('enables shuffle from the authoritative count even when only one thread is loaded', () => {
     mockedUseQueueThreads.mockReturnValue({
-      data: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5 }],
+      data: [{ id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 }],
       activeCount: 120,
       isLoading: false,
       refetch: vi.fn(),
@@ -180,8 +180,8 @@ describe('Queue shuffle confirmation', () => {
   function renderShuffleableQueue(mutate: ReturnType<typeof vi.fn>) {
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 5 },
-        { id: 2, title: 'Spawn', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 5 },
+        { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5 },
+        { id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 5 },
       ],
       activeCount: 2,
       isLoading: false,

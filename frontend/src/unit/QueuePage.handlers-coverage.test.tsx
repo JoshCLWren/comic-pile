@@ -45,8 +45,8 @@ vi.mock('../pages/QueuePage/VirtualizedThreadList', () => ({ VIRTUALIZATION_THRE
   // SAFETY: object literal satisfies the event handler parameter type; as never bridges the gap
 vi.mock('../components/MigrationDialog', () => ({ default: ({ onComplete, onSkip, onClose }: { onComplete: (thread: never) => void; onSkip: () => void; onClose: () => void }) => <div><button onClick={() => onComplete({ id: 1, title: 'Saga' } as never)}>complete migration</button><button onClick={onSkip}>skip migration</button><button onClick={onClose}>close migration</button></div> }))
 
-const thread = { id: 1, title: 'Saga', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' }
-const completed = { id: 2, title: 'Done', format: 'Comic', status: 'completed', queue_position: 0, issues_remaining: 0, total_issues: 3, created_at: '2023-01-01' }
+const thread = { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, created_at: '2024-01-01' }
+const completed = { id: 2, title: 'Done', status: 'completed', queue_position: 0, issues_remaining: 0, total_issues: 3, created_at: '2023-01-01' }
 const mocks = { refetch: vi.fn(), refetchSession: vi.fn(), mutate: vi.fn() }
 
 beforeEach(() => {
@@ -355,7 +355,7 @@ describe('QueuePage callback coverage', () => {
   it('covers queue sorting, filtering, empty states, and router edit state', async () => {
     const user = userEvent.setup()
     vi.mocked(useQueueThreads).mockImplementation((searchTerm) => {
-      let data: { id: number; title: string; format: string; status: string; queue_position: number; issues_remaining: number; total_issues: null; created_at: string; is_blocked?: boolean; blocking_reasons?: never[]; notes?: string }[] = []
+      let data: { id: number; title: string; status: string; queue_position: number; issues_remaining: number; total_issues: null; created_at: string; is_blocked?: boolean; blocking_reasons?: never[]; notes?: string }[] = []
       if (searchTerm !== 'missing') {
         data = [
           { ...thread, title: 'Zeta', created_at: '2024-01-01' },
@@ -391,7 +391,6 @@ describe('QueuePage callback coverage', () => {
     renderPage()
 
     await user.click(screen.getAllByRole('button', { name: /add series/i })[0])
-    await user.selectOptions(screen.getByLabelText('Format'), 'Graphic Novel')
     await user.clear(screen.getByLabelText('Issues already read (optional)'))
     await user.type(screen.getByLabelText('Issues already read (optional)'), '2')
     await user.type(screen.getByLabelText('Notes'), 'remember this')
@@ -400,7 +399,6 @@ describe('QueuePage callback coverage', () => {
     await user.click(screen.getByText('edit modal callback'))
     await user.clear(screen.getByLabelText('Title'))
     await user.type(screen.getByLabelText('Title'), 'Edited Saga')
-    await user.selectOptions(screen.getByLabelText('Format'), 'Manga')
     await user.clear(screen.getByLabelText('Issues Remaining'))
     await user.type(screen.getByLabelText('Issues Remaining'), '4')
     await user.type(screen.getByLabelText('Notes'), 'updated')

@@ -1147,11 +1147,11 @@ mod tests {
         connection
             .batch_execute(
                 "INSERT INTO users (id, username) VALUES (9101, 'frontier-audit-a'), (9102, 'frontier-audit-b');
-                 INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position,
+                 INSERT INTO threads (id, user_id, title, issues_remaining, queue_position,
                                       status, total_issues)
-                 VALUES (9305, 9101, 'Uncanny X-Men', 'series', 1, 1, 'active', 2),
-                        (9306, 9101, 'X-Men', 'series', 2, 2, 'active', 2),
-                        (9401, 9102, 'Unrelated Series', 'series', 1, 1, 'active', 2);
+                 VALUES (9305, 9101, 'Uncanny X-Men', 1, 1, 'active', 2),
+                        (9306, 9101, 'X-Men', 2, 2, 'active', 2),
+                        (9401, 9102, 'Unrelated Series', 1, 1, 'active', 2);
                  INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
                      (9028, 9305, '360', 'read', NOW(), 1),
                      (9029, 9305, '361', 'unread', NOW(), 2),
@@ -1189,7 +1189,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reading_graph_reports_unprotected_frontier_to_disposable_postgres() {
+    async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_disposable_postgres(
+    ) {
         let state = test_support::test_state(2)
             .await
             .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -1203,39 +1204,33 @@ mod tests {
         assert_eq!(response.status, "ok");
         let audit = response.frontier_audit.as_ref().expect("audit present");
         assert_eq!(audit.frontiers_examined, 2);
-        assert_eq!(audit.findings.len(), 1);
-        let finding = &audit.findings[0];
-        assert_eq!(finding.thread_id, 9305);
-        assert_eq!(finding.frontier_issue_id, 9029);
-        assert_eq!(finding.frontier_issue_number, "361");
-        assert_eq!(finding.list_memberships[0].list_id, 9701);
-        assert_eq!(finding.legacy_evidence.len(), 2);
-        assert_eq!(finding.legacy_evidence[0].dependency_id, 9901);
+        // dep 9901 is origin NULL (unknown historical): it stays enforced
+        // without fabricated reader origin, so it protects UXM #361.
+        assert_eq!(audit.frontiers_protected, 1);
+        assert_eq!(audit.unprotected_frontiers, 0);
+        assert!(audit.findings.is_empty());
+        assert_eq!(audit.actionable_reader_prerequisites, 1);
+        // dep 9902 is converted: still inert audit evidence.
+        assert_eq!(audit.inert_evidence_rows, 1);
         assert_eq!(
-            finding.legacy_evidence[0].evidence_class,
-            "legacy_canonical_unclassified"
+            audit
+                .inert_evidence_counts
+                .get("converted_classification_c"),
+            Some(&1)
         );
-        assert_eq!(
-            finding.legacy_evidence[0].source_issue_number.as_deref(),
-            Some("1/2")
-        );
-        assert_eq!(finding.legacy_evidence[1].dependency_id, 9902);
-        assert_eq!(
-            finding.legacy_evidence[1].evidence_class,
-            "converted_classification_c"
-        );
-        assert_eq!(audit.actionable_reader_prerequisites, 0);
 
-        // An independent reader's library is untouched: their own legacy edge
-        // targets their frontier, but the audit is owner-scoped per user.
+        // An independent reader's library is untouched: their own NULL-origin
+        // edge is enforced for that reader. The source is read, so the frontier
+        // is eligible (not protected by an unsatisfied constraint, not a gap).
         let Json(other) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9102))
             .await
             .expect("reading graph for reader B");
         assert_eq!(other.status, "ok");
         let other_audit = other.frontier_audit.as_ref().expect("audit present");
         assert_eq!(other_audit.frontiers_examined, 1);
-        // Reader B's inert edge targets their frontier from a READ source, so
-        // the loader keeps no evidence and the frontier stays unreported.
+        assert_eq!(other_audit.frontiers_protected, 0);
+        assert_eq!(other_audit.unprotected_frontiers, 0);
+        assert_eq!(other_audit.actionable_reader_prerequisites, 1);
         assert_eq!(other_audit.inert_evidence_rows, 0);
         assert!(other_audit.findings.is_empty());
 

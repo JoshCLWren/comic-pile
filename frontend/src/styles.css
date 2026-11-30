@@ -371,6 +371,7 @@ body {
     0 10px 10px -5px rgba(0, 0, 0, 0.2);
 }
 
+/* #6043: quiet non-destructive supporting controls. */ .action-quiet { background: transparent; border: 1px solid var(--theme-border); color: var(--theme-text-muted); transition: background-color 0.15s, border-color 0.15s, color 0.15s; } .action-quiet:hover:not(:disabled) { background: var(--theme-bg-hover); color: var(--theme-text-primary); } .action-quiet:focus-visible { outline: none; border-color: var(--theme-focus-ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-focus-ring) 30%, transparent); } .action-quiet-emphasis { border-color: color-mix(in srgb, var(--theme-comic-accent) 40%, transparent); color: var(--theme-comic-accent); } .action-quiet:disabled { opacity: 0.5; cursor: not-allowed; }
 .form-control {
   background: var(--theme-bg-panel);
   border: 1px solid var(--theme-border);
@@ -427,9 +428,8 @@ body {
   box-shadow: 0 0 20px color-mix(in srgb, var(--theme-comic-accent) 20%, transparent);
 }
 
-.text-glow {
-  text-shadow: 0 0 20px color-mix(in srgb, var(--theme-comic-accent) 30%, transparent);
-}
+/* #6043: legacy alias retained; decorative glow removed. */
+.text-glow { text-shadow: none; }
 
 @keyframes slide-in {
   from {

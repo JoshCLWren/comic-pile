@@ -9,7 +9,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Modal from '../components/Modal'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { CrossoverTags } from '../components/CrossoverTags'
-import { FormatSelect } from '../pages/QueuePage/FormatSelect'
 import { useCrossoverGroups } from '../hooks/useCrossoverGroups'
 import { useThread, useUpdateThread } from '../hooks/useThread'
 import { useConnectedThreads } from '../hooks/useReaderContext'
@@ -368,7 +367,6 @@ export default function ThreadDetailView() {
     editAutoOpenRef.current = true
     setEditForm({
       title: thread.title,
-      format: thread.format,
       issuesRemaining: thread.issues_remaining,
       notes: thread.notes || '',
       issues: '',
@@ -401,7 +399,6 @@ export default function ThreadDetailView() {
 
       const updateData: EditThreadData = {
         title: editForm.title,
-        format: editForm.format,
         // Send the field verbatim so an emptied Notes field is sent as an
         // explicit clear. Only omitting `notes` leaves the saved value
         // unchanged (issue #3629).
@@ -411,7 +408,6 @@ export default function ThreadDetailView() {
         // compares these values under the row lock and returns 409 on mismatch.
         expected: {
           title: currentThread.title,
-          format: currentThread.format,
           notes: currentThread.notes ?? null,
           manual_creator_credits: getManualCreatorCreditList(currentThread),
         },
@@ -449,7 +445,6 @@ export default function ThreadDetailView() {
     setEditError(null)
     setEditForm({
       title: currentThread.title,
-      format: currentThread.format,
       issuesRemaining: currentThread.issues_remaining,
       notes: currentThread.notes || '',
       issues: '',
@@ -474,7 +469,6 @@ export default function ThreadDetailView() {
   const editFormIsDirty =
     thread != null &&
     (editForm.title !== thread.title ||
-      editForm.format !== thread.format ||
       editForm.notes !== (thread.notes ?? '') ||
       (thread.total_issues === null && editForm.issuesRemaining !== thread.issues_remaining) ||
       JSON.stringify(editForm.manualCreatorCredits) !== JSON.stringify(initialCredits))
@@ -530,16 +524,7 @@ export default function ThreadDetailView() {
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      {/*
-       * The cover-led header (#6033) sources its art from the canonical next
-       * issue card already fetched in the bounded `useIssueCards` batch below.
-       * It never fetches per cover, never invents an issue identity for an
-       * unmapped series, and leaves every existing edit, prerequisite, tag and
-       * exact-issue action in this page exactly where they were. Progress is
-       * the shared `evaluateReadingProgress` result, so an inconsistent counter
-       * pair cannot turn into a rendered percentage here either. Breadcrumbs
-       * and the Edit affordance stay in the hero for existing selectors.
-       */}
+      {/* Cover-led header (#6033): art from the batched next issue card, shared progress evaluator, no per-cover fetch. */}
       <SeriesDetailHero
         threadId={thread.id}
         title={thread.title}
@@ -995,17 +980,6 @@ export default function ThreadDetailView() {
               />
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-[var(--theme-text-dim)]">
-                Format
-              </label>
-              <FormatSelect
-                value={editForm.format}
-                onChange={(value) => setEditForm({ ...editForm, format: value })}
-                required
-              />
-            </div>
-
             {thread.total_issues === null && (
               <div className="space-y-2">
                 <label className="text-sm font-medium text-[var(--theme-text-dim)]">
@@ -1087,7 +1061,7 @@ export default function ThreadDetailView() {
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--theme-text-muted)]">
-            Your unsaved title, format, notes, creator, or issue changes will be discarded.
+            Your unsaved title, notes, creator, or issue changes will be discarded.
           </p>
           <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
             <button

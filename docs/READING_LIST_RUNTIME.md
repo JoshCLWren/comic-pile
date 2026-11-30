@@ -18,17 +18,20 @@ is no Python Reading List or custom-CBL runtime.
   evaluator consumes.
 
 Authoring runs the shared graph validator inside the write transaction before
-commit. Only deliberately reader-authored Issue-to-Issue requirements
-(`origin=reader`) have execution authority. Converted, generated, and unclassified
-historical rows remain audit data and are excluded from both loading and cycle
-validation, so an inert legacy cycle cannot veto a canonical Reading List write.
+commit. Reader-authored (`origin=reader`) and unknown-historical (`origin=NULL`)
+prerequisites have execution authority. Unknown historical prerequisites stay
+enforced without fabricated reader origins; the official planner preflight
+(reading-graph frontier audit) produces a fingerprinted receipt for remaining
+unknown-provenance prerequisites. Converted rows remain audit data and are
+excluded from both loading and cycle validation, so an inert legacy cycle cannot
+veto a canonical Reading List write.
 
 ## One eligibility answer
 
 `reading_eligibility::evaluate` derives the first unread, non-collection-excluded
 Issue in each active Thread by natural position and ID. The snapshot validates the
 complete authoritative constraint set before exposing candidates. A persisted
-reader-authored cycle is contained to its affected Threads: healthy Threads keep
+authoritative-prerequisite cycle is contained to its affected Threads: healthy Threads keep
 their frontiers, while cyclic Threads report a `reading_cycle` blocker with the
 exact Issues needed for repair.
 
@@ -48,10 +51,11 @@ list/detail, ordering, lifecycle, Roll offer, bootstrap and
 
 ## Prerequisites and exclusions
 
-Only explicit reader-authored prerequisites participate in canonical execution.
-A genuinely intended historical restriction must be explicitly re-authored as a
-reader-owned prerequisite; documentation must not infer authorship from an absent
-generated marker.
+Reader-authored and unknown-historical prerequisites participate in canonical
+execution. Unknown historical prerequisites stay enforced without fabricated
+reader origins. A genuinely intended historical restriction with converted
+provenance must be explicitly re-authored as a reader-owned prerequisite;
+documentation must not infer authorship from an absent generated marker.
 
 A list-local skip is metadata only; the Issue remains available to other lists,
 its Thread, and Roll. A collection exclusion removes an Issue from every List and
@@ -87,7 +91,7 @@ Blocked entries carry an explanation naming every active gate and required unrea
 Issues:
 
 - `strict_order`, `hold`, and `after_previous` name the enforcing List.
-- `prerequisite` identifies a reader-authored requirement.
+- `prerequisite` identifies a reader-authored or unknown-historical requirement.
 - `reading_cycle` reports a contained constraint cycle instead of failing the
   whole page.
 - An empty frontier reports `No available unread issue` when there is nothing to

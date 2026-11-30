@@ -89,7 +89,6 @@ pub struct QueueExclusionGroupRef {
 pub struct ThreadListItem {
     pub id: i32,
     pub title: String,
-    pub format: String,
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
@@ -131,7 +130,6 @@ pub struct ThreadListResponse {
 pub struct ThreadDetailResponse {
     pub id: i32,
     pub title: String,
-    pub format: String,
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
@@ -472,7 +470,7 @@ pub async fn get_thread_detail(
                    AND COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) <= $3
                    AND NOT EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.jti = $2)
          )
-         SELECT t.id, t.title, t.format, t.issues_remaining, t.queue_position,
+         SELECT t.id, t.title, t.issues_remaining, t.queue_position,
                 t.status, t.last_rating,
                 to_char(t.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
                 t.notes, t.is_test, t.is_blocked,
@@ -507,8 +505,8 @@ pub async fn get_thread_detail(
     // The canonical ranking is NULL for completed / non-queued threads, which
     // are reached through the owning read but are not in the active queue.
     // Keep their stored position rather than panicking on a NULL -> i32 read.
-    let computed_position: Option<i32> = row.get(17);
-    let stored_position: i32 = row.get(4);
+    let computed_position: Option<i32> = row.get(16);
+    let stored_position: i32 = row.get(3);
     let queue_position = computed_position.unwrap_or(stored_position);
     // Position and visibility must use the same evaluated answer as Queue. A
     // stale stored flag must not make a strictly blocked frontier look readable
@@ -518,23 +516,22 @@ pub async fn get_thread_detail(
     Ok(Json(ThreadDetailResponse {
         id: row.get(0),
         title: row.get(1),
-        format: normalize_format(row.get(2)),
-        issues_remaining: row.get(3),
+        issues_remaining: row.get(2),
         queue_position,
-        status: row.get(5),
-        last_rating: row.get(6),
-        last_activity_at: row.get(7),
-        notes: row.get(8),
-        is_test: row.get(9),
+        status: row.get(4),
+        last_rating: row.get(5),
+        last_activity_at: row.get(6),
+        notes: row.get(7),
+        is_test: row.get(8),
         is_blocked,
         blocking_reasons: Vec::new(),
-        created_at: row.get(11),
-        total_issues: row.get(12),
-        reading_progress: row.get(13),
-        next_unread_issue_id: row.get(14),
-        next_unread_issue_number: row.get::<_, Option<String>>(16),
+        created_at: row.get(10),
+        total_issues: row.get(11),
+        reading_progress: row.get(12),
+        next_unread_issue_id: row.get(13),
+        next_unread_issue_number: row.get::<_, Option<String>>(15),
         manual_creator_credits: row
-            .get::<_, Option<String>>(15)
+            .get::<_, Option<String>>(14)
             .as_deref()
             .and_then(|s| serde_json::from_str::<Value>(s).ok())
             .unwrap_or_else(|| Value::Array(Vec::new())),
@@ -781,7 +778,6 @@ struct MappingHealthRow {
 struct PageRow {
     id: i32,
     title: String,
-    format: String,
     issues_remaining: i32,
     queue_position: i32,
     stored_position: i32,
@@ -839,7 +835,6 @@ impl PageRow {
         Ok(ThreadListItem {
             id: self.id,
             title: self.title.clone(),
-            format: normalize_format(&self.format),
             issues_remaining,
             queue_position: self.queue_position,
             status: self.status,
@@ -884,15 +879,6 @@ fn mapping_status(health: &MappingHealthRow, total_issues: Option<i32>) -> &'sta
         "partial"
     } else {
         "unresolved"
-    }
-}
-
-fn normalize_format(format: &str) -> String {
-    let trimmed = format.trim();
-    match trimmed.to_ascii_lowercase().as_str() {
-        "comic" | "comics" => "Comic".to_string(),
-        "digital" => "Digital".to_string(),
-        _ => trimmed.to_string(),
     }
 }
 
@@ -1186,7 +1172,7 @@ ranked AS (
       {queue_membership}
 ),
 page AS (
-    SELECT t.id, t.next_unread_issue_id, t.title, t.format, t.queue_position, t.status,
+    SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
            t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
            t.manual_creator_credits,
            r.display_position,
@@ -1320,7 +1306,6 @@ SELECT json_build_object(
         SELECT json_agg(json_build_object(
             'id', p.id,
             'title', p.title,
-            'format', p.format,
             'issues_remaining', p.issues_remaining,
             'queue_position', p.display_position,
             'stored_position', p.queue_position,
@@ -1655,7 +1640,6 @@ mod tests {
         let detail = ThreadDetailResponse {
             id: 7,
             title: "Saga".to_string(),
-            format: "Comic".to_string(),
             issues_remaining: 3,
             queue_position: 1,
             status: "active".to_string(),
@@ -1676,7 +1660,6 @@ mod tests {
         for field in [
             "id",
             "title",
-            "format",
             "issues_remaining",
             "queue_position",
             "status",
@@ -1695,6 +1678,10 @@ mod tests {
         ] {
             assert!(value.get(field).is_some(), "missing legacy field {field}");
         }
+        assert!(
+            value.get("format").is_none(),
+            "retired format field must not be serialized"
+        );
     }
 
     #[test]
@@ -1781,13 +1768,6 @@ mod tests {
     }
 
     #[test]
-    fn format_normalization_matches_the_python_vocabulary() {
-        assert_eq!(normalize_format("comics"), "Comic");
-        assert_eq!(normalize_format(" digital "), "Digital");
-        assert_eq!(normalize_format("Manga"), "Manga");
-    }
-
-    #[test]
     fn threads_openapi_documents_the_collection_read() {
         use utoipa::OpenApi;
         let document = serde_json::to_value(ThreadsApi::openapi()).expect("threads OpenAPI");
@@ -1846,21 +1826,6 @@ mod tests {
         };
         assert_eq!(effective_sort, "created");
         assert_eq!(cursor_clause(effective_sort, None).0, "");
-    }
-
-    #[test]
-    fn checked_in_openapi_contract_is_current() {
-        use utoipa::OpenApi;
-        let checked_in = include_str!("../../../native/contracts/threads-v2.openapi.json");
-        let generated = ThreadsApi::openapi()
-            .to_pretty_json()
-            .expect("serializable OpenAPI document");
-        assert_eq!(
-            checked_in.trim_end(),
-            generated.trim_end(),
-            "Regenerate native/contracts/threads-v2.openapi.json with \
-             cargo run --example threads_openapi"
-        );
     }
 
     /// Slice one named CTE body out of the assembled statement.

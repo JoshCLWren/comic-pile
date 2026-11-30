@@ -122,9 +122,9 @@ async fn setup() -> Fixture {
           (4026121, {SOURCE_LIST_ID}, 1, 'Alpha Flight', '2', 1983, 1983, 4026111, 4026112, NOW());
 
         INSERT INTO threads
-          (id, user_id, title, format, issues_remaining, queue_position, status,
+          (id, user_id, title, issues_remaining, queue_position, status,
            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-        VALUES (4026300, {user_id}, 'Alpha Flight', 'Comic', 3, 1, 'active',
+        VALUES (4026300, {user_id}, 'Alpha Flight', 3, 1, 'active',
                 '[]'::json, false, false, false, NOW());
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES ({ISSUE_A}, 4026300, '1', 'unread', NOW(), 0),

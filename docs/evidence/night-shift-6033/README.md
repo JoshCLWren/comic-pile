@@ -7,7 +7,7 @@ detail header. It follows the [`night-shift-a1`](../night-shift-a1/README.md)
 classification: point-in-time evidence preserved for provenance, not active
 guidance. The approved visual authority is the full application prototype
 committed verbatim at
-[`docs/design/comicpile-night-shift-full-app.html`](../../../design/comicpile-night-shift-full-app.html)
+[`docs/design/comicpile-night-shift-full-app.html`](../../design/comicpile-night-shift-full-app.html)
 (immutable commit `990879f6e43598a50c6438e26196cc6276ca7e4f`, blob
 `a29307f493afa80f7893b46a536eec099b5b8f34`). Owner decisions in #6033 and
 epic #6040 override illustrative sample actions, stats and placeholder art in

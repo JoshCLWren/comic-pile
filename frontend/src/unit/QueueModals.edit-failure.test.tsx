@@ -23,7 +23,6 @@ vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
 const EDITING_THREAD = {
   id: 99,
   title: 'Test Series',
-  format: 'Comic',
   notes: null,
   issues_remaining: 4,
   total_issues: null,
