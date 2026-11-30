@@ -69,24 +69,6 @@ const images = new Map<string, CachedCoverImage>()
 const IMAGE_CACHE_LIMIT = 96
 
 /**
- * Comic Vine display images keep their long-standing CORS mode. Other
- * providers are left in their normal no-CORS mode so an unrelated host without
- * CORS headers still renders as an ordinary image. Die-face art does not use
- * this cache at all: it is a plain DOM image that never reads pixels (#6104).
- */
-function usesCors(src: string): boolean {
-  try {
-    return new URL(src).hostname.toLowerCase() === COMICVINE_HOST
-  } catch {
-    return false
-  }
-}
-
-function cacheKey(src: string): string {
-  return `${usesCors(src) ? 'cors:' : ''}${src}`
-}
-
-/**
  * Return the shared image element for one exact URL, creating and starting its
  * single load on first use.
  *
@@ -95,20 +77,24 @@ function cacheKey(src: string): string {
  */
 export function getCoverImage(src: string): HTMLImageElement | null {
   if (!isWindowDefined() || typeof Image === 'undefined') return null
-  const key = cacheKey(src)
+  const key = src
   const cached = images.get(key)
   if (cached) return cached.image
   const image = new Image()
-  if (usesCors(src)) {
-    image.crossOrigin = 'anonymous'
-    image.decoding = 'async'
-  }
+  // Cover consumers render plain DOM images; a CORS preload is a different
+  // request and can fail even when that exact URL displays successfully.
+  image.decoding = 'async'
   let settle!: () => void
   const settled = new Promise<void>((resolve) => {
     settle = resolve
   })
   image.onload = () => settle()
-  image.onerror = () => settle()
+  image.onerror = () => {
+    // A failed preload must not poison future attempts. A late event must
+    // not evict a replacement cache entry for the same URL.
+    if (images.get(key)?.image === image) images.delete(key)
+    settle()
+  }
   images.set(key, { image, settled })
   image.src = src
   if (images.size > IMAGE_CACHE_LIMIT) {
@@ -129,7 +115,7 @@ export function getCoverImage(src: string): HTMLImageElement | null {
 export function preloadCoverImage(src: string): Promise<void> {
   const image = getCoverImage(src)
   if (!image) return Promise.resolve()
-  return images.get(cacheKey(src))?.settled ?? Promise.resolve()
+  return images.get(src)?.settled ?? Promise.resolve()
 }
 
 /** Test-only reset so isolated cases do not inherit another case's warmed URL. */
