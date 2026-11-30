@@ -53,6 +53,19 @@
     },
     {
       "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5970,
+      "consumers": [
+        "frontend/src/services/api-threads.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
       "method": "PATCH",
       "path": "/api/v2/threads/{thread_id}",
       "dest": "/api/native_api.rs",

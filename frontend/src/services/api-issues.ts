@@ -119,10 +119,7 @@ export async function migrateThreadToIssues(
     await markLeadingIssuesRead(client, issues.slice(0, lastIssueRead))
   }
 
-  // #5701 owns the v2 single-thread read migration. This v1 GET is the only
-  // remaining thread-read in this migration flow; keep it until #5701 lands so
-  // the dialog preserves the full Thread contract without widening scope.
-  return client.get<Thread>(`/v1/threads/${threadId}`)
+  return client.get<Thread>(`/v2/threads/${threadId}`)
 }
 
 /** Read the persisted, position-ordered collection before changing progress.
@@ -160,8 +157,7 @@ export async function setThreadCurrentIssue(
   threadId: number,
   issueNumber: string,
 ): Promise<SetCurrentIssueResponse> {
-  // #5701 owns v2 thread-read migration; v1 read preserves contract in-scope.
-  const thread = await client.get<Thread>(`/v1/threads/${threadId}`)
+  const thread = await client.get<Thread>(`/v2/threads/${threadId}`)
   if (thread.status !== 'active') throw new Error('Series is not active.')
   const issues = await listOwnedThreadIssues(client, threadId)
   const targetIndex = issues.findIndex((issue) => issue.issue_number === issueNumber.trim())
@@ -173,8 +169,7 @@ export async function setThreadCurrentIssue(
     await client.post('/v2/issue-read-marker-removals', { issue_ids: [target.id] })
   }
   await markLeadingIssuesRead(client, issues.slice(0, targetIndex))
-  // #5701 owns v2 thread-read migration; v1 read preserves contract in-scope.
-  const updated = await client.get<Thread>(`/v1/threads/${threadId}`)
+  const updated = await client.get<Thread>(`/v2/threads/${threadId}`)
   return {
     thread_id: updated.id,
     title: updated.title,

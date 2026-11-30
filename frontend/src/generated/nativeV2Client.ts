@@ -601,6 +601,14 @@ export interface GetThreadDependenciesRequest {
 
 export type GetThreadDependenciesResponse = components['schemas']['ThreadDependenciesResponse']
 
+export interface GetThreadDetailV2Request {
+  path: {
+    thread_id: number
+  }
+}
+
+export type GetThreadDetailV2Response = components['schemas']['ThreadDetailResponse']
+
 export interface GetThreadIssueDependenciesRequest {
   path: {
     thread_id: number
@@ -1539,6 +1547,7 @@ export interface NativeV2Client {
   getSessionDetails(args: GetSessionDetailsRequest): Promise<GetSessionDetailsResponse>
   getTag(args: GetTagRequest): Promise<GetTagResponse>
   getThreadDependencies(args: GetThreadDependenciesRequest): Promise<GetThreadDependenciesResponse>
+  getThreadDetailV2(args: GetThreadDetailV2Request): Promise<GetThreadDetailV2Response>
   getThreadIssueDependencies(args: GetThreadIssueDependenciesRequest): Promise<GetThreadIssueDependenciesResponse>
   getUserPreferences(): Promise<GetUserPreferencesResponse>
   imageProxy(args: ImageProxyRequest): Promise<ImageProxyResponse>
@@ -2059,6 +2068,11 @@ export function createNativeV2Client(client: HttpClient): NativeV2Client {
     getThreadDependencies(args: GetThreadDependenciesRequest) {
       return client.get<GetThreadDependenciesResponse>(
         `/v1/threads/${encodeURIComponent(String(args.path.thread_id))}/dependencies`,
+      )
+    },
+    getThreadDetailV2(args: GetThreadDetailV2Request) {
+      return client.get<GetThreadDetailV2Response>(
+        `/v2/threads/${encodeURIComponent(String(args.path.thread_id))}`,
       )
     },
     getThreadIssueDependencies(args: GetThreadIssueDependenciesRequest) {
