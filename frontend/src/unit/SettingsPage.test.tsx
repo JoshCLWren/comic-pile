@@ -7,9 +7,12 @@ import SettingsPage from '../pages/SettingsPage'
 const mockLogout = vi.fn()
 const mockNavigate = vi.fn()
 const mockPost = vi.fn()
+const authUser = vi.hoisted(() => ({
+  current: { username: 'reader', email: 'reader@example.com' } as { username: string; email?: string } | null,
+}))
 
 vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({ authState: { user: { username: 'reader', email: 'reader@example.com' }, status: 'authenticated' }, logout: mockLogout }),
+  useAuth: () => ({ authState: { user: authUser.current, status: 'authenticated' }, logout: mockLogout }),
 }))
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
@@ -23,6 +26,7 @@ describe('SettingsPage', () => {
     mockNavigate.mockReset()
     mockPost.mockReset()
     mockPost.mockResolvedValue({})
+    authUser.current = { username: 'reader', email: 'reader@example.com' }
   })
 
   it('shows supported account and preference information', () => {
@@ -41,5 +45,31 @@ describe('SettingsPage', () => {
     expect(mockPost).toHaveBeenCalledWith('/v2/auth/logout', null, { skipAuthRedirect: true })
     expect(mockLogout).toHaveBeenCalled()
     expect(mockNavigate).toHaveBeenCalledWith('/login')
+  })
+
+  it('omits the email row when the account has no email', () => {
+    authUser.current = { username: 'reader' }
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    expect(screen.getByText('reader')).toBeInTheDocument()
+    expect(screen.queryByText('Email')).not.toBeInTheDocument()
+  })
+
+  it('shows a placeholder username when no user is loaded', () => {
+    authUser.current = null
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.queryByText('Email')).not.toBeInTheDocument()
+  })
+
+  it('still clears local auth and leaves the page when the logout request fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockPost.mockRejectedValue(new Error('network down'))
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(consoleError).toHaveBeenCalledWith('Logout API failed:', expect.any(Error))
+    expect(mockLogout).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith('/login')
+    consoleError.mockRestore()
   })
 })
