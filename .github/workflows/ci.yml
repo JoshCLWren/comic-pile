@@ -251,7 +251,9 @@ jobs:
         run: node scripts/check_final_legacy_route_guard.mjs
       # generate_openapi_types/generate_route_burndown tests need the generated
       # contracts and run in rust-ingress.
-      - run: node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/check_vercel_prebuilt.test.mjs
+      - name: Test standalone prebuilt deployment guard
+        run: node --test scripts/check_vercel_prebuilt.test.mjs
+      - run: node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
 
   build:
     needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]

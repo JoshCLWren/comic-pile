@@ -266,7 +266,9 @@ jobs:
           export COMICPILE_BUILD_SHA
           COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
           export COMICPILE_EXPECTED_LOCK_SHA256
-          vercel build --prod
+          # The default CLI output records FileFsRef binaries in filePathMap.
+          # Standalone materializes the actual handler, independently of ignored target/.
+          vercel build --prod --standalone
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
           node scripts/check_vercel_prebuilt.mjs
           echo "Prebuilt output verified for $COMICPILE_BUILD_SHA"
