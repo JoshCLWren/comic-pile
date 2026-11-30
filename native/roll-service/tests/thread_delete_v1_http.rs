@@ -232,8 +232,8 @@ async fn delete_thread_removes_events_and_reading_order_items() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ($1, 'Comic', 1, 1, 'active', $2, NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
+             VALUES ($1, 1, 1, 'active', $2, NOW()) RETURNING id",
             &[&"Paper Girls QA Edit", &user_id],
         )
         .await
@@ -352,8 +352,8 @@ async fn delete_thread_removes_non_cascading_event_reference() {
     let conn = state.pool.get().await.unwrap();
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ('Noncascading events', 'Comic', 0, 1, 'active', $1, NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
+             VALUES ('Noncascading events', 0, 1, 'active', $1, NOW()) RETURNING id",
             &[&user_id],
         )
         .await
@@ -413,8 +413,8 @@ async fn delete_thread_removes_non_cascading_snapshot_reference() {
     let conn = state.pool.get().await.unwrap();
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ('Snapshotted series', 'Comic', 1, 1, 'active', $1, NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
+             VALUES ('Snapshotted series', 1, 1, 'active', $1, NOW()) RETURNING id",
             &[&user_id],
         )
         .await
@@ -524,8 +524,8 @@ async fn delete_and_update_with_dependent_rows_do_not_deadlock() {
 
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at) \
-             VALUES ('Race', 'Comic', 1, 1, 'active', $1, NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at) \
+             VALUES ('Race', 1, 1, 'active', $1, NOW()) RETURNING id",
             &[&user_id],
         )
         .await

@@ -99,8 +99,7 @@ Escape returns to search. Enter in the search field with results already visible
 moves focus to the first result without adding an issue or resubmitting. Added
 entries remain unsaved until Save; changing the query hides stale results.
 
-CI runs `pnpm --filter frontend run check:api-types` to enforce schema/client
-freshness. The generator does not read `ENVIRONMENT`; do not claim a test-only
+CI regenerates the gitignored schema/client in `rust-ingress` and typechecks against them. The generator does not read `ENVIRONMENT`; do not claim a test-only
 environment override that the workflow does not set.
 
 See [Reading List runtime](../READING_LIST_RUNTIME.md) for eligibility, blockers,

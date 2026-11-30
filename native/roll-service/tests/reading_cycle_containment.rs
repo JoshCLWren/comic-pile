@@ -127,8 +127,8 @@ async fn insert_thread(state: &Arc<AppState>, owner: i32, title: &str, queue: i3
     let conn = state.pool.get().await.unwrap();
     conn.query_one(
         "INSERT INTO threads
-           (title, format, issues_remaining, queue_position, status, user_id, created_at)
-         VALUES ($1,'comic',0,$2,'active',$3,NOW())
+           (title, issues_remaining, queue_position, status, user_id, created_at)
+         VALUES ($1,0,$2,'active',$3,NOW())
          RETURNING id",
         &[&title, &queue, &owner],
     )

@@ -168,6 +168,13 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+
+      - name: Enable pinned pnpm
+        run: corepack enable
+
       - name: Generate fragment-derived Rust-default ingress
         run: |
           set -euo pipefail
@@ -178,8 +185,95 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Caches the registry plus compiled third-party dependencies in target/
+      # (workspace crates are pruned, so the SHA-stamped binary is never
+      # cached). build.rs tracks only COMICPILE_BUILD_SHA, the lock digest and
+      # RUSTC, so no pulled production env reaches cached artifacts. The key
+      # carries the pinned cross toolchain because zig links the C deps.
+      - name: Cache public Rust dependencies and compiled crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: vercel-prebuilt-zig0.15.2-zigbuild0.24.1
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Generated API contracts/types are gitignored build outputs. Vercel's
+      # remote build cannot run cargo (and .vercelignore drops root scripts/),
+      # so generate them here; `vercel deploy` uploads the working tree and the
+      # frontend pre-build hook only verifies them.
+      - name: Enable pnpm for the generator
+        run: corepack enable
+
+      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+        run: |
+          set -euo pipefail
+          node scripts/generate_api_artifacts.mjs
+          for f in \
+            native/contracts/v2-runtime.openapi.json \
+            native/contracts/same-path-runtime.openapi.json \
+            frontend/src/generated/openapi.json \
+            frontend/src/generated/openapi.ts \
+            frontend/src/generated/nativeV2Client.ts; do
+            test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
+          done
+
       - name: Build the Rust migration runner
         run: cargo build --release --locked -p comicpile-migrate
+
+      - name: Install pinned Linux cross-compilation tools
+        run: |
+          set -euo pipefail
+          toolchain="$RUNNER_TEMP/vercel-cross"
+          python3 -m venv "$toolchain"
+          "$toolchain/bin/pip" install --only-binary=:all: cargo-zigbuild==0.24.1 ziglang==0.15.2
+          printf '#!/bin/bash\nexec "%s/bin/python" -m ziglang "$@"\n' "$toolchain" > "$toolchain/bin/zig"
+          chmod +x "$toolchain/bin/zig"
+          export PATH="$toolchain/bin:$PATH"
+          zig version
+          # cargo-zigbuild 0.24.1 rejects `cargo zigbuild --version`; the
+          # standalone binary accepts it, so assert the exact pinned version.
+          [[ "$(cargo-zigbuild --version)" == "cargo-zigbuild 0.24.1" ]]
+          [[ "$(zig version)" == "0.15.2" ]]
+          echo "$toolchain/bin" >> "$GITHUB_PATH"
+
+      - name: Require Vercel token
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [[ -z "$VERCEL_TOKEN" ]]; then
+            echo "Repository secret VERCEL_TOKEN is required for production deployment." >&2
+            exit 1
+          fi
+
+      - name: Install pinned Vercel CLI
+        # Match the native Rust builder version observed in production.
+        run: npm install --global vercel@66.6.0
+
+      - name: Link production project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          vercel pull \
+            --yes \
+            --environment=production \
+            --scope "$VERCEL_TEAM_SLUG" \
+            --token "$VERCEL_TOKEN"
+
+      - name: Build production output on the GitHub runner
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          COMICPILE_BUILD_SHA="$(git rev-parse HEAD)"
+          export COMICPILE_BUILD_SHA
+          COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          export COMICPILE_EXPECTED_LOCK_SHA256
+          # The default CLI output records FileFsRef binaries in filePathMap.
+          # Standalone materializes the actual handler, independently of ignored target/.
+          vercel build --prod --standalone
+          git diff --exit-code -- Cargo.lock pnpm-lock.yaml
+          node scripts/check_vercel_prebuilt.mjs
+          echo "Prebuilt output verified for $COMICPILE_BUILD_SHA"
 
       - name: Get production database connection string
         id: neon
@@ -223,29 +317,7 @@ jobs:
             fi
           fi
 
-      - name: Require Vercel token
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          if [[ -z "$VERCEL_TOKEN" ]]; then
-            echo "Repository secret VERCEL_TOKEN is required for production deployment." >&2
-            exit 1
-          fi
-
-      - name: Install pinned Vercel CLI
-        run: npm install --global vercel@58.1.0
-
-      - name: Link production project
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          vercel pull \
-            --yes \
-            --environment=production \
-            --scope "$VERCEL_TEAM_SLUG" \
-            --token "$VERCEL_TOKEN"
-
-      - name: Deploy exact commit to production
+      - name: Deploy exact prebuilt commit to production
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
@@ -257,12 +329,13 @@ jobs:
           # (already schema-verified) SHA. Other errors must remain fatal.
           set +e
           vercel deploy \
+            --prebuilt \
             --prod \
             --yes \
             --logs \
-            --build-env COMICPILE_BUILD_SHA="$deploy_sha" \
             --scope "$VERCEL_TEAM_SLUG" \
             --token "$VERCEL_TOKEN" \
+            --meta comicpileBuildMode=prebuilt \
             --meta githubDeployment=1 \
             --meta githubCommitRef=main \
             --meta githubCommitSha="$deploy_sha" \
@@ -299,17 +372,18 @@ jobs:
               | [
                   (.meta.githubCommitSha // ""),
                   ((.meta.githubDeployment // "") | tostring),
+                  (.meta.comicpileBuildMode // ""),
                   ((.aliasError // null) | tostring)
                 ]
               | @tsv
             ' <<< "$response")"
-            read -r newest_sha newest_owner newest_alias_error <<< "$newest"
-            if [[ "$newest_sha" == "$deploy_sha" && "$newest_owner" == "1" && "$newest_alias_error" == "null" ]]; then
+            read -r newest_sha newest_owner newest_build_mode newest_alias_error <<< "$newest"
+            if [[ "$newest_sha" == "$deploy_sha" && "$newest_owner" == "1" && "$newest_build_mode" == "prebuilt" && "$newest_alias_error" == "null" ]]; then
               echo "Production deployment confirmed for $deploy_sha"
               exit 0
             fi
             if [[ "$attempt" -lt 5 ]]; then
-              echo "Production deployment not confirmed yet (attempt $attempt/5): sha=${newest_sha:-<none>} workflow=${newest_owner:-<none>} aliasError=${newest_alias_error:-<none>}"
+              echo "Production deployment not confirmed yet (attempt $attempt/5): sha=${newest_sha:-<none>} workflow=${newest_owner:-<none>} buildMode=${newest_build_mode:-<none>} aliasError=${newest_alias_error:-<none>}"
               sleep 5
             fi
           done

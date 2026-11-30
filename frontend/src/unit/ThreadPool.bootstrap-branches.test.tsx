@@ -16,7 +16,7 @@ describe('ThreadPool bootstrap edge branches', () => {
 
     render(
       <MemoryRouter><ThreadPool
-        pool={[{ id: 1, title: 'Saga', format: 'Comic' }]}
+        pool={[{ id: 1, title: 'Saga' }]}
         isRatingView={false}
         selectedThreadId={0}
         snoozedThreads={[]}
@@ -37,7 +37,7 @@ describe('ThreadPool bootstrap edge branches', () => {
     // cover board was retired (#6045).
     expect(thread.tagName).toBe('BUTTON')
     fireEvent.click(thread)
-    expect(onThreadClick).toHaveBeenCalledWith({ id: 1, title: 'Saga', format: 'Comic' })
+    expect(onThreadClick).toHaveBeenCalledWith({ id: 1, title: 'Saga' })
 
     expect(screen.queryByRole('link', { name: 'Monstress' })).not.toBeInTheDocument()
     expect(screen.queryByText('Reading requirements are unavailable. Open the series to retry.')).not.toBeInTheDocument()

@@ -155,8 +155,8 @@ async fn insert_thread_for_user(
     let client = state.pool.get().await.unwrap();
     client
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, $2, 'comic', 3, $3, $4, NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, $2, 3, $3, $4, NOW()) RETURNING id",
             &[&user_id, &title, &position, &status],
         )
         .await
@@ -181,9 +181,9 @@ async fn insert_thread_with_counters(
     let client = state.pool.get().await.unwrap();
     client
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, \
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, \
                     status, created_at, total_issues, reading_progress, is_blocked) \
-             VALUES ($1, $2, 'comic', $4, $3, 'active', NOW(), $5, $6, $7) RETURNING id",
+             VALUES ($1, $2, $4, $3, 'active', NOW(), $5, $6, $7) RETURNING id",
             &[
                 &user_id,
                 &title,

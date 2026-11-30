@@ -138,7 +138,6 @@ export function useRollCommittedPool({
               // Series-level metadata stays; issue-level identity and routes do not.
               id: threadId,
               title: row.title,
-              format: row.format,
               tags: row.tags,
               last_activity_at: row.last_activity_at,
               issue_id: card.issue_id,
@@ -147,7 +146,6 @@ export function useRollCommittedPool({
           : {
               id: threadId,
               title: card.thread_title,
-              format: '',
               issue_id: card.issue_id,
               issue_number: card.issue_number,
             })

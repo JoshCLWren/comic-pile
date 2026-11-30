@@ -385,7 +385,6 @@ export default function RollPage() {
       const threadMetadata: ThreadMetadata = {
         id: response.thread_id,
         title: response.title,
-        format: response.format,
         issues_remaining: response.issues_remaining,
         queue_position: response.queue_position,
         total_issues: response.total_issues,
@@ -621,13 +620,12 @@ export default function RollPage() {
 
       <div className="flex-1 flex flex-col min-h-0">
         {/* Rating mode is a page-level composition, not one giant generic
-            rounded panel: the ambient glow stays as page atmosphere while the
-            workspace keeps its own region framing (issue #2712). */}
+            rounded panel: the workspace keeps its own region framing and the
+            comic art supplies the visual emphasis (issues #2712, #6043). */}
         <div
           data-testid="roll-workspace"
           className={`flex min-h-0 flex-1 flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
             <div className="roll-rate-backdrop" aria-hidden="true">
               <div className="roll-rate-art">
@@ -672,7 +670,6 @@ export default function RollPage() {
                     state.setThreadToMigrate({
                       id: state.selectedThread.id,
                       title: state.selectedThread.title,
-                      format: state.selectedThread.format,
                       issues_remaining: 0,
                       queue_position: 0,
                       total_issues: null,
@@ -733,8 +730,8 @@ export default function RollPage() {
               selectedThreadId={state.selectedThreadId}
               // Empty-pool explanation migration (#4719): the scoped eligible
               // resource carries the server-computed reason from the same
-              // Option E inputs as bootstrap, so it is authoritative once
-              // settled. Bootstrap remains the fallback while the scoped
+              // canonical eligibility inputs as bootstrap, so it is
+              // authoritative once settled. Bootstrap remains the fallback while the scoped
               // query is pending or failed. The copy and CTA stay exactly the
               // same four-way variants `ThreadPool` already renders.
               emptyPoolReason={scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason}

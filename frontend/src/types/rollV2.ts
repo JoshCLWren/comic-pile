@@ -25,7 +25,6 @@ export type RollV2IdentitySource = 'comicvine' | 'unavailable'
 export interface RollV2Thread {
   id: number
   title: string
-  format: string
   last_activity_at?: string | null
   tags: Tag[]
 }
@@ -107,7 +106,7 @@ export interface RollV2BootstrapResponse {
   roll_recovery?: RollRecoveryInfo | null
   bandwidth: RollV2BandwidthState
   rollable: RollV2Item[]
-  /** Minimal empty-pool explanation derived from the same Option E inputs. */
+  /** Minimal empty-pool explanation derived from the same canonical eligibility inputs. */
   pool_reason: RollPoolReason
   last_read: RollV2LastRead | null
   snoozed_threads: RollV2Thread[]
@@ -121,7 +120,6 @@ export interface RollV2BootstrapResponse {
 export interface RollV2RateResponse {
   id: number
   title: string
-  format: string
   issues_remaining: number
   queue_position: number
   status: string

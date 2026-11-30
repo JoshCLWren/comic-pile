@@ -22,7 +22,6 @@ test.describe('Reader Stats (#5694)', () => {
     const title = 'Reader Stats Series'
     await createThread(page, {
       title,
-      format: 'Comic',
       issues_remaining: 2,
       total_issues: 2,
     })

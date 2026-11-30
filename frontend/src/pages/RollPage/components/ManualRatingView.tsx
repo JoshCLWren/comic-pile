@@ -33,7 +33,6 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
   const activeRatingThread: RatingThread = {
     id: issue.thread_id,
     title: threadTitle,
-    format: '',
     issues_remaining: 0,
     queue_position: 0,
     total_issues: null,

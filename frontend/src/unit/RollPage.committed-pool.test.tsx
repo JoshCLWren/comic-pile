@@ -112,7 +112,6 @@ const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const SERIES = Array.from({ length: 24 }, (_, index) => ({
   id: index + 1,
   title: `Series ${index + 1}`,
-  format: 'Comic',
   issue_id: (index + 1) * 100,
   issue_number: '1',
 }))
@@ -131,7 +130,7 @@ function serve(die: number, eligible: { data?: unknown; isError?: boolean }) {
     last_rolled_result: null,
     active_thread: null,
     roll_pool: pool,
-    snoozed_threads: [{ id: 1, title: 'Series 1', format: 'Comic' }],
+    snoozed_threads: [{ id: 1, title: 'Series 1' }],
     snoozed_count: 1,
     snoozed_thread_ids: [1],
     pool_reason: 'ready',

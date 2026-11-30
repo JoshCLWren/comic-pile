@@ -123,8 +123,8 @@ async fn seed_thread_issue(
 ) {
     let conn = db::checkout(state).await.expect("seed connection");
     conn.batch_execute(&format!(
-        "INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status)
-         VALUES ({thread_id}, {user_id}, '{title}', 'Comic', 2, 1, 'active');
+        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
+         VALUES ({thread_id}, {user_id}, '{title}', 2, 1, 'active');
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES ({issue_id}, {thread_id}, '{number}', 'unread', NOW(), 1);"
     ))

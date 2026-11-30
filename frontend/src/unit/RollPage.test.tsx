@@ -111,8 +111,8 @@ const bootstrap = {
   active_thread: null,
   // Bootstrap faces carry their frontier issue, as the v2 adapter maps them.
   roll_pool: [
-    { id: 1, title: 'Saga', format: 'Comic', issue_id: 101 },
-    { id: 2, title: 'X-Men', format: 'Comic', issue_id: 201 },
+    { id: 1, title: 'Saga', issue_id: 101 },
+    { id: 2, title: 'X-Men', issue_id: 201 },
   ],
   snoozed_threads: [],
   snoozed_count: 0,
@@ -203,10 +203,10 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
       ...bootstrap,
       current_die: 20,
       roll_pool: [
-        { id: 1, title: 'Saga', format: 'Comic' },
-        { id: 2, title: 'X-Men', format: 'Comic' },
-        { id: 3, title: 'Runaways', format: 'Comic' },
-        { id: 4, title: 'Ultimate Spider-Man', format: 'Comic' },
+        { id: 1, title: 'Saga' },
+        { id: 2, title: 'X-Men' },
+        { id: 3, title: 'Runaways' },
+        { id: 4, title: 'Ultimate Spider-Man' },
       ],
     },
     refetch: vi.fn().mockResolvedValue(bootstrap),
@@ -241,7 +241,6 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
       roll_pool: [{
         id: 1,
         title: 'Bootstrap title',
-        format: 'Comic',
         issue_id: 11,
         issue_number: '1',
       }],
@@ -345,12 +344,12 @@ it('loads every active override page only after the modal opens', async () => {
   // SAFETY: Mocked threadsApi.list payload matches the paginated thread shape exercised by the test; the cast narrows the literal to the API response type.
   vi.mocked(threadsApi.list)
     .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof threadsApi.list>>>({
-      threads: [{ id: 9, title: 'First Choice', format: 'Comic', status: 'active' }],
+      threads: [{ id: 9, title: 'First Choice', status: 'active' }],
       next_page_token: 'page-2',
     }))
     // SAFETY: Second page uses the same paginated shape; safe because only threads/next_page_token are read.
     .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof threadsApi.list>>>({
-      threads: [{ id: 10, title: 'Second Choice', format: 'Comic', status: 'active' }],
+      threads: [{ id: 10, title: 'Second Choice', status: 'active' }],
       next_page_token: null,
     }))
 
@@ -362,8 +361,8 @@ it('loads every active override page only after the modal opens', async () => {
   await waitFor(() => expect(threadsApi.list).toHaveBeenCalledTimes(2))
   expect(threadsApi.list).toHaveBeenNthCalledWith(1, { page_size: 200 }, undefined)
   expect(threadsApi.list).toHaveBeenNthCalledWith(2, { page_size: 200 }, 'page-2')
-  expect(await screen.findByRole('option', { name: 'First Choice (Comic)' })).toBeInTheDocument()
-  expect(await screen.findByRole('option', { name: 'Second Choice (Comic)' })).toBeInTheDocument()
+  expect(await screen.findByRole('option', { name: 'First Choice' })).toBeInTheDocument()
+  expect(await screen.findByRole('option', { name: 'Second Choice' })).toBeInTheDocument()
 })
 
 it('uses the scoped die in the die-selection modal when bootstrap differs (#4719)', async () => {
@@ -501,7 +500,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
     data: {
       ...bootstrap,
       current_die: 20,
-      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic', issue_id: 101 }],
+      roll_pool: [{ id: 1, title: 'Saga', issue_id: 101 }],
       snoozed_threads: [],
       snoozed_count: 0,
     },

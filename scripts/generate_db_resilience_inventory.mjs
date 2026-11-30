@@ -7,6 +7,7 @@
  * The inventory is built in memory from the router and validated by
  * check_db_resilience_contract.mjs; nothing generated is committed.
  */
+import {readInnerRouterSource} from './route_sources.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -211,7 +212,7 @@ export function observeAccessPatterns(source, file = '') {
  * @returns {object} Complete inventory document.
  */
 export function buildInventory(root = REPO_ROOT) {
-  const liveRoutes = parseRouterRoutes(fs.readFileSync(path.join(root, ROUTER_PATH), 'utf8'))
+  const liveRoutes = parseRouterRoutes(readInnerRouterSource(root, ROUTER_PATH))
     .filter(route => route.path.startsWith('/api/'))
     .sort((a, b) => (a.path === b.path ? METHOD_ORDER.indexOf(a.method) - METHOD_ORDER.indexOf(b.method) : a.path < b.path ? -1 : 1));
   const families = new Map();
