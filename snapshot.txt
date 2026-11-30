@@ -1,22 +1,22 @@
-utc: 2026-11-30T20:16:19Z
-uptime: 5675.42s load: 1.08 1.11 1.32
-processes: 193
+utc: 2026-11-30T20:16:36Z
+uptime: 5692.00s load: 0.77 1.04 1.29
+processes: 194
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1200        5424          84        9787       14782
+Mem:           15983        1206        5418          84        9787       14776
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   66G   80G  46% /
 /dev/root       145G   66G   80G  46% /
 --- top rss (KiB, name only)
-174112 Runner.Worker
+174096 Runner.Worker
 127820 Runner.Listener
-118908 provjobd2335088
+118820 provjobd2335088
 97944 dockerd
 61856 comicpile-roll-
 56132 php-fpm8.5
-53076 containerd
+53208 containerd
 48944 ExtHandler
 38884 python3
 37624 postgres
@@ -26,7 +26,7 @@ Filesystem      Size  Used Avail Use% Mounted on
 35980 postgres
 31412 postgres
 --- top cpu (name only)
-12.6 comicpile-roll-
+12.5 comicpile-roll-
  4.4 provjobd2335088
  1.5 hv_kvp_daemon
  1.4 postgres
