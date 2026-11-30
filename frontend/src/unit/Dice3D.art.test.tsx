@@ -170,6 +170,30 @@ describe('DOM-projected die cover art', () => {
     expect(drawnText).toContain('1')
   })
 
+  it('frames loaded art with a clipped charcoal seam without covering pending or failed numerals', () => {
+    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(2)
+    const winner = visibleImages(container)[0]
+    const seam = container.querySelector<HTMLElement>('[data-die-seam="1"]')
+    expect(winner.dataset.dieFace).toBe('1')
+    expect(seam).not.toBeNull()
+    expect(seam?.style.visibility).toBe('hidden')
+    expect(drawnText).toContain('1')
+
+    act(() => { winner.dispatchEvent(new Event('load')) })
+    stepFrames(1)
+    expect(seam?.style.visibility).toBe('visible')
+    expect(seam?.style.transform).toBe(winner.style.transform)
+    expect(seam?.style.clipPath).toMatch(/^polygon\(/)
+    expect(seam?.style.clipPath).not.toBe(winner.style.clipPath)
+    expect(seam?.style.background).toContain('--die-edge')
+
+    act(() => { winner.dispatchEvent(new Event('error')) })
+    stepFrames(1)
+    expect(container.querySelector('[data-die-seam="1"]')).toBeNull()
+    expect(drawnText).toContain('1')
+  })
+
   it('reports art ready once every cover image has loaded or failed', async () => {
     const { container } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
     const root = container.querySelector('.dice-3d')

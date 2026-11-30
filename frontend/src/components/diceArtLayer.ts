@@ -14,7 +14,7 @@ import {
 /** Edge of the unprojected image box in CSS px; matrix3d scales it to the face. */
 const BOX_SIZE = 128
 /** Shrink the clip outline so a thin seam of the die body frames the art. */
-const SEAM_INSET = 0.94
+const SEAM_INSET = 0.93
 /** Faces more edge-on than this are hidden (and cannot show a stretched sliver). */
 const MIN_FACING = 0.04
 /**
@@ -37,6 +37,7 @@ export interface DiceArtCameraSource {
 interface ArtFace {
   frame: FaceFrame
   image: HTMLImageElement
+  seam: HTMLDivElement
   lastTransform: string
   lastBrightness: string
   visible: boolean
@@ -94,6 +95,13 @@ export class DiceArtLayer {
     for (const entry of art) {
       const frame = frames.get(entry.face)
       if (entry.state !== 'art' || !entry.coverUrl || !frame) continue
+      const seam = document.createElement('div')
+      seam.dataset.dieSeam = String(entry.face)
+      seam.style.cssText = [
+        'position:absolute', 'left:0', 'top:0', `width:${BOX_SIZE}px`, `height:${BOX_SIZE}px`,
+        'transform-origin:0 0', 'pointer-events:none', 'visibility:hidden',
+        'background:var(--die-edge, #161c24)', `clip-path:${clipPath(frame, 1)}`,
+      ].join(';')
       const image = document.createElement('img')
       image.alt = ''
       image.draggable = false
@@ -104,7 +112,7 @@ export class DiceArtLayer {
       image.style.cssText = [
         'position:absolute', 'left:0', 'top:0', `width:${BOX_SIZE}px`, `height:${BOX_SIZE}px`,
         'object-fit:cover', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
-        'visibility:hidden', `clip-path:${clipPath(frame)}`,
+        'visibility:hidden', `clip-path:${clipPath(frame, SEAM_INSET)}`,
       ].join(';')
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
@@ -115,13 +123,14 @@ export class DiceArtLayer {
           // Drop the broken image so the numeral underneath stays visible.
           image.dataset.state = 'error'
           image.remove()
+          seam.remove()
           this.faces = this.faces.filter((face) => face.image !== image)
           resolve()
         }, { once: true })
       }))
       image.src = coverUrlForDisplay(entry.coverUrl, 'compact') ?? entry.coverUrl
-      this.root.appendChild(image)
-      this.faces.push({ frame, image, lastTransform: '', lastBrightness: '', visible: false })
+      this.root.append(seam, image)
+      this.faces.push({ frame, image, seam, lastTransform: '', lastBrightness: '', visible: false })
     }
     return Promise.all(settled).then(() => undefined)
   }
@@ -161,11 +170,13 @@ export class DiceArtLayer {
       const style = face.image.style
       if (!projected || !matrix) {
         if (face.visible) style.visibility = 'hidden'
+        face.seam.style.visibility = 'hidden'
         face.visible = false
         continue
       }
       if (matrix !== face.lastTransform) {
         style.transform = matrix
+        face.seam.style.transform = matrix
         face.lastTransform = matrix
       }
       // Cheap Lambert-style shading so art darkens as a face turns away.
@@ -174,13 +185,15 @@ export class DiceArtLayer {
         style.filter = brightness
         face.lastBrightness = brightness
       }
+      // Only cover the atlas numeral once a real image has loaded. The full
+      // projected polygon supplies a charcoal rim independent of atlas UVs.
+      face.seam.style.visibility = face.image.dataset.state === 'loaded' ? 'visible' : 'hidden'
       if (!face.visible) style.visibility = 'visible'
       face.visible = true
     }
   }
 
   private clear(): void {
-    for (const face of this.faces) face.image.remove()
     this.faces = []
     this.root.replaceChildren()
   }
@@ -191,10 +204,10 @@ export class DiceArtLayer {
   }
 }
 
-function clipPath(frame: FaceFrame): string {
+function clipPath(frame: FaceFrame, inset: number): string {
   const points = frame.outline.map(([a, b]) => {
-    const x = (1 + a * SEAM_INSET) * 50
-    const y = (1 - b * SEAM_INSET) * 50
+    const x = (1 + a * inset) * 50
+    const y = (1 - b * inset) * 50
     return `${x.toFixed(2)}% ${y.toFixed(2)}%`
   })
   return points.length >= 3 ? `polygon(${points.join(',')})` : 'none'
