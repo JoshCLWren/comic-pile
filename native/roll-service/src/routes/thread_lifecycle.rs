@@ -15,9 +15,18 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads:checkDuplicates",
             post(thread_lifecycle::check_potential_duplicates_v2),
         )
+        // #5932: AIP-136 custom methods on the v2 Thread resource are dispatched
+        // on the `:{action}` suffix because matchit rejects a `{param}` followed
+        // by literal text. The POST action dispatcher is merged with the
+        // PATCH/DELETE resource methods on the same path; method order carries
+        // no routing meaning, and the resource methods stay first so the
+        // generated route census keeps recording this path's PATCH owner
+        // instead of the custom method.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(thread_lifecycle::patch_thread).delete(thread_lifecycle::delete_thread_v2),
+            patch(thread_lifecycle::patch_thread)
+                .delete(thread_lifecycle::delete_thread_v2)
+                .post(threads_v2::post_thread_v2_action),
         )
         .route(
             "/api/v1/threads/excluded/threads",
@@ -71,10 +80,16 @@ where
         // table: without a matching entry here the fallback returns the Rust
         // JSON 404 (`{"detail":"Not Found"}`) before either handler runs, so a
         // confirmed series delete and a title rename both failed in production.
-        // Keep this table in sync with the inner comicpile_roll_service router.
+        // #5932: the `POST /api/v2/threads/{thread_id}:reactivate` custom method
+        // shares this inner path (the service dispatches on the colon suffix),
+        // so POST must be merged into this entry too, or the fallback 404s
+        // before the dispatched handler can authenticate. Keep this table in
+        // sync with the inner comicpile_roll_service router.
         .route(
             "/api/v2/threads/{thread_id}",
-            patch(native_dispatch.clone()).delete(native_dispatch.clone()),
+            patch(native_dispatch.clone())
+                .delete(native_dispatch.clone())
+                .post(native_dispatch.clone()),
         )
         .route(
             "/api/v1/threads/excluded/threads",
