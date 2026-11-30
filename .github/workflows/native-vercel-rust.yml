@@ -82,3 +82,41 @@ jobs:
         run: cargo check --locked -p comicpile-vercel-native --all-targets
       - name: Run native function tests
         run: cargo test --locked -p comicpile-vercel-native --all-targets
+
+  production-cross-build:
+    name: Verify deployment repair with pinned Zig cross-build
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'deploy-fix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install production-pinned cross-compilation tools
+        run: |
+          set -euo pipefail
+          toolchain="$RUNNER_TEMP/vercel-cross"
+          python3 -m venv "$toolchain"
+          "$toolchain/bin/pip" install --only-binary=:all: cargo-zigbuild==0.24.1 ziglang==0.15.2
+          printf '#!/bin/bash\nexec "%s/bin/python" -m ziglang "$@"\n' "$toolchain" > "$toolchain/bin/zig"
+          chmod +x "$toolchain/bin/zig"
+          export PATH="$toolchain/bin:$PATH"
+          [[ "$(cargo-zigbuild --version)" == "cargo-zigbuild 0.24.1" ]]
+          [[ "$(zig version)" == "0.15.2" ]]
+          echo "$toolchain/bin" >> "$GITHUB_PATH"
+      - name: Build and inspect the actual Vercel Rust target
+        run: |
+          set -euo pipefail
+          export COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          cargo tree --locked -p comicpile-vercel-native -e features -i openssl-sys
+          cargo zigbuild --locked --target x86_64-unknown-linux-gnu --bin native_api --release
+          binary=target/x86_64-unknown-linux-gnu/release/native_api
+          test -x "$binary"
+          readelf -d "$binary" | tee "$RUNNER_TEMP/native-api-dynamic.txt"
+          if grep -Eq 'NEEDED.*lib(ssl|crypto)\.so' "$RUNNER_TEMP/native-api-dynamic.txt"; then
+            echo "::error::Native API must not depend on the runner's dynamic OpenSSL libraries"
+            exit 1
+          fi
+          git diff --exit-code -- Cargo.lock
