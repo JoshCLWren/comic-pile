@@ -71,6 +71,8 @@ done
 
 if [[ "${RUN_RUST_INGRESS}" -eq 1 ]]; then
   echo "==> Rust ingress checks"
+  node scripts/generate_api_artifacts.mjs
+  export COMICPILE_REQUIRE_GENERATED=1
   node scripts/generate_vercel_routes.mjs --check
   node scripts/generate_route_burndown.mjs --check
   node --test \
@@ -89,7 +91,7 @@ if [[ "${RUN_FRONTEND}" -eq 1 ]]; then
   node --test scripts/anti_slop_scope.test.mjs
   pnpm --filter frontend run lint
   pnpm --filter frontend run check:unused
-  pnpm --filter frontend run check:api-types
+  pnpm --filter frontend run generate:api-types
   pnpm --filter frontend run typecheck
   pnpm run build
   pnpm --filter frontend test:coverage

@@ -33,9 +33,11 @@ sha2 = "0.11"
 name = "native_api"
 path = "api/native_api.rs"
 
+# Thin LTO + parallel codegen: fat LTO with one codegen unit serialized the
+# whole-program optimize/link on one core and dominated deploy latency.
 [profile.release]
-codegen-units = 1
-lto = "fat"
+codegen-units = 16
+lto = "thin"
 opt-level = 3
 
 # Forbid panicking accessors in Vercel ingress production dispatch (#4742).

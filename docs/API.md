@@ -172,17 +172,18 @@ rating steps use the 4.0 threshold. See
 ## Regeneration and validation
 
 ```sh
-cargo run --locked -p comicpile-roll-service --example v2_openapi \
-  > native/contracts/v2-runtime.openapi.json
-cargo run --locked -p comicpile-roll-service --example same_path_openapi \
-  > native/contracts/same-path-runtime.openapi.json
-node scripts/export_openapi_schema.mjs
-node scripts/generate_openapi_types.mjs
-node scripts/generate_openapi_types.mjs --check
+node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
+node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
+node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
 ```
 
-Rust drift tests and frontend CI verify the checked-in generated artifacts. Do
-not edit generated JSON or TypeScript directly.
+The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
+`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
+already produced), so a clean checkout builds, typechecks and tests with no manual step.
+
+The generated artifacts are gitignored build outputs. CI generates them and the
+frontend typecheck runs against them. Do not edit or commit generated JSON or
+TypeScript.
 
 ## Recorded reconciliation gaps
 

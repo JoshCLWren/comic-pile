@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  existsSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -368,7 +369,14 @@ test('real releases and dependency fragments retain only canonical v2 browser ro
   }
 });
 
-test('identity-inbox v2 resources retain all seven native contracts and Rust ingress', () => {
+// The native contract is a build output (not committed). CI generates it in
+// `rust-ingress` and sets COMICPILE_REQUIRE_GENERATED=1 so absence fails there.
+const nativeContractPath = path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json');
+const nativeContractSkip = !existsSync(nativeContractPath) && process.env.COMICPILE_REQUIRE_GENERATED !== '1'
+  ? 'native/contracts/v2-runtime.openapi.json not generated; run node scripts/generate_api_artifacts.mjs --contracts'
+  : false;
+
+test('identity-inbox v2 resources retain all seven native contracts and Rust ingress', {skip: nativeContractSkip}, () => {
   const native = JSON.parse(readFileSync(
     path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json'), 'utf8',
   ));

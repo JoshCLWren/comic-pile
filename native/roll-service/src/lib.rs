@@ -97,6 +97,7 @@ pub mod thread_ordering;
 pub mod thread_validation;
 pub mod threads;
 pub mod threads_v1_openapi;
+pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
@@ -169,8 +170,7 @@ impl AppState {
         Self::build(config, recycling_method, outbound::default_transport())
     }
 
-    /// Construct with an explicit outbound transport. Production callers use
-    /// [`Self::new`]; tests install a recording fake (#5339).
+    /// Construct with an explicit outbound transport. Production callers use [`Self::new`]; tests install a recording fake (#5339).
     pub fn with_outbound(
         config: Config,
         outbound: Arc<dyn outbound::OutboundHttp>,

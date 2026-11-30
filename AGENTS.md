@@ -63,7 +63,7 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 179 (179 native-rust + 0 python-fastapi).
+- Live v2 operations: 180 (180 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Full Python-handler surface: 15 operations (v1 15 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -101,6 +101,7 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5710 (5): `GET /api/v2/readingOrderGroups -> native-rust`; `POST /api/v2/readingOrderGroups -> native-rust`; `DELETE /api/v2/readingOrderGroups/{group_id} -> native-rust`; `GET /api/v2/readingOrderGroups/{group_id} -> native-rust`; `PATCH /api/v2/readingOrderGroups/{group_id} -> native-rust`
 - #5715 (2): `POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection -> native-rust`; `GET /api/v2/threads/{thread_id}/readingOrders -> native-rust`
 - #5716 (1): `POST /api/v2/seriesMappings:preview -> native-rust`
+- #5932 (1): `POST /api/v2/threads/{thread_id}:reactivate -> native-rust`
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
 - #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
@@ -113,6 +114,10 @@ Routes are registered in `native/roll-service/src/routes/<family>.rs`: `mount` a
 ### Route generation ownership (bot-owned)
 
 Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (excluding `docs/api/route-fragments/vercel-rewrites.json`). Never hand-edit `vercel.json`, `docs/api/v2-route-inventory.json`, the `<!-- route-burndown -->` section above, or `docs/api/route-fragments/vercel-rewrites.json`. Those files are bot-owned and regenerated post-merge by `.github/workflows/regenerate-routes.yml` (runs `node scripts/generate_route_burndown.mjs` then `node scripts/generate_vercel_routes.mjs`, then the burndown generator again so burndown enrichment is preserved; both `--check` gates must pass). `vercel.json` stays on `main` for Vercel deploy (do not gitignore it); the previous `main` truth remains valid until the bot lands.
+
+### Generated API artifacts (never committed)
+
+`native/contracts/v2-runtime.openapi.json`, `native/contracts/same-path-runtime.openapi.json`, `native/contracts/threads-v2.openapi.json` and everything under `frontend/src/generated/` (`openapi.json`, `openapi.ts`, `frontend/src/generated/nativeV2Client.ts`) are gitignored build outputs. Parallel PRs must not share generated files (owner rule), so never `git add -f` them and never hand-edit them. `node scripts/generate_api_artifacts.mjs` produces them (Rust examples, then the Node schema/types/client generators); the frontend `pre*` pnpm hooks run it automatically. CI's `rust-ingress` job generates them (a failing generator fails the build), uploads them with the resolved ingress, and the frontend typecheck, tests, UI audit and Docker image consume that artifact; production deploy generates them before `vercel deploy`. A Rust DTO/route PR therefore changes only Rust source and fragments.
 
 ## Source file size limit (500 lines, ratcheting)
 
