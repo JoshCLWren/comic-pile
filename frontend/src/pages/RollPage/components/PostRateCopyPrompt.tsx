@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { rollUtilityActionClass } from '../actionClasses'
 
 /** The just-rated comic reference offered on the post-rate copy prompt. */
@@ -6,6 +7,13 @@ export interface PostRateReference {
   title: string
   issueNumber: string
   rating: number
+  /**
+   * Exact provider URL already loaded by the rating card. Kept in page state so
+   * the notice never asks Comic Vine for the same cover again (#6111).
+   */
+  coverUrl?: string | null
+  /** Canonical issue id, used to publish the retained URL into the shared cache. */
+  issueId?: number | null
 }
 
 interface PostRateCopyPromptProps {
@@ -29,6 +37,10 @@ interface PostRateCopyPromptProps {
  * screens deep in History → session → snapshots (#3194); the page owns the
  * mutation and passes its pending state down so the notice stays the single
  * source of truth for both actions.
+ *
+ * The cover is the exact URL from the card projection the reader just saw; it
+ * is displayed at compact CSS dimensions and issues no request of its own. A
+ * missing cover uses the shared accessible placeholder (#6111).
  */
 export function PostRateCopyPrompt({
   reference,
@@ -63,13 +75,27 @@ export function PostRateCopyPrompt({
       data-testid="post-rate-copy-prompt"
       className="mx-auto w-full max-w-xl rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 shadow-lg"
     >
-      <p className="text-sm text-[var(--theme-text-primary)]">
-        You just rated{' '}
-        <strong className="text-[var(--theme-text-primary)]">
-          {title} {issueNumber}
-        </strong>{' '}
-        a <strong className="text-[var(--theme-personal-accent)]">{reference.rating}/5</strong>.
-      </p>
+      <div className="flex items-start gap-3">
+        <ComicIssueCover
+          coverImageUrl={reference.coverUrl ?? null}
+          issueId={reference.issueId}
+          threadTitle={title}
+          issueNumber={issueNumber}
+          variant="compact"
+          frameClassName="h-16 w-12"
+          imageClassName="h-full w-full object-cover"
+          altText={`${title} ${issueNumber} cover`}
+          testId="post-rate-cover"
+          placeholderTestId="post-rate-cover-placeholder"
+        />
+        <p className="min-w-0 flex-1 text-sm text-[var(--theme-text-primary)]">
+          You just rated{' '}
+          <strong className="text-[var(--theme-text-primary)]">
+            {title} {issueNumber}
+          </strong>{' '}
+          a <strong className="text-[var(--theme-personal-accent)]">{reference.rating}/5</strong>.
+        </p>
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"

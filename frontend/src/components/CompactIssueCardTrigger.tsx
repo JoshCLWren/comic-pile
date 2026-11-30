@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ComicIssueCover, type ComicIssueCardVariant } from './ComicIssueCard'
 import { ComicIssueReadingCard } from './ComicIssueReadingCard'
 import { useIssueCards } from '../hooks/useIssueCards'
+import { useIssueCover } from '../hooks/useIssueCover'
 import { getApiErrorDetail } from '../utils/apiError'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 
@@ -81,6 +82,9 @@ export default function CompactIssueCardTrigger({
   // issue if a virtualized list reuses a component position.
   const resolved = (card?.issue_id === issueId ? card : null)
     ?? (loadedCard?.issue_id === issueId ? loadedCard : null)
+  // A collapsed row only needs artwork. Render any cover another surface has
+  // already loaded under this issue id instead of waiting for a card fetch.
+  const cachedCover = useIssueCover(issueId)
   const title = resolved?.thread_title || threadTitle
   const number = resolved?.issue_number || issueNumber
   const isRead = (resolved?.status ?? status) === 'read'
@@ -96,7 +100,8 @@ export default function CompactIssueCardTrigger({
       >
         {showCover && (
           <ComicIssueCover
-            coverImageUrl={resolved?.cover_image_url ?? null}
+            coverImageUrl={resolved?.cover_image_url ?? cachedCover}
+            issueId={issueId}
             threadTitle={title}
             issueNumber={number}
             variant="compact"

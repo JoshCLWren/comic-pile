@@ -3,7 +3,7 @@
 //! This is deliberately not an HTTP route. The coordinated Roll cutover must
 //! call this from authenticated Rust handlers in the SAME transaction as any
 //! queue/progress/selection changes. A writer cannot independently determine
-//! Option E eligibility or validate the currently offered comic.
+//! Reading List eligibility or validate the currently offered comic.
 //!
 //! Postgres user-scoped transaction locks serialize different commands; a
 //! unique owner/key index guarantees retry safety even across processes.
@@ -26,7 +26,7 @@ pub enum DiceCommand {
         die: i32,
     },
     Reset,
-    /// The caller must prove this is the pending, Option E-readable offer.
+    /// The caller must prove this is the pending, Reading List-readable offer.
     Reroll {
         thread_id: i32,
     },
@@ -139,7 +139,7 @@ impl DiceCommand {
 /// The caller MUST commit the transaction. For Roll completion, the progress
 /// update and next-offer decision must share this transaction. In particular,
 /// this method must not be exposed directly as a rating or reroll HTTP action
-/// without the coordinated Option E and current-offer validation.
+/// without the coordinated Reading List and current-offer validation.
 ///
 /// Lock ordering: this function takes the per-reader advisory lock as its first
 /// database statement, before any row lock. A composite caller must invoke it
@@ -368,10 +368,10 @@ mod tests {
         client
             .batch_execute(
                 "INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2'); \
-                 INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                 INSERT INTO threads (id, user_id, title, issues_remaining, status, \
                      queue_position) \
-                 VALUES (10, 1, 'First', 'Comic', 1, 'active', 1), \
-                        (20, 2, 'Second', 'Comic', 1, 'active', 2); \
+                 VALUES (10, 1, 'First', 1, 'active', 1), \
+                        (20, 2, 'Second', 1, 'active', 2); \
                  INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) \
                  VALUES (100, 10, '1', 'unread', now(), 1), (200, 20, '1', 'unread', now(), 1);",
             )

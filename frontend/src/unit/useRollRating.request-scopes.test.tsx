@@ -24,7 +24,6 @@ const getConnectedThreads = vi.mocked(dependenciesApi.getConnectedThreads)
 const ACTIVE_THREAD: RatingThread = {
   id: 1,
   title: 'Saga',
-  format: 'Comic',
   issues_remaining: 5,
   total_issues: 10,
   queue_position: 0,
@@ -35,7 +34,6 @@ const THREAD_METADATA: ThreadMetadata = {
   title: 'Test Thread',
   id: 1,
   thread_id: 1,
-  format: 'comic',
   issues_remaining: 5,
   queue_position: 1,
 }
@@ -104,10 +102,18 @@ const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
 
 function renderUseRollRating(
   stateOverrides: Partial<RollPageState & RollPageStateSetters> = {},
+  paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
 ) {
   const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
   const { result } = renderHook(
-    () => useRollRating({ state, bootstrap: null, rateMutation: mockRateMutation, dismissPendingMutation: mockDismissPendingMutation, refetchBootstrap: mockRefetchBootstrap }),
+    () => useRollRating({
+      state,
+      bootstrap: null,
+      rateMutation: mockRateMutation,
+      dismissPendingMutation: mockDismissPendingMutation,
+      refetchBootstrap: mockRefetchBootstrap,
+      ...paramsOverrides,
+    }),
     { wrapper: createWrapper() },
   )
   return { result, state }
@@ -251,6 +257,33 @@ it('optional reading-detail state is not requested before the user asks for it',
   expect(result.current.connectedThreadsIsError).toBe(false)
 })
 
+it('keeps the already-loaded rating card cover in the post-rate state', async () => {
+  const coverUrl = 'https://images.example.test/saga-100.jpg'
+  const { result } = renderUseRollRating({}, { coverUrl })
+
+  await act(async () => { await result.current.handleSubmitRating(false) })
+
+  expect(result.current.lastRated).toMatchObject({
+    title: 'Saga',
+    rating: 3,
+    coverUrl,
+  })
+  expect(result.current.clearLastRated).toBeTypeOf('function')
+})
+
+it('keeps the cover when a simple migration completes the rating', async () => {
+  const coverUrl = 'https://images.example.test/saga-100.jpg'
+  const { result } = renderUseRollRating({}, { coverUrl })
+
+  await act(async () => { await result.current.handleSimpleMigrationComplete('7') })
+
+  expect(result.current.lastRated).toMatchObject({
+    title: 'Saga',
+    issueNumber: '7',
+    coverUrl,
+  })
+})
+
 it('migration completion refreshes Roll state and keeps the offered rating target', async () => {
   mockRefetchBootstrap.mockClear()
   mockRateMutation.mutate.mockClear()
@@ -259,7 +292,6 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   const migratedThread = {
     id: 7,
     title: 'Saga',
-    format: 'Comic',
     total_issues: 12,
     issues_remaining: 5,
     reading_progress: 'in_progress',

@@ -1,22 +1,22 @@
-//! Read-only Option E frontier audit (#4198).
+//! Read-only Reading List frontier audit (#4198).
 //!
 //! Identifies the current unread frontier of every active queued Thread that
-//! Option E would offer today while an inert legacy or converted `dependencies`
+//! Reading List would offer today while an inert legacy or converted `dependencies`
 //! row into that frontier from an incomplete source still records possible
 //! reader intent. The report exists so a human can decide — manually — whether
 //! a reader-authored prerequisite should be authored; it is never an execution
 //! input:
 //!
-//! * Reader-authored `origin='reader'` prerequisites are the only actionable
-//!   constraints. Every other dependency row (converted classifications,
-//!   archival `cbl-order:` materializations, compiled `canonical:rule:`
-//!   adjacency, legacy canonical imports with uncertain source data) stays
-//!   inert evidence, exactly as #2366 and #3676 require.
+//! * Reader-authored (`origin='reader'`) and unknown-historical (`origin IS NULL`,
+//!   unknown provenance) prerequisites are enforced execution constraints.
+//!   Unknown historical prerequisites stay enforced without fabricated reader
+//!   origins. Converted dependency rows remain inert evidence, exactly as #2366
+//!   and #3676 require.
 //! * Nothing is blocked, promoted, retired or authored by this module, and no
 //!   blanket conversion of the converted/legacy rows is suggested: findings
 //!   name single rows and recommend manual review only.
 //! * The frontier set comes from
-//!   [`ValidatedReadingInputs::frontier_blockers`], the same Option E authority
+//!   [`ValidatedReadingInputs::frontier_blockers`], the same Reading List authority
 //!   Roll, Queue and the reading-boundary resources consume, so a frontier
 //!   that any actionable constraint protects is never reported.
 #![forbid(unsafe_code)]
@@ -26,17 +26,19 @@ use crate::{
     reading_constraints::ValidatedReadingInputs,
 };
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 /// Fixed recommendation carried by every finding: a human decides, not Roll.
 pub const RECOMMEND_MANUAL_REVIEW: &str = "manual_review";
 
-/// Report-only disclaimer. Converted and legacy rows stay inert (#2366, #3676);
-/// only a present reader's own authoring can turn intent into a prerequisite.
+/// Report-only disclaimer. Converted rows stay inert (#2366, #3676); unknown-historical
+/// prerequisites stay enforced without fabricated reader origins.
 pub const AUDIT_NOTE: &str = "Read-only evidence for manual review. Findings never block, \
-promote or author prerequisites, and no blanket promotion of converted or legacy rows is \
-suggested; only origin='reader' prerequisites have execution authority (#2366, #3676). \
-Review each finding against present reader intent before any owner-approved data repair.";
+promote or author prerequisites, and no blanket promotion of converted rows is suggested; \
+reader-authored and unknown-historical prerequisites have execution authority, while converted \
+rows remain inert (#2366, #3676, #5993). Review each finding against present reader intent \
+before any owner-approved data repair.";
 
 /// Upper bound on findings in one response, mirroring the cycle reporting cap.
 pub const MAX_REPORTED_FINDINGS: usize = 40;
@@ -94,27 +96,45 @@ pub struct FrontierAuditFinding {
     pub recommendation: String,
 }
 
+/// A remaining unknown-provenance prerequisite included in the preflight receipt.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct UnknownProvenancePrerequisite {
+    pub prerequisite_id: i32,
+    pub source_issue_id: i32,
+    pub target_issue_id: i32,
+    pub origin: String,
+    pub provenance: Vec<String>,
+}
+
 /// The complete read-only audit response for one owner.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct FrontierAuditReport {
     /// Live frontiers examined (active queued Threads, one next unread each).
     pub frontiers_examined: usize,
-    /// Examined frontiers an actionable Option E constraint currently blocks
+    /// Examined frontiers an actionable Reading List constraint currently blocks
     /// (reader prerequisite or list order).
     pub frontiers_protected: usize,
-    /// Examined frontiers with no actionable Option E constraint while inert
+    /// Examined frontiers with no actionable Reading List constraint while inert
     /// legacy evidence records possible reader intent: the reported gaps.
     pub unprotected_frontiers: usize,
     /// The gap findings, bounded at [`MAX_REPORTED_FINDINGS`].
     pub findings: Vec<FrontierAuditFinding>,
     /// Findings beyond [`MAX_REPORTED_FINDINGS`] omitted from `findings`.
     pub findings_omitted: usize,
-    /// Reader-authored prerequisites currently loaded with execution authority.
+    /// Enforced prerequisites currently loaded with execution authority
+    /// (reader-authored and unknown-historical).
     pub actionable_reader_prerequisites: usize,
     /// Inert dependency rows examined (owned unread target, incomplete source).
     pub inert_evidence_rows: usize,
     /// Those rows grouped by evidence class.
     pub inert_evidence_counts: BTreeMap<String, usize>,
+    /// Remaining unknown-provenance prerequisites still enforced without fabricated
+    /// reader origins. This is the official planner preflight receipt input.
+    #[serde(default)]
+    pub unknown_provenance_prerequisites: Vec<UnknownProvenancePrerequisite>,
+    /// Stable fingerprint of `unknown_provenance_prerequisites` for the preflight receipt.
+    #[serde(default)]
+    pub unknown_provenance_fingerprint: String,
     /// Report-only disclaimer; the audit is never an execution input.
     pub note: String,
 }
@@ -146,16 +166,66 @@ pub fn evidence_class(row: &LegacyDependencyRow) -> &'static str {
     }
 }
 
-/// Audit the validated Option E inputs against the inert legacy evidence.
+fn unknown_provenance_prerequisites(inputs: &OptionInputs) -> Vec<UnknownProvenancePrerequisite> {
+    let mut rows: Vec<UnknownProvenancePrerequisite> = inputs
+        .prerequisites
+        .iter()
+        .filter(|p| p.origin == "unknown")
+        .map(|p| UnknownProvenancePrerequisite {
+            prerequisite_id: p.prerequisite_id,
+            source_issue_id: p.source_issue_id,
+            target_issue_id: p.target_issue_id,
+            origin: p.origin.clone(),
+            provenance: p.provenance.clone(),
+        })
+        .collect();
+    rows.sort_by_key(|row| {
+        (
+            row.prerequisite_id,
+            row.source_issue_id,
+            row.target_issue_id,
+        )
+    });
+    rows
+}
+
+fn unknown_provenance_fingerprint(rows: &[UnknownProvenancePrerequisite]) -> String {
+    let mut hasher = Sha256::new();
+    for row in rows {
+        hasher.update(row.prerequisite_id.to_be_bytes());
+        hasher.update([0]);
+        hasher.update(row.source_issue_id.to_be_bytes());
+        hasher.update([0]);
+        hasher.update(row.target_issue_id.to_be_bytes());
+        hasher.update([0]);
+        hasher.update(row.origin.as_bytes());
+        hasher.update([0]);
+        for value in &row.provenance {
+            hasher.update(value.as_bytes());
+            hasher.update([0]);
+        }
+        hasher.update([1]);
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Audit the validated Reading List inputs against the inert legacy evidence.
 ///
 /// Pure and read-only: nothing in this function mutates state, and the report
-/// never feeds eligibility. A frontier protected by any actionable Option E
+/// never feeds eligibility. A frontier protected by any actionable Reading List
 /// constraint (reader prerequisite or list order) is never reported.
 pub fn audit_frontiers(
     inputs: &OptionInputs,
     validated: &ValidatedReadingInputs,
     legacy: &[LegacyDependencyRow],
 ) -> FrontierAuditReport {
+    let unknown_provenance_prerequisites = unknown_provenance_prerequisites(inputs);
+    let unknown_provenance_fingerprint =
+        unknown_provenance_fingerprint(&unknown_provenance_prerequisites);
     // Validated inputs cannot fail here; fail closed to an empty report
     // rather than guessing at frontiers.
     let Ok(frontiers) = validated.frontier_blockers() else {
@@ -168,6 +238,8 @@ pub fn audit_frontiers(
             actionable_reader_prerequisites: inputs.prerequisites.len(),
             inert_evidence_rows: legacy.len(),
             inert_evidence_counts: count_classes(legacy),
+            unknown_provenance_prerequisites,
+            unknown_provenance_fingerprint,
             note: AUDIT_NOTE.to_string(),
         };
     };
@@ -190,7 +262,7 @@ pub fn audit_frontiers(
     let mut gaps = 0usize;
     for frontier in &frontiers {
         if !frontier.unsatisfied.is_empty() {
-            // An actionable Option E constraint protects this frontier.
+            // An actionable Reading List constraint protects this frontier.
             protected += 1;
             continue;
         }
@@ -268,6 +340,8 @@ pub fn audit_frontiers(
         actionable_reader_prerequisites: inputs.prerequisites.len(),
         inert_evidence_rows: legacy.len(),
         inert_evidence_counts: count_classes(legacy),
+        unknown_provenance_prerequisites,
+        unknown_provenance_fingerprint,
         note: AUDIT_NOTE.to_string(),
     }
 }
@@ -371,16 +445,16 @@ mod tests {
         }
     }
 
-    /// The legacy canonical edge from the issue: `X-Men #1/2 -> UXM #361`,
-    /// `origin=NULL`, no classification, no provenance (Dependency 1860 shape).
+    /// An inert converted edge from the issue: `X-Men #1/2 -> UXM #361`.
+    /// Converted rows remain audit evidence; unknown-historical rows are enforced.
     fn legacy_edge() -> LegacyDependencyRow {
         LegacyDependencyRow {
             id: 1860,
             source_issue_id: 2102,
             target_issue_id: 2029,
-            origin: None,
+            origin: Some("converted".into()),
             classification: None,
-            provenance: None,
+            provenance: Some("legacy evidence".into()),
             note: None,
             source_owned: true,
         }
@@ -395,10 +469,16 @@ mod tests {
     }
 
     #[test]
-    fn unprotected_frontier_with_legacy_evidence_is_reported() {
-        let inputs = fixture_inputs();
+    fn unknown_historical_prerequisite_stays_enforced_without_fabricated_reader_origin() {
+        let mut inputs = fixture_inputs();
+        inputs.prerequisites.push(Prerequisite {
+            prerequisite_id: 1860,
+            source_issue_id: 2102,
+            target_issue_id: 2029,
+            origin: "unknown".into(),
+            provenance: vec!["historical classification unknown".into()],
+        });
         let validated = validated(inputs.clone());
-        // The Option E authority offers UXM #361 today: the gap.
         let eligible: Vec<i32> = validated
             .eligible_frontiers()
             .expect("eligibility")
@@ -406,35 +486,17 @@ mod tests {
             .map(|frontier| frontier.issue_id)
             .collect();
         assert!(
-            eligible.contains(&2029),
-            "UXM #361 must be eligible before the correction"
+            !eligible.contains(&2029),
+            "UXM #361 must be blocked by enforced unknown-historical prerequisite"
         );
         assert!(eligible.contains(&2101), "X-Men #80 stays eligible");
 
-        let report = audit_frontiers(&inputs, &validated, &[legacy_edge()]);
-        assert_eq!(report.frontiers_examined, 2);
-        assert_eq!(report.frontiers_protected, 0);
-        assert_eq!(report.unprotected_frontiers, 1);
-        assert_eq!(report.findings.len(), 1);
-        let finding = &report.findings[0];
-        assert_eq!(finding.thread_id, 305);
-        assert_eq!(finding.frontier_issue_id, 2029);
-        assert_eq!(finding.frontier_issue_number, "361");
-        assert_eq!(finding.frontier_status, "unread");
-        assert_eq!(finding.recommendation, "manual_review");
-        assert_eq!(finding.list_memberships.len(), 1);
-        assert_eq!(finding.list_memberships[0].list_id, 7);
-        assert_eq!(finding.list_memberships[0].gate, "none");
-        let edge = &finding.legacy_evidence[0];
-        assert_eq!(edge.dependency_id, 1860);
-        assert_eq!(edge.source_issue_id, 2102);
-        assert_eq!(edge.source_status.as_deref(), Some("unread"));
-        assert_eq!(edge.source_series_title.as_deref(), Some("X-Men"));
-        assert_eq!(edge.evidence_class, "legacy_canonical_unclassified");
-        assert!(report.note.contains("#2366"));
-        assert!(report.note.contains("#3676"));
-        assert_eq!(report.actionable_reader_prerequisites, 0);
-        assert_eq!(report.inert_evidence_rows, 1);
+        let report = audit_frontiers(&inputs, &validated, &[]);
+        assert!(report.findings.is_empty());
+        assert_eq!(report.frontiers_protected, 1);
+        assert_eq!(report.unprotected_frontiers, 0);
+        assert_eq!(report.actionable_reader_prerequisites, 1);
+        assert_eq!(report.inert_evidence_rows, 0);
     }
 
     #[test]
@@ -454,7 +516,7 @@ mod tests {
             .into_iter()
             .map(|frontier| frontier.issue_id)
             .collect();
-        // Option E blocks #361 until the authored prerequisite is read; the
+        // Reading List blocks #361 until the authored prerequisite is read; the
         // unrelated X-Men frontier stays eligible.
         assert!(
             !eligible.contains(&2029),
@@ -482,7 +544,7 @@ mod tests {
                 id: 1861,
                 source_issue_id: 2102,
                 target_issue_id: 2029,
-                origin: None,
+                origin: Some("converted".to_string()),
                 classification: None,
                 provenance: None,
                 note: Some("cbl-order:legacy-materialization".to_string()),
@@ -492,7 +554,7 @@ mod tests {
                 id: 1862,
                 source_issue_id: 2102,
                 target_issue_id: 2029,
-                origin: None,
+                origin: Some("converted".to_string()),
                 classification: None,
                 provenance: None,
                 note: Some("canonical:rule:31".to_string()),
@@ -527,9 +589,7 @@ mod tests {
             Some(&1)
         );
         assert_eq!(
-            report
-                .inert_evidence_counts
-                .get("legacy_canonical_unclassified"),
+            report.inert_evidence_counts.get("uncertain_source_data"),
             Some(&1)
         );
         let finding = &report.findings[0];
@@ -541,6 +601,7 @@ mod tests {
         assert!(classes.contains(&"archival_cbl_order"));
         assert!(classes.contains(&"compiled_rule_adjacency"));
         assert!(classes.contains(&"converted_classification_c"));
+        assert!(classes.contains(&"uncertain_source_data"));
     }
 
     #[test]

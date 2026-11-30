@@ -116,8 +116,8 @@ async fn seed_plan_scenario(state: &Arc<AppState>, username: &str) -> (i32, Stri
         .expect("user row")
         .get(0);
     conn.execute(
-        "INSERT INTO threads (id, title, format, issues_remaining, queue_position, status, user_id)
-         VALUES (1, 'Superman', 'single', 1, 1, 'active', $1)",
+        "INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id)
+         VALUES (1, 'Superman', 1, 1, 'active', $1)",
         &[&user_id],
     )
     .await

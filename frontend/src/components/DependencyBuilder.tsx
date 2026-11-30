@@ -558,7 +558,7 @@ export default function DependencyBuilder({
                     selectedThreadId === candidate.id ? 'bg-[var(--theme-bg-hover)] text-[var(--theme-text-primary)]' : 'text-[var(--theme-text-primary)]'
                   }`}
                 >
-                  {candidate.title} <span className="text-xs text-[var(--theme-text-dim)]">({candidate.format})</span>
+                  {candidate.title}
                 </button>
               ))}
             </div>

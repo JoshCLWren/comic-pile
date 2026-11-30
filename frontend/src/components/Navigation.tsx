@@ -275,7 +275,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   return (
     <>
       <nav
-        className={`sticky top-0 z-40 hidden h-screen flex-col border-r border-[var(--theme-border)] bg-[var(--theme-bg-panel)] transition-[width] duration-200 md:flex ${
+        className={`sticky top-0 z-40 hidden h-screen flex-col border-r border-[var(--theme-border)] bg-[var(--theme-bg-nav)] transition-[width] duration-200 md:flex ${
           collapsed ? 'w-16' : 'w-72'
         }`}
         role="navigation"
@@ -363,7 +363,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
                   belong to destructive outcomes, not to simply exiting. */}
               <button
                 onClick={handleLogout}
-                className="mt-2 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-left text-xs font-medium text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
+                className="action-quiet mt-2 w-full rounded-lg px-3 py-1.5 text-left text-xs font-medium"
                 aria-label="Log out"
               >
                 Log out
@@ -400,7 +400,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             ref={moreMenuRef}
             id="secondary-navigation"
             aria-label="More pages"
-            className="fixed bottom-[calc(var(--mobile-nav-height)+0.5rem+env(safe-area-inset-bottom))] right-3 w-56 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)] p-2 shadow-2xl md:bottom-24 md:right-6"
+            className="fixed bottom-[calc(var(--mobile-nav-height)+0.5rem+env(safe-area-inset-bottom))] right-3 w-56 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-nav)] p-2 shadow-2xl md:bottom-24 md:right-6"
           >
           {visibleSecondaryNavItems.map((item) => (
             <Link

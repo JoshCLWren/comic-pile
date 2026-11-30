@@ -255,8 +255,10 @@ export interface MetadataCorrectionsResponse {
 }
 
 export const comicVineApi = {
-  getIssueIntelligence: (issueId: number) =>
-    api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`),
+  getIssueIntelligence: (issueId: number, includeRelated = false) =>
+    includeRelated
+      ? api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`, { params: { include_related: true } })
+      : api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`),
   importIssue: (payload: ComicVineImportIssuePayload) =>
     api.post<ComicVineImportIssueResult, ComicVineImportIssuePayload>('/v2/comicvine/issues:import', payload),
   importSeries: (payload: ComicVineImportSeriesPayload) =>

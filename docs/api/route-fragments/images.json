@@ -1,0 +1,23 @@
+{
+  "family": "images",
+  "owned_path_patterns": [
+    "^/api/v2/images/proxy$"
+  ],
+  "defaults": {
+    "owning_issue": 6104,
+    "runtime": "native-rust",
+    "status": "target",
+    "consumers": [
+      "frontend/src/components/diceComicAtlas.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/images/proxy",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/images/proxy$"
+    }
+  ]
+}

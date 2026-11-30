@@ -71,7 +71,7 @@ async fn setup() -> (
         .unwrap()
         .get(0);
     state.pool.get().await.unwrap().execute(
-        "INSERT INTO threads (id, title, format, issues_remaining, queue_position, status, user_id) VALUES (1, 'Tag thread', 'single', 1, 1, 'active', $1)", &[&user_id],
+        "INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id) VALUES (1, 'Tag thread', 1, 1, 'active', $1)", &[&user_id],
     ).await.unwrap();
     let created = mutation(
         &state,

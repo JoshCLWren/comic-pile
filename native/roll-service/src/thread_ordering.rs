@@ -20,11 +20,8 @@
 //!
 //! Parity notes:
 //!
-//! * Blocking explanations follow the two Python execution authorities. The
-//!   legacy default reads the canonical `Dependency` rows (notes beginning
-//!   `cbl-order:` are inert) for each thread's unread frontier; the
-//!   owner-approved Option E preview projects live blockers from the evaluated
-//!   reading graph with reader-facing origins and issue links.
+//! * Blocking explanations project live blockers from the evaluated reading
+//!   graph with reader-facing origins and issue links.
 //! * The batch response is a JSON object keyed by thread id in request order
 //!   (Python dict insertion order), so it is serialized through an ordered
 //!   map instead of a sorted one.
@@ -223,76 +220,6 @@ where
 // Blocking explanations
 // ---------------------------------------------------------------------------
 
-fn build_blocking_explanation(issue_number: &str, thread_title: &str) -> String {
-    format!("Blocked by {thread_title}: #{issue_number}")
-}
-
-const CANONICAL_BLOCKERS_SQL: &str = "SELECT tt.id, st.id, st.title, si.issue_number \
-     FROM threads tt \
-     JOIN issues ni ON ni.id = tt.next_unread_issue_id \
-     JOIN dependencies d ON d.target_issue_id = ni.id \
-     JOIN issues si ON si.id = d.source_issue_id \
-     JOIN threads st ON st.id = si.thread_id \
-     WHERE tt.id = ANY($1) AND tt.user_id = $2 AND st.user_id = $2 \
-       AND si.status <> 'read' AND ni.status <> 'read' \
-       AND tt.next_unread_issue_id IS NOT NULL \
-       AND (d.note IS NULL OR d.note NOT LIKE 'cbl-order:%') \
-     ORDER BY tt.id, d.id";
-
-/// Legacy authority: canonical unread `Dependency` blockers on the frontier.
-async fn legacy_explanations<C>(
-    client: &C,
-    user: AuthenticatedUser,
-    thread_ids: &[i32],
-) -> Result<Vec<(i32, BlockingExplanation)>, ApiError>
-where
-    C: tokio_postgres::GenericClient + Sync,
-{
-    let rows = client
-        .query(CANONICAL_BLOCKERS_SQL, &[&thread_ids, &user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let mut by_thread: HashMap<i32, Vec<BlockingDependency>> = HashMap::new();
-    let mut seen: HashSet<(i32, i32, String)> = HashSet::new();
-    for row in &rows {
-        let target: i32 = row.get(0);
-        let source_thread: i32 = row.get(1);
-        let title: String = row.get(2);
-        let number: String = row.get(3);
-        if !seen.insert((target, source_thread, number.clone())) {
-            continue;
-        }
-        let label = build_blocking_explanation(&number, &title);
-        by_thread
-            .entry(target)
-            .or_default()
-            .push(BlockingDependency {
-                thread_id: source_thread,
-                thread_title: title,
-                issue_number: number,
-                label,
-                issue_id: None,
-            });
-    }
-    Ok(thread_ids
-        .iter()
-        .map(|thread_id| {
-            let dependencies = by_thread.remove(thread_id).unwrap_or_default();
-            (
-                *thread_id,
-                BlockingExplanation {
-                    is_blocked: !dependencies.is_empty(),
-                    blocking_reasons: dependencies
-                        .iter()
-                        .map(|dependency| dependency.label.clone())
-                        .collect(),
-                    blocking_dependencies: dependencies,
-                },
-            )
-        })
-        .collect())
-}
-
 fn describe_origin(
     blocker: &crate::reading_constraints::Blocker,
     list_names: &HashMap<i32, String>,
@@ -320,8 +247,8 @@ fn describe_origin(
     format!("{kind} in {list}")
 }
 
-/// Option E authority: live blockers from the evaluated reading graph.
-async fn option_e_explanations(
+/// Live blockers from the evaluated reading graph.
+async fn blocking_details(
     state: &AppState,
     user: AuthenticatedUser,
     thread_ids: &[i32],
@@ -389,18 +316,6 @@ async fn option_e_explanations(
         ));
     }
     Ok(result)
-}
-
-async fn blocking_details(
-    state: &AppState,
-    user: AuthenticatedUser,
-    thread_ids: &[i32],
-) -> Result<Vec<(i32, BlockingExplanation)>, ApiError> {
-    if state.option_e {
-        return option_e_explanations(state, user, thread_ids).await;
-    }
-    let connection = db::checkout(state).await?;
-    legacy_explanations(&**connection, user, thread_ids).await
 }
 
 /// Dispatch `POST /api/v1/threads/{thread_id}:{action}` operations.
@@ -745,12 +660,12 @@ fn cyclic_components(edges: &[(i32, i32)]) -> Vec<BTreeSet<i32>> {
 
 const CONNECTED_BLOCKING_SQL: &str = "SELECT d.id, d.source_issue_id, d.target_issue_id \
      FROM dependencies d JOIN issues si ON si.id = d.source_issue_id \
-     WHERE si.thread_id = $1 AND ($2 = false OR d.origin = 'reader') \
+     WHERE si.thread_id = $1 AND d.origin = 'reader' \
      ORDER BY d.id";
 
 const CONNECTED_BLOCKED_BY_SQL: &str = "SELECT d.id, d.source_issue_id, d.target_issue_id \
      FROM dependencies d JOIN issues ti ON ti.id = d.target_issue_id \
-     WHERE ti.thread_id = $1 AND ($2 = false OR d.origin = 'reader') \
+     WHERE ti.thread_id = $1 AND d.origin = 'reader' \
      ORDER BY d.id";
 
 const READER_GRAPH_EDGES_SQL: &str = "SELECT d.source_issue_id, d.target_issue_id \
@@ -783,16 +698,15 @@ pub async fn get_thread_connected_threads(
     let connection = db::checkout(&state).await?;
     require_owned_thread(&**connection, user, thread_id).await?;
 
-    let reader_only = state.option_e;
     let blocking = dependency_rows(
         &connection
-            .query(CONNECTED_BLOCKING_SQL, &[&thread_id, &reader_only])
+            .query(CONNECTED_BLOCKING_SQL, &[&thread_id])
             .await
             .map_err(db::query_error)?,
     );
     let blocked_by = dependency_rows(
         &connection
-            .query(CONNECTED_BLOCKED_BY_SQL, &[&thread_id, &reader_only])
+            .query(CONNECTED_BLOCKED_BY_SQL, &[&thread_id])
             .await
             .map_err(db::query_error)?,
     );

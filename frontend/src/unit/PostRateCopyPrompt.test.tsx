@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PostRateCopyPrompt, type PostRateReference } from '../pages/RollPage/components/PostRateCopyPrompt'
@@ -43,6 +43,34 @@ describe('PostRateCopyPrompt', () => {
       'You just rated B.P.R.D.: War on Frogs 4 a 4/5.',
     )
     expect(screen.getByText('Copies “B.P.R.D.: War on Frogs 4”')).toBeInTheDocument()
+  })
+
+  it('shows the retained card cover at compact size without changing its URL', () => {
+    const coverUrl = 'https://images.example.test/bprd-4.jpg'
+
+    renderPrompt({ reference: { ...reference, coverUrl } })
+
+    const frame = screen.getByTestId('post-rate-cover')
+    expect(frame).toHaveClass('h-16', 'w-12')
+    const image = frame.querySelector('img')
+    expect(image).toHaveAttribute('src', coverUrl)
+    expect(image).toHaveAttribute('alt', 'B.P.R.D.: War on Frogs 4 cover')
+  })
+
+  it('uses the shared no-cover placeholder when no cover was retained', () => {
+    renderPrompt({ reference: { ...reference, coverUrl: null } })
+
+    expect(screen.getByTestId('post-rate-cover-placeholder')).toHaveTextContent('No cover')
+    expect(screen.getByTestId('post-rate-cover').querySelector('img')).toBeNull()
+  })
+
+  it('falls back to the shared placeholder when the retained cover fails to load', () => {
+    renderPrompt({ reference: { ...reference, coverUrl: 'https://images.example.test/broken.jpg' } })
+
+    const image = screen.getByTestId('post-rate-cover').querySelector('img')
+    expect(image).not.toBeNull()
+    fireEvent.error(image!)
+    expect(screen.getByTestId('post-rate-cover-placeholder')).toHaveTextContent('No cover')
   })
 
   it('copies the same title + issue string the pre-rate control uses', async () => {

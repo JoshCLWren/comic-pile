@@ -9,6 +9,9 @@ import { isBoolean, isString } from '../utils/runtimeChecks'
 /** Numeric form of the canonical `--die-light` role for Three.js materials. */
 export const NIGHT_SHIFT_DIE_COLOR = 0xc2e9f1
 
+/** Numeric form of the canonical `--die-edge` role for Three.js edge material. */
+export const NIGHT_SHIFT_DIE_EDGE_COLOR = 0x161c24
+
 const DEFAULT_GLOBAL_CONFIG = {
   tileSize: 256,
   uvInset: 0.045,
@@ -27,6 +30,7 @@ const DEFAULT_GLOBAL_CONFIG = {
   textColor: '#111111',
   borderColor: '#658e97',
   backgroundColor: '#c2e9f1',
+  edgeColor: '#161c24',
   fontFamily: 'Arial',
   fontWeight: 'bold',
 } satisfies DiceRenderGlobalConfig
@@ -128,6 +132,7 @@ export function getDiceRenderConfigForSides(
     textColor: pickString(raw.textColor, DEFAULT_GLOBAL_CONFIG.textColor),
     borderColor: pickString(raw.borderColor, DEFAULT_GLOBAL_CONFIG.borderColor),
     backgroundColor: pickString(raw.backgroundColor, DEFAULT_GLOBAL_CONFIG.backgroundColor),
+    edgeColor: pickString(raw.edgeColor, DEFAULT_GLOBAL_CONFIG.edgeColor),
     fontFamily: pickString(raw.fontFamily, DEFAULT_GLOBAL_CONFIG.fontFamily),
     fontWeight: pickString(raw.fontWeight, DEFAULT_GLOBAL_CONFIG.fontWeight),
   }

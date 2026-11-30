@@ -487,7 +487,7 @@ async fn validate_node_ownership(
 impl ContinuityPlanWrite {
     /// Port of Python `ContinuityPlanWrite.validate_structure` (422 on failure).
     ///
-    /// Enforces the cross-field invariants that keep downstream Option E
+    /// Enforces the cross-field invariants that keep downstream Reading List
     /// compiled-rule semantics well defined. Field-level constraints that
     /// Pydantic enforces before this validator (lengths, enums, positive ids)
     /// are checked here as well so the native path cannot persist invalid plans.
@@ -1957,9 +1957,8 @@ pub async fn create_continuity_plan(
     // Compile the plan's strict/checkpoint/convergence intent into rules and
     // canonical edges, and rebuild normalized membership, in this transaction.
     // Python also calls `ensure_new_plan_has_authority` here, but that adapter
-    // is gated on `OPTION_E_ENABLED` (default false) plus an owner-approved
-    // preview; it is a no-op in the deployed configuration and the native
-    // service deliberately does not expose that experimental switch.
+    // was gated on an experimental rollout switch that the native service
+    // never exposed; it is intentionally not ported.
     if let Err(error) = compile_plan_rules(
         &tx,
         user.id(),
@@ -4157,8 +4156,8 @@ mod tests {
         connection
             .batch_execute(
                 "INSERT INTO users (id, username) VALUES (4838, 'plan-writer-test');
-                 INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status)
-                 VALUES (4838, 4838, 'Plan test', 'Comic', 2, 1, 'active');
+                 INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
+                 VALUES (4838, 4838, 'Plan test', 2, 1, 'active');
                  INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
                  VALUES (483801, 4838, '1', 'unread', NOW(), 1),
                         (483802, 4838, '2', 'unread', NOW(), 2);",

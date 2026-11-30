@@ -22,8 +22,8 @@ vi.mock('../hooks/useRollBootstrap', () => ({
       last_rolled_result: null,
       pending_thread_id: null,
       active_thread: null,
-      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic' }],
-      snoozed_threads: [{ id: 2, title: 'Watchmen', format: 'Comic' }],
+      roll_pool: [{ id: 1, title: 'Saga' }],
+      snoozed_threads: [{ id: 2, title: 'Watchmen' }],
       snoozed_count: 1,
     },
     refetch: spies.refetch,
@@ -88,7 +88,13 @@ vi.mock('../components/DirectReadIssuePanel', () => ({
 }))
 vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
 vi.mock('../components/SimpleMigrationDialog', () => ({ default: () => null }))
-vi.mock('../pages/RollPage/components/ThreadPool', () => ({ ThreadPool: () => <div>pool</div> }))
+vi.mock('../pages/RollPage/components/ThreadPool', () => ({
+  // Keep the single hero die mounted: the board/carousel slot is retired
+  // (#6045), but the renderer callback still belongs to the page die button.
+  ThreadPool: ({ presentation }: { presentation?: { dieSlot?: React.ReactNode } }) => (
+    <div>pool{presentation?.dieSlot}</div>
+  ),
+}))
 vi.mock('../pages/RollPage/components/RatingView', () => ({ RatingView: () => <div>rating</div> }))
 
 describe('RollPage bootstrap modal coverage', () => {
@@ -97,7 +103,7 @@ describe('RollPage bootstrap modal coverage', () => {
     state.setDiePending = false
     state.manualDie = null
     spies.list.mockResolvedValue({
-      threads: [{ id: 1, title: 'Saga', format: 'Comic', status: 'active' }],
+      threads: [{ id: 1, title: 'Saga', status: 'active' }],
       next_page_token: null,
     })
     spies.setDie.mockResolvedValue(undefined)
@@ -113,16 +119,18 @@ describe('RollPage bootstrap modal coverage', () => {
       </ToastProvider>
     )
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'complete dice' })[0]!)
+    // The renderer canvas is aria-hidden; the mocked settle callback is a
+    // decorative test hook inside it, so address it by text, not by role.
+    fireEvent.click(screen.getAllByText('complete dice')[0]!)
     await user.click(screen.getByRole('button', { name: 'Pick manually' }))
 
     await waitFor(() => expect(spies.list).toHaveBeenCalled())
     const picker = screen.getByRole('combobox')
     await user.click(picker)
-    expect(screen.getByRole('option', { name: 'Saga (Comic)' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /Watchmen \(Comic\)/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Saga' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Watchmen' })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('option', { name: 'Saga (Comic)' }))
+    await user.click(screen.getByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Direct issue card for Saga')
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument())

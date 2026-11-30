@@ -22,7 +22,6 @@ function syntheticReader(listId: number, name: string): ReadingListReader {
     list_id: listId,
     name,
     mode: 'strict',
-    execution_mode: 'option_e',
     entries: [
       {
         id: 1,
@@ -76,7 +75,6 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
   const listName = `Synthetic List ${suffix}`
   const thread = await createThread(page, {
     title: `Synthetic Seed ${suffix}`,
-    format: 'Comics',
     issues_remaining: 1,
     total_issues: 1,
   })

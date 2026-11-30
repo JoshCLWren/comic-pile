@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
+import type { IssueCard } from '../services/issueCardsApi'
 import type { RateResponsePayload } from '../types'
 
 const undoSpies = vi.hoisted(() => ({
@@ -51,7 +52,12 @@ interface HoistedHookValue {
   value: unknown
 }
 
+interface HoistedCardHookValue {
+  items: IssueCard[]
+}
+
 const bootstrapHook = vi.hoisted((): HoistedHookValue => ({ value: null }))
+const cardHook = vi.hoisted((): HoistedCardHookValue => ({ items: [] }))
 const relatedApi = vi.hoisted(() => ({
   readingOrders: vi.fn(),
   connectedThreads: vi.fn(),
@@ -66,13 +72,12 @@ const bootstrapData: any = {
   manual_die: null,
   session_mode: null,
   snoozed_threads: [],
-  roll_pool: [{ id: 1, title: 'Saga', format: 'Comic' }],
+  roll_pool: [{ id: 1, title: 'Saga' }],
   last_rolled_result: 4,
   pending_thread_id: 1,
   active_thread: {
     id: 1,
     title: 'Saga',
-    format: 'Comic',
     issues_remaining: 2,
     queue_position: 1,
     total_issues: 10,
@@ -98,7 +103,6 @@ const rateResponse = {
 const cachedLastRead: RateResponsePayload = {
   id: 1,
   title: 'Saga',
-  format: 'Comic',
   issues_remaining: 3,
   total_issues: 10,
   queue_position: 1,
@@ -133,6 +137,13 @@ vi.mock('../hooks/useRollBootstrap', () => ({
     bootstrapHook.value ??
     ({ data: bootstrapData, refetch: spies.refetch, isPending: false, isError: false, error: null }),
 }))
+vi.mock('../hooks/useRollResources', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/useRollResources')>()
+  return {
+    ...actual,
+    useRollIssueCards: () => ({ data: { items: cardHook.items }, isPending: false, isError: false }),
+  }
+})
 vi.mock('../hooks/useThread', () => ({ useStaleThreads: () => ({ data: [], refetch: spies.refetch }) }))
 vi.mock('../hooks/useRoll', () => ({
   useUnsnooze: () => ({ mutate: vi.fn().mockResolvedValue({}), isPending: false }),
@@ -200,6 +211,7 @@ vi.mock('../components/GlossaryLink', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   bootstrapHook.value = null
+  cardHook.items = []
   undoSpies.undo.mockResolvedValue(undefined)
   undoSpies.refetchSnapshots.mockResolvedValue({ data: ratingSnapshots })
   relatedApi.readingOrders.mockResolvedValue({ reading_orders: [] })
@@ -210,7 +222,6 @@ beforeEach(() => {
   spies.setPending.mockResolvedValue({
     thread_id: 1,
     title: 'Saga',
-    format: 'Comic',
     issues_remaining: 2,
     queue_position: 1,
     total_issues: 10,
@@ -258,6 +269,28 @@ describe('RollPage post-rate copy prompt', () => {
 
     expect(writeText).toHaveBeenCalledWith('Saga 5')
     expect(screen.getByText('Copied')).toBeInTheDocument()
+  })
+
+  it('keeps the rated comic cover on the dismissable notice after rating', async () => {
+    const coverUrl = 'https://images.example.test/saga-4.jpg'
+    cardHook.items = [{
+      issue_id: 10,
+      thread_id: 1,
+      thread_title: 'Saga',
+      issue_number: '4',
+      cover_image_url: coverUrl,
+      has_confirmed_identity: true,
+      mapping_state: 'confirmed',
+      status: 'read',
+    }]
+
+    render(<RollPage />)
+    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+
+    await userEvent.click(screen.getByTestId('save-and-continue'))
+
+    await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
+    expect(screen.getByTestId('post-rate-cover').querySelector('img')).toHaveAttribute('src', coverUrl)
   })
 
   it('shows the seeded last-read strip instead of the fallback prompt', async () => {

@@ -1,20 +1,19 @@
 /**
  * Focused branch coverage for the Night Shift Roll presentation guards
- * (issue #5981). These are presentation-only paths: a missing Web Animations
- * contract, an unmeasurable Rate target, resize/failure teardown, board
- * measurement, and wraparound/partial-pool gallery state. None of them may
- * decide the authoritative roll outcome.
+ * (issues #5981 and #6045). These are presentation-only paths: a missing Web
+ * Animations contract, an unmeasurable Rate target, resize/failure teardown,
+ * and hero-stage measurement/candidate inspection. None of them may decide the
+ * authoritative roll outcome.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IssueCard } from '../services/issueCardsApi'
+import type { Tag } from '../services/api-tags'
 import type { RollBootstrapThread } from '../types/rollBootstrap'
 import { CoverFlight, type CoverFlightState } from '../pages/RollPage/components/CoverFlight'
-import { CoverBoard } from '../pages/RollPage/components/CoverBoard'
-import { MobileGallery } from '../pages/RollPage/components/MobileGallery'
 import { RollCover } from '../pages/RollPage/components/RollCover'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
-import { allocateCoverFaces, carouselOffset } from '../pages/RollPage/coverBoardLayout'
+import { RollStage } from '../pages/RollPage/components/RollStage'
 
 const flight: CoverFlightState = {
   url: 'https://cdn.example.com/cover.jpg',
@@ -22,10 +21,10 @@ const flight: CoverFlightState = {
 }
 
 const pool: RollBootstrapThread[] = [
-  { id: 1, title: 'Alpha', format: 'Comic' },
-  { id: 2, title: 'Beta', format: 'Comic' },
-  { id: 3, title: 'Gamma', format: 'Comic' },
-  { id: 4, title: 'Delta', format: 'Comic' },
+  { id: 1, title: 'Alpha' },
+  { id: 2, title: 'Beta' },
+  { id: 3, title: 'Gamma' },
+  { id: 4, title: 'Delta' },
 ]
 
 /** Fully typed card fixture: presentation guards only read status/title/number. */
@@ -177,285 +176,152 @@ describe('CoverFlight presentation guards (#5981)', () => {
   })
 })
 
-describe('CoverBoard presentation guards (#5981)', () => {
-  it('keeps the die in the middle row for a partial pool and measures the board', () => {
-    vi.stubGlobal('ResizeObserver', RecordingResizeObserver)
-    const widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(640)
-    try {
-      render(
-        <CoverBoard
-          pool={pool.slice(0, 1)}
-          cardByIssueId={new Map()}
-          dieSize={6}
-          selectedThreadId={null}
-          dieSlot={<button data-testid="measured-die" type="button">die</button>}
-          onThreadClick={vi.fn()}
-        />,
-      )
-      expect(screen.getAllByTestId('roll-pool-cover')).toHaveLength(1)
-      expect(screen.getByTestId('measured-die').closest('.roll-cover-row-middle')).not.toBeNull()
-      expect(RecordingResizeObserver.instances).toHaveLength(1)
-      expect(RecordingResizeObserver.instances[0]?.observe).toHaveBeenCalledTimes(1)
-      act(() => {
-        window.dispatchEvent(new Event('resize'))
-      })
-    } finally {
-      widthSpy.mockRestore()
-    }
-  })
-
-  it('renders only the die when the eligible pool is empty', () => {
+describe('RollStage presentation guards (#6045)', () => {
+  it('keeps a single die and routes candidate inspection to the shared actions', () => {
+    const onThreadClick = vi.fn()
     render(
-      <CoverBoard
-        pool={[]}
+      <RollStage
+        pool={pool}
         cardByIssueId={new Map()}
-        dieSize={20}
+        dieSlot={<button data-testid="measured-die" type="button">die</button>}
         selectedThreadId={null}
-        dieSlot={<button data-testid="empty-die" type="button">die</button>}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    expect(screen.queryAllByTestId('roll-pool-cover')).toHaveLength(0)
-    expect(screen.getByTestId('empty-die')).toBeInTheDocument()
-  })
-})
-
-describe('MobileGallery guard and wraparound paths (#5981)', () => {
-  it('rotates while rolling without opening actions and centers the winning cover', () => {
-    vi.useFakeTimers()
-    const onThreadClick = vi.fn()
-    const { rerender } = render(
-      <MobileGallery
-        pool={pool}
-        cardByIssueId={new Map()}
-        isRolling
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={onThreadClick}
-      />,
-    )
-    expect(screen.getByText('1 / 4')).toBeInTheDocument()
-    act(() => {
-      vi.advanceTimersByTime(110)
-    })
-    expect(screen.getByText('2 / 4')).toBeInTheDocument()
-    expect(onThreadClick).not.toHaveBeenCalled()
-
-    rerender(
-      <MobileGallery
-        pool={pool}
-        cardByIssueId={new Map()}
         isRolling={false}
-        winningThreadId={4}
-        dieSlot={null}
         onThreadClick={onThreadClick}
       />,
     )
-    expect(screen.getByText('4 / 4')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Die face 4: Delta/i })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(screen.getByTestId('measured-die')).toBeInTheDocument()
+    expect(screen.queryByTestId('roll-cover-board')).toBeNull()
+    expect(screen.queryByTestId('roll-mobile-gallery')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    const candidate = screen.getByRole('button', { name: /Die face 4: Delta/i })
+    expect(candidate).toBeInTheDocument()
+    fireEvent.click(candidate)
+    expect(onThreadClick).toHaveBeenCalledWith(pool[3])
   })
 
-  it('wraps on swipe and hides far covers in a larger pool', () => {
+  it('closes the candidate picker without selecting a face or rolling', () => {
     const onThreadClick = vi.fn()
     render(
-      <MobileGallery
+      <RollStage
         pool={pool}
         cardByIssueId={new Map()}
+        dieSlot={<button data-testid="measured-die" type="button">die</button>}
+        selectedThreadId={null}
         isRolling={false}
-        winningThreadId={null}
-        dieSlot={null}
         onThreadClick={onThreadClick}
       />,
     )
-    const gallery = screen.getByRole('group', { name: /use arrow keys to browse/i })
-    fireEvent.pointerDown(gallery, { clientX: 120 })
-    fireEvent.pointerUp(gallery, { clientX: 10 })
-    expect(screen.getByText('2 / 4')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    expect(screen.getByTestId('roll-candidates-dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }))
+    expect(screen.queryByTestId('roll-candidates-dialog')).toBeNull()
     expect(onThreadClick).not.toHaveBeenCalled()
-    fireEvent.pointerDown(gallery, { clientX: 10 })
-    fireEvent.pointerUp(gallery, { clientX: 120 })
-    expect(screen.getByText('1 / 4')).toBeInTheDocument()
-    expect(document.querySelectorAll('.roll-gallery-cover.roll-cover-far').length).toBeGreaterThan(0)
   })
 
-  it('disables browsing for an empty or one-item pool and ignores an unknown winner', () => {
-    const { rerender } = render(
-      <MobileGallery
-        pool={[]}
+  it('describes tagged, connected and overflow candidates without changing the pool', () => {
+    const tag: Tag = {
+      id: 4,
+      name: 'Event',
+      normalized_name: 'event',
+      scope: 'private',
+      owner_user_id: 1,
+      color: '#3B82F6',
+      created_at: '',
+      updated_at: '',
+    }
+    const taggedPool: RollBootstrapThread[] = [
+      {
+        id: 9,
+        title: 'Omega',
+        issue_number: '7',
+        tags: [tag, { ...tag, id: 5, name: '', normalized_name: '' }],
+        route_labels: ['Crossover', ''],
+        overflow_routes_count: 2,
+      },
+    ]
+    const onThreadClick = vi.fn()
+    render(
+      <RollStage
+        pool={taggedPool}
         cardByIssueId={new Map()}
+        dieSlot={null}
+        selectedThreadId={null}
         isRolling={false}
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
+        onThreadClick={onThreadClick}
       />,
     )
-    expect(screen.getByRole('button', { name: 'Next comic' })).toBeDisabled()
-    expect(screen.queryAllByTestId('roll-pool-cover')).toHaveLength(0)
-
-    rerender(
-      <MobileGallery
-        pool={pool.slice(0, 1)}
-        cardByIssueId={new Map()}
-        isRolling
-        winningThreadId={999}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    expect(screen.getByRole('button', { name: 'Previous comic' })).toBeDisabled()
-    expect(screen.getByText('1 / 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    expect(
+      screen.getByRole('button', {
+        name: 'Die face 1: Omega, issue 7, tagged Event, connected to Crossover, 2 more connected routes. Open series actions.',
+      }),
+    ).toBeInTheDocument()
+    expect(onThreadClick).not.toHaveBeenCalled()
   })
 
-  it('uses the resize observer when available and disconnects on unmount', () => {
+  it('sizes the hero from the measured stage and disconnects the observer', () => {
     vi.stubGlobal('ResizeObserver', RecordingResizeObserver)
     const widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    const heightSpy = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
     try {
       const { unmount } = render(
-        <MobileGallery
+        <RollStage
           pool={pool}
           cardByIssueId={new Map()}
+          dieSlot={<button data-testid="die" type="button">die</button>}
+          selectedThreadId={null}
           isRolling={false}
-          winningThreadId={null}
-          dieSlot={null}
           onThreadClick={vi.fn()}
         />,
       )
+      expect(screen.getByTestId('roll-stage').style.getPropertyValue('--roll-hero-size')).toBe('366px')
       expect(RecordingResizeObserver.instances).toHaveLength(1)
       expect(RecordingResizeObserver.instances[0]?.observe).toHaveBeenCalledTimes(1)
       unmount()
       expect(RecordingResizeObserver.instances[0]?.disconnect).toHaveBeenCalledTimes(1)
     } finally {
       widthSpy.mockRestore()
+      heightSpy.mockRestore()
     }
   })
-})
 
-describe('MobileGallery additional guard branches (#5981)', () => {
-  it('ignores pointer releases without a start and unknown keys', () => {
-    render(
-      <MobileGallery
-        pool={pool}
-        cardByIssueId={new Map()}
-        isRolling={false}
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    const gallery = screen.getByRole('group', { name: /use arrow keys to browse/i })
-    fireEvent.pointerUp(gallery, { clientX: 10 })
-    expect(screen.getByText('1 / 4')).toBeInTheDocument()
-    fireEvent.keyDown(gallery, { key: 'Enter' })
-    expect(screen.getByText('1 / 4')).toBeInTheDocument()
-  })
-
-  it('does not advance while rolling', () => {
-    render(
-      <MobileGallery
-        pool={pool.slice(0, 1)}
-        cardByIssueId={new Map()}
-        isRolling
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    const gallery = screen.getByRole('group', { name: /use arrow keys to browse/i })
-    gallery.focus()
-    fireEvent.keyDown(gallery, { key: 'ArrowRight' })
-    expect(screen.getByText('1 / 1')).toBeInTheDocument()
-  })
-
-  it('does not advance for a one-item pool', () => {
-    render(
-      <MobileGallery
-        pool={pool.slice(0, 1)}
-        cardByIssueId={new Map()}
-        isRolling={false}
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    const gallery = screen.getByRole('group', { name: /use arrow keys to browse/i })
-    gallery.focus()
-    fireEvent.keyDown(gallery, { key: 'ArrowRight' })
-    expect(screen.getByText('1 / 1')).toBeInTheDocument()
-  })
-
-  it('moves backward on ArrowLeft', () => {
-    render(
-      <MobileGallery
-        pool={pool}
-        cardByIssueId={new Map()}
-        isRolling={false}
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    const gallery = screen.getByRole('group', { name: /use arrow keys to browse/i })
-    gallery.focus()
-    fireEvent.keyDown(gallery, { key: 'ArrowLeft' })
-    expect(screen.getByText('4 / 4')).toBeInTheDocument()
-  })
-
-  it('renders a cover with an issue id, card and winning id', () => {
+  it('keeps the picker reachable with exact identity and disables it while rolling or empty', () => {
+    const cardMap = new Map([[100, { ...issueCardFixture, status: 'read' }]])
     const issuePool: RollBootstrapThread[] = [
-      { id: 1, title: 'Alpha', format: 'Comic', issue_id: 100 },
+      { id: 1, title: 'Alpha', issue_id: 100 },
     ]
-    const cardMap = new Map([[100, { ...issueCardFixture, status: 'unread' }]])
-    render(
-      <MobileGallery
+    const onThreadClick = vi.fn()
+    const { rerender } = render(
+      <RollStage
         pool={issuePool}
         cardByIssueId={cardMap}
+        dieSlot={null}
+        selectedThreadId={1}
         isRolling={false}
-        winningThreadId={1}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    expect(screen.getByText('1 / 1')).toBeInTheDocument()
-  })
-
-  it('renders a cover whose issue has no card', () => {
-    const issuePool: RollBootstrapThread[] = [
-      { id: 2, title: 'Beta', format: 'Comic', issue_id: 200 },
-    ]
-    render(
-      <MobileGallery
-        pool={issuePool}
-        cardByIssueId={new Map()}
-        isRolling={false}
-        winningThreadId={null}
-        dieSlot={null}
-        onThreadClick={vi.fn()}
-      />,
-    )
-    expect(screen.getByText('1 / 1')).toBeInTheDocument()
-  })
-
-  it('suppresses taps while rolling', () => {
-    const onThreadClick = vi.fn()
-    render(
-      <MobileGallery
-        pool={pool}
-        cardByIssueId={new Map()}
-        isRolling
-        winningThreadId={null}
-        dieSlot={null}
         onThreadClick={onThreadClick}
       />,
     )
-    // tapping the active cover while rolling does not open actions
-    const cover = screen.getByRole('button', { name: /Die face 1: Alpha/i })
-    fireEvent.click(cover)
-    expect(onThreadClick).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
+    const candidate = screen.getByRole('button', { name: /Die face 1: Alpha, issue 1/i })
+    expect(candidate).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(candidate)
+    expect(onThreadClick).toHaveBeenCalledWith(issuePool[0])
+
+    rerender(
+      <RollStage
+        pool={[]}
+        cardByIssueId={new Map()}
+        dieSlot={null}
+        selectedThreadId={null}
+        isRolling
+        onThreadClick={onThreadClick}
+      />,
+    )
+    expect(screen.getByTestId('roll-candidates-trigger')).toBeDisabled()
   })
 })
+
 
 describe('CoverFlight double-finish guard (#5981)', () => {
   it('ignores a second finish after the animation resolves', async () => {
@@ -491,7 +357,7 @@ describe('RollCover guard branches (#5981)', () => {
     const onOpen = vi.fn()
     const { rerender } = render(
       <RollCover
-        thread={{ id: 1, title: 'Alpha', format: 'Comic' }}
+        thread={{ id: 1, title: 'Alpha' }}
         face={1}
         card={null}
         winner={false}
@@ -505,7 +371,7 @@ describe('RollCover guard branches (#5981)', () => {
 
     rerender(
       <RollCover
-        thread={{ id: 2, title: 'Beta', format: 'Comic', issue_id: 2 }}
+        thread={{ id: 2, title: 'Beta', issue_id: 2 }}
         face={2}
         card={{ ...issueCardFixture, status: 'read' }}
         winner={true}
@@ -516,7 +382,7 @@ describe('RollCover guard branches (#5981)', () => {
 
     rerender(
       <RollCover
-        thread={{ id: 3, title: 'Gamma', format: 'Comic', issue_id: 3 }}
+        thread={{ id: 3, title: 'Gamma', issue_id: 3 }}
         face={3}
         card={{ ...issueCardFixture, status: 'unread' }}
         winner={false}
@@ -524,6 +390,84 @@ describe('RollCover guard branches (#5981)', () => {
       />,
     )
     expect(screen.getByTestId('roll-pool-cover')).toBeInTheDocument()
+  })
+
+  it('keeps the exact-issue, winner and rich-label branches after the board retirement', () => {
+    const tag: Tag = {
+      id: 4,
+      name: 'Event',
+      normalized_name: 'event',
+      scope: 'private',
+      owner_user_id: 1,
+      color: '#3B82F6',
+      created_at: '',
+      updated_at: '',
+    }
+    const richThread: RollBootstrapThread = {
+      id: 11,
+      title: 'Omega',
+      issue_id: 300,
+      tags: [tag, { ...tag, id: 5, name: '', normalized_name: '' }],
+      route_labels: ['Crossover', ''],
+      overflow_routes_count: 2,
+    }
+    const onOpen = vi.fn()
+    render(
+      <RollCover
+        thread={richThread}
+        face={3}
+        card={{ ...issueCardFixture, status: 'unread' }}
+        winner
+        center
+        onOpen={onOpen}
+      />,
+    )
+    const cover = screen.getByTestId('roll-pool-cover')
+    expect(cover.className).toContain('roll-cover-winner')
+    expect(cover.className).toContain('roll-cover-center')
+    expect(cover).toHaveAttribute('tabindex', '0')
+    expect(cover).toHaveAttribute(
+      'aria-label',
+      'Die face 3: Alpha, issue 1, tagged Event, connected to Crossover, 2 more connected routes. Open series actions.',
+    )
+    fireEvent.click(cover)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+
+    // The nested shared trigger owns its click; it must not open the series sheet.
+    fireEvent.click(screen.getByTestId('issue-card-trigger-300'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses cached art for a cardless issue and skips far covers in the tab order', () => {
+    const onOpen = vi.fn()
+    render(
+      <RollCover
+        thread={{ id: 12, title: 'No card', issue_id: 400 }}
+        face={4}
+        card={null}
+        far
+        onOpen={onOpen}
+      />,
+    )
+    const cover = screen.getByTestId('roll-pool-cover')
+    expect(cover.className).toContain('roll-cover-far')
+    expect(cover).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(cover, { key: 'Escape' })
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('renders an unowned face without a shared issue-card trigger', () => {
+    const onOpen = vi.fn()
+    render(
+      <RollCover
+        thread={{ id: 13, title: 'No issue' }}
+        face={5}
+        onOpen={onOpen}
+      />,
+    )
+    expect(screen.queryByTestId(/issue-card-trigger-/)).toBeNull()
+    fireEvent.click(screen.getByTestId('roll-pool-cover'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -545,40 +489,6 @@ describe('RollDiceButton guard branches (#5981)', () => {
     )
     fireEvent.keyDown(screen.getByTestId('main-die-3d'), { key: ' ' })
     expect(onRoll).not.toHaveBeenCalled()
-  })
-})
-
-describe('CoverBoard issue and selection branches (#5981)', () => {
-  it('renders covers with cards and a selected winner', () => {
-    vi.stubGlobal('ResizeObserver', RecordingResizeObserver)
-    const widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(640)
-    try {
-      const issuePool: RollBootstrapThread[] = [
-        { id: 1, title: 'Alpha', format: 'Comic', issue_id: 100 },
-      ]
-      const cardMap = new Map([[100, { ...issueCardFixture, status: 'read' }]])
-      render(
-        <CoverBoard
-          pool={issuePool}
-          cardByIssueId={cardMap}
-          dieSize={6}
-          selectedThreadId={1}
-          dieSlot={<button data-testid="die" type="button">die</button>}
-          onThreadClick={vi.fn()}
-        />,
-      )
-      expect(screen.getByTestId('roll-pool-cover')).toBeInTheDocument()
-    } finally {
-      widthSpy.mockRestore()
-    }
-  })
-})
-
-describe('coverBoardLayout additional branches (#5981)', () => {
-  it('handles empty carousel pools and partial allocation break', () => {
-    expect(carouselOffset(0, 0, 0)).toBe(0)
-    // allocate with faceCount exceeding total exercises trim break guard
-    expect(allocateCoverFaces(10, [2, 2, 2])).toEqual([2, 2, 2])
   })
 })
 

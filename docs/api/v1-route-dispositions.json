@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": 5719,
-  "description": "Curated owner/disposition source for the all-version live route census. Family defaults are applied longest-prefix-first; exact overrides win. Every live v1 or bare /api route must resolve to a specific retirement owner issue and a proposed AIP v2 destination or an explicit retire-without-replacement decision. This is the human-owned input; docs/api/live-route-census.json, docs/api/v1-retirement-allowlist.json and docs/api/LIVE_ROUTE_CENSUS.md are generated.",
+  "description": "Curated owner/disposition source for the all-version live route census. Family defaults are applied longest-prefix-first; exact overrides win. Every live v1 or bare /api route must resolve to a specific retirement owner issue and a proposed AIP v2 destination or an explicit retire-without-replacement decision. This is the human-owned input; docs/api/v1-retirement-allowlist.json is generated from it (the census itself is built in memory and not committed).",
   "known_unowned_baseline": [],
   "retired_cross_references": [
     {

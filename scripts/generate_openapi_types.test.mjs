@@ -26,15 +26,14 @@ import {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('checked-in openapi.json is exactly what the contracts render', () => {
-  assert.equal(renderOpenapiSchema(clientOpenapiSchema()), read('frontend/src/generated/openapi.json'));
-});
-
-test('checked-in native v2 client is exactly what the contracts render', () => {
-  const load = (rel) => parseJsonPreservingFloats(read(rel));
-  const rendered = renderNativeClient(load('frontend/src/generated/openapi.json'), load('native/contracts/v2-runtime.openapi.json'));
-  assert.equal(rendered, read('frontend/src/generated/nativeV2Client.ts'));
-});
+// The Rust contracts are build outputs (nothing generated is committed). CI
+// produces them in `rust-ingress` and sets COMICPILE_REQUIRE_GENERATED=1 so a
+// missing contract fails; a bare local checkout skips the contract-backed tests.
+const contractsReady = ['v2-runtime', 'same-path-runtime']
+  .every((name) => fs.existsSync(path.join(root, `native/contracts/${name}.openapi.json`)));
+const needsContracts = contractsReady || process.env.COMICPILE_REQUIRE_GENERATED === '1'
+  ? {}
+  : {skip: 'native/contracts/*.openapi.json not generated; run node scripts/generate_api_artifacts.mjs --contracts'};
 
 test('float literals keep their fractional form through render', () => {
   const doc = parseJsonPreservingFloats('{"a": {"minimum": 0.0, "max": 1.5, "n": 3}}');
@@ -127,7 +126,7 @@ test('decimals inside JSON strings are not treated as float literals', () => {
   assert.equal(renderOpenapiSchema(doc), '{\n  "d": "Examples: 1.5, 2.5, and 3.5",\n  "x": 2.0\n}\n');
 });
 
-test('export --check fails on a stale schema without rewriting it, and passes when current', () => {
+test('export --check fails on a stale schema without rewriting it, and passes when current', needsContracts, () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's5431scr-export-'));
   const out = path.join(tmp, 'openapi.json');
   try {
@@ -144,14 +143,14 @@ test('export --check fails on a stale schema without rewriting it, and passes wh
     assert.equal(quiet(() => exportMain(['--check', '--output', out])), 1);
     assert.equal(fs.readFileSync(out, 'utf8'), '{"stale": true}\n');
     assert.equal(quiet(() => exportMain(['--output', out])), 0);
-    assert.equal(fs.readFileSync(out, 'utf8'), read('frontend/src/generated/openapi.json'));
+    assert.equal(fs.readFileSync(out, 'utf8'), renderOpenapiSchema(clientOpenapiSchema()));
     assert.equal(quiet(() => exportMain(['--check', '--output', out])), 0);
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
 
-test('native client --check fails on a stale client without rewriting it, and passes when current', () => {
+test('native client --check fails on a stale client without rewriting it, and passes when current', needsContracts, () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's5431scr-client-'));
   const out = path.join(tmp, 'nativeV2Client.ts');
   const quiet = (fn) => {
@@ -165,17 +164,26 @@ test('native client --check fails on a stale client without rewriting it, and pa
   };
   try {
     fs.writeFileSync(out, '// stale\n');
-    assert.equal(quiet(() => clientMain(['--check', '--output', out])), 1);
+    const schemaOut = path.join(tmp, 'openapi.json');
+    fs.writeFileSync(schemaOut, renderOpenapiSchema(clientOpenapiSchema()));
+    const clientArgs = ['--schema', schemaOut];
+    assert.equal(quiet(() => clientMain(['--check', '--output', out, ...clientArgs])), 1);
     assert.equal(fs.readFileSync(out, 'utf8'), '// stale\n');
-    assert.equal(quiet(() => clientMain(['--output', out])), 0);
-    assert.equal(fs.readFileSync(out, 'utf8'), read('frontend/src/generated/nativeV2Client.ts'));
-    assert.equal(quiet(() => clientMain(['--check', '--output', out])), 0);
+    assert.equal(quiet(() => clientMain(['--output', out, ...clientArgs])), 0);
+    assert.equal(
+      fs.readFileSync(out, 'utf8'),
+      renderNativeClient(
+        parseJsonPreservingFloats(fs.readFileSync(schemaOut, 'utf8')),
+        parseJsonPreservingFloats(read('native/contracts/v2-runtime.openapi.json')),
+      ),
+    );
+    assert.equal(quiet(() => clientMain(['--check', '--output', out, ...clientArgs])), 0);
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
 
-test('combined type-generator --check rejects stale types and native client without rewriting either', (t) => {
+test('combined type-generator --check rejects stale types and native client without rewriting either', needsContracts, (t) => {
   // Exercise the actual CI entrypoint, not just the two exporters in isolation.
   // Use a temporary repository and fake pnpm so failures are deterministic and
   // do not mutate committed generated artifacts or download npm packages.
@@ -193,13 +201,10 @@ test('combined type-generator --check rejects stale types and native client with
     'native/contracts/python-legacy.openapi.json',
     'native/contracts/same-path-runtime.openapi.json',
     'native/contracts/v2-runtime.openapi.json',
-    'frontend/src/generated/openapi.json',
-    'frontend/src/generated/openapi.ts',
-    'frontend/src/generated/nativeV2Client.ts',
   ]) copy(rel);
 
   const reference = staged('types-reference.ts');
-  fs.copyFileSync(staged('frontend/src/generated/openapi.ts'), reference);
+  fs.writeFileSync(reference, '// fake openapi-typescript output\n');
   const bin = staged('fake-bin');
   fs.mkdirSync(bin);
   const pnpm = path.join(bin, 'pnpm');
@@ -212,9 +217,9 @@ test('combined type-generator --check rejects stale types and native client with
     '',
   ].join('\n'));
   fs.chmodSync(pnpm, 0o755);
-  const runCheck = () => {
+  const run = (flags) => {
     try {
-      execFileSync(process.execPath, [staged('scripts/generate_openapi_types.mjs'), '--check'], {
+      execFileSync(process.execPath, [staged('scripts/generate_openapi_types.mjs'), ...flags], {
         cwd: tmp,
         env: {
           ...process.env,
@@ -229,6 +234,9 @@ test('combined type-generator --check rejects stale types and native client with
     }
   };
 
+  const runGenerate = () => run([]);
+  const runCheck = () => run(['--check']);
+  assert.equal(runGenerate(), 0, 'generation from the contracts must succeed');
   assert.equal(runCheck(), 0, 'current generated artifacts must pass');
   for (const rel of [
     'frontend/src/generated/openapi.ts',

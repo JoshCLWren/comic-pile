@@ -14,6 +14,7 @@ import {
   invalidateAfterUndo,
   invalidateRollResourcesAfterSnooze,
   applyCommittedRollDie,
+  markRollSilentRefresh,
   applyCreatedCustomCBL,
   applyUpdatedCustomCBL,
   applyDeletedCustomCBL,
@@ -31,7 +32,6 @@ import type { ContinuityPlan } from '../services/api-continuity-plans'
 const thread: Thread = {
   id: 7,
   title: 'Mister Miracle',
-  format: 'issue',
   issues_remaining: 4,
   total_issues: 12,
   queue_position: 3,
@@ -215,12 +215,10 @@ describe('targeted cache effects', () => {
     const existing: Thread = {
       ...thread,
       queue_position: 27,
-      format: 'Trade Paperback',
       created_at: '2025-01-01T00:00:00Z',
     }
     expect(update(existing)).toMatchObject({
       queue_position: 27,
-      format: 'Trade Paperback',
       created_at: '2025-01-01T00:00:00Z',
       issues_remaining: thread.issues_remaining,
       last_rating: thread.last_rating,
@@ -569,6 +567,12 @@ describe('targeted cache effects', () => {
     expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
     expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
     expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBeGreaterThanOrEqual(before)
+
+    // Only an explicitly marked pool-preserving write may reuse the snapshot.
+    const writtenAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt())
+    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBeUndefined()
+    markRollSilentRefresh(client)
+    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBe(writtenAt)
   })
 
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {

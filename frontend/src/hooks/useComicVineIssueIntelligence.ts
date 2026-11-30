@@ -14,12 +14,13 @@ interface ComicVineIssueIntelligenceState {
 
 export function useComicVineIssueIntelligence(
   issueId: number | null | undefined,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; includeRelated?: boolean; identity?: string | null },
 ): ComicVineIssueIntelligenceState {
   const enabled = !!issueId && (options?.enabled ?? true)
+  const includeRelated = options?.includeRelated === true
   const { data, isPending, isError, error, refetch: queryRefetch } = useQuery({
-    queryKey: issueId ? queryKeys.comicVine.issueIntelligence(issueId) : [],
-    queryFn: () => comicVineApi.getIssueIntelligence(issueId!),
+    queryKey: issueId ? (includeRelated ? [...queryKeys.comicVine.issueIntelligence(issueId), 'related', options?.identity ?? null] : queryKeys.comicVine.issueIntelligence(issueId)) : [],
+    queryFn: () => includeRelated ? comicVineApi.getIssueIntelligence(issueId!, true) : comicVineApi.getIssueIntelligence(issueId!),
     enabled,
   })
 

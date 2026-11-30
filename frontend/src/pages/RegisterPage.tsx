@@ -6,6 +6,7 @@ import api from '../services/api'
 import type { AuthTokens } from '../types'
 import { useAuth } from '../App'
 import { markReturningVisitor } from '../utils/returningVisitor'
+import PublicAuthShell, { PublicFormError, PublicPrimaryButton } from '../components/public/PublicAuthShell'
 
 export default function RegisterPage() {
   const { login } = useAuth()
@@ -80,99 +81,86 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center space-y-2">
-          <h1 className="text-4xl font-black tracking-tighter text-glow uppercase">Create Account</h1>
-          <p className="text-sm text-[var(--theme-text-muted)]">Welcome to Comic Pile. Start your dice-rolling journey.</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl p-6 space-y-6">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="username" className="text-sm font-medium text-[var(--theme-text-muted)]">
-                Username
-              </label>
-              <p id="username-hint" className="text-xs text-[var(--theme-text-dim)]">What you use to sign in.</p>
-              <input
-                id="username"
-                type="text"
-                name="username"
-                aria-describedby="username-hint"
-                autoComplete="username"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full h-12 px-4 rounded-xl text-sm form-control"
-                placeholder="Choose a username"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium text-[var(--theme-text-muted)]">
-                Email
-              </label>
-              <p id="email-hint" className="text-xs text-[var(--theme-text-dim)]">
-                Recovery and contact identity — used for password recovery, never to sign in.
-              </p>
-              <input
-                id="email"
-                type="email"
-                name="email"
-                aria-describedby="email-hint"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-12 px-4 rounded-xl text-sm form-control"
-                placeholder="you@example.com"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium text-[var(--theme-text-muted)]">
-                Password
-              </label>
-              <p id="password-hint" className="text-xs text-[var(--theme-text-dim)]">Minimum 6 characters.</p>
-              <input
-                id="password"
-                type="password"
-                name="password"
-                aria-describedby="password-hint"
-                autoComplete="new-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full h-12 px-4 rounded-xl text-sm form-control"
-                placeholder="Min 6 characters"
-              />
-            </div>
+    <PublicAuthShell
+      title="Create Account"
+      description="Welcome to Comic Pile. Start your dice-rolling journey."
+      footer={
+        <p>
+          Already have an account?{' '}
+          <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
+            Sign in
+          </Link>
+        </p>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label htmlFor="username" className="block text-sm font-medium text-[var(--theme-text-primary)]">
+              Username
+            </label>
+            <p id="username-hint" className="text-xs text-[var(--theme-text-dim)]">What you use to sign in.</p>
+            <input
+              id="username"
+              type="text"
+              name="username"
+              aria-describedby="username-hint"
+              autoComplete="username"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="form-control h-12 w-full rounded-xl px-4 text-sm"
+              placeholder="Choose a username"
+            />
           </div>
 
-          {error && (
-            <div className="bg-[var(--theme-danger)]/10 border border-[var(--theme-danger)]/20 rounded-xl px-4 py-3">
-              <p className="text-sm text-[var(--theme-danger)] font-medium">{error}</p>
-            </div>
-          )}
+          <div className="space-y-2">
+            <label htmlFor="email" className="block text-sm font-medium text-[var(--theme-text-primary)]">
+              Email
+            </label>
+            <p id="email-hint" className="text-xs text-[var(--theme-text-dim)]">
+              Recovery and contact identity — used for password recovery, never to sign in.
+            </p>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              aria-describedby="email-hint"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="form-control h-12 w-full rounded-xl px-4 text-sm"
+              placeholder="you@example.com"
+            />
+          </div>
 
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full h-12 bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-          >
-            {isLoading ? 'Creating account...' : 'Create Account'}
-          </button>
-        </form>
-
-        <div className="text-center">
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            Already have an account?{' '}
-            <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
-              Sign in
-            </Link>
-          </p>
+          <div className="space-y-2">
+            <label htmlFor="password" className="block text-sm font-medium text-[var(--theme-text-primary)]">
+              Password
+            </label>
+            <p id="password-hint" className="text-xs text-[var(--theme-text-dim)]">Minimum 6 characters.</p>
+            <input
+              id="password"
+              type="password"
+              name="password"
+              aria-describedby="password-hint"
+              autoComplete="new-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="form-control h-12 w-full rounded-xl px-4 text-sm"
+              placeholder="Min 6 characters"
+            />
+          </div>
         </div>
-      </div>
-    </div>
+
+        {error && <PublicFormError>{error}</PublicFormError>}
+
+        <PublicPrimaryButton disabled={isLoading}>
+          {isLoading ? 'Creating account...' : 'Create Account'}
+        </PublicPrimaryButton>
+      </form>
+    </PublicAuthShell>
   )
 }

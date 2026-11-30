@@ -8,7 +8,7 @@
 //! * the ordered eligible issue identifiers for that die.
 //!
 //! Both reads issue exactly one PostgreSQL statement, including the token's
-//! revocation and credential-epoch check, and both reuse the Option E
+//! revocation and credential-epoch check, and both reuse the Reading List
 //! evaluator and the [`crate::roll_pool`] top-die bound that
 //! `POST /api/v2/roll/offer` uses. The reported identifiers are therefore
 //! exactly the set the next offer can select: a reader never sees a face the
@@ -102,7 +102,7 @@ pub struct RollEligibleIssueIdsResponse {
     /// The owning thread identifiers, parallel to `issue_ids`.
     pub thread_ids: Vec<i32>,
     /// Why an empty in-play pool has no faces, when it does.
-    /// Derived from the already-loaded Option E inputs and the eligible
+    /// Derived from the already-loaded Reading List inputs and the eligible
     /// frontiers before the die bound and browser snoozes, exactly as
     /// `GET /api/v2/roll/bootstrap` reports it. `ready` means at least one
     /// frontier is eligible; the other variants name why an empty pool has
@@ -212,7 +212,7 @@ fn die_statement() -> &'static str {
     })
 }
 
-/// One statement: the folded authentication, the Option E snapshot and the die.
+/// One statement: the folded authentication, the Reading List snapshot and the die.
 ///
 /// The snapshot CTEs and their projection are the same owner-scoped
 /// constraints the pre-authenticated loader uses; only the owner source
@@ -253,7 +253,7 @@ async fn load_die_payload(
     Ok(payload)
 }
 
-/// Read the folded authentication, Option E snapshot and die in one statement.
+/// Read the folded authentication, Reading List snapshot and die in one statement.
 async fn load_eligible_payload(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -446,24 +446,24 @@ mod tests {
             VALUES (1, 'revoked-jti', NOW() + interval '1 day');
         -- Reader one: six active threads, one completed thread, a d4 die.
         INSERT INTO threads
-            (id, user_id, title, format, issues_remaining, queue_position,
+            (id, user_id, title, issues_remaining, queue_position,
              total_issues, reading_progress, status, is_blocked)
         VALUES
-            (10, 1, 'Saga', 'Comic', 3, 1, 12, '25%', 'active', false),
-            (20, 1, 'Watchmen', 'Graphic Novel', 1, 2, 12, '8%', 'active', false),
-            (30, 1, 'Batman', 'Comic', 5, 3, 20, '15%', 'active', false),
-            (40, 1, 'Sandman', 'Graphic Novel', 2, 4, 10, '20%', 'active', false),
-            (50, 1, 'Hellboy', 'Comic', 4, 5, 15, '30%', 'active', false),
-            (60, 1, 'Y: The Last Man', 'Graphic Novel', 6, 6, 12, '50%', 'active', false),
-            (70, 1, 'Finished', 'Comic', 0, 7, 4, '100%', 'completed', false);
+            (10, 1, 'Saga', 3, 1, 12, '25%', 'active', false),
+            (20, 1, 'Watchmen', 1, 2, 12, '8%', 'active', false),
+            (30, 1, 'Batman', 5, 3, 20, '15%', 'active', false),
+            (40, 1, 'Sandman', 2, 4, 10, '20%', 'active', false),
+            (50, 1, 'Hellboy', 4, 5, 15, '30%', 'active', false),
+            (60, 1, 'Y: The Last Man', 6, 6, 12, '50%', 'active', false),
+            (70, 1, 'Finished', 0, 7, 4, '100%', 'completed', false);
         -- Reader two: two active threads, a legacy d50 outcome and one
         -- reader prerequisite that holds the second thread behind the first.
         INSERT INTO threads
-            (id, user_id, title, format, issues_remaining, queue_position,
+            (id, user_id, title, issues_remaining, queue_position,
              total_issues, reading_progress, status, is_blocked)
         VALUES
-            (110, 2, 'Bone', 'Comic', 3, 1, 10, '30%', 'active', false),
-            (120, 2, 'Lucifer', 'Comic', 5, 2, 11, '45%', 'active', false);
+            (110, 2, 'Bone', 3, 1, 10, '30%', 'active', false),
+            (120, 2, 'Lucifer', 5, 2, 11, '45%', 'active', false);
         INSERT INTO issues
             (id, thread_id, position, status, issue_number, created_at)
         VALUES

@@ -1,4 +1,4 @@
-//! Complete owner-scoped Option E loader inputs, detached from eligibility evaluation.
+//! Complete owner-scoped Reading List loader inputs, detached from eligibility evaluation.
 use crate::{
     auth::AuthenticatedUser,
     db,
@@ -110,7 +110,7 @@ fn volume_key(provider: &str, external_id: &str) -> Option<String> {
 
 // Collect independent, owner-scoped datasets without multiplying list entries by
 // issues or prerequisites. This is one PostgreSQL statement, not nine sequential
-// network round trips. Eligibility remains exclusively in the Rust Option E evaluator.
+// network round trips. Eligibility remains exclusively in the Rust Reading List evaluator.
 //
 // MEMORY CONSIDERATION: This query aggregates all owner-scoped data into a single JSONB response.
 // For users with thousands of threads/issues/lists/entries, this could produce large responses
@@ -146,11 +146,15 @@ owned_entries AS (
     FROM custom_cbl_entries e
     JOIN owned_lists l ON l.id = e.list_id
 ),
-reader_prerequisites AS (
+enforced_prerequisites AS (
     SELECT d.id, d.source_issue_id, d.target_issue_id,
-           d.classification, d.provenance
+           d.origin, d.classification, d.provenance
     FROM dependencies d
-    WHERE d.origin = 'reader'
+    WHERE (d.origin = 'reader'
+           OR (d.origin IS NULL
+               AND (d.note IS NULL
+                    OR (d.note NOT LIKE 'cbl-order:%'
+                        AND d.note NOT LIKE 'canonical:rule:%'))))
       AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
         OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
 ),
@@ -237,7 +241,7 @@ pub(crate) const SNAPSHOT_PROJECTION: &str = r#"snapshot AS (
                              ORDER BY e.list_id, e.position, e.id)
                              FROM owned_entries e), '[]'::jsonb),
         'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
-                                  FROM reader_prerequisites p), '[]'::jsonb),
+                                  FROM enforced_prerequisites p), '[]'::jsonb),
         'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v))
                              FROM volume_evidence v), '[]'::jsonb),
         'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
@@ -262,11 +266,14 @@ fn preauthenticated_statement() -> &'static str {
     })
 }
 
-/// The snapshot statement plus the inert legacy/converted dependency evidence
-/// for the read-only frontier audit (#4198), in one statement over the same
-/// owner-scoped CTEs. The rows never enter the evaluator: the Option E
-/// snapshot keeps loading only `origin='reader'` prerequisites, so converted
-/// and legacy edges stay inert (#2366, #3676).
+/// The snapshot statement plus the inert dependency evidence for the read-only
+/// frontier audit (#4198), in one statement over the same owner-scoped CTEs.
+///
+/// The Reading List snapshot loads reader-authored and unknown-historical
+/// enforced prerequisites. Converted rows and known-inert archival rows
+/// (`cbl-order:*`, `canonical:rule:*`) stay inert audit evidence (#2366, #3676).
+/// Unknown historical prerequisites (origin NULL, no known-inert note) stay
+/// enforced without fabricated reader origins (#5993).
 fn frontier_diagnostics_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
@@ -279,7 +286,11 @@ fn frontier_diagnostics_statement() -> &'static str {
              \x20 FROM dependencies d\n\
              \x20 JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'\n\
              \x20 LEFT JOIN owned_issues si ON si.id = d.source_issue_id\n\
-             \x20 WHERE d.origin IS DISTINCT FROM 'reader'\n\
+             \x20 WHERE (d.origin = 'converted'\n\
+             \x20        OR (d.origin IS NULL\n\
+             \x20            AND d.note IS NOT NULL\n\
+             \x20            AND (d.note LIKE 'cbl-order:%'\n\
+             \x20                 OR d.note LIKE 'canonical:rule:%')))\n\
              \x20   AND (si.id IS NULL OR si.status <> 'read')\n\
              )\n\
              SELECT snapshot.value::text,\n\
@@ -338,6 +349,7 @@ struct PrerequisiteRow {
     id: i32,
     source_issue_id: i32,
     target_issue_id: i32,
+    origin: Option<String>,
     classification: Option<String>,
     provenance: Option<String>,
 }
@@ -372,7 +384,7 @@ struct IssueVolumeRow {
 
 /// One inert legacy/converted dependency row that points at an owned unread
 /// issue from a source that is not read (or is foreign). Loaded for the
-/// read-only frontier audit only (#4198): these rows never enter the Option E
+/// read-only frontier audit only (#4198): these rows never enter the Reading List
 /// evaluator, which keeps converted and legacy edges inert (#2366, #3676).
 #[derive(Debug, Clone, Deserialize)]
 pub struct LegacyDependencyRow {
@@ -387,7 +399,7 @@ pub struct LegacyDependencyRow {
 }
 
 /// Read-only owner diagnostics plus the inert legacy dependency evidence the
-/// Option E snapshot deliberately ignores.
+/// Reading List snapshot deliberately ignores.
 #[derive(Debug)]
 pub struct OptionDiagnostics {
     pub inputs: OptionInputs,
@@ -404,7 +416,7 @@ async fn load_transaction(
         .map_err(db::query_error)?;
     let encoded: String = row.try_get(0).map_err(db::query_error)?;
     let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid Option E snapshot response");
+        tracing::error!(%error, "Invalid Reading List snapshot response");
         ApiError::Internal("Invalid reading snapshot".to_string())
     })?;
     assemble_snapshot(snapshot)
@@ -423,7 +435,7 @@ async fn load_frontier_diagnostics_transaction(
         .map_err(db::query_error)?;
     let encoded: String = row.try_get(0).map_err(db::query_error)?;
     let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid Option E snapshot response");
+        tracing::error!(%error, "Invalid Reading List snapshot response");
         ApiError::Internal("Invalid reading snapshot".to_string())
     })?;
     let inputs = assemble_snapshot(snapshot)?;
@@ -439,7 +451,7 @@ async fn load_frontier_diagnostics_transaction(
     })
 }
 
-/// Assemble the validated Option E inputs from one decoded snapshot.
+/// Assemble the validated Reading List inputs from one decoded snapshot.
 ///
 /// The caller owns the statement that produced the snapshot; this only turns
 /// the owner-scoped rows into the evaluator's inputs and fails closed on a
@@ -516,18 +528,37 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
                 object_id: row.id,
             });
         }
-        prerequisites.push(Prerequisite {
-            prerequisite_id: row.id,
-            source_issue_id: row.source_issue_id,
-            target_issue_id: row.target_issue_id,
-            origin: "reader".into(),
-            provenance: vec![
+        let origin = row.origin.unwrap_or_else(|| "unknown".to_string());
+        let provenance = if origin == "reader" {
+            vec![
                 format!(
                     "classification:{}",
                     row.classification.as_deref().unwrap_or("None")
                 ),
                 row.provenance.unwrap_or_default(),
-            ],
+            ]
+        } else {
+            // Preserve unknown/historical provenance without fabricating reader origin.
+            let mut values = Vec::new();
+            if let Some(classification) = row.classification.as_deref() {
+                values.push(format!("classification:{classification}"));
+            }
+            if let Some(provenance) = row.provenance {
+                if !provenance.is_empty() {
+                    values.push(provenance);
+                }
+            }
+            if values.is_empty() {
+                values.push("historical classification unknown".to_string());
+            }
+            values
+        };
+        prerequisites.push(Prerequisite {
+            prerequisite_id: row.id,
+            source_issue_id: row.source_issue_id,
+            target_issue_id: row.target_issue_id,
+            origin,
+            provenance,
         });
     }
     let mut evidence = vec![];
@@ -615,7 +646,7 @@ impl Drop for Pending {
         }
     }
 }
-/// Read all Option E constraints in one SQL statement inside a bounded, repeatable-read, read-only transaction.
+/// Read all Reading List constraints in one SQL statement inside a bounded, repeatable-read, read-only transaction.
 /// Diagnostics contain owned entry/dependency IDs only, never foreign titles or metadata.
 /// Diagnostic-only: preserves unresolved IDs for comparison, never for execution.
 pub async fn load_option_diagnostics(
@@ -656,7 +687,7 @@ pub async fn load_option_diagnostics(
                 query_count = 1,
                 elapsed_us = started.elapsed().as_micros() as u64,
                 unresolved_count = inputs.unresolved.len(),
-                "Option E inputs loaded"
+                "Reading List inputs loaded"
             );
             Ok(inputs)
         }
@@ -704,7 +735,7 @@ pub(crate) fn validated_contained(
     })
 }
 
-/// Read the Option E constraints plus the inert legacy dependency evidence in
+/// Read the Reading List constraints plus the inert legacy dependency evidence in
 /// one SQL statement inside a bounded, repeatable-read, read-only transaction.
 /// Diagnostic-only: the legacy rows feed the read-only frontier audit (#4198)
 /// and never the evaluator; converted and legacy edges stay inert.
@@ -747,7 +778,7 @@ pub async fn load_frontier_diagnostics(
                 elapsed_us = started.elapsed().as_micros() as u64,
                 unresolved_count = diagnostics.inputs.unresolved.len(),
                 legacy_dependency_rows = diagnostics.legacy_dependencies.len(),
-                "Option E frontier diagnostics loaded"
+                "Reading List frontier diagnostics loaded"
             );
             Ok(diagnostics)
         }
@@ -859,7 +890,7 @@ mod tests {
         );
     }
     #[test]
-    fn cte_snapshot_preserves_option_e_order_exclusions_and_provenance() {
+    fn cte_snapshot_preserves_reading_order_exclusions_and_provenance() {
         let snapshot: SnapshotRows = serde_json::from_value(serde_json::json!({
             "threads": [
                 {"id": 1, "status": "active", "title": "Alpha",
@@ -884,7 +915,7 @@ mod tests {
             ],
             "prerequisites": [
                 {"id": 90, "source_issue_id": 10, "target_issue_id": 20,
-                 "classification": "manual", "provenance": "reader"}
+                 "origin": "reader", "classification": "manual", "provenance": "reader"}
             ],
             "evidence": [
                 {"thread_id": 1, "provider": "ComicVine",
@@ -977,7 +1008,9 @@ mod tests {
     fn frontier_diagnostics_statement_reports_both_columns() {
         let sql = frontier_diagnostics_statement();
         assert!(sql.contains("legacy_dependency_rows"));
-        assert!(sql.contains("origin IS DISTINCT FROM 'reader'"));
+        // #5993: unknown-historical prerequisites are enforced, so frontier
+        // diagnostics report only converted rows as inert evidence.
+        assert!(sql.contains("d.origin = 'converted'"));
         assert!(sql.contains("jsonb_agg"));
     }
 
@@ -1043,11 +1076,11 @@ mod tests {
                 (id, canonical_external_identity_id, catalog_series_id, created_at, updated_at)
             VALUES (9001, 8101, 1001, NOW(), NOW()), (9002, 8102, 1002, NOW(), NOW());
             INSERT INTO threads
-                (id, user_id, title, format, issues_remaining, queue_position, status,
+                (id, user_id, title, issues_remaining, queue_position, status,
                  created_at, catalog_series_id)
-            VALUES (9201, 9101, 'Catalog Only', 'comic', 2, 1, 'active', NOW(), NULL),
-                   (9401, 9102, 'Confirmed Series', 'comic', 1, 1, 'active', NOW(), NULL),
-                   (9402, 9102, 'Confirmed Metadata', 'comic', 1, 2, 'active', NOW(), NULL);
+            VALUES (9201, 9101, 'Catalog Only', 2, 1, 'active', NOW(), NULL),
+                   (9401, 9102, 'Confirmed Series', 1, 1, 'active', NOW(), NULL),
+                   (9402, 9102, 'Confirmed Metadata', 1, 2, 'active', NOW(), NULL);
             INSERT INTO issues
                 (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)
             VALUES (9201, 9201, '1', 'unread', NOW(), 1, 9001),
@@ -1273,12 +1306,12 @@ mod tests {
                    (9003, 8104, 1002, NOW(), NOW());
 
             INSERT INTO threads
-                (id, user_id, title, format, issues_remaining, queue_position, status,
+                (id, user_id, title, issues_remaining, queue_position, status,
                  created_at, catalog_series_id, notes, last_rating, reading_progress)
             VALUES
-                (9201, 9101, 'A catalog thread', 'comic', 2, 1, 'active', NOW(), NULL,
+                (9201, 9101, 'A catalog thread', 2, 1, 'active', NOW(), NULL,
                     'A private notes', 4.0, 'reading'),
-                (9401, 9102, 'B confirmed thread', 'comic', 2, 2, 'active', NOW(), 1001,
+                (9401, 9102, 'B confirmed thread', 2, 2, 'active', NOW(), 1001,
                     'B private notes', 3.0, 'in_progress');
             INSERT INTO issues
                 (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)

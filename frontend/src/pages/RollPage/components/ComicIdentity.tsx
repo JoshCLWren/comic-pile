@@ -62,31 +62,44 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
 
 export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
+  const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
+  const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
+  const discoveryEnabled = discoveryKey !== null && requestedDiscovery === discoveryKey
+  useEffect(() => { setRequestedDiscovery(null) }, [issueId])
+  const discovery = useComicVineIssueIntelligence(issueId, {
+    enabled: discoveryEnabled,
+    includeRelated: true,
+    identity: discoveryKey,
+  })
+  const relatedMetadata = discoveryEnabled && discovery.metadata?.comicvine_issue_id === metadata?.comicvine_issue_id
+    ? discovery.metadata
+    : metadata
+  const storyArcs = relatedMetadata?.story_arcs ?? []
   const relatedIssueIds = useMemo(() => {
-    if (!metadata) return []
+    if (!relatedMetadata) return []
     const ids: number[] = []
-    for (const arc of metadata.story_arcs) {
+    for (const arc of relatedMetadata.story_arcs) {
       for (const related of arc.related_issues) {
         for (const match of related.comicpile_matches) ids.push(match.issue_id)
       }
     }
-    for (const group of metadata.related_characters ?? []) {
+    for (const group of relatedMetadata.related_characters ?? []) {
       for (const related of group.related_issues) {
         for (const match of related.comicpile_matches) ids.push(match.issue_id)
       }
     }
-    for (const group of metadata.related_teams ?? []) {
+    for (const group of relatedMetadata.related_teams ?? []) {
       for (const related of group.related_issues) {
         for (const match of related.comicpile_matches) ids.push(match.issue_id)
       }
     }
-    for (const group of metadata.related_creators ?? []) {
+    for (const group of relatedMetadata.related_creators ?? []) {
       for (const related of group.related_issues) {
         for (const match of related.comicpile_matches) ids.push(match.issue_id)
       }
     }
     return ids
-  }, [metadata])
+  }, [relatedMetadata])
   const relatedCards = useIssueCards(relatedIssueIds, { enabled: !isLoading })
   const cardsByIssue = indexIssueCards(relatedCards.data)
   const [coverRatios, setCoverRatios] = useState<Record<string, number>>({})
@@ -557,16 +570,31 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
           </div>
         )}
 
-        {metadata.story_arcs.length > 0 && (
+        {!discoveryEnabled && discoveryKey !== null && (
+          <button
+            type="button"
+            onClick={() => setRequestedDiscovery(discoveryKey)}
+            className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+          >
+            Show related comics
+          </button>
+        )}
+        {discoveryEnabled && discovery.isLoading && <p role="status">Loading related comics…</p>}
+        {discoveryEnabled && discovery.isError && (
+          <button type="button" onClick={() => void discovery.refetch()}>
+            Retry related comics
+          </button>
+        )}
+        {storyArcs.length > 0 && (
           <details ref={storyArcsDetailsRef} className="group space-y-3">
             <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
               <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
-                Story arcs ({metadata.story_arcs.length})
+                Story arcs ({storyArcs.length})
               </span>
             </summary>
             <div className="pl-6 pr-2 pb-2 space-y-3 border-l border-[var(--theme-border)]">
-              {metadata.story_arcs
-                .slice(0, showAllStoryArcs ? metadata.story_arcs.length : STORY_ARC_LIMIT)
+              {storyArcs
+                .slice(0, showAllStoryArcs ? storyArcs.length : STORY_ARC_LIMIT)
                 .map((arc) => {
                   const isExpanded = showAllRelatedIssues[arc.comicvine_arc_id]
                   const displayedIssues = isExpanded ? arc.related_issues : arc.related_issues.slice(0, RELATED_ISSUES_PER_ARC_LIMIT)
@@ -656,23 +684,23 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
                     </section>
                   )
                 })}
-              {metadata.story_arcs.length > STORY_ARC_LIMIT && (
+              {storyArcs.length > STORY_ARC_LIMIT && (
                 <button
                   type="button"
                   onClick={() => setShowAllStoryArcs(!showAllStoryArcs)}
                   className="w-full inline-flex min-h-6 items-center text-left text-[10px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
                   aria-expanded={showAllStoryArcs}
                 >
-                  {showAllStoryArcs ? 'Show fewer arcs' : `Show all ${metadata.story_arcs.length} story arcs`}
+                  {showAllStoryArcs ? 'Show fewer arcs' : `Show all ${storyArcs.length} story arcs`}
                 </button>
               )}
             </div>
           </details>
         )}
 
-        {renderDiscoveryGroupSection('character', 'Shared characters', metadata.related_characters ?? [])}
-        {renderDiscoveryGroupSection('team', 'Shared teams', metadata.related_teams ?? [])}
-        {renderDiscoveryGroupSection('creator', 'Shared creators', metadata.related_creators ?? [])}
+        {renderDiscoveryGroupSection('character', 'Shared characters', relatedMetadata?.related_characters ?? [])}
+        {renderDiscoveryGroupSection('team', 'Shared teams', relatedMetadata?.related_teams ?? [])}
+        {renderDiscoveryGroupSection('creator', 'Shared creators', relatedMetadata?.related_creators ?? [])}
 
         {metadata.comicvine_url && (
           <a

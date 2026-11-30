@@ -88,18 +88,18 @@ beforeEach(() => {
     pending_thread_id: null,
     active_thread: null,
     snoozed_threads: [
-      { id: 1, title: 'Saga', format: 'Comics' },
-      { id: 2, title: 'X-Men', format: 'Comics' },
+      { id: 1, title: 'Saga' },
+      { id: 2, title: 'X-Men' },
     ],
     snoozed_count: 2,
     roll_pool: [
-      { id: 1, title: 'Saga', format: 'Comics' },
-      { id: 2, title: 'X-Men', format: 'Comics' },
-      { id: 3, title: 'Descender', format: 'Comics' },
-      { id: 4, title: 'Black Science', format: 'Comics' },
-      { id: 5, title: 'East of West', format: 'Comics' },
-      { id: 6, title: 'Monstress', format: 'Comics' },
-      { id: 7, title: 'Paper Girls', format: 'Comics' },
+      { id: 1, title: 'Saga' },
+      { id: 2, title: 'X-Men' },
+      { id: 3, title: 'Descender' },
+      { id: 4, title: 'Black Science' },
+      { id: 5, title: 'East of West' },
+      { id: 6, title: 'Monstress' },
+      { id: 7, title: 'Paper Girls' },
     ],
   }
   mockedUseRollBootstrap.mockReturnValue({
@@ -177,11 +177,10 @@ it('renders tooltip for die indicator', async () => {
     </ToastProvider>
   )
 
- // Check that the Die indicator is rendered with tooltip
- expect(screen.getByText('Die')).toBeInTheDocument()
-
- // Check that the Die text has the cursor-help class (indicating tooltip)
- const dieText = screen.getByText('Die')
+ // The tiny header miniature die is retired (#6045); the compact die readout
+ // keeps the same glossary tooltip affordance.
+ const dieText = screen.getAllByText(/^d6$/).find((node) => node.classList.contains('cursor-help'))
+ expect(dieText).toBeDefined()
  expect(dieText).toHaveClass('cursor-help')
  expect(dieText).toHaveClass('border-b')
  expect(dieText).toHaveClass('border-dashed')
@@ -199,13 +198,13 @@ it('does not render snoozed indicators when no snoozed threads', async () => {
       snoozed_threads: [],
       snoozed_count: 0,
       roll_pool: [
-        { id: 1, title: 'Saga', format: 'Comics' },
-        { id: 2, title: 'X-Men', format: 'Comics' },
-        { id: 3, title: 'Descender', format: 'Comics' },
-        { id: 4, title: 'Black Science', format: 'Comics' },
-        { id: 5, title: 'East of West', format: 'Comics' },
-        { id: 6, title: 'Monstress', format: 'Comics' },
-        { id: 7, title: 'Paper Girls', format: 'Comics' },
+        { id: 1, title: 'Saga' },
+        { id: 2, title: 'X-Men' },
+        { id: 3, title: 'Descender' },
+        { id: 4, title: 'Black Science' },
+        { id: 5, title: 'East of West' },
+        { id: 6, title: 'Monstress' },
+        { id: 7, title: 'Paper Girls' },
       ],
     },
     refetch: vi.fn(),
