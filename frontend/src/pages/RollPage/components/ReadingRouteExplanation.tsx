@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import Modal from '../../../components/Modal'
+import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
 import type { ConnectedThreadInfo } from '../../../types'
 
@@ -14,12 +15,19 @@ interface ReadingRouteExplanationProps {
 
 export function ReadingRouteExplanation({
   isOpen,
-  issueId: _issueId,
+  issueId,
   issueLabel,
   readingOrders,
   connectedThreads,
   onClose,
 }: ReadingRouteExplanationProps) {
+  // SAFETY: Number.isInteger narrows issueId to an integer number before the cast.
+  const canonicalIssueId = Number.isInteger(issueId) && (issueId as number) > 0 ? (issueId as number) : null
+  const routeIssueLabel = issueLabel.trim()
+  const labelMatch = /^(?<title>.+) #(?<number>[^#]+)$/.exec(routeIssueLabel)
+  const routeTitle = labelMatch?.groups?.title ?? routeIssueLabel
+  const routeNumber = labelMatch?.groups?.number ?? '?'
+
   const sortedReadingOrders = useMemo(
     () => [...readingOrders].sort((a, b) => a.name.localeCompare(b.name)),
     [readingOrders],
@@ -52,6 +60,18 @@ export function ReadingRouteExplanation({
       <p className="mt-2 text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         Roll already selected this issue. The context below describes recorded reading-order and dependency relationships without running a second verification request.
       </p>
+
+      {canonicalIssueId != null && (
+        <div className="mt-3">
+          <CompactIssueCardTrigger
+            issueId={canonicalIssueId}
+            threadTitle={routeTitle}
+            issueNumber={routeNumber}
+            hideTitle
+            actionLabel="Read directly"
+          />
+        </div>
+      )}
 
       {upstreamThreads.length > 0 ? (
         <section className="mt-4 rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/15 p-3" aria-labelledby="upstream-heading">

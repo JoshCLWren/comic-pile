@@ -92,6 +92,17 @@
     },
     {
       "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/threads/{thread_id}:reactivate",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+:reactivate$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5932,
+      "consumers": []
+    },
+    {
+      "bucket": "operations",
       "method": "PUT",
       "path": "/api/v2/threads/{thread_id}/issue-order",
       "dest": "/api/native_api.rs",

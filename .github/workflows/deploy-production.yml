@@ -185,15 +185,37 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache public Rust dependencies
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      # Caches the registry plus compiled third-party dependencies in target/
+      # (workspace crates are pruned, so the SHA-stamped binary is never
+      # cached). build.rs tracks only COMICPILE_BUILD_SHA, the lock digest and
+      # RUSTC, so no pulled production env reaches cached artifacts. The key
+      # carries the pinned cross toolchain because zig links the C deps.
+      - name: Cache public Rust dependencies and compiled crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: vercel-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            vercel-cargo-${{ runner.os }}-${{ runner.arch }}-
+          shared-key: vercel-prebuilt-zig0.15.2-zigbuild0.24.1
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Generated API contracts/types are gitignored build outputs. Vercel's
+      # remote build cannot run cargo (and .vercelignore drops root scripts/),
+      # so generate them here; `vercel deploy` uploads the working tree and the
+      # frontend pre-build hook only verifies them.
+      - name: Enable pnpm for the generator
+        run: corepack enable
+
+      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+        run: |
+          set -euo pipefail
+          node scripts/generate_api_artifacts.mjs
+          for f in \
+            native/contracts/v2-runtime.openapi.json \
+            native/contracts/same-path-runtime.openapi.json \
+            frontend/src/generated/openapi.json \
+            frontend/src/generated/openapi.ts \
+            frontend/src/generated/nativeV2Client.ts; do
+            test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
+          done
 
       - name: Build the Rust migration runner
         run: cargo build --release --locked -p comicpile-migrate
@@ -208,7 +230,10 @@ jobs:
           chmod +x "$toolchain/bin/zig"
           export PATH="$toolchain/bin:$PATH"
           zig version
-          cargo zigbuild --version
+          # cargo-zigbuild 0.24.1 rejects `cargo zigbuild --version`; the
+          # standalone binary accepts it, so assert the exact pinned version.
+          [[ "$(cargo-zigbuild --version)" == "cargo-zigbuild 0.24.1" ]]
+          [[ "$(zig version)" == "0.15.2" ]]
           echo "$toolchain/bin" >> "$GITHUB_PATH"
 
       - name: Require Vercel token
@@ -243,15 +268,11 @@ jobs:
           export COMICPILE_BUILD_SHA
           COMICPILE_EXPECTED_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
           export COMICPILE_EXPECTED_LOCK_SHA256
-          vercel build --prod
+          # The default CLI output records FileFsRef binaries in filePathMap.
+          # Standalone materializes the actual handler, independently of ignored target/.
+          vercel build --prod --standalone
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
-          test -s .vercel/output/config.json
-          test -s .vercel/output/static/index.html
-          native="$(find .vercel/output/functions -type f -name executable -perm -111 -print -quit)"
-          if [[ -z "$native" ]]; then
-            echo "::error::Prebuilt output has no executable Rust function" >&2
-            exit 1
-          fi
+          node scripts/check_vercel_prebuilt.mjs
           echo "Prebuilt output verified for $COMICPILE_BUILD_SHA"
 
       - name: Get production database connection string

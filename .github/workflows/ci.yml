@@ -122,7 +122,28 @@ jobs:
           node scripts/generate_vercel_routes.mjs --check
           node scripts/generate_route_burndown.mjs --check
 
+      # The Rust runtime contracts and the frontend schema/types/client are
+      # build outputs, never committed (owner rule: parallel PRs must not share
+      # generated files). This is the single producer; every frontend job and
+      # the Docker image build download them from the artifact below. A failing
+      # generator fails this required job.
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: native/roll-service -> target
+          shared-key: rust-api-contracts
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Enable repository pnpm version
+        run: corepack enable
+      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+        run: node scripts/generate_api_artifacts.mjs
+
       - name: Generate and validate fragment-derived ingress
+        env:
+          COMICPILE_REQUIRE_GENERATED: '1'
         run: |
           set -euo pipefail
           node scripts/generate_vercel_routes.mjs
@@ -131,11 +152,17 @@ jobs:
           node scripts/generate_route_burndown.mjs --check
           node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/generate_ui_audit_ingress.test.mjs
 
-      - name: Publish resolved ingress for frontend jobs
+      - name: Publish resolved ingress and generated API files for frontend jobs
         uses: actions/upload-artifact@v7
         with:
           name: resolved-ingress-${{ github.sha }}
-          path: vercel.json
+          path: |
+            vercel.json
+            native/contracts/v2-runtime.openapi.json
+            native/contracts/same-path-runtime.openapi.json
+            frontend/src/generated/openapi.json
+            frontend/src/generated/openapi.ts
+            frontend/src/generated/nativeV2Client.ts
           if-no-files-found: error
           retention-days: 1
 
@@ -222,10 +249,14 @@ jobs:
         run: node scripts/generate_live_route_census.mjs --check
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs
-      - run: node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
+      # generate_openapi_types/generate_route_burndown tests need the generated
+      # contracts and run in rust-ingress.
+      - name: Test standalone prebuilt deployment guard
+        run: node --test scripts/check_vercel_prebuilt.test.mjs
+      - run: node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
 
   build:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
+    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
     if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
@@ -241,6 +272,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Download generated API files (gitignored build outputs)
+        uses: actions/download-artifact@v8
+        with:
+          name: resolved-ingress-${{ github.sha }}
+          path: .
 
       - name: Set lowercase image name
         id: lowercase
@@ -275,7 +312,7 @@ jobs:
 
   build-fork:
     name: Build Fork Docker Image
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
+    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
     if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     permissions:
@@ -284,6 +321,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Download generated API files (gitignored build outputs)
+        uses: actions/download-artifact@v8
+        with:
+          name: resolved-ingress-${{ github.sha }}
+          path: .
+
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -297,8 +340,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [build, build-fork, rust-ingress]
+    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -307,6 +350,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Download generated API files (gitignored build outputs)
+        uses: actions/download-artifact@v8
+        with:
+          name: resolved-ingress-${{ github.sha }}
+          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -331,9 +380,9 @@ jobs:
       - name: Report unused production frontend files and exports
         run: pnpm --filter frontend exec knip --production --include files,exports --no-exit-code
 
-      - name: Verify generated API contract freshness
-        run: pnpm --filter frontend run check:api-types
-
+      # Typecheck runs against freshly generated types (the pretypecheck hook
+      # regenerates the schema, types and client from the contracts produced by
+      # rust-ingress), so an API change that breaks a caller fails here.
       - name: Run frontend typecheck
         run: pnpm --filter frontend run typecheck
 

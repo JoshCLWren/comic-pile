@@ -1,2 +1,2 @@
 native/roll-service/src/openapi.rs
-1119
+1106
