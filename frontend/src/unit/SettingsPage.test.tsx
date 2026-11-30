@@ -7,8 +7,17 @@ import SettingsPage from '../pages/SettingsPage'
 const mockLogout = vi.fn()
 const mockNavigate = vi.fn()
 const mockPost = vi.fn()
-const authUser = vi.hoisted(() => ({
-  current: { username: 'reader', email: 'reader@example.com' } as { username: string; email?: string } | null,
+interface TestAuthUser {
+  username: string
+  email?: string
+}
+
+interface TestAuthUserHolder {
+  current: TestAuthUser | null
+}
+
+const authUser = vi.hoisted((): TestAuthUserHolder => ({
+  current: { username: 'reader', email: 'reader@example.com' },
 }))
 
 vi.mock('../contexts/AuthContext', () => ({
