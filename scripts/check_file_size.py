@@ -2,10 +2,10 @@
 """Lint: source files stay at or under LIMIT lines, with a ratcheting baseline.
 
 Files over the limit that predate the rule have one record each under
-.file-size-baseline/, holding their current line count. They may only shrink,
-the record must be lowered (or deleted once the file is <= LIMIT) in the same
-change, so the baseline ratchets down to empty. One record per file means two
-PRs shrinking different files never touch the same path. Growth already present
+.file-size-baseline/, holding a cap. A file may never grow past its cap, and a
+new file may never exceed LIMIT. Shrinking never fails: a stale-high cap is only
+reported as a note. Caps are lowered (records deleted once a file is <= LIMIT)
+by `--lower`, run outside PRs, so PRs never edit shared records. Growth already present
 on FILE_SIZE_BASE_REF (default origin/main) is upstream, not PR growth; anything
 beyond that size still fails.
 """
@@ -86,9 +86,7 @@ def read_baseline(root: Path = ROOT) -> dict[str, int]:
     return baseline
 
 
-def base_line_counts(
-    root: Path, ref: str, paths: Iterable[str]
-) -> dict[str, int]:
+def base_line_counts(root: Path, ref: str, paths: Iterable[str]) -> dict[str, int]:
     """Line counts of baselined files on the base branch.
 
     A PR must merge the base branch, so growth that already landed there is not
@@ -130,19 +128,39 @@ def problems(
         if path in baseline:
             cap = max(baseline[path], upstream.get(path, 0))
             if lines > cap:
-                out.append(
-                    f"{path}: {lines} lines, grew past its baseline of {cap}; split it"
-                )
+                out.append(f"{path}: {lines} lines, grew past its baseline of {cap}; split it")
         else:
             out.append(f"{path}: {lines} lines, over the {LIMIT}-line limit; split it")
+    return out
+
+
+def stale_notes(found: Mapping[str, int], baseline: Mapping[str, int]) -> list[str]:
+    """Informational notes for caps that could be lowered or deleted."""
+    notes: list[str] = []
     for path, recorded in sorted(baseline.items()):
+        lines = found.get(path, 0)
         record = f"{BASELINE_DIR}/{record_name(path)}"
+        if lines <= LIMIT:
+            notes.append(f"note: {path} is now {lines} lines; {record} can be deleted")
+        elif lines < recorded:
+            notes.append(f"note: {path} shrank to {lines} lines; {record} can be lowered")
+    return notes
+
+
+def lower_baseline(root: Path = ROOT) -> list[str]:
+    """Lower stale caps and delete records for files now <= LIMIT; return changed records."""
+    found = sizes(root)
+    changed: list[str] = []
+    for path, recorded in read_baseline(root).items():
+        record = root / BASELINE_DIR / record_name(path)
         lines = found.get(path, 0)
         if lines <= LIMIT:
-            out.append(f"{path}: now {lines} lines; delete {record}")
+            record.unlink()
+            changed.append(record.name)
         elif lines < recorded:
-            out.append(f"{path}: shrank to {lines} lines; lower {record} to {lines}")
-    return out
+            record.write_text(f"{path}\n{lines}\n")
+            changed.append(record.name)
+    return sorted(changed)
 
 
 def write_baseline(root: Path = ROOT) -> None:
@@ -168,7 +186,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="rewrite records to current sizes (only for one-off bootstrap)",
     )
+    parser.add_argument(
+        "--lower",
+        action="store_true",
+        help="lower stale caps and delete records for files now <= the limit",
+    )
     args = parser.parse_args(argv)
+    if args.lower:
+        for name in lower_baseline(args.root):
+            print(f"updated {BASELINE_DIR}/{name}")
+        return 0
     if args.rebaseline:
         write_baseline(args.root)
         return 0
@@ -176,7 +203,10 @@ def main(argv: list[str] | None = None) -> int:
     base = base_line_counts(
         args.root, os.environ.get("FILE_SIZE_BASE_REF", "origin/main"), baseline
     )
-    found = problems(sizes(args.root), baseline, base)
+    current = sizes(args.root)
+    for note in stale_notes(current, baseline):
+        print(note)
+    found = problems(current, baseline, base)
     for line in found:
         print(line, file=sys.stderr)
     return 1 if found else 0

@@ -22,14 +22,13 @@ node scripts/generate_route_burndown.mjs
 node scripts/generate_vercel_routes.mjs --check
 node scripts/generate_route_burndown.mjs --check
 node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs
-node scripts/export_openapi_schema.mjs --check
-node scripts/generate_openapi_types.mjs --check
+node scripts/generate_api_artifacts.mjs   # generated contracts/types are gitignored, never committed
 node scripts/check_native_route_db_tests.mjs
 ```
 
 The generator sequence above mutates generated outputs in a disposable validation checkout; do not include bot-owned outputs in the PR. CI validates the resolved ingress and current Rust/Node contract tests. DB-backed tests require `RUST_ROLL_TEST_DATABASE_URL` and must use disposable PostgreSQL, never production.
 
-The retired Python endpoint-oracle scripts/tests are historical and must not be used as current gates. The current witnesses are Rust DB-backed HTTP tests, Rust contract drift tests, Node route/generator tests, frontend type checks, and exact-head CI.
+The retired Python endpoint-oracle scripts/tests are historical and must not be used as current gates. The current witnesses are Rust DB-backed HTTP tests, Node route/generator tests, frontend type checks, and exact-head CI.
 
 ## Quality measurement
 

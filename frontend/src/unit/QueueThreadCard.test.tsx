@@ -331,7 +331,7 @@ describe('QueueThreadCard', () => {
       readingBoundary: {
         thread_id: 1,
         state: 'unavailable',
-        summary: 'Option E is not active for Test Thread.',
+        summary: 'Canonical boundaries are not available for Test Thread.',
         blockers: [],
       },
     })

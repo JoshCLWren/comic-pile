@@ -358,7 +358,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
                 <span className="block truncate text-xs font-medium text-[var(--theme-text-muted)]">{authState.user.username}</span>
               ) : null}
               {authState.status === 'authenticated' && <div className="mt-2 w-full"><BugReportButton onSubmit={onBugReportSubmit} variant="sidebar" /></div>}
-              <button onClick={handleLogout} className="mt-2 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-left text-xs font-medium text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]" aria-label="Log out">Log out</button>
+              <button onClick={handleLogout} className="action-quiet mt-2 w-full rounded-lg px-3 py-1.5 text-left text-xs font-medium" aria-label="Log out">Log out</button>
             </>
           )}
         </div>
