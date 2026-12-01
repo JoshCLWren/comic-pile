@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { createCustomCBLApi } from '../services/api-custom-cbl'
+import {
+  createCustomCBLApi,
+  type ReplacementCommitPayload,
+  type ReplacementCommitResult,
+  type ReplacementPreviewPayload,
+  type ReplacementPreviewResult,
+  type ReplacementUndoPayload,
+  type ReplacementUndoResult,
+} from '../services/api-custom-cbl'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
@@ -111,5 +119,85 @@ describe('customCBLApi', () => {
     expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/export', {
       responseType: 'text',
     })
+  })
+
+  it('previews a replacement against the exact owned list ID', async () => {
+    const payload: ReplacementPreviewPayload = {
+      source_list_id: 42,
+      series_decisions: { jsa: true },
+      entry_decisions: { '7': false },
+    }
+    const result: ReplacementPreviewResult = {
+      target_list_id: 9,
+      target_list_name: 'Starman into JSA',
+      source_list_id: 42,
+      content_hash: 'hash-1',
+      revision_sha: 'rev-1',
+      expected_updated_at: '2026-09-14T03:00:00Z',
+      before: [],
+      after: [],
+      omitted_manual_issue_ids: [30001],
+      unresolved_count: 2,
+      adoption_entries: {},
+      overlap_decisions: {},
+    }
+    client.post.mockResolvedValueOnce(result)
+
+    await expect(customCBLApi.replacementPreview(9, payload)).resolves.toEqual(result)
+    expect(client.post).toHaveBeenCalledWith('/v2/reading-lists/9/replacements:preview', payload)
+  })
+
+  it('commits a guarded replacement with the full reviewed intent', async () => {
+    const payload: ReplacementCommitPayload = {
+      source_list_id: 42,
+      content_hash: 'hash-1',
+      revision_sha: 'rev-1',
+      expected_updated_at: '2026-09-14T03:00:00Z',
+      issue_ids: [26360, 30002],
+      entry_intents: {
+        '26360': {
+          gate: 'hold',
+          skipped: false,
+          is_checkpoint: false,
+          checkpoint_target_issue_ids: [],
+        },
+      },
+      overlap_decisions: { jsa: true },
+      series_decisions: { jsa: true },
+      entry_decisions: { '7': false },
+      confirm_manual_removals: true,
+      idempotency_key: 'replace-attempt-1',
+    }
+    const result: ReplacementCommitResult = {
+      target_list_id: 9,
+      snapshot_id: 12,
+      updated_at: '2026-09-14T03:05:00Z',
+      applied_issue_ids: [26360, 30002],
+      preserved_manual_issue_ids: [],
+      replayed: false,
+    }
+    client.post.mockResolvedValueOnce(result)
+
+    await expect(customCBLApi.replacementCommit(9, payload)).resolves.toEqual(result)
+    expect(client.post).toHaveBeenCalledWith('/v2/reading-lists/9/replacements', payload)
+  })
+
+  it('undoes a committed replacement with the snapshot version token', async () => {
+    const payload: ReplacementUndoPayload = {
+      expected_updated_at: '2026-09-14T03:05:00Z',
+      snapshot_id: 12,
+      idempotency_key: 'undo-attempt-1',
+    }
+    const result: ReplacementUndoResult = {
+      target_list_id: 9,
+      snapshot_id: 12,
+      updated_at: '2026-09-14T03:10:00Z',
+      restored_issue_ids: [26360, 30001],
+      replayed: false,
+    }
+    client.post.mockResolvedValueOnce(result)
+
+    await expect(customCBLApi.replacementUndo(9, payload)).resolves.toEqual(result)
+    expect(client.post).toHaveBeenCalledWith('/v2/reading-lists/9/replacements:undo', payload)
   })
 })

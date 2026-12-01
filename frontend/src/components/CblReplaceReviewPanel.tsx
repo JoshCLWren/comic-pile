@@ -1,72 +1,14 @@
 import { useMemo, useState } from 'react'
-import { computeEntryRequirements } from '../utils/readingListAuthoring'
-import { cblSeriesGroupLabel } from '../utils/cblAdoptionPlan'
-import type { ReadingListGate, ReadingListMode } from '../services/api-custom-cbl'
+import type { ReadingListMode } from '../services/api-custom-cbl'
 import TriStateCheckbox from './TriStateCheckbox'
+import {
+  graphImpact,
+  splitSeriesGroups,
+  type ReplaceEntry,
+  type ReplacementConfirmIntent,
+} from './cblReplaceReviewModel'
 
-/**
- * One entry shown in the before/after replacement review.
- *
- * `comicId` is always the canonical Issue ID (the exact ID the Reading List
- * stores), never a display title or a CBL position.
- * `position` is the one-based reading order position in the original list or
- * source, used to show the expected order outcome in the preview.
- */
-export interface ReplaceEntry {
-  /** Canonical Issue ID; this is the identity the list write uses. */
-  comicId: number
-  /** Reader-facing `Series #Number` label. */
-  title: string
-  /** Whether this entry is currently selected for the replacement. */
-  included: boolean
-  /** Comic Vine volume group the entry belongs to, when it comes from a CBL source. */
-  series_group_id?: string
-  /** Series name as the source declares it. */
-  series_name?: string
-  /** Volume or publication year used to tell same-named runs apart. */
-  volume_year?: number | null
-  /** Entry already in the owned Reading List but absent from the chosen CBL. */
-  manual?: boolean
-  /** Entry is part of the CBL source's default selection. */
-  defaultIncluded?: boolean
-  /** Entry is already saved in the owned Reading List. */
-  saved?: boolean
-  /** Positional gate to keep when the entry survives the replacement. */
-  gate?: ReadingListGate
-  /** List-local skip state to keep when the entry survives the replacement. */
-  skipped?: boolean
-  /** One-based reading order position in the original list or source. */
-  position?: number
-}
-
-interface SeriesGroup {
-  /** Stable series-group identity from the CBL source. */
-  id: string
-  /** Reader-facing series label, disambiguated by year when known. */
-  label: string
-  /** Every after-entry that belongs to this series. */
-  entries: ReplaceEntry[]
-  /** How many entries in this group are currently selected. */
-  selectedCount: number
-  /** Tri-state of the series checkbox. */
-  state: 'checked' | 'unchecked' | 'indeterminate'
-}
-
-interface SplitSeriesGroupsResult {
-  groups: SeriesGroup[]
-  manual: ReplaceEntry[]
-}
-
-interface ReplaceGraphImpact {
-  /** Dependencies (`waits on` edges) in the saved list. */
-  beforeEdges: number
-  /** Dependencies in the reviewed selection. */
-  afterEdges: number
-  /** Entries that gain at least one wait. */
-  newlyBlocked: number
-  /** Entries that lose every wait. */
-  newlyFreed: number
-}
+export type { ReplaceEntry, ReplacementConfirmIntent }
 
 interface Props {
   listName: string
@@ -75,127 +17,55 @@ interface Props {
   mode: ReadingListMode
   before: ReplaceEntry[]
   after: ReplaceEntry[]
+  /** ID-only callback retained for the current builder flow. */
   onConfirm: (selected: number[]) => void
   onCancel: () => void
   onUndo?: () => void
-}
-
-/** Count dependency edges in one positional requirement map. */
-function countEdges(requirements: Map<number, number[]>): number {
-  let edges = 0
-  for (const waitsOn of requirements.values()) edges += waitsOn.length
-  return edges
-}
-
-/** Collect the Issue IDs that wait on at least one earlier entry. */
-function waitingIssueIds(requirements: Map<number, number[]>): Set<number> {
-  const waiting = new Set<number>()
-  for (const [issueId, waitsOn] of requirements.entries()) {
-    if (waitsOn.length > 0) waiting.add(issueId)
-  }
-  return waiting
+  /** Unresolved source rows reported by the preview; shown inside this panel. */
+  unresolvedCount?: number
+  /** Full guard-aware confirmation used by the transactional commit path. */
+  onConfirmWithIntent?: (intent: ReplacementConfirmIntent) => void
 }
 
 /**
- * Compute the before/after reading-graph impact of the current selection.
+ * Exact identifiers for one review row.
  *
- * The graph is the same positional requirement model the Reading List editor
- * and the Roll evaluator share, so the preview cannot disagree with execution.
+ * The canonical Issue ID is rendered by the caller; this adds the issue number
+ * and Comic Vine issue identity so same-named runs stay distinguishable.
  */
-function graphImpact(
-  mode: ReadingListMode,
-  before: ReplaceEntry[],
-  selected: Set<number>,
-  after: ReplaceEntry[],
-): ReplaceGraphImpact {
-  const beforeRequirements = computeEntryRequirements(
-    mode,
-    before.map((entry) => ({
-      issue_id: entry.comicId,
-      gate: entry.gate ?? 'none',
-      skipped: Boolean(entry.skipped),
-    })),
+function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 'after' }) {
+  return (
+    <>
+      {entry.issueNumber ? (
+        <span
+          data-testid={`${side}-issue-number-${entry.comicId}`}
+          className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+        >
+          #{entry.issueNumber}
+        </span>
+      ) : null}
+      {entry.comicvineIssueId ? (
+        <span
+          data-testid={`${side}-cv-issue-${entry.comicId}`}
+          className="ml-2 font-mono text-[10px] text-[var(--theme-text-dim)]"
+        >
+          CV {entry.comicvineIssueId}
+        </span>
+      ) : null}
+    </>
   )
-  const afterRequirements = computeEntryRequirements(
-    mode,
-    after.flatMap((entry) =>
-      selected.has(entry.comicId)
-        ? [
-            {
-              issue_id: entry.comicId,
-              gate: entry.gate ?? 'none',
-              skipped: Boolean(entry.skipped),
-            },
-          ]
-        : [],
-    ),
-  )
-  const beforeWaiting = waitingIssueIds(beforeRequirements)
-  const afterWaiting = waitingIssueIds(afterRequirements)
-  let newlyBlocked = 0
-  for (const issueId of afterWaiting) {
-    if (!beforeWaiting.has(issueId)) newlyBlocked += 1
-  }
-  let newlyFreed = 0
-  for (const issueId of beforeWaiting) {
-    if (!afterWaiting.has(issueId)) newlyFreed += 1
-  }
-  return {
-    beforeEdges: countEdges(beforeRequirements),
-    afterEdges: countEdges(afterRequirements),
-    newlyBlocked,
-    newlyFreed,
-  }
-}
-
-/**
- * Split the after-selection into CBL series groups and manual additions.
- *
- * Manual entries (saved list entries not in the chosen CBL) have no series
- * group and are returned separately so they stay as individual checkboxes.
- */
-function splitSeriesGroups(
-  after: ReplaceEntry[],
-  selected: Set<number>,
-) {
-  const groups = new Map<string, ReplaceEntry[]>()
-  const manual: ReplaceEntry[] = []
-
-  for (const entry of after) {
-    if (entry.series_group_id) {
-      const existing = groups.get(entry.series_group_id)
-      if (existing) existing.push(entry)
-      else groups.set(entry.series_group_id, [entry])
-    } else {
-      manual.push(entry)
-    }
-  }
-
-  // SAFETY: The returned object matches the SplitSeriesGroupsResult structure exactly
-  return {
-    groups: Array.from(groups.entries()).map(([id, entries]) => {
-      const first = entries[0]!
-      const label = first.series_name
-        ? cblSeriesGroupLabel(first.series_name, first.volume_year ?? null)
-        : id
-      const selectedCount = entries.filter((e) => selected.has(e.comicId)).length
-      let state: SeriesGroup['state']
-      if (selectedCount === 0) state = 'unchecked'
-      else if (selectedCount === entries.length) state = 'checked'
-      else state = 'indeterminate'
-      return { id, label, entries, selectedCount, state }
-    }),
-    manual,
-  } satisfies SplitSeriesGroupsResult
 }
 
 /**
  * Review an existing Reading List replacement against one chosen CBL source.
  *
- * The panel shows exact Issue IDs on both sides, distinguishes source-default
- * from already-saved selections, keeps manual extras visible, and previews the
- * reading-graph impact before the reader confirms the replacement of the named
- * owned list. Undo restores only the list; it never touches read history.
+ * The panel shows exact Issue/Comic Vine identity on both sides, distinguishes
+ * source-default from already-saved selections, reports unresolved source rows,
+ * keeps manual extras selected by default, and previews the reading-graph
+ * impact before the reader confirms the replacement of the named owned list.
+ * Dropping saved manual extras needs an explicit opt-out confirmation, so a
+ * replacement can never silently discard the reader's own additions. Undo
+ * restores only the list; it never touches read history.
  *
  * CBL source entries are grouped by Comic Vine volume so the reader can
  * include or exclude a whole series at once with a series-level tri-state
@@ -211,10 +81,13 @@ export function CblReplaceReviewPanel({
   onConfirm,
   onCancel,
   onUndo,
+  unresolvedCount = 0,
+  onConfirmWithIntent,
 }: Props) {
   const [selected, setSelected] = useState<Set<number>>(
     () => new Set(after.filter((entry) => entry.included).map((entry) => entry.comicId)),
   )
+  const [confirmedOmittedKey, setConfirmedOmittedKey] = useState<string | null>(null)
 
   const { groups: seriesGroups, manual: manualEntries } = useMemo(
     () => splitSeriesGroups(after, selected),
@@ -249,6 +122,27 @@ export function CblReplaceReviewPanel({
   )
   const selectedCount = selected.size
   const manualCount = after.filter((entry) => entry.manual).length
+  const omittedManual = after.filter(
+    (entry) => entry.saved && entry.manual && !selected.has(entry.comicId),
+  )
+  const omittedKey = omittedManual
+    .map((entry) => entry.comicId)
+    .sort((a, b) => a - b)
+    .join(',')
+  const manualRemovalConfirmed = omittedManual.length > 0 && confirmedOmittedKey === omittedKey
+  const confirmBlocked = omittedManual.length > 0 && !manualRemovalConfirmed
+
+  const confirm = () => {
+    const selectedIssueIds = after
+      .filter((entry) => selected.has(entry.comicId))
+      .map((entry) => entry.comicId)
+    onConfirm(selectedIssueIds)
+    onConfirmWithIntent?.({
+      selectedIssueIds,
+      omittedManualIssueIds: omittedManual.map((entry) => entry.comicId),
+      confirmManualRemovals: manualRemovalConfirmed,
+    })
+  }
 
   return (
     <section
@@ -266,6 +160,17 @@ export function CblReplaceReviewPanel({
         </p>
       </header>
 
+      {unresolvedCount > 0 ? (
+        <p
+          data-testid="cbl-replace-unresolved"
+          role="status"
+          className="rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-warning)]"
+        >
+          {unresolvedCount} source {unresolvedCount === 1 ? 'entry is' : 'entries are'} not in your
+          library yet and cannot join a Reading List until resolved. They are left out of this review.
+        </p>
+      ) : null}
+
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <h4 className="text-xs font-semibold text-[var(--theme-text-primary)]">
@@ -276,6 +181,7 @@ export function CblReplaceReviewPanel({
               <li key={entry.comicId} data-testid={`before-${entry.comicId}`}>
                 <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                 {entry.title}
+                <EntryIdentity entry={entry} side="before" />
               </li>
             ))}
           </ul>
@@ -318,6 +224,7 @@ export function CblReplaceReviewPanel({
                         <span>
                           <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                           {entry.title}
+                          <EntryIdentity entry={entry} side="after" />
                           {entry.position != null ? (
                             <span
                               data-testid={`position-${entry.comicId}`}
@@ -376,6 +283,7 @@ export function CblReplaceReviewPanel({
                         <span>
                           <span className="font-mono text-[var(--theme-text-dim)]">{entry.comicId}</span>{' '}
                           {entry.title}
+                          <EntryIdentity entry={entry} side="after" />
                           {entry.position != null ? (
                             <span
                               data-testid={`position-${entry.comicId}`}
@@ -413,6 +321,38 @@ export function CblReplaceReviewPanel({
         </p>
       ) : null}
 
+      {omittedManual.length > 0 ? (
+        <div
+          data-testid="cbl-replace-manual-removal"
+          className="space-y-1 rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
+        >
+          <p className="font-semibold text-[var(--theme-text-primary)]">
+            {omittedManual.length} saved manual{' '}
+            {omittedManual.length === 1 ? 'entry is' : 'entries are'} about to be dropped
+          </p>
+          <ul className="space-y-1" aria-label="Manual entries to be dropped">
+            {omittedManual.map((entry) => (
+              <li key={entry.comicId} className="font-mono text-[var(--theme-text-dim)]">
+                {entry.comicId} · {entry.title}
+              </li>
+            ))}
+          </ul>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              data-testid="confirm-manual-removal"
+              checked={manualRemovalConfirmed}
+              onChange={() =>
+                setConfirmedOmittedKey(manualRemovalConfirmed ? null : omittedKey)
+              }
+              aria-label="Confirm removal of saved manual entries"
+              className="mt-0.5 h-4 w-4"
+            />
+            <span>I understand these saved manual entries will be removed from this list.</span>
+          </label>
+        </div>
+      ) : null}
+
       <div
         data-testid="cbl-replace-graph-impact"
         className="rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
@@ -429,8 +369,8 @@ export function CblReplaceReviewPanel({
         <button
           type="button"
           data-testid="confirm-replace"
-          onClick={() => onConfirm(after.filter((entry) => selected.has(entry.comicId)).map((entry) => entry.comicId))}
-          disabled={selectedCount === 0}
+          onClick={confirm}
+          disabled={selectedCount === 0 || confirmBlocked}
           className="min-h-10 rounded-lg bg-[var(--theme-continuity-accent)] px-3 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
         >
           Confirm replacement of this list

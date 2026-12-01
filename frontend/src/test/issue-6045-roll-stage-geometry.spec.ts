@@ -25,8 +25,11 @@ interface Geometry {
     rollRootHeight: string
     rollRootClass: string
     mainPadding: string
+    mainPaddingBottom: number
+    rollRootBottom: number
   }
   viewport: { width: number; height: number; scrollHeight: number; scrollWidth: number }
+  nav: { top: number; height: number; visible: boolean }
 }
 
 const thread = (id: number) => ({
@@ -176,7 +179,23 @@ async function measure(page: Page): Promise<Geometry> {
         rollRootHeight: rollRoot instanceof HTMLElement ? getComputedStyle(rollRoot).height : '',
         rollRootClass: rollRoot?.className ?? '',
         mainPadding: getComputedStyle(document.querySelector('main')!).padding,
+        mainPaddingBottom: Number.parseFloat(
+          getComputedStyle(document.querySelector('main')!).paddingBottom,
+        ),
+        rollRootBottom: box(rollRoot ?? null).bottom,
       },
+      // The fixed mobile nav is the real bottom edge of the usable viewport; the
+      // shell's clearance has to land the cockpit above it (#6027).
+      nav: (() => {
+        const nav = document.querySelector('nav[aria-label="Mobile navigation"]')
+        if (!nav) return { top: 0, height: 0, visible: false }
+        const rect = nav.getBoundingClientRect()
+        return {
+          top: rect.top,
+          height: rect.height,
+          visible: getComputedStyle(nav).display !== 'none',
+        }
+      })(),
       viewport: {
         width: window.innerWidth,
         height: window.innerHeight,
@@ -187,11 +206,16 @@ async function measure(page: Page): Promise<Geometry> {
   })
 }
 
+// Representative CSS viewports from #6027, plus the tablet and desktop states
+// that must keep their existing layout.
 const viewports = [
   { name: 'desktop-1440x900', width: 1440, height: 900 },
   { name: 'desktop-1024x768', width: 1024, height: 768 },
   { name: 'tablet-768x1024', width: 768, height: 1024 },
+  { name: 'iphone-430x932', width: 430, height: 932 },
+  { name: 'pixel-393x852', width: 393, height: 852 },
   { name: 'mobile-390x844', width: 390, height: 844 },
+  { name: 'iphone-se-375x667', width: 375, height: 667 },
   { name: 'narrow-320x568', width: 320, height: 568 },
 ]
 
@@ -234,9 +258,92 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('roll-candidates-trigger')).toBeVisible()
       await expect(page.getByRole('button', { name: /shuffle queue/i })).toBeVisible()
       await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
+
+      // 44px minimum targets for the primary actions on every viewport (#6027).
+      for (const name of [/shuffle queue/i, /pick manually/i]) {
+        const target = await page.getByRole('button', { name }).boundingBox()
+        expect(target?.height ?? 0).toBeGreaterThanOrEqual(44)
+      }
+      const candidatesTarget = await page.getByTestId('roll-candidates-trigger').boundingBox()
+      expect(candidatesTarget?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+      if (viewport.width < 768) {
+        // The fixed bottom nav is visible, and the shell (not the page) owns the
+        // clearance: the cockpit ends above the nav and still fills the content
+        // box instead of collapsing to a guessed remainder.
+        expect(geometry.nav.visible).toBe(true)
+        expect(geometry.nav.height).toBeGreaterThan(0)
+        expect(geometry.detail.rollRootBottom).toBeLessThanOrEqual(geometry.nav.top + 1)
+        expect(geometry.nav.top - geometry.detail.rollRootBottom).toBeLessThanOrEqual(24)
+        expect(geometry.detail.mainPaddingBottom).toBeGreaterThanOrEqual(geometry.nav.height)
+      }
     })
   }
 }
+
+test('in-place dynamic viewport resize keeps the cockpit inside the shell', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await installFixtures(page, selectedDie)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+
+  // Browser chrome/orientation changes resize the dynamic viewport without a
+  // remount; the shell and the measured die stage must both settle (#6027).
+  const resizes = [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 430, height: 932 },
+    { width: 393, height: 852 },
+    { width: 375, height: 667 },
+    { width: 844, height: 390 },
+  ]
+  for (const size of resizes) {
+    await page.setViewportSize({ width: size.width, height: size.height })
+    // Wait for the ResizeObserver-driven stage measurement, not a fixed delay.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    const geometry = await measure(page)
+    expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(size.width + 1)
+    if (size.height >= 568) {
+      expect(geometry.viewport.scrollHeight).toBeLessThanOrEqual(size.height + 1)
+    }
+    if (size.width < 768) {
+      expect(geometry.detail.rollRootBottom).toBeLessThanOrEqual(geometry.nav.top + 1)
+    }
+  }
+})
+
+test('phone header keeps one control row with Reset Dice in the overflow menu', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await installFixtures(page, selectedDie)
+
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+
+  // Phones keep one row: the tertiary die reset collapses into the shared
+  // accessible overflow menu (#6027) instead of wrapping onto its own line.
+  await expect(page.getByTestId('roll-header-overflow')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeHidden()
+  // The manual pick action stays visible, never menu-only.
+  await expect(page.getByRole('button', { name: /pick manually/i })).toBeVisible()
+  // The semantic page heading survives even though its label is visually quiet.
+  await expect(page.getByRole('heading', { name: 'Roll', level: 1 })).toHaveCount(1)
+
+  await page.getByTestId('roll-header-overflow').click()
+  const resetItem = page.getByRole('menuitem', { name: 'Reset Dice' })
+  await expect(resetItem).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(resetItem).toBeHidden()
+  await expect(page.getByTestId('roll-header-overflow')).toBeFocused()
+
+  // Pointer/desktop layouts keep the direct button and hide the menu trigger.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
+  await expect(page.getByTestId('roll-header-overflow')).toBeHidden()
+})
 
 test('before/after evidence: hero die and compact controls at desktop and mobile', async ({ page }, testInfo) => {
   const selectedDie = { value: 6 }

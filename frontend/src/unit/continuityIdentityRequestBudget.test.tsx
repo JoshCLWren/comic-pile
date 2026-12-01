@@ -153,6 +153,14 @@ function responseFor(method: string, path: string, query: CanonicalQuery) {
   if (path === '/api/v2/reading-lists') {
     return [{ id: 7, name: 'List Seven', description: null, mode: 'strict', issue_count: 0, updated_at: '2026-08-12T00:00:00Z' }]
   }
+  if (/^\/api\/v2\/reading-lists\/\d+\/reader$/.test(path)) {
+    return {
+      list_id: Number(path.split('/')[4]),
+      name: 'List Seven',
+      mode: 'strict',
+      entries: [],
+    }
+  }
   if (/^\/api\/v2\/reading-lists\/\d+$/.test(path)) {
     return {
       id: Number(path.split('/')[4]),
@@ -199,6 +207,7 @@ const PLAN_TAGS = GET('/api/v2/tags/effective/plans/7')
 const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
+const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const EXCLUDED_THREADS = GET('/api/v1/threads/excluded/threads', { page_size: 50, sort: 'created' })
 const INBOX_FIRST_PAGE = GET('/api/v2/identity-inbox', { offset: 0, limit: 20 })
 const INBOX_SECOND_PAGE = GET('/api/v2/identity-inbox', { offset: 20, limit: 20 })
@@ -388,8 +397,10 @@ describe('/reading-lists', () => {
   it('loads the owned list index without fetching an arbitrary list', async () => {
     renderRoute('/reading-lists')
     await screen.findByRole('heading', { name: /^Reading Lists$/ })
-    await settle(1)
-    expectExact([CUSTOM_LISTS])
+    await settle(2)
+    // The cover-led gallery reads one bounded reader projection for each
+    // visible saved list. It must still avoid the arbitrary list detail route.
+    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN_READER])
   })
 })
 

@@ -46,7 +46,6 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
         crate::reader_stats::reader_stats_documentation,
-        crate::image_proxy::image_proxy_documentation,
         crate::bootstrap::bootstrap_documentation,
         crate::bootstrap::initialize_session_documentation,
         crate::dice_api::manual_die_documentation,

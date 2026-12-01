@@ -70,7 +70,7 @@ const ReadingPlanDetailPage = lazyRoute('readingPlanDetail')
 const ReadingListEditorPage = lazyRoute('readingListEditor')
 const CblBrowserPage = lazyRoute('cblBrowser')
 const HelpPage = lazyRoute('glossary')
-const WhatsNewPage = lazyRoute('whatsNew')
+const WhatsNewPage = lazyRoute('whatsNew'); const SearchPage = lazyRoute('search'); const SettingsPage = lazyRoute('settings'); const MorePage = lazyRoute('more')
 const LoginPage = lazyRoute('login')
 const RegisterPage = lazyRoute('register')
 const ForgotPasswordPage = lazyRoute('forgotPassword')
@@ -521,7 +521,7 @@ function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }
   return (
     <ProtectedRoute>
       <ServiceUnavailableWrapper>
-        <AuthenticatedLayout wide onBugReportSubmit={onBugReportSubmit}>
+        <AuthenticatedLayout wide roll onBugReportSubmit={onBugReportSubmit}>
           <RollPage />
         </AuthenticatedLayout>
       </ServiceUnavailableWrapper>
@@ -529,13 +529,13 @@ function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }
   )
 }
 
-function AuthenticatedLayout({ children, onBugReportSubmit, wide = false }: { children: ReactNode; onBugReportSubmit: BugReportSubmit; wide?: boolean }) {
+function AuthenticatedLayout({ children, onBugReportSubmit, wide = false, roll = false }: { children: ReactNode; onBugReportSubmit: BugReportSubmit; wide?: boolean; roll?: boolean }) {
   const maxWidthClass = wide ? 'max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[1536px]' : 'max-w-lg md:max-w-2xl lg:max-w-4xl xl:max-w-5xl';
   return (
     <div
       className="min-h-screen md:grid md:grid-cols-[auto_minmax(0,1fr)]"
       data-app-shell-ready
-      data-authenticated-shell
+      data-authenticated-shell data-roll-shell={roll || undefined}
     >
       <Navigation onBugReportSubmit={onBugReportSubmit} />
       <main className={`container mx-auto min-w-0 px-3 md:px-4 py-4 md:py-6 ${maxWidthClass} pb-28 md:pb-6`}>
@@ -752,7 +752,7 @@ function AppRoutes() {
             </ServiceUnavailableWrapper>
           </ProtectedRoute>
         } />
-        <Route path="/help" element={<Navigate to="/glossary" replace />} />
+        <Route path="/search" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SearchPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/settings" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SettingsPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/more" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><MorePage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/help" element={<Navigate to="/glossary" replace />} />
         <Route path="/identity-inbox" element={
           <ProtectedRoute>
             <ServiceUnavailableWrapper>

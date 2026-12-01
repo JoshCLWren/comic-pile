@@ -1190,26 +1190,20 @@ export default function CustomCBLBuilder({
                     )}
 
                     {replacement && cblSource && (
-                      <>
-                        {replacement.unresolvedCount > 0 && (
-                          <p className="text-xs text-[var(--theme-warning)]">
-                            {replacement.unresolvedCount} source {replacement.unresolvedCount === 1 ? 'entry is' : 'entries are'} not in your library yet and cannot join a Reading List until resolved. They are left out of this review.
-                          </p>
-                        )}
-                        <CblReplaceReviewPanel
-                          key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
-                          listName={persisted.name}
-                          listId={persisted.id}
-                          mode={mode}
-                          before={replacement.before}
-                          after={replacement.after}
-                          onConfirm={(selectedIssueIds) =>
-                            replaceMutation.mutate({ issueIds: selectedIssueIds, confirmed: null })
-                          }
-                          onCancel={closeReplaceReview}
-                          onUndo={undoPayload ? undoReplacement : undefined}
-                        />
-                      </>
+                      <CblReplaceReviewPanel
+                        key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
+                        listName={persisted.name}
+                        listId={persisted.id}
+                        mode={mode}
+                        before={replacement.before}
+                        after={replacement.after}
+                        unresolvedCount={replacement.unresolvedCount}
+                        onConfirm={(selectedIssueIds) =>
+                          replaceMutation.mutate({ issueIds: selectedIssueIds, confirmed: null })
+                        }
+                        onCancel={closeReplaceReview}
+                        onUndo={undoPayload ? undoReplacement : undefined}
+                      />
                     )}
 
                     {replaceError && (

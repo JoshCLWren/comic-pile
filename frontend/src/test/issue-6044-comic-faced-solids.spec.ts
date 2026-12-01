@@ -98,7 +98,8 @@ async function captureFixture(page: Page, fixture: FixtureCase): Promise<void> {
   expect(webgl.width).toBeGreaterThan(0)
   expect(webgl.height).toBeGreaterThan(0)
 
-  await canvas.screenshot({
+  // Cover art is a DOM layer over the canvas (#6104), so capture the whole die.
+  await dieRoot.screenshot({
     path: path.resolve(process.cwd(), '../docs/evidence', `issue-6044-${fixture.name}.png`),
   })
 }
