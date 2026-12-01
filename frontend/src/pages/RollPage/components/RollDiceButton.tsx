@@ -5,8 +5,16 @@ import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroCameraDistance } from '../rollStageLayout'
 
-interface RollDiceButtonProps {
-  /** Production die size (2/4/6/8/10/12/20). */
+/**
+ * Split the exact issue number off the display title so the truncating title
+ * line can never clip the issue identity the lower third must show (#6177).
+ */
+function splitIdentity(label: string): { title: string; issue: string | null } {
+  const match = /^(.*)\s(#\d+)$/.exec(label)
+  return match ? { title: match[1], issue: match[2] } : { title: label, issue: null }
+}
+
+interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   sides: number
   /** Authoritative face value currently shown by the renderer. */
   value: number
@@ -51,6 +59,8 @@ export function RollDiceButton({
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
   const boundedValue = Math.max(1, Math.min(value || 1, displaySides))
+  const focusedLabel = focused ? focused.identityLabel ?? `Face ${focused.face}` : null
+  const { title: focusedTitle, issue: focusedIssue } = splitIdentity(focusedLabel ?? '')
 
   // Native buttons already synthesize a click for Enter/Space. Handling the
   // keys explicitly and preventing the default keeps one activation per press
@@ -100,7 +110,15 @@ export function RollDiceButton({
         {focused && !isRolling && (
           <>
             <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
-            <span className="roll-dice-caption-title">{focused.identityLabel ?? `Face ${focused.face}`}</span>
+            <span className="roll-dice-caption-title">
+              <span className="roll-dice-caption-title-text">{focusedTitle}</span>
+              {focusedIssue && (
+                <>
+                  {' '}
+                  <span className="roll-dice-caption-issue">{focusedIssue}</span>
+                </>
+              )}
+            </span>
           </>
         )}
         <span className="roll-dice-hint">{isRolling ? 'Rolling…' : hint}</span>

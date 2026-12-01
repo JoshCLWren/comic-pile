@@ -86,14 +86,27 @@
 }
 
 .roll-dice-caption-title {
+  display: flex;
+  gap: 0.35em;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  justify-content: center;
   font-size: clamp(16px, 2vw, 26px);
   line-height: 1.15;
   font-weight: 800;
   color: var(--theme-text-primary);
+}
+
+.roll-dice-caption-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roll-dice-caption-issue {
+  flex: none;
+  white-space: nowrap;
 }
 
 .roll-die-hero .dice-art-layer img {
