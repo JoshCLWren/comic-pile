@@ -5,7 +5,6 @@ import { formatIssueCount } from '../utils/formatIssueCount'
 interface SeriesDetailHeroProps {
   threadId: number
   title: string
-  format: string
   coverImageUrl: string | null
   lastRating: number | null
   /** Read count from the shared progress evaluator, or null when unknown. */
@@ -13,6 +12,7 @@ interface SeriesDetailHeroProps {
   totalIssues: number | null
   /** Percentage from the shared evaluator; null when counters are inconsistent. */
   percentage: number | null
+  progressStatus: 'known' | 'inconsistent' | 'untracked' | 'empty'
   nextIssueNumber: string | null
   issuesRemaining: number
   onEdit: () => void
@@ -26,12 +26,12 @@ interface SeriesDetailHeroProps {
 export default function SeriesDetailHero({
   threadId,
   title,
-  format,
   coverImageUrl,
   lastRating,
   readCount,
   totalIssues,
   percentage,
+  progressStatus,
   nextIssueNumber,
   issuesRemaining,
   onEdit,
@@ -58,7 +58,6 @@ export default function SeriesDetailHero({
             {title}
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-[var(--theme-text-dim)]">
-            <span>{format}</span>
             {lastRating != null && (
               <span className="text-[var(--theme-personal-accent)]">
                 Last rating {lastRating.toFixed(1)}/5
@@ -75,7 +74,11 @@ export default function SeriesDetailHero({
               {percentage != null ? (
                 <span className="text-sm font-black text-[var(--theme-comic-accent)]">{percentage}% complete</span>
               ) : (
-                <span className="text-sm font-black text-[var(--theme-warning)]">Inconsistent</span>
+                progressStatus === 'inconsistent' ? (
+                  <span className="text-sm font-black text-[var(--theme-warning)]">Inconsistent</span>
+                ) : (
+                  <span className="text-sm font-medium text-[var(--theme-text-muted)]">{progressStatus === 'empty' ? 'No issues yet' : 'Progress unavailable'}</span>
+                )
               )}
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--theme-bg-hover)]" aria-hidden="true">
@@ -90,7 +93,7 @@ export default function SeriesDetailHero({
                   {formatIssueCount(readCount)} of {formatIssueCount(totalIssues)} read
                 </span>
               ) : (
-                <span>Progress unavailable</span>
+                <span>{progressStatus === 'empty' ? 'No tracked issues' : 'Progress unavailable'}</span>
               )}
               {nextIssueNumber != null ? (
                 <span className="font-semibold text-[var(--theme-text-primary)]">

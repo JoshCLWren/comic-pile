@@ -528,12 +528,12 @@ export default function ThreadDetailView() {
       <SeriesDetailHero
         threadId={thread.id}
         title={thread.title}
-        format={thread.format}
         coverImageUrl={nextBoundaryIssueId != null ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null) : null}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}
         totalIssues={progress.status === 'known' ? progress.totalIssues : null}
         percentage={progress.status === 'known' ? progress.percentage : null}
+        progressStatus={progress.status}
         nextIssueNumber={thread.next_unread_issue_number ?? null}
         issuesRemaining={thread.issues_remaining}
         onEdit={openEditModal}
