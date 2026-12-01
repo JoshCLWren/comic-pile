@@ -496,7 +496,12 @@ it('shows an empty state when the thread has no issues', async () => {
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('No issues yet')).toBeInTheDocument())
+  // The series hero progress row and the expanded issue list each state the empty case.
+  await waitFor(() => {
+    const matches = screen.getAllByText('No issues yet')
+    expect(matches).toHaveLength(2)
+    expect(matches.map((el) => el.tagName).sort()).toEqual(['P', 'SPAN'])
+  })
 })
 
 it('shows a retry action when loading issues fails', async () => {
