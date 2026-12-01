@@ -372,7 +372,7 @@ function stubDiceImages() {
   return { instances }
 }
 
-it('draws center-cropped exact covers into every occupied comic face', async () => {
+it('draws masthead-aligned exact covers into every occupied comic face', async () => {
   const images = stubDiceImages()
   const art = Array.from({ length: 6 }, (_, index) => ({
     face: index + 1,
@@ -395,7 +395,7 @@ it('draws center-cropped exact covers into every occupied comic face', async () 
 
   expect(images.instances).toHaveLength(6)
   expect(diceMock.drawImageCalls).toHaveLength(6)
-  expect(diceMock.drawImageCalls[0].args.slice(0, 4)).toEqual([0, 100, 400, 400])
+  expect(diceMock.drawImageCalls[0].args.slice(0, 4)).toEqual([0, 0, 400, 400])
   expect(diceMock.textureUpdates).toBeGreaterThanOrEqual(6)
   await waitFor(() => expect(root).toHaveAttribute('data-art-ready', 'true'))
 })

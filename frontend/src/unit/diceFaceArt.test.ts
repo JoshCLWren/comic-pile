@@ -127,6 +127,10 @@ describe('square cover crop', () => {
     expect(getSquareCoverCrop(400, 600)).toEqual({ sourceX: 0, sourceY: 100, sourceSize: 400 })
   })
 
+  it('can preserve the top of a portrait cover for its masthead', () => {
+    expect(getSquareCoverCrop(400, 600, 0)).toEqual({ sourceX: 0, sourceY: 0, sourceSize: 400 })
+  })
+
   it('center crops a landscape cover', () => {
     expect(getSquareCoverCrop(600, 400)).toEqual({ sourceX: 100, sourceY: 0, sourceSize: 400 })
   })

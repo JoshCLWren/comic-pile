@@ -44,24 +44,60 @@
   height: 100%;
   aspect-ratio: auto;
   border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
+  opacity: 1;
+  transition: none;
+}
+
+.roll-die-hero .roll-dice-button:hover:not(:disabled) {
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+.roll-die-hero .roll-dice-button:disabled {
+  opacity: 0.85;
 }
 
 .roll-die-hero .roll-dice-canvas {
   width: 100%;
-  height: 100%;
+  height: calc(100% - 60px);
+  margin-bottom: 60px;
 }
 
-.roll-die-hero .roll-dice-hint {
+.roll-dice-caption {
   position: absolute;
-  bottom: 0;
-  left: 50%;
-  z-index: 1;
-  padding: 2px 8px;
-  transform: translateX(-50%);
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--theme-bg-page) 82%, transparent);
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.roll-dice-caption-meta {
+  color: var(--theme-comic-accent);
   font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.roll-dice-caption-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: clamp(16px, 2vw, 26px);
+  line-height: 1.15;
+  font-weight: 800;
+  color: var(--theme-text-primary);
+}
+
+.roll-die-hero .dice-art-layer img {
+  object-position: center top;
 }
 
 .roll-stage-meta {

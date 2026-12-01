@@ -115,7 +115,7 @@ export function createComicTextureAtlas(
 
   function paintCover(image: HTMLImageElement, x: number, y: number, size: number): void {
     if (imagesDisposed) return
-    const crop = getSquareCoverCrop(image.naturalWidth, image.naturalHeight)
+    const crop = getSquareCoverCrop(image.naturalWidth, image.naturalHeight, 0)
     if (!crop) return
     ctx!.drawImage(
       image,
@@ -216,7 +216,7 @@ export function createComicTextureAtlas(
         ctx.textBaseline = 'middle';
         ctx.fillText(i.toString(), x + tileSize * (0.5 + textOffsetX), y + tileSize * (0.5 + textOffsetY));
       } else if (face.coverUrl) {
-        // The base remains the charcoal seam; artwork is center-cropped into
+        // The base remains the charcoal seam; artwork is masthead-aligned into
         // the polygon and the inset keeps the seam thin rather than framed.
         ctx.fillStyle = seamColor;
         ctx.fillRect(x, y, tileSize, tileSize);

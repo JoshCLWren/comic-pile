@@ -1,4 +1,4 @@
-import type { KeyboardEvent, RefObject } from 'react'
+import { useState, type KeyboardEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
@@ -42,7 +42,10 @@ export function RollDiceButton({
   reducedMotion = false,
   onRoll,
 }: RollDiceButtonProps) {
+  const [previewFace, setPreviewFace] = useState<number | null>(null)
+  const [hovered, setHovered] = useState(false)
   const displaySides = isDiceSide(sides) ? sides : 6
+  const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const isCoin = displaySides === 2
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
@@ -66,6 +69,8 @@ export function RollDiceButton({
         type="button"
         onClick={onRoll}
         onKeyDown={handleKeyDown}
+        onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
+        onPointerLeave={() => setHovered(false)}
         disabled={disabled || isRolling}
         aria-label={label}
         aria-busy={isRolling}
@@ -86,12 +91,20 @@ export function RollDiceButton({
             spin={spin}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
+            idlePaused={hovered}
+            onPreviewFace={setPreviewFace}
           />
         </span>
       </button>
-      <span className="roll-dice-hint" aria-hidden="true">
-        {isRolling ? 'Rolling…' : hint}
-      </span>
+      <div className="roll-dice-caption" data-testid="roll-dice-caption">
+        {focused && !isRolling && (
+          <>
+            <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
+            <span className="roll-dice-caption-title">{focused.identityLabel ?? `Face ${focused.face}`}</span>
+          </>
+        )}
+        <span className="roll-dice-hint">{isRolling ? 'Rolling…' : hint}</span>
+      </div>
     </div>
   )
 }

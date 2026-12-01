@@ -5,6 +5,7 @@ import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRender
 import ImageWithLoading from './ImageWithLoading'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { getWinningDiceFaceArt } from './diceFaceArt'
+import { getShowcaseFrame, getFocusedFace, getShowcaseOrder } from './diceShowcase'
 import {
   buildNumberNormals,
   createComicTextureAtlas,
@@ -686,6 +687,7 @@ export default function Dice3D({
   onSettled = null,
   reducedMotion,
   idlePaused = false,
+  onPreviewFace = null,
 }: Dice3DProps) {
   const [showArtFallback, setShowArtFallback] = useState(false)
   const [artReady, setArtReady] = useState(false)
@@ -711,6 +713,10 @@ export default function Dice3D({
   const phaseRef = useRef<DiceMotionPhase>('idle')
   const lastFrameAtRef = useRef<number | null>(null)
   const idleElapsedRef = useRef(0)
+  const showcaseOrderRef = useRef<number[]>([])
+  const previewFaceRef = useRef<number | null>(null)
+  const onPreviewFaceRef = useRef(onPreviewFace)
+  onPreviewFaceRef.current = onPreviewFace
   const tumbleElapsedRef = useRef(0)
   const spinRef = useRef<ActiveSpin | null>(null)
   const settledTokenRef = useRef<number | null>(null)
@@ -865,6 +871,9 @@ export default function Dice3D({
     })
     const geometry = buildGeometry(sides, atlasInfo);
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
+    showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
+    idleElapsedRef.current = 0
+    previewFaceRef.current = null
     const material = new THREE.MeshStandardMaterial({
       map: atlasInfo.texture,
       // Exact provider artwork must not be tinted by the numeral-era die role.
@@ -1013,13 +1022,26 @@ export default function Dice3D({
       } else {
         setPhase('idle')
         idleElapsedRef.current += deltaMs
-        if (sides === 2) {
+        if (onPreviewFaceRef.current && showcaseOrderRef.current.length > 0) {
+          const frame = getShowcaseFrame(idleElapsedRef.current, showcaseOrderRef.current, sides, numberNormalsRef.current)
+          currentMesh.rotation.x = frame.rotation.x
+          currentMesh.rotation.y = frame.rotation.y
+          currentMesh.rotation.z = frame.rotation.z
+        } else if (sides === 2) {
           // Keep the coin's face legible while rocking it to reveal the rim.
           currentMesh.rotation.y = Math.sin(idleElapsedRef.current * 0.00025) * 0.34
           currentMesh.rotation.z = Math.sin(idleElapsedRef.current * 0.00017) * 0.06
         } else {
           currentMesh.rotation.y += deltaMs * IDLE_Y_RADIANS_PER_MS
           currentMesh.rotation.x = Math.sin(idleElapsedRef.current * IDLE_X_RADIANS_PER_MS) * 0.14
+        }
+      }
+
+      if (onPreviewFaceRef.current && !isRollingRef.current && phaseRef.current !== 'spin') {
+        const focused = getFocusedFace(showcaseOrderRef.current, sides, numberNormalsRef.current, currentMesh.rotation)
+        if (focused !== previewFaceRef.current) {
+          previewFaceRef.current = focused
+          onPreviewFaceRef.current(focused)
         }
       }
 

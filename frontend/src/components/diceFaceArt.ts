@@ -89,14 +89,14 @@ export function getWinningDiceFaceArt(
  * Center crop a rectangular cover to a square texture region. Preserves aspect
  * ratio and never letterboxes or stretches the original artwork.
  */
-export function getSquareCoverCrop(sourceWidth: number, sourceHeight: number): SquareCoverCrop | null {
+export function getSquareCoverCrop(sourceWidth: number, sourceHeight: number, verticalAlignment = 0.5): SquareCoverCrop | null {
   if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight)) return null
   if (sourceWidth <= 0 || sourceHeight <= 0) return null
 
   const sourceSize = Math.min(sourceWidth, sourceHeight)
   return {
     sourceX: (sourceWidth - sourceSize) / 2,
-    sourceY: (sourceHeight - sourceSize) / 2,
+    sourceY: (sourceHeight - sourceSize) * Math.max(0, Math.min(1, verticalAlignment)),
     sourceSize,
   }
 }

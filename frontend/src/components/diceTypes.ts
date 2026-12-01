@@ -81,4 +81,6 @@ export interface Dice3DProps {
   reducedMotion?: boolean
   /** Pause idle motion while a candidate/inspection surface owns attention. */
   idlePaused?: boolean
+  /** Presentation-only comic showcase; reports the face most directly facing the reader. */
+  onPreviewFace?: ((face: number | null) => void) | null
 }
