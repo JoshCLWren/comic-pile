@@ -245,7 +245,9 @@ docs/typing/mypy-inventory.json
 /native/contracts/v2-runtime.openapi.json
 /native/contracts/same-path-runtime.openapi.json
 /native/contracts/threads-v2.openapi.json
-/frontend/src/generated/
+# `frontend/src/generated/` (no trailing slash) also covers a symlink, which
+# a trailing-slash rule does not ignore.
+/frontend/src/generated
 
 # Derived in memory by scripts/generate_live_route_census.mjs; never committed.
 /docs/api/v1-retirement-allowlist.json
