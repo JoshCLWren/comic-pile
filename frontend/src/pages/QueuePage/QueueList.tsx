@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ThreadListItem } from '../../types'
+import { BREAKPOINTS, useMatchMedia, useResponsive } from '../../utils/responsive'
+import QueueNextHero from './QueueNextHero'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
   type UseWindowVirtualizerOptions,
@@ -65,6 +67,13 @@ export function QueueList({
   onRestoreCompletedSeries,
   onOpenExcludedSeries,
 }: QueueListProps) {
+  // Column count follows the canonical breakpoint contract; no local pixel
+  // comparison or second responsive source of truth. SSR/jsdom (no matchMedia)
+  // resolves to a single column, which keeps the original list path intact.
+  const { isMobile, isTablet, isDesktop } = useResponsive()
+  const isWide = useMatchMedia(`(min-width: ${BREAKPOINTS.xl}px)`)
+  const columns = isMobile ? 1 : isTablet ? 2 : isWide ? 4 : isDesktop ? 3 : 1
+
   // The current filtered page can be empty while its replacement request is
   // still loading. Use the whole-queue total, not the loaded row count, to
   // distinguish that pending state from a settled empty Queue (#3912/#3614).
@@ -186,6 +195,10 @@ export function QueueList({
         sentinelRef={sentinelRef}
         hasNextPage={hasNextPage}
         useVirtualizer={useVirtualizer}
+        columns={columns}
+        header={!isSearching && activeThreads.length > 0 ? (
+          <QueueNextHero thread={activeThreads[0]} activeCount={activeCount} />
+        ) : null}
       />
     </>
   )

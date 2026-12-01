@@ -309,12 +309,12 @@ it('paints virtual rows at natural document offsets when the wrapper sits below 
       />,
     )
 
-    // Model the wrapper as sitting 120px down the initial viewport while the
-    // window is scrolled 300px: its document-space offset is 420px.
-    // SAFETY: the queried node is the element the component rendered under test
-    const wrapper = container.firstElementChild as HTMLElement
-    // SAFETY: wrapper is the VirtualizedThreadList root div handled by the component.
-    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(cast<DOMRect>({ top: 120 }))
+    // Model the virtual list container as sitting 120px down the initial
+    // viewport while the window is scrolled 300px: its document-space offset is
+    // 420px. The header above it is outside the measured list container, so the
+    // virtualizer's scrollMargin matches where the rows actually start.
+    const listContainer = screen.getByTestId('queue-thread-list')
+    vi.spyOn(listContainer, 'getBoundingClientRect').mockReturnValue(cast<DOMRect>({ top: 120 }))
 
     act(() => {
       resizeCallback?.([{ contentRect: { height: 600, width: 1400 } }])

@@ -11,6 +11,7 @@ import {
 } from '../../scroll/appScrollElement'
 import {
   EDGE_SCROLL_ZONE,
+  GALLERY_ROW_HEIGHT_WITH_GAP,
   ROW_HEIGHT_WITH_GAP,
   OVERSCAN_PX,
 } from './VirtualizedThreadList.helpers'
@@ -52,6 +53,19 @@ interface VirtualizedThreadListProps<T> {
    * virtualizer so windowing can be exercised without a real browser layout.
    */
   useVirtualizer?: (options: UseWindowVirtualizerOptions) => QueueVirtualizer
+  /**
+   * Number of cover tiles per virtual row. `1` (the default) keeps the
+   * historical single-card-per-row path used by existing callers and tests;
+   * values above one render a responsive cover-first gallery with the same
+   * window-owned scroller and bounded row windowing.
+   */
+  columns?: number
+  /**
+   * Optional cover-led header rendered inside the measured wrapper above the
+   * list, so the window scroller and scroll-margin measurement stay ownership
+   * of this component.
+   */
+  header?: ReactNode
 }
 
 /**
@@ -84,9 +98,13 @@ export default function VirtualizedThreadList<T>({
   sentinelRef,
   hasNextPage,
   useVirtualizer,
+  columns = 1,
+  header,
 }: VirtualizedThreadListProps<T>) {
-  const wrapperRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
+  const columnCount = Math.max(1, Math.floor(columns))
+  const isGallery = columnCount > 1
 
   // Read the initial wrapper offset synchronously to avoid a 0 → measured
   // layout jump. Production stays single-column regardless of wrapper width.
@@ -100,8 +118,8 @@ export default function VirtualizedThreadList<T>({
   // virtual row down by the page-chrome offset above the list and blanks the
   // viewport once the queue crosses the virtualization threshold.
   useLayoutEffect(() => {
-    if (wrapperRef.current) {
-      setScrollMargin(measureAppScrollMargin(wrapperRef.current))
+    if (listRef.current) {
+      setScrollMargin(measureAppScrollMargin(listRef.current))
     }
   }, [])
 
@@ -118,8 +136,8 @@ export default function VirtualizedThreadList<T>({
       if (rafId !== null) return
       rafId = requestAnimationFrame(() => {
         rafId = null
-        if (wrapperRef.current) {
-          setScrollMargin(measureAppScrollMargin(wrapperRef.current))
+        if (listRef.current) {
+          setScrollMargin(measureAppScrollMargin(listRef.current))
         }
       })
     })
@@ -137,14 +155,16 @@ export default function VirtualizedThreadList<T>({
     }
   }, [])
 
-  const rowCount = threads.length
+  // One virtual row holds `columnCount` threads in the gallery. The drag
+  // edge-scroll and the total-size spacer below both speak in row units.
+  const rowCount = Math.ceil(threads.length / columnCount)
 
   // Memoize virtualizer options to avoid unnecessary setOptions()
   // calls on every render.
   const virtualizerOptions = useMemo(
     () => ({
       count: rowCount,
-      estimateSize: () => ROW_HEIGHT_WITH_GAP,
+      estimateSize: () => isGallery ? GALLERY_ROW_HEIGHT_WITH_GAP : ROW_HEIGHT_WITH_GAP,
       overscan: Math.ceil(OVERSCAN_PX / ROW_HEIGHT_WITH_GAP),
       scrollMargin,
       initialOffset: readAppScrollOffset,
@@ -154,7 +174,7 @@ export default function VirtualizedThreadList<T>({
       observeElementOffset: observeAppScrollOffset,
       scrollToFn: scrollAppToOffset,
     }),
-    [rowCount, scrollMargin],
+    [rowCount, scrollMargin, isGallery],
   )
 
   // SAFETY: the injected prop and the production hook both satisfy the same
@@ -209,8 +229,10 @@ export default function VirtualizedThreadList<T>({
   // component, but this ensures standalone reuse also shows a graceful fallback.
   if (threads.length === 0) {
     return (
-      <div ref={wrapperRef}>
+      <div>
+        {header}
         <div
+          ref={listRef}
           data-testid="queue-thread-list"
           id="queue-container"
           role="list"
@@ -226,8 +248,10 @@ export default function VirtualizedThreadList<T>({
   }
 
   return (
-    <div ref={wrapperRef}>
+    <div>
+      {header}
       <div
+        ref={listRef}
         data-testid="queue-thread-list"
         id="queue-container"
         role="list"
@@ -250,7 +274,13 @@ export default function VirtualizedThreadList<T>({
                 key={virtualItem.key}
                 data-index={rowIndex}
                 ref={virtualizer.measureElement}
-                className={rowIndex < threads.length - 1 ? 'border-b border-[var(--theme-border)]' : undefined}
+                className={
+                  isGallery
+                    ? 'p-2 sm:p-3'
+                    : rowIndex < threads.length - 1
+                      ? 'border-b border-[var(--theme-border)]'
+                      : undefined
+                }
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -259,7 +289,26 @@ export default function VirtualizedThreadList<T>({
                   transform: `translateY(${virtualItem.start - scrollMargin}px)`,
                 }}
               >
-                {renderItem(threads[rowIndex], rowIndex)}
+                {isGallery ? (
+                  <div
+                    data-testid="queue-gallery-row"
+                    className="grid gap-3 sm:gap-4"
+                    style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
+                  >
+                    {threads
+                      .slice(rowIndex * columnCount, (rowIndex + 1) * columnCount)
+                      .map((thread, columnIndex) => {
+                        const threadIndex = rowIndex * columnCount + columnIndex
+                        return (
+                          <div key={threadIndex} className="min-w-0">
+                            {renderItem(thread, threadIndex)}
+                          </div>
+                        )
+                      })}
+                  </div>
+                ) : (
+                  renderItem(threads[rowIndex], rowIndex)
+                )}
               </div>
             )
           })}

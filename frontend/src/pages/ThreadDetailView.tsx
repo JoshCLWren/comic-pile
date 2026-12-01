@@ -22,7 +22,6 @@ import {
 } from '../query/cacheEffects'
 import { getApiErrorDetail } from '../utils/apiError'
 import { evaluateReadingProgress } from '../utils/readingProgress'
-import { formatIssueCount } from '../utils/formatIssueCount'
 import { parseRequestedIssueId } from '../utils/threadRoutes'
 import type { ChangeEvent, FormEvent } from 'react'
 import { getManualCreatorCreditList } from '../types'
@@ -30,7 +29,7 @@ import type { ManualCreatorCredit, Thread } from '../types'
 import { getCreatorDisplayText } from '../utils/creatorUtils'
 import { DEFAULT_CREATE_STATE, type EditThreadData, type QueueFormState } from '../pages/QueuePage/types'
 import DependencyBuilder from '../components/DependencyBuilder'
-import Breadcrumbs from '../components/Breadcrumbs'
+import SeriesDetailHero from './SeriesDetailHero'
 import { TagEditor } from '../components/Tags/TagEditor'
 import { TagSection } from '../components/Tags/TagSection'
 import { IssueTagRowChips } from '../components/Tags/IssueTagRowChips'
@@ -516,34 +515,30 @@ export default function ThreadDetailView() {
   // The counter invariant is resolved once, in one shared place, so this page
   // can never print a percentage the counters do not support (#3595).
   const progress = evaluateReadingProgress(thread)
-  const showReadingProgress =
-    progress.status === 'known' || progress.status === 'inconsistent'
+  // The cover-led hero already shows the shared progress bar for a known
+  // series; keep the legacy panel only for the inconsistent counters, whose
+  // explanation has no hero equivalent (#6033 review).
+  const showLegacyProgressPanel = progress.status === 'inconsistent'
   const crossoverGroups = crossoverGroupsByThreadId[thread.id] ?? []
   const seriesCreatorCredits = getManualCreatorCreditList(thread)
   const issueCreatorsByIssueId = issueCreatorsQuery.creatorsByIssueId
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      <header className="flex justify-between items-start px-2 gap-2 md:gap-4">
-        <div className="flex-1 min-w-0">
-          <Breadcrumbs items={[{ label: 'Queue', to: '/queue' }, { label: 'Thread' }]} />
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase truncate">
-            {thread.title}
-          </h1>
-          {thread.last_rating != null && (
-            <p className="text-sm font-medium text-[var(--theme-personal-accent)]">
-              Last rating {thread.last_rating.toFixed(1)}/5
-            </p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={openEditModal}
-          className="h-9 md:h-12 px-4 md:px-5 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] whitespace-nowrap hover:text-[var(--theme-text-primary)] transition-colors shrink-0"
-        >
-          Edit
-        </button>
-      </header>
+      {/* Cover-led header (#6033): art from the batched next issue card, shared progress evaluator, no per-cover fetch. */}
+      <SeriesDetailHero
+        threadId={thread.id}
+        title={thread.title}
+        coverImageUrl={nextBoundaryIssueId != null ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null) : null}
+        lastRating={thread.last_rating ?? null}
+        readCount={progress.status === 'known' ? progress.readCount : null}
+        totalIssues={progress.status === 'known' ? progress.totalIssues : null}
+        percentage={progress.status === 'known' ? progress.percentage : null}
+        progressStatus={progress.status}
+        nextIssueNumber={thread.next_unread_issue_number ?? null}
+        issuesRemaining={thread.issues_remaining}
+        onEdit={openEditModal}
+      />
 
       <div className="px-2">
         <ReadingGraphProblemCard />
@@ -576,37 +571,19 @@ export default function ThreadDetailView() {
             }
           />
         </section>
-        {showReadingProgress && (
+        {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center">
               <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
                 Reading Progress
               </span>
-              {progress.status === 'known' ? (
-                <span className="text-sm font-black text-[var(--theme-comic-accent)]">{progress.percentage}%</span>
-              ) : (
-                <span className="text-sm font-black text-[var(--theme-warning)]">
-                  Unknown/inconsistent progress
-                </span>
-              )}
+              <span className="text-sm font-black text-[var(--theme-warning)]">
+                Unknown/inconsistent progress
+              </span>
             </div>
-            {progress.status === 'known' ? (
-              <>
-                <div className="w-full bg-[var(--theme-bg-hover)] rounded-full h-2 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[var(--theme-comic-accent)] to-[var(--theme-primary-action-hover)] transition-all duration-300"
-                    style={{ width: `${progress.percentage}%` }}
-                  />
-                </div>
-                <p className="text-xs text-[var(--theme-text-muted)]">
-                  {progress.readCount} of {formatIssueCount(progress.totalIssues)} read
-                </p>
-              </>
-            ) : (
-              <p className="text-xs text-[var(--theme-warning)]">
-                Counter values appear inconsistent ({thread.issues_remaining} of {thread.total_issues} issues remaining).
-              </p>
-            )}
+            <p className="text-xs text-[var(--theme-warning)]">
+              Counter values appear inconsistent ({thread.issues_remaining} of {thread.total_issues} issues remaining).
+            </p>
           </div>
         )}
 

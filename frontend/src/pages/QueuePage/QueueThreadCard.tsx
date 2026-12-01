@@ -170,7 +170,7 @@ export default function QueueThreadCard({
     <>
     <div
       data-testid="queue-thread-item"
-      className={`queue-thread-card group relative flex flex-col gap-3 px-3 py-3 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:px-4 @2xl:py-3.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset`}
+      className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] hover:border-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset"
       role="link"
       tabIndex={0}
       aria-label={`Open ${thread.title} details`}
@@ -183,38 +183,51 @@ export default function QueueThreadCard({
         <div
           data-testid="queue-thread-drag-over"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[var(--theme-comic-accent)]/10"
+          className="pointer-events-none absolute inset-0 z-10 bg-[var(--theme-comic-accent)]/10"
         />
       )}
-      <div className="relative flex min-w-0 flex-1 items-start gap-2 @2xl:gap-3">
-        <div className="flex shrink-0 items-center gap-1 pt-0.5">
-          {positionActionsAvailable && sortBy === 'position' && (
-            <Tooltip content="Drag to reorder within the queue.">
-              <button
-                type="button"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--theme-text-dim)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-muted)] transition-colors text-lg @2xl:h-8 @2xl:w-8"
-                draggable
-                onDragStart={onDragStart}
-                onDragEnd={onDragEnd}
-                aria-label="Drag to reorder"
-              >
-                ⠿
-              </button>
-            </Tooltip>
-          )}
-          <span className="w-6 text-right text-xs font-bold tabular-nums text-[var(--theme-text-dim)]">
-            #{thread.queue_position ?? index + 1}
-          </span>
-        </div>
+      {/* Cover is the primary surface; metadata and controls stay compact below it. */}
+      <div className="relative">
         <ComicIssueCover
           coverImageUrl={thread.series_cover_image_url ?? null}
           threadTitle={thread.title}
-          issueNumber=""
-          variant="compact"
+          issueNumber={thread.next_unread_issue_number ? String(thread.next_unread_issue_number) : ''}
+          variant="standard"
+          frameClassName="w-full rounded-none border-0"
+          frameStyle={{ aspectRatio: '2 / 3' }}
           testId="queue-thread-series-cover"
           placeholderTestId="queue-thread-series-cover-placeholder"
         />
-        <div className="min-w-0 flex-1">
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+          <span className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-black tabular-nums text-[var(--theme-text-muted)]">
+            #{thread.queue_position ?? index + 1}
+          </span>
+          <span
+            className={
+              isBlocked
+                ? 'rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]'
+                : 'rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]'
+            }
+          >
+            {isBlocked ? 'Blocked' : (thread.queue_position ?? index + 1) === 1 ? 'Next' : 'Queued'}
+          </span>
+        </div>
+        {positionActionsAvailable && sortBy === 'position' && (
+          <Tooltip content="Drag to reorder within the queue.">
+            <button
+              type="button"
+              className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
+              draggable
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              aria-label="Drag to reorder"
+            >
+              ⠿
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -357,31 +370,29 @@ export default function QueueThreadCard({
               {isBlocked && <p className="mt-1 text-[var(--theme-text-dim)]">Automatic Roll waits for prerequisites, but you can still read an exact issue manually.</p>}
             </div>
           )}
+          <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+            <QueueThreadActions
+              title={thread.title}
+              onRead={() => setIssueCardOpen(true)}
+            />
+            <PositionMenu
+              thread={thread}
+              onMoveToFront={() => onMoveToFront()}
+              onReposition={() => onReposition()}
+              onMoveToBack={() => onMoveToBack()}
+              onEdit={() => onEdit()}
+              onDependencies={() => onDependencies()}
+              onDelete={() => onDelete()}
+              onRemoveFromQueue={onRemoveFromQueue}
+              positionActionsAvailable={positionActionsAvailable}
+              snoozeIcon={snoozeIcon}
+              snoozeLabel={snoozeLabel}
+              snoozeDisabled={snoozeDisabled}
+              onSnooze={onSnooze}
+              sortBy={sortBy}
+            />
+          </div>
         </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2 self-stretch pl-12 @2xl:pl-0 @2xl:self-center flex-wrap">
-        <QueueThreadActions
-          title={thread.title}
-          onRead={() => setIssueCardOpen(true)}
-        />
-        <PositionMenu
-          thread={thread}
-          onMoveToFront={() => onMoveToFront()}
-          onReposition={() => onReposition()}
-          onMoveToBack={() => onMoveToBack()}
-          onEdit={() => onEdit()}
-          onDependencies={() => onDependencies()}
-          onDelete={() => onDelete()}
-          onRemoveFromQueue={onRemoveFromQueue}
-          positionActionsAvailable={positionActionsAvailable}
-          snoozeIcon={snoozeIcon}
-          snoozeLabel={snoozeLabel}
-          snoozeDisabled={snoozeDisabled}
-          onSnooze={onSnooze}
-          sortBy={sortBy}
-        />
-      </div>
     </div>
     {issueCardOpen && (
       <section

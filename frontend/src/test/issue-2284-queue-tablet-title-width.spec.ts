@@ -12,10 +12,11 @@ import { createThread, setupAuthenticatedPage, waitForQueueReady } from './helpe
  *
  * This spec verifies the rendered contract:
  * - at 800x1094 the title region has meaningful width (not a one-char column)
- * - rows present stacked at tablet width, with actions below the title
+ * - cover-first tiles stack at tablet width, with actions below the title
  * - no horizontal page overflow is introduced
  * - long titles wrap into a few readable lines rather than hundreds of rows
- * - wide desktop keeps the efficient horizontal row layout
+ * - wide desktop keeps the same cover-first tile (cards no longer switch to a
+ *   horizontal row inside the @container gallery)
  */
 
 const TABLET = { width: 800, height: 1094 };
@@ -69,7 +70,7 @@ test.describe('Queue tablet title width (#2284)', () => {
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth + 1);
   });
 
-  test('keeps the horizontal row layout when enough content width exists (1280 desktop)', async ({ page }) => {
+  test('keeps the cover-first tile stacked when enough content width exists (1280 desktop)', async ({ page }) => {
     await setupAuthenticatedPage(page);
     await createThread(page, { title: LONG_TITLE, issues_remaining: 1, total_issues: 1 });
     await createThread(page, { title: 'Short Title', issues_remaining: 1, total_issues: 1 });
@@ -82,19 +83,13 @@ test.describe('Queue tablet title width (#2284)', () => {
     const geometry = await page.evaluate(readQueueGeometry);
 
     expect(geometry.titleWidth).toBeGreaterThanOrEqual(200);
-    // In the horizontal layout the action cluster sits beside the title within
-    // the same vertical band (a stacked row would place it below the title).
-    // "Beside" means the two boxes share a vertical band, not that the action
-    // cluster starts a few pixels above the title's exact bottom edge. The
-    // compact card padding shifts both boxes together across theme changes.
+    // The gallery is cover-first at every width: the action cluster stays
+    // below the title inside the tile instead of switching to a horizontal row.
     expect(
       geometry.actionsTop,
-      'actions must stay beside the title on wide desktop',
-    ).toBeLessThan(geometry.titleBottom + 40);
-    expect(
-      geometry.actionsBottom,
-      'actions must overlap the title band rather than stack below it',
-    ).toBeGreaterThan(geometry.titleTop);
+      'actions must stay below the title in the cover-first tile',
+    ).toBeGreaterThanOrEqual(geometry.titleBottom - 1);
+    expect(geometry.headingHeight).toBeLessThanOrEqual(120);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.innerWidth + 1);
   });
 });

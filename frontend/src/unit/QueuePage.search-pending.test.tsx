@@ -164,8 +164,8 @@ describe('Queue search-key transition loading treatment', () => {
     expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Queue' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
-    expect(screen.getByText('Saga')).toBeInTheDocument()
-    expect(screen.getByText('Spawn')).toBeInTheDocument()
+    expect(screen.getAllByText('Saga').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Spawn').length).toBeGreaterThan(0)
   })
 
   it('still renders the full-page loader only when there is no data at all', () => {
