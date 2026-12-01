@@ -32,6 +32,22 @@
 //! The cursor is `(primary timestamp, primary id, sub-position)`, so a page can
 //! end between a snooze and its roll without omitting or repeating either.
 //!
+//! ## Reader filters
+//!
+//! `q`, `series`, `type`, `date_from`, `date_to` and `timezone` filter the
+//! logical stream on the server. `q` is a literal, case-insensitive substring
+//! over the primary action's series title, issue number and event type;
+//! `series` narrows to a literal case-insensitive substring of the series
+//! title. A companion is part of its primary's logical action and is emitted
+//! with it, so filtering is decided on the primary event. `type` matches the
+//! reader-visible action type: a coalesced rating counts as `rate` even when
+//! its durable row is an idempotent `issue_command`, and a snooze's linked roll
+//! counts as `roll` while the snooze row itself is suppressed. Date bounds are
+//! inclusive reader-local calendar dates resolved through the supplied IANA
+//! `timezone` (UTC by default), so midnight and DST stay on the reader's day.
+//! Every filter is applied before the bounded page fetch and is carried by the
+//! opaque cursor's primary, so combined filters keep stable chronology.
+//!
 //! ## Ownership
 //!
 //! Ownership is `events.user_id`. Migration `c44050000001` attributed every
@@ -47,16 +63,176 @@ use axum::{
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
 
+/// Query contract for `GET /api/v2/activity`.
+///
+/// The legacy `cursor` alias is retained for clients that predate `page_token`.
+/// Filter fields are strings at the HTTP edge so malformed dates/types can be
+/// rejected with an explicit 400 before any SQL is issued.
 #[derive(Debug, Deserialize)]
 pub struct ActivityQuery {
     limit: Option<i64>,
     page_token: Option<String>,
     cursor: Option<String>,
+    q: Option<String>,
+    series: Option<String>,
+    #[serde(rename = "type")]
+    event_type: Option<String>,
+    date_from: Option<String>,
+    date_to: Option<String>,
+    timezone: Option<String>,
+}
+
+/// Wire values of the reader-visible activity type filter.
+///
+/// Published as an OpenAPI enum so the generated TypeScript client gets a
+/// literal union; a drift test keeps it in lockstep with `ACTIVITY_TYPES`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityTypeFilter {
+    Roll,
+    Snooze,
+    Unsnooze,
+    Rate,
+    ManualDie,
+    ResetDice,
+    Dismiss,
+    Undo,
+    RolledButSkipped,
+    IssueRead,
+    IssueCommand,
+    IssueUnread,
+}
+
+/// Reader-visible action types the History filter may select.
+///
+/// Unknown values are rejected rather than silently returning an empty stream,
+/// so a typo is distinguishable from a reader who genuinely has no such rows.
+const ACTIVITY_TYPES: [&str; 12] = [
+    "roll",
+    "snooze",
+    "unsnooze",
+    "rate",
+    "manual_die",
+    "reset_dice",
+    "dismiss",
+    "undo",
+    "rolled_but_skipped",
+    "issue_read",
+    "issue_command",
+    "issue_unread",
+];
+
+const MAX_FILTER_LENGTH: usize = 200;
+
+/// Validated, normalized reader filters passed to SQL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ActivityFilters {
+    search: Option<String>,
+    series: Option<String>,
+    event_type: Option<String>,
+    date_from: Option<String>,
+    date_to: Option<String>,
+    timezone: String,
+}
+
+impl Default for ActivityFilters {
+    fn default() -> Self {
+        Self {
+            search: None,
+            series: None,
+            event_type: None,
+            date_from: None,
+            date_to: None,
+            timezone: "UTC".to_string(),
+        }
+    }
+}
+
+impl ActivityFilters {
+    fn parse(query: &ActivityQuery) -> Result<Self, ApiError> {
+        let search = trimmed_filter(query.q.as_deref(), "q")?;
+        let series = trimmed_filter(query.series.as_deref(), "series")?;
+        let event_type = match query.event_type.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(raw) => {
+                let value = raw.to_ascii_lowercase();
+                if !ACTIVITY_TYPES.contains(&value.as_str()) {
+                    return Err(ApiError::BadRequest(format!(
+                        "Unknown activity type filter: {raw}"
+                    )));
+                }
+                Some(value)
+            }
+        };
+        let date_from = parse_date_filter(query.date_from.as_deref())?;
+        let date_to = parse_date_filter(query.date_to.as_deref())?;
+        if let (Some(from), Some(to)) = (&date_from, &date_to) {
+            if from > to {
+                return Err(ApiError::BadRequest(
+                    "Activity date_from must not be after date_to".to_string(),
+                ));
+            }
+        }
+        let timezone = match query.timezone.as_deref().map(str::trim) {
+            None | Some("") => "UTC".to_string(),
+            Some(raw) => {
+                if raw.len() > 64
+                    || !raw
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '+' | '-'))
+                {
+                    return Err(ApiError::BadRequest(
+                        "Invalid activity timezone".to_string(),
+                    ));
+                }
+                raw.to_string()
+            }
+        };
+        Ok(Self {
+            search,
+            series,
+            event_type,
+            date_from,
+            date_to,
+            timezone,
+        })
+    }
+}
+
+/// Trim a bounded substring filter; blank input means "no filter".
+fn trimmed_filter(raw: Option<&str>, name: &str) -> Result<Option<String>, ApiError> {
+    match raw.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(value) if value.chars().count() > MAX_FILTER_LENGTH => Err(ApiError::BadRequest(
+            format!("Activity {name} filter is too long"),
+        )),
+        Some(value) => Ok(Some(value.to_string())),
+    }
+}
+
+/// Accept only canonical `YYYY-MM-DD` reader-local dates.
+fn parse_date_filter(raw: Option<&str>) -> Result<Option<String>, ApiError> {
+    let Some(value) = raw.map(str::trim) else {
+        return Ok(None);
+    };
+    let bytes = value.as_bytes();
+    let canonical = bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
+    let parsed = canonical
+        .then(|| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+        .flatten()
+        .ok_or_else(|| ApiError::BadRequest("Activity dates must be YYYY-MM-DD".to_string()))?;
+    Ok(Some(parsed.format("%Y-%m-%d").to_string()))
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, utoipa::ToSchema)]
@@ -138,42 +314,95 @@ fn encode_cursor(key: StreamKey) -> String {
 
 /// One page of primary events with their durable companions resolved.
 ///
-/// The roll-companion predicate (`roll_offer_key || '-snooze'` equals the
-/// snooze's `dice_command_key`, roll no later than snooze) and the
-/// rating-companion predicate (`'roll-rating-' || dice.thread_id || '-' ||
-/// issue_command_key` equals the dice row's `dice_command_key`, same issue) are
-/// written identically on both sides: a companion is excluded from the primary
-/// stream exactly when its primary will emit it.
+/// Rating and snooze pairs are resolved once in `rating_pairs` / `snooze_rolls`
+/// and joined everywhere, so a companion is excluded from the primary stream
+/// exactly when its primary emits it. This also yields a single reader-visible
+/// type expression for `q` and `type`: a coalesced rating is `rate`, a snooze's
+/// linked roll is emitted as a `roll` companion, and every other row keeps its
+/// durable type.
 const ACTIVITY_PAGE_SQL: &str = r#"
-WITH primaries AS (
+WITH rating_pairs AS (
+    SELECT DISTINCT ON (receipt.id) receipt.id AS receipt_id, dice.id AS dice_id
+      FROM events receipt
+      JOIN events dice
+        ON dice.user_id = receipt.user_id
+       AND dice.type = 'rate'
+       AND dice.issue_id = receipt.issue_id
+       AND dice.thread_id IS NOT NULL
+       AND dice.context->>'dice_command_key' LIKE 'roll-rating-%'
+       AND 'roll-rating-' || dice.thread_id || '-' || (receipt.context->>'issue_command_key')
+           = dice.context->>'dice_command_key'
+     WHERE receipt.user_id = $1
+       AND receipt.type IN ('rate', 'issue_command', 'issue_unread')
+       AND receipt.issue_id IS NOT NULL
+       AND receipt.context->>'issue_command_key' IS NOT NULL
+     ORDER BY receipt.id, dice.id
+),
+snooze_rolls AS (
+    SELECT DISTINCT ON (snooze.id) snooze.id AS snooze_id, roll.id AS roll_id
+      FROM events snooze
+      JOIN events roll
+        ON roll.user_id = snooze.user_id
+       AND roll.timestamp <= snooze.timestamp
+       AND roll.type = 'roll'
+       AND roll.context->>'roll_offer_key' IS NOT NULL
+       AND (roll.context->>'roll_offer_key') || '-snooze'
+           = snooze.context->>'dice_command_key'
+     WHERE snooze.user_id = $1
+       AND snooze.type = 'snooze'
+       AND snooze.context->>'dice_command_key' LIKE '%-snooze'
+     ORDER BY snooze.id, roll.timestamp DESC, roll.id DESC
+),
+primaries AS (
     SELECT e.id, e.type, e.timestamp, e.die, e.die_after, e.rating, e.issue_id,
            e.issue_number, COALESCE(e.thread_id, e.selected_thread_id) AS thread_id,
-           e.session_id, e.context
+           e.session_id, e.context, rp.dice_id AS rating_dice_id,
+           sr.roll_id AS linked_roll_id
       FROM events e
+      LEFT JOIN threads t ON t.id = COALESCE(e.thread_id, e.selected_thread_id)
+      LEFT JOIN rating_pairs rp ON rp.receipt_id = e.id
+      LEFT JOIN snooze_rolls sr ON sr.snooze_id = e.id
+      LEFT JOIN rating_pairs dice ON dice.dice_id = e.id
      WHERE e.user_id = $1
+       AND dice.dice_id IS NULL
+       -- A snoozed roll is emitted as the snooze's companion, never twice.
+       AND NOT EXISTS (SELECT 1 FROM snooze_rolls sr2 WHERE sr2.roll_id = e.id)
        AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) >= ($2::timestamptz, $3::int))
-       AND NOT (
-             e.type = 'roll'
-         AND e.context->>'roll_offer_key' IS NOT NULL
-         AND EXISTS (
-               SELECT 1 FROM events s
-                WHERE s.user_id = $1
-                  AND s.context->>'dice_command_key' = (e.context->>'roll_offer_key') || '-snooze'
-                  AND s.type = 'snooze'
-                  AND s.timestamp >= e.timestamp))
-       AND NOT (
-             e.type = 'rate'
-         AND e.issue_id IS NOT NULL
-         AND e.thread_id IS NOT NULL
-         AND e.context->>'dice_command_key' LIKE 'roll-rating-%'
-         AND EXISTS (
-               SELECT 1 FROM events i
-                WHERE i.type IN ('rate', 'issue_command', 'issue_unread')
-                  AND i.issue_id = e.issue_id
-                  AND i.user_id = $1
-                  AND i.context->>'issue_command_key' IS NOT NULL
-                  AND 'roll-rating-' || e.thread_id || '-' || (i.context->>'issue_command_key')
-                      = e.context->>'dice_command_key'))
+       -- `q` must match what the reader sees, not the durable row type: a
+       -- coalesced rating is `rate`/`Rated`, and a snooze carries its `roll`
+       -- companion. Labels mirror activityLabels.ts / activityHeadline.
+       AND ($5::text IS NULL
+            OR strpos(lower(coalesce(t.title, '')), lower($5)) > 0
+            OR strpos(lower(coalesce(e.issue_number, '')), lower($5)) > 0
+            OR strpos(lower(CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END),
+                      lower($5)) > 0
+            OR strpos(lower(CASE CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END
+                    WHEN 'roll' THEN 'Rolled'
+                    WHEN 'snooze' THEN 'Snoozed'
+                    WHEN 'unsnooze' THEN 'Unsnoozed'
+                    WHEN 'rate' THEN 'Rated'
+                    WHEN 'manual_die' THEN 'Set die'
+                    WHEN 'reset_dice' THEN 'Reset die'
+                    WHEN 'dismiss' THEN 'Dismissed the roll'
+                    WHEN 'undo' THEN 'Restored'
+                    WHEN 'rolled_but_skipped' THEN 'Skipped'
+                    WHEN 'issue_read' THEN 'Marked read'
+                    WHEN 'issue_command' THEN 'Logged issue action'
+                    WHEN 'issue_unread' THEN 'Marked unread'
+                    ELSE e.type
+                END), lower($5)) > 0
+            OR (sr.roll_id IS NOT NULL AND strpos('rolled', lower($5)) > 0))
+       AND ($6::text IS NULL OR strpos(lower(coalesce(t.title, '')), lower($6)) > 0)
+       AND ($8::text::date IS NULL
+            OR e.timestamp >= ((($8::text::date)::timestamp) AT TIME ZONE $10))
+       AND ($9::text::date IS NULL
+            OR e.timestamp < (((($9::text::date + 1)::timestamp)) AT TIME ZONE $10))
+       -- Type filtering happens before LIMIT: a bounded fetch of non-matching
+       -- primaries would otherwise end the stream early. Both the reader-visible
+       -- type and the snooze companion are tested here.
+       AND ($7::text IS NULL
+            OR CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END = $7
+            OR ($7 = 'roll' AND sr.roll_id IS NOT NULL))
      ORDER BY e.timestamp ASC, e.id ASC
      LIMIT $4
 )
@@ -184,40 +413,17 @@ SELECT p.id, p.type,
        d.die, d.die_after, d.rating,
        r.id, r.type,
        to_char(r.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-       r.die, r.die_after, r.rating, r.issue_id, r.issue_number, r.thread_id, rt.title,
-       p.session_id, r.session_id
+       r.die, r.die_after, r.rating, r.issue_id, r.issue_number,
+       COALESCE(r.thread_id, r.selected_thread_id), rt.title,
+       p.session_id, r.session_id,
+       ($7::text IS NULL
+        OR (CASE WHEN p.rating_dice_id IS NOT NULL THEN 'rate' ELSE p.type END) = $7),
+       ($7::text IS NULL OR ($7 = 'roll' AND p.linked_roll_id IS NOT NULL))
   FROM primaries p
   LEFT JOIN threads pt ON pt.id = p.thread_id
-  LEFT JOIN LATERAL (
-        SELECT d.die, d.die_after, d.rating
-          FROM events d
-         WHERE p.type IN ('rate', 'issue_command', 'issue_unread')
-           AND p.issue_id IS NOT NULL
-           AND p.context->>'issue_command_key' IS NOT NULL
-           AND d.type = 'rate'
-           AND d.issue_id = p.issue_id
-           AND d.user_id = $1
-           AND d.thread_id IS NOT NULL
-           AND d.context->>'dice_command_key' LIKE 'roll-rating-%'
-           AND 'roll-rating-' || d.thread_id || '-' || (p.context->>'issue_command_key')
-               = d.context->>'dice_command_key'
-         ORDER BY d.id
-         LIMIT 1) d ON TRUE
-  LEFT JOIN LATERAL (
-        SELECT r.id, r.type, r.timestamp, r.die, r.die_after, r.rating, r.issue_id,
-               r.issue_number, COALESCE(r.thread_id, r.selected_thread_id) AS thread_id,
-               r.session_id
-          FROM events r
-         WHERE p.type = 'snooze'
-           AND p.context->>'dice_command_key' LIKE '%-snooze'
-           AND r.user_id = $1
-           AND r.timestamp <= p.timestamp
-           AND r.type = 'roll'
-           AND r.context->>'roll_offer_key' IS NOT NULL
-           AND (r.context->>'roll_offer_key') || '-snooze' = p.context->>'dice_command_key'
-         ORDER BY r.timestamp DESC, r.id DESC
-         LIMIT 1) r ON TRUE
-  LEFT JOIN threads rt ON rt.id = r.thread_id
+  LEFT JOIN events d ON d.id = p.rating_dice_id
+  LEFT JOIN events r ON r.id = p.linked_roll_id
+  LEFT JOIN threads rt ON rt.id = COALESCE(r.thread_id, r.selected_thread_id)
  ORDER BY p.timestamp ASC, p.id ASC
 "#;
 
@@ -261,35 +467,45 @@ fn logical_items(row: &tokio_postgres::Row) -> Vec<(StreamKey, ActivityItem)> {
         thread_title: row.get(10),
         session_id: row.get(24),
     };
-    let mut items = vec![(
-        StreamKey {
-            micros,
-            id,
-            sub: SUB_PRIMARY,
-        },
-        primary,
-    )];
-    if let Some(roll_id) = row.get::<_, Option<i32>>(14) {
+    // Type filtering decides on the reader-visible action, not on the raw row.
+    // A snooze whose roll is selected emits only its companion; a coalesced
+    // rating still emits its (possibly `issue_command`) primary as `rate`.
+    let include_primary: bool = row.get(26);
+    let include_companion: bool = row.get(27);
+    let mut items = Vec::with_capacity(2);
+    if include_primary {
         items.push((
             StreamKey {
                 micros,
                 id,
-                sub: SUB_LINKED_ROLL,
+                sub: SUB_PRIMARY,
             },
-            ActivityItem {
-                event_id: roll_id,
-                event_type: row.get(15),
-                timestamp: row.get(16),
-                die_before: row.get(17),
-                die_after: row.get(18),
-                rating: row.get(19),
-                issue_id: row.get(20),
-                issue_number: row.get(21),
-                thread_id: row.get(22),
-                thread_title: row.get(23),
-                session_id: row.get(25),
-            },
+            primary,
         ));
+    }
+    if include_companion {
+        if let Some(roll_id) = row.get::<_, Option<i32>>(14) {
+            items.push((
+                StreamKey {
+                    micros,
+                    id,
+                    sub: SUB_LINKED_ROLL,
+                },
+                ActivityItem {
+                    event_id: roll_id,
+                    event_type: row.get(15),
+                    timestamp: row.get(16),
+                    die_before: row.get(17),
+                    die_after: row.get(18),
+                    rating: row.get(19),
+                    issue_id: row.get(20),
+                    issue_number: row.get(21),
+                    thread_id: row.get(22),
+                    thread_title: row.get(23),
+                    session_id: row.get(25),
+                },
+            ));
+        }
     }
     items
 }
@@ -316,6 +532,18 @@ fn paginate(
     (page.into_iter().map(|(_, item)| item).collect(), token)
 }
 
+/// Unknown IANA zones surface as PostgreSQL `22023` while the page SQL resolves
+/// reader-local day bounds. Only that specific SQLSTATE is a client mistake;
+/// a transport failure, timeout or cancellation must stay a server-side error
+/// so the retry policy never treats an outage as a permanent bad request.
+fn activity_query_error(error: tokio_postgres::Error) -> ApiError {
+    if error.code() == Some(&tokio_postgres::error::SqlState::INVALID_PARAMETER_VALUE) {
+        ApiError::BadRequest("Invalid activity timezone".to_string())
+    } else {
+        db::query_error(error)
+    }
+}
+
 /// `GET /api/v2/activity` — bounded, owner-scoped activity stream.
 pub async fn list_activity(
     State(state): State<Arc<AppState>>,
@@ -323,12 +551,9 @@ pub async fn list_activity(
     Query(query): Query<ActivityQuery>,
 ) -> Result<Json<ActivityResponse>, ApiError> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let after = query
-        .page_token
-        .or(query.cursor)
-        .as_deref()
-        .map(parse_cursor)
-        .transpose()?;
+    let filters = ActivityFilters::parse(&query)?;
+    let token = query.page_token.as_deref().or(query.cursor.as_deref());
+    let after = token.map(parse_cursor).transpose()?;
     // Each primary yields at least one item and the cursor's own primary yields
     // at most two already-returned items, so `limit + 2` primaries always prove
     // whether another item follows the page.
@@ -339,13 +564,28 @@ pub async fn list_activity(
     let after_id: Option<i32> = after.map(|key| key.id);
 
     let connection = db::checkout(&state).await?;
+    // The page SQL evaluates `AT TIME ZONE $10` itself for date-filtered
+    // requests, so the same statement both resolves the reader's day bounds and
+    // validates the IANA zone. No separate probe round trip: a transient probe
+    // failure must never be reported as a deterministic 400.
     let rows = connection
         .query(
             ACTIVITY_PAGE_SQL,
-            &[&user.id(), &after_timestamp, &after_id, &primary_limit],
+            &[
+                &user.id(),
+                &after_timestamp,
+                &after_id,
+                &primary_limit,
+                &filters.search,
+                &filters.series,
+                &filters.event_type,
+                &filters.date_from,
+                &filters.date_to,
+                &filters.timezone,
+            ],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(activity_query_error)?;
 
     let items: Vec<(StreamKey, ActivityItem)> = rows.iter().flat_map(logical_items).collect();
     let (items, next_page_token) = paginate(items, after, limit as usize);
@@ -367,11 +607,17 @@ pub async fn list_activity(
     tag = "activity",
     params(
         ("limit" = Option<i64>, Query, description = "Maximum number of activity rows"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
+        ("q" = Option<String>, Query, description = "Case-insensitive literal text search over series, issue number and action type"),
+        ("series" = Option<String>, Query, description = "Case-insensitive literal series-title filter"),
+        ("type" = Option<ActivityTypeFilter>, Query, description = "Reader-visible activity type filter"),
+        ("date_from" = Option<String>, Query, description = "Inclusive reader-local start date (YYYY-MM-DD)"),
+        ("date_to" = Option<String>, Query, description = "Inclusive reader-local end date (YYYY-MM-DD)"),
+        ("timezone" = Option<String>, Query, description = "IANA time zone used to resolve reader-local date bounds")
     ),
     responses(
         (status = 200, description = "Owner-scoped activity history", body = ActivityResponse),
-        (status = 400, description = "Malformed or unrecognized page token"),
+        (status = 400, description = "Malformed page token or invalid activity filter"),
         (status = 401, description = "Not authenticated")
     ),
     security(("HTTPBearer" = []))
@@ -459,11 +705,188 @@ mod tests {
     }
 
     #[test]
-    fn activity_openapi_declares_json_response_and_cursor_rejection() {
+    fn activity_openapi_declares_json_response_cursor_rejection_and_filters() {
         let schema = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
-        let responses = &schema["paths"]["/api/v2/activity"]["get"]["responses"];
+        let operation = &schema["paths"]["/api/v2/activity"]["get"];
+        let responses = &operation["responses"];
         assert!(responses["200"]["content"]["application/json"]["schema"].is_object());
         assert!(responses["400"].is_object());
+        let params = operation["parameters"]
+            .as_array()
+            .expect("activity query parameters");
+        let names: Vec<&str> = params
+            .iter()
+            .filter_map(|param| param["name"].as_str())
+            .collect();
+        for name in [
+            "limit",
+            "page_token",
+            "q",
+            "series",
+            "type",
+            "date_from",
+            "date_to",
+            "timezone",
+        ] {
+            assert!(names.contains(&name), "OpenAPI must declare {name}");
+        }
+    }
+
+    #[test]
+    fn activity_filters_normalize_and_reject_bad_input() {
+        let filters = ActivityFilters::parse(&ActivityQuery {
+            limit: None,
+            page_token: None,
+            cursor: None,
+            q: Some("  Saga  ".into()),
+            series: Some(" astro ".into()),
+            event_type: Some(" RATE ".into()),
+            date_from: Some(" 2026-11-08 ".into()),
+            date_to: Some("2026-11-09".into()),
+            timezone: Some(" America/Chicago ".into()),
+        })
+        .unwrap();
+        assert_eq!(
+            filters,
+            ActivityFilters {
+                search: Some("Saga".into()),
+                series: Some("astro".into()),
+                event_type: Some("rate".into()),
+                date_from: Some("2026-11-08".into()),
+                date_to: Some("2026-11-09".into()),
+                timezone: "America/Chicago".into(),
+            }
+        );
+
+        let defaults = ActivityFilters::parse(&ActivityQuery {
+            limit: None,
+            page_token: None,
+            cursor: None,
+            q: None,
+            series: None,
+            event_type: None,
+            date_from: None,
+            date_to: None,
+            timezone: None,
+        })
+        .unwrap();
+        assert_eq!(defaults, ActivityFilters::default());
+
+        let bad = [
+            ActivityQuery {
+                event_type: Some("not_a_type".into()),
+                ..defaults_query()
+            },
+            ActivityQuery {
+                q: Some("x".repeat(MAX_FILTER_LENGTH + 1)),
+                ..defaults_query()
+            },
+            ActivityQuery {
+                date_from: Some("11/08/2026".into()),
+                ..defaults_query()
+            },
+            ActivityQuery {
+                date_from: Some("2026-11-10".into()),
+                date_to: Some("2026-11-09".into()),
+                ..defaults_query()
+            },
+            ActivityQuery {
+                timezone: Some("Bad;Zone".into()),
+                ..defaults_query()
+            },
+        ];
+        for query in bad {
+            assert!(
+                matches!(ActivityFilters::parse(&query), Err(ApiError::BadRequest(_))),
+                "{query:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn activity_type_allowlist_matches_the_events_history_emits() {
+        let parsed = ActivityFilters::parse(&ActivityQuery {
+            event_type: Some(" ISSUE_READ ".into()),
+            ..defaults_query()
+        })
+        .unwrap();
+        assert_eq!(parsed.event_type.as_deref(), Some("issue_read"));
+        // Production writes `issue_read` (mark_issue_read); `read` exists only in
+        // an unrelated legacy test fixture and can never appear in History.
+        assert!(matches!(
+            ActivityFilters::parse(&ActivityQuery {
+                event_type: Some("read".into()),
+                ..defaults_query()
+            }),
+            Err(ApiError::BadRequest(_))
+        ));
+    }
+
+    /// The generated client's `type` union must be exactly the server's
+    /// allowlist, so the frontend select and the API can never drift silently.
+    #[test]
+    fn activity_type_query_enum_matches_the_server_allowlist() {
+        let schema = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
+        let parameter = schema["paths"]["/api/v2/activity"]["get"]["parameters"]
+            .as_array()
+            .expect("activity parameters")
+            .iter()
+            .find(|param| param["name"] == "type")
+            .expect("type filter parameter")
+            .clone();
+        let declared = &parameter["schema"];
+        let declared_values = if let Some(values) = declared["enum"].as_array() {
+            values.clone()
+        } else {
+            let reference = declared["$ref"]
+                .as_str()
+                .expect("type filter must be an enum or a schema reference");
+            let name = reference.rsplit('/').next().unwrap();
+            schema["components"]["schemas"][name]["enum"]
+                .as_array()
+                .expect("referenced type filter must be an enum")
+                .clone()
+        };
+        let values: Vec<&str> = declared_values
+            .iter()
+            .map(|value| value.as_str().expect("string enum value"))
+            .collect();
+        assert_eq!(values, ACTIVITY_TYPES);
+    }
+
+    fn defaults_query() -> ActivityQuery {
+        ActivityQuery {
+            limit: None,
+            page_token: None,
+            cursor: None,
+            q: None,
+            series: None,
+            event_type: None,
+            date_from: None,
+            date_to: None,
+            timezone: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_activity_filters_reject_before_database_access() {
+        use crate::{config::Config, AppState};
+
+        let config = Config::from_lookup(|name| match name {
+            "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-secret".into()),
+            _ => None,
+        })
+        .unwrap();
+        let state = Arc::new(AppState::new(config).unwrap());
+        let query = ActivityQuery {
+            event_type: Some("bogus".into()),
+            ..defaults_query()
+        };
+        assert!(matches!(
+            list_activity(State(state), AuthenticatedUser::for_test(1), Query(query)).await,
+            Err(ApiError::BadRequest(_))
+        ));
     }
 
     #[tokio::test]
@@ -502,12 +925,12 @@ mod tests {
     const PRODUCTION_SEQUENCE: &str = r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
         INSERT INTO threads
-            (id, user_id, title, format, issues_remaining, status,
+            (id, user_id, title, issues_remaining, status,
              queue_position, total_issues, reading_progress)
-        VALUES (3153, 1, 'Saga', 'Comic', 3, 'active', 1, 12, '25%'),
-               (3469, 1, 'Paper Girls', 'Comic', 3, 'active', 2, 12, '25%'),
-               (8417, 1, 'Astro City: Astra', 'Comic', 1, 'active', 3, 2, '50%'),
-               (9001, 2, 'Other Reader Series', 'Comic', 3, 'active', 1, 4, '0%');
+        VALUES (3153, 1, 'Saga', 3, 'active', 1, 12, '25%'),
+               (3469, 1, 'Paper Girls', 3, 'active', 2, 12, '25%'),
+               (8417, 1, 'Astro City: Astra', 1, 'active', 3, 2, '50%'),
+               (9001, 2, 'Other Reader Series', 3, 'active', 1, 4, '0%');
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (1121330, 3153, '4', 'unread', now(), 1),
                (25301, 3469, '7', 'unread', now(), 1),
@@ -573,30 +996,72 @@ mod tests {
         (state, guard)
     }
 
+    fn query_with_filters(
+        limit: i64,
+        page_token: Option<String>,
+        filters: &ActivityFilters,
+    ) -> ActivityQuery {
+        ActivityQuery {
+            limit: Some(limit),
+            page_token,
+            cursor: None,
+            q: filters.search.clone(),
+            series: filters.series.clone(),
+            event_type: filters.event_type.clone(),
+            date_from: filters.date_from.clone(),
+            date_to: filters.date_to.clone(),
+            timezone: Some(filters.timezone.clone()),
+        }
+    }
+
     async fn page(
         state: &Arc<AppState>,
         user_id: i32,
         limit: i64,
         page_token: Option<String>,
     ) -> Result<ActivityResponse, ApiError> {
+        page_with_filters(
+            state,
+            user_id,
+            limit,
+            page_token,
+            ActivityFilters::default(),
+        )
+        .await
+    }
+
+    async fn page_with_filters(
+        state: &Arc<AppState>,
+        user_id: i32,
+        limit: i64,
+        page_token: Option<String>,
+        filters: ActivityFilters,
+    ) -> Result<ActivityResponse, ApiError> {
         list_activity(
             State(state.clone()),
             AuthenticatedUser::for_test(user_id),
-            Query(ActivityQuery {
-                limit: Some(limit),
-                page_token,
-                cursor: None,
-            }),
+            Query(query_with_filters(limit, page_token, &filters)),
         )
         .await
         .map(|Json(response)| response)
     }
 
     async fn all_pages(state: &Arc<AppState>, user_id: i32, limit: i64) -> Vec<ActivityItem> {
+        all_pages_with_filters(state, user_id, limit, ActivityFilters::default()).await
+    }
+
+    async fn all_pages_with_filters(
+        state: &Arc<AppState>,
+        user_id: i32,
+        limit: i64,
+        filters: ActivityFilters,
+    ) -> Vec<ActivityItem> {
         let mut items = Vec::new();
         let mut token = None;
         for _ in 0..50 {
-            let response = page(state, user_id, limit, token).await.expect("page");
+            let response = page_with_filters(state, user_id, limit, token, filters.clone())
+                .await
+                .expect("page");
             assert!(response.items.len() <= limit as usize);
             assert_eq!(response.next_page_token, response.next_cursor);
             items.extend(response.items);
@@ -662,9 +1127,9 @@ mod tests {
             r#"
             INSERT INTO users (id, username) VALUES (1, 'reader-1');
             INSERT INTO threads
-                (id, user_id, title, format, issues_remaining, status,
+                (id, user_id, title, issues_remaining, status,
                  queue_position, total_issues, reading_progress)
-            VALUES (10, 1, 'Saga', 'Comic', 3, 'active', 1, 12, '25%');
+            VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'read', now(), 1);
             -- Command A: issue receipt + dice step (one action).
@@ -715,9 +1180,9 @@ mod tests {
             r#"
             INSERT INTO users (id, username) VALUES (1, 'reader-1');
             INSERT INTO threads
-                (id, user_id, title, format, issues_remaining, status,
+                (id, user_id, title, issues_remaining, status,
                  queue_position, total_issues, reading_progress)
-            VALUES (10, 1, 'Saga', 'Comic', 3, 'active', 1, 12, '25%');
+            VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'read', now(), 1);
             -- issue_service records an unchanged rating as issue_command with
@@ -764,11 +1229,11 @@ mod tests {
             INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
             INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6), (2, 2, 6);
             INSERT INTO threads
-                (id, user_id, title, format, issues_remaining, status,
+                (id, user_id, title, issues_remaining, status,
                  queue_position, total_issues, reading_progress)
-            VALUES (10, 1, 'First', 'Comic', 1, 'active', 1, 1, '0%'),
-                   (20, 1, 'Second', 'Comic', 1, 'active', 2, 1, '0%'),
-                   (30, 1, 'Third', 'Comic', 1, 'active', 3, 1, '0%');
+            VALUES (10, 1, 'First', 1, 'active', 1, 1, '0%'),
+                   (20, 1, 'Second', 1, 'active', 2, 1, '0%'),
+                   (30, 1, 'Third', 1, 'active', 3, 1, '0%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'unread', now(), 1),
                    (200, 20, '1', 'unread', now(), 1),
@@ -920,5 +1385,405 @@ mod tests {
                 Err(ApiError::BadRequest(_))
             ));
         }
+    }
+
+    fn ids(items: &[ActivityItem]) -> Vec<i32> {
+        items.iter().map(|item| item.event_id).collect()
+    }
+
+    #[tokio::test]
+    async fn history_filters_combine_and_keep_stable_chronology() {
+        let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
+
+        // Literal text matches the primary action's series title. The roll
+        // companion of the Paper Girls snooze stays with its primary action.
+        let search = ActivityFilters {
+            search: Some("PAPER GIRLS".into()),
+            ..ActivityFilters::default()
+        };
+        for limit in [1, 2, 10] {
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, limit, search.clone()).await),
+                vec![1050514, 1050515],
+                "search limit={limit}"
+            );
+        }
+
+        // Series narrows independently of free text.
+        let series = ActivityFilters {
+            series: Some("astro city".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 3, series).await),
+            vec![1050517]
+        );
+
+        // A coalesced rating is reader-visible `rate` although one durable row
+        // is a dice step; a snooze's linked roll is reader-visible `roll`.
+        let rate = ActivityFilters {
+            event_type: Some("rate".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 1, rate).await),
+            vec![1050517]
+        );
+        let rolls = ActivityFilters {
+            event_type: Some("roll".into()),
+            ..ActivityFilters::default()
+        };
+        for limit in [1, 2, 10] {
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, limit, rolls.clone()).await),
+                vec![1050511, 1050513, 1050515],
+                "roll limit={limit}"
+            );
+        }
+        let snoozes = ActivityFilters {
+            event_type: Some("snooze".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 2, snoozes).await),
+            vec![1050512, 1050514]
+        );
+
+        // Combined filters intersect, and clear/reset is the unfiltered stream.
+        let combined = ActivityFilters {
+            series: Some("Saga".into()),
+            event_type: Some("snooze".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, combined).await),
+            vec![1050512]
+        );
+        assert_eq!(
+            ids(&all_pages(&state, 1, 50).await),
+            vec![1050511, 1050512, 1050513, 1050514, 1050515, 1050517]
+        );
+    }
+
+    /// A no-op rating receipt is stored as `issue_command`, but the logical
+    /// action is reader-visible `rate`. Filtering by the durable row type must
+    /// not surface it as "Issue command" or spend a bounded page slot on it.
+    #[tokio::test]
+    async fn type_filter_uses_the_reader_visible_type_of_coalesced_ratings() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO threads
+                (id, user_id, title, issues_remaining, status,
+                 queue_position, total_issues, reading_progress)
+            VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (100, 10, '1', 'read', now(), 1);
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                                rating, context)
+            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL,
+                    '{"issue_command_key":"no-op-key","source":"roll"}');
+            INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
+                                rating, context)
+            VALUES (2, 'rate', '2026-11-08 16:02:00.050+00', 1, 10, 8, 10, 100, 4.5,
+                    '{"dice_command_key":"roll-rating-10-no-op-key"}');
+            "#,
+        )
+        .await;
+
+        for limit in [1, 10] {
+            let rate = ActivityFilters {
+                event_type: Some("rate".into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, limit, rate).await),
+                vec![1]
+            );
+            for raw_type in ["issue_command", "issue_unread"] {
+                let filter = ActivityFilters {
+                    event_type: Some(raw_type.into()),
+                    ..ActivityFilters::default()
+                };
+                assert!(
+                    all_pages_with_filters(&state, 1, limit, filter)
+                        .await
+                        .is_empty(),
+                    "{raw_type} must not return a reader-visible rating"
+                );
+            }
+        }
+        assert_eq!(ids(&all_pages(&state, 1, 10).await), vec![1]);
+    }
+
+    /// `q` must search what the reader sees. A coalesced rating is stored as a
+    /// dice/issue-command pair but rendered and filtered as `rate`; a snooze
+    /// carries a `roll` companion. Neither raw receipt text nor the reader label
+    /// may be dropped from the search.
+    #[tokio::test]
+    async fn text_search_matches_reader_visible_type_and_label() {
+        let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
+        for term in ["rate", "Rated"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1050517],
+                "q={term}"
+            );
+        }
+        // The internal receipt name must not surface a row the UI labels Rated.
+        let command = ActivityFilters {
+            search: Some("command".into()),
+            ..ActivityFilters::default()
+        };
+        assert!(all_pages_with_filters(&state, 1, 10, command)
+            .await
+            .is_empty());
+        for term in ["roll", "Rolled"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1050511, 1050512, 1050513, 1050514, 1050515],
+                "q={term}"
+            );
+        }
+        let snoozed = ActivityFilters {
+            search: Some("Snoozed".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, snoozed).await),
+            vec![1050512, 1050513, 1050514, 1050515]
+        );
+    }
+
+    /// `issue_read` is the durable type a read receipt emits, so both the type
+    /// filter and the reader label used by `q` must select it. `read` is a legacy
+    /// fixture type, never a selectable History filter.
+    #[tokio::test]
+    async fn issue_read_events_are_filterable_by_type_and_reader_label() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'issue_read', '2026-11-08 16:00:00+00', 1, '1', '{}'),
+                   (2, 'read', '2026-11-08 16:01:00+00', 1, '2', '{}');
+            "#,
+        )
+        .await;
+
+        let by_type = ActivityFilters {
+            event_type: Some("issue_read".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, by_type).await),
+            vec![1]
+        );
+
+        for term in ["issue_read", "Marked read"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1],
+                "q={term}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn text_search_finds_a_coalesced_rating_by_reader_type() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO threads
+                (id, user_id, title, issues_remaining, status,
+                 queue_position, total_issues, reading_progress)
+            VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (100, 10, '1', 'read', now(), 1);
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                                rating, context)
+            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL,
+                    '{"issue_command_key":"no-op-key","source":"roll"}');
+            INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
+                                rating, context)
+            VALUES (2, 'rate', '2026-11-08 16:02:00.050+00', 1, 10, 8, 10, 100, 4.5,
+                    '{"dice_command_key":"roll-rating-10-no-op-key"}');
+            "#,
+        )
+        .await;
+        for term in ["rate", "Rated"] {
+            let filters = ActivityFilters {
+                search: Some(term.into()),
+                ..ActivityFilters::default()
+            };
+            assert_eq!(
+                ids(&all_pages_with_filters(&state, 1, 10, filters).await),
+                vec![1],
+                "q={term}"
+            );
+        }
+        let raw_receipt = ActivityFilters {
+            search: Some("issue_command".into()),
+            ..ActivityFilters::default()
+        };
+        assert!(all_pages_with_filters(&state, 1, 10, raw_receipt)
+            .await
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_invalid_parameter_database_errors_are_bad_requests() {
+        let (state, _db) =
+            seeded_state("INSERT INTO users (id, username) VALUES (1, 'reader');").await;
+        let connection = db::checkout(&state).await.expect("test connection");
+        // A non-zone SQL error (division by zero) is a server-side failure,
+        // not a deterministic client mistake.
+        let arithmetic = connection
+            .query_one("SELECT 1 / 0", &[])
+            .await
+            .expect_err("division by zero");
+        assert!(!matches!(
+            activity_query_error(arithmetic),
+            ApiError::BadRequest(_)
+        ));
+        // An unknown zone is the one case the reader can fix.
+        let bad_zone = connection
+            .query_one("SELECT now() AT TIME ZONE $1", &[&"Not/AZone"])
+            .await
+            .expect_err("unknown IANA zone");
+        assert!(matches!(
+            activity_query_error(bad_zone),
+            ApiError::BadRequest(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn reader_local_date_filters_handle_dst_and_one_sided_ranges() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'roll', '2026-11-01 05:30:00+00', 1, '1', '{}'),
+                   (2, 'roll', '2026-11-02 05:59:00+00', 1, '2', '{}'),
+                   (3, 'roll', '2026-11-02 06:01:00+00', 1, '3', '{}'),
+                   (4, 'roll', '2026-11-01 04:59:00+00', 1, '4', '{}');
+            "#,
+        )
+        .await;
+
+        // 2026-11-01 is a 25-hour America/Chicago day: 05:00Z through 06:00Z
+        // the next day. Both boundary events stay on the reader's day.
+        let dst_day = ActivityFilters {
+            date_from: Some("2026-11-01".into()),
+            date_to: Some("2026-11-01".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, dst_day).await),
+            vec![1, 2]
+        );
+
+        // Each one-sided branch is independent of the other.
+        let from_only = ActivityFilters {
+            date_from: Some("2026-11-02".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, from_only).await),
+            vec![3]
+        );
+        let to_only = ActivityFilters {
+            date_to: Some("2026-11-01".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, to_only).await),
+            vec![4, 1, 2]
+        );
+    }
+
+    #[tokio::test]
+    async fn reader_local_date_filters_resolve_midnight_and_validate_timezone() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'roll', '2026-11-08 05:30:00+00', 1, '1', '{}'),
+                   (2, 'rate', '2026-11-08 06:30:00+00', 1, '2', '{}');
+            "#,
+        )
+        .await;
+
+        // 05:30 UTC is 2026-11-07 23:30 in Chicago; 06:30 UTC is already the
+        // reader's 2026-11-08. A UTC-bound filter would include both.
+        let chicago_day = ActivityFilters {
+            date_from: Some("2026-11-08".into()),
+            date_to: Some("2026-11-08".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, chicago_day).await),
+            vec![2]
+        );
+        let utc_day = ActivityFilters {
+            date_from: Some("2026-11-08".into()),
+            date_to: Some("2026-11-08".into()),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, utc_day).await),
+            vec![1, 2]
+        );
+        let chicago_range = ActivityFilters {
+            date_from: Some("2026-11-07".into()),
+            date_to: Some("2026-11-08".into()),
+            timezone: "America/Chicago".into(),
+            ..ActivityFilters::default()
+        };
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 1, 10, chicago_range).await),
+            vec![1, 2]
+        );
+
+        let bad_zone = ActivityFilters {
+            date_from: Some("2026-11-08".into()),
+            timezone: "Not/AZone".into(),
+            ..ActivityFilters::default()
+        };
+        assert!(matches!(
+            page_with_filters(&state, 1, 10, None, bad_zone).await,
+            Err(ApiError::BadRequest(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn filtered_activity_stays_owner_scoped() {
+        let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
+        let other_series = ActivityFilters {
+            search: Some("Other Reader Series".into()),
+            ..ActivityFilters::default()
+        };
+        assert!(all_pages_with_filters(&state, 1, 10, other_series.clone())
+            .await
+            .is_empty());
+        assert_eq!(
+            ids(&all_pages_with_filters(&state, 2, 1, other_series).await),
+            vec![1050519, 1050518]
+        );
     }
 }

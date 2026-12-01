@@ -198,11 +198,13 @@ scripts/clone_prod_users.sh
 # Documentation screenshots
 *.png
 !frontend/src/test/visual.spec.ts-snapshots/*.png
+!docs/evidence/issue-6044-*.png
 !frontend/devtools-tests/dice-playground.spec.ts-snapshots/*.png
 !screenshots/*.png
 !dogfood-output/screenshots/*.png
 !docs/testing/*.png
 !docs/images/*.png
+!docs/evidence/night-shift-a1/**/*.png
 
 # Dogfood/test output
 dogfood-output/
@@ -236,3 +238,14 @@ docs/typing/mypy-inventory.json
 
 # Generated nginx ingress for make docker-test-up
 /.docker-test-ingress.conf
+
+# Generated API artifacts are build outputs, never committed (owner rule
+# 2026-11-29: parallel PRs must not share generated files). Produced by
+# `node scripts/generate_api_artifacts.mjs` (frontend pnpm pre-hooks run it).
+/native/contracts/v2-runtime.openapi.json
+/native/contracts/same-path-runtime.openapi.json
+/native/contracts/threads-v2.openapi.json
+/frontend/src/generated/
+
+# Derived in memory by scripts/generate_live_route_census.mjs; never committed.
+/docs/api/v1-retirement-allowlist.json

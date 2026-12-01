@@ -60,6 +60,7 @@ const CreatorDetailPage = lazyRoute('creatorDetail')
 const CreatorComparisonPage = lazyRoute('creatorComparison')
 const CreatorsPage = lazyRoute('creators')
 const HistoryPage = lazyRoute('history')
+const ReaderStatsPage = lazyRoute('readerStats')
 const SessionPage = lazyRoute('session')
 const CrossoversPage = lazyRoute('crossovers')
 const CrossoverDetailPage = lazyRoute('crossoverDetail')
@@ -534,8 +535,7 @@ function AuthenticatedLayout({ children, onBugReportSubmit, wide = false, roll =
     <div
       className="min-h-screen md:grid md:grid-cols-[auto_minmax(0,1fr)]"
       data-app-shell-ready
-      data-authenticated-shell
-      data-roll-shell={roll ? true : undefined}
+      data-authenticated-shell data-roll-shell={roll || undefined}
     >
       <Navigation onBugReportSubmit={onBugReportSubmit} />
       <main className={`container mx-auto min-w-0 px-3 md:px-4 py-4 md:py-6 ${maxWidthClass} pb-28 md:pb-6`}>
@@ -546,7 +546,7 @@ function AuthenticatedLayout({ children, onBugReportSubmit, wide = false, roll =
 }
 
 function PublicLayout({ children, onBugReportSubmit }: { children: ReactNode; onBugReportSubmit: BugReportSubmit }) {
-  return <div className="min-h-screen" data-app-shell-ready><main className="container mx-auto px-3 md:px-4 py-4 md:py-6 max-w-lg md:max-w-2xl lg:max-w-4xl xl:max-w-5xl pb-28">{children}</main><Navigation onBugReportSubmit={onBugReportSubmit} /></div>
+  return <div className="min-h-screen" data-app-shell-ready><main className="container mx-auto px-3 md:px-4 py-4 md:py-6 max-w-lg md:max-w-3xl lg:max-w-5xl xl:max-w-6xl pb-28">{children}</main><Navigation onBugReportSubmit={onBugReportSubmit} /></div>
 }
 
 function RouteChunkPrefetcher({ enabled }: { enabled: boolean }) {
@@ -617,6 +617,15 @@ function AppRoutes() {
             <ServiceUnavailableWrapper>
               <AuthenticatedLayout onBugReportSubmit={submit}>
                 <HistoryPage />
+              </AuthenticatedLayout>
+            </ServiceUnavailableWrapper>
+          </ProtectedRoute>
+        } />
+        <Route path="/reader-stats" element={
+          <ProtectedRoute>
+            <ServiceUnavailableWrapper>
+              <AuthenticatedLayout onBugReportSubmit={submit}>
+                <ReaderStatsPage />
               </AuthenticatedLayout>
             </ServiceUnavailableWrapper>
           </ProtectedRoute>

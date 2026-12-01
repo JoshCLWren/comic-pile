@@ -37,6 +37,26 @@ export function clearSessionCache(client: QueryClient): void {
   client.clear()
 }
 
+/**
+ * Remember one exact provider cover URL for an issue (#6111).
+ *
+ * Any card projection that already loaded the cover can seed this cache-only
+ * entry; later compact surfaces read it instead of re-requesting the card.
+ * An absent URL never overwrites a cover loaded earlier in the session.
+ *
+ * @param client - The app QueryClient.
+ * @param issueId - Canonical owned issue id.
+ * @param coverUrl - Exact provider URL carried by the loaded card.
+ */
+export function rememberIssueCover(
+  client: QueryClient,
+  issueId: number,
+  coverUrl: string | null | undefined,
+): void {
+  if (!Number.isInteger(issueId) || issueId <= 0 || !coverUrl) return
+  client.setQueryData(queryKeys.covers.issue(issueId), coverUrl)
+}
+
 /** Remember the deployment-wide boundary authority for later route loads. */
 export function recordReadingBoundaryEvaluator(
   client: QueryClient,
@@ -260,6 +280,17 @@ export function markRollCommittedWrite(client: QueryClient): void {
   client.setQueryData(queryKeys.roll.committedWriteAt(), Date.now())
 }
 
+/**
+ * Mark a committed write whose pool is unchanged (a plain roll, with no passed
+ * series). The board may hold its last ready faces while the reads refresh;
+ * every other write leaves this marker older than the committed write and must
+ * withhold stale faces until a fresh read lands (#6029/#6107).
+ */
+export function markRollSilentRefresh(client: QueryClient): void {
+  const writtenAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt()) ?? 0
+  client.setQueryData(queryKeys.roll.silentRefreshAt(), writtenAt)
+}
+
 export function applyCommittedRollDie(client: QueryClient, die: number): void {
   markRollCommittedWrite(client)
   if (!DICE_LADDER.includes(die)) return
@@ -331,6 +362,8 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
     client.resetQueries({ queryKey: queryKeys.excluded.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    // Reader Stats is derived from the same completed reads as History.
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
@@ -426,7 +459,7 @@ export async function invalidateAfterQueueMutation(client: QueryClient): Promise
  *
  * The checks live under one `queryKeys.thread.duplicateChecks()` prefix with the
  * app's 30s `staleTime`, so a form could otherwise keep serving an answer from
- * before a rename, re-format, create, or delete. For example, an empty result
+ * before a rename, create, or delete. For example, an empty result
  * cached just before the same title was created would hide the new duplicate.
  */
 export async function invalidatePotentialDuplicates(
@@ -458,7 +491,7 @@ export async function invalidateComicVineImportStatus(
 }
 
 /**
- * Refresh open views after a thread rename or format edit (#5264).
+ * Refresh open views after a thread rename (#5264).
  *
  * Queue rows and thread detail/summary are patched in place by the caller, so
  * this only reconciles surfaces that render thread metadata from other caches:
@@ -543,6 +576,7 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.undo.all }),
     // Undo restores read state, ratings, blockers, and history across views.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
@@ -748,6 +782,7 @@ export async function invalidateComicVineHydrationProjections(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     invalidateIssueCards(client),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
   ])
@@ -797,8 +832,8 @@ export function applyComicVineCorrectionOptimistically(
 
 /**
  * Update a single thread's metadata in every loaded Queue infinite-query page
- * in-place. Use this for mutations that change thread metadata (title, format,
- * notes, issues_remaining, rating) without changing queue ordering or membership.
+ * in-place. Use this for mutations that change thread metadata (title, notes,
+ * issues_remaining, rating) without changing queue ordering or membership.
  *
  * Returns immediately — no network refetch is triggered for the Queue list.
  */
@@ -824,7 +859,7 @@ export function applyEditedThreadToQueuePages(
     patchLoadedPages,
   )
   // Finished Series has a separate cursor/cache from the active Queue.
-  // Renames and format edits must update already-loaded completed rows too.
+  // Renames must update already-loaded completed rows too.
   client.setQueriesData<InfiniteData<ThreadListResponse>>(
     { queryKey: queryKeys.completed.pages() },
     patchLoadedPages,
@@ -1308,6 +1343,8 @@ async function invalidateReadingEligibility(
     // Reading/rating actions emit logical history entries surfaced by the
     // owner-scoped Activity (History) view.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
+    // Reader Stats is derived from the same completed reads (#5694).
+    client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
   ])
 }
 

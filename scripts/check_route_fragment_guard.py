@@ -38,8 +38,7 @@ GENERATED_PATHS: Final = frozenset(
 )
 
 # Derived artifacts and contract tooling owned by the post-merge regeneration
-# workflow. The census generator (#5719) rebuilds its JSON, Markdown report and
-# retirement allowlist from the regenerated inventory, and the canonical v1
+# workflow. The census generator (#5719) rebuilds its retirement allowlist from the regenerated inventory, and the canonical v1
 # catalogue must track that inventory's retained-operation count. A regeneration
 # PR that leaves them stale fails the required `script-checks` and documentation
 # jobs. The workflow, this guard and its tests define the regeneration contract
@@ -48,9 +47,6 @@ GENERATED_PATHS: Final = frozenset(
 REGENERATION_CONTRACT_PATHS: Final = frozenset(
     {
         "docs/API_V1_CANONICAL.md",
-        "docs/api/LIVE_ROUTE_CENSUS.md",
-        "docs/api/live-route-census.json",
-        "docs/api/v1-retirement-allowlist.json",
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
         "tests/test_route_fragment_guard.py",

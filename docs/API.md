@@ -22,8 +22,9 @@ ReDoc page, or runtime `/openapi.json` endpoint.
 Use these generated and code-coupled sources instead of a hand-maintained route
 table:
 
-1. `native/roll-service/src/lib.rs` and `api/native_roll.rs` — the actual Axum
-   route registries and Vercel entrypoint.
+1. `native/roll-service/src/routes/<family>.rs` (inner router `mount` and Vercel
+   allowlist `ingress` per family) plus `api/native_api.rs` (the Vercel entrypoint
+   and its few non-dispatch exceptions) — the actual Axum route registries.
 2. `native/contracts/v2-runtime.openapi.json` — the native runtime contract.
 3. `native/contracts/same-path-runtime.openapi.json` — native operations that
    intentionally retain v1 or unversioned method/path contracts.
@@ -65,7 +66,7 @@ response schemas, bounds, and status codes come from the generated contracts.
 | --- | --- |
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
-| Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; queue-exclusion resources under `/api/v2/queue-exclusions*` |
+| Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
 | Threads and issues | Retained lifecycle/detail calls under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `GET /api/v2/roll/bootstrap`; `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
@@ -75,7 +76,18 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Continuity plans | Canonical plan CRUD, reader/recovery, release sources, and projection under `/api/v2/continuity-plans...`; retained project-preview and continuity-rule paths in the same-path contract |
 | ComicVine and CBL | Search, resolve, series import/status/roster, issue import, identity, and metadata correction resources under `/api/v2/comicvine...`; retained CBL source/adoption previews under `/api/v1/issue-identity/...`; commits use `/api/v2/reading-lists/{list_id}/adoption-commits` |
 | Creators, tags, releases | Creator reads under `/api/v2/creators...`; tag CRUD/usage/effective tags/assignments under `/api/v2/tags...`; `GET /api/v2/releases` plus retained release operations in the same-path contract |
+| Feedback | Canonical AIP-133 Create `POST /api/v2/bugReports` (201 with AIP-122 `name` = `bugReports/<issue number>`, stable `id`, `issue_url`); the retained `/api/v1/bug-reports/` and `/api/bug-reports/` aliases are not v2 spellings and are retired by #5956 after authenticated production proof |
 | Demo | `GET /api/v2/demo-roll` (public fabricated fixture, no database reads or writes) |
+
+### Thread lifecycle v2 mapping
+
+The decided replacement for the three retained `/api/v1/threads/{thread_id}` lifecycle operations is:
+
+- Per-thread exclude: `POST /api/v2/queue-exclusions` with `source` omitted (manual exclusion, no exclusion group).
+- Per-thread restore: the existing `POST /api/v2/queue-exclusions/restore`.
+- Reactivate: `POST /api/v2/threads/{thread_id}:reactivate {issues_to_add}`.
+
+An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704.
 
 ### Retired or absent surfaces
 
@@ -155,23 +167,23 @@ SQLAlchemy URL prefixes. Both paths share the bounded pool/timeout settings.
 configuration. The reading-session gap is fixed by `SessionPolicy::default()`.
 The dice ladder is `[2, 4, 6, 8, 10, 12, 20]`, with d6 as the default; native Roll
 rating steps use the 4.0 threshold. See
-`native/roll-service/src/config.rs` and
-`native/roll-service/src/option_e_setting.rs` for the exact settings.
+`native/roll-service/src/config.rs` for the exact settings.
 
 ## Regeneration and validation
 
 ```sh
-cargo run --locked -p comicpile-roll-service --example v2_openapi \
-  > native/contracts/v2-runtime.openapi.json
-cargo run --locked -p comicpile-roll-service --example same_path_openapi \
-  > native/contracts/same-path-runtime.openapi.json
-node scripts/export_openapi_schema.mjs
-node scripts/generate_openapi_types.mjs
-node scripts/generate_openapi_types.mjs --check
+node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
+node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
+node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
 ```
 
-Rust drift tests and frontend CI verify the checked-in generated artifacts. Do
-not edit generated JSON or TypeScript directly.
+The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
+`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
+already produced), so a clean checkout builds, typechecks and tests with no manual step.
+
+The generated artifacts are gitignored build outputs. CI generates them and the
+frontend typecheck runs against them. Do not edit or commit generated JSON or
+TypeScript.
 
 ## Recorded reconciliation gaps
 
@@ -193,5 +205,5 @@ These are known discrepancies, not supported API guidance:
   reads; History still uses `/api/v2/activity` for its event stream. Retired v1
   paths are not reintroduced as current guidance.
 - Earlier documentation referred to a separate `api/native_issue.rs` ingress. <!-- docs-path-check: ignore -->
-  Current `main` builds only `api/native_roll.rs`; bot-owned route outputs are
+  Current `main` builds only `api/native_api.rs`; bot-owned route outputs are
   regenerated from the route fragments. Do not hand-edit generated route outputs.

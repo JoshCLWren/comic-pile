@@ -3,7 +3,7 @@ import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueI
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
-import { type ComicVineRelatedIssue } from '../../../services/api-comicvine'
+import { type ComicVineRelatedDiscoveryGroup, type ComicVineRelatedIssue } from '../../../services/api-comicvine'
 import { extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
 import AddToComicPileDialog from '../../../components/AddToComicPileDialog'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
@@ -15,6 +15,7 @@ import { CreatorName } from './CreatorName'
 import { useResponsive } from '../../../utils/responsive'
 
 interface ComicIdentityProps {
+  coverUrl?: string | null
   issueId: number | null | undefined
 }
 
@@ -59,14 +60,54 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
-  const storyArcCards = useIssueCards(metadata?.story_arcs.flatMap((arc) => arc.related_issues.flatMap((related) => related.comicpile_matches.map((match) => match.issue_id))) ?? [], { enabled: !isLoading })
-  const cardsByIssue = indexIssueCards(storyArcCards.data)
+  const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
+  const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
+  const discoveryEnabled = discoveryKey !== null && requestedDiscovery === discoveryKey
+  useEffect(() => { setRequestedDiscovery(null) }, [issueId])
+  const discovery = useComicVineIssueIntelligence(issueId, {
+    enabled: discoveryEnabled,
+    includeRelated: true,
+    identity: discoveryKey,
+  })
+  const relatedMetadata = discoveryEnabled && discovery.metadata?.comicvine_issue_id === metadata?.comicvine_issue_id
+    ? discovery.metadata
+    : metadata
+  const storyArcs = relatedMetadata?.story_arcs ?? []
+  const relatedIssueIds = useMemo(() => {
+    if (!relatedMetadata) return []
+    const ids: number[] = []
+    for (const arc of relatedMetadata.story_arcs) {
+      for (const related of arc.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of relatedMetadata.related_characters ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of relatedMetadata.related_teams ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of relatedMetadata.related_creators ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    return ids
+  }, [relatedMetadata])
+  const relatedCards = useIssueCards(relatedIssueIds, { enabled: !isLoading })
+  const cardsByIssue = indexIssueCards(relatedCards.data)
   const [coverRatios, setCoverRatios] = useState<Record<string, number>>({})
   const [showAllCreators, setShowAllCreators] = useState(false)
   const [showAllStoryArcs, setShowAllStoryArcs] = useState(false)
   const [showAllRelatedIssues, setShowAllRelatedIssues] = useState<Record<number, boolean>>({})
+  const [showAllDiscoveryGroups, setShowAllDiscoveryGroups] = useState<Record<string, boolean>>({})
+  const [showAllDiscoveryRelatedIssues, setShowAllDiscoveryRelatedIssues] = useState<Record<string, boolean>>({})
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const creatorsDetailsRef = useRef<HTMLDetailsElement>(null)
@@ -93,7 +134,9 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
     }
   }, [metadata])
 
-  const imageUrl = metadata?.image_url ?? null
+  const [failedCover, setFailedCover] = useState<{ issueId: number; url: string } | null>(null)
+  const cardImageFailed = failedCover?.issueId === issueId && failedCover?.url === coverUrl
+  const imageUrl = (!cardImageFailed && coverUrl) || metadata?.image_url || null
   const coverRatio = imageUrl ? coverRatios[imageUrl] ?? null : null
   const coverAspectRatio = coverRatio ?? COVER_RATIO_FALLBACK
   const coverWidthCapVh = COVER_HEIGHT_CAP_VH * coverAspectRatio
@@ -158,106 +201,240 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
   const summaries = creatorSummaries?.summaries ?? {}
   const coverage = creatorSummaries?.coverage ?? null
 
-  if (!issueId) return null
-  if (isLoading) {
+  const renderDiscoveryGroupSection = (
+    kind: 'character' | 'team' | 'creator',
+    label: string,
+    groups: ComicVineRelatedDiscoveryGroup[],
+  ) => {
+    if (groups.length === 0) return null
+    const showAllGroups = showAllDiscoveryGroups[kind] ?? false
+    const visibleGroups = showAllGroups ? groups : groups.slice(0, STORY_ARC_LIMIT)
     return (
-      <div
-        data-testid="comic-cover"
-        data-cover-aspect-ratio={coverAspectRatio}
-        data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
-        data-cover-width-cap-vh={coverWidthCapVh}
-        aria-label="Loading comic details"
-        className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)] animate-pulse"
-        style={{ ...coverStyle, ...coverFrameBorder }}
-      />
+      <details className="group space-y-3">
+        <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
+          <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+            {label} ({groups.length})
+          </span>
+        </summary>
+        <div className="pl-6 pr-2 pb-2 space-y-3 border-l border-[var(--theme-border)]">
+          {visibleGroups.map((group) => {
+            const groupKey = `${kind}:${group.entity_id}`
+            const isExpanded = showAllDiscoveryRelatedIssues[groupKey] ?? false
+            const displayedIssues = isExpanded ? group.related_issues : group.related_issues.slice(0, RELATED_ISSUES_PER_ARC_LIMIT)
+            const hasMore = group.related_issues.length > RELATED_ISSUES_PER_ARC_LIMIT
+            return (
+              <section key={groupKey} className="space-y-2">
+                <h3 className="text-xs font-bold text-[var(--theme-continuity-accent)]">{group.name}</h3>
+                <p className="text-[9px] text-[var(--theme-text-dim)]">
+                  {group.related_issues.filter((issue) => issue.comicpile_matches.length > 0).length} in ComicPile ·{' '}
+                  {group.related_issues.filter((issue) => issue.comicpile_matches.length === 0).length} missing
+                  {group.total_related_count != null && group.total_related_count > group.related_issues.length && (
+                    <span className="ml-1 text-[var(--theme-text-muted)]">({group.related_issues.length} of {group.total_related_count} shown)</span>
+                  )}
+                </p>
+                <p className="text-[9px] text-[var(--theme-text-dim)]">Related by shared {kind}.</p>
+                <div className="space-y-1.5" data-testid={`related-${kind}-issue-list`}>
+                  {displayedIssues.map((issue) => {
+                    const identity = extractComicIdentity(issue, issue.comicpile_matches)
+                    const state = getMemberState(issue)
+                    const stateLabel = getStateLabel(state)
+                    const stateColorClass = getStateColorClass(state)
+                    return (
+                      <div key={issue.comicvine_issue_id} className="p-2 rounded-lg bg-[var(--theme-bg-page)]/15 border border-[var(--theme-border)]">
+                        <div className="flex gap-2 justify-between items-start">
+                          <div className="flex-1 min-w-0">
+                            <span className="text-[11px] font-bold text-[var(--theme-text-primary)] truncate block">{identity.primary}</span>
+                            {identity.secondary && (
+                              <span className="text-[10px] text-[var(--theme-text-dim)] truncate block">{identity.secondary}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`text-[9px] font-bold shrink-0 ${stateColorClass}`}
+                              aria-label={`Status: ${stateLabel}`}
+                            >
+                              {stateLabel}
+                            </span>
+                            {state === 'missing' && (
+                              <button
+                                type="button"
+                                onClick={() => handleAddToComicPile(identity, issue, group.related_issues, null)}
+                                className="inline-flex min-h-6 items-center text-[9px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] shrink-0 px-2 rounded border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+                                aria-label={`Add ${identity.primary} to ComicPile`}
+                              >
+                                Add to ComicPile
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {issue.comicpile_matches.map((match) => (
+                          <CompactIssueCardTrigger
+                            key={match.issue_id}
+                            issueId={match.issue_id}
+                            card={cardsByIssue.get(match.issue_id)}
+                            threadTitle={match.thread_title}
+                            issueNumber={match.issue_number}
+                            status={match.status}
+                            hideTitle={issue.comicpile_matches.length === 1}
+                          />
+                        ))}
+                      </div>
+                    )
+                  })}
+                  {hasMore && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllDiscoveryRelatedIssues((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
+                      className="w-full inline-flex min-h-6 items-center text-left text-[10px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
+                      aria-expanded={isExpanded}
+                    >
+                      {isExpanded ? 'Show fewer' : `Show all ${group.related_issues.length} issues`}
+                    </button>
+                  )}
+                </div>
+                {group.comicvine_url && (
+                  <a
+                    href={group.comicvine_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-8 items-center text-xs font-bold text-[var(--theme-continuity-accent)] hover:text-[var(--theme-continuity-accent)] mt-2"
+                  >
+                    View {kind} on ComicVine
+                  </a>
+                )}
+              </section>
+            )
+          })}
+          {groups.length > STORY_ARC_LIMIT && (
+            <button
+              type="button"
+              onClick={() => setShowAllDiscoveryGroups((prev) => ({ ...prev, [kind]: !prev[kind] }))}
+              className="w-full inline-flex min-h-6 items-center text-left text-[10px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
+              aria-expanded={showAllGroups}
+            >
+              {showAllGroups ? `Show fewer ${label.toLowerCase()}` : `Show all ${groups.length} ${label.toLowerCase()}`}
+            </button>
+          )}
+        </div>
+      </details>
     )
   }
-  if (isError) {
-    return (
-      <div role="alert" className="surface-panel space-y-2 rounded-xl p-3 text-sm">
-        <p className="text-[var(--theme-error)]">
-          Could not load comic details{error ? `: ${error.message}` : '.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
-        >
-          Retry comic details
-        </button>
-      </div>
-    )
-  }
-  if (!metadata) return null
 
-  const date = formatDate(metadata.store_date) ?? formatDate(metadata.cover_date)
-  const creatorsToShow = showAllCreators ? metadata.creators : metadata.creators.slice(0, CREATOR_LIMIT)
-  const hasMoreCreators = metadata.creators.length > CREATOR_LIMIT
-  const isLongSummary = metadata.description != null && metadata.description.length > SUMMARY_LONG_THRESHOLD
+  if (!issueId || (!imageUrl && !metadata && !isLoading && !isError)) return null
+
+  const cover = imageUrl || metadata ? (
+    <div
+      data-testid="comic-cover"
+      data-cover-aspect-ratio={coverAspectRatio}
+      data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
+      data-cover-width-cap-vh={coverWidthCapVh}
+      className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)]"
+      style={{ ...coverStyle, ...coverFrameBorder }}
+    >
+      <ComicIssueCover
+        coverImageUrl={imageUrl}
+        threadTitle={metadata?.series_name ?? 'Comic'}
+        issueNumber={metadata?.issue_number ?? '?'}
+        variant="featured"
+        frameClassName="h-full w-full"
+        frameStyle={{ aspectRatio: 'auto' }}
+        imageClassName="h-full w-full object-contain"
+        altText=""
+        placeholderTestId="cover-placeholder"
+        onImageError={() => {
+          if (coverUrl && imageUrl === coverUrl) setFailedCover({ issueId, url: coverUrl })
+        }}
+        onImageLoad={(img) => {
+          const { naturalWidth, naturalHeight } = img
+          if (naturalWidth > 0 && naturalHeight > 0 && imageUrl) {
+            const nextRatio = naturalWidth / naturalHeight
+            setCoverRatios((previous) => {
+              if (previous[imageUrl] === nextRatio) return previous
+              return { ...previous, [imageUrl]: nextRatio }
+            })
+          }
+        }}
+      >
+        <div className="absolute bottom-2 left-2 right-2 flex justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            aria-label="View cover larger"
+            title="View larger"
+          >
+            <EyeIcon className="w-4 h-4" />
+          </button>
+          {metadata?.comicvine_url && (
+            <a
+              href={metadata.comicvine_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              aria-label="Open on ComicVine"
+              title="Open in ComicVine"
+            >
+              <ArrowTopRightOnSquareIcon className="w-4 h-4" />
+            </a>
+          )}
+        </div>
+      </ComicIssueCover>
+    </div>
+  ) : isLoading ? (
+    <div
+      data-testid="comic-cover"
+      data-cover-aspect-ratio={coverAspectRatio}
+      data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
+      data-cover-width-cap-vh={coverWidthCapVh}
+      aria-label="Loading comic details"
+      className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)] animate-pulse"
+      style={{ ...coverStyle, ...coverFrameBorder }}
+    />
+  ) : null
+
+  const coverViewer = (
+    <Modal
+      isOpen={isModalOpen}
+      title="Comic Cover"
+      onClose={() => setIsModalOpen(false)}
+      data-testid="cover-viewer-modal"
+      size="large"
+    >
+      {imageUrl && (
+        <ImageWithLoading
+          src={imageUrl}
+          alt={metadata?.name ?? 'Comic cover'}
+          className="w-full rounded-lg"
+        />
+      )}
+    </Modal>
+  )
+
+  const date = formatDate(metadata?.store_date ?? null) ?? formatDate(metadata?.cover_date ?? null)
+  const creators = metadata?.creators ?? []
+  const creatorsToShow = showAllCreators ? creators : creators.slice(0, CREATOR_LIMIT)
+  const hasMoreCreators = creators.length > CREATOR_LIMIT
+  const isLongSummary = metadata?.description != null && metadata.description.length > SUMMARY_LONG_THRESHOLD
 
   return (
     <>
-    <section
-      aria-label={metadata.name || 'Comic details'}
-      className="w-full space-y-4"
-    >
-      <div
-        data-testid="comic-cover"
-        data-cover-aspect-ratio={coverAspectRatio}
-        data-cover-height-cap-vh={COVER_HEIGHT_CAP_VH}
-        data-cover-width-cap-vh={coverWidthCapVh}
-        className="relative mx-auto overflow-hidden rounded-xl bg-[var(--theme-bg-hover)]"
-        style={{ ...coverStyle, ...coverFrameBorder }}
-      >
-        <ComicIssueCover
-          coverImageUrl={metadata.image_url}
-          threadTitle={metadata.series_name ?? 'Comic'}
-          issueNumber={metadata.issue_number ?? '?'}
-          variant="featured"
-          frameClassName="h-full w-full"
-          frameStyle={{ aspectRatio: 'auto' }}
-          imageClassName="h-full w-full object-contain"
-          altText=""
-          placeholderTestId="cover-placeholder"
-          onImageLoad={(img) => {
-            const { naturalWidth, naturalHeight } = img
-            const currentImageUrl = metadata?.image_url
-            if (naturalWidth > 0 && naturalHeight > 0 && currentImageUrl) {
-              const nextRatio = naturalWidth / naturalHeight
-              setCoverRatios((previous) => {
-                if (previous[currentImageUrl] === nextRatio) return previous
-                return { ...previous, [currentImageUrl]: nextRatio }
-              })
-            }
-          }}
-        >
-          <div className="absolute bottom-2 left-2 right-2 flex justify-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-              aria-label="View cover larger"
-              title="View larger"
-            >
-              <EyeIcon className="w-4 h-4" />
-            </button>
-            {metadata.comicvine_url && (
-              <a
-                href={metadata.comicvine_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-[var(--theme-bg-page)]/60 text-[var(--theme-text-primary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-page)]/80 transition-colors focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-                aria-label="Open on ComicVine"
-                title="Open in ComicVine"
-              >
-                <ArrowTopRightOnSquareIcon className="w-4 h-4" />
-              </a>
-            )}
-          </div>
-        </ComicIssueCover>
-      </div>
-
-      <div className="space-y-3">
+    <section aria-label={metadata?.name || 'Comic details'} className="w-full space-y-4">
+      {cover}
+      {isError && (
+        <div role="alert" className="surface-panel space-y-2 rounded-xl p-3 text-sm">
+          <p className="text-[var(--theme-error)]">
+            Could not load comic details{error ? `: ${error.message}` : '.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+          >
+            Retry comic details
+          </button>
+        </div>
+      )}
+      {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-dim)]">{date}</p>
         )}
@@ -393,16 +570,31 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
           </div>
         )}
 
-        {metadata.story_arcs.length > 0 && (
+        {!discoveryEnabled && discoveryKey !== null && (
+          <button
+            type="button"
+            onClick={() => setRequestedDiscovery(discoveryKey)}
+            className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+          >
+            Show related comics
+          </button>
+        )}
+        {discoveryEnabled && discovery.isLoading && <p role="status">Loading related comics…</p>}
+        {discoveryEnabled && discovery.isError && (
+          <button type="button" onClick={() => void discovery.refetch()}>
+            Retry related comics
+          </button>
+        )}
+        {storyArcs.length > 0 && (
           <details ref={storyArcsDetailsRef} className="group space-y-3">
             <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
               <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
-                Story arcs ({metadata.story_arcs.length})
+                Story arcs ({storyArcs.length})
               </span>
             </summary>
             <div className="pl-6 pr-2 pb-2 space-y-3 border-l border-[var(--theme-border)]">
-              {metadata.story_arcs
-                .slice(0, showAllStoryArcs ? metadata.story_arcs.length : STORY_ARC_LIMIT)
+              {storyArcs
+                .slice(0, showAllStoryArcs ? storyArcs.length : STORY_ARC_LIMIT)
                 .map((arc) => {
                   const isExpanded = showAllRelatedIssues[arc.comicvine_arc_id]
                   const displayedIssues = isExpanded ? arc.related_issues : arc.related_issues.slice(0, RELATED_ISSUES_PER_ARC_LIMIT)
@@ -492,19 +684,23 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
                     </section>
                   )
                 })}
-              {metadata.story_arcs.length > STORY_ARC_LIMIT && (
+              {storyArcs.length > STORY_ARC_LIMIT && (
                 <button
                   type="button"
                   onClick={() => setShowAllStoryArcs(!showAllStoryArcs)}
                   className="w-full inline-flex min-h-6 items-center text-left text-[10px] font-bold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
                   aria-expanded={showAllStoryArcs}
                 >
-                  {showAllStoryArcs ? 'Show fewer arcs' : `Show all ${metadata.story_arcs.length} story arcs`}
+                  {showAllStoryArcs ? 'Show fewer arcs' : `Show all ${storyArcs.length} story arcs`}
                 </button>
               )}
             </div>
           </details>
         )}
+
+        {renderDiscoveryGroupSection('character', 'Shared characters', relatedMetadata?.related_characters ?? [])}
+        {renderDiscoveryGroupSection('team', 'Shared teams', relatedMetadata?.related_teams ?? [])}
+        {renderDiscoveryGroupSection('creator', 'Shared creators', relatedMetadata?.related_creators ?? [])}
 
         {metadata.comicvine_url && (
           <a
@@ -516,7 +712,7 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
             View issue on ComicVine
           </a>
         )}
-      </div>
+      </div>}
     </section>
     {addDialogData && (
       <AddToComicPileDialog
@@ -534,21 +730,8 @@ export function ComicIdentity({ issueId }: ComicIdentityProps) {
         }}
       />
     )}
-    <Modal
-      isOpen={isModalOpen}
-      title="Comic Cover"
-      onClose={() => setIsModalOpen(false)}
-      data-testid="cover-viewer-modal"
-      size="large"
-    >
-      {metadata.image_url && (
-        <ImageWithLoading
-          src={metadata.image_url}
-          alt={metadata.name ?? 'Comic cover'}
-          className="w-full rounded-lg"
-        />
-      )}
-    </Modal>
+
+    {coverViewer}
     </>
   )
 }

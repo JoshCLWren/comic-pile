@@ -87,11 +87,25 @@ describe('CblSourceDetailPanel', () => {
 
     // Eleven pages of at most 200 positions each crosses the 2,000-position
     // boundary without ever asking the API for an unbounded page.
+    // Query the pager button by structure and compare its text directly:
+    // role/text queries rescan every rendered row on each DOM mutation, which
+    // dominates the runtime of this list-growth loop under CPU contention.
+    const pager = () => {
+      const button = screen.getByTestId('cbl-source-detail').querySelector(':scope > button')
+      if (!button) throw new Error('Show more positions button is not rendered')
+      return button
+    }
     for (let offset = PAGE_SIZE; offset <= 2000; offset += PAGE_SIZE) {
-      fireEvent.click(screen.getByRole('button', { name: /Show more positions/ }))
-      await waitFor(() => {
-        expect(mocks.detail).toHaveBeenLastCalledWith(7, { offset, limit: PAGE_SIZE })
-      })
+      fireEvent.click(pager())
+      // Wait for the rendered result of this page, not just the request: the
+      // button is disabled while the next page is in flight, so clicking again
+      // before it re-renders would be a no-op.
+      const loaded = Math.min(offset + PAGE_SIZE, TOTAL_POSITIONS)
+      await waitFor(
+        () => expect(pager().textContent).toContain(`${loaded} of ${TOTAL_POSITIONS}`),
+        { timeout: 10_000 },
+      )
+      expect(mocks.detail).toHaveBeenLastCalledWith(7, { offset, limit: PAGE_SIZE })
     }
 
     expect(mocks.detail).toHaveBeenCalledTimes(11)

@@ -12,7 +12,7 @@ import { dependenciesApi } from '../services/api-dependencies'
 import { readingBoundariesApi } from '../services/api-reading-boundaries'
 import { issuesApi } from '../services/api-issues'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
-import { tagsApi } from '../services/api-tags'
+import { tagsApi, type Tag } from '../services/api-tags'
 
 const navigateSpy = vi.fn()
 const routeParams = { id: '1' }
@@ -77,6 +77,8 @@ vi.mock('../services/api-tags', async (importOriginal) => {
         effective_tags: [],
       }),
       threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
+      bulkAssign: vi.fn(),
+      bulkUnassign: vi.fn(),
     },
   }
 })
@@ -100,7 +102,7 @@ beforeEach(() => {
   mockedThreadsApiUpdate.mockReset()
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 5, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
     status: 'active', total_issues: null, notes: null,
   } as never)
   mockedIssuesApiList.mockReset()
@@ -114,6 +116,8 @@ beforeEach(() => {
   mockedConnectedThreads.mockResolvedValue({ thread_id: 1, connected_threads: [] })
   mockedThreadIssuesTags.mockReset()
   mockedThreadIssuesTags.mockResolvedValue({ thread_id: 1, issues: [] })
+  vi.mocked(tagsApi.bulkAssign).mockReset()
+  vi.mocked(tagsApi.bulkUnassign).mockReset()
 })
 
 function renderPage() {
@@ -124,6 +128,49 @@ function renderPage() {
       </ToastProvider>
     </MemoryRouter>,
   )
+}
+
+const bulkTag: Tag = {
+  id: 1,
+  name: 'Private 1',
+  normalized_name: 'private 1',
+  scope: 'private',
+  owner_user_id: 1,
+  color: '#DC2626',
+  created_at: '',
+  updated_at: '',
+}
+
+function mockMigratedThreadWithTwoIssues() {
+  // SAFETY: the stubbed thread supplies every field this view reads for bulk selection.
+  mockedThreadsApiGet.mockResolvedValue({
+    id: 1,
+    title: 'Saga',
+    issues_remaining: 2,
+    queue_position: 1,
+    status: 'active',
+    total_issues: 2,
+    next_unread_issue_number: '1',
+    notes: null,
+  } as never)
+  mockedIssuesApiList.mockResolvedValue({
+    issues: [
+      { id: 1, thread_id: 1, issue_number: '1', status: 'unread', read_at: null, created_at: 'now' },
+      { id: 2, thread_id: 1, issue_number: '2', status: 'unread', read_at: null, created_at: 'now' },
+    ],
+    next_page_token: null,
+    total_count: 2,
+    page_size: 100,
+  })
+  vi.mocked(tagsApi.list).mockResolvedValue({ tags: [bulkTag] })
+}
+
+async function selectTwoIssues(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Expand' }))
+  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await user.click(screen.getByRole('button', { name: 'Select' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Select issue #1' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Select issue #2' }))
 }
 
 function canonicalNextBoundary(title: string) {
@@ -200,7 +247,7 @@ it('opens the thread tag editor from an inherited-source link (issue #4332)', as
 it('does not fetch issues before the Issues section expands', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   renderPage()
@@ -233,7 +280,7 @@ it('loads the next issue cover before expansion and shares its card batch with I
   } as never)
   // SAFETY: this fixture supplies the thread fields rendered by the detail view.
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2,
+    id: 1, title: 'Saga', issues_remaining: 2,
     queue_position: 1, status: 'active', total_issues: 4,
     next_unread_issue_number: '3', notes: null,
   } as never)
@@ -266,7 +313,6 @@ it('updates the Next issue title immediately after a same-tab rename and rename 
   const currentThread = () => ({
     id: 1,
     title: currentTitle,
-    format: 'Comics',
     issues_remaining: 1,
     queue_position: 1,
     status: 'active',
@@ -320,7 +366,6 @@ it('refreshes the Next issue title on tab visibility and focus after another-tab
     async () => ({
       id: 1,
       title: currentTitle,
-      format: 'Comics',
       issues_remaining: 1,
       queue_position: 1,
       status: 'active',
@@ -372,7 +417,7 @@ it('refreshes the Next issue title on tab visibility and focus after another-tab
 it('fetches one bounded page when the Issues section expands', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   mockedIssuesApiList.mockResolvedValueOnce({
@@ -392,7 +437,7 @@ it('fetches one bounded page when the Issues section expands', async () => {
 it('caches loaded issues under the canonical issue-pages query key', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   mockedIssuesApiList.mockResolvedValueOnce({
@@ -415,7 +460,7 @@ it('caches loaded issues under the canonical issue-pages query key', async () =>
 it('loads the next page without duplicates or gaps', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   mockedIssuesApiList
@@ -441,7 +486,7 @@ it('loads the next page without duplicates or gaps', async () => {
 it('shows an empty state when the thread has no issues', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 0, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'complete', total_issues: 0, next_unread_issue_number: null, notes: null,
   } as never)
   mockedIssuesApiList.mockResolvedValueOnce({
@@ -457,7 +502,7 @@ it('shows an empty state when the thread has no issues', async () => {
 it('shows a retry action when loading issues fails', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   mockedIssuesApiList
@@ -478,7 +523,7 @@ it('shows a retry action when loading issues fails', async () => {
 it('renders migrated progress, paginated issues, and saves edits', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: 'Keep reading',
   } as never)
   mockedIssuesApiList.mockResolvedValue({
@@ -503,10 +548,84 @@ it('renders migrated progress, paginated issues, and saves edits', async () => {
   await waitFor(() => expect(mutate).toHaveBeenCalled())
 })
 
+it('clears controlled bulk-tag selection after a successful page mutation (#3709)', async () => {
+  mockMigratedThreadWithTwoIssues()
+  vi.mocked(tagsApi.bulkAssign).mockResolvedValue({
+    tag_id: 1,
+    target_type: 'Issue',
+    requested_ids: [1, 2],
+    affected_ids: [1, 2],
+    already_ids: [],
+    still_inherited_ids: [],
+  })
+  const user = userEvent.setup()
+  renderPage()
+  await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
+
+  await selectTwoIssues(user)
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).toBeChecked()
+  await user.click(await screen.findByRole('button', { name: 'Private 1' }))
+  await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
+    ).not.toBeInTheDocument(),
+  )
+  expect(tagsApi.bulkAssign).toHaveBeenCalledWith(1, {
+    target_type: 'Issue',
+    target_ids: [1, 2],
+  })
+  expect(screen.getByText('Tagged “Private 1” on 2 of 2 selected issues.')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).not.toBeChecked()
+})
+
+it('retains controlled bulk-tag selection after failure so the same issues can be retried (#3709)', async () => {
+  mockMigratedThreadWithTwoIssues()
+  vi.mocked(tagsApi.bulkAssign)
+    .mockRejectedValueOnce({
+      response: { data: { detail: 'Tag is managed by an admin' } },
+    })
+    .mockResolvedValueOnce({
+      tag_id: 1,
+      target_type: 'Issue',
+      requested_ids: [1, 2],
+      affected_ids: [1, 2],
+      already_ids: [],
+      still_inherited_ids: [],
+    })
+  const user = userEvent.setup()
+  renderPage()
+  await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
+
+  await selectTwoIssues(user)
+  await user.click(await screen.findByRole('button', { name: 'Private 1' }))
+  await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Tag is managed by an admin')
+  expect(
+    screen.getByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).toBeChecked()
+
+  await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('toolbar', { name: 'Bulk tag editing for 2 selected issues' }),
+    ).not.toBeInTheDocument(),
+  )
+  expect(tagsApi.bulkAssign).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).not.toBeChecked()
+})
+
 it('shows a visible save error and keeps the Edit Series draft when PATCH fails (#5951)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: 'Keep reading',
   } as never)
   mockedIssuesApiList.mockResolvedValue({
@@ -541,7 +660,7 @@ it('shows a visible save error and keeps the Edit Series draft when PATCH fails 
 it('shows the structured 409 conflict message on the thread page (#5951)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: 'Keep reading',
   } as never)
   mockedIssuesApiList.mockResolvedValue({
@@ -587,7 +706,7 @@ it('replaces an impossible negative progress percentage with an inconsistent-cou
   // to render "-3500%" and "-35 of 1 issues read" for these counters.
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 36, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 36, queue_position: 1,
     status: 'active', total_issues: 1, next_unread_issue_number: '8', notes: null,
   } as never)
   renderPage()
@@ -605,7 +724,7 @@ it('replaces an impossible negative progress percentage with an inconsistent-cou
 it('flags a negative remaining count instead of rendering a negative percentage (#3595)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: -4, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: -4, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   renderPage()
@@ -623,7 +742,7 @@ it('flags a negative remaining count instead of rendering a negative percentage 
 it('renders the read count beside a valid progress percentage (#3595)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 2, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 2, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '3', notes: null,
   } as never)
   renderPage()
@@ -693,7 +812,7 @@ it('navigates back and survives issue and edit failures', async () => {
 it('edits migrated threads and displays the all-read boundary', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 0, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'complete', total_issues: 4, next_unread_issue_number: null,
     notes: '',
   } as never)
@@ -702,7 +821,7 @@ it('edits migrated threads and displays the all-read boundary', async () => {
     next_page_token: null, total_count: 1, page_size: 100,
   })
   const updatedThread = {
-    id: 1, title: 'Updated Saga', format: 'Comics', issues_remaining: 0, queue_position: 1,
+    id: 1, title: 'Updated Saga', issues_remaining: 0, queue_position: 1,
     status: 'complete', total_issues: 4, next_unread_issue_number: null,
     notes: 'Finished',
   }
@@ -897,7 +1016,7 @@ it('reports dependency load failures without hiding the section', async () => {
 it('shows direct and inherited tag chips on issue rows without opening an editor (#3422)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 1, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '2', notes: null,
   } as never)
   mockedIssuesApiList.mockResolvedValue({
@@ -956,7 +1075,7 @@ it('shows direct and inherited tag chips on issue rows without opening an editor
 it('offers per-issue tag editing directly without enabling Select mode (#3424)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 1, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '2', notes: null,
   } as never)
   mockedIssuesApiList.mockResolvedValue({
@@ -1009,7 +1128,7 @@ it('uses canonical list blockers even when explicit connected prerequisites are 
 it('falls back to the legacy availability explanation when canonical boundaries are unavailable', async () => {
   vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
     evaluator: 'unavailable',
-    threads: { 1: { thread_id: 1, state: 'unavailable', summary: 'Option E is not active for Saga.', blockers: [] } },
+    threads: { 1: { thread_id: 1, state: 'unavailable', summary: 'Canonical boundaries are not available for Saga.', blockers: [] } },
   })
   vi.mocked(dependenciesApi.getBatchBlockingInfo).mockResolvedValue({
     threads: {
@@ -1157,7 +1276,7 @@ it('shows deep-link notice when issue param references a missing issue', async (
   locationState.search = '?issue=999'
   // SAFETY: the mock thread shape matches ThreadSummary returned by the API for this test case.
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 1, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '1', notes: null,
   } as never)
   // SAFETY: the mock issues list shape matches the API response for this test case.
@@ -1194,7 +1313,7 @@ function creatorsResponseFor(
 it("renders each issue's own provider creators instead of shared series credits (#3461)", async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 0, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'active', total_issues: 2, next_unread_issue_number: '1', notes: null,
     manual_creator_credits: [{ name: 'Series Fallback', roles: ['Writer'] }],
   } as never)
@@ -1224,7 +1343,7 @@ it("renders each issue's own provider creators instead of shared series credits 
 it('falls back to the series manual creator credits when an issue has no provider metadata (#3461)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 0, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'active', total_issues: 1, next_unread_issue_number: '1', notes: null,
     manual_creator_credits: [{ name: 'Series Writer', roles: ['Writer'] }],
   } as never)
@@ -1247,7 +1366,7 @@ it('falls back to the series manual creator credits when an issue has no provide
 it('loads and saves the series manual creator credits from the thread edit form (#3461)', async () => {
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 0, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 0, queue_position: 1,
     status: 'active', total_issues: 1, next_unread_issue_number: '1', notes: null,
     manual_creator_credits: [{ name: 'Alan Moore', roles: ['Writer'] }],
   } as never)
@@ -1285,7 +1404,7 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
   vi.mocked(readingBoundariesApi.batch).mockImplementation(async () => boundary() as never)
   // SAFETY: the stubbed thread supplies only the fields this view reads.
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 1, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 1, queue_position: 1,
     status: 'active', total_issues: 4, next_unread_issue_number: nextNumber, notes: null,
   } as never)
   // SAFETY: the stubbed issue list supplies only the fields this view reads.

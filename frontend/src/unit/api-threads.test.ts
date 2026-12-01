@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createThreadsApi } from '../services/api-threads'
 import { createHttpClientStub } from './httpClientStub'
@@ -5,7 +7,7 @@ import { createHttpClientStub } from './httpClientStub'
 describe('threadsApi.create', () => {
   it('posts to the canonical v2 threads collection (#5702)', async () => {
     const client = createHttpClientStub()
-    const payload = { title: 'Saga', format: 'Comic', issues_remaining: 4 }
+    const payload = { title: 'Saga', issues_remaining: 4 }
     client.post.mockResolvedValueOnce({ ...payload, id: 7 })
 
     const api = createThreadsApi(client)
@@ -25,7 +27,7 @@ describe('threadsApi.update', () => {
     await api.update(5, {
       title: 'Renamed',
       notes: 'kept',
-      expected: { title: 'Old', format: 'Comic', notes: null, manual_creator_credits: [] },
+      expected: { title: 'Old', notes: null, manual_creator_credits: [] },
     })
 
     expect(client.patch).toHaveBeenCalledTimes(1)
@@ -33,7 +35,7 @@ describe('threadsApi.update', () => {
       title: 'Renamed',
       notes: 'kept',
       update_mask: ['title', 'notes'],
-      expected: { title: 'Old', format: 'Comic', notes: null, manual_creator_credits: [] },
+      expected: { title: 'Old', notes: null, manual_creator_credits: [] },
     })
   })
 })
@@ -90,12 +92,21 @@ describe('threadsApi.checkExcludedStatus', () => {
   })
 })
 
+describe('retired v1 Thread custom actions (#5707)', () => {
+  it('ships no server-authoritative current-issue or one-shot migration call', () => {
+    const threadsSource = readFileSync(resolve(__dirname, '../services/api-threads.ts'), 'utf-8')
+    const migrationSource = readFileSync(resolve(__dirname, '../services/api-migration.ts'), 'utf-8')
+
+    expect(threadsSource).not.toContain(':setCurrentIssue')
+    expect(migrationSource).not.toContain(':migrateToIssues')
+  })
+})
+
 describe('threadsApi.checkPotentialDuplicates', () => {
   it('posts the advisory lookup to the v2 collection custom method (#5705)', async () => {
     const client = createHttpClientStub()
     const request = {
       title: 'Amazing Spider-Man',
-      format: 'Comic',
       comicvine_volume_id: 4050,
       exclude_thread_id: 12,
     }
@@ -114,11 +125,42 @@ describe('threadsApi.checkPotentialDuplicates', () => {
     client.post.mockResolvedValueOnce({ matches: [] })
 
     const api = createThreadsApi(client)
-    await api.checkPotentialDuplicates({ title: 'Saga', format: 'Comic' })
+    await api.checkPotentialDuplicates({ title: 'Saga' })
 
     expect(client.post).toHaveBeenCalledWith('/v2/threads:checkDuplicates', {
       title: 'Saga',
-      format: 'Comic',
     })
+  })
+})
+
+describe('threadsApi.setCurrentIssue', () => {
+  it('corrects the owned frontier without rating or creating a Roll offer', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ id: 4, status: 'active' })
+      .mockResolvedValueOnce({ issues: [
+        { id: 10, issue_number: '1', status: 'read' },
+        { id: 11, issue_number: '2', status: 'unread' },
+        { id: 12, issue_number: '3', status: 'read' },
+        { id: 13, issue_number: '4', status: 'unread' },
+      ], next_page_token: null })
+      .mockResolvedValueOnce({
+        id: 4, title: 'Saga', issues_remaining: 2, queue_position: 5,
+        total_issues: 4, next_unread_issue_id: 12, next_unread_issue_number: '3',
+        reading_progress: 'in_progress',
+      })
+    const result = await createThreadsApi(client).setCurrentIssue(4, '3')
+    expect(client.post.mock.calls).toEqual([
+      ['/v2/issue-read-marker-removals', { issue_ids: [12] }],
+      ['/v2/issue-read-markers', { issue_ids: [11] }],
+    ])
+    expect(result).toMatchObject({ issue_id: 12, issue_number: '3', issues_remaining: 2, queue_position: 5 })
+    expect(client.patch).not.toHaveBeenCalled()
+  })
+
+  it('does not mutate issues when the owned thread read is denied', async () => {
+    const client = createHttpClientStub()
+    client.get.mockRejectedValueOnce(new Error('not found'))
+    await expect(createThreadsApi(client).setCurrentIssue(4, '3')).rejects.toThrow('not found')
+    expect(client.post).not.toHaveBeenCalled()
   })
 })

@@ -109,7 +109,7 @@ pub async fn load_core_inputs(
 ) -> Result<CoreReadingInputs, ApiError> {
     let started = Instant::now();
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(crate::db::db_budget(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0

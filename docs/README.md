@@ -10,7 +10,7 @@ Do not create a new Markdown file just because a topic needs notes. Extend the e
 
 ## Current production truth
 
-ComicPile deploys production from `main` on Vercel. The frontend is a static Vite build and the production workflow regenerates ingress, strips retired function entries, and deploys a single native Rust API handler (`api/native_roll.rs`) for `/api/*`. PostgreSQL is hosted by Neon and schema changes run through the Rust refinery runner (`native/migrate`). Pull requests are validated locally and in GitHub Actions; Vercel Preview environments are intentionally unsupported. Fly.io and Railway are historical deployment experiments, not current deployment targets.
+ComicPile deploys production from `main` on Vercel. The frontend is a static Vite build and the production workflow regenerates ingress, strips retired function entries, and deploys a single native Rust API handler (`api/native_api.rs`) for `/api/*`. PostgreSQL is hosted by Neon and schema changes run through the Rust refinery runner (`native/migrate`). Pull requests are validated locally and in GitHub Actions; Vercel Preview environments are intentionally unsupported. Fly.io and Railway are historical deployment experiments, not current deployment targets.
 
 
 
@@ -25,13 +25,13 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [SEO launch runbook](operations/SEO_LAUNCH_RUNBOOK.md): operator steps for Search Console ownership, sitemap submission, index inspection, baseline metrics, and legitimate off-site discovery.
 - [Agent engineering rules](../AGENTS.md): mandatory repository conventions for coding agents.
 - [Manual QA behavior inventory](manual-qa/README.md): agent-friendly workflows and expected outcomes for manual product QA.
+- [Comic-faced dice browser evidence](evidence/README-6044.md): issue #6044 Chromium WebGL fixture matrix and screenshots for the production dice renderer.
 - [Autonomous factory policy](./AUTONOMOUS_FACTORY_POLICY.md): canonical autonomous delivery lifecycle and merge policy.
 - [Issue execution protocol](ISSUE_EXECUTION_PROTOCOL.md): issue ownership, implementation, validation, and closure procedure.
 - [Factory GitHub visibility](./FACTORY_GITHUB_VISIBILITY.md): canonical factory labels and GitHub visibility rules.
 - [Historical changelog](changelog.md): frozen pre-release-ledger source retained for provenance and auditability.
 - [Release writer](RELEASE_WRITER.md): post-merge publication and reconciliation contract for the database release ledger.
 - [API documentation](API.md): REST API contracts and examples.
-- [Live v1 route census](api/LIVE_ROUTE_CENSUS.md): generated all-version route matrix, retirement owner cross-reference, and the CI drift-check command.
 - [Operational health](OPERATIONAL_HEALTH.md): native liveness, identity evidence, logging, and database-readiness checks.
 - [Reading List runtime](READING_LIST_RUNTIME.md): canonical reading order, Roll eligibility, manual Read/Rate, and current rollout-setting behavior.
 - [Reading List authoring](api/READING_LIST_AUTHORING.md): v2 write contract, graph validation, confirmation, and known cycle-response discrepancy.

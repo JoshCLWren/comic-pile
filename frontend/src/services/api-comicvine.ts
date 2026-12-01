@@ -1,3 +1,4 @@
+import type { components } from '../generated/openapi'
 import api from './api'
 
 /**
@@ -40,6 +41,15 @@ export interface ComicVineRelatedIssue {
 
 export interface ComicVineStoryArc {
   comicvine_arc_id: number
+  name: string
+  comicvine_url: string | null
+  related_issues: ComicVineRelatedIssue[]
+  total_related_count: number | null
+}
+
+export interface ComicVineRelatedDiscoveryGroup {
+  kind: 'character' | 'team' | 'creator'
+  entity_id: number
   name: string
   comicvine_url: string | null
   related_issues: ComicVineRelatedIssue[]
@@ -126,6 +136,9 @@ export interface ComicVineIssueIntelligence {
   store_date: string | null
   creators: ComicVineCreator[]
   story_arcs: ComicVineStoryArc[]
+  related_characters?: ComicVineRelatedDiscoveryGroup[]
+  related_teams?: ComicVineRelatedDiscoveryGroup[]
+  related_creators?: ComicVineRelatedDiscoveryGroup[]
   metadata_status?: string
   refresh_retry_after_seconds?: number | null
 }
@@ -211,33 +224,20 @@ export interface IssueIdentityResponse {
 }
 
 /**
- * Terminal outcome of one bounded ComicVine hydration attempt. The backend
- * contract (#5840) returns these instead of an open-ended queued state.
+ * Terminal outcome of one bounded ComicVine hydration attempt. Derived from
+ * the generated OpenAPI contract so the hand-written service can never drift
+ * from the Rust vocabulary (including `persist_failed`) again (#5923).
  */
 export type ComicVineHydrationOutcome =
-  | 'complete'
-  | 'no_credits'
-  | 'not_confirmed'
-  | 'provider_not_configured'
-  | 'provider_unavailable'
-  | 'rate_limited'
-  | 'timeout'
-  | 'invalid_response'
-  | 'persist_failed'
+  components['schemas']['MetadataHydrationOutcome']
 
-export interface MetadataRefreshResponse {
-  issue_id: number
-  refreshed: boolean
-  comicvine_issue_id: string | null
-  /**
-   * Absent on an older deployment. A response that still reports
-   * `refreshed: true` is a completed attempt whose truthful state comes from
-   * the scoped re-read; otherwise callers fall back to generic failure copy.
-   */
-  outcome?: ComicVineHydrationOutcome
-  /** Provider-requested delay before another explicit Retry, when throttled. */
-  retry_after_seconds?: number | null
-}
+/**
+ * The refresh response is the generated contract, not a tolerated subset: the
+ * backend always sends a terminal `outcome`, so callers may rely on it instead
+ * of inventing a queued state or an indefinite generic failure (#5923).
+ */
+export type MetadataRefreshResponse =
+  components['schemas']['MetadataRefreshResponse']
 
 export interface CanonicalCorrection {
   id: number
@@ -255,8 +255,10 @@ export interface MetadataCorrectionsResponse {
 }
 
 export const comicVineApi = {
-  getIssueIntelligence: (issueId: number) =>
-    api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`),
+  getIssueIntelligence: (issueId: number, includeRelated = false) =>
+    includeRelated
+      ? api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`, { params: { include_related: true } })
+      : api.get<ComicVineIssueIntelligence | null>(`/v2/issues/${issueId}/comicvine`),
   importIssue: (payload: ComicVineImportIssuePayload) =>
     api.post<ComicVineImportIssueResult, ComicVineImportIssuePayload>('/v2/comicvine/issues:import', payload),
   importSeries: (payload: ComicVineImportSeriesPayload) =>

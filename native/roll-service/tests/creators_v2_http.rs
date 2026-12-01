@@ -140,8 +140,8 @@ type Conn = deadpool_postgres::Object;
 async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Option<Value>) -> i32 {
     let manual = manual.unwrap_or_else(|| json!([]));
     conn.query_one(
-        "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, \
-         manual_creator_credits) VALUES ($1, 'Comic', 0, 1, 'active', $2, $3) RETURNING id",
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
+         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, $3) RETURNING id",
         &[&title, &user_id, &manual],
     )
     .await
@@ -522,4 +522,90 @@ async fn invalid_requests_map_to_validation_and_bad_request() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = send(&state, get("/api/v2/creators?limit=0", &token, &csrf)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// Seeds two comicvine identities per issue (a duplicate join: each issue is
+/// reachable through two confirmed mappings, each carrying two credits) and two
+/// rate events on one issue, then asserts the compare banner invariant
+/// `with_creator_metadata <= total` for every group (#3717).
+#[tokio::test]
+async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_joins() {
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-dupjoin-a").await;
+    let (token_b, csrf_b, user_b) = register_extra_user(&state, "crv2-dupjoin-b").await;
+    let conn = state.pool.get().await.unwrap();
+
+    let credits = json!([writer(100, "Writer One"), writer(200, "Writer Two")]);
+    let thread_a = thread(&conn, user_id, "Duplicate Join A", None).await;
+    // Rated, two identities x two credits, rated twice.
+    let rated_dup = issue(&conn, thread_a, "1", 1, "read").await;
+    credit_identity(&conn, rated_dup, "cv-dup-r1a", credits.clone()).await;
+    credit_identity(&conn, rated_dup, "cv-dup-r1b", credits.clone()).await;
+    rate(&conn, user_id, thread_a, rated_dup, 4.0).await;
+    rate(&conn, user_id, thread_a, rated_dup, 5.0).await;
+    // Rated, no creator metadata at all.
+    let rated_bare = issue(&conn, thread_a, "2", 2, "read").await;
+    rate(&conn, user_id, thread_a, rated_bare, 3.0).await;
+    // Read and unrated, duplicate join.
+    let read_dup = issue(&conn, thread_a, "3", 3, "read").await;
+    credit_identity(&conn, read_dup, "cv-dup-u1a", credits.clone()).await;
+    credit_identity(&conn, read_dup, "cv-dup-u1b", credits.clone()).await;
+    // Unread, duplicate join, plus one unread issue without metadata.
+    let unread_dup = issue(&conn, thread_a, "4", 4, "unread").await;
+    credit_identity(&conn, unread_dup, "cv-dup-u2a", credits.clone()).await;
+    credit_identity(&conn, unread_dup, "cv-dup-u2b", credits.clone()).await;
+    issue(&conn, thread_a, "5", 5, "unread").await;
+
+    // Reader B maps one unread issue to reader A's identity (shared catalog row).
+    let thread_b = thread(&conn, user_b, "Duplicate Join B", None).await;
+    let b_unread = issue(&conn, thread_b, "1", 1, "unread").await;
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
+         created_at, updated_at, evidence_json) \
+         SELECT $1, e.id, 'confirmed', NOW(), NOW(), '{}'::json \
+         FROM external_identities e WHERE e.external_id = 'cv-dup-u2a'",
+        &[&b_unread],
+    )
+    .await
+    .unwrap();
+
+    let path = "/api/v2/creators/compare?keys=creator:100,creator:200";
+    let (status, a) = send(&state, get(path, &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{a:?}");
+    let cov = &a["coverage"];
+    for (total, with) in [
+        ("rated_issues_total", "rated_issues_with_creator_metadata"),
+        (
+            "read_unrated_issues_total",
+            "read_unrated_issues_with_creator_metadata",
+        ),
+        ("unread_issues_total", "unread_issues_with_creator_metadata"),
+    ] {
+        assert!(
+            cov[with].as_i64().unwrap() <= cov[total].as_i64().unwrap(),
+            "{with} exceeds {total}: {cov:?}"
+        );
+    }
+    assert_eq!(cov["rated_issues_total"], 2, "{cov:?}");
+    assert_eq!(cov["rated_issues_with_creator_metadata"], 1, "{cov:?}");
+    assert_eq!(cov["read_unrated_issues_total"], 1, "{cov:?}");
+    assert_eq!(
+        cov["read_unrated_issues_with_creator_metadata"], 1,
+        "{cov:?}"
+    );
+    assert_eq!(cov["unread_issues_total"], 2, "{cov:?}");
+    assert_eq!(cov["unread_issues_with_creator_metadata"], 1, "{cov:?}");
+    assert_eq!(cov["ratings_complete"], false);
+    assert_eq!(cov["read_unrated_complete"], true);
+    assert_eq!(cov["upcoming_complete"], false);
+
+    // Reader B sees only their own library, and the shared identity does not
+    // leak A's counts or ratings.
+    let (status, b) = send(&state, get(path, &token_b, &csrf_b)).await;
+    assert_eq!(status, StatusCode::OK, "{b:?}");
+    let cov_b = &b["coverage"];
+    assert_eq!(cov_b["rated_issues_total"], 0, "{cov_b:?}");
+    assert_eq!(cov_b["rated_issues_with_creator_metadata"], 0, "{cov_b:?}");
+    assert_eq!(cov_b["read_unrated_issues_total"], 0, "{cov_b:?}");
+    assert_eq!(cov_b["unread_issues_total"], 1, "{cov_b:?}");
+    assert_eq!(cov_b["unread_issues_with_creator_metadata"], 1, "{cov_b:?}");
 }

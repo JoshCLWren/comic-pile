@@ -35,7 +35,7 @@ vi.mock('../services/api-roll', () => ({ rollApi: api.rollApi }))
 vi.mock('../services/api-queue', () => ({ queueApi: api.queueApi }))
 vi.mock('../services/api-undo', () => ({ undoApi: api.undoApi }))
 vi.mock('../services/api-sessions', () => ({ sessionApi: api.sessionApi }))
-vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), create: vi.fn(), get: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), bulkMarkRead: vi.fn(), bulkMarkUnread: vi.fn(), move: vi.fn(), reorder: vi.fn(), delete: vi.fn(), migrateThread: vi.fn(), setCurrentIssue: vi.fn(), getReaderContext: vi.fn() } }))
+vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn(), create: vi.fn(), get: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), bulkMarkRead: vi.fn(), bulkMarkUnread: vi.fn(), move: vi.fn(), reorder: vi.fn(), delete: vi.fn(), migrateThread: vi.fn(), getReaderContext: vi.fn() } }))
 vi.mock('../services/protectedRollMutationApi', () => ({ protectedRollMutationApi: protectedApi }))
 vi.mock('../services/rollBootstrapApi', () => ({ rollBootstrapApi: bootstrapApi }))
 const toast = createToastSpy()
@@ -54,7 +54,6 @@ beforeEach(() => {
   protectedApi.rate.mockResolvedValue({
     id: 1,
     title: 'Test',
-    format: 'issue',
     issues_remaining: 1,
     total_issues: 1,
     queue_position: 1,
@@ -209,7 +208,7 @@ describe('data hooks', () => {
       expect(hook.result.current.data).toEqual(initialData)
     })
 
-    const refetchData = { ...initialData, current_die: 8, roll_pool: [{ id: 1, title: 'Test', format: 'Comic' }] }
+    const refetchData = { ...initialData, current_die: 8, roll_pool: [{ id: 1, title: 'Test' }] }
     bootstrapApi.get.mockResolvedValueOnce(refetchData)
     let refetchResult: unknown
     await act(async () => { refetchResult = await hook.result.current.refetch() })

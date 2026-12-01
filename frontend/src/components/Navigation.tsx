@@ -31,6 +31,7 @@ type NavIconName =
   | 'new'
   | 'glossary'
   | 'identity-inbox'
+  | 'reader-stats'
   | 'more'
 
 interface NavItem {
@@ -53,6 +54,8 @@ const SECONDARY_NAV_ITEMS: NavItem[] = [
   // secondary list and the mobile More menu rather than crowding the phone
   // bottom bar with a sixth item.
   { path: '/creators', label: 'Creators', icon: 'creators', ariaLabel: 'Creators page' },
+  // #5694: Reading Stats is a reflection of History, not a fifth mobile tab.
+  { path: '/reader-stats', label: 'Reading Stats', icon: 'reader-stats', ariaLabel: 'Reading Stats page' },
   { path: '/whats-new', label: "What's new", icon: 'new', ariaLabel: "What's new page" },
   { path: '/glossary', label: 'Glossary', icon: 'glossary', ariaLabel: 'Glossary page' },
   { path: '/identity-inbox', label: 'Identity Inbox', icon: 'identity-inbox', ariaLabel: 'Identity Inbox page' },
@@ -119,6 +122,13 @@ function NavIcon({ name }: { name: NavIconName }) {
         <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H11a3 3 0 0 1 3 3v17a3 3 0 0 0-3-3H6.5A2.5 2.5 0 0 0 4 21.5v-17Z"></path>
         <path d="M20 4.5A2.5 2.5 0 0 0 17.5 2H14"></path>
         <path d="M20 4.5v17A2.5 2.5 0 0 0 17.5 19H14"></path>
+      </>
+    ),
+    'reader-stats': (
+      <>
+        <rect x="3" y="14" width="4" height="7" rx="1"></rect>
+        <rect x="10" y="9" width="4" height="12" rx="1"></rect>
+        <rect x="17" y="4" width="4" height="17" rx="1"></rect>
       </>
     ),
     'identity-inbox': (
@@ -265,7 +275,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   return (
     <>
       <nav
-        className={`sticky top-0 z-40 hidden h-screen flex-col border-r border-[var(--theme-border)] bg-[var(--theme-bg-panel)] transition-[width] duration-200 md:flex ${
+        className={`sticky top-0 z-40 hidden h-screen flex-col border-r border-[var(--theme-border)] bg-[var(--theme-bg-nav)] transition-[width] duration-200 md:flex ${
           collapsed ? 'w-16' : 'w-72'
         }`}
         role="navigation"
@@ -353,7 +363,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
                   belong to destructive outcomes, not to simply exiting. */}
               <button
                 onClick={handleLogout}
-                className="mt-2 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-left text-xs font-medium text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
+                className="action-quiet mt-2 w-full rounded-lg px-3 py-1.5 text-left text-xs font-medium"
                 aria-label="Log out"
               >
                 Log out
@@ -390,7 +400,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             ref={moreMenuRef}
             id="secondary-navigation"
             aria-label="More pages"
-            className="fixed bottom-[calc(var(--mobile-nav-height)+0.5rem+env(safe-area-inset-bottom))] right-3 w-56 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)] p-2 shadow-2xl md:bottom-24 md:right-6"
+            className="fixed bottom-[calc(var(--mobile-nav-height)+0.5rem+env(safe-area-inset-bottom))] right-3 w-56 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-nav)] p-2 shadow-2xl md:bottom-24 md:right-6"
           >
           {visibleSecondaryNavItems.map((item) => (
             <Link

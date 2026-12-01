@@ -123,8 +123,8 @@ async fn seed_thread_issue(
 ) {
     let conn = db::checkout(state).await.expect("seed connection");
     conn.batch_execute(&format!(
-        "INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status)
-         VALUES ({thread_id}, {user_id}, '{title}', 'Comic', 2, 1, 'active');
+        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
+         VALUES ({thread_id}, {user_id}, '{title}', 2, 1, 'active');
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES ({issue_id}, {thread_id}, '{number}', 'unread', NOW(), 1);"
     ))
@@ -563,7 +563,6 @@ async fn empty_plan_reader_opens_as_editable_without_recovery_409() {
     assert_eq!(status, StatusCode::OK, "{reader}");
     assert_eq!(reader["plan_id"], plan_id, "{reader}");
     assert_eq!(reader["name"], "QA empty plan", "{reader}");
-    assert_eq!(reader["execution_mode"], "legacy", "{reader}");
     assert_eq!(reader["ordering_mode"], "informational", "{reader}");
     assert_eq!(reader["progress"]["total_issues"], 0, "{reader}");
     assert_eq!(reader["progress"]["read_issues"], 0, "{reader}");
@@ -611,7 +610,6 @@ async fn empty_plan_reader_opens_as_editable_without_recovery_409() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reopened}");
-    assert_eq!(reopened["execution_mode"], "legacy", "{reopened}");
     assert_eq!(reopened["progress"]["total_issues"], 1, "{reopened}");
     assert_eq!(
         reopened["lanes"].as_array().map(Vec::len),
@@ -695,7 +693,6 @@ async fn strict_plan_linked_to_loose_list_keeps_explicit_ordering_mode() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(reader["execution_mode"], "option_e", "{reader}");
     assert_eq!(reader["ordering_mode"], "strict_sequential", "{reader}");
     // Availability is still projected by the linked loose List, not the mode
     // we display for the plan.
@@ -760,7 +757,6 @@ async fn strict_legacy_plan_keeps_explicit_ordering_mode_without_list() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader}");
-    assert_eq!(reader["execution_mode"], "legacy", "{reader}");
     assert_eq!(reader["ordering_mode"], "strict_sequential", "{reader}");
     assert_eq!(reader["available_now"], json!([]), "{reader}");
     assert_eq!(reader["blocked_next"], json!([]), "{reader}");

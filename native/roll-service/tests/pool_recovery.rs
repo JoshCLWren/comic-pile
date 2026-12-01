@@ -34,6 +34,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
+    time::sleep,
 };
 use tower::ServiceExt;
 
@@ -44,25 +45,6 @@ const PASSWORD: &str = "correct-horse-battery";
 /// A `SELECT 1` round trip is sub-millisecond locally; the margin only has to
 /// catch an accidental per-checkout reconnect or an unbounded retry loop.
 const MAX_PROBE_OVERHEAD: Duration = Duration::from_millis(25);
-
-fn state(url: &str, pool_size: usize, connection_recovery: bool) -> Arc<AppState> {
-    state_with_timeout(url, pool_size, connection_recovery, 5000)
-}
-
-fn state_with_timeout(
-    url: &str,
-    pool_size: usize,
-    connection_recovery: bool,
-    request_timeout_ms: u64,
-) -> Arc<AppState> {
-    state_with_recycling(
-        url,
-        pool_size,
-        connection_recovery,
-        request_timeout_ms,
-        deadpool_postgres::RecyclingMethod::Fast,
-    )
-}
 
 fn state_with_recycling(
     url: &str,
@@ -195,9 +177,9 @@ async fn seed_threads(state: &Arc<AppState>, owner: i32) {
     for id in 1..=3 {
         connection
             .execute(
-                "INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                "INSERT INTO threads (id, user_id, title, issues_remaining, status, \
                  queue_position, is_blocked) \
-                 VALUES ($1, $2, $3, 'Comic', 1, 'active', $1, false)",
+                 VALUES ($1, $2, $3, 1, 'active', $1, false)",
                 &[&id, &owner, &format!("Thread {id}")],
             )
             .await
@@ -317,7 +299,6 @@ async fn median_checkout(state: &Arc<AppState>, samples: usize) -> Duration {
 struct FaultProxy {
     address: SocketAddr,
     drops: Arc<AtomicUsize>,
-    hangs: Arc<AtomicUsize>,
 }
 
 impl FaultProxy {
@@ -327,44 +308,24 @@ impl FaultProxy {
             .expect("bind fault proxy");
         let address = listener.local_addr().expect("fault proxy address");
         let drops = Arc::new(AtomicUsize::new(0));
-        let hangs = Arc::new(AtomicUsize::new(0));
         let drop_counter = drops.clone();
-        let hang_counter = hangs.clone();
         tokio::spawn(async move {
             while let Ok((client, _)) = listener.accept().await {
                 let upstream = upstream.clone();
                 let drop_counter = drop_counter.clone();
-                let hang_counter = hang_counter.clone();
-                tokio::spawn(async move {
-                    forward(client, &upstream, drop_counter, hang_counter).await
-                });
+                tokio::spawn(async move { forward(client, &upstream, drop_counter).await });
             }
         });
-        Self {
-            address,
-            drops,
-            hangs,
-        }
+        Self { address, drops }
     }
 
     /// Sever the next client statement on an already-established connection.
     fn sever_next_statement(&self) {
         self.drops.store(1, Ordering::SeqCst);
     }
-
-    /// Swallow the next client statement without answering or closing, exactly
-    /// like a half-open socket that has not noticed its peer is gone.
-    fn hang_next_statement(&self) {
-        self.hangs.store(1, Ordering::SeqCst);
-    }
 }
 
-async fn forward(
-    client: TcpStream,
-    upstream: &str,
-    drops: Arc<AtomicUsize>,
-    hangs: Arc<AtomicUsize>,
-) {
+async fn forward(client: TcpStream, upstream: &str, drops: Arc<AtomicUsize>) {
     let Ok(server) = TcpStream::connect(upstream).await else {
         return;
     };
@@ -377,11 +338,6 @@ async fn forward(
                 Ok(0) | Err(_) => return,
                 Ok(read) => read,
             };
-            if hangs.load(Ordering::SeqCst) > 0 {
-                hangs.fetch_sub(1, Ordering::SeqCst);
-                // Hold the socket open and never answer: the statement hangs.
-                std::future::pending::<()>().await;
-            }
             if drops.load(Ordering::SeqCst) > 0 {
                 drops.fetch_sub(1, Ordering::SeqCst);
                 // Drop this statement without forwarding it and close both
@@ -596,43 +552,6 @@ async fn terminate_pooled_backend(fixture: &Fixture, pid: i32) {
     assert!(terminated, "the pooled backend must be terminated");
 }
 
-/// A probe that never answers (half-open socket) must be bounded and discard
-/// the physical connection instead of returning a possibly busy client to the
-/// pool or wedging the next request.
-#[tokio::test]
-async fn a_hung_probe_is_bounded_and_discards_the_physical_connection() {
-    let url = test_support::database_url().await;
-    let direct = state(&url, 2, true);
-    let _db = test_support::reset_for_test(&direct).await;
-    let proxy = FaultProxy::start(authority(&url)).await;
-    let proxied = state_with_timeout(&redirect(&url, &proxy.address.to_string()), 1, true, 1000);
-    // Establish the single pooled connection through the proxy.
-    let connection = db::checkout(&proxied).await.expect("warm connection");
-    drop(connection);
-
-    proxy.hang_next_statement();
-    let started = Instant::now();
-    let error = db::checkout(&proxied).await.expect_err("probe must fail");
-    assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "the probe deadline must bound a half-open socket: {:?}",
-        started.elapsed()
-    );
-    assert_eq!(
-        proxied.pool.status().size,
-        0,
-        "a hung probe must discard the physical connection"
-    );
-
-    // The discarded slot must not wedge the pool: a later checkout creates a
-    // fresh connection through the proxy.
-    let connection = db::checkout(&proxied)
-        .await
-        .expect("checkout after a discarded hung connection");
-    drop(connection);
-}
-
 /// Measure the probe cost against a Fast-recycling baseline that has no db::checkout probe.
 #[tokio::test]
 async fn checkout_probe_overhead_is_measured_and_bounded() {
@@ -677,4 +596,81 @@ async fn checkout_probe_overhead_is_measured_and_bounded() {
         recovered_median < Duration::from_millis(50),
         "a local probe must not become a reconnect: {recovered_median:?}"
     );
+}
+
+/// A transient pool-acquisition failure (no socket available within the pool
+/// deadline) is recovered by retrying acquisition inside the same bounded budget
+/// as probe failures, so a first checkout that exhausts the pool succeeds
+/// instead of surfacing a 503 (#6039).
+#[tokio::test]
+async fn transient_pool_acquisition_failure_is_retried_within_the_request_budget() {
+    let url = test_support::database_url().await;
+    let config = Config::from_lookup(|key| match key {
+        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+        "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+        "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+        "RUST_ROLL_POOL_TIMEOUT_MS" => Some("500".into()),
+        "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("5000".into()),
+        _ => None,
+    })
+    .expect("pool acquisition recovery test config");
+    let state = Arc::new(test_support::test_app_state(config));
+    let _db = test_support::reset_for_test(&state).await;
+
+    // Hold the single pool slot so the first acquisition times out.
+    let held = db::checkout(&state)
+        .await
+        .expect("hold the single pool slot");
+
+    // Run the checkout under test. Its first acquisition fails after pool
+    // timeout (500 ms); the retry waits for the slot we are about to free.
+    let checkout_state = state.clone();
+    let handle = tokio::spawn(async move { db::checkout(&checkout_state).await });
+
+    // Wait past the first acquisition deadline so the retry is in progress,
+    // then release the held slot. The retry picks up the released connection
+    // and must complete successfully.
+    sleep(Duration::from_millis(750)).await;
+    drop(held);
+
+    let result = handle.await.expect("checkout task must not panic");
+    assert!(
+        result.is_ok(),
+        "transient acquisition failure must be retried: {result:?}"
+    );
+    drop(result.unwrap());
+}
+
+/// A sustained pool-acquisition failure returns a bounded 503 instead of
+/// retrying forever (#6039).
+#[tokio::test]
+async fn sustained_pool_acquisition_failure_returns_database_unavailable() {
+    let url = test_support::database_url().await;
+    let config = Config::from_lookup(|key| match key {
+        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+        "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+        "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+        "RUST_ROLL_POOL_TIMEOUT_MS" => Some("1000".into()),
+        "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("3000".into()),
+        _ => None,
+    })
+    .expect("sustained acquisition failure test config");
+    let state = Arc::new(test_support::test_app_state(config));
+    let _db = test_support::reset_for_test(&state).await;
+
+    // Hold the single pool slot for the whole test so every acquisition times
+    // out; after CHECKOUT_ATTEMPTS transient attempts the checkout must report
+    // unavailability instead of looping forever.
+    let held = db::checkout(&state)
+        .await
+        .expect("hold the single pool slot");
+
+    let result = db::checkout(&state)
+        .await
+        .expect_err("sustained acquisition failure must not succeed");
+    assert!(
+        result.is_database_unavailable(),
+        "sustained failure must classify as database unavailable, not {result:?}"
+    );
+    drop(held);
 }

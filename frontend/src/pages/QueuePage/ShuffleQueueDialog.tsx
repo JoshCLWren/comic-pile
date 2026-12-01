@@ -56,7 +56,7 @@ export default function ShuffleQueueDialog({
             type="button"
             onClick={onCancel}
             disabled={isPending}
-            className="min-h-11 sm:min-h-9 rounded-lg border border-[var(--theme-border)] px-4 py-2 text-sm font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors disabled:opacity-50"
+            className="action-quiet min-h-11 sm:min-h-9 rounded-lg px-4 py-2 text-sm font-bold"
           >
             Cancel
           </button>
@@ -65,7 +65,7 @@ export default function ShuffleQueueDialog({
             onClick={onConfirm}
             disabled={isPending}
             data-testid="confirm-shuffle-queue"
-            className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors disabled:opacity-50"
+            className="action-quiet action-quiet-emphasis min-h-11 sm:min-h-9 rounded-lg px-4 py-2 text-sm font-black"
           >
             {isPending ? 'Shuffling...' : 'Shuffle Queue'}
           </button>

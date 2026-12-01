@@ -28,6 +28,7 @@ export const routeModules = {
   creatorComparison: () => import('../pages/CreatorComparisonPage'),
   creators: () => import('../pages/CreatorsPage'),
   history: () => import('../pages/HistoryPage'),
+  readerStats: () => import('../pages/ReaderStatsPage'),
   session: () => import('../pages/SessionPage'),
   crossovers: () => import('../pages/CrossoversPage'),
   crossoverDetail: () => import('../pages/CrossoverDetailPage'),

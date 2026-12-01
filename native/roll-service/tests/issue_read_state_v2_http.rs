@@ -166,9 +166,9 @@ async fn series(
     let unread = issues.iter().filter(|(_, st)| *st == "unread").count() as i32;
     let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id,
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id,
                                   total_issues, reading_progress)
-             VALUES ($1, 'Comic', $2, $3, $4, $5, $6, $7) RETURNING id",
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
             &[
                 &title,
                 &unread,
@@ -2012,4 +2012,62 @@ async fn bulk_unread_undo_restores_the_recorded_read_timestamp() {
     assert!(history
         .iter()
         .any(|e| e.0 == "issue_read" && e.3 == Some(issues[0])));
+}
+
+#[tokio::test]
+async fn foreign_reader_cannot_create_or_mark_read_migration_sequence() {
+    // #5707 R3: the retired migration composes POST /v2/threads/{id}/issues
+    // and POST /v2/issue-read-markers. A second account must get 404 for each
+    // step of that sequence on another user's thread, with no state change.
+    let (state, _token, _csrf, user_id, _guard) = setup_user("irs-migrate-deny").await;
+    let (_t2, _c2, user2) = register_extra_user(&state, "irs-migrate-deny2").await;
+    let conn = state.pool.get().await.unwrap();
+    let (thread_id, ids) = series(
+        &conn,
+        user_id,
+        "Private",
+        1,
+        "active",
+        &[("1", "unread"), ("2", "unread"), ("3", "unread")],
+    )
+    .await;
+    let before = thread_row(&conn, thread_id).await;
+    let before_states = [
+        issue_state(&conn, ids[0]).await,
+        issue_state(&conn, ids[1]).await,
+        issue_state(&conn, ids[2]).await,
+    ];
+
+    let (foreign_token, foreign_csrf, _) = register_extra_user(&state, "irs-migrate-deny3").await;
+
+    let (status, body) = send(
+        &state,
+        post(
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &foreign_token,
+            &foreign_csrf,
+            Some(json!({"issue_range": "4-6"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+
+    let (status, body) = send(
+        &state,
+        post(
+            "/api/v2/issue-read-markers",
+            &foreign_token,
+            &foreign_csrf,
+            Some(json!({"issue_ids": [ids[0], ids[1]]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+
+    assert_eq!(thread_row(&conn, thread_id).await, before);
+    assert_eq!(issue_state(&conn, ids[0]).await, before_states[0]);
+    assert_eq!(issue_state(&conn, ids[1]).await, before_states[1]);
+    assert_eq!(issue_state(&conn, ids[2]).await, before_states[2]);
+    assert!(events(&conn, user_id).await.is_empty());
+    assert!(events(&conn, user2).await.is_empty());
 }

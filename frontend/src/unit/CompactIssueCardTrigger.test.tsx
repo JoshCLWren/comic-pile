@@ -16,6 +16,7 @@ const card: IssueCard = {
   comicvine_issue_id: '4000-9',
   cover_image_url: 'https://comicvine.gamespot.com/a/uploads/original/hellboy9.jpg',
 }
+const compactCover = 'https://comicvine.gamespot.com/a/uploads/scale_small/hellboy9.jpg'
 const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 const patchIssue = vi.spyOn(issueCardsApi, 'patchIssue')
 
@@ -46,12 +47,12 @@ describe('compact shared issue entry across dense lists', () => {
     expect(fetchCards).not.toHaveBeenCalled()
   })
 
-  it('uses the owning list batch, renders exact cover, and opens the shared card without a second request', async () => {
+  it('uses the owning list batch, renders the small cover variant, and opens the shared card without a second request', async () => {
     setup(<CompactIssueCardTrigger
       issueId={37} card={card} threadTitle="stale title" issueNumber="1" status="unread"
     />)
     expect(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('img', { name: 'Cover for Hellboy #9' })).toHaveAttribute('src', card.cover_image_url)
+    expect(screen.getByRole('img', { name: 'Cover for Hellboy #9' })).toHaveAttribute('src', compactCover)
     expect(fetchCards).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
     expect(screen.getByTestId('comic-issue-card')).toBeVisible()
@@ -68,7 +69,7 @@ describe('compact shared issue entry across dense lists', () => {
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([37]))
-    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', card.cover_image_url)
+    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
   })
 
@@ -105,7 +106,7 @@ describe('compact shared issue entry across dense lists', () => {
     )
     const { rerender } = render(row(37, 'Hellboy', '9'))
     await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
-    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', card.cover_image_url)
+    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
     rerender(row(38, 'B.P.R.D.', 'Annual 2'))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([38]))
     expect(screen.getByRole('button', { name: 'Reading and mapping actions for B.P.R.D. #Annual 2' })).toBeEnabled()
@@ -122,7 +123,7 @@ describe('compact shared issue entry across dense lists', () => {
     expect(alert).toHaveTextContent('Metadata temporarily unavailable')
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', card.cover_image_url)
+    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
   })
 
   it('opens rating without writing; saving delegates to direct issue command', async () => {

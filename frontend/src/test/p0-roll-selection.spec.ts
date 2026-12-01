@@ -32,7 +32,6 @@ test.describe('ROLL-001: Roll selection', () => {
     const page = authenticatedPage
     await createThread(page, {
       title: 'Roll Die Thread',
-      format: 'Issue',
       issues_remaining: 3,
       total_issues: 3,
     })
@@ -49,7 +48,6 @@ test.describe('ROLL-001: Roll selection', () => {
     const page = authenticatedPage
     await createThread(page, {
       title: 'Rolled Thread',
-      format: 'Issue',
       issues_remaining: 5,
       total_issues: 5,
     })
@@ -69,7 +67,6 @@ test.describe('ROLL-001: Roll selection', () => {
     const page = authenticatedPage
     await createThread(page, {
       title: 'Rating Target Thread',
-      format: 'Comic',
       issues_remaining: 4,
       total_issues: 4,
     })
@@ -89,7 +86,6 @@ test.describe('ROLL-001: Roll selection', () => {
     const page = authenticatedPage
     await createThread(page, {
       title: 'Die Selector Thread',
-      format: 'Issue',
       issues_remaining: 2,
       total_issues: 2,
     })
@@ -131,19 +127,20 @@ test.describe('ROLL-001: Roll selection', () => {
     const ledger = startRequestLedger(page)
     await createThread(page, {
       title: 'Move To Front Alpha',
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
     const beta = await createThread(page, {
       title: 'Move To Front Beta',
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
 
     await gotoRollPage(page)
-    const poolRows = page.locator('[data-roll-pool] [data-roll-face][role="button"]')
+    // The permanent board is retired (#6045); eligible faces are reached
+    // through the compact candidate picker, which never issues a roll itself.
+    await page.getByTestId('roll-candidates-trigger').click()
+    const poolRows = page.getByTestId('roll-candidates-dialog').locator('[data-roll-face]')
     await expect(poolRows).toHaveCount(2)
 
     // Baselines before the user action, so the cold-load and any die warm-up
@@ -160,8 +157,12 @@ test.describe('ROLL-001: Roll selection', () => {
     const sheet = page.getByRole('dialog')
     await expect(sheet).toBeVisible()
     await sheet.getByRole('button', { name: /Move to Front/ }).click()
+    await expect(sheet).toBeHidden({ timeout: 15000 })
+    // The picker closes when it hands off to the shared action sheet; reopen
+    // it to observe the settled authoritative order.
+    await page.getByTestId('roll-candidates-trigger').click()
     await expect(poolRows.first()).toContainText('Move To Front Beta', { timeout: 15000 })
-    await expect(sheet).toBeHidden()
+    await page.keyboard.press('Escape')
     await expect(page.getByText(/the roll pool did not refresh/i)).not.toBeVisible()
     await expect(
       page.getByText(/failed to move series to front/i),
@@ -184,20 +185,22 @@ test.describe('ROLL-001: Roll selection', () => {
     const ledger = startRequestLedger(page)
     await createThread(page, {
       title: 'Shuffle Pool Alpha',
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
     await createThread(page, {
       title: 'Shuffle Pool Beta',
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
 
     await gotoRollPage(page)
-    const poolRows = page.locator('[data-roll-pool] [data-roll-face][role="button"]')
+    // The permanent board is retired (#6045); eligible faces are reached
+    // through the compact candidate picker, which never issues a roll itself.
+    await page.getByTestId('roll-candidates-trigger').click()
+    const poolRows = page.getByTestId('roll-candidates-dialog').locator('[data-roll-face]')
     await expect(poolRows).toHaveCount(2)
+    await page.keyboard.press('Escape')
 
     const before = {
       bootstrap: ledger.count('GET', '/api/v2/roll/bootstrap'),
@@ -218,6 +221,7 @@ test.describe('ROLL-001: Roll selection', () => {
     // repopulated pool (the reorder itself is deliberately order-agnostic).
     await confirmDialog.getByTestId('confirm-shuffle-queue').click()
     await expect(confirmDialog).toBeHidden({ timeout: 15000 })
+    await page.getByTestId('roll-candidates-trigger').click()
     await expect(poolRows).toHaveCount(2)
     await expect(page.getByTestId('shuffle-queue-error')).not.toBeVisible()
 

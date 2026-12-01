@@ -33,7 +33,12 @@ pub struct BulkQueueExclusionRequest {
     /// Owned thread IDs to remove from the active queue.
     pub thread_ids: Vec<i32>,
     /// Container the removal was initiated from.
-    pub source: QueueExclusionSource,
+    ///
+    /// Omitted for a direct single-thread "Remove from Queue" action. The
+    /// exclusion is still durable and reader-owned, but no container
+    /// provenance group is invented for it (#5704).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<QueueExclusionSource>,
 }
 
 /// Persisted exclusion group returned after a bulk removal.
@@ -151,6 +156,66 @@ async fn renormalize_active_queue(
     Ok(())
 }
 
+/// Exclude reader-owned threads without inventing container provenance.
+///
+/// Caller must hold the per-reader queue advisory lock. Every requested id is
+/// locked and validated before the set-based write, so a missing/foreign id is
+/// indistinguishable from another missing id and no row is mutated on failure.
+/// Exclusion deliberately does not touch `is_blocked`: it is distinct from
+/// prerequisite blocking.
+async fn exclude_manual_locked(
+    transaction: &deadpool_postgres::Transaction<'_>,
+    user_id: i32,
+    thread_ids: &[i32],
+) -> Result<Vec<i32>, ApiError> {
+    let rows = transaction
+        .query(
+            "SELECT id, status FROM threads \
+             WHERE user_id = $1 AND id = ANY($2::int[]) \
+             ORDER BY id FOR UPDATE",
+            &[&user_id, &thread_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+
+    // Normalization removes duplicates, so the owned row count must match the
+    // requested set exactly. Missing and foreign ids return the same 404.
+    if rows.len() != thread_ids.len() {
+        return Err(ApiError::NotFound("Requested thread not found".to_string()));
+    }
+
+    let mut active_ids = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let id: i32 = row.get(0);
+        match row.get::<_, &str>(1) {
+            "active" => active_ids.push(id),
+            "excluded" => {}
+            _ => {
+                return Err(bad_request(&format!(
+                    "Thread {id} is not active and cannot be excluded"
+                )))
+            }
+        }
+    }
+
+    // Repeating a direct exclusion is an idempotent no-op: no group, no write.
+    if active_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    transaction
+        .execute(
+            "UPDATE threads SET status = 'excluded', queue_position = 0, \
+                    queue_position_is_manual = false, queue_exclusion_group_id = NULL \
+             WHERE user_id = $1 AND id = ANY($2::int[]) AND status = 'active'",
+            &[&user_id, &active_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    renormalize_active_queue(transaction, user_id).await?;
+    Ok(active_ids)
+}
+
 /// Recompute issue counters for the given excluded thread IDs and restore them
 /// to active/completed in one set-based write. Caller must hold the per-reader
 /// queue advisory lock and have locked the candidate rows.
@@ -247,19 +312,30 @@ async fn restore_locked_excluded_ids(
     Ok(restored_thread_ids)
 }
 
-/// Bulk-exclude active threads from the queue in one set-based write.
+/// Exclude active threads from the queue in one set-based write.
 ///
-/// Only owned threads currently in `active` queue status are excluded; ids that
-/// are missing, foreign, already excluded, or not active are ignored so the
-/// operation is tolerant of stale selections. When no active threads remain to
-/// exclude, no group is created and an empty result is returned.
+/// With a `source`, this is a container bulk action: missing, foreign,
+/// already-excluded and non-active ids remain tolerated stale selections and a
+/// provenance group is created when anything was excluded. With `source`
+/// omitted, this is a direct per-thread removal: every id must be owned and
+/// valid before the write, and no provenance group is invented.
 pub async fn bulk_exclude(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Json(request): Json<BulkQueueExclusionRequest>,
 ) -> Result<Json<BulkQueueExclusionResponse>, ApiError> {
-    validate_source(&request.source)?;
+    let source = match request.source.as_ref() {
+        Some(source) => {
+            validate_source(source)?;
+            Some(source)
+        }
+        None => None,
+    };
+    let manual = source.is_none();
     validate_thread_id_count(request.thread_ids.len())?;
+    if manual && request.thread_ids.iter().any(|id| *id <= 0) {
+        return Err(ApiError::NotFound("Requested thread not found".to_string()));
+    }
     let thread_ids = normalize_thread_ids(request.thread_ids);
     if thread_ids.is_empty() {
         return Err(bad_request(
@@ -270,6 +346,16 @@ pub async fn bulk_exclude(
     let mut connection = db::checkout(&state).await?;
     let transaction = connection.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&transaction, user.id()).await?;
+
+    if manual {
+        let excluded_thread_ids =
+            exclude_manual_locked(&transaction, user.id(), &thread_ids).await?;
+        transaction.commit().await.map_err(db::query_error)?;
+        return Ok(Json(BulkQueueExclusionResponse {
+            group: None,
+            excluded_thread_ids,
+        }));
+    }
 
     // Lock the owned active candidates so concurrent writers serialize on the
     // same rows after the per-reader queue advisory lock.
@@ -292,18 +378,16 @@ pub async fn bulk_exclude(
         }));
     }
 
+    let Some(source) = source else {
+        return Err(bad_request("source is required for bulk exclusion"));
+    };
     let group_row = transaction
         .query_one(
             "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) \
              VALUES ($1, $2, $3, $4) \
              RETURNING id, source_kind, source_id, source_name, \
                        to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
-            &[
-                &user.id(),
-                &request.source.kind,
-                &request.source.id,
-                &request.source.name.trim(),
-            ],
+            &[&user.id(), &source.kind, &source.id, &source.name.trim()],
         )
         .await
         .map_err(db::query_error)?;
@@ -474,3 +558,38 @@ pub async fn restore_group(
         restored_thread_ids,
     }))
 }
+
+/// Documentation-only operation for the canonical queue-exclusion Create path.
+///
+/// `source` is optional in the published request schema: omitting it selects
+/// the strict single-thread removal contract rather than a container bulk
+/// exclusion (#5704).
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusions",
+    tag = "queue-exclusions",
+    operation_id = "bulk_exclude",
+    request_body = BulkQueueExclusionRequest,
+    responses(
+        (status = 200, description = "Excluded thread ids and optional provenance group", body = BulkQueueExclusionResponse),
+        (status = 400, description = "Invalid input or non-active requested thread"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Requested thread not found for this reader")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+fn bulk_exclude_documentation() {}
+
+/// Generated contract for the native queue-exclusion family.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(bulk_exclude_documentation),
+    components(schemas(
+        QueueExclusionSource,
+        BulkQueueExclusionRequest,
+        QueueExclusionGroup,
+        BulkQueueExclusionResponse
+    ))
+)]
+pub struct QueueExclusionsApi;

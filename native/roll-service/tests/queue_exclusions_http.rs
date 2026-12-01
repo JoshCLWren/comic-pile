@@ -142,12 +142,71 @@ fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>
 }
 
 async fn insert_thread(ctx: &Ctx, title: &str, position: i32, status: &str) -> i32 {
-    let client = ctx.state.pool.get().await.unwrap();
+    insert_thread_for_user(&ctx.state, ctx.user_id, title, position, status).await
+}
+
+async fn insert_thread_for_user(
+    state: &Arc<AppState>,
+    user_id: i32,
+    title: &str,
+    position: i32,
+    status: &str,
+) -> i32 {
+    let client = state.pool.get().await.unwrap();
     client
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, $2, 'comic', 3, $3, $4, NOW()) RETURNING id",
-            &[&ctx.user_id, &title, &position, &status],
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, $2, 3, $3, $4, NOW()) RETURNING id",
+            &[&user_id, &title, &position, &status],
+        )
+        .await
+        .unwrap()
+        .get(0)
+}
+
+struct ThreadCounters<'a> {
+    total_issues: Option<i32>,
+    issues_remaining: i32,
+    reading_progress: &'a str,
+    is_blocked: bool,
+}
+
+async fn insert_thread_with_counters(
+    state: &Arc<AppState>,
+    user_id: i32,
+    title: &str,
+    position: i32,
+    counters: ThreadCounters<'_>,
+) -> i32 {
+    let client = state.pool.get().await.unwrap();
+    client
+        .query_one(
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, \
+                    status, created_at, total_issues, reading_progress, is_blocked) \
+             VALUES ($1, $2, $4, $3, 'active', NOW(), $5, $6, $7) RETURNING id",
+            &[
+                &user_id,
+                &title,
+                &position,
+                &counters.issues_remaining,
+                &counters.total_issues,
+                &counters.reading_progress,
+                &counters.is_blocked,
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0)
+}
+
+async fn insert_issue(state: &Arc<AppState>, thread_id: i32, number: i32, status: &str) -> i32 {
+    let client = state.pool.get().await.unwrap();
+    let issue_number = number.to_string();
+    client
+        .query_one(
+            "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+             VALUES ($1, $2, $3, $4, NOW()) RETURNING id",
+            &[&thread_id, &issue_number, &number, &status],
         )
         .await
         .unwrap()
@@ -661,4 +720,408 @@ async fn concurrent_bulk_restore_and_single_restore_serialize_consistently() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["threads"].as_array().unwrap().len(), 0, "{body:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manual_exclude_persists_without_group_and_is_idempotent() {
+    let ctx = setup("qexman").await;
+    let excluded = insert_thread(&ctx, "Direct", 1, "active").await;
+    let remaining = insert_thread(&ctx, "Still active", 2, "active").await;
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE threads SET is_blocked = true WHERE id = $1",
+            &[&excluded],
+        )
+        .await
+        .unwrap();
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({ "thread_ids": [excluded] })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["excluded_thread_ids"], json!([excluded]));
+    assert!(body["group"].is_null(), "{body:?}");
+
+    let row = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT status, queue_position, queue_position_is_manual, \
+                    queue_exclusion_group_id, is_blocked FROM threads WHERE id = $1",
+            &[&excluded],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, &str>(0), "excluded");
+    assert_eq!(row.get::<_, i32>(1), 0);
+    assert!(!row.get::<_, bool>(2));
+    assert!(row.get::<_, Option<i32>>(3).is_none());
+    assert!(row.get::<_, bool>(4), "exclusion must not clear is_blocked");
+
+    let group_count: i64 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*)::bigint FROM queue_exclusion_groups WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(group_count, 0);
+
+    // The surviving active thread is renormalized into the vacated position.
+    let position: i32 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT queue_position FROM threads WHERE id = $1",
+            &[&remaining],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(position, 1);
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({ "thread_ids": [excluded] })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["excluded_thread_ids"], json!([]));
+    assert!(body["group"].is_null(), "{body:?}");
+
+    let status: String = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&excluded])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(status, "excluded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manual_exclude_rejects_missing_and_foreign_ids_without_mutation() {
+    let ctx = setup("qex404").await;
+    let mine = insert_thread(&ctx, "Mine", 1, "active").await;
+    let (_foreign_token, _foreign_csrf, foreign_user) =
+        register_user(&ctx.state, &format!("foreign-{}", unique_suffix())).await;
+    let foreign = insert_thread_for_user(&ctx.state, foreign_user, "Foreign", 1, "active").await;
+    let missing = i32::MAX;
+
+    for ids in [vec![missing], vec![foreign]] {
+        let (status, body) = send(
+            &ctx.state,
+            authed(
+                "POST",
+                "/api/v2/queue-exclusions",
+                &ctx.token,
+                &ctx.csrf,
+                Some(json!({ "thread_ids": ids })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+    }
+
+    for thread_id in [mine, foreign] {
+        let status: String = ctx
+            .state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one("SELECT status FROM threads WHERE id = $1", &[&thread_id])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(status, "active", "thread {thread_id} must be unchanged");
+    }
+
+    // Provenance-backed bulk exclusion keeps its tolerant stale-id behavior.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({
+                "thread_ids": [missing],
+                "source": { "kind": "reading_list", "id": 9, "name": "Stale" }
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["excluded_thread_ids"], json!([]));
+    assert!(body["group"].is_null(), "{body:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manual_exclude_rejects_completed_thread_without_partial_mutation() {
+    let ctx = setup("qexbad").await;
+    let active = insert_thread(&ctx, "Active", 1, "active").await;
+    let completed = insert_thread(&ctx, "Completed", 0, "completed").await;
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({ "thread_ids": [active, completed] })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+
+    let rows = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT id, status, queue_position FROM threads WHERE id = ANY($1::int[]) ORDER BY id",
+            &[&vec![active, completed]],
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].get::<_, i32>(0), active);
+    assert_eq!(rows[0].get::<_, &str>(1), "active");
+    assert_eq!(rows[0].get::<_, i32>(2), 1);
+    assert_eq!(rows[1].get::<_, i32>(0), completed);
+    assert_eq!(rows[1].get::<_, &str>(1), "completed");
+    assert_eq!(rows[1].get::<_, i32>(2), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
+    let ctx = setup("qexrestore").await;
+    let counters = || ThreadCounters {
+        total_issues: Some(2),
+        issues_remaining: 99,
+        reading_progress: "in_progress",
+        is_blocked: true,
+    };
+    let active =
+        insert_thread_with_counters(&ctx.state, ctx.user_id, "Needs restore", 1, counters()).await;
+    let completed =
+        insert_thread_with_counters(&ctx.state, ctx.user_id, "Finished shelf", 2, counters()).await;
+    let first_unread = insert_issue(&ctx.state, active, 1, "unread").await;
+    insert_issue(&ctx.state, active, 2, "read").await;
+    insert_issue(&ctx.state, completed, 1, "read").await;
+    insert_issue(&ctx.state, completed, 2, "read").await;
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({ "thread_ids": [active, completed] })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions/restore",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({ "thread_ids": [active] })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["restored_thread_ids"], json!([active]));
+
+    let row = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT status, queue_position, total_issues, issues_remaining, \
+                    next_unread_issue_id, reading_progress, is_blocked, \
+                    queue_position_is_manual, queue_exclusion_group_id \
+             FROM threads WHERE id = $1",
+            &[&active],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, &str>(0), "active");
+    assert_eq!(row.get::<_, i32>(1), 1);
+    assert_eq!(row.get::<_, i32>(2), 2);
+    assert_eq!(row.get::<_, i32>(3), 1);
+    assert_eq!(row.get::<_, i32>(4), first_unread);
+    assert_eq!(row.get::<_, &str>(5), "in_progress");
+    assert!(row.get::<_, bool>(6), "partial reads preserve blocking");
+    assert!(!row.get::<_, bool>(7));
+    assert!(row.get::<_, Option<i32>>(8).is_none());
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions/restore",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({ "thread_ids": [completed] })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["restored_thread_ids"], json!([completed]));
+
+    let row = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT status, queue_position, total_issues, issues_remaining, \
+                    next_unread_issue_id, reading_progress, is_blocked, \
+                    queue_position_is_manual, queue_exclusion_group_id \
+             FROM threads WHERE id = $1",
+            &[&completed],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, &str>(0), "completed");
+    assert_eq!(row.get::<_, i32>(1), 0);
+    assert_eq!(row.get::<_, i32>(2), 2);
+    assert_eq!(row.get::<_, i32>(3), 0);
+    assert!(row.get::<_, Option<i32>>(4).is_none());
+    assert_eq!(row.get::<_, &str>(5), "completed");
+    assert!(!row.get::<_, bool>(6), "completed restore clears blocking");
+    assert!(!row.get::<_, bool>(7));
+    assert!(row.get::<_, Option<i32>>(8).is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrent_manual_excludes_serialize_without_groups() {
+    let ctx = setup("qexconman").await;
+    let t1 = insert_thread(&ctx, "A", 1, "active").await;
+    let t2 = insert_thread(&ctx, "B", 2, "active").await;
+    let t3 = insert_thread(&ctx, "C", 3, "active").await;
+
+    let first = {
+        let state = ctx.state.clone();
+        let token = ctx.token.clone();
+        let csrf = ctx.csrf.clone();
+        tokio::spawn(async move {
+            send(
+                &state,
+                authed(
+                    "POST",
+                    "/api/v2/queue-exclusions",
+                    &token,
+                    &csrf,
+                    Some(json!({ "thread_ids": [t1, t3] })),
+                ),
+            )
+            .await
+        })
+    };
+    let second = {
+        let state = ctx.state.clone();
+        let token = ctx.token.clone();
+        let csrf = ctx.csrf.clone();
+        tokio::spawn(async move {
+            send(
+                &state,
+                authed(
+                    "POST",
+                    "/api/v2/queue-exclusions",
+                    &token,
+                    &csrf,
+                    Some(json!({ "thread_ids": [t2, t3] })),
+                ),
+            )
+            .await
+        })
+    };
+
+    let (r1, r2) = tokio::join!(first, second);
+    let (s1, b1) = r1.unwrap();
+    let (s2, b2) = r2.unwrap();
+    assert_eq!(s1, StatusCode::OK, "{b1:?}");
+    assert_eq!(s2, StatusCode::OK, "{b2:?}");
+
+    let rows = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query(
+            "SELECT status, queue_position_is_manual, queue_exclusion_group_id \
+             FROM threads WHERE id = ANY($1::int[]) ORDER BY id",
+            &[&vec![t1, t2, t3]],
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    for row in &rows {
+        assert_eq!(row.get::<_, &str>(0), "excluded");
+        assert!(!row.get::<_, bool>(1));
+        assert!(row.get::<_, Option<i32>>(2).is_none());
+    }
+
+    let group_count: i64 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*)::bigint FROM queue_exclusion_groups WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(group_count, 0);
 }

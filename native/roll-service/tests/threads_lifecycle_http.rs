@@ -223,10 +223,10 @@ async fn seed_thread(
         .await
         .unwrap()
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position,
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
                                   status, manual_creator_credits, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 'Comic', $3, $4, $5, '[]'::json, false, false, false, NOW())
+             VALUES ($1, $2, $3, $4, $5, '[]'::json, false, false, false, NOW())
              RETURNING id",
             &[&user_id, &title, &remaining, &queue_position, &status],
         )
@@ -414,7 +414,6 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
         "/api/v2/threads",
         Some(json!({
             "title": "Saga",
-            "format": "comics",
             "issues_remaining": 4,
             "notes": "  keep ",
             "manual_creator_credits": [
@@ -430,7 +429,6 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
         vec![
             "blocking_reasons",
             "created_at",
-            "format",
             "id",
             "is_blocked",
             "is_test",
@@ -448,7 +446,10 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
             "total_issues"
         ]
     );
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format must not be serialized"
+    );
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 2);
     assert_eq!(body["issues_remaining"], 4);
@@ -470,15 +471,15 @@ async fn create_returns_201_in_python_field_order_at_queue_end() {
 }
 
 #[tokio::test]
-async fn create_merges_a_double_submit_into_the_first_thread() {
+async fn create_merges_duplicate_submit_without_retired_format() {
     let ctx = setup("lcdupe").await;
-    let payload = json!({"title": "Double Click", "format": "Comic", "issues_remaining": 3});
+    let payload = json!({"title": "Double Click", "issues_remaining": 3});
     let (first_status, first) = call(&ctx, "POST", "/api/v2/threads", Some(payload.clone())).await;
     let (second_status, second) = call(
         &ctx,
         "POST",
         "/api/v2/threads",
-        Some(json!({"title": "double click", "format": "comics", "issues_remaining": 3})),
+        Some(json!({"title": "double click", "issues_remaining": 3})),
     )
     .await;
     assert_eq!(first_status, StatusCode::CREATED);
@@ -507,10 +508,8 @@ async fn create_with_total_issues_reports_the_unread_issue_count() {
         &ctx,
         "POST",
         "/api/v2/threads",
-        Some(
-            json!({"title": "Tracked", "format": "Digital", "issues_remaining": 5,
-                    "total_issues": 5, "is_test": true}),
-        ),
+        Some(json!({"title": "Tracked", "issues_remaining": 5,
+                    "total_issues": 5, "is_test": true})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
@@ -528,7 +527,7 @@ async fn create_validation_matches_the_fastapi_422_envelope() {
         "POST",
         "/api/v2/threads",
         Some(
-            json!({"title": "   ", "format": "", "issues_remaining": -1, "total_issues": 0,
+            json!({"title": "   ", "issues_remaining": -1, "total_issues": 0,
                     "is_test": "perhaps", "manual_creator_credits": ["x"]}),
         ),
     )
@@ -553,11 +552,6 @@ async fn create_validation_matches_the_fastapi_422_envelope() {
                 "body.title",
                 "value_error",
                 "Value error, Title cannot be empty or whitespace only"
-            ),
-            (
-                "body.format",
-                "string_too_short",
-                "String should have at least 1 character"
             ),
             (
                 "body.issues_remaining",
@@ -601,6 +595,95 @@ async fn create_validation_matches_the_fastapi_422_envelope() {
     assert_eq!(count, 0, "rejected requests must not write");
 }
 
+async fn stored_format(ctx: &Ctx, thread: i32) -> Option<String> {
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT format FROM threads WHERE id = $1", &[&thread])
+        .await
+        .unwrap()
+        .get(0)
+}
+
+#[tokio::test]
+async fn deprecated_format_is_accepted_and_ignored_by_create_patch_and_duplicate_check() {
+    let ctx = setup("lcretired").await;
+    let (status, body) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({"title": "Saga", "format": "Bogus", "issues_remaining": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert!(body.get("format").is_none(), "format must not be returned");
+    let created = body["id"].as_i64().unwrap() as i32;
+    assert_eq!(
+        stored_format(&ctx, created).await.as_deref(),
+        Some("Comic"),
+        "an incoming format must not be stored; the column default applies"
+    );
+
+    let (status, body) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({"title": "Maus", "issues_remaining": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    assert!(body.get("format").is_none());
+
+    let thread = seed_thread(&ctx, ctx.user_id, "Original", "active", 1, 2).await;
+    let before = stored_format(&ctx, thread).await;
+    let path = format!("/api/v2/threads/{thread}");
+    let (status, body) = call(
+        &ctx,
+        "PATCH",
+        &path,
+        Some(json!({"title": "Changed", "format": "Digital"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["title"], "Changed");
+    assert!(body.get("format").is_none());
+    assert_eq!(
+        stored_format(&ctx, thread).await,
+        before,
+        "an incoming format must leave the stored column unchanged"
+    );
+
+    let (status, body) = call(
+        &ctx,
+        "PATCH",
+        &path,
+        Some(json!({"title": "Again", "format": "Digital", "update_mask": ["title", "format"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["title"], "Again");
+    assert_eq!(stored_format(&ctx, thread).await, before);
+
+    let (status, body) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads:checkDuplicates",
+        Some(json!({"title": "Again", "format": "Comic"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let (status, body) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads:checkDuplicates",
+        Some(json!({"title": "Again"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/v2/threads — AIP-133 standard Create (#5702)
 // ---------------------------------------------------------------------------
@@ -617,15 +700,17 @@ async fn create_v2_returns_201_with_location_and_owner_scoped_thread() {
             &ctx.csrf,
             Some(json!({
                 "title": "V2 Saga",
-                "format": "comics",
-                "issues_remaining": 4,
+                    "issues_remaining": 4,
                 "notes": "  keep "
             })),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format must not be serialized"
+    );
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 1);
     assert_eq!(body["notes"], "  keep ");
@@ -669,7 +754,7 @@ async fn create_v2_returns_201_with_location_and_owner_scoped_thread() {
 #[tokio::test]
 async fn create_v2_keeps_duplicate_merge_and_validation_contract() {
     let ctx = setup("lcv2dupe").await;
-    let payload = json!({"title": "V2 Double Click", "format": "Comic", "issues_remaining": 3});
+    let payload = json!({"title": "V2 Double Click", "issues_remaining": 3});
     let (first_status, _, first) = send_with_headers(
         &ctx.state,
         authed(
@@ -688,7 +773,7 @@ async fn create_v2_keeps_duplicate_merge_and_validation_contract() {
             "/api/v2/threads",
             &ctx.token,
             &ctx.csrf,
-            Some(json!({"title": "v2 double click", "format": "comics", "issues_remaining": 3})),
+            Some(json!({"title": "v2 double click", "issues_remaining": 3})),
         ),
     )
     .await;
@@ -703,7 +788,7 @@ async fn create_v2_keeps_duplicate_merge_and_validation_contract() {
             "/api/v2/threads",
             &ctx.token,
             &ctx.csrf,
-            Some(json!({"title": "   ", "format": "", "issues_remaining": -1})),
+            Some(json!({"title": "   ", "issues_remaining": -1})),
         ),
     )
     .await;
@@ -744,8 +829,7 @@ async fn create_v2_assigns_mapped_and_unmapped_series_to_their_owners() {
             &ctx.csrf,
             Some(json!({
                 "title": "Mapped Series",
-                "format": "Comic",
-                "issues_remaining": 6,
+                    "issues_remaining": 6,
                 "manual_creator_credits": [{"name": "Brian K. Vaughan", "roles": ["Writer"]}]
             })),
         ),
@@ -765,7 +849,7 @@ async fn create_v2_assigns_mapped_and_unmapped_series_to_their_owners() {
             "/api/v2/threads",
             &other_token,
             &other_csrf,
-            Some(json!({"title": "Unmapped Series", "format": "Digital", "issues_remaining": 2})),
+            Some(json!({"title": "Unmapped Series", "issues_remaining": 2})),
         ),
     )
     .await;
@@ -825,15 +909,16 @@ async fn update_applies_partial_fields_and_explicit_null_notes() {
         &ctx,
         "PATCH",
         &path,
-        Some(
-            json!({"title": "After", "format": "DIGITAL", "is_test": true,
-                    "manual_creator_credits": [{"name": "Ed", "roles": []}]}),
-        ),
+        Some(json!({"title": "After", "is_test": true,
+                    "manual_creator_credits": [{"name": "Ed", "roles": []}]})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["title"], "After");
-    assert_eq!(body["format"], "Digital");
+    assert!(
+        body.get("format").is_none(),
+        "retired format must not be serialized"
+    );
     assert_eq!(body["is_test"], true);
     assert_eq!(body["notes"], "old", "omitted notes stay untouched");
     assert_eq!(
@@ -963,7 +1048,10 @@ async fn update_partial_put_preserves_untouched_fields_under_concurrency() {
     assert_eq!(body["status"], "active");
     assert_eq!(body["queue_position"], 1);
     assert_eq!(body["issues_remaining"], 5);
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format must not be serialized"
+    );
 }
 
 #[tokio::test]
@@ -1755,7 +1843,6 @@ async fn set_pending_selects_the_thread_and_records_the_manual_roll() {
         vec![
             "die_size",
             "explanation",
-            "format",
             "issue_id",
             "issue_number",
             "issues_remaining",
@@ -2161,11 +2248,11 @@ async fn set_pending_and_exclude_do_not_deadlock() {
     assert_eq!(e_status, StatusCode::OK, "exclude: {e_status} {e_body:?}");
 }
 
-/// Production fixture: `OPTION_E_ENABLED` is unset, yet `set-pending` is
+/// Production fixture: `set-pending` is
 /// authorized by canonical Reading List eligibility, never by the stored
-/// `is_blocked` flag and never by the retired Option E 503 guard (#5525 A16/A17).
+/// `is_blocked` flag and never by the retired 503 guard (#5525 A16/A17).
 #[tokio::test]
-async fn set_pending_uses_canonical_eligibility_with_option_e_unset() {
+async fn set_pending_uses_canonical_eligibility_without_a_mode_switch() {
     let ctx = setup("lcpendcanon").await;
     let source = seed_thread(&ctx, ctx.user_id, "Prerequisite Series", "active", 1, 0).await;
     let source_issues = track(&ctx, source, &["unread"]).await;
@@ -2341,10 +2428,10 @@ async fn stale_rejects_invalid_parameters() {
     }
 }
 
-/// Production fixture (`OPTION_E_ENABLED` unset): `stale` must not report a
+/// Production fixture: `stale` must not report a
 /// canonically blocked thread just because its stored flag is false (#5525 A16).
 #[tokio::test]
-async fn stale_uses_canonical_eligibility_with_option_e_unset() {
+async fn stale_uses_canonical_eligibility_without_a_mode_switch() {
     let ctx = setup("lcstalecanon").await;
     let source = seed_thread(&ctx, ctx.user_id, "Prerequisite Series", "active", 1, 0).await;
     let source_issues = track(&ctx, source, &["unread"]).await;
@@ -2608,7 +2695,7 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "Spider-Man", "format": "comics", "comicvine_volume_id": 4050})),
+        Some(json!({"title": "Spider-Man", "comicvine_volume_id": 4050})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -2634,7 +2721,6 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
         keys(&matches[0]),
         vec![
             "comicvine_volume_id",
-            "format",
             "issues_remaining",
             "match_type",
             "start_year",
@@ -2653,7 +2739,7 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "Spider-Man", "format": "Comic", "exclude_thread_id": exact})),
+        Some(json!({"title": "Spider-Man", "exclude_thread_id": exact})),
     )
     .await;
     let ids: Vec<i64> = excluded["matches"]
@@ -2668,15 +2754,33 @@ async fn check_duplicates_reports_volume_and_title_matches_for_the_owner_only() 
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "", "format": "x".repeat(51), "comicvine_volume_id": 0})),
+        Some(json!({"title": "", "comicvine_volume_id": 0})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid:?}");
-    assert_eq!(invalid["errors"].as_array().unwrap().len(), 3);
+    let invalid_errors: Vec<(&str, &str)> = invalid["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|error| {
+            (
+                error["field"].as_str().unwrap(),
+                error["type"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        invalid_errors,
+        vec![
+            ("body.title", "string_too_short"),
+            ("body.comicvine_volume_id", "greater_than"),
+        ],
+        "retired format must not contribute a validation error: {invalid:?}"
+    );
 }
 
 /// The canonical v2 advisory custom method (#5705) must keep the exact-ID,
-/// title/format, exclude-self and owner-scoping behavior of the check it
+/// title, exclude-self and owner-scoping behavior of the check it
 /// replaces, report both mapped and unmapped matches, and leave the
 /// `GET /api/v2/threads` search/filter contract untouched.
 #[tokio::test]
@@ -2715,7 +2819,6 @@ async fn check_duplicates_v2_is_scoped_mapped_unmapped_and_excludes_self() {
         "/api/v2/threads:checkDuplicates",
         Some(json!({
             "title": "Amazing Spider-Man",
-            "format": "comics",
             "comicvine_volume_id": 4050,
             "exclude_thread_id": renamed,
         })),
@@ -2754,7 +2857,6 @@ async fn check_duplicates_v2_is_scoped_mapped_unmapped_and_excludes_self() {
         "/api/v2/threads:checkDuplicates",
         Some(json!({
             "title": "Amazing Spider-Man",
-            "format": "Comic",
             "exclude_thread_id": renamed,
         })),
     )
@@ -2773,7 +2875,7 @@ async fn check_duplicates_v2_is_scoped_mapped_unmapped_and_excludes_self() {
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "An utterly different series", "format": "Digital"})),
+        Some(json!({"title": "An utterly different series"})),
     )
     .await;
     assert_eq!(no_match["matches"], json!([]), "{no_match:?}");
@@ -2782,7 +2884,7 @@ async fn check_duplicates_v2_is_scoped_mapped_unmapped_and_excludes_self() {
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "", "format": "x".repeat(51), "comicvine_volume_id": 0})),
+        Some(json!({"title": "", "comicvine_volume_id": 0})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid:?}");
@@ -2823,7 +2925,7 @@ async fn check_duplicates_v2_caps_matches_at_five() {
         &ctx,
         "POST",
         "/api/v2/threads:checkDuplicates",
-        Some(json!({"title": "Amazing Spider-Man", "format": "Comic"})),
+        Some(json!({"title": "Amazing Spider-Man"})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -2880,7 +2982,6 @@ async fn check_duplicates_v2_caps_exact_volume_matches_at_five() {
         "/api/v2/threads:checkDuplicates",
         Some(json!({
             "title": "Amazing Spider-Man",
-            "format": "Comic",
             "comicvine_volume_id": 4050,
         })),
     )
@@ -2914,7 +3015,6 @@ async fn check_duplicates_v2_caps_exact_volume_matches_at_five() {
         "/api/v2/threads:checkDuplicates",
         Some(json!({
             "title": "Amazing Spider-Man",
-            "format": "Comic",
             "comicvine_volume_id": 4050,
             "exclude_thread_id": mapped[0],
         })),

@@ -8,6 +8,7 @@ import { getApiErrorDetail } from '../../../utils/apiError'
 import type { RatingThread } from '../types'
 import { RatingView } from './RatingView'
 import ImageWithLoading from '../../../components/ImageWithLoading'
+import { coverUrlForDisplay } from '../../../utils/coverImageSource'
 
 interface ManualRatingViewProps {
   issue: Issue
@@ -32,7 +33,6 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
   const activeRatingThread: RatingThread = {
     id: issue.thread_id,
     title: threadTitle,
-    format: '',
     issues_remaining: 0,
     queue_position: 0,
     total_issues: null,
@@ -67,12 +67,17 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
       {card?.cover_image_url && (
         <div className="roll-rate-backdrop" aria-hidden="true">
           <div className="roll-rate-art">
-            <ImageWithLoading src={card.cover_image_url} alt="" loading="eager" className="roll-rate-art-image" />
+            <ImageWithLoading
+              src={coverUrlForDisplay(card.cover_image_url, 'full') ?? ''}
+              alt=""
+              loading="eager"
+              className="roll-rate-art-image"
+            />
           </div>
           <div className="roll-rate-scrim" />
         </div>
       )}
-      <RatingView manual alreadyRead={issue.status === 'read'} data={{
+      <RatingView manual coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} data={{
         activeRatingThread,
         currentDie,
         rolledResult: null,

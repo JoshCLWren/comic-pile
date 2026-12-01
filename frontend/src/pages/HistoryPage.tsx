@@ -1,59 +1,25 @@
 import { Link } from 'react-router-dom'
-import { useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useActivity } from '../hooks/useActivity'
+import { useDebounce } from '../hooks/useDebounce'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
+import HistoryFilters, { HistorySecondaryButton } from './HistoryFilters'
 import type { ActivityItem } from '../services/api-activity'
+import {
+  EMPTY_ACTIVITY_FILTERS,
+  hasActiveActivityFilters,
+  isInvertedDateRange,
+  normalizeActivityFilters,
+  type ActivityFilters,
+} from '../utils/activityFilters'
+import { activityLabel } from '../utils/activityLabels'
 import { formatDate, formatTime } from '../utils/dateFormat'
 import { issuesApi } from '../services/api-issues'
 import { queryClient } from '../query/queryClient'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { useBulkReadOperations } from '../hooks/useBulkReadOperations'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
-
-/**
- * Shared recovery action for the bounded-loading and load-failure states.
- *
- * Both states offer the same recovery, so they share one button treatment per
- * the visual grammar's button-group rule.
- */
-function RetryHistoryButton({ onRetry }: { onRetry: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onRetry}
-      className="h-9 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
-    >
-      Retry
-    </button>
-  )
-}
-
-/** Reader-facing name for a logical action the activity resource emits. */
-function activityLabel(type: string): string {
-  switch (type) {
-    case 'roll':
-      return 'Rolled'
-    case 'snooze':
-      return 'Snoozed'
-    case 'unsnooze':
-      return 'Unsnoozed'
-    case 'rate':
-      return 'Rated'
-    case 'manual_die':
-      return 'Set die'
-    case 'reset_dice':
-      return 'Reset die'
-    case 'dismiss':
-      return 'Dismissed the roll'
-    case 'undo':
-      return 'Restored'
-    case 'rolled_but_skipped':
-      return 'Skipped'
-    default:
-      return type.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
-  }
-}
 
 /**
  * Resolve a canonical owned issue id from the owner-scoped activity projection.
@@ -117,7 +83,36 @@ function ActivitySubject({ item }: { item: ActivityItem }) {
   )
 }
 
+const FILTER_DEBOUNCE_MS = 400
+
 export default function HistoryPage() {
+  // Only the two text inputs are debounced so typing does not issue a request
+  // per keystroke; type/date selects apply immediately. An emptied draft
+  // bypasses the debounce so Clear and backspacing never send a half-cleared
+  // request with stale text. The applied filters feed both the query key and
+  // the server request, so chronology and pagination stay resource-owned.
+  const [filterDraft, setFilterDraft] = useState<ActivityFilters>(EMPTY_ACTIVITY_FILTERS)
+  const debouncedQuery = useDebounce(filterDraft.q, FILTER_DEBOUNCE_MS)
+  const debouncedSeries = useDebounce(filterDraft.series, FILTER_DEBOUNCE_MS)
+  const requestedFilters = useMemo(
+    () =>
+      normalizeActivityFilters({
+        ...filterDraft,
+        q: filterDraft.q === '' ? '' : debouncedQuery,
+        series: filterDraft.series === '' ? '' : debouncedSeries,
+      }),
+    [filterDraft, debouncedQuery, debouncedSeries],
+  )
+  // A typed From > To range is never sent: keep the last valid applied filters
+  // so the page shows real results and an inline error instead of an
+  // unrecoverable 400 with a Retry button that can never succeed.
+  const [lastValidFilters, setLastValidFilters] = useState<ActivityFilters>(EMPTY_ACTIVITY_FILTERS)
+  useEffect(() => {
+    if (!isInvertedDateRange(requestedFilters)) setLastValidFilters(requestedFilters)
+  }, [requestedFilters])
+  const filters = isInvertedDateRange(requestedFilters) ? lastValidFilters : requestedFilters
+  const hasFilters = hasActiveActivityFilters(filters)
+  const clearFilters = useCallback(() => setFilterDraft(EMPTY_ACTIVITY_FILTERS), [])
   const {
     data: activity,
     isPending,
@@ -127,7 +122,7 @@ export default function HistoryPage() {
     error,
     isRetrying,
     refetch,
-  } = useActivity()
+  } = useActivity(filters)
   const [restoringThreadId, setRestoringThreadId] = useState<number | null>(null)
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null)
   const {
@@ -145,6 +140,39 @@ export default function HistoryPage() {
   )
   const cardsQuery = useIssueCards(visibleIssueIds)
   const cardsByIssue = useMemo(() => indexIssueCards(cardsQuery.data), [cardsQuery.data])
+
+  // Controls stay mounted across loading, failure and empty states so a reader
+  // can change or clear a filter without waiting for the current request.
+  const pageHeader = (
+    <header className="flex flex-wrap items-end justify-between gap-3 px-2">
+      <div>
+        <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
+        <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
+        <Link
+          to="/reader-stats"
+          className="mt-2 inline-block text-sm font-semibold text-[var(--theme-continuity-accent)] underline decoration-dotted underline-offset-2"
+        >
+          View Reading Stats
+        </Link>
+        {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
+        {bulkUndoMessage && (
+          <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
+        )}
+      </div>
+    </header>
+  )
+  const filterPanel = (
+    <div className="px-2">
+      <HistoryFilters filters={filterDraft} onChange={setFilterDraft} onClear={clearFilters} />
+    </div>
+  )
+  // A polite live region announces filter results without taking over the
+  // single `role="status"` used by the page's in-flow status messages.
+  const statusAnnouncement = (message: string) => (
+    <p className="sr-only" aria-live="polite">
+      {message}
+    </p>
+  )
 
   const handleRestoreUnread = useCallback(async (threadId: number) => {
     setRestoringThreadId(threadId)
@@ -185,24 +213,45 @@ export default function HistoryPage() {
     // back onto the bare splash.
     if (isRetrying) {
       return (
-        <div className="flex flex-col items-center justify-center h-screen gap-4">
-          <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
-            Still loading your history… your library is safe.
-          </p>
-          <RetryHistoryButton onRetry={() => void refetch()} />
+        <div className="space-y-6 md:space-y-8 pb-20">
+          {pageHeader}
+          {filterPanel}
+          {statusAnnouncement('Still loading your history')}
+          <div className="flex flex-col items-center justify-center gap-4 py-20">
+            <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
+              Still loading your history… your library is safe.
+            </p>
+            <HistorySecondaryButton onClick={() => void refetch()}>
+              Retry
+            </HistorySecondaryButton>
+          </div>
         </div>
       )
     }
-    return <div className="flex items-center justify-center h-screen">Loading...</div>
+    return (
+      <div className="space-y-6 md:space-y-8 pb-20">
+        {pageHeader}
+        {filterPanel}
+        {statusAnnouncement('Loading activity')}
+        <div className="flex items-center justify-center py-20">Loading...</div>
+      </div>
+    )
   }
 
   if (error && !isLoadingMore && (!activity || activity.length === 0)) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen gap-4">
-        <p role="alert" className="error-message">
-          Failed to load activity
-        </p>
-        <RetryHistoryButton onRetry={() => void refetch()} />
+      <div className="space-y-6 md:space-y-8 pb-20">
+        {pageHeader}
+        {filterPanel}
+        {statusAnnouncement('Activity failed to load')}
+        <div className="flex flex-col items-center justify-center gap-4 py-20">
+          <p role="alert" className="error-message">
+            Failed to load activity
+          </p>
+          <HistorySecondaryButton onClick={() => void refetch()}>
+            Retry
+          </HistorySecondaryButton>
+        </div>
       </div>
     )
   }
@@ -210,29 +259,25 @@ export default function HistoryPage() {
   if (!activity || activity.length === 0) {
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
-        <header className="flex flex-wrap items-end justify-between gap-3 px-2">
-          <div>
-            <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-            <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-          </div>
-        </header>
-        <div className="text-center text-[var(--theme-text-dim)]">No activity yet</div>
+        {pageHeader}
+        {filterPanel}
+        {statusAnnouncement(
+          hasFilters ? 'No results for the selected filters' : 'Activity history is empty',
+        )}
+        <div className="text-center text-[var(--theme-text-dim)]" role="status">
+          {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      <header className="flex flex-wrap items-end justify-between gap-3 px-2">
-        <div>
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
-          <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
-          {restoreMessage && <p className="mt-2 text-sm text-[var(--theme-text-muted)]">{restoreMessage}</p>}
-          {bulkUndoMessage && (
-            <p className="mt-2 text-sm text-[var(--theme-text-muted)]" role="status">{bulkUndoMessage}</p>
-          )}
-        </div>
-      </header>
+      {pageHeader}
+      {filterPanel}
+      {statusAnnouncement(
+        `Showing ${activity.length} ${activity.length === 1 ? 'activity' : 'activities'}`,
+      )}
 
       {bulkReadOperations.length > 0 && (
         <section
@@ -340,7 +385,7 @@ export default function HistoryPage() {
       </div>
 
       {isLoadingMore && (
-        <div className="flex items-center justify-center py-8">
+        <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
           <div className="text-sm font-bold text-[var(--theme-text-muted)] animate-pulse">
             Loading more...
           </div>
@@ -352,23 +397,17 @@ export default function HistoryPage() {
           <p className="text-sm font-bold text-[var(--theme-error)] mb-3">
             Failed to load more activity
           </p>
-          <button
-            onClick={loadMore}
-            className="h-9 px-4 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
-          >
+          <HistorySecondaryButton onClick={loadMore}>
             Retry
-          </button>
+          </HistorySecondaryButton>
         </div>
       )}
 
       {hasMore && !isLoadingMore && (
         <div className="flex justify-center pt-4 pb-8">
-          <button
-            onClick={loadMore}
-            className="h-10 md:h-12 px-6 md:px-8 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
-          >
+          <HistorySecondaryButton onClick={loadMore} className="h-10 px-6 md:h-12 md:px-8">
             Load more activity
-          </button>
+          </HistorySecondaryButton>
         </div>
       )}
     </div>

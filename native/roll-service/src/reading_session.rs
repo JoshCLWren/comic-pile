@@ -319,7 +319,7 @@ pub async fn bootstrap_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        crate::db::db_budget(state),
         retry_deadlock(|| bootstrap_once(state, user, timezone, policy, now)),
     )
     .await
@@ -385,7 +385,7 @@ async fn bootstrap_once(
         return Err(corrupt());
     }
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(crate::db::db_budget(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0
@@ -488,7 +488,7 @@ pub async fn initialize_at(
     now: f64,
 ) -> Result<SessionBootstrap, ApiError> {
     tokio::time::timeout(
-        state.request_timeout,
+        crate::db::db_budget(state),
         retry_deadlock(|| initialize_once(state, user, timezone, policy, now)),
     )
     .await
@@ -518,7 +518,7 @@ async fn initialize_once(
         return Err(corrupt());
     }
     let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(state.request_timeout, async {
+    let result = tokio::time::timeout(crate::db::db_budget(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
             .0
@@ -773,7 +773,6 @@ async fn checkpoint(
         let mut capture = serde_json::Map::new();
         for key in [
             "title",
-            "format",
             "issues_remaining",
             "last_rating",
             "last_activity_at",
@@ -986,10 +985,10 @@ mod tests {
         client
             .batch_execute(
                 "INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2'); \
-                 INSERT INTO threads (id, user_id, title, format, issues_remaining, status, \
+                 INSERT INTO threads (id, user_id, title, issues_remaining, status, \
                      queue_position) \
-                 VALUES (10, 1, 'First', 'Comic', 1, 'active', 1), \
-                        (20, 2, 'Second', 'Comic', 1, 'active', 2); \
+                 VALUES (10, 1, 'First', 1, 'active', 1), \
+                        (20, 2, 'Second', 1, 'active', 2); \
                  INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) \
                  VALUES (100, 10, '1', 'unread', now(), 1), (200, 20, '1', 'unread', now(), 1);",
             )

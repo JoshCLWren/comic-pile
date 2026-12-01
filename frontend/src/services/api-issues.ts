@@ -1,9 +1,11 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type {
   Issue,
   IssueListResponse,
   ManualCreatorCredit,
   ReaderContextResponse,
+  SetCurrentIssueResponse,
   Thread,
 } from '../types'
 
@@ -53,18 +55,138 @@ export interface IssueReadOperationUndoResponse {
   skipped_issue_ids: number[]
 }
 
-export interface SetCurrentIssueResponse {
-  thread_id: number
-  title: string
-  format: string
-  issues_remaining: number
-  queue_position: number
-  issue_id: number | null
-  issue_number: string | null
-  next_issue_id: number | null
-  next_issue_number: string | null
-  total_issues: number | null
-  reading_progress: string | null
+/** Server cap for issues on one thread (`MAX_ISSUES` in thread_issues.rs). */
+const MAX_MIGRATION_ISSUES = 10_000
+/** Server cap for one issue-range create (`MAX_ISSUES_PER_REQUEST` in issue_mutation.rs). */
+const MAX_ISSUES_PER_CREATE = 1_000
+/** Server cap for one bulk read-marker request (`MAX_BULK_ISSUES` in issue_read_state.rs). */
+const BULK_READ_MARKER_CHUNK_SIZE = 100
+
+/**
+ * Convert an untracked thread into individual v2 issue resources (#5707).
+ *
+ * The retired one-shot v1 migration action bundled issue creation and
+ * reading progress in one server-authoritative call. The v2 contract composes
+ * the same result from scoped resources: create the range in bounded chunks
+ * (the create endpoint accepts at most 1,000 issues per request), mark the
+ * first `lastIssueRead` issues read in bounded bulk requests (the server
+ * re-derives queue and reading state), then read the updated thread. No
+ * client-side next-unread pointer is stored. Every request is owned-scoped and
+ * bounded before any allocation or loop.
+ *
+ * Reading progress intentionally uses `POST /v2/issue-read-markers` instead of
+ * the single-issue `PATCH /v2/issues/{issue_id}` named in the issue. That PATCH
+ * (`issue_handler::read_rate_issue`) requires a unique 8-128 character
+ * `idempotency_key` per issue and combines status with rating; applying it per
+ * issue would create an N+1 write chain for a one-shot conversion. The bulk
+ * marker handler (`issue_read_state.rs::bulk_mark`) is owner-scoped, caps one
+ * request at 100 issues, re-derives thread counters/read-at/history in one
+ * transaction, and leaves rating and Roll state untouched — the equivalent
+ * bounded v2 resource for migrating the leading read issues.
+ *
+ * @param client - HTTP transport used for every request.
+ * @param threadId - Thread whose issues are materialized.
+ * @param lastIssueRead - Count of leading issues already read.
+ * @param totalIssues - Total issue count to create.
+ * @returns The updated thread, preserving the migration dialog's wire contract.
+ */
+export async function migrateThreadToIssues(
+  client: HttpClient,
+  threadId: number,
+  lastIssueRead: number,
+  totalIssues: number,
+): Promise<Thread> {
+  if (
+    !Number.isSafeInteger(threadId) || threadId <= 0 ||
+    !Number.isSafeInteger(totalIssues) || totalIssues < 1 || totalIssues > MAX_MIGRATION_ISSUES ||
+    !Number.isSafeInteger(lastIssueRead) || lastIssueRead < 0 || lastIssueRead > totalIssues
+  ) {
+    throw new Error('Invalid migration values. Both must be whole numbers and last read must be 0-total.')
+  }
+
+  for (let start = 1; start <= totalIssues; start += MAX_ISSUES_PER_CREATE) {
+    const end = Math.min(start + MAX_ISSUES_PER_CREATE - 1, totalIssues)
+    await client.post<IssueListResponse, { issue_range: string }>(
+      `/v2/threads/${threadId}/issues`,
+      { issue_range: `${start}-${end}` },
+    )
+  }
+  if (lastIssueRead > 0) {
+    const issues = await listOwnedThreadIssues(client, threadId)
+    if (issues.length < lastIssueRead) {
+      throw new Error('Unable to verify migration reading progress; please retry.')
+    }
+    await markLeadingIssuesRead(client, issues.slice(0, lastIssueRead))
+  }
+
+  // #5701 owns the v2 single-thread read migration. This v1 GET is the only
+  // remaining thread-read in this migration flow; keep it until #5701 lands so
+  // the dialog preserves the full Thread contract without widening scope.
+  return client.get<Thread>(`/v1/threads/${threadId}`)
+}
+
+/** Read the persisted, position-ordered collection before changing progress.
+ * Create responses contain only newly created issues, and a retry may contain
+ * both newly created and already-read rows. Never mark a partial collection.
+ */
+async function listOwnedThreadIssues(client: HttpClient, threadId: number): Promise<Issue[]> {
+  const { items, stopReason } = await collectAllPages({
+    fetchPage: (pageToken) => client.get<IssueListResponse>(`/v2/threads/${threadId}/issues`, {
+      params: { page_size: 100, page_token: pageToken ?? undefined },
+    }),
+    selectItems: (page) => page.issues,
+    selectNextToken: (page) => page.next_page_token,
+    maxPages: MAX_ISSUE_COLLECTION_PAGES,
+  })
+  if (stopReason !== 'exhausted' || new Set(items.map((issue) => issue.id)).size !== items.length) {
+    throw new Error('Unable to verify the complete issue list; please retry.')
+  }
+  return items
+}
+
+async function markLeadingIssuesRead(client: HttpClient, issues: Issue[]): Promise<void> {
+  // The marker endpoint rejects the entire batch if any issue is already read.
+  const ids = issues.flatMap((issue) => (issue.status === 'unread' ? [issue.id] : []))
+  for (let offset = 0; offset < ids.length; offset += BULK_READ_MARKER_CHUNK_SIZE) {
+    await client.post('/v2/issue-read-markers', {
+      issue_ids: ids.slice(offset, offset + BULK_READ_MARKER_CHUNK_SIZE),
+    })
+  }
+}
+
+/** Correct the reading frontier without creating a pending Roll offer. */
+export async function setThreadCurrentIssue(
+  client: HttpClient,
+  threadId: number,
+  issueNumber: string,
+): Promise<SetCurrentIssueResponse> {
+  // #5701 owns v2 thread-read migration; v1 read preserves contract in-scope.
+  const thread = await client.get<Thread>(`/v1/threads/${threadId}`)
+  if (thread.status !== 'active') throw new Error('Series is not active.')
+  const issues = await listOwnedThreadIssues(client, threadId)
+  const targetIndex = issues.findIndex((issue) => issue.issue_number === issueNumber.trim())
+  if (targetIndex < 0) throw new Error('Issue not found in this series.')
+  const target = issues[targetIndex]
+  // Make the target unread first so marking the prefix cannot complete the
+  // series and change its queue position before reactivating it.
+  if (target.status === 'read') {
+    await client.post('/v2/issue-read-marker-removals', { issue_ids: [target.id] })
+  }
+  await markLeadingIssuesRead(client, issues.slice(0, targetIndex))
+  // #5701 owns v2 thread-read migration; v1 read preserves contract in-scope.
+  const updated = await client.get<Thread>(`/v1/threads/${threadId}`)
+  return {
+    thread_id: updated.id,
+    title: updated.title,
+    issues_remaining: updated.issues_remaining,
+    queue_position: updated.queue_position,
+    total_issues: updated.total_issues ?? null,
+    reading_progress: updated.reading_progress ?? null,
+    issue_id: updated.next_unread_issue_id ?? null,
+    issue_number: updated.next_unread_issue_number ?? null,
+    next_issue_id: updated.next_unread_issue_id ?? null,
+    next_issue_number: updated.next_unread_issue_number ?? null,
+  }
 }
 
 interface CreateIssuesPayload {
@@ -340,26 +462,8 @@ export function createIssuesApi(client: HttpClient) {
      * @param totalIssues - Total number of issues in the series
      * @returns The updated thread object
      */
-    migrateThread: async (threadId: number, lastIssueRead: number, totalIssues: number): Promise<Thread> => {
-      return client.post(`/v1/threads/${threadId}:migrateToIssues`, {
-        last_issue_read: lastIssueRead,
-        total_issues: totalIssues,
-      })
-    },
-
-  /**
-   * Atomically set the current issue for an active thread
-   * Marks all issues before the target as read, sets target as unread,
-   * and updates the session's pending issue.
-   * @param threadId - The thread to correct
-   * @param issueNumber - The target issue number to set as current
-   * @returns Response with corrected thread and issue info
-   */
-    setCurrentIssue: async (threadId: number, issueNumber: string): Promise<SetCurrentIssueResponse> => {
-      return client.post(`/v1/threads/${threadId}:setCurrentIssue`, {
-        issue_number: issueNumber,
-      })
-    },
+    migrateThread: async (threadId: number, lastIssueRead: number, totalIssues: number): Promise<Thread> =>
+      migrateThreadToIssues(client, threadId, lastIssueRead, totalIssues),
 
     /**
      * Get reader-context for an issue

@@ -1,6 +1,6 @@
 //! Canonical continuity-plan reader.
 //!
-//! A linked custom Reading List is the sole authority for effective Option E order.
+//! A linked custom Reading List is the sole authority for effective Reading List order.
 //! Historic plan membership and provenance are never projected as authority.
 //! Reads share the exact Rust Reading List evaluation used by Roll and Queue.
 //!
@@ -102,7 +102,9 @@ pub struct PlanReleaseCandidate {
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PlanReaderResponse {
-    pub execution_mode: String,
+    /// The single authoritative Reading List this Plan follows; `null` for a
+    /// Plan that never had one and stays editable in the Plan editor.
+    pub reading_list_id: Option<i32>,
     pub plan_id: i32,
     pub name: String,
     pub ordering_mode: String,
@@ -214,7 +216,7 @@ pub async fn read(
     let conn = db::checkout(&state).await?;
     let plan = conn
         .query_opt(
-            "SELECT p.name, p.ordering_mode, p.lanes_json::text
+            "SELECT p.name, p.ordering_mode, p.lanes_json::text, p.nodes_json::text
              FROM continuity_plans p WHERE p.id=$1 AND p.user_id=$2",
             &[&plan_id, &user.id()],
         )
@@ -224,6 +226,7 @@ pub async fn read(
     let plan_name: String = plan.get(0);
     let plan_ordering_mode: String = plan.get(1);
     let plan_lanes_json: String = plan.get(2);
+    let plan_nodes_json: String = plan.get(3);
 
     let source_rows = conn
         .query(
@@ -283,7 +286,7 @@ pub async fn read(
         // This plan never recorded an owned Reading List. It is authored state,
         // so keep it open and editable even after issues are saved into it.
         // Retained membership is shown as a reference with no hard blockers:
-        // only a real Reading List drives availability in Option E.
+        // only a real Reading List drives availability in Reading List.
         let retained = conn
             .query(
                 "SELECT r.occurrence_id, r.issue_id, r.lane_id, r.display_position,
@@ -299,45 +302,11 @@ pub async fn read(
             )
             .await
             .map_err(db::query_error)?;
-        let placements = conn
-            .query(
-                "SELECT sp.occurrence_id, s.raw_source_path
-                 FROM reading_plan_source_placements sp
-                 JOIN reading_plan_sources s ON s.id = sp.plan_source_id
-                 WHERE sp.plan_id = $1
-                 ORDER BY sp.occurrence_id, sp.source_position NULLS LAST, s.id",
-                &[&plan_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let mut source_paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for row in &placements {
-            let occurrence: String = row.get(0);
-            source_paths.entry(occurrence).or_default().push(row.get(1));
-        }
-        let steps: Vec<PlanReaderIssue> = retained
-            .iter()
-            .map(|row| {
-                let occurrence: String = row.get(0);
-                let status: String = row.get(6);
-                let thread_title: String = row.get(8);
-                let raw_issue_number: String = row.get(5);
-                PlanReaderIssue {
-                    occurrence_id: occurrence.clone(),
-                    issue_id: row.get(1),
-                    lane_id: row.get(2),
-                    display_position: row.get(3),
-                    issue_number: normalize_issue_number_display(&raw_issue_number, &thread_title),
-                    thread_id: row.get(7),
-                    thread_title,
-                    status: status.clone(),
-                    is_checkpoint: row.get(4),
-                    availability: if status == "read" { "read" } else { "later" }.to_string(),
-                    blockers: Vec::new(),
-                    source_paths: source_paths.get(&occurrence).cloned().unwrap_or_default(),
-                }
-            })
-            .collect();
+        let steps = if retained.is_empty() {
+            legacy_steps_from_nodes(&conn, user.id(), &plan_nodes_json).await?
+        } else {
+            legacy_steps_from_retained(&conn, plan_id, &retained).await?
+        };
         let total_issues = steps.len();
         let read_issues = steps.iter().filter(|step| step.status == "read").count();
         let mut by_lane: BTreeMap<String, Vec<PlanReaderIssue>> = BTreeMap::new();
@@ -389,7 +358,7 @@ pub async fn read(
 
         drop(conn);
         return Ok(Json(PlanReaderResponse {
-            execution_mode: "legacy".to_string(),
+            reading_list_id: None,
             plan_id,
             name: plan_name,
             ordering_mode: plan_ordering_mode,
@@ -407,7 +376,7 @@ pub async fn read(
     };
     drop(conn);
 
-    // The list reader is the actual authoritative Option E read evaluator.
+    // The list reader is the actual authoritative Reading List read evaluator.
     // Never run an independent projection that can diverge from Roll/Queue.
     let list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
         .await?
@@ -568,7 +537,7 @@ pub async fn read(
         .cloned()
         .collect();
     Ok(Json(PlanReaderResponse {
-        execution_mode: "option_e".to_string(),
+        reading_list_id: Some(list_id),
         plan_id,
         name: plan_name,
         // The order mode is the plan's explicit saved intent, also shown by the
@@ -594,13 +563,46 @@ pub async fn read(
     }))
 }
 
+#[rustfmt::skip]
+async fn legacy_steps_from_nodes(conn: &tokio_postgres::Client, user_id: i32, plan_nodes_json: &str) -> Result<Vec<PlanReaderIssue>, ApiError> {
+    // #6126: project legacy nodes_json when reading_plan_issues rows are missing.
+    let issue_nodes: Vec<(String, i32, String, i32, bool, Vec<String>)> = serde_json::from_str::<Vec<Value>>(plan_nodes_json).unwrap_or_default().iter()
+        .filter(|n| n.get("node_type").and_then(Value::as_str) == Some("issue"))
+        .filter_map(|n| {
+            let issue_id = i32::try_from(n.get("ref_id")?.as_i64()?).ok().filter(|id| *id > 0)?;
+            Some((n.get("id").and_then(Value::as_str).unwrap_or_default().to_string(), issue_id, n.get("lane_id").and_then(Value::as_str).unwrap_or("default").to_string(), n.get("position").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()).unwrap_or(0), n.get("is_checkpoint").and_then(Value::as_bool).unwrap_or(false), n.get("source_paths").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()))
+        }).collect();
+    if issue_nodes.is_empty() { return Ok(Vec::new()); }
+    let issue_ids: Vec<i32> = issue_nodes.iter().map(|(_, id, _, _, _, _)| *id).collect();
+    let rows = conn.query("SELECT i.id, COALESCE(i.issue_number::text, '#' || i.id::text), COALESCE(i.status::text, 'unread'), COALESCE(t.id, 0), COALESCE(t.title, 'Unknown series') FROM issues i LEFT JOIN threads t ON t.id=i.thread_id AND t.user_id=$2 WHERE i.id = ANY($1::int[])", &[&issue_ids, &user_id]).await.map_err(db::query_error)?;
+    let mut by_id: BTreeMap<i32, (String, String, i32, String)> = BTreeMap::new();
+    for row in &rows { by_id.insert(row.get(0), (row.get(1), row.get(2), row.get(3), row.get(4))); }
+    let mut steps: Vec<PlanReaderIssue> = issue_nodes.into_iter().map(|(occurrence, issue_id, lane_id, display_position, is_checkpoint, paths)| {
+        let (raw_issue_number, status, thread_id, thread_title) = by_id.get(&issue_id).cloned().unwrap_or_else(|| (format!("#{issue_id}"), "unread".to_string(), 0, "Unknown series".to_string()));
+        PlanReaderIssue { occurrence_id: occurrence, issue_id, lane_id, display_position, issue_number: normalize_issue_number_display(&raw_issue_number, &thread_title), thread_id, thread_title, status: status.clone(), is_checkpoint, availability: if status == "read" { "read" } else { "later" }.to_string(), blockers: Vec::new(), source_paths: paths }
+    }).collect();
+    steps.sort_by(|a, b| a.lane_id.cmp(&b.lane_id).then(a.display_position.cmp(&b.display_position)).then(a.occurrence_id.cmp(&b.occurrence_id)));
+    Ok(steps)
+}
+
+#[rustfmt::skip]
+async fn legacy_steps_from_retained(conn: &tokio_postgres::Client, plan_id: i32, retained: &[tokio_postgres::Row]) -> Result<Vec<PlanReaderIssue>, ApiError> {
+    let placements = conn.query("SELECT sp.occurrence_id, s.raw_source_path FROM reading_plan_source_placements sp JOIN reading_plan_sources s ON s.id = sp.plan_source_id WHERE sp.plan_id = $1 ORDER BY sp.occurrence_id, sp.source_position NULLS LAST, s.id", &[&plan_id]).await.map_err(db::query_error)?;
+    let mut source_paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for row in &placements { source_paths.entry(row.get(0)).or_default().push(row.get(1)); }
+    Ok(retained.iter().map(|row| {
+        let (occurrence, status, thread_title, raw_issue_number): (String, String, String, String) = (row.get(0), row.get(6), row.get(8), row.get(5));
+        PlanReaderIssue { occurrence_id: occurrence.clone(), issue_id: row.get(1), lane_id: row.get(2), display_position: row.get(3), issue_number: normalize_issue_number_display(&raw_issue_number, &thread_title), thread_id: row.get(7), thread_title, status: status.clone(), is_checkpoint: row.get(4), availability: if status == "read" { "read" } else { "later" }.to_string(), blockers: Vec::new(), source_paths: source_paths.get(&occurrence).cloned().unwrap_or_default() }
+    }).collect())
+}
+
 #[utoipa::path(
     get,
     path = "/api/v2/continuity-plans/{plan_id}/reader",
     tag = "continuity-plans",
     params(("plan_id" = i32, Path, description = "Owned Reading Plan identifier")),
     responses(
-        (status = 200, description = "Option E plan projected from its authoritative Reading List", body = PlanReaderResponse),
+        (status = 200, description = "Reading List plan projected from its authoritative Reading List", body = PlanReaderResponse),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading Plan not found"),
         (status = 409, description = "Plan missing its authoritative Reading List")

@@ -164,21 +164,23 @@ describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = priorActEnvironment
   })
 
-  it('settles the automatic hydration instead of leaving a permanent hydrating state', async () => {
+  it.each(['not_deep_fetched', 'needs_hydration'] as const)('settles automatic hydration for %s instead of leaving a permanent hydrating state', async (status) => {
     refreshMetadata.mockResolvedValue(response({ outcome: 'complete' }))
-    const metadata = intelligence('not_deep_fetched')
+    const metadata = intelligence(status)
 
     await mountStrict(metadata, async () => metadata)
     await settle()
 
     expect(refreshMetadata).toHaveBeenCalledTimes(1)
     expect(hydrating()).toBe('false')
-    expect(presentation()).toBe('not_hydrated')
+    // A `complete` outcome renders its own truthful success copy instead of
+    // falling through to the generic stored "not hydrated" fallback.
+    expect(presentation()).toBe('complete')
   })
 
   it('settles an explicit Retry to its terminal outcome after StrictMode remount', async () => {
     refreshMetadata.mockResolvedValue(response({ outcome: 'no_credits' }))
-    const metadata = intelligence('needs_hydration')
+    const metadata = intelligence('refresh_pending')
 
     await mountStrict(metadata, async () => metadata)
     await clickRetry()
@@ -194,7 +196,7 @@ describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
     refreshMetadata.mockResolvedValue(response({ outcome: undefined }))
     const hydrated = intelligence('deep_fetched_no_credits')
 
-    await mountStrict(intelligence('needs_hydration'), async () => hydrated)
+    await mountStrict(intelligence('refresh_pending'), async () => hydrated)
     await clickRetry()
     await settle()
 

@@ -5,7 +5,6 @@ import path from 'node:path';
 import {test} from 'node:test';
 
 import {
-  ALLOWLIST,
   collectViolations,
   DEFAULT_ROOT,
   FRAGMENT_DIR,
@@ -17,6 +16,8 @@ import {
 } from './check_final_legacy_route_guard.mjs';
 
 /** Build the smallest repository shape the guard reads. */
+const ALLOWED = new Set(['GET /api/metrics', 'GET /api/v1/creators']);
+
 function makeRoot(t) {
   const root = mkdtempSync(path.join(tmpdir(), 'final-route-guard-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -36,20 +37,14 @@ function makeRoot(t) {
     'fn app() {\n  Router::new().route("/api/v1/creators", get(dispatch))\n}\n',
   );
   writeFileSync(
-    path.join(root, ALLOWLIST),
-    JSON.stringify({
-      entries: [{method: 'GET', path: '/api/v1/creators', version: 'v1'}],
-    }),
-  );
-  writeFileSync(
     path.join(root, FRAGMENT_DIR, 'creators.json'),
     JSON.stringify({family: 'creators', operations: []}),
   );
   writeFileSync(
     path.join(root, 'vercel.json'),
     JSON.stringify({routes: [
-      {src: '/api/v2/creators', methods: ['GET'], dest: '/api/native_roll.rs'},
-      {src: '/api(?:/.*)?', dest: '/api/native_roll.rs'},
+      {src: '/api/v2/creators', methods: ['GET'], dest: '/api/native_api.rs'},
+      {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
       {src: '/(.*)', dest: 'static/404.html'},
     ]}),
   );
@@ -60,7 +55,7 @@ function makeRoot(t) {
 function addLegacyIngress(root, src = '/api/v1/roll/dismiss-pending') {
   const file = path.join(root, 'vercel.json');
   const config = JSON.parse(readFileSync(file, 'utf8'));
-  config.routes.splice(1, 0, {src, methods: ['POST'], dest: '/api/native_roll.rs'});
+  config.routes.splice(1, 0, {src, methods: ['POST'], dest: '/api/native_api.rs'});
   writeFileSync(file, JSON.stringify(config));
 }
 
@@ -91,7 +86,7 @@ test('route parsing captures every verb and ignores test fixtures', () => {
 });
 
 test('an owned legacy alias passes both routers and fragments', t => {
-  assert.deepEqual(collectViolations(makeRoot(t)), []);
+  assert.deepEqual(collectViolations(makeRoot(t), ALLOWED), []);
 });
 
 test('a new v1 registration in either router fails', t => {
@@ -102,7 +97,7 @@ test('a new v1 registration in either router fails', t => {
       file,
       `${readFileSync(file, 'utf8')}\n  .route("/api/v1/releases/", put(writer))\n`,
     );
-    const violations = collectViolations(root);
+    const violations = collectViolations(root, ALLOWED);
     assert.ok(
       violations.some(v => v.includes(router) && v.includes('PUT /api/v1/releases/')),
       JSON.stringify(violations),
@@ -118,14 +113,14 @@ test('a legacy cron or fragment operation is rejected', t => {
     vercel_generation: {crons: [{path: '/api/v1/cron/release-sync', schedule: '0 9 * * *'}]},
     operations: [],
   }));
-  const cronViolations = collectViolations(root);
+  const cronViolations = collectViolations(root, ALLOWED);
   assert.ok(cronViolations.some(v => v.includes('legacy cron target')), JSON.stringify(cronViolations));
 
   writeFileSync(fragment, JSON.stringify({
     family: 'creators',
     operations: [{method: 'GET', path: '/api/v1/releases/', bucket: 'v1_operations'}],
   }));
-  const opViolations = collectViolations(root);
+  const opViolations = collectViolations(root, ALLOWED);
   assert.ok(
     opViolations.some(v => v.includes('legacy fragment operation')),
     JSON.stringify(opViolations),
@@ -139,7 +134,7 @@ test('a retired rewrite src that is still registered fails', t => {
     vercel_generation: {retired_rewrite_srcs: ['^/api/v1/creators$']},
     operations: [],
   }));
-  const violations = collectViolations(root);
+  const violations = collectViolations(root, ALLOWED);
   assert.ok(
     violations.some(v => v.includes('retired rewrite src') && v.includes('still registered')),
     JSON.stringify(violations),
@@ -149,7 +144,7 @@ test('a retired rewrite src that is still registered fails', t => {
 test('a legacy src surviving Vercel regeneration fails', t => {
   const root = makeRoot(t);
   addLegacyIngress(root);
-  const violations = collectViolations(root);
+  const violations = collectViolations(root, ALLOWED);
   assert.ok(
     violations.some(v => v.includes('registered legacy ingress')
       && v.includes('/api/v1/roll/dismiss-pending')),
@@ -158,9 +153,9 @@ test('a legacy src surviving Vercel regeneration fails', t => {
   // The bare-domain alias is rejected identically.
   addLegacyIngress(root, '/api/roll/dismiss-pending');
   assert.ok(
-    collectViolations(root).some(v => v.includes('registered legacy ingress')
+    collectViolations(root, ALLOWED).some(v => v.includes('registered legacy ingress')
       && v.includes('/api/roll/dismiss-pending')),
-    JSON.stringify(collectViolations(root)),
+    JSON.stringify(collectViolations(root, ALLOWED)),
   );
 });
 
@@ -173,13 +168,12 @@ test('a declared retired rewrite src is absent from regenerated Vercel ingress',
     retired_rewrite_srcs: ['/api/v1/roll/dismiss-pending'],
   };
   writeFileSync(fragment, JSON.stringify(config));
-  assert.deepEqual(collectViolations(root), []);
+  assert.deepEqual(collectViolations(root, ALLOWED), []);
 });
 
 test('when scoped owners land an emptied allowlist rejects remaining v1 routes', t => {
   const root = makeRoot(t);
-  writeFileSync(path.join(root, ALLOWLIST), JSON.stringify({entries: []}));
-  const violations = collectViolations(root);
+  const violations = collectViolations(root, new Set(['GET /api/metrics']));
   assert.ok(violations.some(v => v.includes('GET /api/v1/creators')), JSON.stringify(violations));
 });
 

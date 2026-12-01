@@ -27,9 +27,10 @@ export function EligibilityExplanation({ isBlocked, reasons = [], dependencies =
               <Link aria-label={`Open ${dependency.thread_title}${dependency.issue_id ? ` issue #${dependency.issue_number}` : ''}`} to={threadIssueRoutePath(dependency.thread_id, dependency.issue_id)} className="text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]">
                 {dependency.label}
               </Link>
-              {dependency.issue_id != null && (
+              {dependency.issue_id != null && Number.isInteger(dependency.issue_id) && dependency.issue_id > 0 && (
                 <CompactIssueCardTrigger
-                  issueId={dependency.issue_id}
+                  // SAFETY: the guard above confirms issue_id is a positive integer.
+                  issueId={dependency.issue_id as number}
                   card={cardsByIssue?.get(dependency.issue_id)}
                   threadTitle={dependency.thread_title}
                   issueNumber={dependency.issue_number ?? ''}

@@ -1,4 +1,4 @@
-//! Authenticated issue read/rate completion. Option E selects offers, not
+//! Authenticated issue read/rate completion. Reading List selects offers, not
 //! permissions: this writer applies the exact issue action a reader asked for,
 //! and only a Roll-offer rating carries the Roll completion effects.
 //! Uses the canonical issues/events schema and the shared PostgreSQL pool.
@@ -601,7 +601,7 @@ async fn effective_roll_exclusions(
     roll_exclusions::excluded_status_ids(tx, user.id()).await
 }
 
-/// The Option E eligible thread ids for one reader, resolved inside the caller's
+/// The Reading List eligible thread ids for one reader, resolved inside the caller's
 /// transaction so placement uses the same authority the next Roll offer draws
 /// from. Sorted so the SQL parameter array is deterministic.
 async fn eligible_thread_ids(
@@ -1310,15 +1310,15 @@ mod tests {
                 r#"INSERT INTO users (id, username)
                        VALUES (1, 'roll-reader'), (2, 'other-reader');
                    INSERT INTO threads
-                       (id, user_id, title, format, status, issues_remaining,
+                       (id, user_id, title, status, issues_remaining,
                         reading_progress, queue_position, queue_position_is_manual,
                         is_blocked, total_issues)
                    VALUES
-                       (10,1,'Offered run','Comic','active',2,'in_progress',1,false,false,2),
-                       (20,1,'Second run','Comic','active',1,'in_progress',2,false,false,1),
-                       (30,1,'Control run','Comic','active',1,'in_progress',3,false,false,1),
-                       (40,1,'Blocked run','Comic','active',1,'in_progress',4,false,true,1),
-                       (60,2,'Foreign run','Comic','active',1,'in_progress',1,false,false,1);
+                       (10,1,'Offered run','active',2,'in_progress',1,false,false,2),
+                       (20,1,'Second run','active',1,'in_progress',2,false,false,1),
+                       (30,1,'Control run','active',1,'in_progress',3,false,false,1),
+                       (40,1,'Blocked run','active',1,'in_progress',4,false,true,1),
+                       (60,2,'Foreign run','active',1,'in_progress',1,false,false,1);
                    INSERT INTO issues
                        (id, thread_id, issue_number, status, position, created_at)
                    VALUES
@@ -1424,20 +1424,20 @@ mod tests {
         first
             .batch_execute(r#"INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
                  INSERT INTO threads
-                     (id, user_id, title, format, status, issues_remaining,
+                     (id, user_id, title, status, issues_remaining,
                       next_unread_issue_id, reading_progress, last_rating,
                       queue_position, queue_position_is_manual,
                       last_activity_at, is_blocked)
                  VALUES
-                     (10, 1, 'Excluded run', 'Comic', 'excluded', 3, NULL,
+                     (10, 1, 'Excluded run', 'excluded', 3, NULL,
                       'in_progress', 4.0, 0, true, NULL, false),
-                     (20, 2, 'Private run', 'Comic', 'active', 1, NULL,
+                     (20, 2, 'Private run', 'active', 1, NULL,
                       'in_progress', NULL, 1, false, NULL, false),
-                     (30, 1, 'Dependent run', 'Comic', 'active', 1, NULL,
+                     (30, 1, 'Dependent run', 'active', 1, NULL,
                       'in_progress', NULL, 2, false, NULL, true),
-                     (40, 1, 'Cbl control run', 'Comic', 'active', 1, NULL,
+                     (40, 1, 'Cbl control run', 'active', 1, NULL,
                       'in_progress', NULL, 3, false, NULL, false),
-                     (50, 1, 'Finished run', 'Comic', 'completed', 0, NULL,
+                     (50, 1, 'Finished run', 'completed', 0, NULL,
                       'completed', NULL, 0, false, NULL, false);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, position, read_at, created_at)
@@ -2531,5 +2531,171 @@ mod tests {
         req.issue_number_alias = Some(Some("x".repeat(51)));
         let err = validate(&req).unwrap_err();
         assert_eq!(err.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    /// #6039 / A11/A26: a transaction that fails before commit must leave no
+    /// effect, and a retry with the same idempotency key must produce exactly
+    /// one rating/read event, undo snapshot and Roll effect — never a replay
+    /// of an uncertain or rolled-back commit.
+    #[tokio::test]
+    async fn rollback_before_commit_then_replay_has_exactly_one_effect() {
+        let Some((mut client, _db_guard)) = roll_offer_fixture().await else {
+            return;
+        };
+        let user = AuthenticatedUser::for_test(1);
+        let request = roll_offer(Some(4.5), "db-resilience-rollback-001");
+        {
+            let tx = client.transaction().await.unwrap();
+            let first = persist(&tx, user, 101, &request).await.unwrap();
+            assert!(!first.replayed);
+            // Simulate a failed/abandoned commit: dropping the transaction
+            // rolls it back, so no mutation is visible.
+            drop(tx);
+        }
+        let before: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rollback-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(before, 0, "an uncommitted transaction left no event");
+
+        let tx = client.transaction().await.unwrap();
+        let replay = persist(&tx, user, 101, &request).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(!replay.replayed, "the rolled-back attempt left no receipt");
+        let after: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rollback-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(after, 1, "exactly one logical rating/read event");
+        let snapshots: i64 = client
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(snapshots, 1, "exactly one undo point");
+        assert_eq!(current_die(&client, 1).await, 6);
+    }
+
+    /// #6039 / A24: the exact production symptom — the first pool acquisition
+    /// times out and the next succeeds — must return success in the *original*
+    /// authenticated PATCH, with one logical read/rating and one undo point.
+    /// A stale probe is recovered in the same checkout. Faults are injected at
+    /// the shared `db::acquire`/`db::probe` seams, never by a parallel handler.
+    #[tokio::test]
+    async fn rating_recovers_from_transient_acquisition_in_the_original_request() {
+        use crate::db::test_faults::{self, AcquireFault, ProbeFault};
+        use axum::{body::Body, http::Request};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use tower::ServiceExt;
+
+        let Some((client, _db_guard)) = roll_offer_fixture().await else {
+            return;
+        };
+        let state = crate::test_support::test_state(4).await.unwrap();
+        let app = crate::router(state);
+
+        // Access claims for the fixture user; no refresh credential is touched.
+        let now = jsonwebtoken::get_current_timestamp();
+        let claims = serde_json::json!({
+            "sub": "roll-reader",
+            "jti": "db-resilience-rating-001",
+            "type": "access",
+            "iat": now,
+            "exp": now + 3600,
+            "pc": 0,
+        });
+        let token = jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(
+                crate::test_support::TEST_JWT_SECRET.as_bytes(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let response = test_faults::scope(
+            // acquisition #1 (auth checkout) succeeds; the rating checkout's
+            // first acquisition fails transiently as in the production 503.
+            vec![None, Some(AcquireFault::Connect), None, None],
+            // auth probe succeeds, the rating's first probe sees a stale socket.
+            vec![None, Some(ProbeFault::Stale), None],
+            attempts.clone(),
+            app.oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri("/api/v2/issues/101")
+                    .header("content-type", "application/json")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("cookie", "csrf_token=db-resilience-csrf")
+                    .header("x-csrf-token", "db-resilience-csrf")
+                    .body(Body::from(
+                        r#"{"status":"read","rating":4.5,"idempotency_key":"db-resilience-rating-001","source":"roll_offer"}"#,
+                    ))
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "the original request must recover, not require a second click"
+        );
+        assert!(attempts.load(Ordering::SeqCst) >= 3);
+
+        // Exactly one logical rating/read event and one undo snapshot; the
+        // persisted rating, progress, die and queue effects are correct.
+        let status: String = client
+            .query_one("SELECT status FROM issues WHERE id = 101", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(status, "read");
+        let rating: Option<f64> = client
+            .query_one(
+                "SELECT rating FROM events WHERE user_id = 1 AND issue_id = 101 \
+                 AND type = 'rate' AND rating IS NOT NULL ORDER BY id DESC LIMIT 1",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(rating, Some(4.5));
+        let events: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE context->>'issue_command_key' = $1",
+                &[&"db-resilience-rating-001"],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(events, 1, "exactly one logical rating/read event");
+        let snapshots: i64 = client
+            .query_one("SELECT COUNT(*) FROM snapshots WHERE session_id = 1", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(snapshots, 1, "exactly one undo point");
+        let thread = client
+            .query_one(
+                "SELECT issues_remaining, next_unread_issue_id FROM threads WHERE id = 10",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(thread.get::<_, i32>(0), 1);
+        assert_eq!(thread.get::<_, Option<i32>>(1), Some(102));
+        assert_eq!(current_die(&client, 1).await, 6);
     }
 }

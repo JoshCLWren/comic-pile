@@ -14,6 +14,7 @@ import { useComicIssueMapping } from '../../../hooks/useComicIssueMapping'
 
 interface ComicPillarProps {
   activeRatingThread: RatingThread | null
+  coverUrl?: string | null
   manual?: boolean
   /** Die size the current roll used, so the winning face can be named on the card (issue #3126). */
   currentDie?: number
@@ -26,6 +27,7 @@ const METADATA_SEPARATOR = '\u00a0· '
 
 export function ComicPillar({
   activeRatingThread,
+  coverUrl,
   manual = false,
   currentDie,
   onRefreshThread,
@@ -147,7 +149,7 @@ export function ComicPillar({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(11rem,1fr)_minmax(10rem,1fr)] xl:grid-cols-[minmax(17rem,1fr)_minmax(10rem,1fr)] gap-4 items-start">
         {/* Cover rail */}
         <div className="flex-shrink-0 w-full lg:w-auto">
-          <ComicIdentity issueId={issueId} />
+          <ComicIdentity issueId={issueId} coverUrl={coverUrl} />
         </div>
 
         {/* Issue identity and details */}

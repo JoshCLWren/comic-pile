@@ -144,7 +144,7 @@ it('calls dependency endpoints with expected paths', async () => {
 
 it('calls every remaining API resource endpoint', async () => {
   await threadsApi.list(undefined, 'next')
-  await threadsApi.create({ title: 'T', format: 'Comic', issues_remaining: 1 })
+  await threadsApi.create({ title: 'T', issues_remaining: 1 })
   await threadsApi.update(1, { title: 'Updated' })
   await threadsApi.delete(1)
   await threadsApi.reactivate({ thread_id: 1, issues_to_add: 2 })
@@ -162,12 +162,26 @@ it('calls every remaining API resource endpoint', async () => {
   await dependenciesApi.getIssueDependencies(2)
   await dependenciesApi.getConnectedThreads(1)
   await dependenciesApi.updateDependency(3, null)
+  // The migration composes scoped v2 resources (#5707), so the persisted issue
+  // list it reads before marking progress must answer like the real endpoint.
+  get.mockResolvedValueOnce({
+    issues: [
+      { id: 11, thread_id: 1, issue_number: '1', status: 'unread' },
+      { id: 12, thread_id: 1, issue_number: '2', status: 'read' },
+    ],
+    next_page_token: null,
+  })
   await migrationApi.migrateThread(1, { last_issue_read: 2, total_issues: 3 })
   await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics: {} })
   await preferencesApi.get()
   await preferencesApi.patch({})
   await authApi.forgotPassword({ email: 'reader@example.com' })
   await authApi.resetPassword({ token: 'single-use', new_password: 'hunter2-hunter2' })
+  expect(post).toHaveBeenCalledWith('/v2/threads/1/issues', { issue_range: '1-3' })
+  expect(get).toHaveBeenCalledWith('/v2/threads/1/issues', {
+    params: { page_size: 100, page_token: undefined },
+  })
+  expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
   expect(post).toHaveBeenCalledWith('/v1/bug-reports/', { title: 'Bug', description: 'Description', diagnostics: {} })
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', undefined)
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})

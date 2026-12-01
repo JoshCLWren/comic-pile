@@ -12,7 +12,7 @@ for (const width of [390, 1280]) {
       availability: 'blocked' as const, blockers: [], source_paths: [],
     }
     const view: ReadingPlanReaderView = {
-      plan_id: 12, name: 'Direct reading', ordering_mode: 'informational',
+      reading_list_id: null, plan_id: 12, name: 'Direct reading', ordering_mode: 'informational',
       progress: { total_issues: 1, read_issues: 0 }, available_now: [], blocked_next: [issue],
       lanes: [{ id: 'main', name: 'Main', order: 0, issues: [issue] }], sources: [],
       release_sources: [], release_candidates: [],

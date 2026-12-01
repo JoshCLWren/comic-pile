@@ -24,7 +24,6 @@ const getConnectedThreads = vi.mocked(dependenciesApi.getConnectedThreads)
 const ACTIVE_THREAD: RatingThread = {
   id: 1,
   title: 'Saga',
-  format: 'Comic',
   issues_remaining: 5,
   total_issues: 10,
   queue_position: 0,
@@ -35,7 +34,6 @@ const THREAD_METADATA: ThreadMetadata = {
   title: 'Test Thread',
   id: 1,
   thread_id: 1,
-  format: 'comic',
   issues_remaining: 5,
   queue_position: 1,
 }
@@ -104,10 +102,18 @@ const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
 
 function renderUseRollRating(
   stateOverrides: Partial<RollPageState & RollPageStateSetters> = {},
+  paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
 ) {
   const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
   const { result } = renderHook(
-    () => useRollRating({ state, bootstrap: null, rateMutation: mockRateMutation, dismissPendingMutation: mockDismissPendingMutation, refetchBootstrap: mockRefetchBootstrap }),
+    () => useRollRating({
+      state,
+      bootstrap: null,
+      rateMutation: mockRateMutation,
+      dismissPendingMutation: mockDismissPendingMutation,
+      refetchBootstrap: mockRefetchBootstrap,
+      ...paramsOverrides,
+    }),
     { wrapper: createWrapper() },
   )
   return { result, state }
@@ -249,4 +255,74 @@ it('optional reading-detail state is not requested before the user asks for it',
   expect(result.current.connectedThreadsIsLoading).toBe(false)
   expect(result.current.readingOrdersIsError).toBe(false)
   expect(result.current.connectedThreadsIsError).toBe(false)
+})
+
+it('keeps the already-loaded rating card cover in the post-rate state', async () => {
+  const coverUrl = 'https://images.example.test/saga-100.jpg'
+  const { result } = renderUseRollRating({}, { coverUrl })
+
+  await act(async () => { await result.current.handleSubmitRating(false) })
+
+  expect(result.current.lastRated).toMatchObject({
+    title: 'Saga',
+    rating: 3,
+    coverUrl,
+  })
+  expect(result.current.clearLastRated).toBeTypeOf('function')
+})
+
+it('keeps the cover when a simple migration completes the rating', async () => {
+  const coverUrl = 'https://images.example.test/saga-100.jpg'
+  const { result } = renderUseRollRating({}, { coverUrl })
+
+  await act(async () => { await result.current.handleSimpleMigrationComplete('7') })
+
+  expect(result.current.lastRated).toMatchObject({
+    title: 'Saga',
+    issueNumber: '7',
+    coverUrl,
+  })
+})
+
+it('migration completion refreshes Roll state and keeps the offered rating target', async () => {
+  mockRefetchBootstrap.mockClear()
+  mockRateMutation.mutate.mockClear()
+  const offered = { ...ACTIVE_THREAD, id: 7, issue_id: 777, issue_number: '7', next_issue_id: 778 }
+  const { result, state } = renderUseRollRating({ threadToMigrate: offered })
+  const migratedThread = {
+    id: 7,
+    title: 'Saga',
+    total_issues: 12,
+    issues_remaining: 5,
+    reading_progress: 'in_progress',
+    queue_position: 3,
+    next_unread_issue_id: 900,
+    next_unread_issue_number: '8',
+  }
+
+  await act(async () => {
+    // SAFETY: this fixture supplies the Thread fields handleMigrationComplete reads (id, frontier numbers and progress counters); the cast avoids importing the full generated wire type into a hook test.
+    await result.current.handleMigrationComplete(migratedThread as never)
+  })
+
+  // Roll state is re-read from the server after the v2 migration writes.
+  expect(mockRefetchBootstrap).toHaveBeenCalledTimes(1)
+  expect(state.setShowMigrationDialog).toHaveBeenCalledWith(false)
+  expect(state.setThreadToMigrate).toHaveBeenCalledWith(null)
+  expect(state.setIsRatingView).toHaveBeenCalledWith(true)
+  expect(state.setRating).toHaveBeenCalledWith(3.0)
+  expect(state.setActiveRatingThread).toHaveBeenCalledWith(expect.objectContaining({
+    id: 7,
+    issues_remaining: 5,
+    reading_progress: 'in_progress',
+    queue_position: 3,
+    // The Roll offer, not the new frontier, stays the issue to be rated.
+    issue_id: 777,
+    issue_number: '7',
+    next_issue_id: 778,
+  }))
+  // Migration does not auto-rate or step the die; those remain explicit actions.
+  expect(mockRateMutation.mutate).not.toHaveBeenCalled()
+  expect(getForThread).not.toHaveBeenCalled()
+  expect(getConnectedThreads).not.toHaveBeenCalled()
 })

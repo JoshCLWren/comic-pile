@@ -547,8 +547,7 @@
         "type": "object",
         "description": "Body of `POST /api/v1/threads/check-duplicates`.",
         "required": [
-          "title",
-          "format"
+          "title"
         ],
         "properties": {
           "comicvine_volume_id": {
@@ -566,7 +565,12 @@
             "format": "int32"
           },
           "format": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
+            "deprecated": true
           },
           "title": {
             "type": "string"
@@ -664,7 +668,6 @@
         "required": [
           "thread_id",
           "title",
-          "format",
           "status",
           "issues_remaining",
           "match_type"
@@ -676,9 +679,6 @@
               "null"
             ],
             "format": "int64"
-          },
-          "format": {
-            "type": "string"
           },
           "issues_remaining": {
             "type": "integer",
@@ -788,7 +788,6 @@
         "required": [
           "thread_id",
           "title",
-          "format",
           "issues_remaining",
           "queue_position",
           "die_size",
@@ -806,9 +805,6 @@
               "string",
               "null"
             ]
-          },
-          "format": {
-            "type": "string"
           },
           "issue_id": {
             "type": [
@@ -896,12 +892,16 @@
         "description": "Body of `POST /api/v1/threads/`.",
         "required": [
           "title",
-          "format",
           "issues_remaining"
         ],
         "properties": {
           "format": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
+            "deprecated": true
           },
           "is_test": {
             "type": "boolean"
@@ -938,7 +938,6 @@
         "required": [
           "id",
           "title",
-          "format",
           "issues_remaining",
           "queue_position",
           "status",
@@ -966,9 +965,6 @@
             ]
           },
           "created_at": {
-            "type": "string"
-          },
-          "format": {
             "type": "string"
           },
           "id": {
@@ -1094,7 +1090,6 @@
         "required": [
           "id",
           "title",
-          "format",
           "issues_remaining",
           "queue_position",
           "status",
@@ -1112,9 +1107,6 @@
             }
           },
           "created_at": {
-            "type": "string"
-          },
-          "format": {
             "type": "string"
           },
           "id": {
@@ -1241,7 +1233,9 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
+            "deprecated": true
           },
           "is_test": {
             "type": [

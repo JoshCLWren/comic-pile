@@ -12,9 +12,19 @@ on:
   workflow_dispatch:
     inputs:
       pr_number:
-        description: Exact merged pull request to process
-        required: true
+        description: Exact merged pull request to process (leave empty for recovery)
+        required: false
         type: string
+      recover:
+        description: Run bounded release recovery instead of one exact pull request
+        required: false
+        type: string
+        default: "false"
+      lookback_hours:
+        description: Bounded discovery window for manual recovery (1-168 hours)
+        required: false
+        type: string
+        default: "72"
   workflow_run:
     workflows:
       - Factory Ready Merge Drain
@@ -35,7 +45,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: release-writer-${{ github.event_name == 'workflow_run' && format('drain-{0}', github.event.workflow_run.id) || github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  group: release-writer-${{ github.event_name == 'workflow_run' && format('drain-{0}', github.event.workflow_run.id) || (inputs.recover == 'true' && 'manual-recover') || inputs.pr_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -76,10 +86,10 @@ jobs:
   recover:
     # A missed event, a failed generation, or a failed persistence step can
     # strand a release permanently. After a successful production deployment,
-    # select the oldest merged PR that is actually in the deployed revision and
-    # has no ledger row, then dispatch one exact-PR writer run. No schedule and
-    # no unbounded historical rescan.
-    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success' }}
+    # or on an explicit manual recovery dispatch, select the oldest merged PR
+    # that is actually in the deployed revision and has no ledger row, then
+    # dispatch one exact-PR writer run. No schedule and no unbounded rescan.
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && inputs.recover == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -102,12 +112,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          LOOKBACK_HOURS: ${{ inputs.lookback_hours || '72' }}
         run: |
           set -Eeuo pipefail
           [[ -n "$NEON_API_KEY" && -n "$NEON_PROJECT_ID" ]] || {
             echo 'Production Neon credentials are required for release recovery' >&2
             exit 1
           }
+          # Manual recovery can reach an older gap (for example the Nov 25
+          # window) but stays inside the same bounded discovery limit as the
+          # deploy-triggered job. Malformed input fails before any secret use.
+          if [[ ! "$LOOKBACK_HOURS" =~ ^[1-9][0-9]*$ ]] || (( LOOKBACK_HOURS > 168 )); then
+            echo 'lookback_hours must be between 1 and 168' >&2
+            exit 1
+          fi
           # Only this trusted discovery job reads the ledger. The unprivileged
           # generation job never receives a database credential.
           uri="$(curl --fail --silent --show-error \
@@ -118,8 +136,9 @@ jobs:
           echo "::add-mask::$uri"
           RELEASE_NEON_DATABASE_URL="$uri" python scripts/release_recovery.py select \
             --repository "$GITHUB_REPOSITORY" \
-            --lookback-hours 72
+            --lookback-hours "$LOOKBACK_HOURS"
       - name: Dispatch exact-PR writer for the selected source
+        id: dispatch
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,22 +160,47 @@ jobs:
             -f "pr_number=${INPUT_PR}"
       - name: Write recovery summary
         if: always()
+        shell: bash
+        env:
+          SELECT_OUTCOME: ${{ steps.select.outcome }}
+          DISPATCH_OUTCOME: ${{ steps.dispatch.outcome }}
+          SELECT_NEEDED: ${{ steps.select.outputs.needed }}
+          SELECT_PR: ${{ steps.select.outputs.pr_number }}
+          MERGE_SHA: ${{ steps.select.outputs.merge_sha }}
+          DEPLOYED_REVISION: ${{ steps.select.outputs.deployed_revision }}
+          CANDIDATES: ${{ steps.select.outputs.candidates }}
+          DEPLOYED_CANDIDATES: ${{ steps.select.outputs.deployed_candidates }}
+          MISSING_COUNT: ${{ steps.select.outputs.missing_count }}
+          MISSING_SOURCES: ${{ steps.select.outputs.missing_sources }}
         run: |
+          set -Eeuo pipefail
           {
             echo '## Release recovery discovery'
             echo
-            echo '- Needed: ${{ steps.select.outputs.needed }}'
-            echo '- PR: ${{ steps.select.outputs.pr_number }}'
-            echo '- Merge SHA: ${{ steps.select.outputs.merge_sha }}'
-            echo '- Deployed revision: ${{ steps.select.outputs.deployed_revision }}'
-            echo '- Candidates: ${{ steps.select.outputs.candidates }}'
-            echo '- Deployed candidates: ${{ steps.select.outputs.deployed_candidates }}'
-            echo '- Still missing: ${{ steps.select.outputs.missing_count }}'
+            printf -- '- Selection: %s\n' "${SELECT_OUTCOME:-unknown}"
+            printf -- '- Dispatch step: %s\n' "${DISPATCH_OUTCOME:-unknown}"
+            printf -- '- Needed: %s\n' "${SELECT_NEEDED:-unknown}"
+            printf -- '- PR: %s\n' "${SELECT_PR:-not selected}"
+            printf -- '- Merge SHA: %s\n' "${MERGE_SHA:-unknown}"
+            printf -- '- Deployed revision: %s\n' "${DEPLOYED_REVISION:-unknown}"
+            printf -- '- Candidates: %s\n' "${CANDIDATES:-unknown}"
+            printf -- '- Deployed candidates: %s\n' "${DEPLOYED_CANDIDATES:-unknown}"
+            if [[ -z "$MISSING_COUNT" || -z "$MISSING_SOURCES" ]]; then
+              echo '- Still missing: unknown (discovery did not establish ledger coverage; see selection logs).'
+            elif [[ "$MISSING_COUNT" == "0" ]]; then
+              echo '- Still missing: 0 (no missing deployed source identities at discovery).'
+            else
+              printf -- '- Still missing: %s exact deployed source identities at discovery\n' "$MISSING_COUNT"
+              echo
+              jq -r '.[] | "- PR #\(.pr_number), merge SHA `\(.merge_sha)`"' <<< "$MISSING_SOURCES"
+              echo
+              echo 'Dispatch alone does not establish ledger publication. Conflicting provenance requires reconciliation.'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   generate:
     # Closed, unmerged PRs are ignored. Only merged PRs or manual exact PRs run.
-    if: ${{ (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) || (github.event_name == 'workflow_dispatch' && inputs.recover != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

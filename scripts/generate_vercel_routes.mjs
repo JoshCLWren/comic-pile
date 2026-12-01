@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {
   assertSingleNativeIngress,
   canonicalNativeDest,
+  previousNativeDest,
   RUST_DEST,
   withCanonicalBuilds,
 } from './vercel_builds.mjs';
@@ -26,7 +27,7 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 // generation. Script execution has no dynamic-eval requirement: the Vite build
 // emits static module scripts only. Style inline is kept separate because
 // Tailwind/Vite inject runtime CSS; it is not a script execution exception.
-export const STATIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; frame-src 'none';";
+export const STATIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; frame-src 'none';";
 
 /** Apply the canonical CSP to every static HTML route carrying one. */
 export function applyStaticCsp(config) {
@@ -107,7 +108,7 @@ export function fragmentVercelRoutes(fragments, previousRoutes = []) {
       }
       if (!src) {
         // The catch-all is never a fragment's own ingress src (slim vercel.json
-        // relies on it instead of explicit native_roll entries).
+        // relies on it instead of explicit native_api entries).
         src = (previous && previous.src !== FALLBACK && previous.src) || routeRegex(path);
       }
       if (!NATIVE.has(dest)) {
@@ -159,14 +160,16 @@ export function generateVercel(config, fragments) {
     throw new Error('Cannot generate without route fragments');
   }
   const {crons, retiredRewriteSrcs} = fragmentVercelConfig(fragments);
-  // Normalize native destinations once at the input boundary. The legacy and
-  // future entrypoint spellings are one ingress, and unchanged routes keep
-  // their identity so regeneration stays byte-identical for current fragments.
+  // Migrate only the stale ingress from the bot-owned previous artifact. Its
+  // Rust build source identifies the retired destination, so fragment and
+  // caller destinations are never aliased into the canonical ingress.
+  const staleDest = previousNativeDest(config);
   const inputConfig = {
     ...config,
     routes: config.routes.map(route => {
       const dest = canonicalNativeDest(route.dest);
-      return dest === route.dest ? route : {...route, dest};
+      if (dest !== route.dest) return {...route, dest};
+      return staleDest !== null && dest === staleDest ? {...route, dest: RUST} : route;
     }),
   };
   // An explicit fragment declaration is authoritative. Fragments that do not
@@ -176,21 +179,17 @@ export function generateVercel(config, fragments) {
   const previousRoutes = inputConfig.routes.filter(
     route => !retiredRewriteSrcs.has(route.src),
   );
-  const native = previousRoutes.filter(
-    route => NATIVE.has(route.dest) && route.src !== FALLBACK,
-  );
-  if (!native.length) throw new Error('Cannot generate without explicit native Rust routes');
 
   const fragmentRoutes = fragmentVercelRoutes(fragments, previousRoutes);
   const fragmentSrcs = new Set(fragmentRoutes.map(r => r.src));
   const baselineNatives = previousRoutes.filter(
     route => NATIVE.has(route.dest) && route.src !== FALLBACK && !fragmentSrcs.has(route.src),
   );
-  // Only non-API routes survive from the previous document. Every API route
-  // is either fragment-derived or the native catch-all below, so a retired
-  // Python exception can never be carried forward.
+  // Only non-API routes and already-canonical native routes survive from the
+  // previous document. Every other API route is either fragment-derived or the
+  // native catch-all below, so the retired entrypoint cannot be carried forward.
   const rest = previousRoutes.filter(
-    route => !native.includes(route) && !isApiSource(route.src),
+    route => !baselineNatives.includes(route) && !isApiSource(route.src),
   );
   const fullRoutes = [
     ...baselineNatives,

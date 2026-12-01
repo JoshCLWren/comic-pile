@@ -8,9 +8,7 @@
 //! `IssueApi`) with the v2 auth, bootstrap, dice, offer, reset
 //! and reading-boundary declarations.
 //!
-//! The checked-in artifact is `native/contracts/v2-runtime.openapi.json`; see
-//! `native/contracts/README.md` for regeneration. `scripts/export_openapi_schema.mjs`
-//! merges this runtime contract into the single generated frontend client.
+//! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
 
 use utoipa::OpenApi;
 
@@ -47,6 +45,8 @@ use utoipa::OpenApi;
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
+        crate::reader_stats::reader_stats_documentation,
+        crate::image_proxy::image_proxy_documentation,
         crate::bootstrap::bootstrap_documentation,
         crate::bootstrap::initialize_session_documentation,
         crate::dice_api::manual_die_documentation,
@@ -180,6 +180,7 @@ use utoipa::OpenApi;
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
+        crate::activity::ActivityTypeFilter,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
         crate::auth::dto::RefreshTokenRequest,
@@ -418,10 +419,16 @@ impl utoipa::Modify for NativeSecurityAddon {
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
         .merge_from(crate::queue::QueueApi::openapi())
+        .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
+        // #5932: merge the typed `ThreadResponse` (array-of-objects
+        // `manual_creator_credits`) before `ThreadsApi`'s raw-`Value` emission.
+        .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
         .merge_from(crate::issue_read_state::IssueReadStateApi::openapi())
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
+        // #5960: owned story-arc grouping and reviewed Reading List creation.
+        .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
@@ -453,6 +460,30 @@ mod tests {
 
     fn document() -> Value {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
+    }
+
+    /// Omitting `source` selects the strict direct-removal contract, so the
+    /// published v2 Create schema must not require provenance (#5704).
+    #[test]
+    fn bulk_exclusion_source_is_optional_in_v2_contract() {
+        let doc = document();
+        let operation = &doc["paths"]["/api/v2/queue-exclusions"]["post"];
+        assert_eq!(operation["operationId"], "bulk_exclude");
+        assert_eq!(
+            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/BulkQueueExclusionRequest"
+        );
+        let schema = &doc["components"]["schemas"]["BulkQueueExclusionRequest"];
+        let required = schema["required"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        assert!(
+            !required.iter().any(|field| field == "source"),
+            "source must be optional: {schema:?}"
+        );
+        assert!(schema["properties"]["source"].is_object());
+        assert!(doc["components"]["schemas"]["QueueExclusionSource"].is_object());
     }
 
     /// The advisory duplicate check is a v2 AIP-136 collection custom method
@@ -872,20 +903,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn checked_in_runtime_contract_is_current() {
-        let checked_in = include_str!("../../../native/contracts/v2-runtime.openapi.json");
-        let generated = canonical_openapi()
-            .to_pretty_json()
-            .expect("serializable OpenAPI document");
-        assert_eq!(
-            checked_in.trim_end(),
-            generated.trim_end(),
-            "Regenerate native/contracts/v2-runtime.openapi.json with \
-             cargo run --example v2_openapi"
-        );
-    }
-
     fn schema_properties(document: &Value, name: &str) -> Value {
         document["components"]["schemas"][name]["properties"].clone()
     }
@@ -971,7 +988,6 @@ mod tests {
             &[
                 "id",
                 "title",
-                "format",
                 "issues_remaining",
                 "queue_position",
                 "last_rolled_result",
@@ -1003,7 +1019,7 @@ mod tests {
         assert_fields(
             &document,
             "BootstrapThreadSummary",
-            &["id", "title", "format", "last_activity_at", "tags"],
+            &["id", "title", "last_activity_at", "tags"],
         );
         assert_fields(
             &document,

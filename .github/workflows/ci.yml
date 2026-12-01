@@ -122,7 +122,28 @@ jobs:
           node scripts/generate_vercel_routes.mjs --check
           node scripts/generate_route_burndown.mjs --check
 
+      # The Rust runtime contracts and the frontend schema/types/client are
+      # build outputs, never committed (owner rule: parallel PRs must not share
+      # generated files). This is the single producer; every frontend job and
+      # the Docker image build download them from the artifact below. A failing
+      # generator fails this required job.
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: native/roll-service -> target
+          shared-key: rust-api-contracts
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Enable repository pnpm version
+        run: corepack enable
+      - name: Generate API contracts, OpenAPI schema, TypeScript types and native client
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
+        run: node scripts/generate_api_artifacts.mjs
+
       - name: Generate and validate fragment-derived ingress
+        env:
+          COMICPILE_REQUIRE_GENERATED: '1'
         run: |
           set -euo pipefail
           node scripts/generate_vercel_routes.mjs
@@ -131,11 +152,17 @@ jobs:
           node scripts/generate_route_burndown.mjs --check
           node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/generate_ui_audit_ingress.test.mjs
 
-      - name: Publish resolved ingress for frontend jobs
+      - name: Publish resolved ingress and generated API files for frontend jobs
         uses: actions/upload-artifact@v7
         with:
           name: resolved-ingress-${{ github.sha }}
-          path: vercel.json
+          path: |
+            vercel.json
+            native/contracts/v2-runtime.openapi.json
+            native/contracts/same-path-runtime.openapi.json
+            frontend/src/generated/openapi.json
+            frontend/src/generated/openapi.ts
+            frontend/src/generated/nativeV2Client.ts
           if-no-files-found: error
           retention-days: 1
 
@@ -215,14 +242,21 @@ jobs:
           node-version: '24'
       - name: Reject newly introduced non-AIP v2 URL shapes
         run: node scripts/check_v2_aip_shapes.mjs
-      - name: Verify the all-version live route census and retirement allowlist
+      # The census and retirement allowlist are derived in memory (nothing
+      # generated is committed); this fails on route-logic errors and on any
+      # new first-party v1 call or v1 route registration without a curated owner.
+      - name: Verify the all-version live route census logic and owners
         run: node scripts/generate_live_route_census.mjs --check
       - name: Final legacy route guard (inner router, ingress, fragments and redirects)
         run: node scripts/check_final_legacy_route_guard.mjs
-      - run: node --test scripts/generate_route_burndown.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs
+      # generate_openapi_types/generate_route_burndown tests need the generated
+      # contracts and run in rust-ingress.
+      - name: Test standalone prebuilt deployment guard
+        run: node --test scripts/check_vercel_prebuilt.test.mjs
+      - run: node --test scripts/generate_vercel_routes.test.mjs scripts/vercel_slim_routes.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs
 
   build:
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
+    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
     if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
@@ -238,6 +272,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Download generated API files (gitignored build outputs)
+        uses: actions/download-artifact@v8
+        with:
+          name: resolved-ingress-${{ github.sha }}
+          path: .
 
       - name: Set lowercase image name
         id: lowercase
@@ -272,7 +312,7 @@ jobs:
 
   build-fork:
     name: Build Fork Docker Image
-    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity]
+    needs: [factory-scope, anti-slop, script-checks, route-fragment-guard, conflict-markers, dependency-integrity, rust-ingress]
     if: needs.factory-scope.outputs.fast_only != 'true' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     permissions:
@@ -281,6 +321,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Download generated API files (gitignored build outputs)
+        uses: actions/download-artifact@v8
+        with:
+          name: resolved-ingress-${{ github.sha }}
+          path: .
+
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -294,8 +340,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
-    needs: [build, build-fork]
-    if: always() && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    needs: [build, build-fork, rust-ingress]
+    if: always() && needs.rust-ingress.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -304,6 +350,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Download generated API files (gitignored build outputs)
+        uses: actions/download-artifact@v8
+        with:
+          name: resolved-ingress-${{ github.sha }}
+          path: .
 
       - name: Install fork CI toolchain
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -328,9 +380,9 @@ jobs:
       - name: Report unused production frontend files and exports
         run: pnpm --filter frontend exec knip --production --include files,exports --no-exit-code
 
-      - name: Verify generated API contract freshness
-        run: pnpm --filter frontend run check:api-types
-
+      # Typecheck runs against freshly generated types (the pretypecheck hook
+      # regenerates the schema, types and client from the contracts produced by
+      # rust-ingress), so an API change that breaks a caller fails here.
       - name: Run frontend typecheck
         run: pnpm --filter frontend run typecheck
 
@@ -456,6 +508,26 @@ jobs:
         run: node --test scripts/check_native_route_db_tests.test.mjs
       - name: Require a DB-backed HTTP test for every native route module
         run: node scripts/check_native_route_db_tests.mjs
+
+  native-db-resilience-guard:
+    needs: [factory-scope]
+    if: needs.factory-scope.outputs.fast_only != 'true'
+    name: Native DB Resilience Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Test the database resilience checker
+        run: node --test scripts/check_db_resilience_contract.test.mjs
+      - name: Require the shared database budget on every live path
+        run: node scripts/check_db_resilience_contract.mjs
 
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
@@ -789,10 +861,32 @@ jobs:
             pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
           )
 
+  file-size-ratchet:
+    name: File Size Ratchet
+    # Cheap and required on every event: new source files stay <= 500 lines and
+    # oversize files only shrink (baseline records in .file-size-baseline/).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Growth that already landed on the base branch is upstream, not PR growth.
+      FILE_SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch PR base revision
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+      - name: Test file size ratchet
+        run: python3 -m unittest discover -s tests -p test_check_file_size.py
+      - name: Check file sizes
+        run: python3 scripts/check_file_size.py
+
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, route-fragment-guard, conflict-markers, file-size-ratchet, dependency-integrity, docs-code-paths, script-checks, factory-actionlint, factory-shellcheck, native-route-db-test-guard, native-db-resilience-guard, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations, migration-health]
     if: always()
     steps:
       - name: Check job results
@@ -807,6 +901,7 @@ jobs:
               "${{ needs.factory-fast-contracts.result }}" \
               "${{ needs.route-fragment-guard.result }}" \
               "${{ needs.conflict-markers.result }}" \
+              "${{ needs.file-size-ratchet.result }}" \
               "${{ needs.dependency-integrity.result }}" \
               "${{ needs.factory-actionlint.result }}" \
               "${{ needs.factory-shellcheck.result }}"; do
@@ -824,6 +919,7 @@ jobs:
           echo "Rust default route discovery: ${{ needs.rust-ingress.result }}"
           echo "Route fragment guard: ${{ needs.route-fragment-guard.result }}"
           echo "Conflict markers: ${{ needs.conflict-markers.result }}"
+          echo "File size ratchet: ${{ needs.file-size-ratchet.result }}"
           echo "Dependency integrity: ${{ needs.dependency-integrity.result }}"
           echo "Docs code paths: ${{ needs.docs-code-paths.result }}"
           echo "Node script tests: ${{ needs.script-checks.result }}"
@@ -831,6 +927,7 @@ jobs:
           echo "Workflow syntax: ${{ needs.factory-actionlint.result }}"
           echo "Shell scripts: ${{ needs.factory-shellcheck.result }}"
           echo "Native Route DB-Test Guard: ${{ needs.native-route-db-test-guard.result }}"
+          echo "Native DB Resilience Guard: ${{ needs.native-db-resilience-guard.result }}"
           echo "Frontend Lint + Typecheck: ${{ needs.frontend-typecheck.result }}"
           echo "Python Lint (ruff): ${{ needs.python-lint.result }}"
           echo "Python Type Check (ty): ${{ needs.python-typecheck.result }}"
@@ -844,6 +941,7 @@ jobs:
              [ "${{ needs.rust-ingress.result }}" != "success" ] || \
              [ "${{ needs.route-fragment-guard.result }}" != "success" ] || \
              [ "${{ needs.conflict-markers.result }}" != "success" ] || \
+             [ "${{ needs.file-size-ratchet.result }}" != "success" ] || \
              [ "${{ needs.dependency-integrity.result }}" != "success" ] || \
              [ "${{ needs.docs-code-paths.result }}" != "success" ] || \
              [ "${{ needs.script-checks.result }}" != "success" ] || \
@@ -851,6 +949,7 @@ jobs:
              [ "${{ needs.factory-actionlint.result }}" != "success" ] || \
              [ "${{ needs.factory-shellcheck.result }}" != "success" ] || \
              [ "${{ needs.native-route-db-test-guard.result }}" != "success" ] || \
+             [ "${{ needs.native-db-resilience-guard.result }}" != "success" ] || \
              [ "${{ needs.frontend-typecheck.result }}" != "success" ] || \
              [ "${{ needs.python-lint.result }}" != "success" ] || \
              [ "${{ needs.python-typecheck.result }}" != "success" ] || \

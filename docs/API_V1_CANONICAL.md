@@ -17,7 +17,7 @@ inventory) and the small migration slices #5701–#5718.
 
 The Python application runtime is retired; there is no Python handler, process,
 module, or deployed function behind any `/api/v1` path. Every remaining v1
-operation is served by the native Rust ingress `api/native_roll.rs`
+operation is served by the native Rust ingress `api/native_api.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
@@ -101,7 +101,7 @@ These are the checks that actually exist and run:
 ```bash
 node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live inventory, no v1 instructions
 python3 scripts/check_route_fragment_guard.py  # route fragments only; generated outputs stay bot-owned
-node scripts/generate_openapi_types.mjs --check # generated OpenAPI schema, types and native client
+node scripts/generate_api_artifacts.mjs         # generate the (gitignored) OpenAPI contracts, schema, types and native client
 python3 scripts/check_markdown_docs.py         # Markdown policy
 ```
 

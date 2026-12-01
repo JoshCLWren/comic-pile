@@ -13,6 +13,7 @@
     "demo",
     "dependencies",
     "identity-inbox",
+    "images",
     "issue-duplicate-reconciliation",
     "issue-identity-cbl-catalog",
     "issue-identity",
@@ -20,6 +21,7 @@
     "metrics",
     "preferences",
     "queue-exclusions",
+    "reader-stats",
     "reading-mode",
     "reading-order-groups",
     "reading-orders",
@@ -28,6 +30,7 @@
     "review-previews",
     "roll",
     "sessions",
+    "story-arcs",
     "tags",
     "taste-discoveries",
     "threads",
@@ -39,7 +42,7 @@
       "methods": [
         "GET"
       ],
-      "dest": "/api/native_roll.rs"
+      "dest": "/api/native_api.rs"
     },
     {
       "src": "^/api/v2/continuity-plans/[0-9]+/recovery$",
@@ -47,7 +50,7 @@
         "GET",
         "POST"
       ],
-      "dest": "/api/native_roll.rs"
+      "dest": "/api/native_api.rs"
     }
   ]
 }

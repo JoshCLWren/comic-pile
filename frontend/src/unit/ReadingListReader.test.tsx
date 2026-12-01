@@ -19,7 +19,7 @@ vi.mock('../services/api-tags', async (importOriginal) => {
 })
 
 const view: ReaderView = {
-  list_id: 2, name: 'Julix', mode: 'strict', execution_mode: 'option_e', entries: [
+  list_id: 2, name: 'Julix', mode: 'strict', entries: [
     { id: 1, position: 1, issue_id: 10, thread_id: 1, series_name: 'The Dead Remembered', issue_number: '2', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false, availability: 'available', checkpoint_target_issue_ids: [] },
     { id: 2, position: 2, issue_id: 20, thread_id: 2, series_name: 'King of Fear', issue_number: '1', status: 'unread', gate: 'none', is_checkpoint: false, availability: 'blocked', skipped: true, checkpoint_target_issue_ids: [],
       explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [
@@ -107,13 +107,12 @@ it('leaves the issue unread after a failed write and offers a retry', async () =
   expect(customCBLApi.getReader).toHaveBeenCalledTimes(1)
 })
 
-it('distinguishes failed loads from an empty or inactive list', async () => {
-  vi.mocked(customCBLApi.getReader).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...view, execution_mode: 'legacy', entries: [] })
+it('distinguishes failed loads from an empty list', async () => {
+  vi.mocked(customCBLApi.getReader).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...view, entries: [] })
   mount()
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load this Reading List')
   await userEvent.click(screen.getByRole('button', { name: 'Retry list' }))
   expect(await screen.findByText('This Reading List is empty.')).toBeVisible()
-  expect(screen.getByText(/Reading List execution is not active yet/)).toBeVisible()
 })
 
 function entryFixture() {
@@ -146,7 +145,7 @@ it('shows read, later, excluded and inactive states with manual reading availabl
 })
 
 it('keeps legacy unread members visible while withholding direct availability claims', async () => {
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, execution_mode: 'legacy', entries: [
+  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, entries: [
     { ...entryFixture(), availability: 'legacy' },
   ] })
   mount()

@@ -1255,6 +1255,8 @@ pub async fn undo_issue_read_operation(
         }
 
         // Compensating events: reversing a read is issue_unread, reversing an unread is issue_read.
+        // Both carry an undo marker so reader stats (#5694) can restore read state without
+        // treating the compensation as a new completed read.
         let compensating_types: Vec<&str> = undo_previous_statuses
             .iter()
             .map(|status| {
@@ -1267,8 +1269,9 @@ pub async fn undo_issue_read_operation(
             .collect();
         let user_ids: Vec<i32> = vec![user.id(); undo_issue_ids.len()];
         tx.execute(
-            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number)
-             SELECT t.event_type, NOW(), t.user_id, t.thread_id, t.issue_id, t.issue_number
+            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, context)
+             SELECT t.event_type, NOW(), t.user_id, t.thread_id, t.issue_id, t.issue_number,
+                    jsonb_build_object('undo_of_issue_read_operation', $6::bigint)
              FROM unnest($1::text[], $2::int[], $3::int[], $4::int[], $5::text[])
                   AS t(event_type, user_id, thread_id, issue_id, issue_number)",
             &[
@@ -1277,6 +1280,7 @@ pub async fn undo_issue_read_operation(
                 &undo_thread_ids,
                 &undo_issue_ids,
                 &undo_issue_numbers,
+                &operation_id,
             ],
         )
         .await

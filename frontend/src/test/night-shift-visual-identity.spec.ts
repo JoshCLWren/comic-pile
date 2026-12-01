@@ -17,7 +17,9 @@ const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
 
 const PALETTE_TOKENS = [
   '--theme-bg-page',
+  '--theme-bg-nav',
   '--theme-bg-panel',
+  '--theme-bg-hover',
   '--theme-text-primary',
   '--theme-text-muted',
   '--theme-comic-accent',
@@ -27,22 +29,26 @@ const PALETTE_TOKENS = [
   '--theme-primary-action-text',
   '--die-light',
   '--die-dark',
+  '--die-edge',
 ] as const
 
 type Palette = Record<(typeof PALETTE_TOKENS)[number], string>
 
 const EXPECTED_PALETTE: Palette = {
-  '--theme-bg-page': '#20242d',
-  '--theme-bg-panel': '#303644',
+  '--theme-bg-page': '#14171d',
+  '--theme-bg-nav': '#1b1f27',
+  '--theme-bg-panel': '#222832',
+  '--theme-bg-hover': '#2b3340',
   '--theme-text-primary': '#eef1f4',
   '--theme-text-muted': '#b2bdcb',
   '--theme-comic-accent': '#9cdbe9',
   '--theme-continuity-accent': '#c1a7f5',
-  '--theme-border': '#4d5767',
+  '--theme-border': '#363e4c',
   '--theme-primary-action': '#9cdbe9',
   '--theme-primary-action-text': '#111111',
   '--die-light': '#c2e9f1',
   '--die-dark': '#658e97',
+  '--die-edge': '#161c24',
 }
 
 async function readPalette(page: import('@playwright/test').Page): Promise<Palette> {
@@ -88,6 +94,115 @@ async function controlContrast(
   })
 }
 
+type RenderedRgb = [number, number, number]
+type RenderedDiePixels = {
+  face: RenderedRgb
+  rim: RenderedRgb
+  faceToCoinRatio: number
+  bandPixels: number
+}
+
+/** Wait for the WebGL die to stop animating without an arbitrary fixed sleep. */
+async function waitForStableCanvas(
+  page: import('@playwright/test').Page,
+  canvas: import('@playwright/test').Locator,
+): Promise<void> {
+  let previous = await canvas.screenshot()
+  for (let frame = 0; frame < 120; frame++) {
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    const next = await canvas.screenshot()
+    if (next.equals(previous)) return
+    previous = next
+  }
+  throw new Error('Die canvas did not settle into a stable rendered frame')
+}
+
+/**
+ * Decode an actual rendered WebGL frame and separate the coin's lit face from
+ * its rim. Source-string assertions cannot prove the atlas margin is sampled.
+ * The page behind the transparent canvas is opaque, so locate the coin with
+ * rays from the bright face centroid out to the surrounding background. A rim
+ * sampled from a lit tile has no dark band and the face reaches the silhouette.
+ */
+async function renderedDiePixels(
+  page: import('@playwright/test').Page,
+  canvas: import('@playwright/test').Locator,
+): Promise<RenderedDiePixels> {
+  const pngBase64 = (await canvas.screenshot()).toString('base64')
+  return page.evaluate(async (base64): Promise<RenderedDiePixels> => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${base64}`
+    await image.decode()
+    const surface = document.createElement('canvas')
+    surface.width = image.naturalWidth
+    surface.height = image.naturalHeight
+    const ctx = surface.getContext('2d')
+    if (!ctx) throw new Error('Unable to decode rendered die pixels')
+    ctx.drawImage(image, 0, 0)
+    const pixels = ctx.getImageData(0, 0, surface.width, surface.height).data
+    const luminance = (r: number, g: number, b: number) =>
+      0.2126 * r + 0.7152 * g + 0.0722 * b
+    const background = [pixels[0], pixels[1], pixels[2]]
+
+    const bright: Array<{ x: number; y: number; color: [number, number, number] }> = []
+    for (let y = 0; y < surface.height; y++) {
+      for (let x = 0; x < surface.width; x++) {
+        const index = (y * surface.width + x) * 4
+        const color: [number, number, number] = [pixels[index], pixels[index + 1], pixels[index + 2]]
+        if (luminance(...color) > 60) bright.push({ x, y, color })
+      }
+    }
+    if (!bright.length) throw new Error('Die canvas rendered no lit face pixels')
+    const centerX = bright.reduce((sum, point) => sum + point.x, 0) / bright.length
+    const centerY = bright.reduce((sum, point) => sum + point.y, 0) / bright.length
+    const face: [number, number, number] = [
+      bright.reduce((sum, point) => sum + point.color[0], 0) / bright.length,
+      bright.reduce((sum, point) => sum + point.color[1], 0) / bright.length,
+      bright.reduce((sum, point) => sum + point.color[2], 0) / bright.length,
+    ]
+
+    const faceToCoinRatios: number[] = []
+    const bandColors: Array<[number, number, number]> = []
+    for (let ray = 0; ray < 72; ray++) {
+      const angle = (ray / 72) * 2 * Math.PI
+      let lastBright = 0
+      let lastCoin = 0
+      for (let radius = 1; radius < 100; radius++) {
+        const x = Math.round(centerX + radius * Math.cos(angle))
+        const y = Math.round(centerY + radius * Math.sin(angle))
+        if (x < 0 || y < 0 || x >= surface.width || y >= surface.height) break
+        const index = (y * surface.width + x) * 4
+        const color: [number, number, number] = [pixels[index], pixels[index + 1], pixels[index + 2]]
+        if (color.every((value, channel) => Math.abs(value - background[channel]) <= 3)) break
+        lastCoin = radius
+        if (luminance(...color) > 60) lastBright = radius
+      }
+      if (lastCoin > 0) faceToCoinRatios.push(lastBright / lastCoin)
+      for (let radius = lastBright + 2; radius < lastCoin; radius++) {
+        const x = Math.round(centerX + radius * Math.cos(angle))
+        const y = Math.round(centerY + radius * Math.sin(angle))
+        const index = (y * surface.width + x) * 4
+        bandColors.push([pixels[index], pixels[index + 1], pixels[index + 2]])
+      }
+    }
+    faceToCoinRatios.sort((a, b) => a - b)
+    if (!faceToCoinRatios.length) throw new Error('Die coin silhouette was not rendered')
+    const rim: [number, number, number] = bandColors.length
+      ? [
+          bandColors.reduce((sum, color) => sum + color[0], 0) / bandColors.length,
+          bandColors.reduce((sum, color) => sum + color[1], 0) / bandColors.length,
+          bandColors.reduce((sum, color) => sum + color[2], 0) / bandColors.length,
+        ]
+      : [0, 0, 0]
+    return {
+      face,
+      rim,
+      faceToCoinRatio: faceToCoinRatios[Math.floor(faceToCoinRatios.length / 2)],
+      bandPixels: bandColors.length,
+    }
+  }, pngBase64)
+}
+
 test.describe('Night Shift single visual identity (#5980)', () => {
   test.beforeAll(async () => {
     await rm(OUTPUT_DIRECTORY, { recursive: true, force: true })
@@ -116,6 +231,22 @@ test.describe('Night Shift single visual identity (#5980)', () => {
         await settle(page)
 
         expect(await readPalette(page), `${label} palette at ${viewportName}`).toEqual(EXPECTED_PALETTE)
+        const navigationBackgrounds = await page.evaluate(() => {
+          const background = (selector: string) => {
+            const element = document.querySelector(selector)
+            return element ? getComputedStyle(element).backgroundColor : null
+          }
+          return {
+            desktop: background('nav[aria-label="Desktop navigation"]'),
+            mobile: background('nav[aria-label="Mobile navigation"]'),
+          }
+        })
+        expect(navigationBackgrounds.desktop, `${label} desktop nav at ${viewportName}`).toBe(
+          'rgb(27, 31, 39)',
+        )
+        expect(navigationBackgrounds.mobile, `${label} mobile nav at ${viewportName}`).toBe(
+          'rgb(27, 31, 39)',
+        )
         expect(
           await page.evaluate(() => document.documentElement.getAttribute('data-theme')),
         ).toBeNull()
@@ -155,6 +286,38 @@ test.describe('Night Shift single visual identity (#5980)', () => {
         animations: 'disabled',
       })
     }
+  })
+
+  test('the d2 rim renders the dark edge material instead of the lit face', async ({
+    authenticatedWithThreadsPage,
+  }) => {
+    const page = authenticatedWithThreadsPage
+    await page.setViewportSize(DESKTOP_VIEWPORT)
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await page.locator('main').waitFor({ state: 'visible' })
+
+    const ladder = page.getByRole('group', { name: 'Die sizes' })
+    await ladder.getByRole('button', { name: 'd2', exact: true }).click()
+    const die = page.locator('#main-die-3d')
+    await expect(die).toHaveAttribute('aria-label', 'Flip the coin')
+    const canvas = die.locator('canvas')
+    await expect(canvas).toBeVisible()
+    await waitForStableCanvas(page, canvas)
+
+    const pixels = await renderedDiePixels(page, canvas)
+    await canvas.screenshot({
+      path: join(SCREENSHOT_DIRECTORY, 'die-rim-edge-desktop.png'),
+      animations: 'disabled',
+    })
+    const luminance = (rgb: RenderedRgb) =>
+      0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+    expect(luminance(pixels.face), 'the face must stay lit').toBeGreaterThan(50)
+    expect(pixels.bandPixels, 'the coin must have a distinct dark rim band').toBeGreaterThan(0)
+    expect(pixels.faceToCoinRatio, 'the lit face must stop before the coin edge').toBeLessThan(0.96)
+    expect(luminance(pixels.rim), 'the rim must sample --die-edge, not a lit tile').toBeLessThan(
+      luminance(pixels.face) * 0.7,
+    )
   })
 
   test('a representative modal uses Night Shift surfaces on desktop and mobile', async ({

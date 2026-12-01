@@ -27,10 +27,11 @@ body {
 :root {
   color-scheme: dark;
 
-  --theme-bg-page: #20242d;
-  --theme-bg-panel: #303644;
-  --theme-bg-hover: #3b4352;
-  --theme-border: #4d5767;
+  --theme-bg-page: #14171d;
+  --theme-bg-nav: #1b1f27;
+  --theme-bg-panel: #222832;
+  --theme-bg-hover: #2b3340;
+  --theme-border: #363e4c;
   --theme-text-primary: #eef1f4;
   --theme-text-muted: #b2bdcb;
   --theme-text-dim: #aab6c6;
@@ -51,7 +52,6 @@ body {
   /* Dice faces keep the approved Night Shift highlight and shadow pair. */
   --die-light: #c2e9f1;
   --die-dark: #658e97;
-
   --bg-glow: var(--theme-bg-panel);
   --bg-main: var(--theme-bg-page);
   --bg-darker: var(--theme-bg-panel);
@@ -67,6 +67,9 @@ body {
   --text-dim: var(--theme-text-dim);
   --mobile-nav-height: 3.5rem;
   --desktop-nav-height: 5rem;
+
+  /* Charcoal die rim material coordinated with #6041. */
+  --die-edge: #161c24;
 }
 
 /* Keep mobile form controls inside their containers and at the iOS no-zoom font threshold. */
@@ -183,6 +186,47 @@ body {
   color: var(--text-primary);
 }
 
+/* WebGL-unavailable and context-loss fallback keeps the exact face identity. */
+.dice-3d-fallback-surface {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: var(--theme-bg-panel);
+  color: var(--theme-text-primary);
+}
+
+.dice-3d-fallback-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dice-3d-fallback-label,
+.dice-3d-fallback-identity {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-align: center;
+  background: var(--theme-bg-page);
+}
+
+.dice-3d-fallback-label {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.dice-3d-fallback-identity {
+  bottom: 0;
+  color: var(--theme-comic-accent);
+}
+
 .explosion-wrap {
   position: fixed;
   inset: 0;
@@ -282,7 +326,7 @@ body {
   left: 0;
   right: 0;
   z-index: 40;
-  background: var(--theme-bg-panel);
+  background: var(--theme-bg-nav);
   border-top: 1px solid var(--theme-border);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -327,6 +371,7 @@ body {
     0 10px 10px -5px rgba(0, 0, 0, 0.2);
 }
 
+/* #6043: quiet non-destructive supporting controls. */ .action-quiet { background: transparent; border: 1px solid var(--theme-border); color: var(--theme-text-muted); transition: background-color 0.15s, border-color 0.15s, color 0.15s; } .action-quiet:hover:not(:disabled) { background: var(--theme-bg-hover); color: var(--theme-text-primary); } .action-quiet:focus-visible { outline: none; border-color: var(--theme-focus-ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-focus-ring) 30%, transparent); } .action-quiet-emphasis { border-color: color-mix(in srgb, var(--theme-comic-accent) 40%, transparent); color: var(--theme-comic-accent); } .action-quiet:disabled { opacity: 0.5; cursor: not-allowed; }
 .form-control {
   background: var(--theme-bg-panel);
   border: 1px solid var(--theme-border);
@@ -383,9 +428,8 @@ body {
   box-shadow: 0 0 20px color-mix(in srgb, var(--theme-comic-accent) 20%, transparent);
 }
 
-.text-glow {
-  text-shadow: 0 0 20px color-mix(in srgb, var(--theme-comic-accent) 30%, transparent);
-}
+/* #6043: legacy alias retained; decorative glow removed. */
+.text-glow { text-shadow: none; }
 
 @keyframes slide-in {
   from {

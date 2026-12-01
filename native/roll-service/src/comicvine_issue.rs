@@ -1,16 +1,15 @@
-//! Owner-scoped ComicVine issue intelligence and durable metadata enqueue.
-//! A single SQL statement validates authentication, reads the complete display
-//! projection and idempotently writes the work record when deep metadata is stale.
+//! Owner-scoped exact-issue ComicVine metadata and optional related discovery.
 use crate::{auth::VerifiedAccessClaims, db, ApiError, AppState};
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 
-const READ_SQL: &str = r#"
+macro_rules! metadata_ctes {
+    () => { r#"
 WITH auth AS (
   SELECT u.id AS user_id,
          COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) AS password_epoch,
@@ -105,7 +104,25 @@ WITH auth AS (
         )
     END AS needs_repair
   FROM mapped m
-), arc_refs AS (
+ )"# };
+}
+
+const CORE_READ_SQL: &str = concat!(
+    metadata_ctes!(),
+    r#"
+SELECT jsonb_build_object(
+ 'auth', (SELECT jsonb_build_object('password_epoch',password_epoch,'revoked',revoked) FROM auth),
+ 'owned', EXISTS(SELECT 1 FROM owned),
+ 'mapped', (SELECT jsonb_build_object(
+   'external_id',external_id,'external_url',external_url,
+   'metadata',metadata, 'needs_repair',needs_repair) FROM freshness)
+)::text
+"#
+);
+
+const READ_SQL: &str = concat!(
+    metadata_ctes!(),
+    r#", arc_refs AS (
   SELECT arc_id, reference, ordinality FROM (
     SELECT DISTINCT ON ((arc.value->>'id')::int)
            (arc.value->>'id')::int AS arc_id,
@@ -164,6 +181,183 @@ WITH auth AS (
            jsonb_build_array(jsonb_build_object('id',a.arc_id)))
        )) AS total
   FROM arc_refs a
+), character_refs AS (
+  SELECT entity_id, reference, ordinality FROM (
+    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
+           (ref.value->>'id')::bigint AS entity_id,
+           ref.value AS reference, ref.ordinality
+    FROM mapped m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'character_credits',m.metadata->'characters'))='array'
+      THEN COALESCE(m.metadata->'character_credits',m.metadata->'characters')
+      ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS ref(value, ordinality)
+    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
+    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
+  ) distinct_refs
+  ORDER BY ordinality LIMIT 10
+), character_related AS (
+  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
+         e.metadata_json::jsonb AS metadata
+  FROM character_refs a
+  CROSS JOIN mapped m
+  JOIN LATERAL (
+    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
+    FROM external_identities ei
+    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id<>m.external_id AND (
+        ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+        OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+      )
+    ORDER BY ei.external_id, ei.id LIMIT 60
+  ) e ON true
+), character_related_projected AS (
+  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
+        'issue_number', i.issue_number, 'status', i.status)
+        ORDER BY t.title, i.position, i.id)
+      FROM issue_external_identity_mappings em
+      JOIN issues i ON i.id=em.issue_id
+      JOIN threads t ON t.id=i.thread_id
+      JOIN me ON me.user_id=t.user_id
+      WHERE em.external_identity_id=r.identity_id AND em.status='confirmed'
+    ), '[]'::jsonb) AS comicpile_matches
+  FROM character_related r
+), character_totals AS (
+  SELECT a.entity_id,
+    (SELECT count(DISTINCT ei.external_id)::int
+     FROM external_identities ei
+     CROSS JOIN mapped m
+     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id<>m.external_id AND (
+         ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+         OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+       )) AS total
+  FROM character_refs a
+), team_refs AS (
+  SELECT entity_id, reference, ordinality FROM (
+    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
+           (ref.value->>'id')::bigint AS entity_id,
+           ref.value AS reference, ref.ordinality
+    FROM mapped m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'team_credits',m.metadata->'teams'))='array'
+      THEN COALESCE(m.metadata->'team_credits',m.metadata->'teams')
+      ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS ref(value, ordinality)
+    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
+    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
+  ) distinct_refs
+  ORDER BY ordinality LIMIT 10
+), team_related AS (
+  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
+         e.metadata_json::jsonb AS metadata
+  FROM team_refs a
+  CROSS JOIN mapped m
+  JOIN LATERAL (
+    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
+    FROM external_identities ei
+    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id<>m.external_id AND (
+        ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+        OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+      )
+    ORDER BY ei.external_id, ei.id LIMIT 60
+  ) e ON true
+), team_related_projected AS (
+  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
+        'issue_number', i.issue_number, 'status', i.status)
+        ORDER BY t.title, i.position, i.id)
+      FROM issue_external_identity_mappings em
+      JOIN issues i ON i.id=em.issue_id
+      JOIN threads t ON t.id=i.thread_id
+      JOIN me ON me.user_id=t.user_id
+      WHERE em.external_identity_id=r.identity_id AND em.status='confirmed'
+    ), '[]'::jsonb) AS comicpile_matches
+  FROM team_related r
+), team_totals AS (
+  SELECT a.entity_id,
+    (SELECT count(DISTINCT ei.external_id)::int
+     FROM external_identities ei
+     CROSS JOIN mapped m
+     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id<>m.external_id AND (
+         ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+         OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+       )) AS total
+  FROM team_refs a
+), creator_refs AS (
+  SELECT entity_id, reference, ordinality FROM (
+    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
+           (ref.value->>'id')::bigint AS entity_id,
+           ref.value AS reference, ref.ordinality
+    FROM mapped m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits'))='array'
+      THEN COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits')
+      ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS ref(value, ordinality)
+    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
+    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
+  ) distinct_refs
+  ORDER BY ordinality LIMIT 10
+), creator_related AS (
+  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
+         e.metadata_json::jsonb AS metadata
+  FROM creator_refs a
+  CROSS JOIN mapped m
+  JOIN LATERAL (
+    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
+    FROM external_identities ei
+    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id<>m.external_id AND (
+        ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+        OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
+          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+      )
+    ORDER BY ei.external_id, ei.id LIMIT 60
+  ) e ON true
+), creator_related_projected AS (
+  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
+        'issue_number', i.issue_number, 'status', i.status)
+        ORDER BY t.title, i.position, i.id)
+      FROM issue_external_identity_mappings em
+      JOIN issues i ON i.id=em.issue_id
+      JOIN threads t ON t.id=i.thread_id
+      JOIN me ON me.user_id=t.user_id
+      WHERE em.external_identity_id=r.identity_id AND em.status='confirmed'
+    ), '[]'::jsonb) AS comicpile_matches
+  FROM creator_related r
+), creator_totals AS (
+  SELECT a.entity_id,
+    (SELECT count(DISTINCT ei.external_id)::int
+     FROM external_identities ei
+     CROSS JOIN mapped m
+     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id<>m.external_id AND (
+         ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+         OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
+           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
+       )) AS total
+  FROM creator_refs a
 )
 SELECT jsonb_build_object(
  'auth', (SELECT jsonb_build_object('password_epoch',password_epoch,'revoked',revoked) FROM auth),
@@ -177,9 +371,31 @@ SELECT jsonb_build_object(
  'related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'arc_id',arc_id,'external_id',external_id,'external_url',external_url,
    'metadata',metadata,'comicpile_matches',comicpile_matches))
-   FROM related_projected),'[]'::jsonb)
+   FROM related_projected),'[]'::jsonb),
+ 'character_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'id',entity_id,'reference',reference,'total',(SELECT total FROM character_totals t WHERE t.entity_id=a.entity_id))
+   ORDER BY ordinality) FROM character_refs a),'[]'::jsonb),
+ 'character_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
+   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   FROM character_related_projected),'[]'::jsonb),
+ 'team_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'id',entity_id,'reference',reference,'total',(SELECT total FROM team_totals t WHERE t.entity_id=a.entity_id))
+   ORDER BY ordinality) FROM team_refs a),'[]'::jsonb),
+ 'team_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
+   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   FROM team_related_projected),'[]'::jsonb),
+ 'creator_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'id',entity_id,'reference',reference,'total',(SELECT total FROM creator_totals t WHERE t.entity_id=a.entity_id))
+   ORDER BY ordinality) FROM creator_refs a),'[]'::jsonb),
+ 'creator_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
+   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   FROM creator_related_projected),'[]'::jsonb)
 )::text
-"#;
+"#
+);
 
 #[derive(Deserialize)]
 struct Auth {
@@ -192,8 +408,22 @@ struct Snapshot {
     auth: Option<Auth>,
     owned: bool,
     mapped: Option<Mapped>,
+    #[serde(default)]
     arcs: Vec<ArcReference>,
+    #[serde(default)]
     related: Vec<Related>,
+    #[serde(default)]
+    character_refs: Vec<EntityReference>,
+    #[serde(default)]
+    character_related: Vec<EntityRelated>,
+    #[serde(default)]
+    team_refs: Vec<EntityReference>,
+    #[serde(default)]
+    team_related: Vec<EntityRelated>,
+    #[serde(default)]
+    creator_refs: Vec<EntityReference>,
+    #[serde(default)]
+    creator_related: Vec<EntityRelated>,
 }
 
 #[derive(Deserialize)]
@@ -214,8 +444,24 @@ struct ArcReference {
 }
 
 #[derive(Deserialize)]
+struct EntityReference {
+    id: i64,
+    reference: Value,
+    total: i32,
+}
+
+#[derive(Deserialize)]
 struct Related {
     arc_id: i32,
+    external_id: String,
+    external_url: Option<String>,
+    metadata: Value,
+    comicpile_matches: Vec<ComicPileMatch>,
+}
+
+#[derive(Deserialize)]
+struct EntityRelated {
+    entity_id: i64,
     external_id: String,
     external_url: Option<String>,
     metadata: Value,
@@ -262,6 +508,17 @@ pub struct StoryArc {
     total_related_count: Option<i32>,
 }
 
+/// One related-comic discovery group keyed by a shared metadata entity.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct RelatedDiscoveryGroup {
+    kind: String,
+    entity_id: i64,
+    name: String,
+    comicvine_url: Option<String>,
+    related_issues: Vec<RelatedIssue>,
+    total_related_count: Option<i32>,
+}
+
 /// Wire parity with Python's ComicVineIssueIntelligence.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct IssueIntelligence {
@@ -277,6 +534,12 @@ pub struct IssueIntelligence {
     store_date: Option<String>,
     creators: Vec<Creator>,
     story_arcs: Vec<StoryArc>,
+    #[serde(default)]
+    related_characters: Vec<RelatedDiscoveryGroup>,
+    #[serde(default)]
+    related_teams: Vec<RelatedDiscoveryGroup>,
+    #[serde(default)]
+    related_creators: Vec<RelatedDiscoveryGroup>,
     metadata_status: String,
     refresh_retry_after_seconds: Option<i64>,
 }
@@ -434,8 +697,8 @@ fn plain_text(value: &Value) -> Option<String> {
 /// Determine the metadata status from freshness and content only.
 ///
 /// There is no queue state to report: a confirmed issue whose stored metadata
-/// is stale is `needs_hydration`, which is the explicit, user-driven Retry
-/// signal. No retry delay is emitted because nothing retries automatically.
+/// is stale is `needs_hydration`, which permits a bounded exact-issue hydration.
+/// No retry delay is emitted by a stored read.
 fn status(mapped: &Mapped) -> (String, Option<i64>) {
     if mapped.needs_repair {
         return ("needs_hydration".into(), None);
@@ -470,7 +733,77 @@ fn status(mapped: &Mapped) -> (String, Option<i64>) {
 ///
 /// Constructs the IssueIntelligence struct by processing metadata,
 /// story arcs, and related issues. Sorts and limits related issues.
-fn response(mapped: Mapped, arcs: Vec<ArcReference>, related: Vec<Related>) -> IssueIntelligence {
+fn build_entity_groups(
+    kind: &str,
+    refs: Vec<EntityReference>,
+    related: Vec<EntityRelated>,
+) -> Vec<RelatedDiscoveryGroup> {
+    let mut groups = Vec::new();
+    for entity in refs {
+        let Some(name) = as_string(&entity.reference["name"]) else {
+            continue;
+        };
+        let mut issues: Vec<RelatedIssue> = related
+            .iter()
+            .filter(|item| item.entity_id == entity.id)
+            .map(|item| {
+                let (_, series_name) = series(&item.metadata);
+                RelatedIssue {
+                    comicvine_issue_id: item.external_id.clone(),
+                    series_name,
+                    issue_number: as_string(&item.metadata["issue_number"]),
+                    name: as_string(&item.metadata["name"]),
+                    cover_date: as_string(&item.metadata["cover_date"]),
+                    comicvine_url: item
+                        .external_url
+                        .clone()
+                        .or_else(|| as_string(&item.metadata["site_detail_url"])),
+                    comicpile_matches: item.comicpile_matches.clone(),
+                }
+            })
+            .collect();
+        issues.sort_by(|left, right| {
+            (
+                left.cover_date.as_deref().unwrap_or(""),
+                left.series_name.as_deref().unwrap_or(""),
+                left.issue_number.as_deref().unwrap_or(""),
+            )
+                .cmp(&(
+                    right.cover_date.as_deref().unwrap_or(""),
+                    right.series_name.as_deref().unwrap_or(""),
+                    right.issue_number.as_deref().unwrap_or(""),
+                ))
+        });
+        issues.truncate(60);
+        let total = if entity.total > issues.len() as i32 {
+            Some(entity.total)
+        } else {
+            None
+        };
+        groups.push(RelatedDiscoveryGroup {
+            kind: kind.to_string(),
+            entity_id: entity.id,
+            name,
+            comicvine_url: as_string(&entity.reference["site_detail_url"]),
+            related_issues: issues,
+            total_related_count: total,
+        });
+    }
+    groups
+}
+
+#[allow(clippy::too_many_arguments)]
+fn response(
+    mapped: Mapped,
+    arcs: Vec<ArcReference>,
+    related: Vec<Related>,
+    character_refs: Vec<EntityReference>,
+    character_related: Vec<EntityRelated>,
+    team_refs: Vec<EntityReference>,
+    team_related: Vec<EntityRelated>,
+    creator_refs: Vec<EntityReference>,
+    creator_related: Vec<EntityRelated>,
+) -> IssueIntelligence {
     let mut story_arcs = Vec::new();
     for arc in arcs {
         let Some(name) = as_string(&arc.reference["name"]) else {
@@ -521,6 +854,9 @@ fn response(mapped: Mapped, arcs: Vec<ArcReference>, related: Vec<Related>) -> I
             total_related_count: total,
         });
     }
+    let related_characters = build_entity_groups("character", character_refs, character_related);
+    let related_teams = build_entity_groups("team", team_refs, team_related);
+    let related_creators = build_entity_groups("creator", creator_refs, creator_related);
     let (series_id, series_name) = series(&mapped.metadata);
     let (metadata_status, refresh_retry_after_seconds) = status(&mapped);
     IssueIntelligence {
@@ -538,6 +874,9 @@ fn response(mapped: Mapped, arcs: Vec<ArcReference>, related: Vec<Related>) -> I
         store_date: as_string(&mapped.metadata["store_date"]),
         creators: creators(&mapped.metadata),
         story_arcs,
+        related_characters,
+        related_teams,
+        related_creators,
         metadata_status,
         refresh_retry_after_seconds,
     }
@@ -547,11 +886,18 @@ fn unauthorized(detail: &'static str) -> ApiError {
     ApiError::Unauthorized(detail.into())
 }
 
-/// The only live issue-intelligence read and queue producer. No provider I/O.
+#[derive(Deserialize, Default)]
+pub struct IntelligenceQuery {
+    #[serde(default)]
+    include_related: bool,
+}
+
+/// Read the exact issue projection. Related discovery is explicitly requested.
 pub async fn issue_intelligence(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
     Path(issue_id): Path<i32>,
+    Query(query): Query<IntelligenceQuery>,
 ) -> Result<Json<Option<IssueIntelligence>>, ApiError> {
     let username = claims.username().to_owned();
     let jti = claims.jti().to_owned();
@@ -560,7 +906,11 @@ pub async fn issue_intelligence(
     let row = db::query_one_optional(
         &state,
         connection,
-        READ_SQL,
+        if query.include_related {
+            READ_SQL
+        } else {
+            CORE_READ_SQL
+        },
         &[&username, &jti, &epoch, &issue_id],
     )
     .await?
@@ -586,7 +936,17 @@ pub async fn issue_intelligence(
         return Err(ApiError::NotFound("Issue not found".into()));
     }
     Ok(Json(snapshot.mapped.map(|metadata| {
-        response(metadata, snapshot.arcs, snapshot.related)
+        response(
+            metadata,
+            snapshot.arcs,
+            snapshot.related,
+            snapshot.character_refs,
+            snapshot.character_related,
+            snapshot.team_refs,
+            snapshot.team_related,
+            snapshot.creator_refs,
+            snapshot.creator_related,
+        )
     })))
 }
 
@@ -594,7 +954,7 @@ pub async fn issue_intelligence(
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(issue_intelligence_docs),
-    components(schemas(IssueIntelligence, Creator, StoryArc, RelatedIssue, ComicPileMatch)),
+    components(schemas(IssueIntelligence, Creator, StoryArc, RelatedDiscoveryGroup, RelatedIssue, ComicPileMatch)),
     modifiers(&IssueSecurityAddon)
 )]
 pub struct ComicVineIssueApi;
@@ -644,7 +1004,7 @@ impl utoipa::Modify for IssueSecurityAddon {
 #[utoipa::path(
     get,
     path="/api/v2/issues/{issue_id}/comicvine",
-    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id")),
+    params(("issue_id"=i32,Path,description="Owner-scoped ComicPile issue id"), ("include_related"=Option<bool>,Query,description="Explicitly load related comic discovery; defaults to false")),
     tag="issues",
     responses(
         (status=200, description="Stored ComicVine intelligence, or null without a mapping",
@@ -673,6 +1033,18 @@ mod tests {
         assert_eq!(people[0].roles, vec!["writer", "co-plotter"]);
         assert_eq!(people[1].creator_id, None);
     }
+    #[test]
+    fn default_metadata_query_has_no_related_issue_scans() {
+        assert!(CORE_READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
+        assert!(CORE_READ_SQL.contains("'metadata',metadata, 'needs_repair',needs_repair"));
+        assert_eq!(CORE_READ_SQL.matches("FROM external_identities").count(), 0);
+        assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 1);
+        assert!(!CORE_READ_SQL.contains("LATERAL"));
+        assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
+        assert!(READ_SQL.contains("JOIN LATERAL"));
+        assert!(!IntelligenceQuery::default().include_related);
+    }
+
     #[test]
     fn read_is_owner_scoped_and_never_enqueues_background_work() {
         assert!(READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
@@ -800,7 +1172,18 @@ mod tests {
             }),
             needs_repair: false,
         };
-        let wire = serde_json::to_value(response(mapped, vec![], vec![])).unwrap();
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
         assert_eq!(wire["creators"].as_array().unwrap().len(), 7);
         assert_eq!(wire["metadata_status"], "complete");
     }
@@ -814,10 +1197,169 @@ mod tests {
                 "cover_date":"1988-03-01","store_date":"1988-03-24"}),
             needs_repair: true,
         };
-        let wire = serde_json::to_value(response(mapped, vec![], vec![])).unwrap();
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
         assert_eq!(wire["creators"][0]["name"], "Jamie Delano");
         assert_eq!(wire["metadata_status"], "needs_hydration");
         assert!(wire["story_arcs"].is_array());
+        assert!(wire["related_characters"].is_array());
+        assert!(wire["related_teams"].is_array());
+        assert!(wire["related_creators"].is_array());
         assert_eq!(wire["series_name"], "Hellblazer");
+    }
+
+    #[test]
+    fn related_discovery_groups_are_owner_scoped_and_bounded() {
+        assert!(READ_SQL.contains("character_refs"));
+        assert!(READ_SQL.contains("character_related"));
+        assert!(READ_SQL.contains("team_refs"));
+        assert!(READ_SQL.contains("creator_refs"));
+        // Owner isolation: every related projection joins the authenticated user.
+        assert!(
+            READ_SQL.matches("JOIN me ON me.user_id=t.user_id").count() >= 4,
+            "story arcs and character/team/creator discovery must all be owner-scoped"
+        );
+        // Bounded queries.
+        assert!(READ_SQL.contains("ORDER BY ordinality LIMIT 10"));
+        assert!(READ_SQL.contains("ORDER BY ei.external_id, ei.id LIMIT 60"));
+    }
+
+    #[test]
+    fn related_discovery_groups_render_wire_shape_with_transparent_reasons() {
+        let mapped = Mapped {
+            external_id: "100".into(),
+            external_url: None,
+            metadata: json!({
+                "name":"Issue 1","issue_number":"1",
+                "volume":{"id":1,"name":"Alpha"},
+                "character_credits":[{"id":10,"name":"Batman"}],
+                "team_credits":[{"id":20,"name":"Justice League"}],
+                "person_credits":[{"id":30,"name":"Writer One","role":"writer"}],
+                "raw_provider_payload": {
+                    "id":100,"name":"Issue 1","issue_number":"1","cover_date":"2026-01-01","store_date":"2026-01-01",
+                    "image":{},"volume":{"id":1,"name":"Alpha"},
+                    "person_credits":[{"id":30,"name":"Writer One","role":"writer"}],
+                    "character_credits":[{"id":10,"name":"Batman"}],
+                    "team_credits":[{"id":20,"name":"Justice League"}],
+                    "story_arc_credits":[],"date_last_updated":"2026-01-01T00:00:00+00:00"
+                }
+            }),
+            needs_repair: false,
+        };
+        let character_refs = vec![EntityReference {
+            id: 10,
+            reference: json!({"id":10,"name":"Batman","site_detail_url":"https://comicvine.example/character/10"}),
+            total: 2,
+        }];
+        let character_related = vec![EntityRelated {
+            entity_id: 10,
+            external_id: "200".into(),
+            external_url: Some("https://comicvine.example/issue/200".into()),
+            metadata: json!({"issue_number":"2","name":"Other","volume":{"name":"Alpha"},"cover_date":"2026-02-01"}),
+            comicpile_matches: vec![ComicPileMatch {
+                issue_id: 5,
+                thread_id: 1,
+                thread_title: "Alpha".into(),
+                issue_number: "2".into(),
+                status: "unread".into(),
+            }],
+        }];
+        let team_refs = vec![EntityReference {
+            id: 20,
+            reference: json!({"id":20,"name":"Justice League"}),
+            total: 1,
+        }];
+        let team_related = vec![EntityRelated {
+            entity_id: 20,
+            external_id: "201".into(),
+            external_url: None,
+            metadata: json!({"issue_number":"3","name":"Team Up","volume":{"name":"Beta"}}),
+            comicpile_matches: vec![],
+        }];
+        let creator_refs = vec![EntityReference {
+            id: 30,
+            reference: json!({"id":30,"name":"Writer One"}),
+            total: 1,
+        }];
+        let creator_related = vec![EntityRelated {
+            entity_id: 30,
+            external_id: "202".into(),
+            external_url: None,
+            metadata: json!({"issue_number":"4","name":"Creator Book","volume":{"name":"Gamma"}}),
+            comicpile_matches: vec![],
+        }];
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            character_refs,
+            character_related,
+            team_refs,
+            team_related,
+            creator_refs,
+            creator_related,
+        ))
+        .unwrap();
+
+        assert_eq!(wire["related_characters"][0]["kind"], "character");
+        assert_eq!(wire["related_characters"][0]["entity_id"], 10);
+        assert_eq!(wire["related_characters"][0]["name"], "Batman");
+        assert_eq!(wire["related_characters"][0]["total_related_count"], 2);
+        assert_eq!(
+            wire["related_characters"][0]["related_issues"][0]["comicvine_issue_id"],
+            "200"
+        );
+        assert_eq!(
+            wire["related_characters"][0]["related_issues"][0]["comicpile_matches"][0]["issue_id"],
+            5
+        );
+
+        assert_eq!(wire["related_teams"][0]["kind"], "team");
+        assert_eq!(wire["related_teams"][0]["name"], "Justice League");
+        assert_eq!(
+            wire["related_teams"][0]["related_issues"][0]["comicpile_matches"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+
+        assert_eq!(wire["related_creators"][0]["kind"], "creator");
+        assert_eq!(wire["related_creators"][0]["name"], "Writer One");
+    }
+
+    #[test]
+    fn related_discovery_groups_handle_empty_metadata() {
+        let mapped = Mapped {
+            external_id: "100".into(),
+            external_url: None,
+            metadata: json!({}),
+            needs_repair: false,
+        };
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
+        assert_eq!(wire["related_characters"], json!([]));
+        assert_eq!(wire["related_teams"], json!([]));
+        assert_eq!(wire["related_creators"], json!([]));
     }
 }

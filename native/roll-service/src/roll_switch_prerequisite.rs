@@ -8,7 +8,7 @@
 //! shapes (including the refreshed roll-recovery payload), the
 //! `dependency_recovery` roll event, and the session pointer move.
 //!
-//! Eligibility is the same Option E authority the native Roll offer uses, and
+//! Eligibility is the same Reading List authority the native Roll offer uses, and
 //! the refreshed guidance is projected by the same bounded recovery builder the
 //! native bootstrap uses, so a client cannot be told a stale prerequisite is
 //! current.
@@ -201,7 +201,7 @@ async fn switch(
     // Bootstrap resolves (and creates when needed) the authoritative session,
     // matching Python's get_or_create.
     let active = reading_session::bootstrap(&state, user, None, SessionPolicy::default()).await?;
-    // Read-only Option E snapshot before the write connection so this request
+    // Read-only Reading List snapshot before the write connection so this request
     // never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
     let candidates = validated.eligible_frontiers().map_err(|e| {
@@ -511,8 +511,8 @@ mod tests {
         let (mut client, _db) = seeded(
             r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
                  INSERT INTO threads
-                     (id, user_id, title, format, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'Pending', 'Comic', 1, 'active', 1);
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (10, 1, 'Pending', 1, 'active', 1);
                  INSERT INTO sessions
                      (id, user_id, started_at, start_die, pending_thread_id,
                       snoozed_thread_ids)
@@ -540,9 +540,9 @@ mod tests {
         let (mut client, _db) = seeded(
             r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
                  INSERT INTO threads
-                     (id, user_id, title, format, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'First', 'Comic', 1, 'active', 1),
-                        (20, 1, 'Second', 'Comic', 1, 'active', 2);
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (10, 1, 'First', 1, 'active', 1),
+                        (20, 1, 'Second', 1, 'active', 2);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, created_at, position)
                  VALUES (100, 10, '1', 'unread', now(), 1),
@@ -612,8 +612,8 @@ mod tests {
         let (mut client, _db) = seeded(
             r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
                  INSERT INTO threads
-                     (id, user_id, title, format, issues_remaining, status, queue_position)
-                 VALUES (20, 1, 'Second', 'Comic', 1, 'active', 1);
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (20, 1, 'Second', 1, 'active', 1);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, created_at, position)
                  VALUES (200, 20, '2', 'unread', now(), 1);
@@ -643,8 +643,8 @@ mod tests {
         let (mut client, _db) = seeded(
             r#"INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
                  INSERT INTO threads
-                     (id, user_id, title, format, issues_remaining, status, queue_position)
-                 VALUES (20, 1, 'Second', 'Comic', 1, 'active', 1);
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (20, 1, 'Second', 1, 'active', 1);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, created_at, position)
                  VALUES (200, 20, '2', 'unread', now(), 1);

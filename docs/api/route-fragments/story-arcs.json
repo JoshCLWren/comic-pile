@@ -1,0 +1,42 @@
+{
+  "family": "story-arcs",
+  "owned_path_patterns": [
+    "^/api/v2/storyArcGroups(?::.*)?$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 5960,
+    "consumers": [
+      "frontend/src/services/api-story-arcs.ts"
+    ]
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/storyArcGroups",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/storyArcGroups$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5960,
+      "consumers": [
+        "frontend/src/services/api-story-arcs.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/storyArcGroups:createReadingList",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/storyArcGroups:createReadingList$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5960,
+      "consumers": [
+        "frontend/src/services/api-story-arcs.ts"
+      ]
+    }
+  ]
+}

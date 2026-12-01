@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { rememberIssueCover } from '../query/cacheEffects'
 import ImageWithLoading from './ImageWithLoading'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
@@ -7,6 +8,7 @@ import { invalidateIssueCards } from '../query/cacheEffects'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
 import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { getApiErrorDetail } from '../utils/apiError'
+import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
 
 /** Responsive presentation variants of one underlying card implementation. */
@@ -18,9 +20,11 @@ interface ComicIssueCoverArtworkProps {
   threadTitle: string
   issueNumber: string
   eager: boolean
+  displaySize: CoverDisplaySize
   imageClassName: string
   altText?: string
-  onImageLoad?: (img: HTMLImageElement) => void
+  onImageLoad?: (img: HTMLImageElement, displayUrl: string) => void
+  onImageError?: () => void
   placeholderTestId: string
   children?: ReactNode
 }
@@ -30,26 +34,32 @@ function ComicIssueCoverArtwork({
   threadTitle,
   issueNumber,
   eager,
+  displaySize,
   imageClassName,
   altText,
   onImageLoad,
+  onImageError,
   placeholderTestId,
   children,
 }: ComicIssueCoverArtworkProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const hasCover = coverImageUrl != null && coverImageUrl !== '' && failedUrl !== coverImageUrl
+  const displayUrl = coverUrlForDisplay(coverImageUrl, displaySize)
+  const hasCover = displayUrl != null && displayUrl !== '' && failedUrl !== displayUrl
   const issueLabel = issueNumber ? `${threadTitle} #${issueNumber}` : threadTitle
 
   return (
     <>
       {hasCover ? (
         <ImageWithLoading
-          src={coverImageUrl}
+          src={displayUrl ?? ''}
           alt={altText ?? `Cover for ${issueLabel}`}
           loading={eager ? 'eager' : 'lazy'}
           className={imageClassName}
-          onLoad={onImageLoad}
-          onError={() => setFailedUrl(coverImageUrl)}
+          onLoad={(img) => onImageLoad?.(img, displayUrl ?? '')}
+          onError={() => {
+            if (displayUrl) setFailedUrl(displayUrl)
+            onImageError?.()
+          }}
         />
       ) : (
         <div
@@ -68,10 +78,11 @@ function ComicIssueCoverArtwork({
 }
 
 /**
- * The provider CDN image at CSS display dimensions. The `src` is always the
- * exact URL string from the card projection — ComicPile performs no image
- * processing, proxying or rehosting. Compact/standard/featured are layout
- * sizes, not generated images.
+ * The provider CDN image at the smallest size that fits its display. Compact
+ * frames request Comic Vine's `scale_small` asset and larger frames
+ * `scale_medium`; only full-size art keeps `original`. No runtime processing,
+ * proxying or rehosting is introduced, and non-Comic Vine URLs keep their exact
+ * wire value.
  */
 export function ComicIssueCover({
   coverImageUrl,
@@ -85,13 +96,15 @@ export function ComicIssueCover({
   testId = 'comic-issue-cover',
   placeholderTestId = 'comic-issue-cover-placeholder',
   onImageLoad,
+  onImageError,
   children,
+  issueId,
 }: {
   coverImageUrl: string | null
   threadTitle: string
   issueNumber: string
   variant?: ComicIssueCardVariant
-  /** Optional host geometry for Roll; the image source is never transformed. */
+  /** Optional host geometry for Roll; only the provider's size variant changes. */
   frameClassName?: string
   frameStyle?: CSSProperties
   imageClassName?: string
@@ -100,7 +113,10 @@ export function ComicIssueCover({
   testId?: string
   placeholderTestId?: string
   onImageLoad?: (img: HTMLImageElement) => void
+  onImageError?: () => void
   children?: ReactNode
+  /** Issue id to record when this URL is first loaded, for cache-only reuse. */
+  issueId?: number | null
 }) {
   const sizeClass =
     variant === 'featured'
@@ -109,6 +125,7 @@ export function ComicIssueCover({
         ? 'w-12'
         : 'w-16 sm:w-20'
   const eager = variant === 'featured'
+  const queryClient = useQueryClient()
   const artworkKey = JSON.stringify([coverImageUrl, threadTitle, issueNumber])
 
   return (
@@ -123,9 +140,14 @@ export function ComicIssueCover({
         threadTitle={threadTitle}
         issueNumber={issueNumber}
         eager={eager}
+        displaySize={variant}
         imageClassName={imageClassName}
         altText={altText}
-        onImageLoad={onImageLoad}
+        onImageLoad={(img, loadedUrl) => {
+          if (issueId != null) rememberIssueCover(queryClient, issueId, loadedUrl)
+          onImageLoad?.(img)
+        }}
+        onImageError={onImageError}
         placeholderTestId={placeholderTestId}
       >
         {children}
@@ -198,7 +220,7 @@ export function ComicIssueIdentity({
   )
 }
 
-/** Advisory-only Option E/CBL context. It never gates the manual actions. */
+/** Advisory-only Reading List/CBL context. It never gates the manual actions. */
 export function ComicIssueAvailability({ advisory }: { advisory: string | null | undefined }) {
   if (!advisory) return null
   return (
@@ -426,6 +448,7 @@ export function ComicIssueCard({
           {showCover && (
             <ComicIssueCover
               coverImageUrl={coverImageUrl}
+              issueId={issueId}
               threadTitle={resolvedTitle}
               issueNumber={resolvedNumber}
               variant={variant}

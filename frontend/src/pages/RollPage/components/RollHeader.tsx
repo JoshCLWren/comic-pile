@@ -1,11 +1,7 @@
-import { useResponsive } from '../../../utils/responsive'
-import LazyDice3D from '../../../components/LazyDice3D'
 import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
-import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
-import type { DiceSide } from '../../../components/diceTypes'
 import type { RollBootstrapResponse, RollBootstrapThread, SessionModeState } from '../../../types/rollBootstrap'
 import {
   ROLL_WORKSPACE_GUTTER,
@@ -19,7 +15,6 @@ interface RollHeaderProps {
   bootstrap: RollBootstrapResponse
   currentDie: number
   dieSize: number
-  displayDie: DiceSide
   snoozedThreads: RollBootstrapThread[]
   pool: RollBootstrapThread[]
   isRatingView: boolean
@@ -30,8 +25,6 @@ interface RollHeaderProps {
   onOpenDieModal: () => void
   onBackToQueue?: () => void
   dieState?: DieStateResponse | null
-  onShuffle?: () => void
-  shuffleDisabled?: boolean
 }
 
 /**
@@ -55,12 +48,16 @@ interface RollHeaderProps {
  * Die-state convention: the die is one event-derived value, not a pinned mode,
  * so the ladder shows the current die as the single selected segment and there
  * is no Auto/Manual segment to select (#4353).
+ *
+ * Phone density (issue #6027): the die stage owns the viewport, so the header
+ * keeps one row of always-visible controls (`Pick manually` stays visible) while
+ * `Reset Dice` collapses into an accessible overflow menu. The breakpoint is
+ * expressed in CSS so a resize never needs a re-render to stay correct.
  */
 export function RollHeader({
   bootstrap,
   currentDie,
   dieSize,
-  displayDie,
   snoozedThreads,
   pool,
   isRatingView,
@@ -71,10 +68,7 @@ export function RollHeader({
   onOpenDieModal,
   onBackToQueue,
   dieState,
-  onShuffle,
-  shuffleDisabled = false,
 }: RollHeaderProps) {
-  const { isMobile } = useResponsive()
   const effectiveDie = dieState?.die ?? currentDie
   // Scoped ladder is authoritative when present; the static ladder remains
   // the fallback while the die-state query settles or fails.
@@ -97,7 +91,9 @@ export function RollHeader({
   // anchor the accent rule to the same edges as the workspace.
   const identityBlock = (
     <div className="min-w-0">
-      <h1 className={`text-xl font-black uppercase tracking-tighter text-glow md:text-2xl ${isRatingView ? '' : 'sr-only md:not-sr-only'}`}>
+      {/* Semantic heading stays for every reader; the label is visually quiet
+          on phones so the die owns the viewport (#6027/#6045). */}
+      <h1 className="sr-only text-xl font-black uppercase tracking-tighter text-glow md:not-sr-only md:text-2xl">
         Roll
       </h1>
       {isRatingView ? (
@@ -137,7 +133,7 @@ export function RollHeader({
 
   return (
     <header
-      className={`shrink-0 z-10 md:py-4 ${isRatingView ? 'px-3 py-3 md:px-4' : 'px-0 py-1 md:px-3'}`}
+      className={`shrink-0 z-10 py-1 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-2 md:px-3'}`}
     >
       {isRatingView ? (
         // The same tracks and shell as `RatingView`: the title/subtitle sit on
@@ -177,9 +173,9 @@ export function RollHeader({
           )}
         </div>
       ) : (
-        <div className="roll-header-layout flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {identityBlock}
-          <div className="roll-header-controls flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-2 w-full lg:w-auto">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-2 w-full lg:w-auto">
             <div id="die-selector" data-roll-die-selector="primary" className="flex min-w-0 flex-wrap items-center gap-2">
               <div
                 className="hidden min-w-0 flex-wrap items-center gap-x-0 gap-y-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-0.5 md:flex"
@@ -215,69 +211,51 @@ export function RollHeader({
                   <span className="block text-[11px] font-black">d{effectiveDie}</span>
                 </button>
               </div>
-              <div className="hidden items-center gap-2 md:flex">
-                <div className="relative flex items-center justify-center" style={{ width: '40px', height: '40px' }}>
-                  <div className="h-full w-full">
-                    <LazyDice3D
-                      sides={displayDie}
-                      value={1}
-                      isRolling={false}
-                      showValue={false}
-                      color={NIGHT_SHIFT_DIE_COLOR}
-                    />
-                  </div>
-                </div>
-                <div className="text-right">
-                  <Tooltip content="The die picks randomly from the series in play. Sizes run d2→d4→d6→d8→d10→d12→d20 — a larger die means more series in the roll.">
-                    <GlossaryLink id="die-size">
-                      <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[8px] font-black uppercase tracking-wider text-[var(--theme-text-dim)]">
-                        Die
-                      </span>
-                    </GlossaryLink>
-                  </Tooltip>
-                  <span id="header-die-label" className="block text-[10px] font-black text-[var(--theme-comic-accent)]">
-                    d{effectiveDie}
-                  </span>
-                </div>
+              <div className="hidden items-center md:flex">
+                <Tooltip content="The die picks randomly from the series in play. Sizes run d2→d4→d6→d8→d10→d12→d20 — a larger die means more series in the roll.">
+                  <GlossaryLink id="die-size">
+                    <span id="header-die-label" className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[10px] font-black text-[var(--theme-comic-accent)]">
+                      d{effectiveDie}
+                    </span>
+                  </GlossaryLink>
+                </Tooltip>
               </div>
             </div>
-            {!isMobile && <button
+            {/* Phones keep one control row: the tertiary die reset moves into the
+                shared overflow menu instead of wrapping onto its own line, while
+                the same button stays direct on pointer/desktop layouts (#6027). */}
+            <button
               type="button"
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="inline-flex items-center min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
-            </button>}
+            </button>
             <ReadingModeControl mode={sessionMode} />
-            {isMobile && onShuffle && (
-              <button type="button" onClick={onShuffle} disabled={shuffleDisabled}
-                aria-label="Shuffle queue" aria-describedby="shuffle-queue-description"
-                className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] px-2 text-xs font-bold disabled:opacity-50">
-                Shuffle
-              </button>
-            )}
-            {isMobile && (
+            <div className="md:hidden">
               <OverflowMenu
                 label="More Roll actions"
+                triggerTestId="roll-header-overflow"
                 items={[
                   {
                     key: 'reset-dice',
                     label: 'Reset Dice',
+                    ariaLabel: 'Reset Dice',
                     disabled: setDiePending,
                     onSelect: onOpenDieModal,
                   },
                 ]}
               />
-            )}
+            </div>
             <Tooltip content="Pick a specific series for the next result.">
               <button
                 type="button"
                 onClick={onOpenOverride}
                 data-roll-primary-action="pick-manually"
                 aria-haspopup="dialog"
-                className="roll-manual-pick min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
+                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
               >
                 Pick manually
               </button>
