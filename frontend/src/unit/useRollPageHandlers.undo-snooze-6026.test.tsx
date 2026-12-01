@@ -9,7 +9,9 @@ function setup(undoMutate: () => Promise<void>) {
   const clearLastRated = vi.fn()
   const hook = renderHook(() =>
     useRollPageHandlers({
+      // SAFETY: undo never reads page state; an empty object is the intended stub.
       state: {} as RollPageState & RollPageStateSetters,
+      // SAFETY: undo reads only session_id from bootstrap.
       bootstrap: { session_id: 7 } as never,
       rating: {
         lastRated: { title: 'Daredevil', issueNumber: '168', rating: 3.5, threadId: 42 },
