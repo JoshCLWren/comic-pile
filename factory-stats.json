@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T19:13:28.301943+00:00",
+  "generated_at": "2026-12-01T19:17:12+00:00",
   "models": [
     {
       "health": {
@@ -25582,7 +25582,7 @@
   },
   "counts_generated_at": "2026-12-01T19:13:28.301943+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-01T19:13:29Z",
+    "generated_at": "2026-12-01T19:17:13Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -25598,6 +25598,9 @@
         "nvidia/nemotron-3.5-super-vl:free",
         "recursive/flint-v1.0:free"
       ],
+      "pollinations": [
+        "community/vendouple/deepseek-v4.1-flash-1017"
+      ],
       "vercel-ai-gateway": [
         "anthropic/claude-fable-5.2"
       ],
@@ -25612,8 +25615,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-01T19:13:29.670299+00:00",
-    "days_elapsed": 0.801,
+    "checked_at": "2026-12-01T19:17:13.283900+00:00",
+    "days_elapsed": 0.804,
     "days_in_month": 31.0,
     "days_left": 30.2,
     "in_use": true,
@@ -25631,31 +25634,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 10641418,
-        "organization": 10641418,
+        "database": 10989903,
+        "organization": 10989903,
         "owner_target": 50000000,
-        "projected_database": 329883958,
-        "projected_organization": 329883958,
-        "projected_share": 0.6598,
-        "share_used": 0.0213
+        "projected_database": 340686993,
+        "projected_organization": 340686993,
+        "projected_share": 0.6814,
+        "share_used": 0.022
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 44493,
-        "organization": 44493,
+        "database": 44777,
+        "organization": 44777,
         "owner_target": 1000000,
-        "projected_database": 1379283,
-        "projected_organization": 1379283,
-        "projected_share": 0.1379,
-        "share_used": 0.0044
+        "projected_database": 1388087,
+        "projected_organization": 1388087,
+        "projected_share": 0.1388,
+        "share_used": 0.0045
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 43290624,
-        "organization": 43290624,
+        "database": 43323392,
+        "organization": 43323392,
         "owner_target": 250000000,
-        "projected_database": 43290624,
-        "projected_organization": 43290624,
+        "projected_database": 43323392,
+        "projected_organization": 43323392,
         "projected_share": 0.0087,
         "share_used": 0.0087
       }
@@ -25674,7 +25677,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-12-01T19:13:33+00:00",
+    "checked_at": "2026-12-01T19:17:15+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -25862,7 +25865,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-12-01T19:13:33Z",
+    "generated_at": "2026-12-01T19:17:15Z",
     "groups": [
       {
         "count": 1,
@@ -26007,87 +26010,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-01T19:13:35Z",
+    "generated_at": "2026-12-01T19:17:16Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796145198,
-          "buckets": {
-            "reader": 13,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 5000,
-            "reset": 1796148797
-          },
-          "cache_hits": 0,
-          "github": 18,
-          "label": "dispatch pr:6186",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796145273,
-          "buckets": {
-            "reader": 13,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 5000,
-            "reset": 1796148873
-          },
-          "cache_hits": 0,
-          "github": 18,
-          "label": "dispatch pr:6186",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796145921,
           "buckets": {
@@ -26477,6 +26402,84 @@
             ]
           ],
           "writes": 27
+        },
+        {
+          "at": 1796152523,
+          "buckets": {
+            "reader": 167,
+            "workflow": 8
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4288,
+            "reset": 1796152946
+          },
+          "cache_hits": 0,
+          "github": 175,
+          "label": "dispatch issue:6026",
+          "paginated": 31,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              67
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              42
+            ],
+            [
+              "api GET repos/R/issues/N",
+              18
+            ],
+            [
+              "api GET repos/R/issues/comments paginate",
+              14
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              14
+            ]
+          ],
+          "writes": 1
+        },
+        {
+          "at": 1796152600,
+          "buckets": {
+            "reader": 10,
+            "workflow": 5
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4237,
+            "reset": 1796152946
+          },
+          "cache_hits": 0,
+          "github": 15,
+          "label": "dispatch pr:6187",
+          "paginated": 4,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ],
+            [
+              "api GET repos/R/commits/main/check-runs",
+              1
+            ]
+          ],
+          "writes": 0
         }
       ],
       "merge": [
