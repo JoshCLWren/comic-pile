@@ -223,6 +223,17 @@ async fn retired_format_is_rejected_by_create_patch_and_duplicate_check() {
     )
     .await;
 
+    // A mask that does not name `format` must not smuggle it past the retired
+    // write contract: the raw body is validated before the update mask is applied.
+    assert_retired_format_422(
+        &ctx,
+        "PATCH",
+        &path,
+        json!({"title": "Ignored mask", "format": "Digital", "update_mask": ["title"]}),
+        "body.format",
+    )
+    .await;
+
     let (status, body) = call(
         &ctx,
         "PATCH",

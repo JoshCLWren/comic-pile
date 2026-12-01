@@ -1120,6 +1120,9 @@ fn parse_patch(
     body: Option<Value>,
 ) -> Result<(UpdateInput, Option<PatchPrecondition>), LifecycleError> {
     let mut map = require_object(body)?;
+    // Validate the raw body before the mask can hide a retired `format` write.
+    reject_retired_format(check, &map);
+    map.remove("format");
     let mask = parse_update_mask(check, map.get("update_mask"));
     let expected = map
         .get("expected")
