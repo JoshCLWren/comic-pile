@@ -132,6 +132,12 @@ describe('RollPage bootstrap modal coverage', () => {
 
     await user.click(screen.getByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
+
+    // Both entry points now land on the same candidate action surface. Only an
+    // explicit read handoff from that surface opens the #6030 manual reader.
+    expect(screen.getByRole('heading', { name: 'Saga' })).toBeInTheDocument()
+    expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Direct issue card for Saga')
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pick manually' })).not.toBeInTheDocument())
   })

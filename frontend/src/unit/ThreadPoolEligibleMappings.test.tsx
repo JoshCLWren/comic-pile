@@ -62,7 +62,7 @@ describe('ThreadPool eligible mappings', () => {
     openCandidates()
     expect(screen.getByText('1 in play')).toBeVisible()
     const face = screen.getByRole('button', {
-      name: /Die face 1: Amazing Adventures, issue 12, connected to Secret War\. Open series actions\./i,
+      name: /Die face 1: Amazing Adventures, issue 12, connected to Secret War\. Open issue actions\./i,
     })
     expect(face).toBeVisible()
     expect(face).toHaveAccessibleName(/issue 12/i)
@@ -324,7 +324,7 @@ describe('ThreadPool eligible mappings', () => {
     // candidate picker and still open the shared series actions.
     openCandidates()
     const row = screen.getByRole('button', { name: /Die face 1: Amazing Adventures/i })
-    expect(row).toHaveAccessibleName(/Open series actions/i)
+    expect(row).toHaveAccessibleName(/Open issue actions/i)
     expect(row).toHaveTextContent('1')
 
     fireEvent.click(row)
@@ -343,7 +343,7 @@ describe('ThreadPool eligible mappings', () => {
 
     openCandidates()
     expect(
-      screen.getByRole('button', { name: /Die face 1: Amazing Adventures\. Open series actions\./ }),
+      screen.getByRole('button', { name: /Die face 1: Amazing Adventures\. Open issue actions\./ }),
     ).toBeVisible()
     expect(screen.getByLabelText('No cover for Amazing Adventures')).toBeVisible()
   })

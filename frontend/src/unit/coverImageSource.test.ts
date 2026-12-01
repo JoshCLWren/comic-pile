@@ -90,13 +90,35 @@ describe('shared cover image cache', () => {
     }
   })
 
-  it('shares the Comic Vine image between display and WebGL texture paths', () => {
+  it('warms Comic Vine artwork in the same no-CORS mode as the displayed cover', () => {
     const spy = spyOnImages()
     try {
       const compact = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
-      expect(getCoverImage(compact)).toBe(getCoverImage(compact, true))
-      expect(spy.created).toHaveLength(1)
-      expect(spy.created[0]?.crossOrigin).toBe('anonymous')
+      const display = getCoverImage(compact)
+      expect(display?.crossOrigin).toBeNull()
+      expect(display?.getAttribute('src')).toBe(compact)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('evicts a failed preload so the next request can retry the same URL', async () => {
+    const spy = spyOnImages()
+    try {
+      const url = coverUrlForDisplay(ORIGINAL, 'compact') ?? ORIGINAL
+      const failed = preloadCoverImage(url)
+      const first = spy.created[0]
+      first.onerror?.(new Event('error'))
+      await expect(failed).resolves.toBeUndefined()
+
+      const retried = preloadCoverImage(url)
+      expect(spy.created).toHaveLength(2)
+      expect(retried).not.toBe(failed)
+      // A late failure from the first image cannot evict the second request.
+      first.onerror?.(new Event('error'))
+      expect(preloadCoverImage(url)).toBe(retried)
+      spy.created[1].onload?.(new Event('load'))
+      await expect(retried).resolves.toBeUndefined()
     } finally {
       spy.restore()
     }

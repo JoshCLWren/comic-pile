@@ -254,7 +254,7 @@ describe('RollStage presentation guards (#6045)', () => {
     fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
     expect(
       screen.getByRole('button', {
-        name: 'Die face 1: Omega, issue 7, tagged Event, connected to Crossover, 2 more connected routes. Open series actions.',
+        name: 'Die face 1: Omega, issue 7, tagged Event, connected to Crossover, 2 more connected routes. Open issue actions.',
       }),
     ).toBeInTheDocument()
     expect(onThreadClick).not.toHaveBeenCalled()
@@ -426,15 +426,14 @@ describe('RollCover guard branches (#5981)', () => {
     expect(cover.className).toContain('roll-cover-winner')
     expect(cover.className).toContain('roll-cover-center')
     expect(cover).toHaveAttribute('tabindex', '0')
+    expect(cover.tagName).toBe('BUTTON')
+    // One activation target per face: no nested trigger or action chrome (#6032).
+    expect(cover.querySelectorAll('button, [role="button"]')).toHaveLength(0)
     expect(cover).toHaveAttribute(
       'aria-label',
-      'Die face 3: Alpha, issue 1, tagged Event, connected to Crossover, 2 more connected routes. Open series actions.',
+      'Die face 3: Alpha, issue 1, tagged Event, connected to Crossover, 2 more connected routes. Open issue actions.',
     )
     fireEvent.click(cover)
-    expect(onOpen).toHaveBeenCalledTimes(1)
-
-    // The nested shared trigger owns its click; it must not open the series sheet.
-    fireEvent.click(screen.getByTestId('issue-card-trigger-300'))
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
@@ -456,7 +455,7 @@ describe('RollCover guard branches (#5981)', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
-  it('renders an unowned face without a shared issue-card trigger', () => {
+  it('renders an unowned face without a nested activation target', () => {
     const onOpen = vi.fn()
     render(
       <RollCover
@@ -465,8 +464,11 @@ describe('RollCover guard branches (#5981)', () => {
         onOpen={onOpen}
       />,
     )
+    const cover = screen.getByTestId('roll-pool-cover')
+    expect(cover.tagName).toBe('BUTTON')
+    expect(cover.querySelectorAll('button, [role="button"]')).toHaveLength(0)
     expect(screen.queryByTestId(/issue-card-trigger-/)).toBeNull()
-    fireEvent.click(screen.getByTestId('roll-pool-cover'))
+    fireEvent.click(cover)
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })

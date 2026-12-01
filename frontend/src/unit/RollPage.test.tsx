@@ -325,14 +325,14 @@ it('ignores retired diagnostic reports while retaining the active pool (#4441)',
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
 })
 
-it('opens the retained thread action sheet from a bootstrap pool item', async () => {
+it('opens the unified exact-issue action surface from a bootstrap pool item', async () => {
   const user = userEvent.setup()
   renderRollPage()
 
   openCandidates()
   await user.click(screen.getByRole('button', { name: /Die face \d+: Saga/i }))
 
-  expect(screen.getByText('Read Now')).toBeInTheDocument()
+  expect(screen.getByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
   expect(screen.getByText('Move to Front')).toBeInTheDocument()
   expect(screen.getByText('Move to Back')).toBeInTheDocument()
   expect(screen.getByText('Snooze')).toBeInTheDocument()

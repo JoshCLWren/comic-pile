@@ -27,7 +27,7 @@ function candidateLabel(thread: RollBootstrapThread, face: number, card: IssueCa
     (thread.overflow_routes_count ?? 0) > 0
       ? `, ${thread.overflow_routes_count} more connected routes`
       : ''
-  }. Open series actions.`
+  }. Open issue actions.`
 }
 
 /**
@@ -107,6 +107,7 @@ export function RollStage({
                   data-roll-face={face}
                   data-roll-thread-id={thread.id}
                   aria-label={candidateLabel(thread, face, card)}
+                  aria-haspopup="dialog"
                   aria-pressed={selectedThreadId != null && Number(selectedThreadId) === thread.id}
                   onClick={() => {
                     setCandidatesOpen(false)

@@ -1,12 +1,20 @@
-import type { KeyboardEvent, RefObject } from 'react'
+import { useState, type KeyboardEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroCameraDistance } from '../rollStageLayout'
 
-interface RollDiceButtonProps {
-  /** Production die size (2/4/6/8/10/12/20). */
+/**
+ * Split the exact issue number off the display title so the truncating title
+ * line can never clip the issue identity the lower third must show (#6177).
+ */
+function splitIdentity(label: string): { title: string; issue: string | null } {
+  const match = /^(.*)\s(#\d+)$/.exec(label)
+  return match ? { title: match[1], issue: match[2] } : { title: label, issue: null }
+}
+
+interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   sides: number
   /** Authoritative face value currently shown by the renderer. */
   value: number
@@ -45,7 +53,10 @@ export function RollDiceButton({
   presentationFace = null,
   onRoll,
 }: RollDiceButtonProps) {
+  const [previewFace, setPreviewFace] = useState<number | null>(null)
+  const [hovered, setHovered] = useState(false)
   const displaySides = isDiceSide(sides) ? sides : 6
+  const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const isCoin = displaySides === 2
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
@@ -54,6 +65,8 @@ export function RollDiceButton({
     1,
     Math.min((presentationFace ?? value) || 1, displaySides),
   )
+  const focusedLabel = focused ? focused.identityLabel ?? `Face ${focused.face}` : null
+  const { title: focusedTitle, issue: focusedIssue } = splitIdentity(focusedLabel ?? '')
 
   // Native buttons already synthesize a click for Enter/Space. Handling the
   // keys explicitly and preventing the default keeps one activation per press
@@ -72,6 +85,8 @@ export function RollDiceButton({
         type="button"
         onClick={onRoll}
         onKeyDown={handleKeyDown}
+        onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
+        onPointerLeave={() => setHovered(false)}
         disabled={disabled || isRolling}
         aria-label={label}
         aria-busy={isRolling}
@@ -92,12 +107,28 @@ export function RollDiceButton({
             spin={spin}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
+            idlePaused={hovered}
+            onPreviewFace={setPreviewFace}
           />
         </span>
       </button>
-      <span className="roll-dice-hint" aria-hidden="true">
-        {isRolling ? 'Rolling…' : hint}
-      </span>
+      <div className="roll-dice-caption" data-testid="roll-dice-caption">
+        {focused && !isRolling && (
+          <>
+            <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
+            <span className="roll-dice-caption-title">
+              <span className="roll-dice-caption-title-text">{focusedTitle}</span>
+              {focusedIssue && (
+                <>
+                  {' '}
+                  <span className="roll-dice-caption-issue">{focusedIssue}</span>
+                </>
+              )}
+            </span>
+          </>
+        )}
+        <span className="roll-dice-hint">{isRolling ? 'Rolling…' : hint}</span>
+      </div>
     </div>
   )
 }

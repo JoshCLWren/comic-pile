@@ -45,7 +45,7 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
       await page.setViewportSize({ width, height: 844 })
       await expect(mobileNav).toBeVisible()
       await expect(mobileNav.locator('.nav-item')).toHaveCount(5)
-      await expect(mobileNav.getByRole('link', { name: 'Reading plans page' })).toHaveText('Plans')
+      await expect(mobileNav.getByRole('link', { name: 'Reading Lists page' })).toHaveText('Lists')
       await page.evaluate(async () => { await document.fonts.ready })
 
       const tabs = await mobileNav.locator('.nav-item').evaluateAll(items => items.map(item => {

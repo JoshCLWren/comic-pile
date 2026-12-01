@@ -1,5 +1,4 @@
-import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
-import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
+import type { CSSProperties, KeyboardEvent } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
@@ -21,11 +20,11 @@ interface RollCoverProps {
 }
 
 /**
- * A single cover-first die face (issue #5981). The exact shared issue-card
- * trigger stays mounted for owned issues so Read/Rate/Map and series actions
- * never fork into a second dialog family; clicking the surrounding cover opens
- * the existing series action sheet. Both surfaces stop propagation into each
- * other, and manual browsing never issues a roll mutation.
+ * One activation target for one die face (issue #6032). The whole cover is a
+ * native button with an exact, face-aware accessible name; it opens the shared
+ * issue action surface. No nested trigger or hover-only action chrome remains,
+ * so pointer, touch and keyboard activation all target the same owned issue.
+ * The die itself stays a separate Roll control.
  */
 export function RollCover({
   thread,
@@ -51,22 +50,17 @@ export function RollCover({
     (thread.overflow_routes_count ?? 0) > 0
       ? `, ${thread.overflow_routes_count} more connected routes`
       : ''
-  }. Open series actions.`
+  }. Open issue actions.`
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    // Native buttons synthesize a click for Enter/Space; handling both here
+    // keeps jsdom keyboard regressions and browser keyboard behavior identical.
+    // preventDefault stops the browser from firing a second click on keyup.
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
       event.preventDefault()
       onOpen()
     }
   }
-
-  // The nested shared trigger owns its own click. Letting that click bubble
-  // would open the series action sheet behind the issue card and consume a
-  // manual read as a pending-offer selection.
-  const stopIssueCardClick = (event: MouseEvent<HTMLDivElement>) =>
-    event.stopPropagation()
-  const stopIssueCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) =>
-    event.stopPropagation()
 
   const classes = [
     'roll-cover',
@@ -79,16 +73,16 @@ export function RollCover({
     .join(' ')
 
   return (
-    <div
+    <button
+      type="button"
       className={classes}
       style={style}
       data-roll-face={face}
       data-roll-thread-id={thread.id}
       data-testid="roll-pool-cover"
-      role="button"
       tabIndex={far ? -1 : 0}
       aria-label={label}
-      aria-pressed={winner}
+      aria-haspopup="dialog"
       onClick={onOpen}
       onKeyDown={handleKeyDown}
     >
@@ -101,23 +95,6 @@ export function RollCover({
         frameClassName="roll-cover-frame"
         imageClassName="roll-cover-art"
       />
-      {thread.issue_id != null ? (
-        <div
-          className="roll-cover-actions"
-          onClick={stopIssueCardClick}
-          onKeyDown={stopIssueCardKeyDown}
-        >
-          <CompactIssueCardTrigger
-            issueId={thread.issue_id}
-            threadTitle={displayTitle}
-            issueNumber={issueNumber ?? ''}
-            status={card?.status === 'read' ? 'read' : 'unread'}
-            card={card ?? null}
-            hideTitle
-            showCover={false}
-          />
-        </div>
-      ) : null}
       <span className="roll-cover-face" aria-hidden="true">
         {face}
       </span>
@@ -126,6 +103,6 @@ export function RollCover({
           ✓
         </span>
       ) : null}
-    </div>
+    </button>
   )
 }

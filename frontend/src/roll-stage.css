@@ -44,24 +44,73 @@
   height: 100%;
   aspect-ratio: auto;
   border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
+  opacity: 1;
+  transition: none;
+}
+
+.roll-die-hero .roll-dice-button:hover:not(:disabled) {
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+.roll-die-hero .roll-dice-button:disabled {
+  opacity: 0.85;
 }
 
 .roll-die-hero .roll-dice-canvas {
   width: 100%;
-  height: 100%;
+  height: calc(100% - 60px);
+  margin-bottom: 60px;
 }
 
-.roll-die-hero .roll-dice-hint {
+.roll-dice-caption {
   position: absolute;
-  bottom: 0;
-  left: 50%;
-  z-index: 1;
-  padding: 2px 8px;
-  transform: translateX(-50%);
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--theme-bg-page) 82%, transparent);
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.roll-dice-caption-meta {
+  color: var(--theme-comic-accent);
   font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.roll-dice-caption-title {
+  display: flex;
+  gap: 0.35em;
+  max-width: 100%;
+  min-width: 0;
+  justify-content: center;
+  font-size: clamp(16px, 2vw, 26px);
+  line-height: 1.15;
+  font-weight: 800;
+  color: var(--theme-text-primary);
+}
+
+.roll-dice-caption-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.roll-dice-caption-issue {
+  flex: none;
+  white-space: nowrap;
+}
+
+.roll-die-hero .dice-art-layer img {
+  object-position: center top;
 }
 
 .roll-stage-meta {
@@ -128,7 +177,13 @@
   display: block;
   flex: none;
   aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
   border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
   outline: none;
   cursor: pointer;
   transition:
@@ -197,33 +252,6 @@
 .roll-cover-winner {
   box-shadow: 0 0 0 3px var(--theme-comic-accent);
   z-index: 3;
-}
-
-.roll-cover-actions {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  opacity: 0;
-  background: var(--theme-bg-page);
-  border-radius: 0 0 5px 5px;
-  transition: opacity 150ms ease;
-}
-
-.roll-cover:hover .roll-cover-actions,
-.roll-cover:focus-within .roll-cover-actions {
-  opacity: 1;
-}
-
-.roll-cover-actions button {
-  width: 100%;
-  min-height: 24px;
-  padding: 2px 4px;
-  font-size: 10px;
-}
-
-.roll-cover-actions button span {
-  font-size: 10px;
 }
 
 .roll-cover-far {

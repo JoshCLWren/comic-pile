@@ -147,21 +147,33 @@ export function useRollModals({
 
   function handleOverrideSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    // A manual series choice opens the exact-issue editor, not an automatic
-    // Roll override. No persistent state changes on this path before Save.
-    // The picker also displays owner-scoped snoozed entries from bootstrap.
-    // Resolve those even when the paginated thread-list read has failed.
+    // A manual series choice opens the same unified candidate inspection
+    // surface as a die face, not an automatic Roll override and not a second
+    // dialog. No persistent state changes on this path before an explicit
+    // action is chosen. The picker also displays owner-scoped snoozed entries
+    // from bootstrap; resolve those even when the paginated list read failed.
     const selected = overrideThreads?.find((thread) => String(thread.id) === overrideThreadId)
       ?? bootstrap?.snoozed_threads?.find((thread) => String(thread.id) === overrideThreadId)
     if (!selected) {
       setOverrideErrorMessage('Choose an owned series first.')
       return
     }
-    setSelectedThread({ id: selected.id, title: selected.title })
+    const issueId = 'issue_id' in selected ? selected.issue_id : null
+    const issueNumber = 'next_unread_issue_number' in selected
+      ? selected.next_unread_issue_number
+      : 'issue_number' in selected
+        ? selected.issue_number
+        : null
+    setSelectedThread({
+      id: selected.id,
+      title: selected.title,
+      issue_id: issueId ?? null,
+      issue_number: issueNumber ?? null,
+    })
     setIsOverrideOpen(false)
     setOverrideThreadId('')
     setOverrideErrorMessage('')
-    setIsDirectReadOpen(true)
+    setIsActionSheetOpen(true)
   }
 
   function openOverrideModal() {
