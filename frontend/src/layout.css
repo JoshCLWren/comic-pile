@@ -9,3 +9,22 @@
     );
   }
 }
+
+/* The authenticated Roll route uses a denser variant of the shell's main
+   padding above. The main element still owns the full nav/safe-area clearance;
+   the cockpit itself adds no second viewport or bottom padding. */
+@media (max-width: 767px) {
+  [data-roll-shell] {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  [data-app-shell-ready][data-roll-shell] > main {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-bottom: calc(var(--mobile-nav-height) + 0.5rem + env(safe-area-inset-bottom));
+  }
+}

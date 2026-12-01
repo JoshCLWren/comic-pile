@@ -11,6 +11,8 @@ import { RecoveryActionLinks } from './RecoveryActionLinks'
 import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
+import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
+import { ReadingListHero } from './readingLists/ReadingListHero'
 
 const AVAILABILITY = {
   read: 'Read', available: 'Available now', blocked: 'Waiting', later: 'After earlier unread issues in this series',
@@ -59,9 +61,18 @@ export function ReadingListReader({
   )
   const firstActionable =
     available[0] ?? entries.find((entry) => entry.availability === 'blocked' && !entry.skipped)
+  const nextRequired = view.mode === 'strict' ? available[0] : null
+  const stepLabel = (entry: (typeof entries)[number]): string => {
+    if (entry.status === 'read') return 'Completed'
+    if (entry.skipped) return 'Skipped in this list'
+    if (entry === nextRequired) return 'Next required'
+    if (entry.availability === 'blocked') return 'Waiting'
+    if (entry.availability === 'available') return 'Eligible'
+    return 'See details'
+  }
   return <section aria-label={`Read ${view.name}`} className="space-y-3">
     <ReadingGraphProblemCard />
-    <h4 className="text-base font-bold text-[var(--theme-text-primary)]">{view.name} · {view.mode === 'strict' ? 'Strict order' : 'Loose order'}</h4>
+    <ReadingListHero view={view} cardsByIssue={cardsByIssue} />
     {issueCards.isError && (
       <div role="alert" className="rounded-xl border border-[var(--theme-danger)] bg-[var(--theme-bg-panel)] p-3 text-[var(--theme-danger)]">
         <p>Unable to load issue cards.</p>
@@ -124,10 +135,33 @@ export function ReadingListReader({
         listId={listId}
       />
     )}
-    {(view.entries ?? []).length === 0 ? <p>This Reading List is empty.</p> : <ol className="space-y-2">
+    {(view.entries ?? []).length === 0 ? null : <ol className="space-y-2">
       {(view.entries ?? []).map((entry) => <li key={entry.issue_id} data-testid="reading-list-reader-entry" className="surface-panel rounded-xl p-3">
-        <Link to={`/thread/${entry.thread_id}`} className="text-sm font-semibold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</Link>
-        {entry.skipped && <p className="text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
+        <div className="flex flex-wrap items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-xs font-black text-[var(--theme-text-muted)]" aria-label={`Position ${entry.position}`}>
+            {entry.position}
+          </span>
+          <ReadingListCoverStrip
+            issueIds={[entry.issue_id]}
+            cardsByIssue={cardsByIssue}
+            label={`Cover for ${entry.series_name} #${entry.issue_number}`}
+            altPrefix="Sequence cover for"
+            max={1}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to={`/thread/${entry.thread_id}`} className="text-sm font-semibold text-[var(--theme-text-primary)]">{entry.series_name} #{entry.issue_number}</Link>
+              <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                entry === nextRequired
+                  ? 'border-[var(--theme-continuity-accent)] text-[var(--theme-continuity-accent)]'
+                  : 'border-[var(--theme-border)] text-[var(--theme-text-muted)]'
+              }`}>
+                {stepLabel(entry)}
+              </span>
+            </div>
+          </div>
+        </div>
+        {entry.skipped && <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Skipped only in this list; other lists and Roll may still offer it.</p>}
         <EligibilityExplanation isBlocked={entry.availability === 'blocked'} emptyLabel={availabilityLabel(entry.availability)} reasons={entry.explanation?.blocking_reasons} dependencies={entry.explanation?.blocking_dependencies} cardsByIssue={cardsByIssue} />
         {recoveryEnabled && (
           <RecoveryActionLinks links={readingRecoveryLinks({

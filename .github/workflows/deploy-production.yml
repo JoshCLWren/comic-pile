@@ -397,22 +397,40 @@ jobs:
           body_file="$(mktemp)"
           header_file="$(mktemp)"
           trap 'rm -f "$body_file" "$header_file"' EXIT
-          status="$(curl --silent --show-error --max-time 25 \
-            --retry 10 --retry-delay 2 --retry-all-errors \
-            --dump-header "$header_file" \
-            --output "$body_file" \
-            --write-out '%{http_code}' \
-            https://comic-pile.vercel.app/api/v2/health)"
           deploy_sha="$(git rev-parse HEAD)"
-          # Read build identity captured by the compiler and OS process metadata;
-          # the legacy language header alone is not runtime/revision evidence.
-          if ! jq -e --arg sha "$deploy_sha" '
-            .build.revision == $sha and
-            .build.package == "comicpile-vercel-native" and
-            (.build.compiler | startswith("rustc ")) and
-            .process.os == "linux" and
-            (.process.executable | type == "string" and length > 0)
-          ' "$body_file" >/dev/null; then
+          # The alias and edge cache can keep serving the previous deployment for
+          # a short window after the deployment is confirmed READY. Re-probe the
+          # unchanged strict identity contract (exact SHA, package, compiler, OS,
+          # executable) for a bounded period with a cache-busting query; a
+          # deployment that never converges still fails.
+          matched=false
+          status=""
+          for attempt in $(seq 1 12); do
+            : > "$body_file"
+            : > "$header_file"
+            status="$(curl --silent --show-error --max-time 25 \
+              --retry 10 --retry-delay 2 --retry-all-errors \
+              --header 'cache-control: no-cache' \
+              --dump-header "$header_file" \
+              --output "$body_file" \
+              --write-out '%{http_code}' \
+              "https://comic-pile.vercel.app/api/v2/health?deploy_probe=${deploy_sha}-${attempt}")"
+            # Read build identity captured by the compiler and OS process metadata;
+            # the legacy language header alone is not runtime/revision evidence.
+            if jq -e --arg sha "$deploy_sha" '
+              .build.revision == $sha and
+              .build.package == "comicpile-vercel-native" and
+              (.build.compiler | startswith("rustc ")) and
+              .process.os == "linux" and
+              (.process.executable | type == "string" and length > 0)
+            ' "$body_file" >/dev/null 2>&1; then
+              matched=true
+              break
+            fi
+            echo "Production identity not yet $deploy_sha (attempt $attempt/12, HTTP $status, revision=$(jq -r '.build.revision // "missing"' "$body_file" 2>/dev/null || echo unparsable))"
+            sleep 10
+          done
+          if [[ "$matched" != "true" ]]; then
             echo "::error::Production process/build identity does not match deployed revision" >&2
             exit 1
           fi

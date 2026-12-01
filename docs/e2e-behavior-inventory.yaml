@@ -237,6 +237,13 @@ behaviors:
 
   - id: ROLL-010
     area: roll
+    behavior: "The authenticated Roll cockpit fits the dynamic viewport on phones without scrolling or hiding the die stage controls"
+    priority: P1
+    status: covered
+    specs: ["issue-6045-roll-stage-geometry.spec.ts"]
+
+  - id: ROLL-011
+    area: roll
     behavior: "Every Roll candidate has exactly one activation target that opens the shared exact-issue action surface without rolling or writing"
     priority: P1
     status: covered

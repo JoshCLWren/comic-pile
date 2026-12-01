@@ -58,7 +58,7 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    get: (id: number) => client.get<Thread>(`/v1/threads/${id}`),
+    get: (id: number) => client.get<Thread>(`/v2/threads/${id}`),
     create: (data: ThreadCreatePayload) => client.post<Thread, ThreadCreatePayload>('/v2/threads', data),
     /**
      * AIP-134 partial update on the canonical v2 Thread resource. The field mask

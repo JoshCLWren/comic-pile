@@ -521,7 +521,7 @@ function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }
   return (
     <ProtectedRoute>
       <ServiceUnavailableWrapper>
-        <AuthenticatedLayout wide onBugReportSubmit={onBugReportSubmit}>
+        <AuthenticatedLayout wide roll onBugReportSubmit={onBugReportSubmit}>
           <RollPage />
         </AuthenticatedLayout>
       </ServiceUnavailableWrapper>
@@ -529,13 +529,13 @@ function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }
   )
 }
 
-function AuthenticatedLayout({ children, onBugReportSubmit, wide = false }: { children: ReactNode; onBugReportSubmit: BugReportSubmit; wide?: boolean }) {
+function AuthenticatedLayout({ children, onBugReportSubmit, wide = false, roll = false }: { children: ReactNode; onBugReportSubmit: BugReportSubmit; wide?: boolean; roll?: boolean }) {
   const maxWidthClass = wide ? 'max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[1536px]' : 'max-w-lg md:max-w-2xl lg:max-w-4xl xl:max-w-5xl';
   return (
     <div
       className="min-h-screen md:grid md:grid-cols-[auto_minmax(0,1fr)]"
       data-app-shell-ready
-      data-authenticated-shell
+      data-authenticated-shell data-roll-shell={roll || undefined}
     >
       <Navigation onBugReportSubmit={onBugReportSubmit} />
       <main className={`container mx-auto min-w-0 px-3 md:px-4 py-4 md:py-6 ${maxWidthClass} pb-28 md:pb-6`}>
