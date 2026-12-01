@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
 import { queryClient } from '../../query/queryClient'
@@ -15,6 +15,15 @@ import type { SnoozeMutationOutcome } from '../../hooks/useSnooze'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
+import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
+import {
+  getRollSettleIdentity,
+  resolveRollWinningFace,
+  snapshotRollFaces,
+} from './rollSpin'
+
+/** Deterministic upper bound so an unavailable renderer can never spin forever. */
+export const ROLL_SETTLE_TIMEOUT_MS = 1600
 
 interface RollMutations {
   setDieMutation: { mutate: (die: number) => Promise<void>; isPending: boolean }
@@ -48,6 +57,10 @@ interface UseRollActionsParams {
    * visible recovery surface (a toast with a refresh-only retry).
    */
   onSnoozeRefreshFailed?: (refreshError: unknown) => void
+  /** Read the exact displayed mapping at command time (never re-read later). */
+  getFaceArt?: () => readonly DiceFaceArt[] | null
+  getDieSides?: () => number
+  reducedMotion?: boolean
 }
 
 /**
@@ -81,6 +94,9 @@ export function useRollActions({
   refetchBootstrap,
   enterRatingView,
   onSnoozeRefreshFailed,
+  getFaceArt = () => null,
+  getDieSides = () => 6,
+  reducedMotion = false,
 }: UseRollActionsParams) {
   const {
     isRolling,
@@ -88,6 +104,7 @@ export function useRollActions({
     rollTimeoutRef,
     suppressPendingAutoOpenRef,
     selectedThread,
+    selectedThreadId,
     setSelectedThread,
     setIsActionSheetOpen,
     setIsSetCurrentIssueOpen,
@@ -95,6 +112,7 @@ export function useRollActions({
     setShuffleError,
     setErrorMessage,
     setIsRolling,
+    setRolledResult,
     isRatingView,
   } = state
   const {
@@ -269,9 +287,56 @@ export function useRollActions({
   // The guard covers both the pending-offer shortcut and the timed roll path;
   // returning from Rate releases it (#5981).
   const rollGuardRef = useRef(false)
+
+  // One token per activation. The renderer reports the exact token back only
+  // after the commanded face is front-facing; the signal is reused by the Rate
+  // handoff instead of inventing a second settle contract (#6046/#6031).
+  const [spin, setSpin] = useState<DiceSpinCommand | null>(null)
+  const spinTokenRef = useRef(0)
+  const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingSettleRef = useRef<{
+    token: number
+    face: number
+    response: RollResponse
+  } | null>(null)
+
+  function clearSettleTimeout() {
+    if (settleTimeoutRef.current) {
+      clearTimeout(settleTimeoutRef.current)
+      settleTimeoutRef.current = null
+    }
+  }
+
+  // A rating view opened by another path (pending recovery, Rate, Roll Again)
+  // supersedes any spin still waiting for a renderer settle. Leaving Rate does
+  // the same: an old offer must never reopen after its view was dismissed.
   useEffect(() => {
-    if (!isRatingView) rollGuardRef.current = false
-  }, [isRatingView])
+    const pending = pendingSettleRef.current
+    if (pending != null && selectedThreadId != null && selectedThreadId !== pending.response.thread_id) {
+      clearSettleTimeout()
+      pendingSettleRef.current = null
+      setIsRolling(false)
+    }
+  }, [selectedThreadId, setIsRolling])
+
+  useEffect(() => {
+    if (isRatingView) return
+    rollGuardRef.current = false
+    clearSettleTimeout()
+    pendingSettleRef.current = null
+    setIsRolling(false)
+  }, [isRatingView, setIsRolling])
+
+  /** Called once by the renderer, and at most once by the fallback clock. */
+  function handleSettled(token: number, face: number) {
+    const pending = pendingSettleRef.current
+    if (pending == null || pending.token !== token) return
+    pendingSettleRef.current = null
+    clearSettleTimeout()
+    setIsRolling(false)
+    setRolledResult(face)
+    void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
+  }
 
   function handleRoll() {
     if (isRolling || rollGuardRef.current) return
@@ -293,43 +358,61 @@ export function useRollActions({
 
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
     if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
-
+    clearSettleTimeout()
+    pendingSettleRef.current = null
+    // Snapshot before the command: pool refreshes and recovered offers must not
+    // retarget the spin to a face that was not mapped when the offer was made.
+    const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
+    setSpin(null)
     setIsRolling(true)
 
-    let currentRollCount = 0
-    rollIntervalRef.current = setInterval(() => {
-      currentRollCount++
-      if (currentRollCount >= 10) {
-        clearInterval(rollIntervalRef.current!)
-        rollIntervalRef.current = null
-        rollTimeoutRef.current = setTimeout(async () => {
-          rollTimeoutRef.current = null
-          try {
-            const response = await rollMutation.mutate()
-            enterRatingView(response.thread_id, response.result, response)
-            setIsRolling(false)
-          } catch (error: unknown) {
-            const status = getApiErrorStatus(error)
-            const detail = getApiErrorDetail(error)
-            if (status === 409 || isAmbiguousNetworkFailure(error)) {
-              const recovered = await recoverPendingRollConflict()
-              if (!recovered) {
-                rollGuardRef.current = false
-                setErrorMessage(
-                  detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
-                )
-              }
-              setIsRolling(false)
-              return
-            }
-            console.error('Roll failed:', error)
+    void (async () => {
+      try {
+        // One authoritative command per activation, issued immediately. Motion
+        // never decides the winner and never delays state correctness.
+        const response = await rollMutation.mutate()
+        const face = resolveRollWinningFace(snapshot, response)
+        if (face == null) {
+          rollGuardRef.current = false
+          setIsRolling(false)
+          setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
+          return
+        }
+        const token = ++spinTokenRef.current
+        pendingSettleRef.current = { token, face, response }
+        setSpin({ ...getRollSettleIdentity(snapshot, face), token })
+        if (reducedMotion) {
+          // Reduced-motion readers reach the same authoritative result without
+          // waiting for decorative frames (#6046).
+          handleSettled(token, face)
+        } else {
+          settleTimeoutRef.current = setTimeout(
+            () => handleSettled(token, face),
+            ROLL_SETTLE_TIMEOUT_MS,
+          )
+        }
+      } catch (error: unknown) {
+        clearSettleTimeout()
+        pendingSettleRef.current = null
+        const status = getApiErrorStatus(error)
+        const detail = getApiErrorDetail(error)
+        if (status === 409 || isAmbiguousNetworkFailure(error)) {
+          const recovered = await recoverPendingRollConflict()
+          if (!recovered) {
             rollGuardRef.current = false
-            setErrorMessage(detail || 'Failed to roll')
-            setIsRolling(false)
+            setErrorMessage(
+              detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
+            )
           }
-        }, 400)
+          setIsRolling(false)
+          return
+        }
+        console.error('Roll failed:', error)
+        rollGuardRef.current = false
+        setErrorMessage(detail || 'Failed to roll')
+        setIsRolling(false)
       }
-    }, 80)
+    })()
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -343,6 +426,7 @@ export function useRollActions({
     return () => {
       if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
+      if (settleTimeoutRef.current) clearTimeout(settleTimeoutRef.current)
     }
   }, [rollIntervalRef, rollTimeoutRef])
 
@@ -355,5 +439,7 @@ export function useRollActions({
     recoverPendingRollConflict,
     handleRoll,
     handleKeyDown,
+    spin,
+    handleSettled,
   }
 }

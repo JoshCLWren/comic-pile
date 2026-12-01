@@ -28,18 +28,23 @@ vi.mock('three', async (importOriginal) => {
 const frameCallbacks: FrameRequestCallback[] = []
 const drawnText: string[] = []
 const drawImage = vi.fn()
+// The motion loop advances by frame-timestamp deltas, so frames must arrive on a
+// monotonic clock like a real requestAnimationFrame (a constant 0 never moves the die).
+let frameClockMs = 0
 
 function stepFrames(count = 1): void {
   for (let i = 0; i < count; i++) {
     const pending = frameCallbacks.splice(0)
+    frameClockMs += 16
     act(() => {
-      for (const callback of pending) callback(0)
+      for (const callback of pending) callback(frameClockMs)
     })
   }
 }
 
 beforeEach(() => {
   frameCallbacks.length = 0
+  frameClockMs = 0
   drawnText.length = 0
   drawImage.mockClear()
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frameCallbacks.push(callback))

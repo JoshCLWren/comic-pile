@@ -43,6 +43,18 @@ export interface DiceFaceArt {
   identityLabel?: string
 }
 
+/**
+ * One authoritative spin command. A new `token` starts exactly one spin; the
+ * renderer reports the same token back when the commanded face is settled.
+ */
+export interface DiceSpinCommand {
+  token: number
+  face: number
+  issueId?: number | null
+  threadId?: number | null
+  identityLabel?: string | null
+}
+
 export interface Dice3DProps {
   sides?: DiceSide
   value?: number
@@ -61,4 +73,12 @@ export interface Dice3DProps {
    * so the projected solid fills its measured stage (issue #6045).
    */
   cameraDistance?: number
+  /** Authoritative spin-to-face command from the Roll offer response (#6046). */
+  spin?: DiceSpinCommand | null
+  /** Fired once per spin token when the exact face is front-facing and upright. */
+  onSettled?: ((token: number, face: number) => void) | null
+  /** Reduced motion skips idle motion and settles without a decorative spin. */
+  reducedMotion?: boolean
+  /** Pause idle motion while a candidate/inspection surface owns attention. */
+  idlePaused?: boolean
 }
