@@ -26,7 +26,6 @@ import { useRate } from '../../hooks'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isDiceSide } from '../../components/diceTypes'
 import type { DiceFaceArt } from '../../components/diceTypes'
-import { threadsApi } from '../../services/api-threads'
 import { readRollSnoozes } from '../../services/api-roll'
 import type { Thread } from '../../types'
 import type { ThreadMetadata } from './types'
@@ -48,7 +47,7 @@ import { LastReadStrip } from './components/LastReadStrip'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
-import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
+import { invalidateAfterRollDieModeUpdate, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,
@@ -63,6 +62,9 @@ import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { TasteDiscoveryCard } from './components/TasteDiscoveryCard'
 import { CoverFlight } from './components/CoverFlight'
+import { resolveSettleSignal, withExitTransition } from './rateTransition'
+import { useRateTransition } from './useRateTransition'
+import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
@@ -273,15 +275,8 @@ export default function RollPage() {
     isRatingView: rateWorkspaceOpen,
   })
 
-  const {
-    coverFlight,
-    enterCoverFlight,
-    finishCoverFlight,
-    reducedMotion,
-    settleDie,
-    resetSettleSignal,
-    settleAttributes,
-  } = useRollDieMedia(state.isRatingView)
+  const { reducedMotion, settleSignal: rollSettleSignal, settleDie, resetSettleSignal } =
+    useRollDieMedia()
 
   const enterRatingViewFromRoll = useCallback(
     async (
@@ -289,10 +284,9 @@ export default function RollPage() {
       result?: number | null,
       metadata?: ThreadMetadata | null,
     ) => {
-      enterCoverFlight(threadId)
       await rating.enterRatingView(threadId, result, metadata)
     },
-    [enterCoverFlight, rating],
+    [rating],
   )
 
   // Entering the rating view unmounts the die that held keyboard focus,
@@ -350,57 +344,16 @@ export default function RollPage() {
   // active-series total is fetched while the confirmation is actually open.
   const activeSeriesCount = useActiveSeriesCount(state.isShuffleOpen)
 
-  const handleSetCurrentIssue = async (issueNumber: string) => {
-    if (!state.selectedThread) return
-    try {
-      const response = await threadsApi.setCurrentIssue(state.selectedThread.id, issueNumber)
-      await refetchBootstrap()
-      const threadMetadata: ThreadMetadata = {
-        id: response.thread_id,
-        title: response.title,
-        issues_remaining: response.issues_remaining,
-        queue_position: response.queue_position,
-        total_issues: response.total_issues,
-        reading_progress: response.reading_progress ?? null,
-        issue_id: response.issue_id,
-        issue_number: response.issue_number,
-        next_issue_id: response.next_issue_id,
-        next_issue_number: response.next_issue_number,
-        last_rolled_result: null,
-      }
-      state.suppressPendingAutoOpenRef.current = true
-      rating.enterRatingView(response.thread_id, null, threadMetadata)
-    } catch (error) {
-      console.error('Set current issue failed:', error)
-      throw error
-    }
-  }
-
-  const handleUndoRating = async () => {
-    const rated = rating.lastRated
-    const sessionId = bootstrap?.session_id
-    if (!rated || sessionId == null) return
-
-    try {
-      const freshSnapshots = await refetchUndoSnapshots()
-      const snapshot = freshSnapshots.data?.snapshots[0]
-      if (!snapshot || snapshot.description === 'Session start') {
-        showToast('No undo point is recorded for this rating.', 'error')
-        return
-      }
-
-      await undo.mutate({ sessionId, snapshotId: snapshot.id })
-      showToast(`Rating for "${rated.title} ${rated.issueNumber}" has been undone`, 'success')
-      // Drop the notice before the refresh lands: the restored state is the
-      // one the reader asked for, and keeping a "you just rated" prompt up
-      // over a state where the rating no longer exists is the stale read #3194.
-      rating.clearLastRated()
-      await invalidateAfterUndo(queryClient)
-    } catch (error) {
-      console.error('Undo failed:', error)
-      showToast('Failed to undo rating. Please try again.', 'error')
-    }
-  }
+  const { handleSetCurrentIssue, handleUndoRating } = useRollPageHandlers({
+    state,
+    bootstrap,
+    rating,
+    refetchBootstrap,
+    refetchUndoSnapshots,
+    undo,
+    queryClient,
+    showToast,
+  })
 
   const ratingViewData = useRatingView({
     state,
@@ -425,6 +378,15 @@ export default function RollPage() {
     onResetDice: () => state.setIsDieModalOpen(true),
     dismissPendingMutation,
     ratingViewTopRef,
+  })
+
+  const transitionedRatingViewData = withExitTransition(ratingViewData, () => {
+    transition.noteRatingExit(effectiveSettleSignal ?? {
+      face: Math.max(1, Math.min(state.rolledResult ?? 1, displayDie)),
+      issueId: ratingIssueId,
+      threadId: state.selectedThreadId != null ? Number(state.selectedThreadId) : null,
+    })
+    resetSettleSignal()
   })
 
   const snoozedThreads = bootstrap?.snoozed_threads ?? []
@@ -492,6 +454,17 @@ export default function RollPage() {
       }
     })
   }, [pool, displayDie, cardItems])
+  // Presentation-only bridge from the renderer's authoritative settle to Rate
+  // and back. It observes actions; it never owns or delays a domain mutation.
+  const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
+  const transition = useRateTransition({
+    reducedMotion,
+    isRatingView: state.isRatingView,
+    pool: pool,
+    faceArt: dieFaceArt,
+    onSettledEnter: (token, face) => actions.handleSettled(token, face),
+  })
+
   // Rolled state is derived from the pending roll itself, not tracked
   // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
   // nulls `rolledResult`, so the die falls back to its idle state.
@@ -598,7 +571,11 @@ export default function RollPage() {
             comic art supplies the visual emphasis (issues #2712, #6043). */}
         <div
           data-testid="roll-workspace"
-          {...settleAttributes}
+          data-roll-settled-face={effectiveSettleSignal?.face ?? undefined}
+          data-roll-settled-issue-id={effectiveSettleSignal != null ? String(effectiveSettleSignal.issueId ?? '') : undefined}
+          data-roll-settled-thread-id={effectiveSettleSignal != null ? String(effectiveSettleSignal.threadId ?? '') : undefined}
+          data-roll-transition-stage={transition.stage}
+          data-roll-reverse-face={transition.reverseTargetFace ?? undefined}
           className={`flex flex-col relative ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
         >
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
@@ -614,8 +591,8 @@ export default function RollPage() {
               <div className="roll-rate-scrim" />
             </div>
           ) : null}
-          {state.isRatingView && !manualReadOpen && coverFlight ? (
-            <CoverFlight flight={coverFlight} onDone={finishCoverFlight} />
+          {state.isRatingView && !manualReadOpen && transition.flight ? (
+            <CoverFlight flight={transition.flight} onDone={transition.finishFlight} />
           ) : null}
           <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1'}`}>
             {manualReadOpen && state.selectedThread ? (
@@ -662,9 +639,9 @@ export default function RollPage() {
               </div>
             ) : state.isRatingView ? (
               <div
-                className={`roll-rate-stage ${coverFlight ? 'roll-rate-stage-entering' : ''}`}
+                className={`roll-rate-stage ${transition.flight ? 'roll-rate-stage-entering' : ''}`}
               >
-                <RatingView data={ratingViewData} coverUrl={ratingArtUrl} />
+                <RatingView data={transitionedRatingViewData} coverUrl={ratingArtUrl} />
               </div>
             ) : null}
 
@@ -741,14 +718,16 @@ export default function RollPage() {
                     faceArt={dieFaceArt}
                     spin={actions.spin}
                     onSettled={(token, face) => {
-                      settleDie({
+                      const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,
                         threadId: actions.spin?.threadId ?? null,
-                      })
-                      actions.handleSettled(token, face)
+                      }
+                      settleDie(signal)
+                      transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
+                    presentationFace={transition.reverseTargetFace}
                     onRoll={() => {
                       resetSettleSignal()
                       actions.handleRoll()
@@ -758,6 +737,16 @@ export default function RollPage() {
               }}
             />}
           </div>
+
+          {transition.reverseFlight ? (
+            <CoverFlight
+              flight={transition.reverseFlight}
+              direction="reverse"
+              onDone={transition.finishReverse}
+            />
+          ) : transition.stage === 'reversing' ? (
+            <div className="roll-reverse-fade" data-testid="roll-reverse-fade" aria-hidden="true" />
+          ) : null}
         </div>
 
         <div id="explosion-layer" className="explosion-wrap"></div>

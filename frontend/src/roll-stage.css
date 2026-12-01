@@ -327,6 +327,25 @@
   object-fit: cover;
 }
 
+/* Reverse flights sit above the Rate backdrop but below its controls. */
+.roll-cover-flight[data-direction='reverse'] {
+  z-index: 11;
+}
+
+.roll-reverse-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: var(--theme-bg-page);
+  animation: roll-reverse-fade-in 320ms ease-out both;
+}
+
+@keyframes roll-reverse-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (max-width: 767px) {
   .roll-rate-scrim {
     background: linear-gradient(
@@ -341,7 +360,10 @@
 @media (prefers-reduced-motion: reduce) {
   .roll-cover,
   .roll-dice-button,
-  .roll-rate-stage {
+  .roll-rate-stage,
+  .roll-cover-actions,
+  .roll-reverse-fade {
     transition-duration: 0.001ms;
+    animation-duration: 0.001ms;
   }
 }

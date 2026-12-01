@@ -1,16 +1,20 @@
 import { useEffect, useRef } from 'react'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import { isFunction } from '../../../utils/runtimeChecks'
+import type { TransitionRect } from '../rateTransition'
 
 export interface CoverFlightState {
-  /** Exact ComicVine CDN URL from the card projection; never proxied. */
+  /** Exact client-side cover URL from the authoritative card projection; never proxied. */
   url: string
-  /** Rectangle of the actual small cover that produced this flight. */
-  rect: { left: number; top: number; width: number; height: number }
+  /** Rectangle of the actual source (settled die face or Rate artwork). */
+  rect: TransitionRect
+  /** Optional explicit destination; the workspace bounds are the default. */
+  targetRect?: TransitionRect | null
 }
 
 interface CoverFlightProps {
   flight: CoverFlightState
+  direction?: 'forward' | 'reverse'
   onDone: () => void
 }
 
@@ -25,13 +29,23 @@ function canAnimate(node: HTMLElement): boolean {
   return isFunction(node.animate)
 }
 
+function inParentSpace(rect: TransitionRect, origin: TransitionRect): TransitionRect {
+  return {
+    left: rect.left - origin.left,
+    top: rect.top - origin.top,
+    width: rect.width,
+    height: rect.height,
+  }
+}
+
 /**
- * Expands the winning cover's artwork from its real rectangle into the Rate
- * workspace (issue #5981). The flight is decorative only: it never decides the
- * winning issue and never delays the committed roll. A resize, navigation or
- * unmount terminates it immediately so no stale overlay can trap the reader.
+ * Expands the exact settled face artwork from its real rectangle into the Rate
+ * workspace, and reverses it toward the same issue's face on exit (#6031).
+ * The flight is decorative only: it never decides the winning issue and never
+ * delays a committed mutation. A resize, navigation or unmount terminates it
+ * immediately so no stale overlay can trap the reader.
  */
-export function CoverFlight({ flight, onDone }: CoverFlightProps) {
+export function CoverFlight({ flight, direction = 'forward', onDone }: CoverFlightProps) {
   const flightRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -47,29 +61,42 @@ export function CoverFlight({ flight, onDone }: CoverFlightProps) {
       return
     }
 
-    const target = node.parentElement?.getBoundingClientRect()
-    if (target == null || target.width === 0) {
+    const parentRect = node.parentElement?.getBoundingClientRect()
+    if (parentRect == null || parentRect.width === 0) {
+      onDone()
+      return
+    }
+    const origin: TransitionRect = {
+      left: parentRect.left,
+      top: parentRect.top,
+      width: parentRect.width,
+      height: parentRect.height,
+    }
+    const target = flight.targetRect ?? origin
+    if (target.width === 0) {
       onDone()
       return
     }
 
+    const from = inParentSpace(flight.rect, origin)
+    const to = inParentSpace(target, origin)
     const animation = node.animate(
       [
         {
-          left: `${flight.rect.left}px`,
-          top: `${flight.rect.top}px`,
-          width: `${flight.rect.width}px`,
-          height: `${flight.rect.height}px`,
-          borderRadius: '5px',
+          left: `${from.left}px`,
+          top: `${from.top}px`,
+          width: `${from.width}px`,
+          height: `${from.height}px`,
+          borderRadius: direction === 'forward' ? '5px' : '0px',
           opacity: 1,
         },
         {
-          left: `${target.left}px`,
-          top: `${target.top}px`,
-          width: `${target.width}px`,
-          height: `${target.height}px`,
-          borderRadius: '0px',
-          opacity: 0.25,
+          left: `${to.left}px`,
+          top: `${to.top}px`,
+          width: `${to.width}px`,
+          height: `${to.height}px`,
+          borderRadius: direction === 'forward' ? '0px' : '5px',
+          opacity: direction === 'forward' ? 0.25 : 0,
         },
       ],
       { duration: 500, easing: 'cubic-bezier(.2,.75,.2,1)', fill: 'forwards' },
@@ -87,13 +114,14 @@ export function CoverFlight({ flight, onDone }: CoverFlightProps) {
       window.removeEventListener('resize', finish)
       animation.cancel()
     }
-  }, [flight, onDone])
+  }, [flight, direction, onDone])
 
   return (
     <div
       ref={flightRef}
       className="roll-cover-flight"
       data-testid="roll-cover-flight"
+      data-direction={direction}
       aria-hidden="true"
     >
       <ImageWithLoading src={flight.url} alt="" loading="eager" className="roll-cover-flight-art" />

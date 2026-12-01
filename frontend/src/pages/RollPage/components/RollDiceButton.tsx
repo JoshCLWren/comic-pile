@@ -27,6 +27,8 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   spin?: DiceSpinCommand | null
   onSettled?: ((token: number, face: number) => void) | null
   reducedMotion?: boolean
+  /** Presentation-only face override for the reverse transition (#6031). */
+  presentationFace?: number | null
   onRoll: () => void
 }
 
@@ -48,6 +50,7 @@ export function RollDiceButton({
   spin = null,
   onSettled = null,
   reducedMotion = false,
+  presentationFace = null,
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
@@ -58,7 +61,10 @@ export function RollDiceButton({
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
-  const boundedValue = Math.max(1, Math.min(value || 1, displaySides))
+  const boundedValue = Math.max(
+    1,
+    Math.min((presentationFace ?? value) || 1, displaySides),
+  )
   const focusedLabel = focused ? focused.identityLabel ?? `Face ${focused.face}` : null
   const { title: focusedTitle, issue: focusedIssue } = splitIdentity(focusedLabel ?? '')
 
