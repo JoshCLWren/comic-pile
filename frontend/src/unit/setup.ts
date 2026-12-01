@@ -27,6 +27,8 @@ beforeEach(() => {
   // The outage retry budget is module-level state; reset it so one test's
   // recognized outage or auth-degraded window cannot leak into the next.
   resetQueryRetryBudget()
+  // Tab-session state (e.g. Queue browse state, #6185) must not leak between tests.
+  sessionStorage.clear()
 })
 
 vi.mock('@testing-library/react', async (importOriginal) => {
