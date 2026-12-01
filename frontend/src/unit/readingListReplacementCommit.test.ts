@@ -8,7 +8,11 @@ import type { CustomCBL } from '../services/api-custom-cbl'
 import { existingList as fixtureList } from './fixtures/customCblFixture'
 import { serverReplacementPreview } from './fixtures/customCblReplacementSources'
 
-const existingList = fixtureList as CustomCBL
+const existingList: CustomCBL = {
+  ...fixtureList,
+  mode: 'loose',
+  entries: fixtureList.entries.map((entry) => ({ ...entry, gate: 'none' })),
+}
 const intent = {
   selectedIssueIds: [26360, 30002],
   omittedManualIssueIds: [30001],

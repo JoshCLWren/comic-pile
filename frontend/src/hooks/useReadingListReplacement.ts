@@ -30,12 +30,16 @@ export function useReplacementPreview(listId: number | null, sourceListId: numbe
       listId !== null && sourceListId !== null
         ? queryKeys.customCBLs.replacementPreview(listId, sourceListId)
         : queryKeys.customCBLs.replacementPreview(0, 0),
-    queryFn: () =>
-      customCBLApi.replacementPreview(listId as number, {
-        source_list_id: sourceListId as number,
+    queryFn: () => {
+      if (listId === null || sourceListId === null) {
+        throw new Error('Choose a Reading List and a CBL source first.')
+      }
+      return customCBLApi.replacementPreview(listId, {
+        source_list_id: sourceListId,
         series_decisions: {},
         entry_decisions: {},
-      }),
+      })
+    },
     enabled: listId !== null && sourceListId !== null,
     staleTime: 0,
     gcTime: 0,

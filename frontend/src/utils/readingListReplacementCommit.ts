@@ -119,15 +119,25 @@ export function buildReplacementCommitPayload(
   }
 }
 
-const GUARD_MESSAGES: Record<string, string> = {
-  reading_list_replacement_stale:
-    'This Reading List changed after you reviewed it. Nothing was changed. Reopen the replacement review to see the latest list.',
-  cbl_source_revision_stale:
-    'The CBL source changed after you reviewed it. Nothing was changed. Choose the source again to review its latest revision.',
-  manual_entry_removal_requires_confirmation:
-    'Saved manual comics would be dropped. Nothing was changed. Confirm their removal in the review, or keep them.',
-  replacement_idempotency_conflict:
-    'This replacement was already submitted. Nothing further was changed.',
+/**
+ * Reader-facing text for a server replacement guard code.
+ *
+ * @param code - Structured error code from the v2 replacement endpoint.
+ * @returns The "nothing was changed" message, or null for an unknown code.
+ */
+function guardMessage(code: string | null): string | null {
+  switch (code) {
+    case 'reading_list_replacement_stale':
+      return 'This Reading List changed after you reviewed it. Nothing was changed. Reopen the replacement review to see the latest list.'
+    case 'cbl_source_revision_stale':
+      return 'The CBL source changed after you reviewed it. Nothing was changed. Choose the source again to review its latest revision.'
+    case 'manual_entry_removal_requires_confirmation':
+      return 'Saved manual comics would be dropped. Nothing was changed. Confirm their removal in the review, or keep them.'
+    case 'replacement_idempotency_conflict':
+      return 'This replacement was already submitted. Nothing further was changed.'
+    default:
+      return null
+  }
 }
 
 /**
@@ -143,6 +153,7 @@ const GUARD_MESSAGES: Record<string, string> = {
  */
 export function describeReplacementError(error: unknown, fallback: string): string {
   const detail = decodeCustomCBLError(error)
-  if (detail.code && GUARD_MESSAGES[detail.code]) return GUARD_MESSAGES[detail.code]!
+  const guarded = guardMessage(detail.code)
+  if (guarded) return guarded
   return detail.message ?? (error instanceof Error && error.message ? error.message : fallback)
 }

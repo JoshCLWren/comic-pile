@@ -79,8 +79,7 @@ export const serverReplacementPreview = {
   after: [],
   omitted_manual_issue_ids: [],
   unresolved_count: 0,
-  // The generated schema types this server array as an opaque object.
-  adoption_entries: [] as unknown as Record<string, never>,
+  adoption_entries: {},
   overlap_decisions: {},
 }
 /** Server result of a successful transactional replacement commit. */
