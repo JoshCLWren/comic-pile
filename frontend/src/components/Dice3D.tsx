@@ -15,13 +15,21 @@ import {
   type DiceTextureAtlasInfo,
   type NumberNormals,
 } from './diceComicAtlas'
-import type {
-  Dice3DProps,
-  DiceFaceArt,
-  DiceRenderGlobalConfig,
-  DiceSide,
-} from './diceTypes'
+import type { Dice3DProps, DiceRenderGlobalConfig, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
+import { createTextureAtlas } from './diceAtlas'
+import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import {
+  IDLE_X_RADIANS_PER_MS,
+  IDLE_Y_RADIANS_PER_MS,
+  SPIN_DURATION_MS,
+  easeInOutCubic,
+  getSettledFaceRotation,
+  prefersReducedMotionFallback,
+  serializeDiceFaceArt,
+  type ActiveSpin,
+  type DiceMotionPhase,
+} from './diceMotion'
 
 type Vector3Tuple = [number, number, number]
 type Vector2Tuple = [number, number]
@@ -31,10 +39,7 @@ type FaceBasis = { uAxis: Vector3Tuple; vAxis: Vector3Tuple }
 type UVBounds = { uMin: number; uMax: number; vMin: number; vMax: number }
 type NormalizedUvPoint = { uNorm: number; vNorm: number }
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
-type ProjectedOffset = { x: number; y: number }
-type FaceRotation = { x: number; y: number; z: number }
 type DiceTextureAtlas = DiceTextureAtlasInfo
-type ResolvedDiceConfig = DiceRenderGlobalConfig
 
 function normalize(v: Vector3Tuple): Vector3Tuple {
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
@@ -60,106 +65,6 @@ function addTriangle(
   uvs.push(uv1[0], uv1[1]);
   uvs.push(uv2[0], uv2[1]);
   inds.push(idx, idx + 1, idx + 2)
-}
-
-function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig) {
-  const {
-    tileSize,
-    uvInset,
-    fontScale,
-    textOffsetX,
-    textOffsetY,
-    borderWidth,
-    textColor,
-    borderColor,
-    backgroundColor,
-    edgeColor,
-    fontFamily,
-    fontWeight,
-    triangleUvRadius,
-    d12UvRadius,
-    d10UvPadding,
-    d10AutoCenter,
-    d10TopOffsetX,
-    d10TopOffsetY,
-    d10BottomOffsetX,
-    d10BottomOffsetY,
-  } = renderConfig;
-
-  const canvas = document.createElement('canvas')
-  const cols = Math.ceil(Math.sqrt(maxNumber))
-  const rows = Math.ceil(maxNumber / cols)
-  // Every tile keeps an unpainted margin outside the face UV inset. That
-  // margin is the canonical edge material sampled by the d2 rim; keep a thin
-  // margin even if a custom render config asks for no UV inset.
-  const faceInset = Math.max(uvInset, 0.01)
-
-  canvas.width = tileSize * cols;
-  canvas.height = tileSize * rows;
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('Unable to create 2D canvas context for dice texture atlas')
-  }
-
-  // Reserve the whole atlas for the edge material first. Only the face inset
-  // of each tile is repainted with the lit face background below.
-  ctx.fillStyle = edgeColor;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  for (let i = 1; i <= maxNumber; i++) {
-    const col = (i - 1) % cols;
-    const row = Math.floor((i - 1) / cols);
-    const x = col * tileSize;
-    const y = row * tileSize;
-    const faceWidth = tileSize * (1 - 2 * faceInset);
-
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(x + tileSize * faceInset, y + tileSize * faceInset, faceWidth, faceWidth);
-
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = borderWidth;
-    ctx.strokeRect(
-      x + borderWidth / 2,
-      y + borderWidth / 2,
-      tileSize - borderWidth,
-      tileSize - borderWidth,
-    );
-
-    ctx.fillStyle = textColor;
-    ctx.font = `${fontWeight} ${tileSize * fontScale}px ${fontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const text = i.toString();
-    ctx.fillText(
-      text,
-      x + tileSize * (0.5 + textOffsetX),
-      y + tileSize * (0.5 + textOffsetY),
-    );
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  // Avoid mipmap/tile bleeding artifacts on tiny dice faces (mobile rating view).
-  texture.generateMipmaps = false;
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return {
-    texture,
-    cols,
-    rows,
-    uvInset: faceInset,
-    triangleUvRadius,
-    d12UvRadius,
-    d10UvPadding,
-    d10AutoCenter,
-    d10TopOffsetX,
-    d10TopOffsetY,
-    d10BottomOffsetX,
-    d10BottomOffsetY,
-  };
 }
 
 
@@ -766,92 +671,6 @@ function buildGeometry(sides: number, atlasInfo: DiceTextureAtlas): THREE.Buffer
   }
 }
 
-export function getFaceRotation(value: number, normalMap: NumberNormals | null): FaceRotation {
-  const normal = normalMap?.get(value)
-  if (!normal) {
-    return { x: 0, y: 0, z: 0 }
-  }
-
-  const target = new THREE.Vector3(0, 0, 1)
-  const quaternion = new THREE.Quaternion().setFromUnitVectors(normal.clone().normalize(), target)
-  const euler = new THREE.Euler().setFromQuaternion(quaternion)
-  return { x: euler.x, y: euler.y, z: euler.z }
-}
-
-export function getProjectedCenterOffsetPx(
-  mesh: THREE.Mesh,
-  camera: THREE.PerspectiveCamera,
-  width: number,
-  height: number,
-): ProjectedOffset {
-  try {
-    const worldBox = new THREE.Box3().setFromObject(mesh);
-    if (worldBox.isEmpty()) {
-      return { x: 0, y: 0 };
-    }
-
-    const { min, max } = worldBox;
-    const corners = [
-      new THREE.Vector3(min.x, min.y, min.z),
-      new THREE.Vector3(min.x, min.y, max.z),
-      new THREE.Vector3(min.x, max.y, min.z),
-      new THREE.Vector3(min.x, max.y, max.z),
-      new THREE.Vector3(max.x, min.y, min.z),
-      new THREE.Vector3(max.x, min.y, max.z),
-      new THREE.Vector3(max.x, max.y, min.z),
-      new THREE.Vector3(max.x, max.y, max.z),
-    ];
-
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-
-    for (const corner of corners) {
-      const projected = corner.project(camera);
-      minX = Math.min(minX, projected.x);
-      maxX = Math.max(maxX, projected.x);
-      minY = Math.min(minY, projected.y);
-      maxY = Math.max(maxY, projected.y);
-    }
-
-    const centerNdcX = (minX + maxX) * 0.5;
-    const centerNdcY = (minY + maxY) * 0.5;
-
-    const offsetX = -centerNdcX * (width * 0.5);
-    const offsetY = centerNdcY * (height * 0.5);
-
-    // Guard against occasional projection spikes during init/resizing.
-    const maxOffset = Math.min(width, height) * 0.18;
-    return {
-      x: THREE.MathUtils.clamp(offsetX, -maxOffset, maxOffset),
-      y: THREE.MathUtils.clamp(offsetY, -maxOffset, maxOffset),
-    };
-  } catch {
-    return { x: 0, y: 0 };
-  }
-}
-
-function lerp(start: number, end: number, alpha: number): number {
-  return start + (end - start) * alpha;
-}
-
-/**
- * Content identity for the comic face projections. Callers legitimately build
- * a fresh array on every render; the GPU atlas must be rebuilt only when an
- * issue/thread/cover tuple actually changes, not when the array reference does.
- */
-function serializeDiceFaceArt(faceArt: readonly DiceFaceArt[] | null | undefined): string {
-  if (faceArt == null) return 'none'
-  return JSON.stringify(faceArt.map((entry) => [
-    entry.face,
-    entry.issueId,
-    entry.threadId ?? null,
-    entry.coverUrl,
-    entry.identityLabel ?? null,
-  ]))
-}
-
 export default function Dice3D({
   sides = 6,
   value = 1,
@@ -863,9 +682,15 @@ export default function Dice3D({
   renderConfig = null,
   faceArt = null,
   cameraDistance = 4,
+  spin = null,
+  onSettled = null,
+  reducedMotion,
+  idlePaused = false,
 }: Dice3DProps) {
   const [showArtFallback, setShowArtFallback] = useState(false)
   const [artReady, setArtReady] = useState(false)
+  const [settledFace, setSettledFace] = useState<number | null>(null)
+  const [settledIdentity, setSettledIdentity] = useState<ActiveSpin['identity'] | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
@@ -880,13 +705,27 @@ export default function Dice3D({
   const viewportSizeRef = useRef({ w: 200, h: 200 })
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
+  const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
   const cameraDistanceRef = useRef(cameraDistance)
+  const phaseRef = useRef<DiceMotionPhase>('idle')
+  const lastFrameAtRef = useRef<number | null>(null)
+  const idleElapsedRef = useRef(0)
+  const tumbleElapsedRef = useRef(0)
+  const spinRef = useRef<ActiveSpin | null>(null)
+  const settledTokenRef = useRef<number | null>(null)
+  const hiddenRef = useRef(false)
+  const idlePausedRef = useRef(idlePaused)
+  const reducedMotionRef = useRef(reducedMotion ?? prefersReducedMotionFallback())
   const faceArtSignature = serializeDiceFaceArt(faceArt)
+  const spinToken = spin?.token ?? null
   isRollingRef.current = isRolling;
   onRollCompleteRef.current = onRollComplete;
+  onSettledRef.current = onSettled;
   faceArtRef.current = faceArt;
   cameraDistanceRef.current = cameraDistance;
+  idlePausedRef.current = idlePaused;
+  reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
 
   // Sync ref in layout so the animation loop sees it before the next frame.
   useLayoutEffect(() => {
@@ -1046,55 +885,152 @@ export default function Dice3D({
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
+    lastFrameAtRef.current = null
+    tumbleElapsedRef.current = 0
 
-    const animate = () => {
-      if (!meshRef.current) {
+    const setPhase = (phase: DiceMotionPhase) => {
+      phaseRef.current = phase
+      containerRef.current?.setAttribute('data-motion', phase)
+    }
+
+    const handleVisibility = () => {
+      hiddenRef.current = document.visibilityState === 'hidden'
+      // A hidden tab must not dump its whole hidden duration into one frame.
+      lastFrameAtRef.current = null
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    hiddenRef.current = document.visibilityState === 'hidden'
+
+    const mesh = meshRef.current
+    if (spin != null && settledTokenRef.current !== spin.token && mesh) {
+      spinRef.current = {
+        token: spin.token,
+        face: spin.face,
+        startedAt: null,
+        from: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
+        identity: {
+          issueId: spin.issueId,
+          threadId: spin.threadId,
+          identityLabel: spin.identityLabel,
+        },
+      }
+      setSettledFace(null)
+      setSettledIdentity(null)
+      setPhase('spin')
+    } else if (spin == null && isRolling) {
+      setPhase('tumble')
+    } else if (spin == null && settledTokenRef.current === null) {
+      setPhase(targetRotationRef.current ? 'target' : 'idle')
+    }
+
+    // The first clock sample must come from requestAnimationFrame: seeding the
+    // spin with a synthetic 0 timestamp would consume its whole envelope the
+    // moment the browser delivers a real (nonzero) frame time.
+    const animate = (timestamp?: number) => {
+      if (timestamp == null) {
+        animationFrameId = requestAnimationFrame(animate)
+        return
+      }
+      const currentMesh = meshRef.current
+      if (!currentMesh) {
         animationFrameId = requestAnimationFrame(animate);
         return;
       }
-      const rolling = isRollingRef.current;
-
-      let isStable = false;
+      const previous = lastFrameAtRef.current
+      const deltaMs = previous == null ? 16 : Math.min(60, Math.max(0, timestamp - previous))
+      lastFrameAtRef.current = timestamp
+      const reduced = reducedMotionRef.current
+      let isStable = false
 
       if (lockMotion) {
         if (targetRotationRef.current) {
           const { x, y, z } = targetRotationRef.current;
-          meshRef.current.rotation.set(x, y, z);
+          currentMesh.rotation.set(x, y, z);
           targetRotationRef.current = null;
         }
+        setPhase('settled')
         isStable = true;
-      } else if (rolling) {
-        // A d2 flips end-over-end. Polyhedral dice keep their tumble.
-        meshRef.current.rotation.x += sides === 2 ? 0.35 : 0.2;
-        meshRef.current.rotation.y += sides === 2 ? 0 : 0.25;
-        meshRef.current.rotation.z += sides === 2 ? 0 : 0.15;
+      } else if (phaseRef.current === 'spin' && spinRef.current) {
+        const active = spinRef.current
+        if (active.startedAt == null) active.startedAt = timestamp
+        const elapsed = timestamp - active.startedAt
+        const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
+        const eased = easeInOutCubic(progress)
+        const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current)
+        // A sinusoidal bump adds actual revolutions while vanishing at the
+        // endpoints, so acceleration/deceleration finish on the exact face.
+        const bump = reduced ? 0 : Math.PI * (sides === 2 ? 4 : 2) * Math.sin(Math.PI * eased)
+        currentMesh.rotation.x = lerp(active.from.x, target.x, eased) + (sides === 2 ? bump : bump * 0.35)
+        currentMesh.rotation.y = lerp(active.from.y, target.y, eased) + (sides === 2 ? 0 : bump)
+        currentMesh.rotation.z = lerp(active.from.z, target.z, eased) + (sides === 2 ? 0 : bump * 0.2)
+
+        if (progress >= 1) {
+          currentMesh.rotation.set(target.x, target.y, target.z)
+          settledTokenRef.current = active.token
+          spinRef.current = null
+          setSettledFace(active.face)
+          setSettledIdentity(active.identity)
+          setPhase('settled')
+          const onSettle = onSettledRef.current
+          if (onSettle) onSettle(active.token, active.face)
+          isStable = true
+        }
+      } else if (phaseRef.current === 'settled') {
+        // The winning face stays presented; no winner keeps spinning (#6046).
+        isStable = true;
+      } else if (isRollingRef.current) {
+        // Acceleration before the authoritative face arrives; the spin phase
+        // then decelerates onto it. A d2 flips end-over-end.
+        tumbleElapsedRef.current += deltaMs
+        const ramp = reduced ? 0.4 : Math.min(1, 0.35 + tumbleElapsedRef.current / 320)
+        currentMesh.rotation.x += deltaMs * (sides === 2 ? 0.008 : 0.004) * ramp
+        if (sides !== 2) {
+          currentMesh.rotation.y += deltaMs * 0.006 * ramp
+          currentMesh.rotation.z += deltaMs * 0.0035 * ramp
+        }
       } else if (targetRotationRef.current) {
         const { x, y, z } = targetRotationRef.current;
-        const dx = x - meshRef.current.rotation.x;
-        const dy = y - meshRef.current.rotation.y;
-        const dz = z - meshRef.current.rotation.z;
+        const dx = x - currentMesh.rotation.x;
+        const dy = y - currentMesh.rotation.y;
+        const dz = z - currentMesh.rotation.z;
 
-        meshRef.current.rotation.x += dx * 0.12;
-        meshRef.current.rotation.y += dy * 0.12;
-        meshRef.current.rotation.z += dz * 0.12;
+        currentMesh.rotation.x += dx * 0.12;
+        currentMesh.rotation.y += dy * 0.12;
+        currentMesh.rotation.z += dz * 0.12;
 
         if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(dz) < 0.01) {
-          meshRef.current.rotation.set(x, y, z);
+          currentMesh.rotation.set(x, y, z);
           targetRotationRef.current = null;
           const onComplete = onRollCompleteRef.current;
           if (onComplete) onComplete();
-          isStable = true;
+          // An initial face settle returns to idle. A face reached through an
+          // authoritative spin remains presented until the next activation.
+          setPhase(settledTokenRef.current != null ? 'settled' : 'idle')
+          isStable = settledTokenRef.current != null;
         }
-      } else if (!freeze) {
-        // Keep an idle coin face legible instead of rotating it edge-on.
-        if (sides !== 2) meshRef.current.rotation.y += 0.008;
-      } else {
+      } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
         isStable = true;
+      } else {
+        setPhase('idle')
+        idleElapsedRef.current += deltaMs
+        if (sides === 2) {
+          // Keep the coin's face legible while rocking it to reveal the rim.
+          currentMesh.rotation.y = Math.sin(idleElapsedRef.current * 0.00025) * 0.34
+          currentMesh.rotation.z = Math.sin(idleElapsedRef.current * 0.00017) * 0.06
+        } else {
+          currentMesh.rotation.y += deltaMs * IDLE_Y_RADIANS_PER_MS
+          currentMesh.rotation.x = Math.sin(idleElapsedRef.current * IDLE_X_RADIANS_PER_MS) * 0.14
+        }
       }
+
+      containerRef.current?.setAttribute(
+        'data-die-rotation',
+        `${currentMesh.rotation.x.toFixed(4)},${currentMesh.rotation.y.toFixed(4)},${currentMesh.rotation.z.toFixed(4)}`,
+      )
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
-        const isIdleRotating = !freeze && !lockMotion && !rolling && !targetRotationRef.current;
+        const isIdleRotating = phaseRef.current === 'idle' && !isStable;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
           const { x, y } = getProjectedCenterOffsetPx(meshRef.current, cameraRef.current, w, h);
@@ -1115,29 +1051,31 @@ export default function Dice3D({
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
       }
+      document.removeEventListener('visibilitychange', handleVisibility)
       if (rendererRef.current?.domElement) {
         rendererRef.current.domElement.style.transform = 'translate(-50%, -50%)';
       }
     };
-    // Restart loop when isRolling changes so the new loop definitely sees current ref.
-  }, [freeze, lockMotion, isRolling, sides]);
+    // A new spin token or motion preference restarts the loop with fresh clocks.
+  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, reducedMotion, idlePaused])
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
-  // orientation is reapplied when the face-art content signature changes.
+  // orientation is reapplied when the face-art content signature changes. An
+  // active authoritative spin owns the target until it has settled.
   useEffect(() => {
-    if (!isRolling && meshRef.current) {
+    if (!isRolling && meshRef.current && phaseRef.current !== 'spin') {
+      if (spin != null && settledTokenRef.current === spin.token && value === spin.face) return
       // Keep d2 strictly binary and settle on an upright face after a flip.
-      const nextRotation = sides === 2
-        ? { x: value === 2 ? Math.PI : 0, y: 0, z: 0 }
-        : getFaceRotation(value, numberNormalsRef.current)
+      const nextRotation = getSettledFaceRotation(value, sides, numberNormalsRef.current)
       if (lockMotion) {
         meshRef.current.rotation.set(nextRotation.x, nextRotation.y, nextRotation.z)
         targetRotationRef.current = null
       } else {
         targetRotationRef.current = nextRotation
+        phaseRef.current = 'target'
       }
     }
-  }, [value, isRolling, sides, renderConfig, lockMotion, faceArtSignature])
+  }, [value, isRolling, sides, renderConfig, lockMotion, faceArtSignature, spin, spinToken])
 
   const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
 
@@ -1146,6 +1084,10 @@ export default function Dice3D({
       ref={containerRef}
       className={`dice-3d${isRolling ? ' dice-3d-rolling' : ''}`}
       data-art-ready={faceArt !== null ? String(artReady) : undefined}
+      data-settled-face={settledFace ?? undefined}
+      data-settled-issue-id={settledFace != null ? String(settledIdentity?.issueId ?? '') : undefined}
+      data-settled-thread-id={settledFace != null ? String(settledIdentity?.threadId ?? '') : undefined}
+      data-settled-label={settledFace != null ? settledIdentity?.identityLabel ?? undefined : undefined}
       style={{ width: '100%', height: '100%', position: 'relative', pointerEvents: 'none' }}
     >
       {showArtFallback && (

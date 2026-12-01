@@ -1498,6 +1498,7 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
     paths(
         list_threads_documentation,
         create_thread_v2_documentation,
+        get_thread_detail_v2_documentation,
         list_completed_threads_documentation,
         crate::thread_lifecycle::patch_thread_documentation,
         crate::thread_lifecycle::delete_thread_v2_documentation
@@ -1505,6 +1506,7 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
     components(schemas(
         ThreadListItem,
         ThreadListResponse,
+        ThreadDetailResponse,
         ThreadTag,
         ComicVineMappingHealth,
         QueueSeriesMetadata,
@@ -1579,33 +1581,15 @@ pub(crate) fn list_threads_documentation() {}
 #[allow(dead_code)]
 pub(crate) fn create_thread_v2_documentation() {}
 
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}",
-    tag = "threads",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Owned thread detail", body = ThreadDetailResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found")
-    ),
-    security(("HTTPBearer" = []))
-)]
+#[utoipa::path(get, path = "/api/v1/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
 pub(crate) fn get_thread_detail_documentation() {}
 
-#[utoipa::path(
-    get,
-    path = "/api/threads/{thread_id}",
-    tag = "threads",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Owned thread detail", body = ThreadDetailResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found")
-    ),
-    security(("HTTPBearer" = []))
-)]
+#[utoipa::path(get, path = "/api/v2/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub(crate) fn get_thread_detail_v2_documentation() {}
+
+#[utoipa::path(get, path = "/api/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
 pub(crate) fn get_bare_thread_detail_documentation() {}
 

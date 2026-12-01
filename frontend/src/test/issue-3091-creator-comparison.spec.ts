@@ -249,8 +249,8 @@ test.describe('Issue #3091: creator comparison', () => {
     await expect(page.getByText('Small sample', { exact: true })).toBeVisible()
     await expect(page.getByText(/fewer than 5 rated comics/)).toBeVisible()
     await expect(page.getByText(/less representative/)).toBeVisible()
-    await expect(page.getByText('Brian K. Vaughan')).toBeVisible()
-    await expect(page.getByText('Steve McNiven')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Brian K. Vaughan', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Steve McNiven', exact: true })).toBeVisible()
 
     await expectNoHorizontalOverflow(page)
   })
@@ -379,8 +379,8 @@ test('3462 - valid 2-creator comparison renders', async ({ authenticatedPage }) 
   })
   await page.goto('/creators/compare?keys=creator:7,creator:12')
   await expect(page.getByText('Comparing 2 creators')).toBeVisible()
-  await expect(page.getByText('Brian K. Vaughan')).toBeVisible()
-  await expect(page.getByText('Steve McNiven')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Brian K. Vaughan', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Steve McNiven', exact: true })).toBeVisible()
 })
 
 test('3462 - one valid + one nonexistent shows mixed notice', async ({ authenticatedPage }) => {
