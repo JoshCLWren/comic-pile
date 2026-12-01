@@ -21,8 +21,9 @@ interface ThreadPoolProps {
   isRatingView: boolean
   selectedThreadId: number | null
   /**
-   * Minimal empty-pool explanation from the same Option E inputs. It never
-   * carries a list or whole-library report, only why the dice have no faces.
+   * Minimal empty-pool explanation from the same canonical eligibility inputs.
+   * It never carries a list or whole-library report, only why the dice have no
+   * faces.
    */
   emptyPoolReason?: RollPoolReason
   snoozedThreads: Array<{ id: number; title: string }>
@@ -135,7 +136,7 @@ export function ThreadPool({
       className={`px-3 md:px-4 pb-[max(5rem,env(safe-area-inset-bottom))] md:pb-0 flex flex-col ${!isRatingView ? 'flex-1 min-h-0' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
-        <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
+        <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)]"></div>
         <div className="flex-1">
           <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
             {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
@@ -156,7 +157,7 @@ export function ThreadPool({
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
           aria-describedby="shuffle-queue-description"
-          className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
+          className="action-quiet min-h-11 rounded-xl px-3 text-[10px] font-black uppercase tracking-widest"
         >
           Shuffle queue
         </button>

@@ -116,12 +116,10 @@ export function ReadingContextPillar({
     () => readerContext?.local_chain.issues.filter(i => i.relation === 'next' || i.relation === 'future') ?? [],
     [readerContext],
   )
-  const cards = useIssueCards(readerContext?.local_chain.issues.map((issue) => issue.issue_id) ?? [])
+  const cards = useIssueCards((readerContext?.local_chain.issues ?? []).map((issue) => issue.issue_id).filter((id) => Number.isInteger(id) && id > 0))
   const cardsByIssue = indexIssueCards(cards.data)
-
   const dependencyEdges = useMemo(() => readerContext?.local_chain.edges.filter(e => e.kind === 'dependency') ?? [], [readerContext])
   const continuityEdges = useMemo(() => readerContext?.local_chain.edges.filter(e => e.kind === 'continuity') ?? [], [readerContext])
-
   const currentIssueId = readerContext?.issue_id ?? null
   const dependencyHeading = useMemo(() => {
     if (dependencyEdges.length === 0) return null
@@ -282,6 +280,7 @@ export function ReadingContextPillar({
                     </div>
                   </button>
 
+                  {Number.isInteger(issue.issue_id) && issue.issue_id > 0 && (
                   <CompactIssueCardTrigger
                     issueId={issue.issue_id}
                     card={cardsByIssue.get(issue.issue_id)}
@@ -290,6 +289,7 @@ export function ReadingContextPillar({
                     status={issue.status === 'read' ? 'read' : 'unread'}
                     rating={issue.rating}
                   />
+                  )}
                   {isExpanded && (
                     <div
                       id={detailId}

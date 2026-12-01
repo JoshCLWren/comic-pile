@@ -208,7 +208,7 @@ export function main(argv = process.argv.slice(2)) {
     if (existing !== null) console.log(simpleDiff(existing, rendered));
     console.log(
       `Generated OpenAPI schema is stale: ${output}\n` +
-        'Run `node scripts/export_openapi_schema.mjs` and commit the result.',
+        'Run `node scripts/generate_api_artifacts.mjs` (generated files are gitignored build outputs).',
     );
     return 1;
   }
