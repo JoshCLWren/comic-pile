@@ -3,9 +3,8 @@ import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useActivity } from '../hooks/useActivity'
 import { useDebounce } from '../hooks/useDebounce'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
-import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
+import ActivityTimeline, { canonicalActivityIssueId } from './history/ActivityTimeline'
 import HistoryFilters, { HistorySecondaryButton } from './HistoryFilters'
-import type { ActivityItem } from '../services/api-activity'
 import {
   EMPTY_ACTIVITY_FILTERS,
   hasActiveActivityFilters,
@@ -13,75 +12,11 @@ import {
   normalizeActivityFilters,
   type ActivityFilters,
 } from '../utils/activityFilters'
-import { activityLabel } from '../utils/activityLabels'
-import { formatDate, formatTime } from '../utils/dateFormat'
 import { issuesApi } from '../services/api-issues'
 import { queryClient } from '../query/queryClient'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { useBulkReadOperations } from '../hooks/useBulkReadOperations'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
-
-/**
- * Resolve a canonical owned issue id from the owner-scoped activity projection.
- *
- * Sessionless history can contain legacy events that only carry a thread title
- * and issue number. Those hints are never an owned issue identity, so they must
- * not be promoted into a card, cover, or mapping target. A non-positive or
- * non-integer placeholder is rejected for the same reason.
- */
-function canonicalActivityIssueId(id: number | null | undefined): number | null {
-  return id != null && Number.isInteger(id) && id > 0 ? id : null
-}
-
-function formatDie(value: number | null | undefined): string | null {
-  return value == null ? null : `d${value}`
-}
-
-/**
- * Die progression for one logical action.
- *
- * A snooze or rating that stepped the ladder renders its full transition
- * (`d6 → d8`), so the reader can see the die change even though the resulting
- * roll is a separate item. A roll renders the die it was rolled on.
- */
-function dieProgression(item: ActivityItem): string | null {
-  const before = formatDie(item.die_before)
-  const after = formatDie(item.die_after)
-  if (before && after && before !== after) return `Die ${before} → ${after}`
-  if (after) return `Die ${after}`
-  if (before) return `Die ${before}`
-  return null
-}
-
-function activityHeadline(item: ActivityItem): string {
-  const rating = item.rating == null ? null : item.rating.toFixed(1)
-  if (item.type === 'rate' && rating) return `Rated ${rating}`
-  if (item.type === 'manual_die' && item.die_after != null) return `Set die to d${item.die_after}`
-  if (item.type === 'reset_dice' && item.die_after != null) return `Reset die to d${item.die_after}`
-  return activityLabel(item.type)
-}
-
-/** Subject line for one activity item: an owned series, with its issue. */
-function ActivitySubject({ item }: { item: ActivityItem }) {
-  if (item.thread_id == null) return null
-  const title = item.thread_title ?? 'Deleted series'
-  return (
-    <span className="text-[var(--theme-text-muted)]">
-      {' · '}
-      {item.thread_title ? (
-        <Link
-          to={`/thread/${item.thread_id}`}
-          className="underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)]"
-        >
-          {title}
-        </Link>
-      ) : (
-        title
-      )}
-      {item.issue_number ? ` #${item.issue_number}` : null}
-    </span>
-  )
-}
 
 const FILTER_DEBOUNCE_MS = 400
 
@@ -131,7 +66,7 @@ export default function HistoryPage() {
     undo: undoBulkRead,
   } = useBulkReadOperations(issuesApi)
   // One bounded batch projection for the visible page of exact owned issues;
-  // never one request per rendered row.
+  // never one request per rendered row. It feeds the timeline's covered rows.
   const visibleIssueIds = useMemo(
     () => (activity ?? [])
       .map((item) => canonicalActivityIssueId(item.issue_id))
@@ -297,7 +232,7 @@ export default function HistoryPage() {
                 </span>
                 <button
                   type="button"
-                  className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-primary)] underline disabled:opacity-50"
+                  className="min-h-8 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-primary)] underline disabled:opacity-50"
                   onClick={() => void undoBulkRead(threadId, operation.id)}
                 >
                   Undo
@@ -308,81 +243,12 @@ export default function HistoryPage() {
         </section>
       )}
 
-      <div
-        id="activity-list"
-        className="border-y border-[var(--theme-border)] divide-y divide-[var(--theme-border)]"
-        role="list"
-        aria-label="Activity history"
-      >
-        {activity.map((item) => {
-          const progression = dieProgression(item)
-          const canonicalIssueId = canonicalActivityIssueId(item.issue_id)
-          return (
-            <div key={item.event_id} role="listitem" className="flex gap-3 md:gap-4 py-4 px-2 md:px-3">
-              <div className="w-16 md:w-20 shrink-0">
-                <div className="text-xs font-bold leading-none text-[var(--theme-text-primary)]">
-                  {formatDate(item.timestamp)}
-                </div>
-                <div className="mt-1 text-[10px] font-bold uppercase tracking-widest leading-none text-[var(--theme-text-dim)]">
-                  {formatTime(item.timestamp)}
-                </div>
-                {item.session_id != null && (
-                  <Link
-                    to={`/sessions/${item.session_id}`}
-                    className="mt-2 inline-block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--theme-text-primary)]"
-                  >
-                    Session
-                  </Link>
-                )}
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="font-bold text-sm leading-tight text-[var(--theme-text-primary)] truncate">
-                  {activityHeadline(item)}
-                  <ActivitySubject item={item} />
-                </p>
-
-                {progression && (
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
-                    {progression}
-                  </p>
-                )}
-
-                {canonicalIssueId != null && (
-                  <div className="pt-1" data-testid="history-issue-actions">
-                    <CompactIssueCardTrigger
-                      issueId={canonicalIssueId}
-                      threadTitle={item.thread_title ?? 'Deleted series'}
-                      issueNumber={item.issue_number ?? cardsByIssue.get(canonicalIssueId)?.issue_number ?? '?'}
-                      status={cardsByIssue.get(canonicalIssueId)?.status === 'read' ? 'read' : 'unread'}
-                      card={cardsByIssue.get(canonicalIssueId) ?? null}
-                      hideTitle
-                    />
-                  </div>
-                )}
-                {item.thread_id != null && (
-                  <div className="flex gap-3 pt-1">
-                    <Link
-                      to={`/thread/${item.thread_id}`}
-                      className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline"
-                    >
-                      Open series
-                    </Link>
-                    <button
-                      type="button"
-                      className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline disabled:opacity-50"
-                      disabled={restoringThreadId === item.thread_id}
-                      onClick={() => void handleRestoreUnread(item.thread_id!)}
-                    >
-                      {restoringThreadId === item.thread_id ? 'Restoring…' : 'Restore unread'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+      <ActivityTimeline
+        activity={activity}
+        cardsByIssue={cardsByIssue}
+        restoringThreadId={restoringThreadId}
+        onRestoreUnread={(threadId) => void handleRestoreUnread(threadId)}
+      />
 
       {isLoadingMore && (
         <div className="flex items-center justify-center py-8" role="status" aria-live="polite">

@@ -37,6 +37,7 @@ import { useRollSnooze } from './useRollSnooze'
 import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
+import { useRollDieMedia } from './useRollDieMedia'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
 import { ManualRatingView } from './components/ManualRatingView'
@@ -54,7 +55,6 @@ import {
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
-import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
@@ -69,19 +69,6 @@ import { RollDiceButton } from './components/RollDiceButton'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
 
-/**
- * Decorative motion is skipped for reduced-motion readers; the outcome is not.
- * `matchMedia` is decoded with the runtimeChecks contract helper rather than a
- * bare `typeof` guard: a function at this DOM boundary is the browser's
- * `MediaQueryList` factory, so `.matches` is a boolean preference.
- */
-function prefersReducedMotion(): boolean {
-  return (
-    isWindowDefined() &&
-    isFunction(window.matchMedia) &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
 /**
  * Route entry for the Roll page. The component composes the focused retained
  * feature modules (`useRollBootstrapSync`, `useRollPendingSession`,
@@ -288,17 +275,8 @@ export default function RollPage() {
     isRatingView: rateWorkspaceOpen,
   })
 
-  // A durable settle signal for #6031: the die unmounts when Rate opens, so the
-  // exact face/issue that settled is mirrored on the persistent workspace.
-  const [rollSettleSignal, setRollSettleSignal] = useState<{
-    face: number
-    issueId: number | null
-    threadId: number | null
-  } | null>(null)
-
-  // One reduced-motion decision for the die, the cover flight and the spin
-  // settle path; every one of them reaches the same authoritative result.
-  const reducedMotion = prefersReducedMotion()
+  const { reducedMotion, settleSignal: rollSettleSignal, settleDie, resetSettleSignal } =
+    useRollDieMedia()
 
   const enterRatingViewFromRoll = useCallback(
     async (
@@ -408,7 +386,7 @@ export default function RollPage() {
       issueId: ratingIssueId,
       threadId: state.selectedThreadId != null ? Number(state.selectedThreadId) : null,
     })
-    setRollSettleSignal(null)
+    resetSettleSignal()
   })
 
   const snoozedThreads = bootstrap?.snoozed_threads ?? []
@@ -703,8 +681,8 @@ export default function RollPage() {
               selectedThreadId={state.selectedThreadId}
               // Empty-pool explanation migration (#4719): the scoped eligible
               // resource carries the server-computed reason from the same
-              // Option E inputs as bootstrap, so it is authoritative once
-              // settled. Bootstrap remains the fallback while the scoped
+              // canonical eligibility inputs as bootstrap, so it is
+              // authoritative once settled. Bootstrap remains the fallback while the scoped
               // query is pending or failed. The copy and CTA stay exactly the
               // same four-way variants `ThreadPool` already renders.
               emptyPoolReason={scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason}
@@ -739,21 +717,18 @@ export default function RollPage() {
                     faceArt={dieFaceArt}
                     spin={actions.spin}
                     onSettled={(token, face) => {
-                      setRollSettleSignal({
+                      const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,
                         threadId: actions.spin?.threadId ?? null,
-                      })
-                      transition.beginSettledPresentation(token, face, {
-                        face,
-                        issueId: actions.spin?.issueId ?? null,
-                        threadId: actions.spin?.threadId ?? null,
-                      })
+                      }
+                      settleDie(signal)
+                      transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
                     onRoll={() => {
-                      setRollSettleSignal(null)
+                      resetSettleSignal()
                       actions.handleRoll()
                     }}
                   />

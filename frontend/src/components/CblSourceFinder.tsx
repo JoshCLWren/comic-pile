@@ -133,8 +133,9 @@ export function CblComicFinder({
   const identityQuery = useCblIssueIdentity(issueId, open)
   // The finder already owns one canonical issue ID. Fetch its card only once
   // the modal opens, never during a collapsed list or provider-only search.
-  const ownedCards = useIssueCards([issueId], { enabled: open })
-  const ownedCard = ownedCards.data?.find((item) => item.issue_id === issueId) ?? null
+  const canonicalIssueId = Number.isInteger(issueId) && issueId > 0 ? issueId : null
+  const ownedCards = useIssueCards(canonicalIssueId != null ? [canonicalIssueId] : [], { enabled: open && canonicalIssueId != null })
+  const ownedCard = canonicalIssueId != null ? (ownedCards.data?.find((item) => item.issue_id === canonicalIssueId) ?? null) : null
   const confirmedIds = (identityQuery.data?.confirmed_mappings ?? []).map(
     (mapping) => mapping.comicvine_id,
   )
@@ -253,10 +254,10 @@ export function CblComicFinder({
         size="large"
       >
         <div className="space-y-3">
-          {ownedCard && (
+          {canonicalIssueId != null && ownedCard && (
             <div data-testid={`${testIdPrefix}-owned-issue-actions`}>
               <CompactIssueCardTrigger
-                issueId={issueId}
+                issueId={canonicalIssueId!}
                 card={ownedCard}
                 threadTitle={ownedCard.thread_title}
                 issueNumber={ownedCard.issue_number}

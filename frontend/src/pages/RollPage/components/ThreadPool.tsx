@@ -21,8 +21,9 @@ interface ThreadPoolProps {
   isRatingView: boolean
   selectedThreadId: number | null
   /**
-   * Minimal empty-pool explanation from the same Option E inputs. It never
-   * carries a list or whole-library report, only why the dice have no faces.
+   * Minimal empty-pool explanation from the same canonical eligibility inputs.
+   * It never carries a list or whole-library report, only why the dice have no
+   * faces.
    */
   emptyPoolReason?: RollPoolReason
   snoozedThreads: Array<{ id: number; title: string }>
