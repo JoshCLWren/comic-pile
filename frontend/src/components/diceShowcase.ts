@@ -48,7 +48,7 @@ export function getShowcaseFrame(
   order: readonly number[],
   sides: number,
   normals: NumberNormals | null,
-): { rotation: FaceRotation; face: number } {
+) {
   const time = Math.max(0, elapsed)
   const count = Math.max(1, order.length)
   const index = Math.floor(time / STEP) % count
