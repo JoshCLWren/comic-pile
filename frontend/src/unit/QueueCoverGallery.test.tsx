@@ -140,4 +140,26 @@ describe('Queue cover-first gallery', () => {
     expect(screen.getByTestId('queue-next-hero-cover-placeholder')).toBeInTheDocument()
     expect(screen.queryByText(/Next issue/)).not.toBeInTheDocument()
   })
+
+  it('renders nothing when the queue has no active series', () => {
+    const { container } = render(<QueueNextHero thread={null} activeCount={0} />, {
+      wrapper: testWrapper,
+    })
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('reads a single remaining issue and falls back to position one', () => {
+    render(
+      <QueueNextHero thread={thread({ issues_remaining: 1, queue_position: null })} activeCount={1} />,
+      { wrapper: testWrapper },
+    )
+    expect(screen.getByText('1 issue remaining')).toBeInTheDocument()
+    expect(screen.getByText('Position 1')).toBeInTheDocument()
+  })
+
+  it('renders plain anchors when the hero is outside a router', () => {
+    render(<QueueNextHero thread={thread()} activeCount={3} />)
+    expect(screen.getByRole('link', { name: 'Go to Roll' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'View series' })).toHaveAttribute('href', '/thread/7')
+  })
 })
