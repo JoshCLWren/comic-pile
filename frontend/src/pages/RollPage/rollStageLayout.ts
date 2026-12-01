@@ -53,13 +53,13 @@ export function resolveProductionDie(value: number): ProductionDie {
  * envelope, not a single face-on frame, must stay inside the stage.
  */
 const HERO_CAMERA_DISTANCE: Record<ProductionDie, number> = {
-  2: 2.7,
-  4: 3.05,
-  6: 2.95,
-  8: 3.1,
-  10: 3.15,
-  12: 3.2,
-  20: 3.25,
+  2: 2.55,
+  4: 2.65,
+  6: 3.85,
+  8: 2.65,
+  10: 2.85,
+  12: 2.8,
+  20: 2.75,
 }
 
 export function resolveHeroCameraDistance(value: number): number {
