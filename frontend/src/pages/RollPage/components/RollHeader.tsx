@@ -1,3 +1,4 @@
+import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
@@ -47,6 +48,11 @@ interface RollHeaderProps {
  * Die-state convention: the die is one event-derived value, not a pinned mode,
  * so the ladder shows the current die as the single selected segment and there
  * is no Auto/Manual segment to select (#4353).
+ *
+ * Phone density (issue #6027): the die stage owns the viewport, so the header
+ * keeps one row of always-visible controls (`Pick manually` stays visible) while
+ * `Reset Dice` collapses into an accessible overflow menu. The breakpoint is
+ * expressed in CSS so a resize never needs a re-render to stay correct.
  */
 export function RollHeader({
   bootstrap,
@@ -127,7 +133,7 @@ export function RollHeader({
 
   return (
     <header
-      className={`shrink-0 z-10 py-3 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-2 md:px-3'}`}
+      className={`shrink-0 z-10 py-1 md:py-4 ${isRatingView ? 'px-3 md:px-4' : 'px-2 md:px-3'}`}
     >
       {isRatingView ? (
         // The same tracks and shell as `RatingView`: the title/subtitle sit on
@@ -200,7 +206,7 @@ export function RollHeader({
                   onClick={onOpenDieModal}
                   aria-haspopup="dialog"
                   aria-label={`Current die d${effectiveDie}`}
-                  className="min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+                  className="min-h-11 min-w-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)] px-3 py-1 text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 >
                   <span className="block text-[11px] font-black">d{effectiveDie}</span>
                 </button>
@@ -215,16 +221,34 @@ export function RollHeader({
                 </Tooltip>
               </div>
             </div>
+            {/* Phones keep one control row: the tertiary die reset moves into the
+                shared overflow menu instead of wrapping onto its own line, while
+                the same button stays direct on pointer/desktop layouts (#6027). */}
             <button
               type="button"
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Reset Dice
             </button>
             <ReadingModeControl mode={sessionMode} />
+            <div className="md:hidden">
+              <OverflowMenu
+                label="More Roll actions"
+                triggerTestId="roll-header-overflow"
+                items={[
+                  {
+                    key: 'reset-dice',
+                    label: 'Reset Dice',
+                    ariaLabel: 'Reset Dice',
+                    disabled: setDiePending,
+                    onSelect: onOpenDieModal,
+                  },
+                ]}
+              />
+            </div>
             <Tooltip content="Pick a specific series for the next result.">
               <button
                 type="button"
