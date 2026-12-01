@@ -1122,6 +1122,21 @@ export default function Dice3D({
     }
   }, [value, isRolling, sides, renderConfig, lockMotion, faceArtSignature, spin, spinToken])
 
+  // The spin command owns the settled presentation only while its offer is on
+  // screen. When the page clears it (Rate closed, pending offer cancelled), the
+  // die must resume the idle showcase instead of freezing on the old winner.
+  useEffect(() => {
+    if (spin != null) return
+    if (settledTokenRef.current == null && phaseRef.current !== 'settled') return
+    settledTokenRef.current = null
+    spinRef.current = null
+    targetRotationRef.current = null
+    setSettledFace(null)
+    setSettledIdentity(null)
+    phaseRef.current = 'idle'
+    containerRef.current?.setAttribute('data-motion', 'idle')
+  }, [spin, spinToken])
+
   const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
 
   return (
