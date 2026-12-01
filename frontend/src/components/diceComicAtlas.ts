@@ -1,16 +1,11 @@
 import * as THREE from 'three'
-import { getSquareCoverCrop, resolveDiceFaceArt } from './diceFaceArt'
+import { resolveDiceFaceArt } from './diceFaceArt'
 import type { DiceFaceArt, DiceRenderGlobalConfig } from './diceTypes'
-import { coverUrlForDisplay, getCoverImage } from '../utils/coverImageSource'
 
 type Vector3Tuple = [number, number, number]
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
 
 export type NumberNormals = Map<number, THREE.Vector3>
-
-interface ArtworkReadyControl {
-  resolve: () => void
-}
 
 export interface DiceTextureAtlasInfo {
   texture: THREE.CanvasTexture
@@ -25,8 +20,6 @@ export interface DiceTextureAtlasInfo {
   d10TopOffsetY: number
   d10BottomOffsetX: number
   d10BottomOffsetY: number
-  artworkReady?: Promise<void>
-  cancelImageLoads?: () => void
 }
 
 export function getUVForNumber(number: number, cols: number, rows: number, uvInset = 0): TextureTileUv {
@@ -88,18 +81,6 @@ export function createComicTextureAtlas(
   const artMode = faceArt !== null
   const faces = artMode ? resolveDiceFaceArt(faceArt, maxNumber) : []
   const seamColor = getComicSeamColor()
-  const imageListeners: Array<() => void> = []
-  let imagesDisposed = false
-  let pendingCovers = 0
-  const artworkReadyControl: ArtworkReadyControl = { resolve: () => undefined }
-  const artworkReady = new Promise<void>((resolve) => {
-    artworkReadyControl.resolve = resolve
-  })
-  const settleCover = () => {
-    pendingCovers = Math.max(0, pendingCovers - 1)
-    if (pendingCovers === 0) artworkReadyControl.resolve()
-  }
-
   const canvas = document.createElement('canvas')
   const cols = Math.ceil(Math.sqrt(maxNumber))
   const rows = Math.ceil(maxNumber / cols)
@@ -113,24 +94,6 @@ export function createComicTextureAtlas(
 
   const texture = new THREE.CanvasTexture(canvas);
 
-  function paintCover(image: HTMLImageElement, x: number, y: number, size: number): void {
-    if (imagesDisposed) return
-    const crop = getSquareCoverCrop(image.naturalWidth, image.naturalHeight, 0)
-    if (!crop) return
-    ctx!.drawImage(
-      image,
-      crop.sourceX,
-      crop.sourceY,
-      crop.sourceSize,
-      crop.sourceSize,
-      x,
-      y,
-      size,
-      size,
-    )
-    texture.needsUpdate = true
-  }
-
   function drawFaceNumber(faceNumber: number, x: number, y: number, size: number): void {
     ctx!.fillStyle = backgroundColor
     ctx!.fillRect(x, y, size, size)
@@ -139,53 +102,6 @@ export function createComicTextureAtlas(
     ctx!.textAlign = 'center'
     ctx!.textBaseline = 'middle'
     ctx!.fillText(faceNumber.toString(), x + size / 2, y + size / 2)
-  }
-
-  function attachCover(
-    url: string,
-    x: number,
-    y: number,
-    size: number,
-    faceNumber: number,
-  ): void {
-    if (imagesDisposed) return
-    pendingCovers += 1
-
-    // Show the numeric face label while cover art loads so faces are never
-    // blank or mistaken for a loading placeholder. On error, keep the number
-    // fallback rather than leaving stale loading text.
-    drawFaceNumber(faceNumber, x, y, size)
-
-    const image = getCoverImage(coverUrlForDisplay(url, 'compact') ?? url, true)
-    if (!image) {
-      settleCover()
-      return
-    }
-    if (image.complete && image.naturalWidth > 0) {
-      paintCover(image, x, y, size)
-      settleCover()
-      return
-    }
-
-    const detach = () => {
-      image.removeEventListener('load', onLoad)
-      image.removeEventListener('error', onError)
-      const index = imageListeners.indexOf(detach)
-      if (index >= 0) imageListeners.splice(index, 1)
-    }
-    const onLoad = () => {
-      detach()
-      paintCover(image, x, y, size)
-      settleCover()
-    }
-    const onError = () => {
-      detach()
-      drawFaceNumber(faceNumber, x, y, size)
-      settleCover()
-    }
-    image.addEventListener('load', onLoad)
-    image.addEventListener('error', onError)
-    imageListeners.push(detach)
   }
 
   ctx.fillStyle = backgroundColor;
@@ -216,15 +132,14 @@ export function createComicTextureAtlas(
         ctx.textBaseline = 'middle';
         ctx.fillText(i.toString(), x + tileSize * (0.5 + textOffsetX), y + tileSize * (0.5 + textOffsetY));
       } else if (face.coverUrl) {
-        // The base remains the charcoal seam; artwork is masthead-aligned into
-        // the polygon and the inset keeps the seam thin rather than framed.
+        // The cover itself is a DOM image element projected over this face (#6104), so
+        // WebGL never reads cross-origin pixels. This tile is only the seam
+        // and the numeral fallback that shows while the image loads or if it
+        // fails.
         ctx.fillStyle = seamColor;
         ctx.fillRect(x, y, tileSize, tileSize);
         const inset = Math.min(0.3, uvInset + COMIC_SEAM_INSET)
-        const artX = x + tileSize * inset
-        const artY = y + tileSize * inset
-        const artSize = tileSize * (1 - 2 * inset)
-        attachCover(face.coverUrl, artX, artY, artSize, i)
+        drawFaceNumber(i, x + tileSize * inset, y + tileSize * inset, tileSize * (1 - 2 * inset))
       }
       continue
     }
@@ -254,9 +169,6 @@ export function createComicTextureAtlas(
     );
   }
 
-  // An empty or fully unoccupied pool has no image requests to settle.
-  if (pendingCovers === 0) artworkReadyControl.resolve()
-
   // Avoid mipmap/tile bleeding artifacts on tiny dice faces (mobile rating view).
   texture.generateMipmaps = false;
   texture.minFilter = THREE.LinearFilter;
@@ -277,13 +189,6 @@ export function createComicTextureAtlas(
     d10TopOffsetY,
     d10BottomOffsetX,
     d10BottomOffsetY,
-    artworkReady,
-    cancelImageLoads() {
-      imagesDisposed = true
-      for (const detach of imageListeners.slice()) detach()
-      pendingCovers = 0
-      artworkReadyControl.resolve()
-    },
   };
 }
 
@@ -356,7 +261,7 @@ export function createD100Geometry(atlasInfo: DiceTextureAtlasInfo): THREE.Buffe
 }
 
 
-function getNumberFromUv(u: number, v: number, cols: number, rows: number): number {
+export function getNumberFromUv(u: number, v: number, cols: number, rows: number): number {
   const col = Math.max(0, Math.min(cols - 1, Math.floor(u * cols)))
   const row = Math.max(0, Math.min(rows - 1, Math.floor((1 - v) * rows)))
   return row * cols + col + 1
