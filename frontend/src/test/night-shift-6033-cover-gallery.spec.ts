@@ -8,6 +8,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
+import { BREAKPOINTS } from '../utils/responsive'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), '..', 'docs', 'evidence', 'night-shift-6033', 'screenshots')
 
@@ -60,7 +61,14 @@ test('Queue renders a cover-first gallery and compact next-issue hero at every v
     await expect(page.getByTestId('queue-next-hero')).toBeVisible()
     await expect(page.getByTestId('series-detail-hero')).toHaveCount(0)
     await expect(page.getByTestId('queue-thread-item')).toHaveCount(3)
-    await expect(page.getByTestId('queue-gallery-row').first()).toBeVisible()
+    // The gallery row is the tablet-and-up presentation; below md the queue is
+    // the unchanged single-column list (#6033).
+    if (viewport.width >= BREAKPOINTS.md) {
+      await expect(page.getByTestId('queue-gallery-row').first()).toBeVisible()
+    } else {
+      await expect(page.getByTestId('queue-gallery-row')).toHaveCount(0)
+      await expect(page.getByTestId('queue-thread-item').first()).toBeVisible()
+    }
     await settle(page)
 
     // Art dominates: each real cover frame keeps a 2/3 aspect ratio and the

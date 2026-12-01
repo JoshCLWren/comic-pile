@@ -170,7 +170,7 @@ export default function QueueThreadCard({
     <>
     <div
       data-testid="queue-thread-item"
-      className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] hover:border-[var(--theme-comic-accent)] @2xl:flex-row @2xl:items-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset"
+      className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] hover:border-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset"
       role="link"
       tabIndex={0}
       aria-label={`Open ${thread.title} details`}

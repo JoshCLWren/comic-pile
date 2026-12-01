@@ -101,7 +101,7 @@ export default function VirtualizedThreadList<T>({
   columns = 1,
   header,
 }: VirtualizedThreadListProps<T>) {
-  const wrapperRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const columnCount = Math.max(1, Math.floor(columns))
   const isGallery = columnCount > 1
@@ -118,8 +118,8 @@ export default function VirtualizedThreadList<T>({
   // virtual row down by the page-chrome offset above the list and blanks the
   // viewport once the queue crosses the virtualization threshold.
   useLayoutEffect(() => {
-    if (wrapperRef.current) {
-      setScrollMargin(measureAppScrollMargin(wrapperRef.current))
+    if (listRef.current) {
+      setScrollMargin(measureAppScrollMargin(listRef.current))
     }
   }, [])
 
@@ -136,8 +136,8 @@ export default function VirtualizedThreadList<T>({
       if (rafId !== null) return
       rafId = requestAnimationFrame(() => {
         rafId = null
-        if (wrapperRef.current) {
-          setScrollMargin(measureAppScrollMargin(wrapperRef.current))
+        if (listRef.current) {
+          setScrollMargin(measureAppScrollMargin(listRef.current))
         }
       })
     })
@@ -229,9 +229,10 @@ export default function VirtualizedThreadList<T>({
   // component, but this ensures standalone reuse also shows a graceful fallback.
   if (threads.length === 0) {
     return (
-      <div ref={wrapperRef}>
+      <div>
         {header}
         <div
+          ref={listRef}
           data-testid="queue-thread-list"
           id="queue-container"
           role="list"
@@ -247,9 +248,10 @@ export default function VirtualizedThreadList<T>({
   }
 
   return (
-    <div ref={wrapperRef}>
+    <div>
       {header}
       <div
+        ref={listRef}
         data-testid="queue-thread-list"
         id="queue-container"
         role="list"

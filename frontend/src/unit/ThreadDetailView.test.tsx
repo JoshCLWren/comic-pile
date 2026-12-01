@@ -537,7 +537,7 @@ it('renders migrated progress, paginated issues, and saves edits', async () => {
   // SAFETY: the hook mock returns only the fields the component under test reads
   mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
   renderPage()
-  await waitFor(() => expect(screen.getByText('80%')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
@@ -640,7 +640,7 @@ it('shows a visible save error and keeps the Edit Series draft when PATCH fails 
   // SAFETY: the hook mock returns only the fields the component under test reads
   mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
   renderPage()
-  await waitFor(() => expect(screen.getByText('80%')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await user.clear(screen.getByDisplayValue('Saga'))
@@ -684,7 +684,7 @@ it('shows the structured 409 conflict message on the thread page (#5951)', async
   // SAFETY: the hook mock returns only the fields the component under test reads
   mockedUseUpdateThread.mockReturnValue({ mutate, isPending: false } as never)
   renderPage()
-  await waitFor(() => expect(screen.getByText('80%')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await user.clear(screen.getByDisplayValue('Saga'))
@@ -748,8 +748,8 @@ it('renders the read count beside a valid progress percentage (#3595)', async ()
   renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
-  expect(screen.getByText('80%')).toBeInTheDocument()
-  expect(screen.getByText('8 of 10 issues read')).toBeInTheDocument()
+  expect(screen.getByText('80% complete')).toBeInTheDocument()
+  expect(screen.getByText('8 issues of 10 issues read')).toBeInTheDocument()
   expect(screen.queryByText('Unknown/inconsistent progress')).not.toBeInTheDocument()
 })
 

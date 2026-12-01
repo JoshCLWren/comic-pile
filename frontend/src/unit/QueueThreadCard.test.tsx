@@ -648,20 +648,19 @@ describe('QueueThreadCard', () => {
     expect(screen.getByTestId('mock-marquee')).toHaveTextContent('Amazing Spider-Man')
   })
 
-  it('keeps the title button from collapsing and switches layout on container width, not viewport md', () => {
+  it('keeps the title button from collapsing in the cover-first tile', () => {
     const thread = createMockThread({ title: 'Very Long Thread Title That Would Previously Collapse' })
     const { unmount } = renderCard(thread)
 
     const titleButton = screen.getByRole('button', { name: `Open ${thread.title}` })
     expect(titleButton).toHaveClass('min-w-24', 'flex-1')
 
-    // The row must decide stacked vs horizontal from the actual list container
-    // width (@2xl container query), not the raw viewport `md` breakpoint that
-    // ignores the width already consumed by the desktop sidebar (#2284).
+    // The card is a cover-first vertical tile at every width. It must not switch
+    // to the retired horizontal row from the list container's @2xl width (#2284).
     const card = screen.getByTestId('queue-thread-item')
     expect(card).toHaveClass('flex-col')
     expect(card).not.toHaveClass('md:flex-row')
-    expect(card).toHaveClass('@2xl:flex-row')
+    expect(card).not.toHaveClass('@2xl:flex-row')
 
     unmount()
   })
