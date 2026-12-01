@@ -2,7 +2,7 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
-import { createThread, getAuthToken } from './helpers'
+import { createThread, getAuthToken, offerThreadAsPending } from './helpers'
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
@@ -571,8 +571,7 @@ test.describe('CBL replacement review', () => {
     const manualIssueId = await getFirstIssueId(page, manual.id)
     const headers = await authHeaders(page)
 
-    const pending = await page.request.post(`/api/v1/threads/${rated.id}/set-pending`, { headers })
-    expect(pending.ok(), await pending.text()).toBeTruthy()
+    await offerThreadAsPending(page, rated.id)
     const rating = await page.request.patch(`/api/v2/issues/${ratedIssueId}`, {
       headers,
       data: { status: 'read', rating: 4.5, idempotency_key: `test-cbl-${ratedIssueId}-${Date.now()}`, source: 'direct' },

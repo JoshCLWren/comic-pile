@@ -22,7 +22,7 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, getAuthToken } from './helpers'
+import { createThread, getAuthToken, offerThreadAsPending } from './helpers'
 
 const WCAG_MIN_TARGET = 24
 const PRIMARY_TARGET_MIN_HEIGHT = 42
@@ -86,15 +86,8 @@ async function authHeaders(page: Page): Promise<Record<string, string>> {
   }
 }
 
-async function setPending(page: Page, threadId: number): Promise<void> {
-  const pending = await page.request.post(`/api/v1/threads/${threadId}/set-pending`, {
-    headers: { Authorization: `Bearer ${await getAuthToken(page)}` },
-  })
-  expect(pending.ok(), `set-pending failed: ${pending.status()}`).toBeTruthy()
-}
-
 async function openRatingView(page: Page, threadId: number): Promise<void> {
-  await setPending(page, threadId)
+  await offerThreadAsPending(page, threadId)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#rating-input')).toBeVisible()
 }
@@ -186,10 +179,10 @@ test.describe('Roll pointer target sizes (#1885)', () => {
     const blocking = await createThread(page, { title: 'Blocking Alpha', issues_remaining: 2, total_issues: 2 })
     const blocked = await createThread(page, { title: 'Blocked Beta', issues_remaining: 2, total_issues: 2 })
 
-    // The canonical dependency evaluator rejects set-pending on a thread that
-    // is already blocked. Put the thread in the pending state first, then seed
-    // the dependency so the edge endpoints render in the rating view.
-    await setPending(page, blocked.id)
+    // The canonical dependency evaluator never offers a blocked thread. Offer
+    // the thread as the pending Roll first, then seed the dependency so the
+    // edge endpoints render in the rating view.
+    await offerThreadAsPending(page, blocked.id)
 
     // Reader-context edges are built from issue-level dependencies.
     const firstIssueId = async (threadId: number): Promise<number> => {

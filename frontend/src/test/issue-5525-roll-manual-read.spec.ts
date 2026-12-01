@@ -3,7 +3,7 @@
  * These authenticated Chromium paths run with real Rust APIs and test users.
  */
 import { test, expect } from './fixtures'
-import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
+import { createThread, gotoRollPage, rollPoolThreadByTitle, RETIRED_PENDING_HANDOFF } from './helpers'
 
 test.describe('P0 #5525 Roll manual selection', () => {
   test('Read Now from a die face opens an exact owned issue with no pending offer write', async ({
@@ -22,7 +22,7 @@ test.describe('P0 #5525 Roll manual selection', () => {
     page.on('request', (request) => {
       if (request.method() === 'GET') return
       const path = new URL(request.url()).pathname
-      if (path.includes('set-pending') || path.includes('/roll/offers') || (request.method() === 'PATCH' && path.includes('/issues/'))) {
+      if (RETIRED_PENDING_HANDOFF.test(path) || path.includes('/roll/offers') || (request.method() === 'PATCH' && path.includes('/issues/'))) {
         rollRequests.push(`${request.method()} ${path}`)
       }
     })
@@ -59,7 +59,7 @@ test.describe('P0 #5525 Roll manual selection', () => {
     page.on('request', (request) => {
       if (request.method() === 'GET') return
       const path = new URL(request.url()).pathname
-      if (path.includes('set-pending') || path.includes('/roll/offers')) {
+      if (RETIRED_PENDING_HANDOFF.test(path) || path.includes('/roll/offers')) {
         disallowed.push(path)
       }
     })
