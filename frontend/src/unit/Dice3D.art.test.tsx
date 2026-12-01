@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import type { DiceFaceArt, DiceSide } from '../components/diceTypes'
@@ -197,6 +197,33 @@ describe('DOM-projected die cover art', () => {
     stepFrames(1)
     expect(container.querySelector('[data-die-seam="1"]')).toBeNull()
     expect(drawnText).toContain('1')
+  })
+
+  it('shows a loading spinner instead of numeral faces until the art resolves', async () => {
+    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+    const root = container.querySelector('.dice-3d')
+    expect(root).toHaveClass('dice-3d-loading')
+    expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
+
+    const images = artImages(container)
+    act(() => {
+      images.forEach((image) => image.dispatchEvent(new Event('load')))
+    })
+    await waitFor(() => expect(root).not.toHaveClass('dice-3d-loading'))
+    expect(screen.queryByTestId('dice-art-loading')).not.toBeInTheDocument()
+    expect(root).toHaveAttribute('data-art-ready', 'true')
+  })
+
+  it('reveals the die with its numeral fallback when cover art fails', async () => {
+    const { container } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
+    const root = container.querySelector('.dice-3d')
+    expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
+
+    act(() => {
+      artImages(container).forEach((image) => image.dispatchEvent(new Event('error')))
+    })
+    await waitFor(() => expect(root).not.toHaveClass('dice-3d-loading'))
+    expect(screen.queryByTestId('dice-art-loading')).not.toBeInTheDocument()
   })
 
   it('reports art ready once every cover image has loaded or failed', async () => {
