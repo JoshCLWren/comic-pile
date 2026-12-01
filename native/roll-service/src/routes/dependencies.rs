@@ -17,6 +17,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             delete(dependencies::delete_dependency),
         )
         .route(
+            "/api/v2/threads/{thread_id}/dependencies",
+            get(dependencies::get_thread_dependencies),
+        )
+        .route(
             "/api/v1/threads/{thread_id}/dependencies",
             get(dependencies::get_thread_dependencies),
         )
@@ -34,6 +38,10 @@ where
             get(native_dispatch.clone())
                 .patch(native_dispatch.clone())
                 .delete(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/threads/{thread_id}/dependencies",
+            get(native_dispatch.clone()),
         )
         .route(
             "/api/v1/threads/{thread_id}/dependencies",
