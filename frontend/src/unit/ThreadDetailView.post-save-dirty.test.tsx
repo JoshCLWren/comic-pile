@@ -174,8 +174,7 @@ describe('Thread detail Edit Series saved-draft dirty check (#5952)', () => {
     serverThread = SAVED_THREAD
     await user.click(screen.getByTestId('mock-toggle-issue'))
     await waitFor(() => {
-      expect(screen.getByText((_content, element) =>
-        element?.tagName === 'P' && element.textContent === '6 of 10 issues read')).toBeInTheDocument()
+      expect(screen.getByText('6 issues of 10 issues read')).toBeInTheDocument()
     })
 
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
