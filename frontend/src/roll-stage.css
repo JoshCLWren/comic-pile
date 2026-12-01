@@ -372,7 +372,10 @@
    flashes as a loading state (#6177 follow-up). */
 .dice-3d-loading > canvas,
 .dice-3d-loading > .dice-art-layer {
+  /* Descendants set inline visibility:visible as each image resolves, so the
+     parent needs opacity to suppress the whole subtree while loading. */
   visibility: hidden;
+  opacity: 0;
 }
 
 .dice-3d-loading-spinner {
