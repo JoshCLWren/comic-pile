@@ -66,3 +66,29 @@ export const waitingConfirmationError = {
     } },
   },
 }
+
+/** Server preview returned by the v2 replacement preview endpoint. */
+export const serverReplacementPreview = {
+  target_list_id: 9,
+  target_list_name: 'Starman into JSA',
+  source_list_id: globalSource.id,
+  content_hash: 'server-hash',
+  revision_sha: 'server-revision',
+  expected_updated_at: '2026-09-14T03:00:00Z',
+  before: [],
+  after: [],
+  omitted_manual_issue_ids: [],
+  unresolved_count: 0,
+  // The generated schema types this server array as an opaque object.
+  adoption_entries: [] as unknown as Record<string, never>,
+  overlap_decisions: {},
+}
+/** Server result of a successful transactional replacement commit. */
+export const commitResult = {
+  target_list_id: 9,
+  snapshot_id: 5,
+  updated_at: '2026-09-14T03:10:00Z',
+  applied_issue_ids: [],
+  preserved_manual_issue_ids: [],
+  replayed: false,
+}

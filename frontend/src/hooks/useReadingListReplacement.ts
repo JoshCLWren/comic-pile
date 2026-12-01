@@ -1,0 +1,106 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import type { ReplaceEntry, ReplacementConfirmIntent } from '../components/cblReplaceReviewModel'
+import {
+  buildWritePayload,
+  checkpointTargetsFor,
+} from '../components/customCBLBuilderHelpers'
+import { queryKeys } from '../query/queryKeys'
+import {
+  customCBLApi,
+  type CustomCBL,
+  type CustomCBLWrite,
+  type ReplacementPreviewResult,
+} from '../services/api-custom-cbl'
+import { buildReplacementCommitPayload } from '../utils/readingListReplacementCommit'
+
+/**
+ * Server preview for one exact owned Reading List and one global CBL source.
+ *
+ * The result carries the version and source tokens the later commit sends back,
+ * so staleness is decided by the server's atomic guard rather than the client.
+ * It is never cached: a token must come from the review the reader is looking at.
+ *
+ * @param listId - Exact owned Reading List ID.
+ * @param sourceListId - Chosen global CBL source ID, or null before a choice.
+ * @returns The query holding the guard tokens.
+ */
+export function useReplacementPreview(listId: number | null, sourceListId: number | null) {
+  return useQuery({
+    queryKey:
+      listId !== null && sourceListId !== null
+        ? queryKeys.customCBLs.replacementPreview(listId, sourceListId)
+        : queryKeys.customCBLs.replacementPreview(0, 0),
+    queryFn: () =>
+      customCBLApi.replacementPreview(listId as number, {
+        source_list_id: sourceListId as number,
+        series_decisions: {},
+        entry_decisions: {},
+      }),
+    enabled: listId !== null && sourceListId !== null,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+/** One reviewed replacement ready to commit. */
+export interface ReplacementCommitRequest {
+  list: CustomCBL
+  preview: ReplacementPreviewResult
+  sourceListId: number
+  sourceLabel: string
+  intent: ReplacementConfirmIntent
+  reviewedEntries: ReplaceEntry[]
+}
+
+/** Result of a committed replacement plus the data the editor needs afterwards. */
+export interface ReplacementCommitOutcome {
+  saved: CustomCBL
+  /** List-only restore body for the editor's Undo. */
+  undo: CustomCBLWrite
+  sourceLabel: string
+}
+
+/**
+ * Commit a reviewed replacement through the transactional v2 endpoint.
+ *
+ * The write is one server transaction guarded by the preview's version and
+ * source tokens and an idempotency key derived from the reviewed commit, so a
+ * retry or concurrent double submit cannot write twice. The reloaded list is
+ * returned so the editor reflects exactly what the server stored.
+ *
+ * @param onCommitted - Receives the reloaded list after a successful commit.
+ * @param onFailed - Receives the failure for reader-facing handling.
+ * @returns The commit mutation.
+ */
+export function useReplacementCommit(
+  onCommitted: (outcome: ReplacementCommitOutcome) => Promise<void> | void,
+  onFailed: (error: unknown) => void,
+) {
+  return useMutation({
+    mutationFn: async (request: ReplacementCommitRequest): Promise<ReplacementCommitOutcome> => {
+      const { list } = request
+      await customCBLApi.replacementCommit(
+        list.id,
+        buildReplacementCommitPayload({
+          list,
+          preview: request.preview,
+          sourceListId: request.sourceListId,
+          intent: request.intent,
+          reviewedEntries: request.reviewedEntries,
+        }),
+      )
+      const saved = await customCBLApi.get(list.id)
+      const undo = buildWritePayload(
+        list.name,
+        list.description ?? '',
+        list.mode ?? 'loose',
+        list.entries,
+        null,
+        checkpointTargetsFor(list.entries),
+      )
+      return { saved, undo, sourceLabel: request.sourceLabel }
+    },
+    onSuccess: onCommitted,
+    onError: onFailed,
+  })
+}
