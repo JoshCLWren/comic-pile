@@ -5,6 +5,7 @@ import { creatorsApi } from '../services/api-creators'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { threadsApi } from '../services/api-threads'
 import { useDebounce } from '../hooks/useDebounce'
+import { queryKeys } from '../query/queryKeys'
 import { creatorRoutePath, parseCreatorKey } from '../utils/creatorKey'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -60,28 +61,28 @@ export default function SearchPage() {
   const enabled = searchTerm.length > 0
 
   const activeThreads = useQuery({
-    queryKey: ['search', 'threads', 'active', searchTerm],
+    queryKey: queryKeys.search.threads('active', searchTerm),
     queryFn: () => threadsApi.list({ search: searchTerm, page_size: RESULT_LIMIT }),
     enabled,
     staleTime: 30_000,
   })
 
   const completedThreads = useQuery({
-    queryKey: ['search', 'threads', 'completed', searchTerm],
+    queryKey: queryKeys.search.threads('completed', searchTerm),
     queryFn: () => threadsApi.listCompleted(searchTerm, 'title', null, RESULT_LIMIT),
     enabled,
     staleTime: 30_000,
   })
 
   const readingLists = useQuery({
-    queryKey: ['search', 'reading-lists', searchTerm],
+    queryKey: queryKeys.search.readingLists(searchTerm),
     queryFn: () => customCBLApi.list(),
     enabled,
     staleTime: 30_000,
   })
 
   const creators = useQuery({
-    queryKey: ['search', 'creators', searchTerm],
+    queryKey: queryKeys.search.creators(searchTerm),
     queryFn: ({ signal }) => creatorsApi.getList({ search: searchTerm, limit: RESULT_LIMIT }, { signal }),
     enabled,
     staleTime: 30_000,

@@ -38,13 +38,7 @@ export const queryKeys = {
   queue: {
     all: ['queue'] as const,
     pages: () => ['queue', 'pages'] as const,
-    /**
-     * Canonical key for the authoritative active-series total (`active_count`)
-     * on its own. Surfaces that need the whole-queue size without loading any
-     * page — the Roll shuffle confirmation (#3261) — read this instead of
-     * hydrating the paginated list. It sits beside `pages`, not under it, so a
-     * bounded count never participates in the queue loader's page reset.
-     */
+    /** Authoritative `active_count` alone (#3261), beside `pages` so it never joins a page reset. */
     activeCount: () => ['queue', 'active-count'] as const,
     /**
      * Canonical bounded/infinite Queue list key. `pageToken` is intentionally
@@ -632,13 +626,18 @@ export const queryKeys = {
       ['releases', 'pages', { offset, limit }] as const,
   },
   comicvine: {
-    /**
-     * Canonical ComicVine series search key. `query` is normalized to a trimmed value.
-     * `offset` is excluded from the key so pagination stays stable; it lives in `pageParam`.
-     */
+    /** ComicVine series search; `offset` stays in `pageParam` so pagination is stable. */
     search: (query: string, pageSize: number) => ['comicvine', 'series', 'search', normalizedSearch(query), { pageSize }] as const,
     page: (query: string, offset: number, pageSize: number) => 
       ['comicvine', 'series', 'search', normalizedSearch(query), { offset, pageSize }] as const,
+  },
+  /** Collection search: `['search', <category>, normalizedTerm]`, one shared namespace. */
+  search: {
+    all: ['search'] as const,
+    threads: (scope: 'active' | 'completed', term: string) =>
+      ['search', 'threads', scope, normalizedSearch(term)] as const,
+    readingLists: (term: string) => ['search', 'reading-lists', normalizedSearch(term)] as const,
+    creators: (term: string) => ['search', 'creators', normalizedSearch(term)] as const,
   },
   issueDuplicateReconciliation: {
     all: ['issue-duplicate-reconciliation'] as const,
