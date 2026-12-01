@@ -21,7 +21,8 @@ interface RollCandidateActionsModalProps {
   pendingThreadId: number | null
   snoozedThreads: RollBootstrapThread[]
   onClose: () => void
-  onAction: (action: string) => void
+  /** `issueId` is the exact inspected issue, so a lookup-resolved read keeps it. */
+  onAction: (action: string, issueId?: number) => void
 }
 
 /**
@@ -56,6 +57,9 @@ export function RollCandidateActionsModal({
     },
     enabled: needsIssueLookup,
     retry: false,
+    // Inspection must show the current next unread issue, not a cached id from
+    // a previous open of the same series.
+    staleTime: 0,
   })
 
   const resolvedIssue = knownIssueId == null ? nextUnread.data ?? null : null
@@ -156,7 +160,7 @@ export function RollCandidateActionsModal({
             </h3>
             <button
               type="button"
-              onClick={() => onAction('read')}
+              onClick={() => onAction('read', issueId)}
               className="w-full py-3 px-4 rounded-xl bg-[var(--theme-primary-action)] text-left text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors flex items-center gap-3"
             >
               <span aria-hidden="true">📖</span>

@@ -93,7 +93,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(patchIssue).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
-    expect(onAction).toHaveBeenCalledExactlyOnceWith('read')
+    expect(onAction).toHaveBeenCalledExactlyOnceWith('read', 88)
 
     await userEvent.click(screen.getByRole('button', { name: 'Close modal' }))
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -133,6 +133,19 @@ describe('Roll candidate actions surface (#6032)', () => {
         'Exact issue: Saga #7 · issue id 88',
       )
     })
+  })
+
+  it('carries the lookup-resolved issue id into the reader handoff', async () => {
+    listIssues.mockResolvedValue(issueList([{ id: 88, issue_number: '7', status: 'unread' }]))
+    fetchCards.mockResolvedValue([{ ...issueCard, issue_number: '7' }])
+    const onAction = vi.fn()
+    setup(modal(pickerThread, { onAction }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('roll-candidate-exact-identity')).toHaveTextContent('issue id 88')
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
+    expect(onAction).toHaveBeenCalledExactlyOnceWith('read', 88)
   })
 
   it('shows one status loader and no urgent alert while the bounded lookup is pending', async () => {

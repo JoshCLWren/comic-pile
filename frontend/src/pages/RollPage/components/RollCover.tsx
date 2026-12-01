@@ -82,7 +82,6 @@ export function RollCover({
       data-testid="roll-pool-cover"
       tabIndex={far ? -1 : 0}
       aria-label={label}
-      aria-pressed={winner}
       aria-haspopup="dialog"
       onClick={onOpen}
       onKeyDown={handleKeyDown}

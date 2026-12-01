@@ -140,7 +140,7 @@ export function useRollActions({
     setIsShuffleOpen(true)
   }
 
-  async function handleAction(action: string) {
+  async function handleAction(action: string, inspectedIssueId?: number) {
     setIsActionSheetOpen(false)
     const isSnoozed =
       bootstrap?.snoozed_threads?.some((t) => t.id === selectedThread!.id) ?? false
@@ -150,6 +150,11 @@ export function useRollActions({
         case 'read': {
           // Explicit Read Now never enters the automatic Roll offer lifecycle.
           // Resolve the exact owned issue in the shared card and write only on Save.
+          // When inspection resolved an exact issue id, carry it into the reader so
+          // the handoff cannot drift to a different next-unread issue.
+          if (inspectedIssueId != null && selectedThread != null) {
+            setSelectedThread({ ...selectedThread, issue_id: inspectedIssueId })
+          }
           state.setIsDirectReadOpen(true)
           break
         }
