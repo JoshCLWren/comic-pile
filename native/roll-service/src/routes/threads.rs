@@ -18,6 +18,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route("/api/threads/{thread_id}", get(threads::get_thread_detail))
         .route(
+            "/api/v2/threads/{thread_id}",
+            get(threads::get_thread_detail),
+        )
+        .route(
             "/api/v1/threads/completed/threads",
             get(threads::list_completed_threads),
         )
@@ -38,6 +42,7 @@ where
         // migrations; closed-owner actions no longer dispatch.
         .route("/api/v1/threads/{thread_id}", post(native_dispatch.clone()))
         .route("/api/threads/{thread_id}", get(native_dispatch.clone()))
+        .route("/api/v2/threads/{thread_id}", get(native_dispatch.clone()))
         .route(
             "/api/v1/threads/completed/threads",
             get(native_dispatch.clone()),

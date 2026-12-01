@@ -38,6 +38,7 @@ import { useRollSnooze } from './useRollSnooze'
 import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
+import { useRollDieMedia } from './useRollDieMedia'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
 import { ManualRatingView } from './components/ManualRatingView'
@@ -55,31 +56,16 @@ import {
   useRollCommittedPool,
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
-import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
 import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { TasteDiscoveryCard } from './components/TasteDiscoveryCard'
-import { CoverFlight, type CoverFlightState } from './components/CoverFlight'
+import { CoverFlight } from './components/CoverFlight'
 import { RollDiceButton } from './components/RollDiceButton'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
-
-/**
- * Decorative motion is skipped for reduced-motion readers; the outcome is not.
- * `matchMedia` is decoded with the runtimeChecks contract helper rather than a
- * bare `typeof` guard: a function at this DOM boundary is the browser's
- * `MediaQueryList` factory, so `.matches` is a boolean preference.
- */
-function prefersReducedMotion(): boolean {
-  return (
-    isWindowDefined() &&
-    isFunction(window.matchMedia) &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
 
 /**
  * Route entry for the Roll page. The component composes the focused retained
@@ -287,31 +273,15 @@ export default function RollPage() {
     isRatingView: rateWorkspaceOpen,
   })
 
-  // Presentation-only transition state. The roll mutation and its authoritative
-  // winner are untouched by this capture; a missing cover or reduced motion
-  // simply skips the decorative expansion.
-  const [coverFlight, setCoverFlight] = useState<CoverFlightState | null>(null)
-
-  const captureCoverFlight = useCallback((threadId: number): CoverFlightState | null => {
-    if (prefersReducedMotion()) return null
-    const cover = document.querySelector<HTMLElement>(
-      `[data-roll-face][data-roll-thread-id="${threadId}"]`,
-    )
-    const rect = cover?.getBoundingClientRect()
-    const image = cover?.querySelector<HTMLImageElement>('.roll-cover-art')
-    const url = image?.currentSrc || image?.getAttribute('src')
-    if (!rect || rect.width === 0 || !url) return null
-    return {
-      url,
-      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!state.isRatingView) setCoverFlight(null)
-  }, [state.isRatingView])
-
-  const finishCoverFlight = useCallback(() => setCoverFlight(null), [])
+  const {
+    coverFlight,
+    enterCoverFlight,
+    finishCoverFlight,
+    reducedMotion,
+    settleDie,
+    resetSettleSignal,
+    settleAttributes,
+  } = useRollDieMedia(state.isRatingView)
 
   const enterRatingViewFromRoll = useCallback(
     async (
@@ -319,10 +289,10 @@ export default function RollPage() {
       result?: number | null,
       metadata?: ThreadMetadata | null,
     ) => {
-      setCoverFlight(threadId != null ? captureCoverFlight(threadId) : null)
+      enterCoverFlight(threadId)
       await rating.enterRatingView(threadId, result, metadata)
     },
-    [captureCoverFlight, rating],
+    [enterCoverFlight, rating],
   )
 
   // Entering the rating view unmounts the die that held keyboard focus,
@@ -363,6 +333,9 @@ export default function RollPage() {
     refetchBootstrap,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
+    getFaceArt: () => dieFaceArt,
+    getDieSides: () => displayDie,
+    reducedMotion,
   })
 
   const modals = useRollModals({
@@ -624,6 +597,7 @@ export default function RollPage() {
             comic art supplies the visual emphasis (issues #2712, #6043). */}
         <div
           data-testid="roll-workspace"
+          {...settleAttributes}
           className={`flex min-h-0 flex-1 flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
@@ -764,7 +738,20 @@ export default function RollPage() {
                     hasRolled={hasRolled}
                     dieRef={mainDieRef}
                     faceArt={dieFaceArt}
-                    onRoll={actions.handleRoll}
+                    spin={actions.spin}
+                    onSettled={(token, face) => {
+                      settleDie({
+                        face,
+                        issueId: actions.spin?.issueId ?? null,
+                        threadId: actions.spin?.threadId ?? null,
+                      })
+                      actions.handleSettled(token, face)
+                    }}
+                    reducedMotion={reducedMotion}
+                    onRoll={() => {
+                      resetSettleSignal()
+                      actions.handleRoll()
+                    }}
                   />
                 ),
               }}

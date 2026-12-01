@@ -1,0 +1,285 @@
+/**
+ * Issue #6046 — rendered Roll motion against production components.
+ *
+ * Deterministic API fixtures supply the pool and the authoritative offer; no
+ * owner data is read or written and no Math.random winner is involved. The
+ * browser sequence is read from the renderer's own clock attributes so idle
+ * motion, acceleration, deceleration and the exact settled face are observable
+ * even though the die unmounts when Rate opens.
+ */
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures'
+
+declare global {
+  interface Window {
+    iss6046Sequence?: string[]
+  }
+}
+
+const DICE = [2, 4, 6, 8, 10, 12, 20] as const
+const VIEWPORTS = [
+  { name: 'desktop-1440x900', width: 1440, height: 900 },
+  { name: 'mobile-390x844', width: 390, height: 844 },
+] as const
+
+interface FixtureOptions {
+  die: number
+  winner: number
+  missingArt?: boolean
+}
+
+function coverDataUri(face: number): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
+    <rect width="400" height="600" fill="hsl(${face * 47} 62% 38%)"/>
+    <text x="200" y="300" text-anchor="middle" font-family="sans-serif" font-size="72" fill="#fff">FACE ${face}</text>
+  </svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+async function installFixtures(
+  page: Page,
+  options: FixtureOptions,
+): Promise<{ offers: Array<{ thread_id: number; result: number }> }> {
+  await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
+  const offers: Array<{ thread_id: number; result: number }> = []
+  await page.context().route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname
+    if (path.endsWith('/v2/auth/me')) {
+      return route.fulfill({ json: { id: 1, username: 'reader', email: 'reader@example.test', preferences: {} } })
+    }
+    if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
+    if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
+    if (path.endsWith('/roll/die-state')) {
+      return route.fulfill({ json: { die: options.die, default_die: 6, ladder: [...DICE], last_roll: null } })
+    }
+    if (path.endsWith('/roll/eligible-issue-ids')) {
+      return route.fulfill({ json: {
+        die: options.die,
+        thread_ids: Array.from({ length: options.die }, (_, index) => index + 1),
+        issue_ids: Array.from({ length: options.die }, (_, index) => (index + 1) * 10),
+        pool_reason: 'ready',
+      } })
+    }
+    if (path.endsWith('/issues/cards')) {
+      // SAFETY: this route only receives the bounded Roll card batch body.
+      const body = route.request().postDataJSON() as { issue_ids: number[] }
+      return route.fulfill({ json: { items: (body.issue_ids ?? []).map((issueId) => ({
+        issue_id: issueId,
+        thread_id: issueId / 10,
+        thread_title: `Roll Motion Comic ${issueId / 10}`,
+        issue_number: '1',
+        status: 'unread',
+        mapping_state: 'unmapped',
+        has_confirmed_identity: false,
+        cover_image_url: options.missingArt && issueId === options.winner * 10 ? null : coverDataUri(issueId / 10),
+      })) } })
+    }
+    if (path.endsWith('/roll/offer')) {
+      const winner = { thread_id: options.winner, result: options.winner }
+      offers.push(winner)
+      return route.fulfill({ json: {
+        ...winner,
+        title: `Roll Motion Comic ${winner.thread_id}`,
+        format: 'issue',
+        issues_remaining: 2,
+        queue_position: winner.thread_id,
+        die_size: options.die,
+        offset: 0,
+        snoozed_count: 0,
+        issue_id: winner.thread_id * 10,
+        issue_number: '1',
+        next_issue_id: null,
+        next_issue_number: null,
+        total_issues: 2,
+        reading_progress: null,
+      } })
+    }
+    if (path.endsWith('/roll/bootstrap')) {
+      return route.fulfill({ json: {
+        session_id: 1,
+        user_id: 1,
+        current_die: options.die,
+        manual_die: null,
+        pending_thread_id: null,
+        last_rolled_result: null,
+        session_mode: null,
+        active_thread: null,
+        bandwidth: null,
+        pool_reason: 'ready',
+        last_read: null,
+        snoozed_threads: [],
+        snoozed_count: 0,
+        rollable: Array.from({ length: options.die }, (_, index) => ({
+          thread: {
+            id: index + 1,
+            title: `Roll Motion Comic ${index + 1}`,
+            format: 'Comic',
+            issues_remaining: 2,
+            queue_position: index + 1,
+            issue_id: (index + 1) * 10,
+            issue_number: '1',
+            next_issue_id: (index + 1) * 10,
+            next_issue_number: '1',
+            total_issues: 2,
+            reading_progress: null,
+            tags: [],
+            route_labels: [],
+            overflow_routes_count: 0,
+          },
+          issue: { id: (index + 1) * 10, number: '1' },
+          routes: [],
+          overflow_routes_count: 0,
+        })),
+      } })
+    }
+    if (path.endsWith('/reading-graph')) {
+      return route.fulfill({ json: { status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [], affected_lists: [], affected_threads: [], unresolved_reference_count: 0 } })
+    }
+    if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
+    if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
+    if (path.endsWith('/reader-context')) return route.fulfill({ json: null })
+    if (path.endsWith('/reading-orders')) return route.fulfill({ json: { reading_orders: [] } })
+    if (path.includes('/connected')) return route.fulfill({ json: { connected_threads: [] } })
+    return route.fulfill({ json: [] })
+  })
+  return { offers }
+}
+
+async function rotation(page: Page): Promise<string | null> {
+  return page.locator('.dice-3d[data-die-rotation]').first().getAttribute('data-die-rotation')
+}
+
+async function recordSequence(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.iss6046Sequence = []
+    const die = document.querySelector('.dice-3d')
+    if (die == null) return
+    const sample = () => {
+      const value = die.getAttribute('data-motion')
+      const settled = die.getAttribute('data-settled-face')
+      if (value) window.iss6046Sequence?.push(value)
+      if (settled) window.iss6046Sequence?.push(`settled-face:${settled}`)
+    }
+    sample()
+    new MutationObserver(sample).observe(die, {
+      attributes: true,
+      attributeFilter: ['data-motion', 'data-settled-face'],
+    })
+  })
+}
+
+async function sequence(page: Page): Promise<string[]> {
+  return page.evaluate(() => window.iss6046Sequence ?? [])
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const die of DICE) {
+    test(`idle rotation and exact d${die} settle at ${viewport.name}`, async ({ page }) => {
+      const winner = die === 2 ? 2 : die
+      const { offers } = await installFixtures(page, { die, winner })
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+      const dieRoot = page.locator('.dice-3d[data-motion]')
+      await expect(dieRoot).toBeVisible()
+      await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
+      const before = await rotation(page)
+      await page.waitForTimeout(140)
+      expect(await rotation(page)).not.toBe(before)
+
+      await recordSequence(page)
+      const button = page.getByTestId('main-die-3d')
+      if (viewport.name.startsWith('mobile')) {
+        const box = await button.boundingBox()
+        if (box == null) throw new Error('die has no touch target')
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+      } else {
+        await button.click()
+      }
+
+      await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', String(winner))
+      await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', String(winner))
+      expect(offers).toHaveLength(1)
+      const steps = await sequence(page)
+      expect(steps).toContain('spin')
+      expect(steps).toContain('settled')
+      expect(steps).toContain(`settled-face:${winner}`)
+      await expect(page.locator('#main-die-3d')).toHaveCount(0)
+      await expect(page.locator('.roll-rate-stage')).toBeVisible()
+    })
+  }
+}
+
+test('keyboard activation settles once and repeated taps never issue a second offer', async ({ page }) => {
+  const { offers } = await installFixtures(page, { die: 20, winner: 17 })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const button = page.getByTestId('main-die-3d')
+  await expect(button).toBeVisible()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '17')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  expect(offers).toHaveLength(1)
+})
+
+test('reduced motion reaches the same exact winner without an idle spin', async ({ page }) => {
+  const { offers } = await installFixtures(page, { die: 6, winner: 4 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const dieRoot = page.locator('.dice-3d[data-motion]')
+  await expect(dieRoot).toBeVisible()
+  const before = await rotation(page)
+  await page.waitForTimeout(140)
+  expect(await rotation(page)).toBe(before)
+  await page.getByTestId('main-die-3d').click()
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '4')
+  expect(offers).toHaveLength(1)
+})
+
+test('hidden page pauses idle motion and ResizeObserver keeps the renderer alive', async ({ page }) => {
+  await installFixtures(page, { die: 12, winner: 1 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const dieRoot = page.locator('.dice-3d[data-motion]')
+  await expect(dieRoot).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const hiddenRotation = await rotation(page)
+  await page.waitForTimeout(140)
+  expect(await rotation(page)).toBe(hiddenRotation)
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.waitForTimeout(140)
+  expect(await rotation(page)).not.toBe(hiddenRotation)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect(page.getByTestId('main-die-3d')).toBeVisible()
+  expect(await rotation(page)).not.toBeNull()
+})
+
+test('missing artwork and WebGL fallback still report the exact winner', async ({ page }) => {
+  const { offers } = await installFixtures(page, { die: 6, winner: 3, missingArt: true })
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value: function getContext(this: HTMLCanvasElement, contextId: string, ...rest: unknown[]) {
+        if (contextId.includes('webgl')) return null
+        // SAFETY: the captured provider is the browser's original getContext; forwarding the same id and options keeps every non-WebGL context intact.
+        const provider = original as (id: string, ...options: unknown[]) => RenderingContext | null
+        return provider.call(this, contextId, ...rest)
+      },
+    })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('dice-3d-fallback')).toBeVisible()
+  await page.getByTestId('main-die-3d').click()
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '3')
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', '3')
+  expect(offers).toHaveLength(1)
+})

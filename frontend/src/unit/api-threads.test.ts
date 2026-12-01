@@ -4,6 +4,20 @@ import { describe, expect, it } from 'vitest'
 import { createThreadsApi } from '../services/api-threads'
 import { createHttpClientStub } from './httpClientStub'
 
+describe('threadsApi.get', () => {
+  it('reads thread detail from the canonical v2 thread resource (#5970)', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ id: 9, title: 'Saga' })
+
+    const api = createThreadsApi(client)
+    const result = await api.get(9)
+
+    expect(client.get).toHaveBeenCalledTimes(1)
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/9')
+    expect(result).toEqual({ id: 9, title: 'Saga' })
+  })
+})
+
 describe('threadsApi.create', () => {
   it('posts to the canonical v2 threads collection (#5702)', async () => {
     const client = createHttpClientStub()

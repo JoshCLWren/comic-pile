@@ -1,5 +1,14 @@
 import type { components } from '../generated/openapi'
 export type ReadingListReader = components['schemas']['ReadingListReader']
+import {
+  createNativeV2Client,
+  type ReplacementCommitRequest as NativeReplacementCommitRequest,
+  type ReplacementCommitResponse as NativeReplacementCommitResponse,
+  type ReplacementPreviewRequest as NativeReplacementPreviewRequest,
+  type ReplacementPreviewResponse as NativeReplacementPreviewResponse,
+  type ReplacementUndoRequest as NativeReplacementUndoRequest,
+  type ReplacementUndoResponse as NativeReplacementUndoResponse,
+} from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { ContinuityPlan } from './api-continuity-plans'
 
@@ -104,12 +113,47 @@ export interface CustomCBLApplyResult extends ContinuityPlan {
 }
 
 /**
+ * Body for `POST /api/v2/reading-lists/{list_id}/replacements:preview`.
+ *
+ * The target list is never inferred from this body: it is the exact owned list
+ * addressed by the URL path. The body carries only the globally shared CBL
+ * source identity and the reader's series/per-entry overrides.
+ */
+export type ReplacementPreviewPayload = NativeReplacementPreviewRequest['body']
+
+/** Read-only before/after review returned by the v2 replacement preview. */
+export type ReplacementPreviewResult = NativeReplacementPreviewResponse
+
+/**
+ * Body for `POST /api/v2/reading-lists/{list_id}/replacements`.
+ *
+ * Carries source provenance (`source_list_id`, `content_hash`, `revision_sha`),
+ * the preview's `expected_updated_at` guard, the exact reviewed `issue_ids`,
+ * retained entry/overlap/series decisions, explicit manual-removal consent and
+ * an idempotency key for safe retries.
+ */
+export type ReplacementCommitPayload = NativeReplacementCommitRequest['body']
+
+/** Snapshot-bearing result of a transactional replacement commit. */
+export type ReplacementCommitResult = NativeReplacementCommitResponse
+
+/** Body for `POST /api/v2/reading-lists/{list_id}/replacements:undo`. */
+export type ReplacementUndoPayload = NativeReplacementUndoRequest['body']
+
+/** Result of an exact, list-only replacement Undo. */
+export type ReplacementUndoResult = NativeReplacementUndoResponse
+
+/** Gating intent retained for one entry when a replacement survives. */
+export type ReplacementEntryIntent = components['schemas']['ReplacementEntryIntent']
+
+/**
  * Build the custom-CBL service bound to an HTTP client.
  *
  * @param client - HTTP transport used for every custom-CBL request.
  * @returns The custom CBL API bound to `client`.
  */
 export function createCustomCBLApi(client: HttpClient) {
+  const nativeV2 = createNativeV2Client(client)
   return {
     getReader: (listId: number) => client.get<ReadingListReader>(`/v2/reading-lists/${listId}/reader`),
     list: () => client.get<CustomCBLListItem[]>('/v2/reading-lists'),
@@ -140,6 +184,22 @@ export function createCustomCBLApi(client: HttpClient) {
       ),
     exportXml: (listId: number) =>
       client.get<string>(`/v2/reading-lists/${listId}/export`, { responseType: 'text' }),
+
+    /**
+     * Read-only replacement preview for one exact owned Reading List.
+     *
+     * The generated native v2 client owns the URL and wire contract.
+     */
+    replacementPreview: (listId: number, payload: ReplacementPreviewPayload) =>
+      nativeV2.replacementPreview({ path: { list_id: listId }, body: payload }),
+
+    /** Atomic, source-aware replacement commit guarded by the preview tokens. */
+    replacementCommit: (listId: number, payload: ReplacementCommitPayload) =>
+      nativeV2.replacementCommit({ path: { list_id: listId }, body: payload }),
+
+    /** List-only Undo of a committed replacement snapshot. */
+    replacementUndo: (listId: number, payload: ReplacementUndoPayload) =>
+      nativeV2.replacementUndo({ path: { list_id: listId }, body: payload }),
   }
 }
 
