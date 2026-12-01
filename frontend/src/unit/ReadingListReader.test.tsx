@@ -55,7 +55,7 @@ function firstCard() {
   return within(screen.getAllByTestId('comic-issue-card')[0])
 }
 async function openFirstEditor() {
-  await screen.findByText('Julix · Strict order')
+  await screen.findByTestId('reading-list-night-shift-hero')
   await userEvent.click(firstCard().getByRole('button', { name: 'Rate / Mark read' }))
 }
 function mount(backTo?: string, recoveryEnabled = true) {
@@ -77,7 +77,7 @@ beforeEach(() => {
 
 it('shows every blocker, exact issue links and list-local skip while keeping blocked reads actionable', async () => {
   mount()
-  expect(await screen.findByText('Julix · Strict order')).toBeVisible()
+  expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open The Dead Remembered issue #2' })).toHaveAttribute('href', '/thread/1?issue=10#issue-10')
   expect(screen.getByRole('link', { name: 'Open Starman issue #55' })).toHaveTextContent('Reader prerequisite: waiting on Starman #55')
   expect(screen.getByText(/Skipped only in this list/)).toBeVisible()
@@ -112,7 +112,7 @@ it('distinguishes failed loads from an empty list', async () => {
   mount()
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load this Reading List')
   await userEvent.click(screen.getByRole('button', { name: 'Retry list' }))
-  expect(await screen.findByText('This Reading List is empty.')).toBeVisible()
+  expect(await screen.findByText('This list is empty. Add issues below to start a reading order.')).toBeVisible()
 })
 
 function entryFixture() {
@@ -131,7 +131,7 @@ it('shows read, later, excluded and inactive states with manual reading availabl
   ] })
   fetchCards.mockImplementation(async (ids) => ids.map((id) => ({ ...cardFor(id), status: id === 10 ? 'read' : 'unread' })))
   mount()
-  expect(await screen.findByText('Julix · Loose order')).toBeVisible()
+  expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getAllByText('Read').length).toBeGreaterThan(0)
   expect(screen.getByText('After earlier unread issues in this series')).toBeVisible()
   expect(screen.getByText('Excluded from your collection')).toBeVisible()
@@ -264,7 +264,7 @@ it('does not guess an issue ID or fetch an issue cover for thread-only prerequis
     }),
   })
   mount('/queue')
-  expect(await screen.findByText('Julix · Strict order')).toBeVisible()
+  expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open Starman' })).toHaveAttribute('href', '/thread/3')
   expect(screen.queryByRole('button', { name: 'Reading and mapping actions for Starman #55' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Reading and mapping actions for The Dead Remembered #2' })).toBeEnabled()
@@ -277,8 +277,8 @@ it('renders a safe empty list when a stale reader response omits entries', async
   const missingEntries = Object.assign({}, view, { entries: undefined })
   vi.mocked(customCBLApi.getReader).mockResolvedValue(missingEntries)
   mount()
-  expect(await screen.findByText('This Reading List is empty.')).toBeVisible()
-  expect(screen.getByText('Julix · Strict order')).toBeVisible()
+  expect(await screen.findByText('This list is empty. Add issues below to start a reading order.')).toBeVisible()
+  expect(screen.getByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(fetchCards).not.toHaveBeenCalled()
   expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
 })
@@ -329,7 +329,7 @@ it('#4657 does not recommend an entry skipped in this list as the first actionab
     ],
   })
   mount()
-  await screen.findByText('Julix · Strict order')
+  await screen.findByTestId('reading-list-night-shift-hero')
   expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
   expect(screen.getAllByText(/Skipped only in this list/)).toHaveLength(2)
 })
@@ -385,7 +385,7 @@ it('#4657 keeps new recovery affordances out of the retiring Plan reader mount',
   })
   mount('/continuity-plans/18', false)
 
-  expect(await screen.findByText('Synthetic List · Strict order')).toBeVisible()
+  expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.queryByTestId('reading-list-first-actionable')).not.toBeInTheDocument()
   expect(screen.queryByTestId('authored-order-conflict')).not.toBeInTheDocument()
   expect(document.querySelector('[data-recovery-kind]')).not.toBeInTheDocument()
