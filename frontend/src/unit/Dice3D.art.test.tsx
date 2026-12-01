@@ -1,0 +1,271 @@
+import { act, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Dice3D from '../components/Dice3D'
+import type { DiceFaceArt, DiceSide } from '../components/diceTypes'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
+import { cast } from '../utils/cast'
+import { applyMatrix3d } from './diceArtTestHelpers'
+
+/**
+ * Cover art on the die is a DOM layer of plain <img> elements projected with
+ * CSS matrix3d (#6104). three.js is real here (real geometry, matrices and
+ * camera); only the WebGL renderer is faked, so every projection is the real
+ * one and no cover pixels are ever read.
+ */
+vi.mock('three', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('three')>()
+  class FakeWebGLRenderer {
+    domElement = document.createElement('canvas')
+    setSize() {}
+    setPixelRatio() {}
+    setClearColor() {}
+    render() {}
+    dispose() {}
+  }
+  return { ...actual, WebGLRenderer: FakeWebGLRenderer }
+})
+
+const frameCallbacks: FrameRequestCallback[] = []
+const drawnText: string[] = []
+const drawImage = vi.fn()
+// The motion loop advances by frame-timestamp deltas, so frames must arrive on a
+// monotonic clock like a real requestAnimationFrame (a constant 0 never moves the die).
+let frameClockMs = 0
+
+function stepFrames(count = 1): void {
+  for (let i = 0; i < count; i++) {
+    const pending = frameCallbacks.splice(0)
+    frameClockMs += 16
+    act(() => {
+      for (const callback of pending) callback(frameClockMs)
+    })
+  }
+}
+
+beforeEach(() => {
+  frameCallbacks.length = 0
+  frameClockMs = 0
+  drawnText.length = 0
+  drawImage.mockClear()
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frameCallbacks.push(callback))
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  // SAFETY: partial 2D context stub covers only the calls the atlas painter makes.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 0,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'top',
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    fillText: vi.fn((text: string) => { drawnText.push(text) }),
+    drawImage,
+  }))
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const PER_FACE_DICE: DiceSide[] = [2, 4, 6, 8, 10, 12, 20, 30]
+
+const cover = (face: number, sides: number) =>
+  `https://comicvine.gamespot.com/a/uploads/scale_large/1/${sides}/${face}-cover.jpg`
+
+function fullArt(sides: number): DiceFaceArt[] {
+  return Array.from({ length: sides }, (_, index) => ({
+    face: index + 1,
+    issueId: index + 100,
+    threadId: index + 1,
+    coverUrl: cover(index + 1, sides),
+    identityLabel: `Issue ${index + 1}`,
+  }))
+}
+
+function artImages(container: HTMLElement): HTMLImageElement[] {
+  return Array.from(container.querySelectorAll<HTMLImageElement>('.dice-art-layer img'))
+}
+
+function visibleImages(container: HTMLElement): HTMLImageElement[] {
+  return artImages(container).filter((image) => image.style.visibility === 'visible')
+}
+
+describe('DOM-projected die cover art', () => {
+  it.each(PER_FACE_DICE)(
+    'gives every covered face of a d%i an <img> with the exact display URL and a matrix3d transform',
+    (sides) => {
+      const { container } = render(<Dice3D sides={sides} value={1} lockMotion faceArt={fullArt(sides)} />)
+      stepFrames(2)
+
+      const images = artImages(container)
+      expect(images).toHaveLength(sides)
+      for (const image of images) {
+        const face = Number(image.dataset.dieFace)
+        expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'compact'))
+        expect(image.getAttribute('crossorigin')).toBeNull()
+      }
+      const visible = visibleImages(container)
+      expect(visible.length).toBeGreaterThan(0)
+      for (const image of visible) expect(image.style.transform).toMatch(/^matrix3d\(/)
+      // The settled winner is always facing the camera.
+      expect(visible.map((image) => image.dataset.dieFace)).toContain('1')
+    },
+  )
+
+  it.each(PER_FACE_DICE)(
+    'projects the winning d%i cover unmirrored, in the same orientation as its numeral',
+    (sides) => {
+      const { container } = render(<Dice3D sides={sides} value={1} lockMotion faceArt={fullArt(sides)} />)
+      stepFrames(2)
+      const winner = visibleImages(container).find((image) => image.dataset.dieFace === '1')
+      const matrix = winner?.style.transform ?? ''
+      const [tl, tr, , bl] = [[0, 0], [128, 0], [128, 128], [0, 128]].map(([x, y]) => applyMatrix3d(matrix, x, y))
+      // Screen y points down, so a positive cross product is a non-mirrored mapping.
+      const cross = (tr[0] - tl[0]) * (bl[1] - tl[1]) - (tr[1] - tl[1]) * (bl[0] - tl[0])
+      expect(cross).toBeGreaterThan(0)
+    },
+  )
+
+  it('shows only the winning face of a d6 when the die is settled', () => {
+    const { container } = render(<Dice3D sides={6} value={3} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(2)
+    expect(visibleImages(container).map((image) => image.dataset.dieFace)).toEqual(['3'])
+  })
+
+  it('shows art on the winning face only for d50 and d100', () => {
+    for (const sides of [50, 100] as const) {
+      const { container, unmount } = render(
+        <Dice3D sides={sides} value={7} lockMotion faceArt={fullArt(sides)} />,
+      )
+      stepFrames(2)
+      expect(artImages(container)).toHaveLength(sides)
+      expect(visibleImages(container).map((image) => image.dataset.dieFace)).toEqual(['7'])
+      unmount()
+    }
+  })
+
+  it('keeps numeric labels for faces without cover art and under faces with art', () => {
+    const art: DiceFaceArt[] = [
+      { face: 1, issueId: 1, coverUrl: cover(1, 4) },
+      { face: 2, issueId: 2, coverUrl: null },
+      { face: 3, issueId: 3, coverUrl: cover(3, 4) },
+    ]
+    const { container } = render(<Dice3D sides={4} value={2} lockMotion faceArt={art} />)
+    stepFrames(2)
+
+    expect(artImages(container).map((image) => image.dataset.dieFace).sort()).toEqual(['1', '3'])
+    expect(drawnText).toEqual(expect.arrayContaining(['1', '2', '3']))
+    // Face 2 has no cover: the numeral is all that is on it.
+    expect(visibleImages(container)).toHaveLength(0)
+  })
+
+  it('falls back to the numeral when a cover image fails to load', () => {
+    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(2)
+    const winner = visibleImages(container)[0]
+    expect(winner).toBeDefined()
+
+    act(() => { winner.dispatchEvent(new Event('error')) })
+    stepFrames(1)
+
+    expect(container.contains(winner)).toBe(false)
+    expect(artImages(container)).toHaveLength(5)
+    expect(drawnText).toContain('1')
+  })
+
+  it('frames loaded art with a clipped charcoal seam without covering pending or failed numerals', () => {
+    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(2)
+    const winner = visibleImages(container)[0]
+    const seam = container.querySelector<HTMLElement>('[data-die-seam="1"]')
+    expect(winner.dataset.dieFace).toBe('1')
+    expect(seam).not.toBeNull()
+    expect(seam?.style.visibility).toBe('hidden')
+    expect(drawnText).toContain('1')
+
+    act(() => { winner.dispatchEvent(new Event('load')) })
+    stepFrames(1)
+    expect(seam?.style.visibility).toBe('visible')
+    expect(seam?.style.transform).toBe(winner.style.transform)
+    expect(seam?.style.clipPath).toMatch(/^polygon\(/)
+    expect(seam?.style.clipPath).not.toBe(winner.style.clipPath)
+    expect(seam?.style.background).toContain('--die-edge')
+
+    act(() => { winner.dispatchEvent(new Event('error')) })
+    stepFrames(1)
+    expect(container.querySelector('[data-die-seam="1"]')).toBeNull()
+    expect(drawnText).toContain('1')
+  })
+
+  it('reports art ready once every cover image has loaded or failed', async () => {
+    const { container } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
+    const root = container.querySelector('.dice-3d')
+    expect(root).toHaveAttribute('data-art-ready', 'false')
+
+    const images = artImages(container)
+    act(() => {
+      images.slice(0, 3).forEach((image) => image.dispatchEvent(new Event('load')))
+      images[3].dispatchEvent(new Event('error'))
+    })
+    await act(async () => { await Promise.resolve() })
+    expect(root).toHaveAttribute('data-art-ready', 'true')
+  })
+
+  it('re-projects the art every frame while the die tumbles', () => {
+    const { container } = render(<Dice3D sides={6} value={1} isRolling faceArt={fullArt(6)} />)
+    stepFrames(1)
+    const snapshot = () => visibleImages(container).map((image) => `${image.dataset.dieFace}:${image.style.transform}`)
+
+    const first = snapshot()
+    stepFrames(1)
+    const second = snapshot()
+    stepFrames(1)
+    const third = snapshot()
+
+    expect(first.length).toBeGreaterThan(0)
+    expect(second).not.toEqual(first)
+    expect(third).not.toEqual(second)
+    for (const entry of [...first, ...second, ...third]) expect(entry).toMatch(/:matrix3d\(/)
+  })
+
+  it('rides the same optical-centring transform as the canvas', () => {
+    const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
+    stepFrames(3)
+    const canvas = container.querySelector('canvas')
+    const layer = container.querySelector<HTMLElement>('.dice-art-layer')
+    expect(layer?.style.transform).toBe(canvas?.style.transform)
+  })
+
+  it('never requests an image proxy, fetches pixels or draws a cover to a canvas', () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    const { container } = render(<Dice3D sides={4} value={1} faceArt={fullArt(4)} />)
+    stepFrames(3)
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(drawImage).not.toHaveBeenCalled()
+    for (const image of artImages(container)) {
+      expect(image.getAttribute('src')).not.toContain('/images/proxy')
+      expect(image.src.startsWith('blob:')).toBe(false)
+    }
+  })
+
+  it('replaces the art when the covers change and clears it for the numeral renderer', () => {
+    const { container, rerender } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
+    stepFrames(2)
+    const before = artImages(container)
+    expect(before).toHaveLength(4)
+
+    const changed = fullArt(4).map((face) => ({ ...face, coverUrl: `${face.coverUrl}?v=2` }))
+    rerender(<Dice3D sides={4} value={1} lockMotion faceArt={changed} />)
+    stepFrames(2)
+    const after = artImages(container)
+    expect(after).toHaveLength(4)
+    expect(after.every((image) => image.getAttribute('src')?.endsWith('?v=2'))).toBe(true)
+
+    rerender(<Dice3D sides={4} value={1} lockMotion faceArt={null} />)
+    expect(artImages(container)).toHaveLength(0)
+  })
+})

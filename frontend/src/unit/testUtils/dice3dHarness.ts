@@ -4,35 +4,11 @@ import { cast } from '../../utils/cast'
 /**
  * Shared Vitest harness for Dice3D suites.
  *
- * The Three.js and image-proxy doubles are registered from each test file with
+ * The Three.js double is registered from each test file with
  * `vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())`
  * so both the component suite and the dedicated motion suite observe the same
  * fake mesh/rotation state without duplicating the doubles.
  */
-export const proxyClient = {
-  get: vi.fn(),
-  fail: false,
-}
-
-export function createHttpClientMock() {
-  return {
-    defaultHttpClient: () => ({
-      get: (path: string, config: { params: { url: string } }) => {
-        proxyClient.get(path, config)
-        const settled = (onOk: (blob: { coverUrl: string }) => void, onFail: () => void) => {
-          if (proxyClient.fail) onFail()
-          else onOk({ coverUrl: config.params.url })
-        }
-        return {
-          then: (onOk: (blob: { coverUrl: string }) => void) => ({
-            catch: (onFail: () => void) => settled(onOk, onFail),
-          }),
-        }
-      },
-    }),
-  }
-}
-
 export const diceMock = {
   failRenderer: false,
   noIndex: false,
@@ -49,9 +25,6 @@ export const diceMock = {
   materialDisposals: 0,
   // SAFETY: renders only ever call setSize with [width, height] number tuples recorded verbatim.
   setSizeCalls: [] as Array<[number, number]>,
-  drawImageCalls: Array.of<{ src: string | null; args: unknown[] }>(),
-  contextText: Array.of<string>(),
-  textureUpdates: 0,
   // SAFETY: prefixed mesh slot stays null until a Mesh is constructed, so the union is only read post-assignment.
   lastMesh: null as { rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
 }
@@ -125,7 +98,6 @@ export function createThreeMock() {
     }
     set needsUpdate(value: boolean) {
       this._needsUpdate = value
-      if (value) diceMock.textureUpdates += 1
     }
     get needsUpdate() { return this._needsUpdate }
     dispose() { diceMock.materialDisposals += 1 }
@@ -268,17 +240,11 @@ export function createThreeMock() {
 /** Re-registers the per-test browser doubles and resets captured state. */
 export function installDice3DHarness() {
   beforeEach(() => {
-    // SAFETY: the fake proxy resolves every request with `{ coverUrl }`, so the blob passed to createObjectURL has that exact field.
-    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => cast<{ coverUrl: string }>(blob).coverUrl)
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
     diceMock.geometryCounts = []
     diceMock.uvBuffers = []
     diceMock.geometryDisposals = 0
     diceMock.materialDisposals = 0
     diceMock.setSizeCalls = []
-    diceMock.drawImageCalls = []
-    diceMock.contextText = []
-    diceMock.textureUpdates = 0
     diceMock.lastMesh = null
     diceMock.throwBox = false
     // SAFETY: partial 2D context stub covers only the surface Dice3D draws with; getContext resolves to this mock.
@@ -292,10 +258,8 @@ export function installDice3DHarness() {
         textBaseline: 'top',
         fillRect: vi.fn(),
         strokeRect: vi.fn(),
-        fillText: vi.fn((text: string) => { diceMock.contextText.push(text) }),
-        drawImage: vi.fn((image: { src?: string }, ...args: unknown[]) => {
-          diceMock.drawImageCalls.push({ src: image.src ?? null, args })
-        }),
+        fillText: vi.fn(),
+        drawImage: vi.fn(),
       }),
     )
     vi.stubGlobal('requestAnimationFrame', vi.fn())
