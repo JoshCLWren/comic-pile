@@ -63,7 +63,7 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 180 (180 native-rust + 0 python-fastapi).
+- Live v2 operations: 181 (181 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Full Python-handler surface: 15 operations (v1 15 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -104,6 +104,7 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5932 (1): `POST /api/v2/threads/{thread_id}:reactivate -> native-rust`
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
 - #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
+- #5970 (1): `GET /api/v2/threads/{thread_id} -> native-rust`
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
 <!-- route-burndown:end -->
 
