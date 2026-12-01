@@ -77,4 +77,16 @@ describe('SeriesDetailHero', () => {
     expect(screen.queryByText('Inconsistent')).not.toBeInTheDocument()
     expect(screen.getAllByText(progressStatus === 'empty' ? 'No issues yet' : 'Progress unavailable').length).toBeGreaterThan(0)
   })
+
+  it('labels empty progress in the progress row and the summary line', () => {
+    renderHero({ readCount: null, totalIssues: null, percentage: null, progressStatus: 'empty' })
+    expect(screen.getByText('No issues yet').tagName).toBe('SPAN')
+    expect(screen.getByText('No tracked issues')).toBeInTheDocument()
+  })
+
+  it('omits the rating and uses singular remaining wording', () => {
+    renderHero({ lastRating: null, nextIssueNumber: null, issuesRemaining: 1 })
+    expect(screen.queryByText(/Last rating/)).not.toBeInTheDocument()
+    expect(screen.getByText('1 issue remaining')).toBeInTheDocument()
+  })
 })
