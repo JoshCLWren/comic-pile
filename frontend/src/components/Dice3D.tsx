@@ -1138,18 +1138,29 @@ export default function Dice3D({
   }, [spin, spinToken])
 
   const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
+  // Hold the die back until its cover art has resolved: the numeral atlas is a
+  // fallback, not a loading state (#6177 follow-up). A failed image still
+  // resolves the layer, so the atlas appears instead of an endless spinner.
+  const loadingArt = faceArt !== null && !artReady && !showArtFallback
 
   return (
     <div
       ref={containerRef}
-      className={`dice-3d${isRolling ? ' dice-3d-rolling' : ''}`}
+      className={`dice-3d${isRolling ? ' dice-3d-rolling' : ''}${loadingArt ? ' dice-3d-loading' : ''}`}
       data-art-ready={faceArt !== null ? String(artReady) : undefined}
+      data-art-loading={loadingArt ? 'true' : undefined}
       data-settled-face={settledFace ?? undefined}
       data-settled-issue-id={settledFace != null ? String(settledIdentity?.issueId ?? '') : undefined}
       data-settled-thread-id={settledFace != null ? String(settledIdentity?.threadId ?? '') : undefined}
       data-settled-label={settledFace != null ? settledIdentity?.identityLabel ?? undefined : undefined}
       style={{ width: '100%', height: '100%', position: 'relative', pointerEvents: 'none' }}
     >
+      {loadingArt && (
+        <div className="dice-3d-loading-spinner" data-testid="dice-art-loading" role="status" aria-live="polite">
+          <span className="dice-3d-loading-spinner-ring motion-reduce:animate-none" aria-hidden="true" />
+          <span className="sr-only">Loading die artwork</span>
+        </div>
+      )}
       {showArtFallback && <DiceFallbackSurface faceArt={faceArt} winningFace={winningFace} />}
     </div>
   )

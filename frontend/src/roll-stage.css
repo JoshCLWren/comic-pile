@@ -367,3 +367,39 @@
     animation-duration: 0.001ms;
   }
 }
+
+/* Cover art resolves before the die is shown, so the numeral atlas never
+   flashes as a loading state (#6177 follow-up). */
+.dice-3d-loading > canvas,
+.dice-3d-loading > .dice-art-layer {
+  visibility: hidden;
+}
+
+.dice-3d-loading-spinner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dice-3d-loading-spinner-ring {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  border: 3px solid color-mix(in srgb, var(--theme-comic-accent) 30%, transparent);
+  border-top-color: var(--theme-comic-accent);
+  animation: dice-loading-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dice-3d-loading-spinner-ring {
+    animation: none;
+  }
+}
+
+@keyframes dice-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
