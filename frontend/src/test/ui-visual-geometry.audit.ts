@@ -246,7 +246,7 @@ test.describe('cross-page visual and geometry audit (#2043)', () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' })
       await expect(mobileNav).toBeVisible()
       await expect(mobileNav.locator('.nav-item')).toHaveCount(5)
-      await expect(mobileNav.getByRole('link', { name: 'Reading plans page' })).toHaveText('Plans')
+      await expect(mobileNav.getByRole('link', { name: 'Reading Lists page' })).toHaveText('Lists')
       await page.evaluate(async () => { await document.fonts.ready })
 
       const tabs = await mobileNav.locator('.nav-item').evaluateAll(items => items.map(item => {

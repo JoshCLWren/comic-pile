@@ -26,11 +26,12 @@ const DESKTOP_VIEWPORT = { width: 1920, height: 1080 }
 const DESTINATIONS = [
   'Roll page',
   'Queue page',
+  'Reading Lists page',
   'History page',
   'Creators page',
-  'Reading plans page',
-  "What's new page",
-  'Glossary page',
+  'Search page',
+  'Settings page',
+  'More page',
 ]
 
 async function openAuthenticatedDesktop(page: Page): Promise<void> {
@@ -78,9 +79,7 @@ test.describe('Desktop navigation redesign (#1887)', () => {
       expect(fontSize).toBeGreaterThanOrEqual(12)
     }
 
-    // Account controls move into the sidebar footer instead of floating
-    // chrome, so theme switching and logout stay reachable on desktop.
-    await expect(desktopNav.getByRole('group', { name: 'Appearance' })).toBeVisible()
+    // Account controls stay reachable in the sidebar footer.
     await expect(desktopNav.getByRole('button', { name: 'Log out' })).toBeVisible()
   })
 
@@ -112,8 +111,8 @@ test.describe('Desktop navigation redesign (#1887)', () => {
     const desktopNav = page.getByRole('navigation', { name: 'Desktop navigation' })
     await expect(desktopNav).toBeVisible()
 
-    await desktopNav.getByRole('link', { name: 'Glossary page' }).click()
-    await expect(page).toHaveURL(/\/glossary$/)
+    await desktopNav.getByRole('link', { name: 'Search page' }).click()
+    await expect(page).toHaveURL(/\/search$/)
     await desktopNav.getByRole('link', { name: 'Queue page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
 

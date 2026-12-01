@@ -120,16 +120,15 @@ test('renders retained navigation links when authenticated', async () => {
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
-  expect(within(mobileNav).getByRole('link', { name: /reading plans page/i })).toBeInTheDocument()
+  expect(within(mobileNav).getByRole('link', { name: /reading lists page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByText('Roll')).toBeVisible()
   expect(within(mobileNav).getByText('Queue')).toBeVisible()
   expect(within(mobileNav).getByText('History')).toBeVisible()
-  const mobilePlans = within(mobileNav).getByRole('link', { name: /reading plans page/i })
-  expect(mobilePlans).toHaveTextContent('Plans')
-  expect(mobilePlans).toHaveAttribute('href', '/continuity-plans')
-  expect(within(mobileNav).queryByText('Reading plans')).not.toBeInTheDocument()
+  const mobileLists = within(mobileNav).getByRole('link', { name: /reading lists page/i })
+  expect(mobileLists).toHaveTextContent('Lists')
+  expect(mobileLists).toHaveAttribute('href', '/reading-lists')
   const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
-  expect(within(desktopNav).getByRole('link', { name: /reading plans page/i })).toHaveTextContent('Reading plans')
+  expect(within(desktopNav).getByRole('link', { name: /reading lists page/i })).toHaveTextContent('Reading Lists')
   expect(within(mobileNav).queryByText('Crossovers')).not.toBeInTheDocument()
   expect(within(mobileNav).getByText('More')).toBeVisible()
   expect(within(mobileNav).queryByRole('link', { name: /analytics page/i })).not.toBeInTheDocument()
@@ -139,14 +138,21 @@ test.each([
   ['/', 'Roll page'],
   ['/queue', 'Queue page'],
   ['/history', 'History page'],
-  ['/continuity-plans', 'Reading plans page'],
-  ['/reading-lists', 'Reading plans page'],
+  ['/reading-lists', 'Reading Lists page'],
 ])('marks the correct mobile link as current on %s', async (path, name) => {
   renderWithAuth(path)
   const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i })
   const activeLink = within(mobileNav).getByRole('link', { name })
   expect(activeLink).toHaveAttribute('aria-current', 'page')
   expect(activeLink).toHaveClass('active')
+  expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(1)
+})
+
+test('marks More as active on continuity plans routes', async () => {
+  renderWithAuth('/continuity-plans')
+  const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i })
+  const moreButton = within(mobileNav).getByRole('button', { name: /more pages/i })
+  expect(moreButton).toHaveClass('active')
   expect(mobileNav.querySelectorAll('.nav-item.active')).toHaveLength(1)
 })
 
@@ -279,77 +285,48 @@ test('falls back to an empty username when the user profile omits it', async () 
   expect(screen.queryByText('testuser')).not.toBeInTheDocument()
 })
 
-test('renders all secondary nav links inline on a desktop viewport', async () => {
+test('renders desktop navigation sections on a desktop viewport', async () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
-  window.matchMedia = vi.fn((query: string) =>
-    cast<MediaQueryList>({
-      matches: query.includes('min-width: 1024px'),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-    }),
-  )
+  window.matchMedia = vi.fn((query: string) => {
+    if (query === '(max-width: 767px)') return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
+    if (query.includes('min-width: 768px') && query.includes('max-width')) return cast<MediaQueryList>({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })
+    if (query.includes('min-width: 1024px')) return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
+    return cast<MediaQueryList>({ matches: true, addListener: vi.fn(), removeListener: vi.fn() })
+  })
   window.dispatchEvent(new Event('resize'))
   renderWithAuth()
 
+  const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
   await waitFor(() => {
-    const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
     expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   })
-  const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
   expect(within(desktopNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
+  expect(within(desktopNav).getByRole('link', { name: /reading lists page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
-  expect(within(desktopNav).getByRole('link', { name: /reading plans page/i })).toBeInTheDocument()
-  expect(within(desktopNav).queryByRole('link', { name: /crossovers page/i })).not.toBeInTheDocument()
-  expect(within(desktopNav).getByRole('link', { name: /what's new page/i })).toBeInTheDocument()
-  expect(within(desktopNav).getByRole('link', { name: /glossary page/i })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /more pages/i })).not.toBeInTheDocument()
+  expect(within(desktopNav).getByRole('link', { name: /creators page/i })).toBeInTheDocument()
+  expect(within(desktopNav).getByRole('link', { name: /search page/i })).toBeInTheDocument()
+  expect(within(desktopNav).getByRole('link', { name: /settings page/i })).toBeInTheDocument()
+  expect(within(desktopNav).getByRole('link', { name: /more page/i })).toBeInTheDocument()
+  expect(within(desktopNav).queryByRole('button', { name: /more pages/i })).not.toBeInTheDocument()
 })
 
-test('shows Identity Inbox in desktop navigation when total is greater than 0', async () => {
-  mockIdentityInboxList.mockResolvedValueOnce({ items: [{ mapping_id: 1, issue_id: 10, thread_id: 100, thread_title: 'Test', issue_number: '1', status: 'unresolved', provider: null, source_entry_summary: 'Test', why_stopped: 'None', candidates: [], created_at: null, updated_at: null }], total: 1, offset: 0, limit: 1 })
+test('shows Identity Inbox in More menu when total is greater than 0', async () => {
+  mockIdentityInboxList.mockResolvedValue({ items: [{ mapping_id: 1, issue_id: 10, thread_id: 100, thread_title: 'Test', issue_number: '1', status: 'unresolved', provider: null, source_entry_summary: 'Test', why_stopped: 'None', candidates: [], created_at: null, updated_at: null }], total: 1, offset: 0, limit: 1 })
   renderWithAuth()
-
-  await waitFor(() => {
-    const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
-    expect(within(desktopNav).getByRole('link', { name: /identity inbox page/i })).toBeInTheDocument()
-  })
-})
-
-test('hides Identity Inbox from desktop navigation when total is 0', async () => {
-  mockIdentityInboxList.mockResolvedValueOnce({ items: [], total: 0, offset: 0, limit: 1 })
-  renderWithAuth()
-
-  await waitFor(() => {
-    const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
-    expect(within(desktopNav).queryByRole('link', { name: /identity inbox page/i })).not.toBeInTheDocument()
-  })
-})
-
-test('shows Identity Inbox in mobile More menu when total is greater than 0', async () => {
-  mockIdentityInboxList.mockResolvedValueOnce({ items: [{ mapping_id: 1, issue_id: 10, thread_id: 100, thread_title: 'Test', issue_number: '1', status: 'unresolved', provider: null, source_entry_summary: 'Test', why_stopped: 'None', candidates: [], created_at: null, updated_at: null }], total: 1, offset: 0, limit: 1 })
-  renderWithAuth()
-
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: /more pages/i })).toBeInTheDocument()
-  })
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: /more pages/i }))
 
+  await user.click(await screen.findByRole('button', { name: /more pages/i }))
   await waitFor(() => {
     expect(screen.getByRole('link', { name: /identity inbox page/i })).toBeInTheDocument()
   })
 })
 
-test('hides Identity Inbox from mobile More menu when total is 0', async () => {
+test('hides Identity Inbox from More menu when total is 0', async () => {
   mockIdentityInboxList.mockResolvedValueOnce({ items: [], total: 0, offset: 0, limit: 1 })
   renderWithAuth()
-
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: /more pages/i })).toBeInTheDocument()
-  })
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: /more pages/i }))
 
+  await user.click(await screen.findByRole('button', { name: /more pages/i }))
   await waitFor(() => {
     expect(screen.queryByRole('link', { name: /identity inbox page/i })).not.toBeInTheDocument()
   })
@@ -358,9 +335,10 @@ test('hides Identity Inbox from mobile More menu when total is 0', async () => {
 test('hides Identity Inbox on status query error', async () => {
   mockIdentityInboxList.mockRejectedValueOnce(new Error('network error'))
   renderWithAuth()
+  const user = userEvent.setup()
 
+  await user.click(await screen.findByRole('button', { name: /more pages/i }))
   await waitFor(() => {
-    const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
-    expect(within(desktopNav).queryByRole('link', { name: /identity inbox page/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /identity inbox page/i })).not.toBeInTheDocument()
   })
 })
