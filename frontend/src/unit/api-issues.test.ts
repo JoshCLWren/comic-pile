@@ -38,7 +38,7 @@ it('migrates a thread through scoped v2 issue resources', async () => {
   expect(client.post).toHaveBeenNthCalledWith(2, '/v2/issue-read-markers', {
     issue_ids: issues.slice(0, 7).map((issue) => issue.id),
   })
-  expect(client.get).toHaveBeenCalledWith('/v1/threads/42')
+  expect(client.get).toHaveBeenCalledWith('/v2/threads/42')
   // Reading progress, queue position and next-unread state come from the
   // server-owned v2 writes; the client never stores its own pointer.
   expect(thread).toEqual(updatedThread)
@@ -120,7 +120,7 @@ it('splits large migrations into server-bounded create ranges', async () => {
   expect(client.post).toHaveBeenNthCalledWith(15, '/v2/issue-read-markers', {
     issue_ids: second.slice(200).map((issue) => issue.id),
   })
-  expect(client.get).toHaveBeenCalledWith('/v1/threads/42')
+  expect(client.get).toHaveBeenCalledWith('/v2/threads/42')
 })
 
 it('rejects unbounded migration input before making any request', async () => {

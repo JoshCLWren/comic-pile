@@ -468,61 +468,55 @@ async fn repeated_queue_reads_are_stable_and_share_membership_with_totals() {
     let first = seed_thread(&ctx, ctx.user_id, "First").await;
     let second = seed_thread(&ctx, ctx.user_id, "Second").await;
     let uri = "/api/v2/threads?sort=position&page_size=50";
-
-    let mut baseline: Option<(Vec<i64>, i64, i64)> = None;
+    let snap = |b: &Value| -> (Vec<i64>, i64, i64) {
+        let ids = b["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_i64().unwrap())
+            .collect();
+        (
+            ids,
+            b["active_count"].as_i64().unwrap(),
+            b["filtered_count"].as_i64().unwrap(),
+        )
+    };
+    let mut baseline = None;
     for _ in 0..3 {
         let (status, body) = call(&ctx, "GET", uri, None).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
-        let ids = body["threads"]
-            .as_array()
-            .expect("threads array")
-            .iter()
-            .map(|row| row["id"].as_i64().expect("thread id"))
-            .collect::<Vec<_>>();
-        let snapshot = (
-            ids,
-            body["active_count"].as_i64().expect("active_count"),
-            body["filtered_count"].as_i64().expect("filtered_count"),
-        );
-        match &baseline {
-            None => baseline = Some(snapshot),
-            Some(expected) => assert_eq!(
-                &snapshot, expected,
-                "read-only revisit changed Queue membership, order or totals"
-            ),
+        let got = snap(&body);
+        if let Some(exp) = &baseline {
+            assert_eq!(&got, exp);
+        } else {
+            baseline = Some(got);
         }
     }
-    let baseline = baseline.expect("at least one read");
-    assert_eq!(baseline.0, vec![first as i64, second as i64]);
-    assert_eq!(baseline.1, 2);
-    assert_eq!(baseline.2, 2);
-
-    // Leave the row active but outside the queue: the list and both totals
-    // must agree that it is not a member.
+    assert_eq!(baseline.unwrap(), (vec![first as i64, second as i64], 2, 2));
     let conn = ctx.state.pool.get().await.unwrap();
-    let updated = conn
-        .execute(
-            "UPDATE threads SET queue_position = 0 WHERE id = $1",
-            &[&second],
-        )
-        .await
-        .unwrap();
-    assert_eq!(updated, 1);
+    conn.execute(
+        "UPDATE threads SET queue_position = 0 WHERE id = $1",
+        &[&second],
+    )
+    .await
+    .unwrap();
     drop(conn);
-
     let (status, body) = call(&ctx, "GET", uri, None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids = body["threads"]
-        .as_array()
-        .expect("threads array")
-        .iter()
-        .map(|row| row["id"].as_i64().expect("thread id"))
-        .collect::<Vec<_>>();
+    assert_eq!(snap(&body), (vec![first as i64], 1, 1));
+}
+
+#[tokio::test]
+async fn get_thread_detail_v2_returns_owner_scoped_contract() {
+    let ctx = setup("v2getdetail").await;
+    let t = seed_thread(&ctx, ctx.user_id, "Saga").await;
+    let c = ctx.state.pool.get().await.unwrap();
+    c.execute("WITH i AS (INSERT INTO issues (thread_id,issue_number,status,created_at,position) VALUES ($1,'1','unread',NOW(),1) RETURNING id) UPDATE threads SET is_blocked=true,next_unread_issue_id=(SELECT id FROM i) WHERE id=$1", &[&t]).await.unwrap();
+    let (s, b) = call(&ctx, "GET", &format!("/api/v2/threads/{t}"), None).await;
     assert_eq!(
-        ids,
-        vec![first as i64],
-        "non-queued active row must not render"
+        (s, b["is_blocked"].as_bool()),
+        (StatusCode::OK, Some(false))
     );
-    assert_eq!(body["active_count"].as_i64(), Some(1));
-    assert_eq!(body["filtered_count"].as_i64(), Some(1));
+    let (s, _) = call(&ctx, "GET", "/api/v2/threads/999999", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }

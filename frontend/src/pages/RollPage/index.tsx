@@ -469,6 +469,8 @@ export default function RollPage() {
   // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
   // nulls `rolledResult`, so the die falls back to its idle state.
   const hasRolled = state.rolledResult != null
+  const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
+  const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
  
   if (isBootstrapLoading && !bootstrap && !isBootstrapError) {
     // A timed-out bootstrap stays pending through the shared retry policy
@@ -537,11 +539,10 @@ export default function RollPage() {
   }
 
   return (
-    // The shell owns viewport padding and bottom-nav clearance. Roll fills the
-    // remaining dynamic viewport so the measured die stage cannot create a
-    // manufactured second screen; genuinely short/zoomed states still scroll
-    // naturally inside this region (issues #6027/#6045).
-    <div className="flex h-[calc(100dvh-8rem)] min-h-0 flex-col overflow-y-auto md:h-[calc(100dvh-3rem)]">
+    // The shell owns the content box (dynamic viewport minus bottom nav and
+    // safe-area insets), so Roll fills it instead of guessing a remainder.
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:h-[calc(100dvh-3rem)]">
+      <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
       <RollHeader
         bootstrap={bootstrap}
         currentDie={selectedDie}
