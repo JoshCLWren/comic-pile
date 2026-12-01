@@ -526,6 +526,38 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 
+  it('resumes the idle showcase when the spin command clears after a settle', () => {
+    const frames = frameDriver()
+    const onSettled = vi.fn()
+    const { container, rerender, unmount } = render(
+      <Dice3D
+        sides={6}
+        value={1}
+        isRolling
+        onSettled={onSettled}
+        spin={{ token: 91, face: 4, issueId: 4004, threadId: 9 }}
+      />,
+    )
+    frames.tick(1000)
+    frames.tick(1500)
+    for (let at = 1600; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) frames.tick(at)
+
+    const root = container.querySelector('.dice-3d')
+    expect(onSettled).toHaveBeenCalledWith(91, 4)
+    expect(root).toHaveAttribute('data-motion', 'settled')
+    expect(root).toHaveAttribute('data-settled-face', '4')
+
+    // Cancelling the offer clears the spin; the die returns to its idle tour.
+    rerender(<Dice3D sides={6} value={1} isRolling={false} onSettled={onSettled} spin={null} />)
+    expect(root).toHaveAttribute('data-motion', 'idle')
+    expect(root).not.toHaveAttribute('data-settled-face')
+
+    const idleY = diceMock.lastMesh?.rotation.y ?? 0
+    frames.tick(6000)
+    expect(diceMock.lastMesh?.rotation.y).not.toBe(idleY)
+    unmount()
+  })
+
   it('rocks an idle coin on renderer time without letting it drift away from its face', () => {
     const frames = frameDriver()
     const { container, unmount } = render(<Dice3D sides={2} value={1} />)
