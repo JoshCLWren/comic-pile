@@ -820,6 +820,7 @@ export default function RollPage() {
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
+          candidateCards={scopedIssueCards?.items ?? null}
           pendingThreadId={bootstrap.pending_thread_id}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
           onAction={actions.handleAction}

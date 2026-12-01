@@ -242,6 +242,13 @@ behaviors:
     status: covered
     specs: ["issue-6045-roll-stage-geometry.spec.ts"]
 
+  - id: ROLL-011
+    area: roll
+    behavior: "Every Roll candidate has exactly one activation target that opens the shared exact-issue action surface without rolling or writing"
+    priority: P1
+    status: covered
+    specs: ["issue-6032-unified-roll-actions.spec.ts"]
+
   - id: REG-001
     area: regression
     behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"

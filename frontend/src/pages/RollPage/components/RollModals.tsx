@@ -5,15 +5,13 @@ import MigrationDialog from '../../../components/MigrationDialog'
 import SimpleMigrationDialog from '../../../components/SimpleMigrationDialog'
 import ShuffleQueueDialog from '../../QueuePage/ShuffleQueueDialog'
 import { DICE_LADDER } from '../../../components/diceLadder'
-import {
-  canSnoozeSeries,
-  SNOOZE_REQUIRES_PENDING_SERIES_REASON,
-} from '../../../components/snoozeAvailability'
 import type { Thread, ThreadListItem } from '../../../types'
 import type { RollBootstrapThread } from '../../../types/rollBootstrap'
 import type { RatingThread } from '../types'
 import { buildManualPickerOptions } from '../manualPickerOptions'
 import { ManualPickerSearch } from './ManualPickerSearch'
+import { RollCandidateActionsModal } from './RollCandidateActionsModal'
+import type { IssueCard } from '../../../services/issueCardsApi'
 
 interface SetCurrentIssueModalProps {
   onSubmit: (issueNumber: string) => Promise<void>
@@ -112,6 +110,8 @@ interface RollModalsProps {
   setDiePending: boolean
   isActionSheetOpen: boolean
   selectedThread: RollBootstrapThread | null
+  /** Already-loaded card projections; the inspected candidate reuses its own row. */
+  candidateCards?: readonly IssueCard[] | null
   /**
    * The reading session's pending thread. The native Roll offer acts on this
    * thread, so the action sheet's Snooze entry is only available for it.
@@ -164,6 +164,7 @@ export function RollModals({
   setDiePending,
   isActionSheetOpen,
   selectedThread,
+  candidateCards = null,
   pendingThreadId,
   onCloseActionSheet,
   onAction,
@@ -177,15 +178,6 @@ export function RollModals({
   shuffleError,
   seriesCount,
 }: RollModalsProps) {
-  const actionSheetThreadIsSnoozed =
-    snoozedThreads.some((thread) => thread.id === selectedThread?.id) ?? false
-  const actionSheetSnoozeDisabled =
-    selectedThread === null ||
-    !canSnoozeSeries({
-      threadId: selectedThread.id,
-      isSnoozed: actionSheetThreadIsSnoozed,
-      pendingThreadId,
-    })
   // Issue #3704: same-named series need disambiguating progress detail in the
   // manual pick, and each eligible unique thread renders exactly once.
   const pickerOptions = useMemo(() => {
@@ -294,72 +286,15 @@ export function RollModals({
         ) : null}
       </Modal>
 
-      <Modal
+      <RollCandidateActionsModal
         isOpen={isActionSheetOpen}
-        title={selectedThread?.title ?? ''}
+        thread={selectedThread}
+        candidateCards={candidateCards}
+        pendingThreadId={pendingThreadId}
+        snoozedThreads={snoozedThreads}
         onClose={onCloseActionSheet}
-      >
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => onAction('read')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
-          >
-            <span className="text-lg">📖</span>
-            <span>Read Now</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction('set-current-issue')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
-          >
-            <span className="text-lg">🎯</span>
-            <span>Set Current Issue</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction('move-front')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
-          >
-            <span className="text-lg">⬆️</span>
-            <span>Move to Front</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction('move-back')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
-          >
-            <span className="text-lg">⬇️</span>
-            <span>Move to Back</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction('snooze')}
-            disabled={actionSheetSnoozeDisabled}
-            title={
-              actionSheetSnoozeDisabled
-                ? SNOOZE_REQUIRES_PENDING_SERIES_REASON
-                : undefined
-            }
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--theme-bg-panel)]"
-          >
-            <span className="text-lg">
-              {actionSheetThreadIsSnoozed ? '🔔' : '😴'}
-            </span>
-            <span>
-              {actionSheetThreadIsSnoozed ? 'Unsnooze' : 'Snooze'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction('edit')}
-            className="w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3"
-          >
-            <span className="text-lg">✏️</span>
-            <span>Edit Series</span>
-          </button>
-        </div>
-      </Modal>
+        onAction={onAction}
+      />
 
       {isSetCurrentIssueOpen && selectedThread && (
         <Modal
