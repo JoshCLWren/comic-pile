@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { threadsApi } from '../../services/api-threads'
 import type { RollBootstrapResponse } from '../../types/rollBootstrap'
+import { removeRollSnooze } from '../../services/api-roll'
 import { invalidateAfterUndo } from '../../query/cacheEffects'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { ThreadMetadata } from './types'
@@ -90,6 +91,10 @@ export function useRollPageHandlers({
       // one the reader asked for, and keeping a "you just rated" prompt up
       // over a state where the rating no longer exists is the stale read #3194.
       rating.clearLastRated()
+      // Rating below the threshold wrote a browser snooze for this series; the
+      // undone rating no longer justifies it, and the snooze count is what
+      // drives the pool offset at the d20 cap (#6026).
+      if (rated.threadId != null) removeRollSnooze(rated.threadId)
       await invalidateAfterUndo(queryClient)
     } catch (error) {
       console.error('Undo failed:', error)
