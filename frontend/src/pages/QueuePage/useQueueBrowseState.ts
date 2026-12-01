@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { QueueSortBy } from './useQueueFilters'
 
-const STORAGE_KEY = 'comic-pile:queue-browse-state'
+const SORT_KEY = 'comic-pile:queue-browse-sort'
+const SEARCH_KEY = 'comic-pile:queue-browse-search'
 const SORT_VALUES: readonly QueueSortBy[] = ['position', 'alphabetical', 'created']
 
 interface QueueBrowseState {
@@ -11,27 +12,14 @@ interface QueueBrowseState {
 
 const DEFAULT_STATE: QueueBrowseState = { sortBy: 'position', searchQuery: '' }
 
-function isSortBy(value: unknown): value is QueueSortBy {
-  return typeof value === 'string' && SORT_VALUES.some((sort) => sort === value)
-}
-
 function readState(): QueueBrowseState {
-  if (typeof sessionStorage === 'undefined') {
-    return DEFAULT_STATE
-  }
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      return DEFAULT_STATE
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) {
-      return DEFAULT_STATE
-    }
-    const { sortBy, searchQuery } = parsed as Record<string, unknown>
+    // Parse at the storage boundary: values are plain strings, and an unknown
+    // sort token falls back to the default instead of reaching the query.
+    const storedSort = sessionStorage.getItem(SORT_KEY)
     return {
-      sortBy: isSortBy(sortBy) ? sortBy : DEFAULT_STATE.sortBy,
-      searchQuery: typeof searchQuery === 'string' ? searchQuery : DEFAULT_STATE.searchQuery,
+      sortBy: SORT_VALUES.find((sort) => sort === storedSort) ?? DEFAULT_STATE.sortBy,
+      searchQuery: sessionStorage.getItem(SEARCH_KEY) ?? DEFAULT_STATE.searchQuery,
     }
   } catch {
     return DEFAULT_STATE
@@ -39,11 +27,9 @@ function readState(): QueueBrowseState {
 }
 
 function writeState(state: QueueBrowseState): void {
-  if (typeof sessionStorage === 'undefined') {
-    return
-  }
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    sessionStorage.setItem(SORT_KEY, state.sortBy)
+    sessionStorage.setItem(SEARCH_KEY, state.searchQuery)
   } catch {
     // Storage may be unavailable (private mode); restoration is best-effort.
   }

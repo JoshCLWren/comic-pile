@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useQueueBrowseState } from '../pages/QueuePage/useQueueBrowseState'
 
-const KEY = 'comic-pile:queue-browse-state'
+const SORT_KEY = 'comic-pile:queue-browse-sort'
 
 describe('useQueueBrowseState', () => {
   beforeEach(() => {
@@ -38,14 +38,10 @@ describe('useQueueBrowseState', () => {
     expect(second.result.current.searchQuery).toBe('')
   })
 
-  it('ignores malformed or unknown stored values', () => {
-    sessionStorage.setItem(KEY, JSON.stringify({ sortBy: 'bogus', searchQuery: 42 }))
+  it('ignores unknown stored sort values', () => {
+    sessionStorage.setItem(SORT_KEY, 'bogus')
     const { result } = renderHook(() => useQueueBrowseState())
     expect(result.current.sortBy).toBe('position')
     expect(result.current.searchQuery).toBe('')
-
-    sessionStorage.setItem(KEY, '{not json')
-    const again = renderHook(() => useQueueBrowseState())
-    expect(again.result.current.sortBy).toBe('position')
   })
 })
