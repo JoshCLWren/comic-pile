@@ -22,7 +22,8 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, getAuthToken, offerThreadAsPending } from './helpers'
+import { createThread, getAuthToken } from './helpers'
+import { offerThreadAsPending } from './pendingOffer'
 
 const WCAG_MIN_TARGET = 24
 const PRIMARY_TARGET_MIN_HEIGHT = 42

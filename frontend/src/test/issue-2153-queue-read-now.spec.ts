@@ -5,7 +5,8 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, gotoRollPage, waitForQueueReady, SELECTORS, RETIRED_PENDING_HANDOFF } from './helpers'
+import { createThread, gotoRollPage, waitForQueueReady, SELECTORS } from './helpers'
+import { RETIRED_PENDING_HANDOFF } from './pendingOffer'
 
 test.describe('P0 #5525: Queue manual issue reading', () => {
   test('Read & Rate opens the correct issue and saves via direct Rust v2 without a legacy pending handoff', async ({

@@ -2,7 +2,8 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
-import { createThread, getAuthToken, offerThreadAsPending } from './helpers'
+import { createThread, getAuthToken } from './helpers'
+import { offerThreadAsPending } from './pendingOffer'
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {

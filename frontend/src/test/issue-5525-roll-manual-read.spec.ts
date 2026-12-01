@@ -3,7 +3,8 @@
  * These authenticated Chromium paths run with real Rust APIs and test users.
  */
 import { test, expect } from './fixtures'
-import { createThread, gotoRollPage, rollPoolThreadByTitle, RETIRED_PENDING_HANDOFF } from './helpers'
+import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
+import { RETIRED_PENDING_HANDOFF } from './pendingOffer'
 
 test.describe('P0 #5525 Roll manual selection', () => {
   test('Read Now from a die face opens an exact owned issue with no pending offer write', async ({
