@@ -1,0 +1,2 @@
+frontend/src/unit/ComicIssueCard.test.tsx
+709

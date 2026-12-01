@@ -5,18 +5,18 @@
   "description": "Dice-Driven Comic Reading Tracker - Rust + React + TypeScript",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@oxlint/plugins": "1.94.0",
-    "eslint": "^10.15.0",
+    "@oxlint/plugins": "1.95.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
     "htmlhint": "^1.1.5",
     "jiti": "^2.6.1",
-    "oxlint": "1.94.0",
+    "oxlint": "1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "testdriverai": "^7.11.58-test",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "build": "pnpm --filter frontend run build",

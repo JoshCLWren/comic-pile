@@ -47,7 +47,6 @@ GENERATED_PATHS: Final = frozenset(
 REGENERATION_CONTRACT_PATHS: Final = frozenset(
     {
         "docs/API_V1_CANONICAL.md",
-        "docs/api/v1-retirement-allowlist.json",
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
         "tests/test_route_fragment_guard.py",

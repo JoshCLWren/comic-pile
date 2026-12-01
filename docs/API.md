@@ -22,8 +22,9 @@ ReDoc page, or runtime `/openapi.json` endpoint.
 Use these generated and code-coupled sources instead of a hand-maintained route
 table:
 
-1. `native/roll-service/src/lib.rs` and `api/native_api.rs` — the actual Axum
-   route registries and Vercel entrypoint.
+1. `native/roll-service/src/routes/<family>.rs` (inner router `mount` and Vercel
+   allowlist `ingress` per family) plus `api/native_api.rs` (the Vercel entrypoint
+   and its few non-dispatch exceptions) — the actual Axum route registries.
 2. `native/contracts/v2-runtime.openapi.json` — the native runtime contract.
 3. `native/contracts/same-path-runtime.openapi.json` — native operations that
    intentionally retain v1 or unversioned method/path contracts.
@@ -171,17 +172,18 @@ rating steps use the 4.0 threshold. See
 ## Regeneration and validation
 
 ```sh
-cargo run --locked -p comicpile-roll-service --example v2_openapi \
-  > native/contracts/v2-runtime.openapi.json
-cargo run --locked -p comicpile-roll-service --example same_path_openapi \
-  > native/contracts/same-path-runtime.openapi.json
-node scripts/export_openapi_schema.mjs
-node scripts/generate_openapi_types.mjs
-node scripts/generate_openapi_types.mjs --check
+node scripts/generate_api_artifacts.mjs             # Rust contracts + schema + types + client
+node scripts/generate_api_artifacts.mjs --contracts # Rust stage only
+node scripts/generate_api_artifacts.mjs --frontend  # Node stage only, from contracts on disk
 ```
 
-Rust drift tests and frontend CI verify the checked-in generated artifacts. Do
-not edit generated JSON or TypeScript directly.
+The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks run
+`generate_api_artifacts.mjs --ensure` (cargo when installed, otherwise the contracts a CI job
+already produced), so a clean checkout builds, typechecks and tests with no manual step.
+
+The generated artifacts are gitignored build outputs. CI generates them and the
+frontend typecheck runs against them. Do not edit or commit generated JSON or
+TypeScript.
 
 ## Recorded reconciliation gaps
 

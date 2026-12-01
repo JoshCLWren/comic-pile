@@ -88,6 +88,7 @@ export default function ReadingListEntryCard({
   const waitText = waitDescription(entry, mode, waitingOn, nameOf)
   // The editor owns the visible-page batch; rows never request metadata separately.
   const resolvedCard = card ?? null
+  const canonicalIssueId = Number.isInteger(entry.issue_id) && entry.issue_id > 0 ? entry.issue_id : null
   return (
                     <li ref={cardRef} tabIndex={cardRef ? -1 : undefined} aria-current={isNextUnread ? "step" : undefined} className={`min-w-0 rounded-xl border p-3 ${isNextUnread ? "border-[var(--theme-continuity-accent)]" : "border-[var(--theme-border)]"}`} data-testid="reading-list-entry">
                       <div className="flex min-w-0 items-start gap-3">
@@ -194,8 +195,9 @@ export default function ReadingListEntryCard({
                       {waitText && <p className={`mt-2 break-words text-xs text-[var(--theme-text-muted)] sm:pl-10 ${expanded ? 'block' : 'hidden sm:block'}`}>{waitText}</p>}
                       {/* Direct reading is separate from staged list edits:
                           reading never commits or discards unsaved edits. */}
+                      {canonicalIssueId != null && (
                       <ComicIssueReadingCard
-                        issueId={entry.issue_id}
+                        issueId={canonicalIssueId}
                         card={resolvedCard}
                         threadTitle={entry.series_name}
                         issueNumber={entry.issue_number}
@@ -203,6 +205,7 @@ export default function ReadingListEntryCard({
                         variant="compact"
                         onMutated={onIssueMutated}
                       />
+                      )}
                     </li>
   )
 }

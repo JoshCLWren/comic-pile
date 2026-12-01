@@ -6,10 +6,10 @@
     "generated_by": "scripts/generate_route_burndown.mjs",
     "issue": 4739,
     "ingress_source": "vercel.json",
-    "total_live_operations": 179,
-    "native_rust": 179,
+    "total_live_operations": 180,
+    "native_rust": 180,
     "python_fastapi": 0,
-    "native_rust_status": 179,
+    "native_rust_status": 180,
     "shadowed_by_rust": 0,
     "live_transitional_python_with_callers": 0,
     "unreferenced_or_orphaned": 0
@@ -2788,6 +2788,17 @@
       ],
       "method": "GET",
       "path": "/api/v2/threads/{thread_id}/readingOrders",
+      "ingress_destination": "/api/native_api.rs",
+      "burndown_status": "native Rust",
+      "verified_against": "vercel.json"
+    },
+    {
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5932,
+      "consumers": [],
+      "method": "POST",
+      "path": "/api/v2/threads/{thread_id}:reactivate",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
