@@ -150,7 +150,7 @@ describe('Queue cover-first gallery', () => {
 
   it('reads a single remaining issue and falls back to position one', () => {
     render(
-      <QueueNextHero thread={thread({ issues_remaining: 1, queue_position: null })} activeCount={1} />,
+      <QueueNextHero thread={thread({ issues_remaining: 1, queue_position: undefined })} activeCount={1} />,
       { wrapper: testWrapper },
     )
     expect(screen.getByText('1 issue remaining')).toBeInTheDocument()
