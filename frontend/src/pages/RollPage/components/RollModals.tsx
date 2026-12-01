@@ -7,11 +7,11 @@ import ShuffleQueueDialog from '../../QueuePage/ShuffleQueueDialog'
 import { DICE_LADDER } from '../../../components/diceLadder'
 import type { Thread, ThreadListItem } from '../../../types'
 import type { RollBootstrapThread } from '../../../types/rollBootstrap'
-import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RatingThread } from '../types'
 import { buildManualPickerOptions } from '../manualPickerOptions'
 import { ManualPickerSearch } from './ManualPickerSearch'
 import { RollCandidateActionsModal } from './RollCandidateActionsModal'
+import type { IssueCard } from '../../../services/issueCardsApi'
 
 interface SetCurrentIssueModalProps {
   onSubmit: (issueNumber: string) => Promise<void>
@@ -110,8 +110,8 @@ interface RollModalsProps {
   setDiePending: boolean
   isActionSheetOpen: boolean
   selectedThread: RollBootstrapThread | null
-  /** Authoritative scoped card already loaded for the selected candidate issue. */
-  selectedIssueCard?: IssueCard | null
+  /** Already-loaded card projections; the inspected candidate reuses its own row. */
+  candidateCards?: readonly IssueCard[] | null
   /**
    * The reading session's pending thread. The native Roll offer acts on this
    * thread, so the action sheet's Snooze entry is only available for it.
@@ -164,7 +164,7 @@ export function RollModals({
   setDiePending,
   isActionSheetOpen,
   selectedThread,
-  selectedIssueCard,
+  candidateCards = null,
   pendingThreadId,
   onCloseActionSheet,
   onAction,
@@ -289,7 +289,7 @@ export function RollModals({
       <RollCandidateActionsModal
         isOpen={isActionSheetOpen}
         thread={selectedThread}
-        issueCard={selectedIssueCard}
+        candidateCards={candidateCards}
         pendingThreadId={pendingThreadId}
         snoozedThreads={snoozedThreads}
         onClose={onCloseActionSheet}

@@ -1,5 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
+import { rememberIssueCover } from '../query/cacheEffects'
 import {
   rollResourcesApi,
   type RollResourcesApi,
@@ -46,7 +48,8 @@ export function useRollIssueCards(
   issueIds: readonly number[],
   api: RollResourcesApi = rollResourcesApi,
 ) {
-  return useQuery({
+  const queryClient = useQueryClient()
+  const cards = useQuery({
     queryKey: queryKeys.roll.issueCards(issueIds),
     queryFn: () => api.issueCards(issueIds),
     enabled: issueIds.length > 0,
@@ -58,6 +61,15 @@ export function useRollIssueCards(
       items: previous.items.filter((card) => issueIds.includes(card.issue_id)),
     }),
   })
+  // #6111: the die board's bounded projection is the first cover source in a
+  // Roll session. Publish it so the rating view, post-rate notice and compact
+  // triggers all reuse those URLs instead of issuing their own card requests.
+  useEffect(() => {
+    for (const card of cards.data?.items ?? []) {
+      rememberIssueCover(queryClient, card.issue_id, card.cover_image_url)
+    }
+  }, [cards.data, queryClient])
+  return cards
 }
 
 /**

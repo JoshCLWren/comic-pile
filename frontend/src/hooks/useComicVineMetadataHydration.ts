@@ -361,13 +361,12 @@ export function useComicVineMetadataHydration({
     await runHydration(true)
   }, [runHydration])
 
-  // A roster-only exact issue gets exactly one awaited hydration on deliberate
-  // open. `needs_hydration` is the server's explicit user-Retry signal and is
-  // intentionally excluded, as are all list/queue/series surfaces.
+  // Missing eligible deep metadata gets one awaited hydration on deliberate
+  // exact-issue open. List/queue/series surfaces remain excluded.
   useEffect(() => {
     if (!enabled || issueId == null || identity == null || metadata == null) return
     if (metadata.creators.length > 0 || outcomeState != null) return
-    if (metadata.metadata_status !== 'not_deep_fetched') return
+    if (metadata.metadata_status !== 'not_deep_fetched' && metadata.metadata_status !== 'needs_hydration') return
     const key = `${issueId}:${identity}`
     if (autoHydrationKeyRef.current === key) return
     autoHydrationKeyRef.current = key

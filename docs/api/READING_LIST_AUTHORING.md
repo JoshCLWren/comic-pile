@@ -85,13 +85,9 @@ Dependencies or change global read state.
 `GET /api/v2/reading-lists/{list_id}/reader` always projects availability from the
 canonical Rust evaluator.
 
-The owner-approved rollout setting (`OPTION_E_ENABLED` truthy plus a non-blank
-`OPTION_E_APPROVED_PREVIEW`, parsed once into `AppState::option_e`) controls several
-Queue/Thread/boundary projections, but current Roll offer/bootstrap behavior is
-not a uniform setting-off fallback. See
-[Reading List runtime](../READING_LIST_RUNTIME.md#owner-approved-rollout-setting)
-for the exact per-surface behavior and recorded discrepancy. Enabling the setting
-is a separate owner-approved operational decision, not an authoring-side flag.
+Queue, Thread, Roll and boundary projections all use the same canonical
+evaluator; there is no rollout setting or stored-flag fallback. See
+[Reading List runtime](../READING_LIST_RUNTIME.md#execution-authority).
 
 ## Frontend authoring flow
 
@@ -103,8 +99,7 @@ Escape returns to search. Enter in the search field with results already visible
 moves focus to the first result without adding an issue or resubmitting. Added
 entries remain unsaved until Save; changing the query hides stale results.
 
-CI runs `pnpm --filter frontend run check:api-types` to enforce schema/client
-freshness. The generator does not read `ENVIRONMENT`; do not claim a test-only
+CI regenerates the gitignored schema/client in `rust-ingress` and typechecks against them. The generator does not read `ENVIRONMENT`; do not claim a test-only
 environment override that the workflow does not set.
 
 See [Reading List runtime](../READING_LIST_RUNTIME.md) for eligibility, blockers,

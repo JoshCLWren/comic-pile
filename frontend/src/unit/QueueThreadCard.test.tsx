@@ -103,7 +103,6 @@ function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListIt
   return {
     id: 1,
     title: 'Test Thread',
-    format: 'Comic',
     issues_remaining: 5,
     total_issues: 10,
     next_unread_issue_number: null,
@@ -332,7 +331,7 @@ describe('QueueThreadCard', () => {
       readingBoundary: {
         thread_id: 1,
         state: 'unavailable',
-        summary: 'Option E is not active for Test Thread.',
+        summary: 'Canonical boundaries are not available for Test Thread.',
         blockers: [],
       },
     })
@@ -667,10 +666,15 @@ describe('QueueThreadCard', () => {
     unmount()
   })
 
-  it('renders format label', () => {
-    const thread = createMockThread({ format: 'Trade Paperback' })
+  it('does not render the retired thread format label', () => {
+    // The stored column is inert; even a legacy response carrying a value must
+    // not surface it in the queue card (#6089).
+    const thread: ThreadListItem & { format: string } = {
+      ...createMockThread({}),
+      format: 'Trade Paperback',
+    }
     renderCard(thread)
-    expect(screen.getByText('Trade Paperback')).toBeInTheDocument()
+    expect(screen.queryByText('Trade Paperback')).not.toBeInTheDocument()
   })
 
   it('renders series metadata for a fully mapped series with year, volume, and publisher', () => {

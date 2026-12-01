@@ -4,6 +4,11 @@
 > below are retained as provenance. Current authority is the
 > [Reading List ADR](READING_LIST_EXECUTION_ADR.md) and
 > [Reading List runtime](READING_LIST_RUNTIME.md).
+>
+> **2026-11 update (#5993):** Unknown-historical prerequisites (`origin=NULL`)
+> remain enforced in canonical execution without fabricated reader origins. The
+> official planner preflight produces a fingerprinted receipt for remaining
+> unknown-provenance prerequisites.
 <!-- docs-path-check: historical -->
 
 **Date:** 2026-09-17  

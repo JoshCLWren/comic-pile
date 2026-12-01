@@ -2,7 +2,7 @@
 /**
  * Final legacy-route guard for the API cutover (#5958).
  *
- * The live route census guards new first-party callers and inner-router
+ * The live route census check (generate_live_route_census.mjs --check) guards new first-party callers and inner-router
  * registrations. This guard covers the remaining deployment surfaces it does
  * not inspect: the separate Vercel ingress router (regenerated in memory from
  * the owned fragments), route-fragment operations, fragment-declared crons and
@@ -20,13 +20,14 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {generateVercel, loadFragmentFiles} from './generate_vercel_routes.mjs';
+import {readIngressRouterSource, readInnerRouterSource} from './route_sources.mjs';
+import {generate as generateCensus} from './generate_live_route_census.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(HERE, '..');
 export const INNER_ROUTER = 'native/roll-service/src/lib.rs';
 export const INGRESS_ROUTER = 'api/native_api.rs';
 export const FRAGMENT_DIR = 'docs/api/route-fragments';
-export const ALLOWLIST = 'docs/api/v1-retirement-allowlist.json';
 export const INFRA_EXEMPTION = 'GET /api/metrics';
 const VERBS = ['get', 'post', 'put', 'patch', 'delete'];
 
@@ -90,14 +91,21 @@ function readJson(root, relative) {
   return JSON.parse(readFileSync(path.join(root, relative), 'utf8'));
 }
 
-/** The curated set of legacy routes still permitted while their owners are open. */
+/**
+ * The legacy routes still permitted while their owners are open.
+ *
+ * Derived in memory from the live router plus the curated dispositions
+ * (docs/api/v1-route-dispositions.json); nothing generated is committed. Only
+ * routes with a specific owner issue are permitted, so a newly registered v1
+ * route without a curated owner fails here.
+ */
 export function allowedLegacyKeys(root) {
-  const allowlist = readJson(root, ALLOWLIST);
-  const entries = Array.isArray(allowlist.entries) ? allowlist.entries : [];
+  const {allowlist} = generateCensus(root);
   return new Set([
     INFRA_EXEMPTION,
-    ...entries
-      .filter(entry => entry && (entry.version === 'v1' || entry.version === 'unversioned'))
+    ...allowlist.entries
+      .filter(entry => (entry.version === 'v1' || entry.version === 'unversioned')
+        && Number.isInteger(entry.owner_issue) && entry.needs_owner_issue === false)
       .map(entry => routeKey(entry.method, entry.path)),
   ]);
 }
@@ -106,15 +114,15 @@ export function allowedLegacyKeys(root) {
  * Validate router, ingress and fragment surfaces.
  *
  * @param {string} root Repository or fixture root.
+ * @param {Set<string>} [allowed] Permitted legacy METHOD/path keys (defaults to the derived allowlist).
  * @returns {string[]} Sorted, human-readable guard violations.
  */
-export function collectViolations(root = DEFAULT_ROOT) {
-  const allowed = allowedLegacyKeys(root);
+export function collectViolations(root = DEFAULT_ROOT, allowed = allowedLegacyKeys(root)) {
   const violations = [];
 
   const routers = [
-    [INNER_ROUTER, parseRegisteredRoutes(readFileSync(path.join(root, INNER_ROUTER), 'utf8'))],
-    [INGRESS_ROUTER, parseRegisteredRoutes(readFileSync(path.join(root, INGRESS_ROUTER), 'utf8'))],
+    [INNER_ROUTER, parseRegisteredRoutes(readInnerRouterSource(root, INNER_ROUTER))],
+    [INGRESS_ROUTER, parseRegisteredRoutes(readIngressRouterSource(root, INGRESS_ROUTER))],
   ];
   const registered = new Map();
   for (const [label, routes] of routers) {

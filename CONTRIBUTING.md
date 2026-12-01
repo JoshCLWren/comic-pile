@@ -111,19 +111,20 @@ application runtime to install.
 
 ### API Development
 
-- HTTP handlers live in `native/roll-service/src/`, registered in
-  `native/roll-service/src/lib.rs` and reached through the Vercel entrypoint
-  `api/native_api.rs`.
+- HTTP handlers live in `native/roll-service/src/`, registered per family in
+  `native/roll-service/src/routes/<family>.rs` (`mount` for the inner router,
+  `ingress` for the Vercel allowlist served by `api/native_api.rs`). Adding a route
+  edits only its family file; `native/roll-service/src/lib.rs`, `native/roll-service/src/routes/mod.rs` and `api/native_api.rs` change
+  only for a brand-new family or a non-dispatch ingress exception.
 - Request/response types are Rust `serde`/`utoipa` DTOs. Generated native contracts
-  are checked in under `native/contracts/`; the merged client contract is
-  `frontend/src/generated/openapi.json`.
+  (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`) and the merged client
+  contract (`frontend/src/generated/`) are gitignored build outputs: never commit them.
 - Database access uses `deadpool-postgres`/`tokio-postgres`; shared pool and SQL
   helpers live in `native/roll-service/src/db.rs`.
 - Add new client resources under `/api/v2/*`. Route ingress is bot-owned
   (`docs/api/route-fragments/*.json`); never hand-edit `vercel.json`.
-- Verify the contract with `pnpm --filter frontend run check:api-types` and
-  `node scripts/export_openapi_schema.mjs --check`, then run the Rust tests for
-  the route module you changed.
+- Regenerate with `node scripts/generate_api_artifacts.mjs` (frontend pnpm hooks do it
+  automatically), then run the Rust tests for the route module you changed.
 
 ### Route fragments and generated routing files
 
@@ -177,6 +178,10 @@ make migrate  # or: cargo run --locked -p comicpile-migrate -- up
 - Do not check in sample data or proprietary content.
 - Do not use in-line comments to disable linting or type checks.
 - Do not narrate your code with comments; prefer clear code and commit messages.
+
+### Source file size limit
+
+Source files must stay at or under 500 lines; `scripts/check_file_size.py` enforces this in CI and `scripts/lint.sh`. Existing oversize files are baselined per file in `.file-size-baseline/` and may not grow. Shrinking never fails the check, and you should not edit records in your PR: caps are lowered post-merge with `python3 scripts/check_file_size.py --lower`. Growth already present on the PR's base branch is allowed; any growth beyond it fails. See AGENTS.md for the full rule and exclusions.
 
 ## Testing guidelines
 

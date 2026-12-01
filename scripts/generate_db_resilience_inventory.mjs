@@ -1,19 +1,24 @@
 #!/usr/bin/env node
 /**
- * Build the #6039 route-family / access-pattern inventory from the live route
- * census. The inventory is coverage evidence, not a new routing source: every
+ * Build the #6039 route-family / access-pattern inventory from the live native
+ * router. The inventory is coverage evidence, not a new routing source: every
  * family must resolve to the one canonical database resilience contract.
  *
- * `--check` verifies the checked-in inventory matches the live census.
+ * The inventory is built in memory from the router and validated by
+ * check_db_resilience_contract.mjs; nothing generated is committed.
  */
+import {readInnerRouterSource} from './route_sources.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 
+import {METHODS as METHOD_ORDER, parseRouterRoutes} from './generate_live_route_census.mjs';
+
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const INVENTORY_PATH = path.join('docs', 'api', 'db-resilience-inventory.json');
-export const CENSUS_PATH = path.join('docs', 'api', 'live-route-census.json');
+/** Label for findings; the inventory is derived in memory and never committed. */
+export const INVENTORY_LABEL = 'db-resilience route-family inventory';
+export const ROUTER_PATH = path.join('native', 'roll-service', 'src', 'lib.rs');
 
 /** Handler-module prefixes grouped by the API families named in #6039. */
 const FAMILY_PREFIXES = [
@@ -147,7 +152,7 @@ export function productionSource(source) {
   return match ? source.slice(0, match.index) : source;
 }
 
-/** Map a census handler module name to candidate src file paths. */
+/** Map a router handler module name to candidate src file paths. */
 function moduleFiles(moduleName, root) {
   if (moduleName === '<inline>') return [path.join(root, 'native', 'roll-service', 'src', 'lib.rs')];
   const src = path.join(root, 'native', 'roll-service', 'src');
@@ -201,16 +206,18 @@ export function observeAccessPatterns(source, file = '') {
 }
 
 /**
- * Build the inventory from the live census.
+ * Build the inventory from the live native router's /api routes.
  *
  * @param {string} root Repository root.
  * @returns {object} Complete inventory document.
  */
 export function buildInventory(root = REPO_ROOT) {
-  const census = JSON.parse(fs.readFileSync(path.join(root, CENSUS_PATH), 'utf8'));
+  const liveRoutes = parseRouterRoutes(readInnerRouterSource(root, ROUTER_PATH))
+    .filter(route => route.path.startsWith('/api/'))
+    .sort((a, b) => (a.path === b.path ? METHOD_ORDER.indexOf(a.method) - METHOD_ORDER.indexOf(b.method) : a.path < b.path ? -1 : 1));
   const families = new Map();
   const modulePatterns = new Map();
-  for (const route of census.routes) {
+  for (const route of liveRoutes) {
     const moduleName = String(route.handler ?? '').split('::')[0];
     if (!modulePatterns.has(moduleName)) {
       const files = moduleFiles(moduleName, root);
@@ -247,7 +254,7 @@ export function buildInventory(root = REPO_ROOT) {
   return {
     schema_version: 2,
     issue: 6039,
-    generated_from: CENSUS_PATH,
+    generated_from: ROUTER_PATH,
     canonical_guarantees: CANONICAL_GUARANTEES,
     documented_equivalents: DOCUMENTED_EQUIVALENTS,
     failure_classification_and_recovery: [
@@ -287,7 +294,7 @@ export function buildInventory(root = REPO_ROOT) {
         };
       }),
     summary: {
-      live_routes: census.routes.length,
+      live_routes: liveRoutes.length,
       covered_routes: Array.from(families.values()).reduce((sum, f) => sum + f.route_count, 0),
       family_count: families.size,
     },
@@ -296,17 +303,5 @@ export function buildInventory(root = REPO_ROOT) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const built = buildInventory();
-  const target = path.join(REPO_ROOT, INVENTORY_PATH);
-  if (process.argv.includes('--check')) {
-    const checkedIn = JSON.parse(fs.readFileSync(target, 'utf8'));
-    if (JSON.stringify(checkedIn) !== JSON.stringify(built)) {
-      console.error('Database resilience inventory is stale; run without --check to regenerate.');
-      process.exitCode = 1;
-    } else {
-      console.log('Database resilience inventory matches the live census.');
-    }
-  } else {
-    fs.writeFileSync(target, `${JSON.stringify(built, null, 2)}\n`);
-    console.log(`Wrote ${INVENTORY_PATH} (${built.summary.covered_routes} routes).`);
-  }
+  console.log(`${INVENTORY_LABEL}: ${built.summary.covered_routes}/${built.summary.live_routes} routes in ${built.summary.family_count} families.`);
 }

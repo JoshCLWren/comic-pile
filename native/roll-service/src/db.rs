@@ -432,20 +432,31 @@ async fn probe(
         }
     }
     let mut pending = Pending(Some(connection));
-    #[cfg(test)]
-    if let Some(fault) = test_faults::next_probe() {
-        return Err(match fault {
-            test_faults::ProbeFault::Stale => DbPhaseError::Transient(DbFailureClass::Probe),
-            test_faults::ProbeFault::Permanent => {
-                DbPhaseError::Permanent(ApiError::database_unavailable())
-            }
-        });
-    }
     // The probe shares the same per-attempt slice as acquisition so a hung
     // socket cannot push recovery past the reserved final slice (#6039 / F1).
+    let probe_budget = db_budget(state).min(attempt_timeout).min(MAX_PROBE_TIMEOUT);
+    #[cfg(test)]
+    if let Some(fault) = test_faults::next_probe() {
+        return match fault {
+            test_faults::ProbeFault::Stale => Err(DbPhaseError::Transient(DbFailureClass::Probe)),
+            test_faults::ProbeFault::Permanent => {
+                Err(DbPhaseError::Permanent(ApiError::database_unavailable()))
+            }
+            // A half-open socket never answers. Run an inert future behind the
+            // exact same deadline as the real driver probe so the bound is
+            // exercised deterministically, without a live TCP proxy or a
+            // wall-clock race against a shared CI runner.
+            test_faults::ProbeFault::Hung => {
+                match tokio::time::timeout(probe_budget, std::future::pending::<()>()).await {
+                    Err(_) => Err(timeout_phase_error("database.probe")),
+                    Ok(()) => Err(DbPhaseError::Transient(DbFailureClass::Probe)),
+                }
+            }
+        };
+    }
     #[allow(clippy::expect_used)]
     let result = tokio::time::timeout(
-        db_budget(state).min(attempt_timeout).min(MAX_PROBE_TIMEOUT),
+        probe_budget,
         pending
             .0
             .as_ref()
@@ -495,11 +506,14 @@ pub(crate) mod test_faults {
         Permanent,
     }
 
-    /// Probe faults mirroring a stale socket and a permanent failure.
+    /// Probe faults mirroring a stale socket, a half-open socket and a
+    /// permanent failure.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum ProbeFault {
         /// Stale/half-open socket; the connection must be discarded.
         Stale,
+        /// A socket that never answers; the per-attempt deadline must bound it.
+        Hung,
         /// Permanent probe failure.
         Permanent,
     }
@@ -948,6 +962,39 @@ mod tests {
         assert_eq!(attempts.load(Ordering::SeqCst), CHECKOUT_ATTEMPTS);
     }
 
+    /// A half-open probe socket must be bounded by the per-attempt deadline and
+    /// discard its physical connection instead of wedging the pool. The injected
+    /// hung future exercises the real `probe` timeout seam deterministically: no
+    /// live TCP proxy and no wall-clock race against a shared CI runner.
+    #[tokio::test]
+    async fn a_hung_probe_is_bounded_and_discards_the_physical_connection() {
+        let state = crate::test_support::test_state(2).await.unwrap();
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        // Warm the single pooled slot so recovery must replace a socket.
+        drop(checkout(&state).await.expect("warm connection"));
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let connection = test_faults::scope(
+            vec![None, None],
+            vec![Some(test_faults::ProbeFault::Hung), None],
+            attempts.clone(),
+            checkout(&state),
+        )
+        .await
+        .expect("a hung probe must be bounded and replaced inside the budget");
+        drop(connection);
+        // One acquisition per attempt: the hung socket was discarded and a
+        // fresh physical connection carried the successful probe.
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+
+        // The discarded slot must not wedge the pool: later checkouts still work.
+        drop(
+            checkout(&state)
+                .await
+                .expect("checkout after a discarded hung connection"),
+        );
+    }
+
     /// A10/A22/A25: a permanent configuration error is reported immediately
     /// and is never retried, even though it shares the retryable 503 envelope.
     #[tokio::test]
@@ -1059,9 +1106,9 @@ mod resilience_matrix_tests {
     const SEED: &str = r#"
         INSERT INTO users (id, username) VALUES (1, 'resilience-reader');
         INSERT INTO threads
-            (id, user_id, title, format, status, issues_remaining, reading_progress,
+            (id, user_id, title, status, issues_remaining, reading_progress,
              queue_position, queue_position_is_manual, is_blocked, total_issues)
-        VALUES (10, 1, 'Resilience run', 'Comic', 'active', 2, 'in_progress', 1,
+        VALUES (10, 1, 'Resilience run', 'active', 2, 'in_progress', 1,
                 false, false, 2);
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (101, 10, '1', 'unread', now(), 1),

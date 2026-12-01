@@ -2,8 +2,35 @@ import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import Dice3D, { getFaceRotation, getProjectedCenterOffsetPx } from '../components/Dice3D'
-import { DEFAULT_DICE_RENDER_CONFIG } from '../components/diceRenderConfig'
+import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
+
+/**
+ * Cover art loads through the authenticated image proxy (#6104). The fake
+ * client resolves synchronously (a minimal thenable) so each test keeps driving
+ * image load/error by hand; the blob URL stands in as the original cover URL.
+ */
+const proxyClient = vi.hoisted(() => ({
+  get: vi.fn(),
+  fail: false,
+}))
+
+vi.mock('../services/httpClient', () => ({
+  defaultHttpClient: () => ({
+    get: (path: string, config: { params: { url: string } }) => {
+      proxyClient.get(path, config)
+      const settled = (onOk: (blob: { coverUrl: string }) => void, onFail: () => void) => {
+        if (proxyClient.fail) onFail()
+        else onOk({ coverUrl: config.params.url })
+      }
+      return {
+        then: (onOk: (blob: { coverUrl: string }) => void) => ({
+          catch: (onFail: () => void) => settled(onOk, onFail),
+        }),
+      }
+    },
+  }),
+}))
 
 const diceMock = vi.hoisted(() => ({
   failRenderer: false,
@@ -15,6 +42,8 @@ const diceMock = vi.hoisted(() => ({
   throwBox: false,
   // SAFETY: hoisted mock accumulator starts empty and is only consumed by assertions that push number[] counts.
   geometryCounts: [] as number[],
+  // UV buffers are captured verbatim so rim sampling can be checked against the painted atlas.
+  uvBuffers: Array.of<ArrayLike<number>>(),
   geometryDisposals: 0,
   materialDisposals: 0,
   // SAFETY: renders only ever call setSize with [width, height] number tuples recorded verbatim.
@@ -65,23 +94,23 @@ vi.mock('three', () => {
     }
     setAttribute(name: string, attribute: BufferAttribute) {
       this.attributes[name] = {
-        // SAFETY: position buffers are always Float32Array in the mocked pipeline; itemSize guards the division.
-        count: name === 'position' ? (attribute.array as Float32Array).length / attribute.itemSize : undefined,
+        count: name === 'position' ? attribute.array.length / attribute.itemSize : undefined,
         getX: () => 0,
         getY: () => 0,
         getZ: () => 0,
       }
       if (name === 'position') diceMock.geometryCounts.push(this.attributes[name].count ?? 0)
+      if (name === 'uv') diceMock.uvBuffers.push(attribute.array)
     }
     setIndex() {}
     computeVertexNormals() {}
     dispose() { diceMock.geometryDisposals += 1 }
   }
   class BufferAttribute {
-    array: unknown
+    array: ArrayLike<number>
     itemSize: number
 
-    constructor(array: unknown, itemSize: number) {
+    constructor(array: ArrayLike<number>, itemSize: number) {
       this.array = array
       this.itemSize = itemSize
     }
@@ -236,7 +265,11 @@ vi.mock('three', () => {
 })
 
 beforeEach(() => {
+  // SAFETY: the fake proxy resolves every request with `{ coverUrl }`, so the blob passed to createObjectURL has that exact field.
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => cast<{ coverUrl: string }>(blob).coverUrl)
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
   diceMock.geometryCounts = []
+  diceMock.uvBuffers = []
   diceMock.geometryDisposals = 0
   diceMock.materialDisposals = 0
   diceMock.setSizeCalls = []
@@ -303,6 +336,77 @@ it('renders a distinct two-faced coin and lands on the correct face', () => {
   rerender(<Dice3D sides={2} value={3} lockMotion />)
   expect(diceMock.lastMesh?.rotation.set).toHaveBeenLastCalledWith(0, 0, 0)
   unmount()
+})
+
+it('paints the approved edge token into the atlas band and samples it on the d2 rim', () => {
+  const config = getDiceRenderConfigForSides(2)
+  type RecordedPaint = { color: string; x: number; y: number; width: number; height: number }
+  const paints: RecordedPaint[] = []
+  type RecordingContext = {
+    fillStyle: string
+    strokeStyle: string
+    lineWidth: number
+    font: string
+    textAlign: string
+    textBaseline: string
+    fillRect: ReturnType<typeof vi.fn>
+    strokeRect: ReturnType<typeof vi.fn>
+    fillText: ReturnType<typeof vi.fn>
+    drawImage: ReturnType<typeof vi.fn>
+  }
+  const context: RecordingContext = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 0,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'top',
+    fillRect: vi.fn((x: number, y: number, width: number, height: number) => {
+      paints.push({ color: context.fillStyle, x, y, width, height })
+    }),
+    strokeRect: vi.fn(),
+    fillText: vi.fn(),
+    drawImage: vi.fn(),
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    cast<CanvasRenderingContext2D>(context),
+  )
+
+  render(<Dice3D sides={2} value={1} lockMotion />)
+
+  const cols = Math.ceil(Math.sqrt(2))
+  const rows = Math.ceil(2 / cols)
+  const canvasWidth = config.tileSize * cols
+  const canvasHeight = config.tileSize * rows
+  // CanvasTexture flips Y: geometry UV (u, v) samples atlas pixel (u*width, (1-v)*height).
+  const colorAt = (u: number, v: number): string | undefined => {
+    const x = u * canvasWidth
+    const y = (1 - v) * canvasHeight
+    let color: string | undefined
+    for (const paint of paints) {
+      if (x >= paint.x && x <= paint.x + paint.width && y >= paint.y && y <= paint.y + paint.height) {
+        color = paint.color
+      }
+    }
+    return color
+  }
+  const uv = diceMock.uvBuffers.at(-1)
+  expect(uv).toBeDefined()
+  const sampled = new Set<string>()
+  for (let index = 0; index < (uv?.length ?? 0); index += 2) {
+    const color = colorAt(uv?.[index] ?? 0, uv?.[index + 1] ?? 0)
+    if (color) sampled.add(color)
+  }
+
+  expect(paints).toContainEqual({
+    color: config.edgeColor,
+    x: 0,
+    y: 0,
+    width: canvasWidth,
+    height: canvasHeight,
+  })
+  expect(sampled.has(config.edgeColor), 'the d2 rim must sample the edge-coloured atlas margin').toBe(true)
+  expect(sampled.has(config.backgroundColor), 'lit faces must still sample the face background').toBe(true)
 })
 
 it('falls back to a six-sided geometry for an unsupported side count', () => {
@@ -524,6 +628,10 @@ function stubDiceImages() {
     naturalHeight = 0
     private _src = ''
     private listeners = new Map<string, Set<() => void>>()
+    dispatchEvent(event: Event) {
+      for (const listener of this.listeners.get(event.type) ?? []) listener()
+      return true
+    }
 
     set src(value: string) {
       this._src = value
@@ -550,6 +658,8 @@ function stubDiceImages() {
   }
 
   vi.stubGlobal('Image', FakeImage)
+  proxyClient.fail = false
+  proxyClient.get.mockClear()
   return { instances }
 }
 
@@ -695,6 +805,30 @@ it('shows numeric face labels during cover loading across denominations', () => 
     expect(diceMock.contextText).toContain('1')
     unmount()
   }
+})
+
+it('fetches covers through the authenticated proxy, never directly from the provider', () => {
+  const images = stubDiceImages()
+  const coverUrl = 'https://comicvine.gamespot.com/a/uploads/scale_large/0/40/1-proxy.jpg'
+  const { unmount } = render(
+    <Dice3D sides={6} value={1} faceArt={[{ face: 1, issueId: 0, threadId: 1, coverUrl, identityLabel: 'Fixture issue #0' }]} />,
+  )
+  expect(proxyClient.get).toHaveBeenCalledWith('/v2/images/proxy', expect.objectContaining({
+    params: { url: coverUrl.replace('scale_large', 'scale_small') },
+    responseType: 'blob',
+  }))
+  expect(images.instances[0]?.crossOrigin).toBe('')
+  unmount()
+})
+
+it('keeps the numeric face when the proxy fetch fails', () => {
+  stubDiceImages()
+  proxyClient.fail = true
+  const { unmount } = render(
+    <Dice3D sides={6} value={1} faceArt={[{ face: 1, issueId: 0, threadId: 1, coverUrl: 'https://comicvine.gamespot.com/a/uploads/x/fail.jpg', identityLabel: 'Fixture issue #0' }]} />,
+  )
+  expect(diceMock.drawImageCalls).toHaveLength(0)
+  unmount()
 })
 
 it('replaces artwork and disposes the previous GPU texture', () => {

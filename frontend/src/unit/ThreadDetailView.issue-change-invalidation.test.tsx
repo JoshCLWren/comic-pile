@@ -91,7 +91,7 @@ beforeEach(() => {
   mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   // SAFETY: the stubbed thread supplies only the fields this view reads
   mockedThreadsApiGet.mockResolvedValue({
-    id: 1, title: 'Saga', format: 'Comics', issues_remaining: 5, queue_position: 1,
+    id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
     status: 'active', total_issues: 10, next_unread_issue_number: '1', notes: null,
   } as never)
   mockedIssuesApiList.mockResolvedValue({ issues: [], next_page_token: null, total_count: 0, page_size: 100 })

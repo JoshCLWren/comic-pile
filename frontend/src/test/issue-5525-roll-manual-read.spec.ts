@@ -14,7 +14,6 @@ test.describe('P0 #5525 Roll manual selection', () => {
     const title = 'Manual Roll Face'
     await createThread(page, {
       title,
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
@@ -29,11 +28,8 @@ test.describe('P0 #5525 Roll manual selection', () => {
     })
 
     await rollPoolThreadByTitle(page, title).click()
-    const actions = page.getByRole('dialog')
-    await expect(actions).toBeVisible()
-    // The die face opens the shared exact-issue action surface. The full-page
-    // manual reader requires a second, explicit Read Now action (#5525, #6032).
-    await actions.getByRole('button', { name: /^Read now$/i }).click()
+    const actionSheet = page.getByRole('dialog')
+    await actionSheet.getByRole('button', { name: 'Read Now' }).click()
     const manualCard = page.getByTestId('direct-read-issue-panel')
     await expect(manualCard).toBeVisible()
     await expect(page.getByTestId('roll-workspace').getByTestId('rating-pillars-grid')).toBeVisible()
@@ -55,7 +51,6 @@ test.describe('P0 #5525 Roll manual selection', () => {
     const title = 'Independent Manual Pick'
     await createThread(page, {
       title,
-      format: 'Comic',
       issues_remaining: 2,
       total_issues: 2,
     })
@@ -74,9 +69,6 @@ test.describe('P0 #5525 Roll manual selection', () => {
     await picker.getByRole('combobox', { name: 'Series' }).fill(title)
     await picker.getByRole('option', { name: new RegExp(title) }).click()
     await picker.getByRole('button', { name: 'Open issue card' }).click()
-    const actions = page.getByRole('dialog', { name: new RegExp(title) })
-    await expect(actions).toBeVisible()
-    await actions.getByRole('button', { name: /^Read now$/i }).click()
     const card = page.getByTestId('direct-read-issue-panel')
     await expect(card.getByTestId('comic-header-title')).toContainText('#1')
     await expect(card.getByTestId('rating-pillars-grid')).toBeVisible()

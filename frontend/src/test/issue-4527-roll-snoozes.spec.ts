@@ -7,7 +7,7 @@ for (const count of [1, 25]) {
     let pending = 1
     let resets = 0
     const thread = (id: number) => ({
-      id, title: `Daily Comic ${id}`, format: 'Comic', tags: [],
+      id, title: `Daily Comic ${id}`, tags: [],
       issues_remaining: 2, queue_position: id, issue_id: id * 10,
       issue_number: '1', next_issue_id: id * 10, next_issue_number: '1',
       total_issues: 2, reading_progress: null,
@@ -112,27 +112,28 @@ for (const count of [1, 25]) {
     } else {
       await expect(page.getByTestId('comic-header-title')).toContainText('Daily Comic 2')
       await page.getByRole('button', { name: 'Cancel roll', exact: true }).click()
-      const pool = page.locator('[data-roll-pool]')
-      await expect(pool).toBeVisible()
-      // The cover-first face carries the series identity in its accessible
-      // name, not as standalone text; assert the face, not a text node.
-      await expect(pool.getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
-      await expect(pool.getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+      await expect(page.locator('[data-roll-pool]')).toBeVisible()
+      // Eligible faces now live in the compact picker (#6045). The snoozed
+      // series stays out of the authoritative mapping on every rehydration.
+      const checkFaces = async (target: typeof page) => {
+        await target.getByTestId('roll-candidates-trigger').click()
+        const dialog = target.getByTestId('roll-candidates-dialog')
+        await expect(dialog.getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
+        await expect(dialog.getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+        await target.keyboard.press('Escape')
+      }
+      await checkFaces(page)
       await page.reload()
       await expect(page.locator('[data-roll-pool]')).toBeVisible()
-      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
-      // After reload the committed d20 and its snoozed-cookie pool must survive.
-      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+      await checkFaces(page)
 
-      // The same browser context owns the cookie in another tab. Verify the
-      // mobile gallery as well as the desktop board after that reload.
+      // The same browser context owns the cookie in another tab. The hero die
+      // and the picker replace the retired mobile gallery and desktop board.
       const secondTab = await page.context().newPage()
       await secondTab.setViewportSize({ width: 390, height: 844 })
       await secondTab.goto('/')
-      await expect(secondTab.locator('[data-roll-pool]')).toBeVisible()
-      await expect(secondTab.getByTestId('roll-mobile-gallery')).toBeVisible()
-      await expect(secondTab.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
-      await expect(secondTab.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+      await expect(secondTab.getByTestId('roll-stage')).toBeVisible()
+      await checkFaces(secondTab)
       await secondTab.close()
 
       // Same browser session, different route: the cookie-owned snooze must
@@ -140,8 +141,7 @@ for (const count of [1, 25]) {
       await page.goto('/queue')
       await page.goto('/')
       await expect(page.locator('[data-roll-pool]')).toBeVisible()
-      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face \d+: Daily Comic 1,/ })).toHaveCount(0)
-      await expect(page.locator('[data-roll-pool]').getByRole('button', { name: /Die face 20: Daily Comic 21,/ })).toBeAttached()
+      await checkFaces(page)
     }
   })
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { buildD10Faces } from './d10Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import ImageWithLoading from './ImageWithLoading'
+import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { getWinningDiceFaceArt } from './diceFaceArt'
 import {
   buildNumberNormals,
@@ -72,6 +73,7 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     textColor,
     borderColor,
     backgroundColor,
+    edgeColor,
     fontFamily,
     fontWeight,
     triangleUvRadius,
@@ -87,6 +89,10 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
   const canvas = document.createElement('canvas')
   const cols = Math.ceil(Math.sqrt(maxNumber))
   const rows = Math.ceil(maxNumber / cols)
+  // Every tile keeps an unpainted margin outside the face UV inset. That
+  // margin is the canonical edge material sampled by the d2 rim; keep a thin
+  // margin even if a custom render config asks for no UV inset.
+  const faceInset = Math.max(uvInset, 0.01)
 
   canvas.width = tileSize * cols;
   canvas.height = tileSize * rows;
@@ -95,7 +101,9 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     throw new Error('Unable to create 2D canvas context for dice texture atlas')
   }
 
-  ctx.fillStyle = backgroundColor;
+  // Reserve the whole atlas for the edge material first. Only the face inset
+  // of each tile is repainted with the lit face background below.
+  ctx.fillStyle = edgeColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   for (let i = 1; i <= maxNumber; i++) {
@@ -103,9 +111,10 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     const row = Math.floor((i - 1) / cols);
     const x = col * tileSize;
     const y = row * tileSize;
+    const faceWidth = tileSize * (1 - 2 * faceInset);
 
     ctx.fillStyle = backgroundColor;
-    ctx.fillRect(x, y, tileSize, tileSize);
+    ctx.fillRect(x + tileSize * faceInset, y + tileSize * faceInset, faceWidth, faceWidth);
 
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = borderWidth;
@@ -141,7 +150,7 @@ function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig)
     texture,
     cols,
     rows,
-    uvInset,
+    uvInset: faceInset,
     triangleUvRadius,
     d12UvRadius,
     d10UvPadding,
@@ -220,11 +229,12 @@ function createD2Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   const rimRadius = 0.96
   const faceZ = 0.15
   const rimZ = 0.075
-  const tile1 = getUVForNumber(1, cols, rows, uvInset)
-  // Sample the plain background in a corner of tile 1 for the metallic edge.
+  // Sample the unpainted margin of tile 1 (halfway through its inset) for the
+  // canonical edge material. A tile interior always carries the lit face
+  // background, so a fixed corner UV cannot represent the rim.
   const edgeUv: Vector2Tuple = [
-    tile1.u0 + (tile1.u1 - tile1.u0) * 0.08,
-    tile1.v0 + (tile1.v1 - tile1.v0) * 0.08,
+    uvInset / (2 * cols),
+    1 - uvInset / (2 * rows),
   ]
 
   function point(radius: number, z: number, angle: number): Vector3Tuple {
@@ -852,6 +862,7 @@ export default function Dice3D({
   onRollComplete = null,
   renderConfig = null,
   faceArt = null,
+  cameraDistance = 4,
 }: Dice3DProps) {
   const [showArtFallback, setShowArtFallback] = useState(false)
   const [artReady, setArtReady] = useState(false)
@@ -870,10 +881,12 @@ export default function Dice3D({
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
   const faceArtRef = useRef(faceArt)
+  const cameraDistanceRef = useRef(cameraDistance)
   const faceArtSignature = serializeDiceFaceArt(faceArt)
   isRollingRef.current = isRolling;
   onRollCompleteRef.current = onRollComplete;
   faceArtRef.current = faceArt;
+  cameraDistanceRef.current = cameraDistance;
 
   // Sync ref in layout so the animation loop sees it before the next frame.
   useLayoutEffect(() => {
@@ -892,7 +905,7 @@ export default function Dice3D({
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000);
-    camera.position.set(0, 0, 4);
+    camera.position.set(0, 0, Math.max(1.5, Math.min(12, cameraDistanceRef.current)));
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -973,6 +986,16 @@ export default function Dice3D({
       renderer.dispose();
     };
   }, []);
+
+  // Hero framing can change when the reader switches denomination. Camera
+  // distance is presentation only: geometry, face mapping and the authoritative
+  // value are untouched (issue #6045).
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    camera.position.set(0, 0, Math.max(1.5, Math.min(12, cameraDistance)));
+    camera.updateProjectionMatrix();
+  }, [cameraDistance]);
 
   useEffect(() => {
     if (!sceneRef.current) return;
@@ -1134,7 +1157,7 @@ export default function Dice3D({
         >
           {faceArt !== null && winningFace.state === 'art' && winningFace.coverUrl ? (
             <ImageWithLoading
-              src={winningFace.coverUrl}
+              src={coverUrlForDisplay(winningFace.coverUrl, 'compact') ?? ''}
               alt=""
               loading="eager"
               className="dice-3d-fallback-art"

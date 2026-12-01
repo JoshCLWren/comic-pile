@@ -410,7 +410,6 @@ export async function createThread(
   page: Page,
   threadData: {
     title: string;
-    format: string;
     issues_remaining: number;
     total_issues?: number;
     issue_range?: string;
@@ -422,7 +421,6 @@ export async function createThread(
 
   const dataWithoutTotal: ThreadCreatePayload = {
     title: threadData.title,
-    format: threadData.format,
     issues_remaining: threadData.issues_remaining,
   };
   if (threadData.notes !== undefined) {
@@ -667,15 +665,10 @@ export async function navigateToRatePage(page: Page): Promise<void> {
   await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
 }
 
-export async function getFirstIssueId(
-  page: Page,
-  threadId: number,
-  params?: Record<string, string | number>,
-): Promise<number> {
+export async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, {
     headers,
-    params,
   })
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the response fields listed in this type

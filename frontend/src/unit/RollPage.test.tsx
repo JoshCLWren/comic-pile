@@ -111,8 +111,8 @@ const bootstrap = {
   active_thread: null,
   // Bootstrap faces carry their frontier issue, as the v2 adapter maps them.
   roll_pool: [
-    { id: 1, title: 'Saga', format: 'Comic', issue_id: 101 },
-    { id: 2, title: 'X-Men', format: 'Comic', issue_id: 201 },
+    { id: 1, title: 'Saga', issue_id: 101 },
+    { id: 2, title: 'X-Men', issue_id: 201 },
   ],
   snoozed_threads: [],
   snoozed_count: 0,
@@ -124,6 +124,11 @@ function renderRollPage() {
       <RollPage />
     </ToastProvider>
   )
+}
+
+/** The retired board/gallery is replaced by a compact candidate picker (#6045). */
+function openCandidates() {
+  fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
 }
 
 beforeEach(() => {
@@ -168,6 +173,7 @@ it('renders the bounded bootstrap pool without Collections state', () => {
   renderRollPage()
 
   expect(screen.getByText('Roll')).toBeInTheDocument()
+  openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
@@ -185,6 +191,7 @@ it('renders the scoped eligible order and passes browser snoozes to the resource
   // The scoped endpoint owns which bootstrap faces are in play and their
   // order. Bootstrap still supplies each face's title/metadata.
   expect(mockedUseRollEligibleIssueIds).toHaveBeenCalledWith([99])
+  openCandidates()
   expect(screen.getByLabelText(/1 in play, 1 mapped result/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Die face \d+: Saga/i })).not.toBeInTheDocument()
@@ -196,10 +203,10 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
       ...bootstrap,
       current_die: 20,
       roll_pool: [
-        { id: 1, title: 'Saga', format: 'Comic' },
-        { id: 2, title: 'X-Men', format: 'Comic' },
-        { id: 3, title: 'Runaways', format: 'Comic' },
-        { id: 4, title: 'Ultimate Spider-Man', format: 'Comic' },
+        { id: 1, title: 'Saga' },
+        { id: 2, title: 'X-Men' },
+        { id: 3, title: 'Runaways' },
+        { id: 4, title: 'Ultimate Spider-Man' },
       ],
     },
     refetch: vi.fn().mockResolvedValue(bootstrap),
@@ -215,6 +222,7 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
 
   // Scoped die 2 bounds the visible pool even though bootstrap reports d20,
   // and both rendered dice use the scoped sides.
+  openCandidates()
   expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
@@ -233,7 +241,6 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
       roll_pool: [{
         id: 1,
         title: 'Bootstrap title',
-        format: 'Comic',
         issue_id: 11,
         issue_number: '1',
       }],
@@ -262,6 +269,7 @@ it('requests one scoped card batch and prefers its title and issue number (#4719
 
   renderRollPage()
 
+  openCandidates()
   expect(mockedUseRollIssueCards).toHaveBeenCalledWith([11])
   expect(
     screen.getByRole('button', { name: /Die face \d+: Canonical card title, issue 9/i }),
@@ -321,15 +329,14 @@ it('opens the unified exact-issue action surface from a bootstrap pool item', as
   const user = userEvent.setup()
   renderRollPage()
 
+  openCandidates()
   await user.click(screen.getByRole('button', { name: /Die face \d+: Saga/i }))
 
-  const actions = screen.getByTestId('roll-candidate-actions-modal')
-  expect(actions).toBeInTheDocument()
-  expect(within(actions).getByRole('button', { name: /^Read now$/i })).toBeInTheDocument()
-  expect(within(actions).getByText('Move to Front')).toBeInTheDocument()
-  expect(within(actions).getByText('Move to Back')).toBeInTheDocument()
-  expect(within(actions).getByText('Snooze')).toBeInTheDocument()
-  expect(within(actions).getByText('Edit Series')).toBeInTheDocument()
+  expect(screen.getByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
+  expect(screen.getByText('Move to Front')).toBeInTheDocument()
+  expect(screen.getByText('Move to Back')).toBeInTheDocument()
+  expect(screen.getByText('Snooze')).toBeInTheDocument()
+  expect(screen.getByText('Edit Series')).toBeInTheDocument()
 })
 
 it('loads every active override page only after the modal opens', async () => {
@@ -337,12 +344,12 @@ it('loads every active override page only after the modal opens', async () => {
   // SAFETY: Mocked threadsApi.list payload matches the paginated thread shape exercised by the test; the cast narrows the literal to the API response type.
   vi.mocked(threadsApi.list)
     .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof threadsApi.list>>>({
-      threads: [{ id: 9, title: 'First Choice', format: 'Comic', status: 'active' }],
+      threads: [{ id: 9, title: 'First Choice', status: 'active' }],
       next_page_token: 'page-2',
     }))
     // SAFETY: Second page uses the same paginated shape; safe because only threads/next_page_token are read.
     .mockResolvedValueOnce(cast<Awaited<ReturnType<typeof threadsApi.list>>>({
-      threads: [{ id: 10, title: 'Second Choice', format: 'Comic', status: 'active' }],
+      threads: [{ id: 10, title: 'Second Choice', status: 'active' }],
       next_page_token: null,
     }))
 
@@ -354,8 +361,8 @@ it('loads every active override page only after the modal opens', async () => {
   await waitFor(() => expect(threadsApi.list).toHaveBeenCalledTimes(2))
   expect(threadsApi.list).toHaveBeenNthCalledWith(1, { page_size: 200 }, undefined)
   expect(threadsApi.list).toHaveBeenNthCalledWith(2, { page_size: 200 }, 'page-2')
-  expect(await screen.findByRole('option', { name: 'First Choice (Comic)' })).toBeInTheDocument()
-  expect(await screen.findByRole('option', { name: 'Second Choice (Comic)' })).toBeInTheDocument()
+  expect(await screen.findByRole('option', { name: 'First Choice' })).toBeInTheDocument()
+  expect(await screen.findByRole('option', { name: 'Second Choice' })).toBeInTheDocument()
 })
 
 it('uses the scoped die in the die-selection modal when bootstrap differs (#4719)', async () => {
@@ -493,7 +500,7 @@ async function setupRealResetHarness(emptyPool: boolean) {
     data: {
       ...bootstrap,
       current_die: 20,
-      roll_pool: [{ id: 1, title: 'Saga', format: 'Comic', issue_id: 101 }],
+      roll_pool: [{ id: 1, title: 'Saga', issue_id: 101 }],
       snoozed_threads: [],
       snoozed_count: 0,
     },
@@ -541,6 +548,8 @@ it('recovers the real reset flow from browser-only snoozes at zero choice withou
 
   fireEvent.click(resetButton)
 
+  await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).toBeInTheDocument())
+  openCandidates()
   await waitFor(() => expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument())
   expect(screen.getByRole('button', { name: /current die d6/i })).toBeInTheDocument()
   expectRealResetEffects(harness)
@@ -550,6 +559,7 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
   const harness = await setupRealResetHarness(false)
 
   renderRollPage()
+  openCandidates()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.queryByText('Every series is snoozed')).not.toBeInTheDocument()
 

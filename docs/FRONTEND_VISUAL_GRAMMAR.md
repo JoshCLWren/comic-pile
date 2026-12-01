@@ -19,6 +19,7 @@ The approved [Night Shift prototype](../docs/design/comicpile-night-shift.html) 
 | Role | Token | Purpose |
 | --- | --- | --- |
 | Page | `--theme-bg-page` | Primary application canvas |
+| Navigation | `--theme-bg-nav` | Shared desktop sidebar and mobile navigation surfaces |
 | Panel | `--theme-bg-panel` | Cards, grouped controls, inset surfaces |
 | Hover surface | `--theme-bg-hover` | Interactive hover fill for secondary buttons, list rows, and compact controls |
 | Border | `--theme-border` | Ordinary panel/control separation |
@@ -39,22 +40,26 @@ The approved [Night Shift prototype](../docs/design/comicpile-night-shift.html) 
 | Focus ring | `--theme-focus-ring` | Keyboard/focus visibility |
 | Dice highlight | `--die-light` | Lit faces and primary-action glow on the die |
 | Dice shadow | `--die-dark` | Shaded faces of the die |
+| Dice edge | `--die-edge` | Charcoal die rim material sampled from the texture margin |
 
-The Night Shift values for these roles are fixed by the owner-approved prototype:
+The original owner-approved prototype in `docs/design/comicpile-night-shift.html` remains the historical evidence for the Night Shift identity and is intentionally unchanged. Issue #6042 is the latest owner-approved foundation override: it darkens only the page, navigation, panel, hover, border and die-edge roles below. Accents, text, action foreground and derived status meanings keep their approved values.
 
 | Role | Value |
 | --- | --- |
-| Page background | `#20242D` |
-| Panel / surface | `#303644` |
+| Page background | `#14171D` |
+| Navigation / sidebar surface | `#1B1F27` |
+| Panel / surface | `#222832` |
+| Hover surface | `#2B3340` |
+| Border | `#363E4C` |
 | Primary text | `#EEF1F4` |
 | Muted text | `#B2BDCB` |
 | Primary action / comic emphasis | `#9CDBE9` |
 | Reading List / continuity emphasis | `#C1A7F5` |
-| Border | `#4D5767` |
 | Primary action foreground | `#111111` |
 | Dice highlight / shadow | `#C2E9F1` / `#658E97` |
+| Dice edge | `#161C24` |
 
-Hover, dim, focus, personal, warning, error, danger and success roles are derived from this palette. Text roles must retain WCAG AA contrast (4.5:1 for normal text) on page and panel surfaces, and status must never be carried by color alone.
+Hover, dim, focus, personal, warning, error, danger and success roles are derived from this palette. Text roles must retain WCAG AA contrast (4.5:1 for normal text) on page, navigation and panel surfaces, and status must never be carried by color alone.
 
 The older `--bg-*`, `--text-*`, `--accent-*`, and `--glass-*` variables are compatibility aliases that resolve to the same Night Shift roles. The `--glass-*` variables are deprecated and new work should prefer the `--theme-*` semantic vocabulary. The short `--theme-text` alias resolves to `--theme-text-primary`. New surface styling should use semantic classes like `.surface-panel`, `.surface-glass`, and `.surface-modal` instead of effect-based approaches.
 
@@ -173,6 +178,10 @@ Use one of these roles:
 - **Icon action:** compact utility action whose icon is recognizable and accessible.
 
 Buttons in the same group should share height, radius, typography, and interaction behavior unless hierarchy intentionally differs. Avoid new one-off button treatments for feature branding.
+
+**Quiet secondary actions (#6043):** supporting controls such as Shuffle, sort, Map Series and sidebar utilities use the shared `.action-quiet` class. It reads as a transparent control with a semantic border (`--theme-border`), a restrained hover fill (`--theme-bg-hover`), muted/primary text and a visible `--theme-focus-ring`; the `.action-quiet-emphasis` modifier adds comic emphasis for the affirmative button in a quiet confirmation. These roles are not danger semantics: reordering the queue is a secondary action, not a destructive outcome. Do not add local filled or red treatments to these controls.
+
+Decorative glow is not a surface or a status cue. Titles use no ambient text shadow, and the Roll workspace has no large colored halo behind the die. Purposeful die-state lighting, focus rings and status feedback keep their semantic roles.
 
 ### Form controls
 

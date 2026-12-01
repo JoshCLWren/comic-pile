@@ -122,7 +122,11 @@ pub async fn connect(url: &str) -> Result<Client, MigrateError> {
 fn runner() -> refinery::Runner {
     let mut runner = embedded::migrations::runner();
     runner.set_migration_table_name(MIGRATION_TABLE);
-    runner
+    let mut migrations = runner.get_migrations().clone();
+    migrations.sort_by_key(refinery::Migration::version);
+    let mut sorted = refinery::Runner::new(&migrations);
+    sorted.set_migration_table_name(MIGRATION_TABLE);
+    sorted
 }
 
 /// Versions of every embedded migration, in application order.

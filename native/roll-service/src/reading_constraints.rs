@@ -144,15 +144,17 @@ fn invalid(message: impl Into<String>) -> ValidationError {
     }
 }
 
-/// Only explicit `origin=reader` prerequisites carry execution authority.
+/// Reader-authored and unknown-historical prerequisites carry execution authority.
 ///
-/// Converted and legacy-generated rows stay in the database as audit data, but
-/// they must never enter the canonical evaluator or its cycle validator.
+/// Converted rows stay in the database as audit data, but they must never enter
+/// the canonical evaluator or its cycle validator. Unknown historical
+/// prerequisites (origin NULL in storage, represented as "unknown") stay enforced
+/// without fabricated reader origins.
 fn authoritative_prerequisites(snapshot: &Snapshot) -> impl Iterator<Item = &Prerequisite> + '_ {
     snapshot
         .prerequisites
         .iter()
-        .filter(|prerequisite| prerequisite.origin == "reader")
+        .filter(|prerequisite| matches!(prerequisite.origin.as_str(), "reader" | "unknown"))
 }
 
 impl Snapshot {
@@ -210,7 +212,7 @@ impl Snapshot {
             prerequisites: inputs
                 .prerequisites
                 .iter()
-                .filter(|p| p.origin == "reader")
+                .filter(|p| matches!(p.origin.as_str(), "reader" | "unknown"))
                 .map(|p| Prerequisite {
                     prerequisite_id: p.prerequisite_id,
                     source_issue_id: p.source_issue_id,
@@ -280,7 +282,7 @@ impl Snapshot {
             referenced.extend(l.entries.iter().map(|e| e.issue_id));
         }
         for p in &self.prerequisites {
-            if !matches!(p.origin.as_str(), "reader" | "converted") {
+            if !matches!(p.origin.as_str(), "reader" | "converted" | "unknown") {
                 return Err(invalid(format!(
                     "Unknown prerequisite origin: {}",
                     p.origin
@@ -579,7 +581,7 @@ pub struct EligibleFrontier {
     pub queue_position: i32,
 }
 
-/// One active queued Thread's live frontier plus every unsatisfied Option E
+/// One active queued Thread's live frontier plus every unsatisfied Reading List
 /// edge that targets it. Shared by [`ValidatedReadingInputs::eligible_frontiers`]
 /// and the read-only frontier audit (#4198) so both read one frontier authority.
 #[derive(Debug, Clone)]
@@ -592,7 +594,7 @@ pub struct FrontierBlockers {
 
 /// Why the Roll pool has no in-play faces.
 ///
-/// Derived from the already-loaded Option E inputs and the eligible frontier
+/// Derived from the already-loaded Reading List inputs and the eligible frontier
 /// set. This is a single reason, never a list or a whole-library report, and it
 /// adds no database work: it exists so a genuinely non-empty library does not
 /// render the false "reading queue is empty" state (#4441).
@@ -1158,7 +1160,7 @@ impl ValidatedReadingInputs {
         Ok(unsatisfied.into_iter().collect())
     }
 
-    /// Live Option E frontiers. Ignore stale stored blocked/frontier fields:
+    /// Live Reading List frontiers. Ignore stale stored blocked/frontier fields:
     /// the validated dependency graph and issue statuses are authoritative.
     /// Exactly one next unread issue per active queue thread can be eligible.
     pub fn eligible_frontiers(&self) -> Result<Vec<EligibleFrontier>, ValidationError> {
@@ -1174,9 +1176,9 @@ impl ValidatedReadingInputs {
             .collect())
     }
 
-    /// Every active queued Thread's live frontier with the unsatisfied Option E
+    /// Every active queued Thread's live frontier with the unsatisfied Reading List
     /// edges that target it. The frontier set, the edge set and the candidate
-    /// filters come from this evaluator — the one Option E authority — so the
+    /// filters come from this evaluator — the one Reading List authority — so the
     /// read-only frontier audit (#4198) sees exactly what Roll, Queue and the
     /// reading-boundary resources see, including which frontiers stay blocked.
     pub fn frontier_blockers(&self) -> Result<Vec<FrontierBlockers>, ValidationError> {
@@ -1279,7 +1281,7 @@ mod tests {
         }
     }
     #[test]
-    fn option_e_frontier_uses_live_graph_and_next_unread_not_stale_stored_flags() {
+    fn reading_frontier_uses_live_graph_and_next_unread_not_stale_stored_flags() {
         use crate::reading_inputs::StoredThreadEligibility;
         fn fixture(strict: bool, skipped: bool, exclude_other: bool) -> OptionInputs {
             let mut source = inputs();
@@ -1452,6 +1454,57 @@ mod tests {
         });
         assert!(ValidatedReadingInputs::new(source.clone(), &BTreeMap::new()).is_ok());
         source.prerequisites[0].origin = "reader".into();
+        assert!(matches!(
+            ValidatedReadingInputs::new(source, &BTreeMap::new()),
+            Err(ValidationError::Cycle { .. })
+        ));
+    }
+
+    #[test]
+    fn unknown_historical_prerequisites_stay_enforced_without_fabricated_reader_origin() {
+        let snapshot = Snapshot {
+            threads: vec![Thread {
+                thread_id: 1,
+                name: "X-Force".into(),
+                comicvine_volume_id: None,
+            }],
+            issues: vec![
+                Issue {
+                    issue_id: 10,
+                    thread_id: 1,
+                    position: 1,
+                },
+                Issue {
+                    issue_id: 11,
+                    thread_id: 1,
+                    position: 2,
+                },
+            ],
+            lists: vec![],
+            prerequisites: vec![Prerequisite {
+                prerequisite_id: 77,
+                source_issue_id: 11,
+                target_issue_id: 10,
+                origin: "unknown".into(),
+                provenance: vec!["historical classification unknown".into()],
+            }],
+            excluded_issue_ids: BTreeSet::new(),
+        };
+        let ValidationError::Cycle { message, edges } = validate(&snapshot).unwrap_err() else {
+            panic!("expected an unknown-historical cycle")
+        };
+        assert!(message.contains("prerequisite 77 (unknown"), "{message}");
+        assert!(!message.contains("(reader)"), "{message}");
+        assert_eq!(edges.len(), 2);
+
+        let mut source = inputs();
+        source.prerequisites.push(OptionPrerequisite {
+            prerequisite_id: 78,
+            source_issue_id: 13,
+            target_issue_id: 12,
+            origin: "unknown".into(),
+            provenance: vec!["historical classification unknown".into()],
+        });
         assert!(matches!(
             ValidatedReadingInputs::new(source, &BTreeMap::new()),
             Err(ValidationError::Cycle { .. })

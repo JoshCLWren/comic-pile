@@ -149,8 +149,8 @@ async fn detect_preview_apply_and_undo_preserve_real_history() {
 
     let canonical_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Return of the Master', 'comic', 2, 1, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Return of the Master', 2, 1, 'active', NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -158,8 +158,8 @@ async fn detect_preview_apply_and_undo_preserve_real_history() {
         .get(0);
     let duplicate_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Overall', 'comic', 1, 2, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Overall', 1, 2, 'active', NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -572,8 +572,8 @@ async fn stale_preview_token_and_cross_owner_issue_are_rejected() {
     let conn = ctx.state.pool.get().await.unwrap();
     let own_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Mine', 'comic', 1, 1, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Mine', 1, 1, 'active', NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -581,8 +581,8 @@ async fn stale_preview_token_and_cross_owner_issue_are_rejected() {
         .get(0);
     let foreign_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Theirs', 'comic', 1, 2, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Theirs', 1, 2, 'active', NOW()) RETURNING id",
             &[&other_user_id],
         )
         .await
@@ -649,8 +649,8 @@ async fn seed_pair(
     let conn = ctx.state.pool.get().await.unwrap();
     let canonical_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Story', 'comic', 1, 1, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Story', 1, 1, 'active', NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -658,8 +658,8 @@ async fn seed_pair(
         .get(0);
     let duplicate_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Overall', 'comic', 1, 2, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Overall', 1, 2, 'active', NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -719,8 +719,8 @@ async fn seed_named_pair(
     let story_arc_number = canonical_number.to_string();
     let canonical_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Story ' || $2, 'comic', 1, 1, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Story ' || $2, 1, 1, 'active', NOW()) RETURNING id",
             &[&ctx.user_id, &story_arc_number],
         )
         .await
@@ -728,8 +728,8 @@ async fn seed_named_pair(
         .get(0);
     let duplicate_thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position, status, created_at) \
-             VALUES ($1, 'Overall ' || $2, 'comic', 1, 2, 'active', NOW()) RETURNING id",
+            "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status, created_at) \
+             VALUES ($1, 'Overall ' || $2, 1, 2, 'active', NOW()) RETURNING id",
             &[&ctx.user_id, &cv_issue_number],
         )
         .await

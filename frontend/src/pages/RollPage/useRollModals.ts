@@ -167,8 +167,7 @@ export function useRollModals({
     setSelectedThread({
       id: selected.id,
       title: selected.title,
-      format: selected.format,
-      issue_id: issueId,
+      issue_id: issueId ?? null,
       issue_number: issueNumber ?? null,
     })
     setIsOverrideOpen(false)

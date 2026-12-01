@@ -145,9 +145,9 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads; the hook's full return type is irrelevant to this wiring test.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
-        { id: 2, title: 'Superman', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 8, comicvine_mapping: { status: 'partial' } },
-        { id: 3, title: 'Wonder Woman', format: 'Comic', status: 'active', queue_position: 3, issues_remaining: 12, comicvine_mapping: { status: 'fully_mapped' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 2, title: 'Superman', status: 'active', queue_position: 2, issues_remaining: 8, comicvine_mapping: { status: 'partial' } },
+        { id: 3, title: 'Wonder Woman', status: 'active', queue_position: 3, issues_remaining: 12, comicvine_mapping: { status: 'fully_mapped' } },
       ],
       isPending: false,
       isError: false,
@@ -208,7 +208,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads; the hook's full return type is irrelevant to this wiring test.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'fully_mapped' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'fully_mapped' } },
       ],
       isPending: false,
       isError: false,
@@ -235,7 +235,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'fully_mapped' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'fully_mapped' } },
       ],
       isPending: false,
       isError: false,
@@ -262,7 +262,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads; the hook's full return type is irrelevant to this wiring test.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
       ],
       isPending: false,
       isError: false,
@@ -289,8 +289,8 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads; the hook's full return type is irrelevant to this wiring test.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
-        { id: 2, title: 'Justice League America', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 4, comicvine_mapping: { status: 'needs_review' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 2, title: 'Justice League America', status: 'active', queue_position: 2, issues_remaining: 4, comicvine_mapping: { status: 'needs_review' } },
       ],
       isPending: false,
       isError: false,
@@ -324,7 +324,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
       ],
       isPending: false,
       isError: false,
@@ -351,8 +351,8 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
-        { id: 2, title: 'Superman', format: 'Comic', status: 'active', queue_position: 2, issues_remaining: 8, comicvine_mapping: { status: 'partial' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 2, title: 'Superman', status: 'active', queue_position: 2, issues_remaining: 8, comicvine_mapping: { status: 'partial' } },
       ],
       isPending: false,
       isError: false,
@@ -378,7 +378,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
       ],
       isPending: false,
       isError: false,
@@ -405,7 +405,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
       ],
       isPending: false,
       isError: false,
@@ -445,7 +445,7 @@ describe('QueuePage bulk mapping wiring', () => {
     // SAFETY: the test provides only the fields QueuePage reads.
     mockedUseQueueThreads.mockReturnValue({
       data: [
-        { id: 1, title: 'Batman', format: 'Comic', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
+        { id: 1, title: 'Batman', status: 'active', queue_position: 1, issues_remaining: 10, comicvine_mapping: { status: 'unresolved' } },
       ],
       isPending: false,
       isError: true,

@@ -1,0 +1,46 @@
+{
+  "label": "before",
+  "baseUrl": "http://127.0.0.1:4181",
+  "bootstrap": {
+    "shellBackground": "rgb(32, 36, 45)",
+    "shellText": "rgb(238, 241, 244)",
+    "markBackground": "rgb(48, 54, 68)",
+    "markBorder": "rgb(77, 87, 103)",
+    "navBackground": "rgb(48, 54, 68)",
+    "navBorder": "rgb(77, 87, 103)"
+  },
+  "routes": {
+    "desktop": {
+      "--theme-bg-page": "#20242d",
+      "--theme-bg-nav": "",
+      "--theme-bg-panel": "#303644",
+      "--theme-bg-hover": "#3b4352",
+      "--theme-border": "#4d5767",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": ""
+    },
+    "mobile": {
+      "--theme-bg-page": "#20242d",
+      "--theme-bg-nav": "",
+      "--theme-bg-panel": "#303644",
+      "--theme-bg-hover": "#3b4352",
+      "--theme-border": "#4d5767",
+      "--theme-text-primary": "#eef1f4",
+      "--theme-text-muted": "#b2bdcb",
+      "--theme-comic-accent": "#9cdbe9",
+      "--theme-continuity-accent": "#c1a7f5",
+      "--theme-primary-action": "#9cdbe9",
+      "--theme-primary-action-text": "#111",
+      "--die-light": "#c2e9f1",
+      "--die-dark": "#658e97",
+      "--die-edge": ""
+    }
+  }
+}

@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../query/queryKeys'
 import ImageWithLoading from '../../components/ImageWithLoading'
 import { useRollBootstrap } from '../../hooks/useRollBootstrap'
-import { useIssueCards } from '../../hooks/useIssueCards'
+import { useIssueCover } from '../../hooks/useIssueCover'
+import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -48,7 +49,12 @@ import { useSnapshots, useUndo } from '../../hooks/useUndo'
 import { useToast } from '../../contexts/useToast'
 import { invalidateAfterRollDieModeUpdate, invalidateAfterUndo, invalidateDirectReadIssueSelection, invalidateRollBootstrapOnNavigation } from '../../query/cacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
-import { useCommittedRollWriteAt, useIsRollBootstrapCurrent, useRollCommittedPool } from './useRollCommittedPool'
+import {
+  useCommittedRollWriteAt,
+  useIsRollBootstrapCurrent,
+  useRollCommittedPool,
+  useRollSilentRefreshAt,
+} from './useRollCommittedPool'
 import { isFunction, isWindowDefined } from '../../utils/runtimeChecks'
 import { ThreadPool } from './components/ThreadPool'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -130,9 +136,17 @@ export default function RollPage() {
     scopedEligibleIssueIds?.issue_ids ?? [],
   )
   const scopedIssueCards = cardsRead.data
-  const selectedIssueCard = state.selectedThread?.issue_id != null
-    ? scopedIssueCards?.items.find((card) => card.issue_id === state.selectedThread?.issue_id) ?? null
-    : null
+
+  // One bounded card projection already loaded for the die board is the first
+  // source of rating artwork. A restored offer that outlived the eligible batch
+  // reads the same cover from the shared per-issue cache instead of issuing a
+  // second card request just to recover it (#6111). The exact URL is retained
+  // in the post-rate notice, so no later surface asks Comic Vine again.
+  const ratingIssueId =
+    state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
+  const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
+  const cachedRatingCover = useIssueCover(ratingIssueId)
+  const ratingArtUrl = poolRatingCard?.cover_image_url ?? cachedRatingCover
 
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
@@ -253,6 +267,8 @@ export default function RollPage() {
     rateMutation,
     dismissPendingMutation,
     refetchBootstrap,
+    coverUrl: ratingArtUrl,
+    issueId: ratingIssueId,
     onRefreshFailed: reportCancelRefreshFailed,
   })
 
@@ -369,7 +385,6 @@ export default function RollPage() {
       const threadMetadata: ThreadMetadata = {
         id: response.thread_id,
         title: response.title,
-        format: response.format,
         issues_remaining: response.issues_remaining,
         queue_position: response.queue_position,
         total_issues: response.total_issues,
@@ -467,6 +482,7 @@ export default function RollPage() {
     bootstrapIsError: isBootstrapError,
     bootstrapIsCurrent,
     committedWriteAt,
+    silentRefreshAt: useRollSilentRefreshAt(),
     committedDie: dieSize,
     eligible: eligibleRead,
     cards: cardItems,
@@ -486,18 +502,6 @@ export default function RollPage() {
     void invalidateAfterRollDieModeUpdate(queryClient)
   }, [queryClient])
   const displayDie = isDiceSide(effectiveDie) ? effectiveDie : 6
-  const ratingIssueId =
-    state.activeRatingThread?.issue_id ?? state.activeRatingThread?.next_issue_id ?? null
-  const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
-  // A restored offer can outlive the eligible batch. Read only its exact card
-  // when the batch cannot supply it, without restarting the board's card query.
-  const ratingCardOutsidePool = state.isRatingView && !manualReadOpen && ratingIssueId != null
-    && !poolRatingCard
-    && (eligibleRead.isError || (scopedEligibleIssueIds != null
-      && (!scopedEligibleIssueIds.issue_ids.includes(ratingIssueId) || cardsRead.isError)))
-  const ratingCardRead = useIssueCards(ratingCardOutsidePool ? [ratingIssueId] : [])
-  const ratingCard = poolRatingCard ?? ratingCardRead.data?.find((card) => card.issue_id === ratingIssueId)
-  const ratingArtUrl = ratingCard?.cover_image_url ?? null
   // The 3D faces use the same one-based pool order and bounded card projection
   // as the existing board. Missing cards stay honest; issue 0 is preserved.
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
@@ -587,12 +591,15 @@ export default function RollPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    // The shell owns viewport padding and bottom-nav clearance. Roll fills the
+    // remaining dynamic viewport so the measured die stage cannot create a
+    // manufactured second screen; genuinely short/zoomed states still scroll
+    // naturally inside this region (issues #6027/#6045).
+    <div className="flex h-[calc(100dvh-8rem)] min-h-0 flex-col overflow-y-auto md:h-[calc(100dvh-3rem)]">
       <RollHeader
         bootstrap={bootstrap}
         currentDie={selectedDie}
         dieSize={dieSize}
-        displayDie={displayDie}
         snoozedThreads={snoozedThreads}
         pool={pool}
         isRatingView={rateWorkspaceOpen}
@@ -613,18 +620,17 @@ export default function RollPage() {
 
       <div className="flex-1 flex flex-col min-h-0">
         {/* Rating mode is a page-level composition, not one giant generic
-            rounded panel: the ambient glow stays as page atmosphere while the
-            workspace keeps its own region framing (issue #2712). */}
+            rounded panel: the workspace keeps its own region framing and the
+            comic art supplies the visual emphasis (issues #2712, #6043). */}
         <div
           data-testid="roll-workspace"
-          className={`flex-1 flex flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
+          className={`flex min-h-0 flex-1 flex-col relative ${rateWorkspaceOpen ? '' : 'md:surface-panel md:rounded-xl'}`}
         >
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 md:w-80 md:h-80 bg-[var(--theme-comic-accent)]/15 rounded-full blur-[100px] md:blur-[120px] pointer-events-none"></div>
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
             <div className="roll-rate-backdrop" aria-hidden="true">
               <div className="roll-rate-art">
                 <ImageWithLoading
-                  src={ratingArtUrl}
+                  src={coverUrlForDisplay(ratingArtUrl, 'full') ?? ''}
                   alt=""
                   loading="eager"
                   className="roll-rate-art-image"
@@ -636,7 +642,7 @@ export default function RollPage() {
           {state.isRatingView && !manualReadOpen && coverFlight ? (
             <CoverFlight flight={coverFlight} onDone={finishCoverFlight} />
           ) : null}
-          <div className="flex-1 flex flex-col">
+          <div className="flex min-h-0 flex-1 flex-col">
             {manualReadOpen && state.selectedThread ? (
               <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
                 <DirectReadIssuePanel
@@ -664,7 +670,6 @@ export default function RollPage() {
                     state.setThreadToMigrate({
                       id: state.selectedThread.id,
                       title: state.selectedThread.title,
-                      format: state.selectedThread.format,
                       issues_remaining: 0,
                       queue_position: 0,
                       total_issues: null,
@@ -725,8 +730,8 @@ export default function RollPage() {
               selectedThreadId={state.selectedThreadId}
               // Empty-pool explanation migration (#4719): the scoped eligible
               // resource carries the server-computed reason from the same
-              // Option E inputs as bootstrap, so it is authoritative once
-              // settled. Bootstrap remains the fallback while the scoped
+              // canonical eligibility inputs as bootstrap, so it is
+              // authoritative once settled. Bootstrap remains the fallback while the scoped
               // query is pending or failed. The copy and CTA stay exactly the
               // same four-way variants `ThreadPool` already renders.
               emptyPoolReason={scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason}
@@ -827,7 +832,7 @@ export default function RollPage() {
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
-          selectedIssueCard={selectedIssueCard}
+          candidateCards={scopedIssueCards?.items ?? null}
           pendingThreadId={bootstrap.pending_thread_id}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
           onAction={actions.handleAction}

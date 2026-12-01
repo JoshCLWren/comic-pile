@@ -1,4 +1,4 @@
-//! Shared bounding for the Option E Roll pool.
+//! Shared bounding for the Reading List Roll pool.
 //!
 //! Bootstrap, scoped resources and Roll offers rank the same validated frontiers.
 //! Exclude browser snoozes before taking the first die-sized window (#6029).

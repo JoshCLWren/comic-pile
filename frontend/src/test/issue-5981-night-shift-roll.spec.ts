@@ -1,23 +1,23 @@
 /**
- * Issue #5981: Night Shift Roll presentation.
+ * Issue #5981 / #6045: Night Shift Roll presentation.
  *
- * Focused browser coverage for the production surfaces that replaced the
- * horizontal row board: the cover-first desktop board, the wraparound mobile
- * gallery, the die-only roll action, and the Rate backdrop transition.
- * These assertions target rendered behavior, not Tailwind class strings.
+ * The cover board and wraparound mobile gallery are retired. These focused
+ * browser assertions cover the surviving behavior: one real die as the only
+ * Roll action, an accessible candidate picker that opens shared actions, the
+ * Rate backdrop transition, and reduced motion. Rendered geometry for the hero
+ * stage lives in `issue-6045-roll-stage-geometry.spec.ts`.
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
 
-test.describe('Night Shift Roll (#5981)', () => {
-  test('desktop board exposes every eligible face as a cover and the die is the only Roll action', async ({
+test.describe('Night Shift Roll (#5981 / #6045)', () => {
+  test('the die is the only Roll action and candidates open the shared actions', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     await createThread(page, {
       title: 'Night Shift Series',
-      format: 'Comic',
       issues_remaining: 5,
       total_issues: 5,
     })
@@ -28,15 +28,18 @@ test.describe('Night Shift Roll (#5981)', () => {
     await expect(die).toBeVisible()
     await expect(die).toHaveAttribute('title', 'Click to roll')
     await expect(page.getByRole('button', { name: /^begin$/i })).toHaveCount(0)
+    await expect(page.getByTestId('roll-stage')).toBeVisible()
+    await expect(page.getByTestId('roll-cover-board')).toHaveCount(0)
+    await expect(page.getByTestId('roll-mobile-gallery')).toHaveCount(0)
 
-    const covers = page.locator('[data-roll-face][role="button"]')
-    expect(await covers.count()).toBeGreaterThan(0)
-    await expect(covers.first()).toBeVisible()
-
-    // The die sits inside the middle row, between the flanking covers.
-    const middleRow = page.locator('.roll-cover-row-middle')
-    await expect(middleRow).toBeVisible()
-    expect(await middleRow.locator('#main-die-3d').count()).toBe(1)
+    await page.getByTestId('roll-candidates-trigger').click()
+    const candidate = page.getByRole('button', { name: /Die face 1: Night Shift Series/i })
+    await expect(candidate).toBeVisible()
+    await candidate.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    expect(await page.getByRole('dialog').getByRole('button', { name: /Read Now/i }).count()).toBeGreaterThan(0)
+    await page.getByRole('dialog').getByRole('button', { name: /Close/i }).first().click()
+    await expect(die).toBeVisible()
   })
 
   test('rolling opens the existing Rate experience with opaque controls over the artwork', async ({
@@ -45,7 +48,6 @@ test.describe('Night Shift Roll (#5981)', () => {
     const page = authenticatedPage
     await createThread(page, {
       title: 'Night Shift Result',
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
@@ -59,73 +61,35 @@ test.describe('Night Shift Roll (#5981)', () => {
     await expect(page.locator('.roll-rate-stage')).toBeVisible()
   })
 
-  test('mobile gallery wraps with a live counter and the die stays above it', async ({
+  test('the candidate picker works at phone width without a second Roll control', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     await page.setViewportSize({ width: 390, height: 844 })
     await createThread(page, {
       title: 'Gallery Alpha',
-      format: 'Comic',
       issues_remaining: 2,
       total_issues: 2,
     })
     await createThread(page, {
       title: 'Gallery Beta',
-      format: 'Comic',
       issues_remaining: 2,
       total_issues: 2,
     })
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    const gallery = page.getByTestId('roll-mobile-gallery')
-    await expect(gallery).toBeVisible()
-    await expect(gallery.locator('#main-die-3d')).toBeVisible()
-    const counter = gallery.locator('.roll-gallery-count')
-    await expect(counter).toHaveText(/^1 \/ \d+$/)
+    await expect(page.getByTestId('roll-stage')).toBeVisible()
+    await expect(page.locator('#main-die-3d')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Roll the dice|Flip the coin/i })).toHaveCount(1)
 
-    // A visible wrapper/counter does not prove the absolutely positioned
-    // covers are painted inside the overflow-clipped gallery (#6024).
-    const viewport = gallery.locator('.roll-gallery')
-    const active = gallery.locator('.roll-cover-center')
-    const neighbor = gallery.locator('.roll-gallery-cover:not(.roll-cover-center):not(.roll-cover-far)').first()
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 })
-      await expect.poll(async () => {
-        const clip = await viewport.boundingBox()
-        const cover = await active.boundingBox()
-        const adjacent = await neighbor.boundingBox()
-        if (!clip || !cover || !adjacent) return false
-        const intersectionWidth = Math.min(clip.x + clip.width, adjacent.x + adjacent.width) - Math.max(clip.x, adjacent.x)
-        const intersectionHeight = Math.min(clip.y + clip.height, adjacent.y + adjacent.height) - Math.max(clip.y, adjacent.y)
-        return (
-          clip.height >= cover.height &&
-          cover.height > 0 &&
-          cover.width > 0 &&
-          cover.y >= clip.y &&
-          cover.y + cover.height <= clip.y + clip.height &&
-          Math.abs(cover.x + cover.width / 2 - (clip.x + clip.width / 2)) < 2 &&
-          intersectionWidth > 0 &&
-          intersectionWidth < adjacent.width &&
-          intersectionHeight > 0
-        )
-      }).toBe(true)
-      await expect(active.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
-      await active.click({ trial: true })
-    }
-
-    const next = gallery.getByRole('button', { name: 'Next comic' })
-    const previous = gallery.getByRole('button', { name: 'Previous comic' })
-    const total = Number((await counter.textContent())?.split('/')[1]?.trim() ?? '0')
-    expect(total).toBeGreaterThan(1)
-
-    await next.click()
-    await expect(counter).toHaveText(`2 / ${total}`)
-    await next.click()
-    await expect(counter).toHaveText(`1 / ${total}`)
-    await previous.click()
-    await expect(counter).toHaveText(`${total} / ${total}`)
+    const trigger = page.getByTestId('roll-candidates-trigger')
+    await expect(trigger).toBeVisible()
+    await trigger.click()
+    await expect(page.getByTestId('roll-candidates-dialog')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Die face 2: Gallery Beta/i })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('roll-candidates-dialog')).toHaveCount(0)
   })
 
   test('reduced motion skips the decorative cover flight but still reaches Rate', async ({
@@ -135,7 +99,6 @@ test.describe('Night Shift Roll (#5981)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await createThread(page, {
       title: 'Reduced Motion Series',
-      format: 'Comic',
       issues_remaining: 2,
       total_issues: 2,
     })

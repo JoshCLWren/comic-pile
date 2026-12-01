@@ -39,7 +39,14 @@ fn canonical_schema() -> String {
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
         .collect();
-    paths.sort();
+    paths.sort_by_key(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix('V'))
+            .and_then(|name| name.split("__").next())
+            .and_then(|version| version.parse::<u32>().ok())
+            .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()))
+    });
     assert!(
         !paths.is_empty(),
         "no migration SQL files found in {}",

@@ -20,7 +20,7 @@ vi.mock('../services/api-tags', async (importOriginal) => {
   } }
 })
 vi.mock('../hooks/useThread', () => ({
-  useThread: () => ({ data: { id: 5, title: 'The Ultimates', format: 'Comics', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 } }),
+  useThread: () => ({ data: { id: 5, title: 'The Ultimates', issues_remaining: 0, total_issues: null, status: 'active', queue_position: 1 } }),
   useUpdateThread: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock('../hooks/useReadingBoundaries', () => ({ useReadingBoundaries: () => ({ data: { threads: {} } }) }))
@@ -33,7 +33,7 @@ vi.mock('../hooks/useCrossoverGroups', () => ({ useCrossoverGroups: () => ({ gro
 vi.mock('../hooks/useThreadIssues', () => ({ useThreadIssuePages: () => ({ issues: [], pages: [], totalCount: 0 }) }))
 vi.mock('../hooks/useThreadIssueCreators', () => ({ useThreadIssueCreators: () => ({ data: { issues: [] } }) }))
 vi.mock('../hooks/useReadingPlans', () => ({ useReadingPlanReader: () => ({ data: {
-  plan_id: 9, name: 'Mignolaverse', ordering_mode: 'informational', execution_mode: 'option_e',
+  plan_id: 9, name: 'Mignolaverse', ordering_mode: 'informational',
   progress: { total_issues: 0, read_issues: 0 }, available_now: [], blocked_next: [], lanes: [], sources: [],
 } }) }))
 

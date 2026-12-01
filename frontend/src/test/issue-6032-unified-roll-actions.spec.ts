@@ -6,12 +6,7 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import {
-  createThread,
-  getFirstIssueId,
-  gotoRollPage,
-  rollPoolThreadByTitle,
-} from './helpers'
+import { createThread, getFirstIssueId, gotoRollPage } from './helpers'
 
 for (const width of [1760, 820, 390]) {
   test(`one exact-issue Roll target opens the shared surface at ${width}px`, async (
@@ -23,21 +18,20 @@ for (const width of [1760, 820, 390]) {
     const title = `Unified Roll Actions ${width}`
     const thread = await createThread(page, {
       title,
-      format: 'Comic',
       issues_remaining: 3,
       total_issues: 3,
     })
     await gotoRollPage(page)
 
-    // Reuse the canonical test helper so the bounded unread lookup stays a
-    // single first-party call site rather than a duplicated path literal.
-    const exactIssueId = await getFirstIssueId(page, thread.id, {
-      status: 'unread',
-      page_size: 1,
-    })
+    const exactIssueId = await getFirstIssueId(page, thread.id)
     expect(exactIssueId).toBeGreaterThan(0)
 
-    const face = rollPoolThreadByTitle(page, title)
+    // The eligible faces stay reachable through the compact candidate picker;
+    // each row is exactly one native activation target for one owned issue.
+    await page.getByTestId('roll-candidates-trigger').click()
+    const dialog = page.getByTestId('roll-candidates-dialog')
+    await expect(dialog).toBeVisible()
+    const face = dialog.getByRole('button', { name: new RegExp(`^Die face \\d+: ${title}`) })
     await expect(face).toBeVisible()
     expect(await face.count()).toBe(1)
     await expect(face).toHaveAttribute('aria-haspopup', 'dialog')

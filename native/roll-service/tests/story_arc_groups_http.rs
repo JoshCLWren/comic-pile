@@ -136,8 +136,8 @@ async fn seed_issue(state: &Arc<AppState>, owner: i32, number: &str) -> i32 {
     let conn = state.pool.get().await.unwrap();
     let thread: i32 = conn
         .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id, created_at)
-             VALUES ($1,'comic',0,0,'active',$2,NOW()) RETURNING id",
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, created_at)
+             VALUES ($1,0,0,'active',$2,NOW()) RETURNING id",
             &[&format!("Series {number}"), &owner],
         )
         .await

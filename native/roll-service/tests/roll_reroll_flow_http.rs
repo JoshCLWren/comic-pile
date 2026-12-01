@@ -31,9 +31,6 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-reroll-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-            // Production runs Option E; setCurrentIssue's manual pick needs it.
-            "OPTION_E_ENABLED" => Some("true".into()),
-            "OPTION_E_APPROVED_PREVIEW" => Some("injected-by-test".into()),
             _ => None,
         })
         .unwrap(),
@@ -88,9 +85,9 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
         let thread_id: i32 = client
             .query_one(
                 "INSERT INTO threads
-                    (user_id, title, format, issues_remaining, queue_position,
+                    (user_id, title, issues_remaining, queue_position,
                      total_issues, reading_progress, status, is_blocked)
-                 VALUES ($1, $2, 'Comic', 3, $3, 3, '0%', 'active', false)
+                 VALUES ($1, $2, 3, $3, 3, '0%', 'active', false)
                  RETURNING id",
                 &[&user_id, &format!("Series {position}"), &position],
             )

@@ -1,13 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { scrollToTopSemantic } from '../../../scroll/scrollCoordinator'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBootstrap'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
-import { useResponsive } from '../../../utils/responsive'
 import type { RollPoolStatus } from '../useRollCommittedPool'
-import { CoverBoard } from './CoverBoard'
-import { MobileGallery } from './MobileGallery'
+import { RollStage } from './RollStage'
 
 /** Presentation-only state for the Night Shift Roll surfaces (#5981). */
 export interface RollPresentationProps {
@@ -23,11 +21,12 @@ interface ThreadPoolProps {
   isRatingView: boolean
   selectedThreadId: number | null
   /**
-   * Minimal empty-pool explanation from the same Option E inputs. It never
-   * carries a list or whole-library report, only why the dice have no faces.
+   * Minimal empty-pool explanation from the same canonical eligibility inputs.
+   * It never carries a list or whole-library report, only why the dice have no
+   * faces.
    */
   emptyPoolReason?: RollPoolReason
-  snoozedThreads: Array<{ id: number; title: string; format: string }>
+  snoozedThreads: Array<{ id: number; title: string }>
   snoozedCovers?: Record<number, string | null>
   snoozedCount?: number
   snoozedExpanded: boolean
@@ -82,7 +81,6 @@ export function ThreadPool({
   onRetryPool,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
-  const { isMobile } = useResponsive()
   const wasRatingView = useRef(isRatingView)
   const view: RollPresentationProps = presentation ?? { dieSlot: null, isRolling: false }
   const snoozedTotal = snoozedCount ?? snoozedThreads.length
@@ -91,7 +89,10 @@ export function ThreadPool({
   // recovery CTA is reachable when a cookie alone removed every die face.
   const hasBrowserSnoozes = (browserSnoozedThreadIds?.length ?? 0) > 0
   const hasSnoozes = snoozedTotal > 0 || hasBrowserSnoozes
-  const cardByIssueId = new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card]))
+  const cardByIssueId = useMemo(
+    () => new Map((issueCards?.items ?? []).map((card) => [card.issue_id, card])),
+    [issueCards?.items],
+  )
   // An explicitly empty scoped result means zero eligible faces, not a bootstrap fallback.
   const displayPool = eligibleThreadIds != null
     ? [...pool].sort((a, b) => {
@@ -113,20 +114,42 @@ export function ThreadPool({
     }
   }, [isRatingView])
 
+  // A silent refresh renders the same board as a settled pool. With no faces
+  // yet (a die step, for example) it keeps the die in place instead of showing
+  // a status screen or claiming the queue is empty (#6107).
+  // One fundamental design on every viewport: the real die fills the measured
+  // stage and the candidate surface is an accessible picker, never a permanent
+  // cover board or carousel (#6045).
+  const board = (
+    <RollStage
+      pool={displayPool}
+      cardByIssueId={cardByIssueId}
+      dieSlot={view.dieSlot}
+      selectedThreadId={selectedThreadId}
+      isRolling={view.isRolling ?? false}
+      onThreadClick={onThreadClick}
+    />
+  )
+
   return (
     <div
-      className={`px-3 md:px-4 pb-20 md:pb-28 flex flex-col ${!isRatingView ? 'flex-1 min-h-[300px]' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
+      className={`px-3 md:px-4 pb-[max(5rem,env(safe-area-inset-bottom))] md:pb-0 flex flex-col ${!isRatingView ? 'flex-1 min-h-0' : 'border-t border-[var(--theme-border)] pt-4 md:pt-8'}`}
     >
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
-        <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)] shadow-[0_0_15px_var(--accent-red)]"></div>
+        <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)]"></div>
         <div className="flex-1">
           <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
-            {poolStatus === 'ready' ? `${displayPool.length} in play` : 'Pool not current'}
+            {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
           </p>
           {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <p className="text-[10px] text-[var(--theme-text-dim)] mt-1" data-smaller-than-die>
-              Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
-            </p>
+            <details className="mt-1 text-[10px] text-[var(--theme-text-dim)]" data-smaller-than-die>
+              <summary className="cursor-pointer">
+                {displayPool.length} of {dieSize} faces in play
+              </summary>
+              <p>
+                Only {displayPool.length} of d{dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.
+              </p>
+            </details>
           )}
         </div>
         <button
@@ -134,19 +157,15 @@ export function ThreadPool({
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
           aria-describedby="shuffle-queue-description"
-          className="h-8 px-3 rounded-lg border border-[var(--theme-danger)]/40 bg-[var(--theme-danger)]/10 text-[10px] font-black uppercase tracking-widest text-[var(--theme-danger)] hover:bg-[var(--theme-danger)]/20 disabled:opacity-50 transition-colors"
+          className="action-quiet min-h-11 rounded-xl px-3 text-[10px] font-black uppercase tracking-widest"
         >
           Shuffle queue
         </button>
         <span id="shuffle-queue-description" className="sr-only">Randomizes the complete active queue, then refreshes these die mappings.</span>
       </div>}
 
-      {!isRatingView && <div className="space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'ready' ? `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}` : 'Roll pool not current'}>
-        {poolStatus === 'updating' ? (
-          <p className="text-center py-6 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-dim)]" role="status" data-testid="roll-pool-updating">
-            Updating the pool…
-          </p>
-        ) : poolStatus === 'unavailable' ? (
+      {!isRatingView && <div className="flex min-h-0 flex-1 flex-col space-y-2" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+        {poolStatus === 'unavailable' ? (
           <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
               The Roll pool could not refresh. Your roll and snoozes are saved.
@@ -161,7 +180,7 @@ export function ThreadPool({
               </button>
             ) : null}
           </div>
-        ) : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
+        ) : poolStatus === 'updating' ? board : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
             <div className="text-4xl">🔒</div>
             <div>
@@ -287,25 +306,7 @@ export function ThreadPool({
               </button>
             </div>
           </div>
-        ) : isMobile ? (
-          <MobileGallery
-            pool={displayPool}
-            cardByIssueId={cardByIssueId}
-            dieSlot={view.dieSlot}
-            isRolling={view.isRolling ?? false}
-            winningThreadId={selectedThreadId != null ? Number(selectedThreadId) : null}
-            onThreadClick={onThreadClick}
-          />
-        ) : (
-          <CoverBoard
-            pool={displayPool}
-            cardByIssueId={cardByIssueId}
-            dieSlot={view.dieSlot}
-            dieSize={dieSize ?? displayPool.length}
-            selectedThreadId={selectedThreadId}
-            onThreadClick={onThreadClick}
-          />
-        )}
+        ) : board}
       </div>}
 
       {snoozedThreads && snoozedTotal > 0 && !isRatingView && (

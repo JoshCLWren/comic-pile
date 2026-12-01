@@ -10,8 +10,7 @@ const sample = {
   pool_reason: 'ready',
   rollable: [{
     thread: {
-      id: 101, title: 'Tagged comic', format: 'Comic',
-      tags: [{
+      id: 101, title: 'Tagged comic',       tags: [{
         id: 1, name: 'Favorites', normalized_name: 'favorites',
         scope: 'global', owner_user_id: null, color: '#336699',
         created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
@@ -75,7 +74,7 @@ describe('native v2 Roll bootstrap compatibility', () => {
   it('refuses native candidate rows without visible tags', () => {
     const withoutTags = {
       ...sample,
-      rollable: [{ ...sample.rollable[0], thread: { id: 101, title: 'No tags', format: 'Comic' } }],
+      rollable: [{ ...sample.rollable[0], thread: { id: 101, title: 'No tags' } }],
     }
     // SAFETY: This deliberately malformed candidate must fail at the adapter boundary.
     expect(() => adaptRollV2Bootstrap(withoutTags as RollV2BootstrapResponse))
@@ -89,7 +88,6 @@ describe('native v2 Roll bootstrap compatibility', () => {
       active_thread: {
         id: 101,
         title: 'Saga',
-        format: 'Comic',
         issues_remaining: 5,
         queue_position: 1,
         issues_read: 2,

@@ -169,8 +169,8 @@ describe('shared direct issue card', () => {
 })
 
 describe('issue-specific cover and shared rating input', () => {
-  it('uses the shared cover for Roll geometry without changing the CDN URL or zoom access', () => {
-    const image = 'https://comicvine.gamespot.com/a/uploads/original/cover.jpg'
+  it('uses the shared cover for Roll geometry at medium size without losing zoom access', () => {
+    const image = 'https://comicvine.gamespot.com/a/uploads/scale_medium/cover.jpg'
     const onLoad = vi.fn()
     const { rerender } = render(
       <ComicIssueCover

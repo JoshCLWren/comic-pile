@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
+import { rememberIssueCover } from '../query/cacheEffects'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
 
 /**
@@ -19,7 +20,8 @@ export function useIssueCards(issueIds: number[], options?: { enabled?: boolean;
     () => [...new Set(issueIds)].filter((id) => Number.isInteger(id) && id > 0).sort((a, b) => a - b),
     [issueIds],
   )
-  return useQuery({
+  const queryClient = useQueryClient()
+  const cards = useQuery({
     queryKey: queryKeys.issueCards.list(normalized),
     queryFn: () => issueCardsApi.fetchCards(normalized),
     enabled: (options?.enabled ?? true) && normalized.length > 0,
@@ -31,6 +33,14 @@ export function useIssueCards(issueIds: number[], options?: { enabled?: boolean;
     placeholderData: (previousCards) =>
       previousCards?.filter((card) => normalized.includes(card.issue_id)) ?? [],
   })
+  // #6111: publish each loaded cover under its issue id so other surfaces can
+  // render the same art from cache without re-requesting this exact card.
+  useEffect(() => {
+    for (const card of cards.data ?? []) {
+      rememberIssueCover(queryClient, card.issue_id, card.cover_image_url)
+    }
+  }, [cards.data, queryClient])
+  return cards
 }
 
 /**

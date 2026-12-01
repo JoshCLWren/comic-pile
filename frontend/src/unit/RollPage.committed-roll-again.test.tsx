@@ -126,7 +126,6 @@ function threadView(id: number) {
     thread_id: id,
     id,
     title: title(id),
-    format: 'Comic',
     issues_remaining: 3,
     queue_position: id,
     total_issues: 3,
@@ -198,7 +197,7 @@ function fakeServer() {
         pending_thread_id: state.pending,
         last_rolled_result: state.pending == null ? null : 1,
         active_thread: state.pending == null ? null : { ...threadView(state.pending), last_rolled_result: 1 },
-        roll_pool: ids.map((id) => ({ id, title: title(id), format: 'Comic', issue_id: id * 100, issue_number: '1' })),
+        roll_pool: ids.map((id) => ({ id, title: title(id), issue_id: id * 100, issue_number: '1' })),
         snoozed_threads: [],
         snoozed_count: 0,
         pool_reason: 'ready',
@@ -210,6 +209,10 @@ function fakeServer() {
 }
 
 function faces(): string[] {
+  const trigger = screen.queryByTestId('roll-candidates-trigger')
+  if (trigger != null && !trigger.hasAttribute('disabled') && !screen.queryByTestId('roll-candidates-dialog')) {
+    fireEvent.click(trigger)
+  }
   return screen
     .queryAllByLabelText(/^Die face \d+: Series \d+/)
     .map((face) => /Series \d+/.exec(face.getAttribute('aria-label') ?? '')?.[0] ?? '')

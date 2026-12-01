@@ -1,5 +1,6 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollBootstrapThread } from '../../../types/rollBootstrap'
 
@@ -21,7 +22,7 @@ interface RollCoverProps {
 /**
  * One activation target for one die face (issue #6032). The whole cover is a
  * native button with an exact, face-aware accessible name; it opens the shared
- * issue action surface. No nested trigger or transparent action chrome remains,
+ * issue action surface. No nested trigger or hover-only action chrome remains,
  * so pointer, touch and keyboard activation all target the same owned issue.
  * The die itself stays a separate Roll control.
  */
@@ -38,6 +39,9 @@ export function RollCover({
 }: RollCoverProps) {
   const displayTitle = card?.thread_title ?? thread.title
   const issueNumber = card?.issue_number ?? thread.issue_number
+  // The bounded projection covers most faces. If a stale pool snapshot omitted
+  // a face, its cover is still available from the shared per-issue cache.
+  const cachedCover = useIssueCover(thread.issue_id ?? null)
   const tagNames = (thread.tags ?? []).map((tag) => tag.name).filter(Boolean)
   const routeLabels = (thread.route_labels ?? []).filter(Boolean)
   const label = `Die face ${face}: ${displayTitle}${issueNumber ? `, issue ${issueNumber}` : ''}${
@@ -48,16 +52,6 @@ export function RollCover({
       : ''
   }. Open issue actions.`
 
-  const classes = [
-    'roll-cover',
-    winner ? 'roll-cover-winner' : '',
-    center ? 'roll-cover-center' : '',
-    far ? 'roll-cover-far' : '',
-    className,
-  ]
-    .filter(Boolean)
-    .join(' ')
-
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     // Native buttons synthesize a click for Enter/Space; handling both here
     // keeps jsdom keyboard regressions and browser keyboard behavior identical.
@@ -67,6 +61,16 @@ export function RollCover({
       onOpen()
     }
   }
+
+  const classes = [
+    'roll-cover',
+    winner ? 'roll-cover-winner' : '',
+    center ? 'roll-cover-center' : '',
+    far ? 'roll-cover-far' : '',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <button
@@ -84,7 +88,8 @@ export function RollCover({
       onKeyDown={handleKeyDown}
     >
       <ComicIssueCover
-        coverImageUrl={card?.cover_image_url ?? null}
+        coverImageUrl={card?.cover_image_url ?? cachedCover}
+        issueId={thread.issue_id}
         threadTitle={displayTitle}
         issueNumber={issueNumber ?? ''}
         variant="compact"

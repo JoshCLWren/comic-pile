@@ -1,0 +1,298 @@
+/*
+ * Night Shift Roll stage (issue #6045).
+ *
+ * The comic-faced die is the single centerpiece on every viewport. The retired
+ * cover board and wraparound carousel layout are intentionally absent here;
+ * product colors still come from the semantic tokens in styles.css, and the raw
+ * values below are limited to geometry and the rate scrim that no semantic role
+ * can express.
+ */
+
+/* One die stage, sized from measured available space rather than a breakpoint. */
+.roll-stage {
+  --roll-hero-size: 320px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: calc(160px + 24px);
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.roll-die-hero {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  place-items: center;
+}
+
+.roll-die-hero .roll-dice-zone {
+  position: relative;
+  width: var(--roll-hero-size);
+  height: var(--roll-hero-size);
+  max-width: 100%;
+  max-height: 100%;
+  gap: 0;
+}
+
+.roll-die-hero .roll-dice-button {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.roll-die-hero .roll-dice-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.roll-die-hero .roll-dice-hint {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 1;
+  padding: 2px 8px;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--theme-bg-page) 82%, transparent);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.roll-stage-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.roll-dice-zone {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.roll-dice-button {
+  display: block;
+  aspect-ratio: 1;
+  padding: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 7px 8px rgb(0 0 0 / 45%));
+  transition: transform 150ms ease;
+}
+
+.roll-dice-button:hover:not(:disabled) {
+  transform: scale(1.03);
+}
+
+.roll-dice-button:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 3px;
+}
+
+.roll-dice-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.roll-dice-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.roll-dice-hint {
+  color: var(--theme-text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* Legacy exact-issue cover card. The permanent board/carousel that used to
+   mount these is retired; the card remains available to the shared candidate
+   action surface owned by #6032. */
+.roll-cover {
+  position: relative;
+  display: block;
+  flex: none;
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  outline: none;
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    opacity 180ms ease;
+}
+
+.roll-cover:hover,
+.roll-cover:focus-visible {
+  transform: scale(1.035);
+  box-shadow: 0 0 0 2px var(--theme-comic-accent);
+  z-index: 2;
+}
+
+.roll-cover:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 2px;
+}
+
+.roll-cover-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 5px;
+  background: var(--theme-bg-panel);
+}
+
+.roll-cover-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.roll-cover-face {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 23px;
+  padding: 3px 5px;
+  border: 1px solid var(--theme-border);
+  border-radius: 5px;
+  background: var(--theme-bg-page);
+  color: var(--theme-text-primary);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.roll-cover-read {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--theme-bg-page);
+  color: var(--theme-personal-accent);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.roll-cover-winner {
+  box-shadow: 0 0 0 3px var(--theme-comic-accent);
+  z-index: 3;
+}
+
+.roll-cover-far {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Rate workspace: artwork behind a separate scrim so every control stays
+   fully opaque and readable while the cover expands into the workspace. */
+.roll-rate-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.roll-rate-art {
+  position: absolute;
+  inset: 0;
+}
+
+.roll-rate-art-image {
+  width: 100%;
+  height: 100%;
+}
+
+.roll-rate-art-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+
+.roll-rate-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      var(--theme-bg-page) 0%,
+      color-mix(in srgb, var(--theme-bg-page) 87%, transparent) 45%,
+      color-mix(in srgb, var(--theme-bg-page) 54%, transparent) 100%
+    ),
+    linear-gradient(0deg, var(--theme-bg-page), transparent 35%);
+}
+
+.roll-rate-stage {
+  position: relative;
+  z-index: 1;
+  transition: opacity 220ms ease-out;
+}
+
+.roll-rate-stage-entering {
+  opacity: 0;
+}
+
+.roll-cover-flight {
+  position: absolute;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.roll-cover-flight-art {
+  width: 100%;
+  height: 100%;
+}
+
+.roll-cover-flight-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 767px) {
+  .roll-rate-scrim {
+    background: linear-gradient(
+      0deg,
+      var(--theme-bg-page) 0%,
+      color-mix(in srgb, var(--theme-bg-page) 87%, transparent) 64%,
+      color-mix(in srgb, var(--theme-bg-page) 62%, transparent) 100%
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-cover,
+  .roll-dice-button,
+  .roll-rate-stage {
+    transition-duration: 0.001ms;
+  }
+}

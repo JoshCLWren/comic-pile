@@ -15,8 +15,8 @@ import { getApiErrorDetail } from '../../../utils/apiError'
 interface RollCandidateActionsModalProps {
   isOpen: boolean
   thread: RollBootstrapThread | null
-  /** Authoritative scoped card projection for an already-known candidate issue. */
-  issueCard?: IssueCard | null
+  /** Already-loaded card projections; the inspected candidate reuses its own row. */
+  candidateCards?: readonly IssueCard[] | null
   /** The reading session's pending thread; Snooze only acts on that series. */
   pendingThreadId: number | null
   snoozedThreads: RollBootstrapThread[]
@@ -37,7 +37,7 @@ interface RollCandidateActionsModalProps {
 export function RollCandidateActionsModal({
   isOpen,
   thread,
-  issueCard = null,
+  candidateCards = null,
   pendingThreadId,
   snoozedThreads,
   onClose,
@@ -65,8 +65,8 @@ export function RollCandidateActionsModal({
   const issueNumber = resolvedIssue?.issue_number != null
     ? String(resolvedIssue.issue_number)
     : (thread?.issue_number ?? '')
-  const status = (issueCard?.status ?? resolvedIssue?.status) === 'read' ? 'read' : 'unread'
-  const matchingCard = issueCard?.issue_id === issueId ? issueCard : null
+  const matchingCard = candidateCards?.find((card) => card.issue_id === issueId) ?? null
+  const status = (matchingCard?.status ?? resolvedIssue?.status) === 'read' ? 'read' : 'unread'
   const cards = useIssueCards(matchingCard || issueId == null ? [] : [issueId], {
     enabled: isOpen && matchingCard == null && issueId != null,
   })
@@ -127,7 +127,7 @@ export function RollCandidateActionsModal({
             )}
             <button type="button" onClick={() => onAction('read')} className={secondaryClass}>
               <span aria-hidden="true">📖</span>
-              <span>Read Now</span>
+              <span>Read in the reader</span>
             </button>
             {lookupError && (
               <button
@@ -154,6 +154,14 @@ export function RollCandidateActionsModal({
             <h3 id="roll-candidate-issue-actions-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
               Issue actions
             </h3>
+            <button
+              type="button"
+              onClick={() => onAction('read')}
+              className="w-full py-3 px-4 rounded-xl bg-[var(--theme-primary-action)] text-left text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors flex items-center gap-3"
+            >
+              <span aria-hidden="true">📖</span>
+              <span>Read in the reader</span>
+            </button>
             <ComicIssueReadingCard
               issueId={issueId}
               card={card}
@@ -163,7 +171,6 @@ export function RollCandidateActionsModal({
               rating={card?.rating ?? null}
               variant="compact"
               showReadingDetails
-              onReadNow={() => onAction('read')}
             />
           </section>
         )}

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { authApi } from '../services/api-auth'
 import { isNonEmptyString } from '../utils/runtimeChecks'
+import PublicAuthShell, { PublicFormError, PublicPrimaryButton } from '../components/public/PublicAuthShell'
 
 // FastAPI reports a successful-but-pessimistic 200 for unknown accounts, so any
 // error here is transport-level. A 422 carries a structured `detail` list
@@ -65,97 +66,77 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center space-y-2">
-          <h1 className="text-4xl font-black tracking-tighter text-glow uppercase">Forgot Password</h1>
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            Enter your account email and we'll send a reset link if an account exists.
-          </p>
-        </div>
-
-        {!isSubmitted ? (
-          <form noValidate onSubmit={handleSubmit} className="bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl p-6 space-y-6">
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium text-[var(--theme-text-muted)]">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full h-12 px-4 rounded-xl text-sm form-control"
-                  placeholder="you@example.com"
-                  disabled={isLoading}
-                />
-              </div>
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="bg-[var(--theme-danger)]/10 border border-[var(--theme-danger)]/20 rounded-xl px-4 py-3"
-              >
-                <p className="text-sm text-[var(--theme-danger)] font-medium">{error}</p>
-              </div>
-            )}
-
-            <button
-              type="submit"
+    <PublicAuthShell
+      title="Forgot Password"
+      description="Enter your account email and we'll send a reset link if an account exists."
+      footer={
+        <p>
+          Back to{' '}
+          <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
+            Sign In
+          </Link>
+        </p>
+      }
+    >
+      {!isSubmitted ? (
+        <form noValidate onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2">
+            <label htmlFor="email" className="block text-sm font-medium text-[var(--theme-text-primary)]">
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="form-control h-12 w-full rounded-xl px-4 text-sm"
+              placeholder="you@example.com"
               disabled={isLoading}
-              className="w-full h-12 bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-            >
-              {isLoading ? 'Sending...' : 'Send Reset Link'}
-            </button>
-          </form>
-        ) : (
-          <div className="bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl p-6 space-y-6 text-center">
-            <div className="space-y-3">
-              <div className="w-16 h-16 mx-auto bg-[var(--theme-primary-action)]/10 rounded-full flex items-center justify-center">
-                <svg className="w-8 h-8 text-[var(--theme-primary-action)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Check your email</h2>
-              <p className="text-sm text-[var(--theme-text-muted)]">
-                If an account exists for <strong>{email}</strong>, a password reset link has been sent.
-              </p>
-              <p className="text-xs text-[var(--theme-text-muted)]">
-                The link expires in 30 minutes. If you don't see the email, check your spam folder.
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-4 border-t border-[var(--theme-border)]">
-              <Link
-                to="/login"
-                className="block w-full h-12 bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] rounded-xl text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-              >
-                Back to Sign In
-              </Link>
-              <p className="text-xs text-[var(--theme-text-muted)]">
-                Remember your password?{' '}
-                <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
-                  Sign in
-                </Link>
-              </p>
-            </div>
+            />
           </div>
-        )}
 
-        <div className="text-center">
-          <p className="text-sm text-[var(--theme-text-muted)]">
-            Back to{' '}
-            <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
-              Sign In
+          {error && <PublicFormError>{error}</PublicFormError>}
+
+          <PublicPrimaryButton disabled={isLoading}>
+            {isLoading ? 'Sending...' : 'Send Reset Link'}
+          </PublicPrimaryButton>
+        </form>
+      ) : (
+        <div className="space-y-5 text-center">
+          <div className="space-y-3">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--theme-success)]/15">
+              <svg className="h-7 w-7 text-[var(--theme-success)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Check your email</h2>
+            <p className="text-sm text-[var(--theme-text-muted)]">
+              If an account exists for <strong>{email}</strong>, a password reset link has been sent.
+            </p>
+            <p className="text-xs text-[var(--theme-text-muted)]">
+              The link expires in 30 minutes. If you don't see the email, check your spam folder.
+            </p>
+          </div>
+
+          <div className="space-y-3 border-t border-[var(--theme-border)] pt-4">
+            <Link
+              to="/login"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--theme-primary-action)] text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            >
+              Back to Sign In
             </Link>
-          </p>
+            <p className="text-xs text-[var(--theme-text-muted)]">
+              Remember your password?{' '}
+              <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
+                Sign in
+              </Link>
+            </p>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </PublicAuthShell>
   )
 }

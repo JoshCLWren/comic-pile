@@ -29,7 +29,6 @@ const issueCard: IssueCard = {
 const knownThread: RollBootstrapThread = {
   id: 71,
   title: 'Saga',
-  format: 'Comic',
   issue_id: 88,
   issue_number: '12',
 }
@@ -37,7 +36,6 @@ const knownThread: RollBootstrapThread = {
 const pickerThread: RollBootstrapThread = {
   id: 71,
   title: 'Saga',
-  format: 'Comic',
   issue_number: '12',
 }
 
@@ -94,7 +92,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(onAction).not.toHaveBeenCalled()
     expect(patchIssue).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: /^Read now$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
     expect(onAction).toHaveBeenCalledExactlyOnceWith('read')
 
     await userEvent.click(screen.getByRole('button', { name: 'Close modal' }))
@@ -149,7 +147,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1)
     expect(screen.getAllByRole('status')[0]).toHaveTextContent('Loading the exact unread issue…')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Read Now' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Read in the reader' })).not.toBeInTheDocument()
 
     resolveList(issueList([]))
     await waitFor(() => {
@@ -176,7 +174,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(patchIssue).not.toHaveBeenCalled()
   })
 
-  it('keeps an empty lookup explicit and requires a separate Read Now handoff', async () => {
+  it('keeps an empty lookup explicit and requires a separate reader handoff', async () => {
     listIssues.mockResolvedValue(issueList([]))
     const onAction = vi.fn()
     setup(modal(pickerThread, { onAction }))
@@ -188,7 +186,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(onAction).not.toHaveBeenCalled()
     expect(patchIssue).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Read Now' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
     expect(onAction).toHaveBeenCalledExactlyOnceWith('read')
   })
 

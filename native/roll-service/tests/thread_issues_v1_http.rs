@@ -38,20 +38,6 @@ async fn setup_user(
     i32,
     tokio::sync::MutexGuard<'static, ()>,
 ) {
-    setup_user_with(prefix, false).await
-}
-
-/// `option_e` is injected into the state's config; nothing touches the process env.
-async fn setup_user_with(
-    prefix: &str,
-    option_e: bool,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = Arc::new(
         AppState::new(
@@ -59,8 +45,6 @@ async fn setup_user_with(
                 "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
                 "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
                 "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-                "OPTION_E_ENABLED" if option_e => Some("true".into()),
-                "OPTION_E_APPROVED_PREVIEW" if option_e => Some("injected-by-test".into()),
                 _ => None,
             })
             .unwrap(),
@@ -235,8 +219,8 @@ async fn plain_thread(
     position: i32,
 ) -> i32 {
     conn.query_one(
-        "INSERT INTO threads (title, format, issues_remaining, queue_position, status, user_id) \
-         VALUES ($1, 'Comic', $2, $3, 'active', $4) RETURNING id",
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+         VALUES ($1, $2, $3, 'active', $4) RETURNING id",
         &[&title, &remaining, &position, &user_id],
     )
     .await
@@ -937,7 +921,10 @@ async fn migrate_to_issues_creates_issues_and_reports_thread() {
     assert_eq!(body["reading_progress"], "in_progress");
     assert_eq!(body["next_unread_issue_number"], "4");
     assert_eq!(body["queue_position"], 1);
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format must not be serialized"
+    );
     assert_eq!(body["blocking_reasons"], json!([]));
     assert_eq!(body["manual_creator_credits"], json!([]));
     let rows = positions(&conn, thread).await;
@@ -1219,7 +1206,10 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     assert_eq!(body["issues_remaining"], 3);
     assert_eq!(body["reading_progress"], "in_progress");
     assert_eq!(body["queue_position"], 1);
-    assert_eq!(body["format"], "Comic");
+    assert!(
+        body.get("format").is_none(),
+        "retired format must not be serialized"
+    );
     let rows = positions(&conn, thread).await;
     assert_eq!(rows[0].2, "read");
     assert_eq!(rows[1].2, "unread");
@@ -1320,8 +1310,8 @@ async fn pending_pair(conn: &Conn, user_id: i32) -> (Option<i32>, Option<i32>) {
 }
 
 #[tokio::test]
-async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
-    let (state, token, csrf, user_id, _guard) = setup_user_with("tiss-opte", true).await;
+async fn set_current_issue_exercises_manual_pick_and_rollback() {
+    let (state, token, csrf, user_id, _guard) = setup_user("tiss-opte").await;
     let conn = state.pool.get().await.unwrap();
     let thread = plain_thread(&conn, user_id, "OptE", 4, 1).await;
     let ids = seed_issues(&conn, thread, &["1", "2", "3", "4"], "unread").await;
@@ -1451,25 +1441,10 @@ async fn set_current_issue_option_e_exercises_manual_pick_and_rollback() {
 }
 
 #[tokio::test]
-async fn set_current_issue_rejects_inactive_and_untracked_threads() {
+async fn set_current_issue_rejects_inactive_threads() {
     let (state, token, csrf, user_id, _guard) = setup_user("tiss-current-state").await;
     let conn = state.pool.get().await.unwrap();
     let untracked = plain_thread(&conn, user_id, "Untracked", 3, 1).await;
-    let (status, body) = send(
-        &state,
-        post(
-            &format!("/api/v1/threads/{untracked}:setCurrentIssue"),
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "1"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        format!("Thread {untracked} does not use issue tracking")
-    );
     conn.execute(
         "UPDATE threads SET status = 'completed' WHERE id = $1",
         &[&untracked],

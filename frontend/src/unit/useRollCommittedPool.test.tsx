@@ -4,7 +4,7 @@
  */
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { useRollCommittedPool } from '../pages/RollPage/useRollCommittedPool'
+import { useRollCommittedPool, type UseRollCommittedPoolParams } from '../pages/RollPage/useRollCommittedPool'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import type { Tag } from '../services/api-tags'
@@ -47,7 +47,6 @@ const mutants = cast<Tag>({ id: 7, name: 'mutants' })
 const staleRow: RollBootstrapThread = {
   id: 2,
   title: 'X-Men',
-  format: 'Comic',
   issue_id: 200,
   issue_number: '1',
   route_labels: ['Inferno'],
@@ -70,7 +69,6 @@ describe('useRollCommittedPool face identity (#6029)', () => {
       {
         id: 2,
         title: 'X-Men',
-        format: 'Comic',
         tags: [mutants],
         last_activity_at: undefined,
         issue_id: 201,
@@ -128,5 +126,86 @@ describe('useRollCommittedPool face identity (#6029)', () => {
     rerender()
     expect(result.current.status).toBe('unavailable')
     expect(result.current.pool).not.toBe(firstPool)
+  })
+})
+
+describe('useRollCommittedPool silent refresh (#6107)', () => {
+  const ready: UseRollCommittedPoolParams = {
+    bootstrapPool: [staleRow],
+    bootstrapIsError: false,
+    bootstrapIsCurrent: false,
+    committedWriteAt: WRITTEN_AT,
+    committedDie: 6,
+    eligible: {
+      data: { die: 6, issue_ids: [200], thread_ids: [2], pool_reason: 'ready' },
+      dataUpdatedAt: WRITTEN_AT + 5,
+      isError: false,
+      isFetching: false,
+    },
+    cards: [],
+    cardsPending: false,
+  }
+
+  it('holds the last committed faces during a read refresh for the same die', () => {
+    const { result, rerender } = renderHook(
+      (params: UseRollCommittedPoolParams) => useRollCommittedPool(params),
+      { initialProps: ready },
+    )
+    expect(result.current.status).toBe('ready')
+    const committedFaces = result.current.pool
+
+    rerender({
+      ...ready,
+      committedWriteAt: WRITTEN_AT + 1_000,
+      silentRefreshAt: WRITTEN_AT + 1_000,
+    })
+
+    expect(result.current.status).toBe('updating')
+    expect(result.current.pool).toBe(committedFaces)
+  })
+
+  it('drops the snapshot for a pool-changing write at the same die', () => {
+    const { result, rerender } = renderHook(
+      (params: UseRollCommittedPoolParams) => useRollCommittedPool(params),
+      { initialProps: ready },
+    )
+    expect(result.current.status).toBe('ready')
+
+    // A snoozing roll leaves the marker on the older write, even though the die
+    // did not change: the passed series is no longer in the committed pool.
+    rerender({ ...ready, committedWriteAt: WRITTEN_AT + 1_000 })
+
+    expect(result.current.status).toBe('updating')
+    expect(result.current.pool).toEqual([])
+  })
+
+  it('drops the snapshot when the committed die changed', () => {
+    const { result, rerender } = renderHook(
+      (params: UseRollCommittedPoolParams) => useRollCommittedPool(params),
+      { initialProps: ready },
+    )
+    expect(result.current.status).toBe('ready')
+
+    rerender({ ...ready, committedWriteAt: WRITTEN_AT + 1_000, committedDie: 8 })
+
+    expect(result.current.status).toBe('updating')
+    expect(result.current.pool).toEqual([])
+  })
+
+  it('never presents the snapshot as current when the refresh failed', () => {
+    const { result, rerender } = renderHook(
+      (params: UseRollCommittedPoolParams) => useRollCommittedPool(params),
+      { initialProps: ready },
+    )
+    expect(result.current.status).toBe('ready')
+
+    rerender({
+      ...ready,
+      committedWriteAt: WRITTEN_AT + 1_000,
+      eligible: { ...ready.eligible, isError: true },
+    })
+
+    expect(result.current.status).toBe('unavailable')
+    expect(result.current.pool).toEqual([])
   })
 })
