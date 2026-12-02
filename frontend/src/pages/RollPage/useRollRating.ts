@@ -225,6 +225,7 @@ export function useRollRating({
             rating,
             coverUrl,
             issueId,
+            threadId: activeRatingThread!.id,
           })
           suppressPendingAutoOpenRef.current = true
           setIsRolling(false)
@@ -324,6 +325,7 @@ export function useRollRating({
         rating,
         coverUrl,
         issueId,
+        threadId: activeRatingThread.id,
       })
       setIsRolling(false)
       setIsRatingView(false)

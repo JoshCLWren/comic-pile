@@ -376,7 +376,7 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
 
 /**
  * Drop the cached roll bootstrap after a manual thread selection
- * (`POST /threads/{id}/set-pending`) so the next Roll mount fetches the new
+ * (the retired set-pending route, #2153) so the next Roll mount fetches the new
  * pending thread instead of replaying a still-fresh snapshot with no pending
  * selection (#2153). `resetQueries` (not `invalidateQueries`) is deliberate:
  * an invalidated-but-cached bootstrap would still be handed to Roll on mount

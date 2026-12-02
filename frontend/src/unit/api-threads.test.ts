@@ -178,3 +178,45 @@ describe('threadsApi.setCurrentIssue', () => {
     expect(client.post).not.toHaveBeenCalled()
   })
 })
+
+describe('threadsApi.exclude', () => {
+  it('excludes a single thread through the v2 queue-exclusions collection (#5933)', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ group: null, excluded_thread_ids: [5] })
+
+    const api = createThreadsApi(client)
+    const result = await api.exclude(5)
+
+    expect(client.post).toHaveBeenCalledTimes(1)
+    // No `source`: this is the manual, ungrouped form decided in #5931.
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusions', { thread_ids: [5] })
+    expect(result).toEqual({ group: null, excluded_thread_ids: [5] })
+  })
+})
+
+describe('threadsApi.restore', () => {
+  it('restores a single thread through the v2 restore action (#5933)', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ restored_thread_ids: [5] })
+
+    const api = createThreadsApi(client)
+    const result = await api.restore(5)
+
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusions/restore', { thread_ids: [5] })
+    expect(result).toEqual({ restored_thread_ids: [5] })
+  })
+})
+
+describe('threadsApi.reactivate', () => {
+  it('addresses the v2 Thread custom method and sends only the issue count (#5933)', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ id: 3, title: 'Saga' })
+
+    const api = createThreadsApi(client)
+    await api.reactivate({ thread_id: 3, issues_to_add: 2 })
+
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenCalledWith('/v2/threads/3:reactivate', { issues_to_add: 2 })
+  })
+})

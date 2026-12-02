@@ -30,7 +30,7 @@ export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 
 
 export interface BulkQueueExclusionRequest {
   thread_ids: number[]
-  source: {
+  source?: {
     kind: 'reading_list' | 'reading_plan' | 'crossover'
     id: number
     name: string

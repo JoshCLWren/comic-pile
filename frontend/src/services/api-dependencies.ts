@@ -23,7 +23,7 @@ export interface ThreadIssueDependenciesResponse {
 export function createIssueDependenciesApi(client: HttpClient) {
   return {
     listForThread: (threadId: number): Promise<ThreadIssueDependenciesResponse> =>
-      client.get<ThreadIssueDependenciesResponse>(`/v1/threads/${threadId}/issue-dependencies`),
+      client.get<ThreadIssueDependenciesResponse>(`/v2/threads/${threadId}/issueDependencies`),
   }
 }
 
@@ -37,7 +37,7 @@ export function createDependenciesApi(client: HttpClient) {
   return {
     listBlockedThreadIds: () => client.get<number[]>('/v2/dependencies/blocked'),
     listThreadDependencies: (threadId: number) =>
-      client.get<ThreadDependenciesResponse>(`/v1/threads/${threadId}/dependencies`),
+      client.get<ThreadDependenciesResponse>(`/v2/threads/${threadId}/dependencies`),
     getIssueDependencies: (issueId: number) =>
       client.get<IssueDependenciesResponse>(`/v2/issues/${issueId}/dependencies`),
     getBlockingInfo: (threadId: number) =>

@@ -164,6 +164,7 @@ export const queryKeys = {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
+    blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**
      * Cache-only timestamp of the latest committed die write (offer, snooze,
      * die command, reset, unsnooze). A pool projection fetched before it
@@ -422,6 +423,7 @@ export const queryKeys = {
     all: ['customCBLs'] as const,
     list: () => ['customCBLs', 'list'] as const,
     detail: (listId: number) => ['customCBLs', 'detail', listId] as const,
+    replacementPreview: (listId: number, sourceId: number) => ['customCBLs', 'replacementPreview', listId, sourceId] as const,
     issueSearch: (query: string) =>
       ['customCBLs', 'issueSearch', normalizedSearch(query)] as const,
     /**

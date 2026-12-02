@@ -4,7 +4,9 @@
     "^/api/v2/dependencies(?:/.*)?$",
     "^/api/v2/continuity-plans/[^/]+/dependencies/[^/]+$",
     "^/api/v1/issues/[0-9]+/dependencies$",
-    "^/api/v1/threads/.*dependencies(?:/.*)?$"
+    "^/api/v1/threads/.*dependencies(?:/.*)?$",
+    "^/api/v2/threads/[0-9]+/dependencies$",
+    "^/api/v2/threads/[0-9]+/issueDependencies$"
   ],
   "defaults": {
     "runtime": "python-fastapi",
@@ -103,6 +105,32 @@
       "consumers": [
         "frontend/src/services/api-continuity-plans.ts",
         "frontend/src/services/api-reading-orders.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/dependencies",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+/dependencies$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5978,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/issueDependencies",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[0-9]+/issueDependencies$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5978,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
       ]
     },
     {
