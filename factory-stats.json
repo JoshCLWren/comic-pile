@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T09:53:12.012364+00:00",
+  "generated_at": "2026-12-02T10:11:12+00:00",
   "models": [
     {
       "health": {
@@ -25779,7 +25779,7 @@
   },
   "counts_generated_at": "2026-12-02T09:53:12.012364+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-02T09:53:13Z",
+    "generated_at": "2026-12-02T10:11:13Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -25788,9 +25788,7 @@
         "nvidia/llama-3.3-nemotron-super-49b-v1.5",
         "nvidia/nemotron-3-nano-30b-a3b",
         "stepfun-ai/step-3.7-flash",
-        "z-ai/glm-5.3",
-        "nvidia/nemotron-3.5-bolt-e4b",
-        "fastino/gliner2-pii"
+        "z-ai/glm-5.3"
       ],
       "openrouter-free": [
         "nvidia/nemotron-3.5-lightning:free",
@@ -25807,10 +25805,10 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-02T09:53:13.261335+00:00",
-    "days_elapsed": 1.412,
+    "checked_at": "2026-12-02T10:11:13.569340+00:00",
+    "days_elapsed": 1.424,
     "days_in_month": 31.0,
-    "days_left": 29.59,
+    "days_left": 29.58,
     "in_use": true,
     "label": "",
     "metrics": {
@@ -25826,31 +25824,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 17922160,
-        "organization": 17922160,
+        "database": 18064591,
+        "organization": 18064591,
         "owner_target": 50000000,
-        "projected_database": 393475184,
-        "projected_organization": 393475184,
-        "projected_share": 0.787,
-        "share_used": 0.0358
+        "projected_database": 393260057,
+        "projected_organization": 393260057,
+        "projected_share": 0.7865,
+        "share_used": 0.0361
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 72502,
-        "organization": 72502,
+        "database": 72892,
+        "organization": 72892,
         "owner_target": 1000000,
-        "projected_database": 1591758,
-        "projected_organization": 1591758,
-        "projected_share": 0.1592,
+        "projected_database": 1586834,
+        "projected_organization": 1586834,
+        "projected_share": 0.1587,
         "share_used": 0.0073
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 47390720,
-        "organization": 47390720,
+        "database": 47419392,
+        "organization": 47419392,
         "owner_target": 250000000,
-        "projected_database": 47390720,
-        "projected_organization": 47390720,
+        "projected_database": 47419392,
+        "projected_organization": 47419392,
         "projected_share": 0.0095,
         "share_used": 0.0095
       }
@@ -25870,7 +25868,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-12-02T09:53:16+00:00",
+    "checked_at": "2026-12-02T10:11:16+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -26058,7 +26056,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-12-02T09:53:16Z",
+    "generated_at": "2026-12-02T10:11:16Z",
     "groups": [
       {
         "count": 1,
@@ -26087,7 +26085,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-02T09:51:52+00:00",
+    "generated_at": "2026-12-02T10:10:05+00:00",
     "items": [
       {
         "action": "implement",
@@ -26104,8 +26102,8 @@
         "priority": 2,
         "rank": 2,
         "stage": "new",
-        "target": "issue:6043",
-        "title": "Night Shift A2: quiet application chrome and verify shared surfaces"
+        "target": "issue:5959",
+        "title": "Add ComicVine metadata facets and bounded owned-library search"
       },
       {
         "action": "implement",
@@ -26176,210 +26174,15 @@
         "priority": 0,
         "rank": 10,
         "stage": "new",
-        "target": "issue:5977",
-        "title": "Add canonical v2 related threads connections read"
+        "target": "issue:6020",
+        "title": "Recover missed release entries for the Nov 25 release gap and verify ledger coverage"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-02T09:53:18Z",
+    "generated_at": "2026-12-02T10:11:17Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796203274,
-          "buckets": {
-            "reader": 53,
-            "workflow": 32
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4997,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 85,
-          "label": "dispatch roster",
-          "paginated": 14,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              15
-            ],
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues/N",
-              10
-            ],
-            [
-              "api GET rate_limit",
-              7
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              5
-            ]
-          ],
-          "writes": 16
-        },
-        {
-          "at": 1796203520,
-          "buckets": {
-            "reader": 49,
-            "workflow": 33
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4965,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 82,
-          "label": "dispatch roster",
-          "paginated": 13,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              15
-            ],
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues/N",
-              9
-            ],
-            [
-              "api GET rate_limit",
-              7
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ]
-          ],
-          "writes": 17
-        },
-        {
-          "at": 1796203618,
-          "buckets": {
-            "reader": 35,
-            "workflow": 28
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4957,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 63,
-          "label": "dispatch roster",
-          "paginated": 10,
-          "top": [
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              13
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api GET repos/R/issues/N",
-              3
-            ],
-            [
-              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
-              3
-            ]
-          ],
-          "writes": 15
-        },
-        {
-          "at": 1796203905,
-          "buckets": {
-            "reader": 70,
-            "workflow": 36
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4903,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 106,
-          "label": "dispatch roster",
-          "paginated": 18,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              17
-            ],
-            [
-              "api GET repos/R/issues/N",
-              17
-            ],
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              8
-            ],
-            [
-              "api GET rate_limit",
-              7
-            ]
-          ],
-          "writes": 18
-        },
-        {
-          "at": 1796204021,
-          "buckets": {
-            "reader": 36,
-            "workflow": 29
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4846,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 65,
-          "label": "dispatch roster",
-          "paginated": 10,
-          "top": [
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              13
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
-              3
-            ]
-          ],
-          "writes": 16
-        },
         {
           "at": 1796204187,
           "buckets": {
@@ -26652,204 +26455,204 @@
             ]
           ],
           "writes": 15
+        },
+        {
+          "at": 1796205517,
+          "buckets": {
+            "reader": 105,
+            "workflow": 34
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4602,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 139,
+          "label": "dispatch roster",
+          "paginated": 24,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              25
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              24
+            ],
+            [
+              "api GET repos/R/issues/N",
+              23
+            ],
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              14
+            ]
+          ],
+          "writes": 17
+        },
+        {
+          "at": 1796205638,
+          "buckets": {
+            "reader": 38,
+            "workflow": 30
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4574,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 68,
+          "label": "dispatch roster",
+          "paginated": 10,
+          "top": [
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues",
+              13
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N",
+              5
+            ],
+            [
+              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
+              3
+            ]
+          ],
+          "writes": 17
+        },
+        {
+          "at": 1796205749,
+          "buckets": {
+            "reader": 35,
+            "workflow": 28
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4557,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 63,
+          "label": "dispatch roster",
+          "paginated": 10,
+          "top": [
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues",
+              13
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N",
+              3
+            ],
+            [
+              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
+              3
+            ]
+          ],
+          "writes": 15
+        },
+        {
+          "at": 1796205863,
+          "buckets": {
+            "reader": 35,
+            "workflow": 28
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4545,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 63,
+          "label": "dispatch roster",
+          "paginated": 10,
+          "top": [
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues",
+              13
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N",
+              3
+            ],
+            [
+              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
+              3
+            ]
+          ],
+          "writes": 15
+        },
+        {
+          "at": 1796206205,
+          "buckets": {
+            "reader": 35,
+            "workflow": 28
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4533,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 63,
+          "label": "dispatch roster",
+          "paginated": 10,
+          "top": [
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues",
+              13
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N",
+              3
+            ],
+            [
+              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
+              3
+            ]
+          ],
+          "writes": 15
         }
       ],
       "merge": [
-        {
-          "at": 1796203173,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4111,
-            "reset": 1796203248
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796203299,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4991,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796203539,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4962,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796203665,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4945,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796203918,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4896,
-            "reset": 1796206870
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796204069,
           "buckets": {
@@ -27093,6 +26896,201 @@
           "budget": {
             "limit": 5000,
             "remaining": 4664,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796205513,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4603,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796205700,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4561,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796205801,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4549,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796205913,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4537,
+            "reset": 1796206870
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796206254,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4517,
             "reset": 1796206870
           },
           "cache_hits": 0,
