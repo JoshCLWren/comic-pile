@@ -88,7 +88,7 @@ test('the route-family inventory covers every live router route deterministicall
   }
   assert.equal(familyFor('auth::handlers::login').family, 'auth-and-credentials');
   assert.equal(familyFor('issue_handler::read_rate_issue').family, 'issues-and-ratings');
-  assert.equal(familyFor('roll_offer::offer').family, 'roll-and-option-e');
+  assert.equal(familyFor('roll_offer::offer').family, 'roll-and-reading-list-engine');
 });
 
 test('the guard rejects an unparseable router for the route-family inventory', async () => {

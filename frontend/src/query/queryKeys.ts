@@ -347,9 +347,8 @@ export const queryKeys = {
       ['issueCards', 'list', [...new Set(issueIds)].sort((a, b) => a - b)] as const,
   },
   /**
-   * Session cover projections (#6111). Every surface that already loaded a
-   * cover writes its exact provider URL to `issue(id)`; surfaces that only need
-   * artwork read that cache-only entry instead of issuing another card request.
+   * Session cover projections (#6111): surfaces that loaded a cover write its
+   * exact provider URL to `issue(id)`; artwork-only surfaces reuse that cache.
    */
   covers: {
     all: ['covers'] as const,
