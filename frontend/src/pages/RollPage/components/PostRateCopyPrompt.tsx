@@ -14,6 +14,8 @@ export interface PostRateReference {
   coverUrl?: string | null
   /** Canonical issue id, used to publish the retained URL into the shared cache. */
   issueId?: number | null
+  /** Rated series id, so Undo can lift the temporary snooze this rating added (#6026). */
+  threadId?: number | null
 }
 
 interface PostRateCopyPromptProps {
