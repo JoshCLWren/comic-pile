@@ -115,7 +115,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
             "/api/v1/issues/{issue_id}/dependencies",
         ),
         (
-            "/api/v2/threads/{thread_id}/issue-dependencies",
+            "/api/v2/threads/{thread_id}/issueDependencies",
             "/api/v1/threads/{thread_id}/issue-dependencies",
         ),
     ] {
