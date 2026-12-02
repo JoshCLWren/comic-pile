@@ -52,6 +52,8 @@ interface ThreadPoolProps {
   poolStatus?: RollPoolStatus
   /** Refresh-only recovery for an `unavailable` pool; never repeats a write. */
   onRetryPool?: () => void
+  /** Named first blocker and recovery links for the `all_blocked` empty state (#6156). */
+  blockedRecovery?: ReactNode
 }
 
 export function ThreadPool({
@@ -79,6 +81,7 @@ export function ThreadPool({
   presentation,
   poolStatus = 'ready',
   onRetryPool,
+  blockedRecovery,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -191,6 +194,7 @@ export function ThreadPool({
                 Your in-play series are blocked by an earlier issue. Check your queue to see what needs to be read to unlock the dice.
               </p>
             </div>
+            {blockedRecovery}
             <button
               onClick={() => navigate('/queue')}
               className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
