@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T21:53:34+00:00",
+  "generated_at": "2026-12-02T22:37:16.686581+00:00",
   "models": [
     {
       "health": {
@@ -2298,7 +2298,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T19:17:05+00:00",
+        "cooldown_until": "2026-12-02T22:37:00+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -2352,7 +2352,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T21:04:18+00:00",
+        "cooldown_until": "2026-12-02T21:44:52+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -2379,7 +2379,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T18:29:46+00:00",
+        "cooldown_until": "2026-12-02T22:23:30+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -2487,7 +2487,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T20:30:07+00:00",
+        "cooldown_until": "2026-12-02T22:32:00+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -2666,7 +2666,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T21:15:20+00:00",
+        "cooldown_until": "2026-12-02T22:32:00+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -2767,7 +2767,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T18:47:43+00:00",
+        "cooldown_until": "2026-12-02T22:37:00+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -2889,9 +2889,9 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T19:56:14+00:00",
-        "last_outcome": "provider_throttle",
-        "status": "cooling"
+        "cooldown_until": null,
+        "last_outcome": "work_failure",
+        "status": "healthy"
       },
       "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
       "source": "nvidia",
@@ -2899,11 +2899,11 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 10,
+          "failed": 11,
           "failures": {
             "provider_quota": 1,
             "provider_throttle": 5,
-            "work_failure": 4
+            "work_failure": 5
           },
           "idle": 2,
           "kinds": {
@@ -2922,26 +2922,26 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 2,
+              "failed": 3,
               "failures": {
-                "work_failure": 2
+                "work_failure": 3
               },
               "idle": 0,
-              "runs": 2
+              "runs": 3
             }
           },
-          "runs": 12
+          "runs": 13
         },
         "7d": {
           "completed": 2,
           "delivered": 2,
-          "failed": 22,
+          "failed": 23,
           "failures": {
             "control_plane_failure": 2,
             "provider_quota": 1,
             "provider_throttle": 6,
             "unknown_failure": 3,
-            "work_failure": 10
+            "work_failure": 11
           },
           "idle": 16,
           "kinds": {
@@ -2970,14 +2970,14 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 7,
+              "failed": 8,
               "failures": {
                 "control_plane_failure": 1,
                 "provider_throttle": 1,
-                "work_failure": 5
+                "work_failure": 6
               },
               "idle": 0,
-              "runs": 7
+              "runs": 8
             },
             "review-findings": {
               "completed": 1,
@@ -2990,13 +2990,13 @@
               "runs": 12
             }
           },
-          "runs": 40
+          "runs": 41
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T20:07:25+00:00",
+        "cooldown_until": "2026-12-02T22:32:00+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -3094,7 +3094,7 @@
     {
       "health": {
         "cooldown_until": null,
-        "last_outcome": "control_plane_failure",
+        "last_outcome": "work_failure",
         "status": "healthy"
       },
       "model": "nvidia/nemotron-3.5-bolt-e4b",
@@ -3103,10 +3103,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 7,
+          "failed": 8,
           "failures": {
             "control_plane_failure": 1,
-            "work_failure": 6
+            "work_failure": 7
           },
           "idle": 1,
           "kinds": {
@@ -3121,24 +3121,24 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 7,
+              "failed": 8,
               "failures": {
                 "control_plane_failure": 1,
-                "work_failure": 6
+                "work_failure": 7
               },
               "idle": 0,
-              "runs": 7
+              "runs": 8
             }
           },
-          "runs": 8
+          "runs": 9
         },
         "7d": {
           "completed": 3,
           "delivered": 0,
-          "failed": 10,
+          "failed": 11,
           "failures": {
             "control_plane_failure": 1,
-            "work_failure": 9
+            "work_failure": 10
           },
           "idle": 3,
           "kinds": {
@@ -3153,13 +3153,13 @@
             "review": {
               "completed": 3,
               "delivered": 0,
-              "failed": 10,
+              "failed": 11,
               "failures": {
                 "control_plane_failure": 1,
-                "work_failure": 9
+                "work_failure": 10
               },
               "idle": 0,
-              "runs": 13
+              "runs": 14
             },
             "review-findings": {
               "completed": 0,
@@ -3170,13 +3170,13 @@
               "runs": 2
             }
           },
-          "runs": 16
+          "runs": 17
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T20:32:44+00:00",
+        "cooldown_until": "2026-12-02T22:32:00+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -3267,9 +3267,9 @@
     },
     {
       "health": {
-        "cooldown_until": null,
-        "last_outcome": "no_work",
-        "status": "healthy"
+        "cooldown_until": "2026-12-02T22:37:00+00:00",
+        "last_outcome": "provider_throttle",
+        "status": "cooling"
       },
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "source": "nvidia",
@@ -3277,36 +3277,12 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 4,
-          "failures": {
-            "provider_throttle": 3,
-            "work_failure": 1
-          },
-          "idle": 17,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 4,
-              "failures": {
-                "provider_throttle": 3,
-                "work_failure": 1
-              },
-              "idle": 17,
-              "runs": 21
-            }
-          },
-          "runs": 21
-        },
-        "7d": {
-          "completed": 0,
-          "delivered": 0,
-          "failed": 10,
+          "failed": 5,
           "failures": {
             "provider_throttle": 4,
-            "work_failure": 6
+            "work_failure": 1
           },
-          "idle": 23,
+          "idle": 19,
           "kinds": {
             "implement": {
               "completed": 0,
@@ -3318,6 +3294,30 @@
               },
               "idle": 19,
               "runs": 24
+            }
+          },
+          "runs": 24
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 11,
+          "failures": {
+            "provider_throttle": 5,
+            "work_failure": 6
+          },
+          "idle": 25,
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 6,
+              "failures": {
+                "provider_throttle": 5,
+                "work_failure": 1
+              },
+              "idle": 21,
+              "runs": 27
             },
             "review": {
               "completed": 0,
@@ -3340,7 +3340,7 @@
               "runs": 7
             }
           },
-          "runs": 33
+          "runs": 36
         }
       }
     },
@@ -3373,7 +3373,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T18:47:43+00:00",
+        "cooldown_until": "2026-12-02T22:23:30+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -3450,7 +3450,7 @@
             "provider_throttle": 4,
             "work_failure": 5
           },
-          "idle": 26,
+          "idle": 27,
           "kinds": {
             "implement": {
               "completed": 0,
@@ -3461,8 +3461,8 @@
                 "provider_throttle": 4,
                 "work_failure": 1
               },
-              "idle": 25,
-              "runs": 31
+              "idle": 26,
+              "runs": 32
             },
             "review": {
               "completed": 0,
@@ -3483,7 +3483,7 @@
               "runs": 1
             }
           },
-          "runs": 36
+          "runs": 37
         },
         "7d": {
           "completed": 5,
@@ -3494,7 +3494,7 @@
             "provider_throttle": 6,
             "work_failure": 23
           },
-          "idle": 60,
+          "idle": 61,
           "kinds": {
             "implement": {
               "completed": 0,
@@ -3505,8 +3505,8 @@
                 "provider_throttle": 4,
                 "work_failure": 1
               },
-              "idle": 42,
-              "runs": 48
+              "idle": 43,
+              "runs": 49
             },
             "merge-conflict": {
               "completed": 1,
@@ -3541,7 +3541,7 @@
               "runs": 34
             }
           },
-          "runs": 95
+          "runs": 96
         }
       }
     },
@@ -3673,9 +3673,9 @@
     },
     {
       "health": {
-        "cooldown_until": null,
-        "last_outcome": "no_work",
-        "status": "healthy"
+        "cooldown_until": "2026-12-02T22:32:00+00:00",
+        "last_outcome": "provider_throttle",
+        "status": "cooling"
       },
       "model": "thinkingmachines/inkling-2-small",
       "source": "nvidia",
@@ -3683,46 +3683,46 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 5,
           "failures": {
-            "provider_throttle": 3
+            "provider_throttle": 5
           },
           "idle": 2,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 5,
               "failures": {
-                "provider_throttle": 3
+                "provider_throttle": 5
               },
               "idle": 2,
-              "runs": 5
+              "runs": 7
             }
           },
-          "runs": 5
+          "runs": 7
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 5,
           "failures": {
-            "provider_throttle": 3
+            "provider_throttle": 5
           },
           "idle": 2,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 5,
               "failures": {
-                "provider_throttle": 3
+                "provider_throttle": 5
               },
               "idle": 2,
-              "runs": 5
+              "runs": 7
             }
           },
-          "runs": 5
+          "runs": 7
         }
       }
     },
@@ -4531,7 +4531,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T21:13:27+00:00",
+        "cooldown_until": "2026-12-02T22:29:19+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -5687,9 +5687,9 @@
           "runs": 0
         },
         "7d": {
-          "completed": 847,
-          "delivered": 458,
-          "failed": 219,
+          "completed": 833,
+          "delivered": 453,
+          "failed": 213,
           "failures": {
             "agent_timeout": 8,
             "control_plane_failure": 70,
@@ -5699,7 +5699,7 @@
             "provider_quota": 1,
             "provider_throttle": 3,
             "unknown_failure": 3,
-            "work_failure": 121
+            "work_failure": 115
           },
           "idle": 213,
           "kinds": {
@@ -5730,9 +5730,9 @@
               "runs": 245
             },
             "review": {
-              "completed": 443,
-              "delivered": 62,
-              "failed": 177,
+              "completed": 433,
+              "delivered": 61,
+              "failed": 172,
               "failures": {
                 "agent_timeout": 4,
                 "control_plane_failure": 67,
@@ -5740,22 +5740,22 @@
                 "model_policy_violation": 2,
                 "provider_failure": 10,
                 "unknown_failure": 2,
-                "work_failure": 91
+                "work_failure": 86
               },
               "idle": 2,
-              "runs": 622
+              "runs": 607
             },
             "review-findings": {
-              "completed": 162,
-              "delivered": 160,
-              "failed": 17,
+              "completed": 158,
+              "delivered": 156,
+              "failed": 16,
               "failures": {
                 "control_plane_failure": 1,
                 "provider_throttle": 1,
-                "work_failure": 15
+                "work_failure": 14
               },
               "idle": 62,
-              "runs": 241
+              "runs": 236
             },
             "split": {
               "completed": 3,
@@ -5768,13 +5768,13 @@
               "runs": 4
             }
           },
-          "runs": 1279
+          "runs": 1259
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T21:14:05+00:00",
+        "cooldown_until": "2026-12-02T22:29:19+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -12809,18 +12809,18 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 13,
+          "idle": 15,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
               "failed": 0,
               "failures": {},
-              "idle": 13,
-              "runs": 13
+              "idle": 15,
+              "runs": 15
             }
           },
-          "runs": 13
+          "runs": 15
         }
       }
     },
@@ -13152,18 +13152,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -13290,18 +13280,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -13432,18 +13412,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 2,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 2,
-              "runs": 2
-            }
-          },
-          "runs": 2
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -14669,24 +14639,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "work_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "review": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "work_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -14808,18 +14764,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 2,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 2,
-              "runs": 2
-            }
-          },
-          "runs": 2
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -14978,18 +14924,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -15437,7 +15373,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-01T23:45:17+00:00",
+        "cooldown_until": "2026-12-02T22:18:30+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -15478,7 +15414,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-01T23:45:17+00:00",
+        "cooldown_until": "2026-12-02T22:18:30+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -15531,18 +15467,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -15782,18 +15708,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -15841,18 +15757,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -16000,18 +15906,18 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 8,
+          "idle": 3,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
               "failed": 0,
               "failures": {},
-              "idle": 8,
-              "runs": 8
+              "idle": 3,
+              "runs": 3
             }
           },
-          "runs": 8
+          "runs": 3
         },
         "7d": {
           "completed": 0,
@@ -16047,7 +15953,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16101,7 +16007,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16182,7 +16088,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16209,7 +16115,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16263,7 +16169,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16317,7 +16223,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16344,7 +16250,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16354,24 +16260,52 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16398,7 +16332,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16425,7 +16359,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16452,7 +16386,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16479,7 +16413,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16506,7 +16440,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16533,7 +16467,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16560,7 +16494,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16587,7 +16521,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16614,7 +16548,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T19:25:23+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16641,7 +16575,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16668,7 +16602,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16695,7 +16629,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16722,7 +16656,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16749,7 +16683,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16776,7 +16710,34 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "amazon/ergo-1.0",
+      "source": "vercel-ai-gateway",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16803,7 +16764,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16830,7 +16791,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16857,7 +16818,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16884,7 +16845,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16911,7 +16872,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16938,7 +16899,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16965,7 +16926,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -16992,7 +16953,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-02T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17019,7 +16980,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17046,7 +17007,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17073,7 +17034,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17100,7 +17061,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17127,7 +17088,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17154,7 +17115,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17181,7 +17142,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17208,7 +17169,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17235,7 +17196,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17262,7 +17223,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17289,7 +17250,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17316,7 +17277,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17343,7 +17304,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17370,7 +17331,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17397,7 +17358,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17424,7 +17385,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17451,7 +17412,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17478,7 +17439,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17505,7 +17466,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17532,7 +17493,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17559,7 +17520,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17586,7 +17547,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17640,7 +17601,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17667,7 +17628,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17694,7 +17655,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17721,7 +17682,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17748,7 +17709,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17775,7 +17736,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17802,7 +17763,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17829,7 +17790,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17856,7 +17817,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17883,7 +17844,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17893,24 +17854,52 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17937,7 +17926,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17964,7 +17953,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -17991,7 +17980,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18018,7 +18007,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18045,7 +18034,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18072,7 +18061,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18099,7 +18088,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T11:02:27+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18126,7 +18115,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18153,7 +18142,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18180,7 +18169,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18207,7 +18196,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18234,7 +18223,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18261,7 +18250,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18288,7 +18277,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18342,7 +18331,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18369,7 +18358,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18396,7 +18385,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18450,7 +18439,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18477,7 +18466,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18487,24 +18476,52 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18531,7 +18548,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18558,7 +18575,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18585,7 +18602,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18612,7 +18629,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18639,7 +18656,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18666,7 +18683,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18693,7 +18710,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18720,7 +18737,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18747,7 +18764,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18801,7 +18818,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18828,7 +18845,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18838,24 +18855,52 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18882,7 +18927,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18909,7 +18954,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18936,7 +18981,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18963,7 +19008,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -18990,7 +19035,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19044,7 +19089,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19071,7 +19116,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19098,7 +19143,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19125,7 +19170,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19152,7 +19197,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19179,7 +19224,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19206,7 +19251,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19233,7 +19278,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19260,7 +19305,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19287,7 +19332,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19314,7 +19359,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19341,7 +19386,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19368,7 +19413,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19422,7 +19467,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19449,7 +19494,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19476,7 +19521,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19503,7 +19548,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19530,7 +19575,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19557,7 +19602,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19584,7 +19629,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19611,7 +19656,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19638,7 +19683,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19692,7 +19737,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19746,7 +19791,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19800,7 +19845,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19854,7 +19899,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19881,7 +19926,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19908,7 +19953,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19962,7 +20007,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -19989,7 +20034,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20016,7 +20061,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20043,7 +20088,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20070,7 +20115,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20097,7 +20142,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20124,7 +20169,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20151,7 +20196,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20178,7 +20223,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20205,7 +20250,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20232,7 +20277,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20259,7 +20304,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20286,7 +20331,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20313,7 +20358,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20340,7 +20385,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20367,7 +20412,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20394,7 +20439,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20421,7 +20466,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T10:20:03+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20448,7 +20493,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20475,7 +20520,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20502,7 +20547,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20529,7 +20574,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20556,7 +20601,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20583,7 +20628,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20610,7 +20655,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20637,7 +20682,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20664,7 +20709,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20691,7 +20736,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20718,7 +20763,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20745,7 +20790,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20772,7 +20817,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20799,7 +20844,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20826,7 +20871,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20853,7 +20898,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20880,7 +20925,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20907,7 +20952,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20934,7 +20979,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20961,7 +21006,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20988,7 +21033,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21015,7 +21060,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21042,7 +21087,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21069,7 +21114,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21096,7 +21141,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21123,7 +21168,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21150,7 +21195,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21177,7 +21222,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21204,7 +21249,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21231,7 +21276,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21258,7 +21303,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21285,7 +21330,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21312,7 +21357,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21339,7 +21384,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21366,7 +21411,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21393,7 +21438,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21420,7 +21465,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21447,7 +21492,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21474,7 +21519,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21501,7 +21546,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21528,7 +21573,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21555,7 +21600,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21582,7 +21627,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21609,7 +21654,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21636,7 +21681,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21663,7 +21708,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21690,7 +21735,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21717,7 +21762,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21744,7 +21789,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21798,7 +21843,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21825,7 +21870,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21879,7 +21924,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21906,7 +21951,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21933,7 +21978,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21960,7 +22005,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -21987,7 +22032,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22014,7 +22059,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22041,7 +22086,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22068,7 +22113,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22095,7 +22140,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22122,7 +22167,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22149,7 +22194,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22176,7 +22221,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22203,7 +22248,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22230,7 +22275,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22257,7 +22302,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22284,7 +22329,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22311,7 +22356,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22338,7 +22383,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22365,7 +22410,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22392,7 +22437,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22419,7 +22464,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22446,7 +22491,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22473,7 +22518,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22500,7 +22545,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22527,7 +22572,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22554,7 +22599,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22581,7 +22626,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22608,7 +22653,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22635,7 +22680,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T11:02:27+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22662,7 +22707,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22689,7 +22734,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22730,7 +22775,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:54:29+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22757,7 +22802,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22811,7 +22856,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22838,7 +22883,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22865,7 +22910,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22892,7 +22937,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22919,7 +22964,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22946,7 +22991,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -22973,7 +23018,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23000,7 +23045,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-01T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23027,7 +23072,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23054,7 +23099,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23081,7 +23126,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:54:59+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23108,11 +23153,38 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
       "model": "reflection/beam",
+      "source": "vercel-ai-gateway",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "reflection/beam-contributor",
       "source": "vercel-ai-gateway",
       "windows": {
         "24h": {
@@ -23162,7 +23234,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23189,7 +23261,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23243,7 +23315,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23270,7 +23342,34 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "scaledown/toolcall",
+      "source": "vercel-ai-gateway",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23297,7 +23396,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23351,7 +23450,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23378,7 +23477,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23405,7 +23504,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23432,7 +23531,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23459,7 +23558,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23486,7 +23585,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23513,7 +23612,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23540,7 +23639,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23594,7 +23693,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23621,7 +23720,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23675,7 +23774,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23702,7 +23801,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23729,7 +23828,34 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "stepfun/step-5",
+      "source": "vercel-ai-gateway",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23756,7 +23882,34 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "subquadratic/subq-savant-1.4",
+      "source": "vercel-ai-gateway",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23783,7 +23936,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23810,7 +23963,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23837,7 +23990,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23864,7 +24017,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23891,7 +24044,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23918,7 +24071,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23945,7 +24098,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -23972,7 +24125,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24013,7 +24166,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24040,7 +24193,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24067,7 +24220,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24094,7 +24247,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24121,7 +24274,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24148,7 +24301,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24175,7 +24328,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24202,7 +24355,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24229,7 +24382,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24256,7 +24409,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24283,7 +24436,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24310,7 +24463,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24351,7 +24504,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24378,7 +24531,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24405,7 +24558,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24432,7 +24585,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24459,7 +24612,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24486,7 +24639,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:58:19+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24513,7 +24666,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-27T00:00:00+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -24540,7 +24693,34 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-11-23T07:57:33+00:00",
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "zai/glm-5.4",
+      "source": "vercel-ai-gateway",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-03T00:00:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -25033,16 +25213,16 @@
         "24h": {
           "completed": 3,
           "delivered": 0,
-          "failed": 78,
-          "idle": 69,
-          "runs": 150
+          "failed": 83,
+          "idle": 72,
+          "runs": 158
         },
         "7d": {
           "completed": 37,
           "delivered": 22,
-          "failed": 194,
-          "idle": 166,
-          "runs": 397
+          "failed": 199,
+          "idle": 169,
+          "runs": 405
         }
       }
     },
@@ -25076,11 +25256,11 @@
           "runs": 62
         },
         "7d": {
-          "completed": 1063,
-          "delivered": 611,
-          "failed": 426,
+          "completed": 1049,
+          "delivered": 606,
+          "failed": 420,
           "idle": 335,
-          "runs": 1824
+          "runs": 1804
         }
       }
     },
@@ -25128,16 +25308,16 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 4,
-          "idle": 27,
-          "runs": 31
+          "failed": 3,
+          "idle": 12,
+          "runs": 15
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
           "failed": 49,
-          "idle": 152,
-          "runs": 201
+          "idle": 154,
+          "runs": 203
         }
       }
     },
@@ -25147,16 +25327,16 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
+          "failed": 4,
           "idle": 0,
-          "runs": 0
+          "runs": 4
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 7,
           "idle": 0,
-          "runs": 3
+          "runs": 7
         }
       }
     },
@@ -25185,30 +25365,32 @@
     "24h": "24 hours",
     "7d": "7 days"
   },
-  "counts_generated_at": "2026-12-02T21:37:39.180123+00:00",
+  "counts_generated_at": "2026-12-02T22:37:16.686581+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-02T21:53:34Z",
+    "generated_at": "2026-12-02T22:37:17Z",
     "sources": {
       "nvidia": [
         "bigcode/starcoder2-15b",
         "google/diffusiongemma-26b-a4b-it",
-        "google/gemma-3-4b-it",
         "minimaxai/minimax-m3",
         "moonshotai/kimi-k3",
         "nvidia/llama-3.3-nemotron-super-49b-v1.5",
         "nvidia/nemotron-3-nano-30b-a3b",
         "nvidia/nvclip",
-        "nvidia/riva-translate-4b-instruct-v2",
         "stepfun-ai/step-3.7-flash",
         "z-ai/glm-5.3",
-        "nvidia/nemotron-3.5-bolt-e4b",
-        "google/gemma-3-12b-it"
+        "google/gemma-3-12b-it",
+        "google/gemma-3-4b-it",
+        "nvidia/riva-translate-4b-instruct-v2",
+        "fastino/gliner2-pii",
+        "nvidia/cosmos-reason2-8b"
       ],
       "openrouter-free": [
         "nvidia/nemotron-3.5-lightning:free",
         "recursive/flint-v1.0:free"
       ],
       "vercel-ai-gateway": [
+        "alibaba/qwen-3-14b",
         "alibaba/qwen-3-30b",
         "alibaba/qwen3-coder-30b-a3b",
         "alibaba/qwen3-coder-next",
@@ -25289,6 +25471,7 @@
         "google/gemini-2.5-flash",
         "google/gemini-2.5-flash-lite",
         "google/gemini-2.5-flash-lite-batch",
+        "google/gemini-2.5-pro",
         "google/gemini-3-flash",
         "google/gemini-3-flash-batch",
         "google/gemini-3.1-flash-lite",
@@ -25306,6 +25489,7 @@
         "google/gemini-4-hydrogen",
         "google/gemini-4-neon",
         "google/gemini-4-neon-fast",
+        "google/gemma-4-26b-a4b-it",
         "google/gemma-4-31b-it",
         "humansand/ampersand-v0.1",
         "inclusionai/ling-3.0-flash",
@@ -25324,6 +25508,8 @@
         "meta/muse-ember",
         "meta/muse-glimmer-30b",
         "meta/muse-spark-1.1",
+        "meta/muse-spark-1.2",
+        "meta/muse-spark-1.2-contributor",
         "meta/muse-spark-1.3",
         "meta/muse-spark-1.3-contributor",
         "meta/muse-spark-open",
@@ -25333,17 +25519,21 @@
         "minimax/minimax-m2.7",
         "minimax/minimax-m3",
         "minimax/minimax-m3.1-flash",
+        "mistral/codestral",
         "mistral/ministral-3b",
+        "mistral/ministral-8b",
         "mistral/mistral-large-3",
         "mistral/mistral-large-4",
         "mistral/mistral-medium-3.5",
         "mistral/mistral-nemo",
         "mistral/mistral-small",
+        "mixedbread/toast-1",
         "moonshotai/kimi-k2",
         "moonshotai/kimi-k2.5",
         "moonshotai/kimi-k2.6",
         "moonshotai/kimi-k2.7-code",
         "moonshotai/kimi-k2.7-code-highspeed",
+        "moonshotai/kimi-k3",
         "moonshotai/kimi-k3-fast",
         "moonshotai/kimi-k3.1-pro",
         "moonshotai/kimi-k3.1-pro-highspeed",
@@ -25393,6 +25583,7 @@
         "openai/gpt-5.4",
         "openai/gpt-5.4-batch",
         "openai/gpt-5.4-fast",
+        "openai/gpt-5.4-mini",
         "openai/gpt-5.4-mini-batch",
         "openai/gpt-5.4-mini-fast",
         "openai/gpt-5.4-nano",
@@ -25411,14 +25602,17 @@
         "openai/gpt-5.6-terra-batch",
         "openai/gpt-5.6-terra-fast",
         "openai/gpt-6-astra",
+        "openai/gpt-6-astra-batch",
         "openai/gpt-6-astra-fast",
         "openai/gpt-6-luna",
         "openai/gpt-6-luna-batch",
         "openai/gpt-6-luna-fast",
         "openai/gpt-6-sol",
+        "openai/gpt-6-sol-batch",
         "openai/gpt-6-sol-fast",
         "openai/gpt-6.1-sol",
         "openai/gpt-6.1-sol-batch",
+        "openai/gpt-6.1-sol-fast",
         "openai/gpt-6.1-terra",
         "openai/gpt-6.1-terra-fast",
         "openai/gpt-6.2-astra",
@@ -25435,12 +25629,14 @@
         "openai/o3-pro",
         "openai/o4-mini",
         "paperinstruments/ultramarine-1-flash",
+        "particle/particle-1",
         "quiverai/arrow-2",
         "quiverai/arrow-2-telos",
         "recursive/flint-v1.0",
         "reflection/beam",
         "reflection/beam-contributor",
         "sakana/fugu-max",
+        "sakana/fugu-ultra",
         "sakana/namazu",
         "scaledown/toolcall",
         "spacexai/grok-4.20-multi-agent",
@@ -25456,6 +25652,7 @@
         "spacexai/grok-4.6",
         "spacexai/grok-4.7",
         "stealth/glyph-cluster",
+        "stepfun/step-3.7-flash",
         "stepfun/step-5",
         "stepfun/step-5-preview",
         "subquadratic/subq-savant-1.4",
@@ -25501,10 +25698,10 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-02T21:53:35.089990+00:00",
-    "days_elapsed": 1.912,
+    "checked_at": "2026-12-02T22:37:17.276662+00:00",
+    "days_elapsed": 1.943,
     "days_in_month": 31.0,
-    "days_left": 29.09,
+    "days_left": 29.06,
     "in_use": true,
     "label": "",
     "metrics": {
@@ -25520,33 +25717,33 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 24492305,
-        "organization": 24492305,
+        "database": 24620863,
+        "organization": 24620863,
         "owner_target": 50000000,
-        "projected_database": 397103271,
-        "projected_organization": 397103271,
-        "projected_share": 0.7942,
-        "share_used": 0.049
+        "projected_database": 392818710,
+        "projected_organization": 392818710,
+        "projected_share": 0.7856,
+        "share_used": 0.0492
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 91630,
-        "organization": 91630,
+        "database": 94996,
+        "organization": 94996,
         "owner_target": 1000000,
-        "projected_database": 1485633,
-        "projected_organization": 1485633,
-        "projected_share": 0.1486,
-        "share_used": 0.0092
+        "projected_database": 1515634,
+        "projected_organization": 1515634,
+        "projected_share": 0.1516,
+        "share_used": 0.0095
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 49225728,
-        "organization": 49225728,
+        "database": 50003968,
+        "organization": 50003968,
         "owner_target": 250000000,
-        "projected_database": 49225728,
-        "projected_organization": 49225728,
-        "projected_share": 0.0098,
-        "share_used": 0.0098
+        "projected_database": 50003968,
+        "projected_organization": 50003968,
+        "projected_share": 0.01,
+        "share_used": 0.01
       }
     },
     "month_start": "2026-12-01T00:00:00+00:00",
@@ -25564,7 +25761,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-12-02T21:53:37+00:00",
+    "checked_at": "2026-12-02T22:37:20+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -25752,7 +25949,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-12-02T21:53:37Z",
+    "generated_at": "2026-12-02T22:37:20Z",
     "groups": [
       {
         "count": 1,
@@ -25781,40 +25978,13 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-02T21:52:22+00:00",
+    "generated_at": "2026-12-02T22:35:58+00:00",
     "items": [
       {
         "action": "implement",
         "lane": 3,
-        "priority": 2,
-        "rank": 1,
-        "stage": "new",
-        "target": "issue:5962",
-        "title": "Add reader-owned tag inclusion and exclusion filters to the canonical Roll pool"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
-        "priority": 2,
-        "rank": 2,
-        "stage": "new",
-        "target": "issue:6035",
-        "title": "Night Shift: redesign activity History and creator discovery/detail/comparison"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
-        "priority": 2,
-        "rank": 3,
-        "stage": "new",
-        "target": "issue:6043",
-        "title": "Night Shift A2: quiet application chrome and verify shared surfaces"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
         "priority": 1,
-        "rank": 4,
+        "rank": 1,
         "stage": "new",
         "target": "issue:2407",
         "title": "anti-slop: fix all `no-module-mocking` findings, then enforce the rule (455)"
@@ -25822,35 +25992,8 @@
       {
         "action": "implement",
         "lane": 3,
-        "priority": 1,
-        "rank": 5,
-        "stage": "new",
-        "target": "issue:3580",
-        "title": "Investigate and fix duplicate creator issue projections without altering reader history"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
-        "priority": 1,
-        "rank": 6,
-        "stage": "new",
-        "target": "issue:3709",
-        "title": "Verify and repair bulk-tag selection reset and failure retention"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
         "priority": 0,
-        "rank": 7,
-        "stage": "new",
-        "target": "issue:5712",
-        "title": "V2 API 12: CBL source catalog list, browse, detail and ComicVine occurrences"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
-        "priority": 0,
-        "rank": 8,
+        "rank": 2,
         "stage": "new",
         "target": "issue:5714",
         "title": "V2 API 14: CBL adoption and reading-graph previews without a second eligibility engine"
@@ -25859,7 +26002,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 0,
-        "rank": 9,
+        "rank": 3,
         "stage": "new",
         "target": "issue:5717",
         "title": "V2 API 17: Taste discoveries, dismissals and user verdicts as resources"
@@ -25868,173 +26011,71 @@
         "action": "implement",
         "lane": 3,
         "priority": 0,
-        "rank": 10,
+        "rank": 4,
         "stage": "new",
         "target": "issue:5898",
         "title": "Establish unified v2 route inventory, generated frontend contracts, and resource-route policy test"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 5,
+        "stage": "new",
+        "target": "issue:5905",
+        "title": "Complete shared card coverage for CBL discovery and manual pickers"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 6,
+        "stage": "new",
+        "target": "issue:5971",
+        "title": "Extend the v2 thread list with documented filtered reads and authoritative exclusions"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 7,
+        "stage": "new",
+        "target": "issue:5976",
+        "title": "Add canonical v2 thread eligibility and explainEligibility endpoints"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 8,
+        "stage": "new",
+        "target": "issue:5977",
+        "title": "Add canonical v2 related threads connections read"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 9,
+        "stage": "new",
+        "target": "issue:6020",
+        "title": "Recover missed release entries for the Nov 25 release gap and verify ledger coverage"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 10,
+        "stage": "new",
+        "target": "issue:6026",
+        "title": "Undo rating: die step-back and Last read rating do not persist across reload (series lands in Snoozed)"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-02T21:53:38Z",
+    "generated_at": "2026-12-02T22:37:21Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796244792,
-          "buckets": {
-            "reader": 13,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4351,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 18,
-          "label": "dispatch pr:6189",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796244938,
-          "buckets": {
-            "reader": 55,
-            "workflow": 33
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4328,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 88,
-          "label": "dispatch roster",
-          "paginated": 16,
-          "top": [
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              14
-            ],
-            [
-              "api GET repos/R/issues/N",
-              11
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              6
-            ]
-          ],
-          "writes": 18
-        },
-        {
-          "at": 1796245052,
-          "buckets": {
-            "reader": 34,
-            "workflow": 27
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4291,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 61,
-          "label": "dispatch roster",
-          "paginated": 10,
-          "top": [
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              12
-            ],
-            [
-              "api GET rate_limit",
-              5
-            ],
-            [
-              "api GET repos/R/issues/N",
-              3
-            ],
-            [
-              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
-              3
-            ]
-          ],
-          "writes": 15
-        },
-        {
-          "at": 1796245317,
-          "buckets": {
-            "reader": 37,
-            "workflow": 29
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4209,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 66,
-          "label": "dispatch roster",
-          "paginated": 10,
-          "top": [
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              13
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
-              3
-            ]
-          ],
-          "writes": 16
-        },
         {
           "at": 1796245559,
           "buckets": {
@@ -26346,126 +26387,165 @@
             ]
           ],
           "writes": 15
+        },
+        {
+          "at": 1796248607,
+          "buckets": {
+            "reader": 48,
+            "workflow": 32
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3904,
+            "reset": 1796250284
+          },
+          "cache_hits": 0,
+          "github": 80,
+          "label": "dispatch roster",
+          "paginated": 13,
+          "top": [
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues",
+              14
+            ],
+            [
+              "api GET repos/R/issues/N",
+              9
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              4
+            ]
+          ],
+          "writes": 17
+        },
+        {
+          "at": 1796248725,
+          "buckets": {
+            "reader": 49,
+            "workflow": 33
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3837,
+            "reset": 1796250284
+          },
+          "cache_hits": 0,
+          "github": 82,
+          "label": "dispatch roster",
+          "paginated": 14,
+          "top": [
+            [
+              "api POST graphql",
+              15
+            ],
+            [
+              "api GET repos/R/issues",
+              14
+            ],
+            [
+              "api GET repos/R/issues/N",
+              10
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              5
+            ]
+          ],
+          "writes": 18
+        },
+        {
+          "at": 1796248825,
+          "buckets": {
+            "reader": 33,
+            "workflow": 16
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3755,
+            "reset": 1796250284
+          },
+          "cache_hits": 0,
+          "github": 49,
+          "label": "dispatch roster",
+          "paginated": 10,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              11
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N",
+              3
+            ],
+            [
+              "api POST graphql",
+              3
+            ],
+            [
+              "api GET repos/R/compare/SHA...8bf1fcb3bad0a445949bf94f845e03cadb646075",
+              3
+            ]
+          ],
+          "writes": 3
+        },
+        {
+          "at": 1796250961,
+          "buckets": {
+            "reader": 189,
+            "workflow": 75
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4924,
+            "reset": 1796254068
+          },
+          "cache_hits": 2,
+          "github": 264,
+          "label": "dispatch roster",
+          "paginated": 41,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              74
+            ],
+            [
+              "api GET repos/R/issues",
+              35
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              31
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              20
+            ],
+            [
+              "api POST graphql",
+              15
+            ]
+          ],
+          "writes": 30
         }
       ],
       "merge": [
-        {
-          "at": 1796244485,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4642,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796244630,
-          "buckets": {
-            "reader": 18,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4563,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 24,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1796244976,
-          "buckets": {
-            "reader": 20,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4307,
-            "reset": 1796246679
-          },
-          "cache_hits": 0,
-          "github": 26,
-          "label": "merge drain",
-          "paginated": 15,
-          "top": [
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              10
-            ],
-            [
-              "api GET repos/R/pulls paginate",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/ci.yml/runs",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796245098,
           "buckets": {
@@ -26812,6 +26892,123 @@
             ],
             [
               "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796248643,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3880,
+            "reset": 1796250284
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796248762,
+          "buckets": {
+            "reader": 18,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3794,
+            "reset": 1796250284
+          },
+          "cache_hits": 0,
+          "github": 24,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796250878,
+          "buckets": {
+            "reader": 20,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4956,
+            "reset": 1796254068
+          },
+          "cache_hits": 0,
+          "github": 26,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/ci.yml/runs",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
               1
             ]
           ],
