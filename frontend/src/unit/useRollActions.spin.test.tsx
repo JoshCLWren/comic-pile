@@ -282,6 +282,26 @@ describe('authoritative spin activation (#6046)', () => {
     expect(roll).toHaveBeenCalledTimes(2)
   })
 
+  it('clears the settled spin when the rating view closes so the die resumes idle', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    const token = result.current.actions.spin?.token ?? 0
+    act(() => { result.current.actions.handleSettled(token, 4) })
+    expect(result.current.actions.spin).not.toBeNull()
+
+    // Rate is open: the winner stays presented.
+    act(() => { result.current.state.setIsRatingView(true) })
+    expect(result.current.actions.spin?.face).toBe(4)
+
+    // Cancel/save closes Rate: the old settle must not replay or freeze the die.
+    act(() => { result.current.state.setIsRatingView(false) })
+    expect(result.current.actions.spin).toBeNull()
+  })
+
   it('cancels a pending settle when another thread is selected', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(2, 2)))

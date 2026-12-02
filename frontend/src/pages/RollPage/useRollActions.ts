@@ -330,6 +330,10 @@ export function useRollActions({
     clearSettleTimeout()
     pendingSettleRef.current = null
     setIsRolling(false)
+    // The offer is over once Rate closes (rate, snooze or cancel). Clearing the
+    // spin lets the remounted die return to its idle showcase instead of
+    // replaying the last settle and freezing on that face (#6177 follow-up).
+    setSpin(null)
   }, [isRatingView, setIsRolling])
 
   /** Called once by the renderer, and at most once by the fallback clock. */
