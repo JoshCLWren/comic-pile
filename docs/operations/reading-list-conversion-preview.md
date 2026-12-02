@@ -1,18 +1,20 @@
 # Reading List engine conversion preview and rollback rehearsal
 
 > **Status: historical, superseded (2026-11-24).** This runbook documents the
-> retired Python conversion planner. `scripts.plan_reading_list_conversion` was
+> retired Python conversion planner. `scripts.plan_option_e_conversion` was
 > deleted with the Python API; there is no replacement CLI and no apply or commit
 > command. The current Reading List runtime is documented in
 > [Reading List runtime](../READING_LIST_RUNTIME.md). The intent schema and
 > rehearsal rules are retained as the record of the reviewed conversion approach;
-> do not follow the commands below.
+> do not follow the commands below. Original script and environment variable
+> identifiers are preserved verbatim as historical migration provenance.
+<!-- docs-path-check: historical -->
 
-Run from the repository root with the project Python environment:
+Historical preflight invocation (retired; not executable today):
 
 ```bash
-uv run python -m scripts.plan_reading_list_conversion \
-  --database-url "$READING_LIST_PREFLIGHT_DATABASE_URL" --user-id 1 \
+uv run python -m scripts.plan_option_e_conversion \
+  --database-url "$OPTION_E_PREFLIGHT_DATABASE_URL" --user-id 1 \
   --intent /private/reviewed-intent.json --mode preflight
 ```
 
@@ -61,11 +63,11 @@ External-volume exclusions additionally require a provider, external volume ID a
 exact `resolved_issue_ids`; the CLI checks those against current confirmed identity
 mappings. Thread and Issue targets must belong to the reader.
 
-For an explicitly local PostgreSQL database, the same intent can be rehearsed:
+Historical local rehearsal invocation (retired; not executable today):
 
 ```bash
-uv run python -m scripts.plan_reading_list_conversion \
-  --database-url "$READING_LIST_LOCAL_DATABASE_URL" --user-id 1 \
+uv run python -m scripts.plan_option_e_conversion \
+  --database-url "$OPTION_E_LOCAL_DATABASE_URL" --user-id 1 \
   --intent /private/reviewed-intent.json --mode rehearse --acknowledge-rollback
 ```
 
