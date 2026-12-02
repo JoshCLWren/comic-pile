@@ -8,9 +8,10 @@ import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { useBlockedPoolRecovery } from '../pages/RollPage/useBlockedPoolRecovery'
 import { readingBoundariesApi } from '../services/api-reading-boundaries'
 import { threadsApi } from '../services/api-threads'
-import type { ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
+import type { BoundaryIssue, ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
+import type { ThreadListResponse } from '../types'
 
-const waitingIssue = {
+const waitingIssue: BoundaryIssue = {
   issue_id: 501,
   thread_id: 7,
   thread_title: 'Saga',
@@ -20,9 +21,13 @@ const waitingIssue = {
   reading_lists: [{ list_id: 9, name: 'Main run', mode: 'strict' }],
 }
 
-function explanation(reason: string, state: 'blocked' | 'available' = 'blocked'): ReadingBoundaryExplanation {
+function explanation(
+  reason: string,
+  state: ReadingBoundaryExplanation['state'] = 'blocked',
+  threadId = 3,
+): ReadingBoundaryExplanation {
   return {
-    thread_id: 3,
+    thread_id: threadId,
     state,
     summary: 'Waiting on an earlier issue',
     next: null,
@@ -33,7 +38,21 @@ function explanation(reason: string, state: 'blocked' | 'available' = 'blocked')
       waiting_on: [waitingIssue],
       editor: { kind: 'reading_list', label: 'Review reading order', list_id: 9, thread_id: 7, issue_id: 501 },
     }],
-  } as unknown as ReadingBoundaryExplanation
+  }
+}
+
+function queueThread(id: number, status: string): ThreadListResponse['threads'][number] {
+  return {
+    blocking_reasons: [],
+    created_at: '2026-01-01T00:00:00Z',
+    id,
+    is_blocked: false,
+    issues_remaining: 3,
+    last_activity_at: null,
+    queue_position: id,
+    status,
+    title: `Series ${id}`,
+  }
 }
 
 function pool(node: React.ReactNode) {
@@ -151,19 +170,17 @@ describe('useBlockedPoolRecovery', () => {
 
   it('uses one bounded queue page and one boundary batch, picking the first blocked series', async () => {
     const list = vi.spyOn(threadsApi, 'list').mockResolvedValue({
-      threads: [
-        { id: 1, status: 'completed' },
-        { id: 2, status: 'active' },
-        { id: 3, status: 'active' },
-      ],
-    } as never)
+      active_count: 2,
+      filtered_count: 3,
+      threads: [queueThread(1, 'completed'), queueThread(2, 'active'), queueThread(3, 'active')],
+    })
     const batch = vi.spyOn(readingBoundariesApi, 'batch').mockResolvedValue({
       evaluator: 'enabled',
       threads: {
-        2: { ...explanation('x', 'available'), thread_id: 2 },
+        2: explanation('Not blocked', 'available', 2),
         3: explanation('Strict order: Saga #12 comes first'),
       },
-    } as never)
+    })
     mount(true)
     await waitFor(() => expect(screen.getByTestId('out')).toHaveTextContent('thread 3'))
     expect(list).toHaveBeenCalledTimes(1)
