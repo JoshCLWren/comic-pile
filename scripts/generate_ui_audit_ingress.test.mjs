@@ -5,14 +5,14 @@ import {renderAuditIngress} from './generate_ui_audit_ingress.mjs';
 test('audit ingress preserves production method/path routing and native priority', () => {
   const config = {routes: [
     {src: '^/api/v2/auth/login$', methods: ['POST'], dest: '/api/native_api.rs'},
-    {src: '^/api/v1/threads/[^/]+/restore$', methods: ['POST', 'OPTIONS'], dest: '/api/native_api.rs'},
+    {src: '^/api/v2/queue-exclusions/restore$', methods: ['POST', 'OPTIONS'], dest: '/api/native_api.rs'},
     {src: '^/api/v1/threads/[^/]+/issues$', methods: ['GET'], dest: '/api/native_api.rs'},
     {src: '/api(?:/.*)?', dest: '/api/native_api.rs'},
   ]};
   const nginx = renderAuditIngress(config);
   assert.match(nginx, /default rust;/);
   assert.match(nginx, /~\^\(\?:POST\):\(\?:\/api\/v2\/auth\/login\)\$ rust;/);
-  assert.match(nginx, /~\^\(\?:POST\|OPTIONS\):\(\?:\/api\/v1\/threads\/\[\^\/\]\+\/restore\)\$ rust;/);
+  assert.match(nginx, /~\^\(\?:POST\|OPTIONS\):\(\?:\/api\/v2\/queue-exclusions\/restore\)\$ rust;/);
   assert(nginx.indexOf('auth/login') < nginx.indexOf('/restore'));
   assert.match(nginx, /proxy_pass \$audit_api_upstream;/);
   assert.match(nginx, /add_header X-ComicPile-API-Runtime \$audit_api_runtime always;/);
