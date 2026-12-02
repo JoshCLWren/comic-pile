@@ -17,8 +17,8 @@ interface Props {
   mode: ReadingListMode
   before: ReplaceEntry[]
   after: ReplaceEntry[]
-  /** ID-only callback retained for the current builder flow. */
-  onConfirm: (selected: number[]) => void
+  /** Optional ID-only callback; the transactional flow uses `onConfirmWithIntent`. */
+  onConfirm?: (selected: number[]) => void
   onCancel: () => void
   onUndo?: () => void
   /** Unresolved source rows reported by the preview; shown inside this panel. */
@@ -136,7 +136,7 @@ export function CblReplaceReviewPanel({
     const selectedIssueIds = after
       .filter((entry) => selected.has(entry.comicId))
       .map((entry) => entry.comicId)
-    onConfirm(selectedIssueIds)
+    onConfirm?.(selectedIssueIds)
     onConfirmWithIntent?.({
       selectedIssueIds,
       omittedManualIssueIds: omittedManual.map((entry) => entry.comicId),

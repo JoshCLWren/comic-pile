@@ -1434,15 +1434,10 @@ pub(crate) async fn migrate_to_issues(
         // `total` is capped at MAX_ISSUES by parse_migrate_body and
         // last_read <= total, so both stay small; checked arithmetic keeps
         // that invariant explicit instead of relying on it.
-        let next = last_read
+        let (next_read, remaining) = last_read
             .checked_add(1)
-            .and_then(|next| {
-                total
-                    .checked_sub(last_read)
-                    .map(|remaining| (next, remaining))
-            })
+            .zip(total.checked_sub(last_read))
             .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
-        let (next_read, remaining) = next;
         tx.execute(
             "UPDATE threads SET total_issues = $2, reading_progress = 'in_progress', \
              next_unread_issue_id = (SELECT id FROM issues WHERE thread_id = $1 AND issue_number = $3), \

@@ -21,6 +21,8 @@ import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
+import { describeReplacementError } from '../utils/readingListReplacementCommit'
+import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -53,16 +55,6 @@ interface CustomCBLBuilderProps {
 const DEFAULT_MODE: ReadingListMode = 'loose'
 const DEFAULT_GATE: ReadingListGate = 'none'
 const ENTRY_PAGE_SIZE = 30
-/**
- * Raised when the owned list changed after the reader opened the replacement
- * review, so the reviewed before/after would no longer describe the target.
- */
-class StaleReadingListReviewError extends Error {
-  constructor() {
-    super('This Reading List changed after you reviewed it. Reopen the replacement review before saving.')
-    this.name = 'StaleReadingListReviewError'
-  }
-}
 /**
  * Raised when another save changed the list after the replacement Undo snapshot
  * was taken. Applying that snapshot would silently discard the later edits.
@@ -130,13 +122,8 @@ export default function CustomCBLBuilder({
   const [cblQuery, setCblQuery] = useState('')
   const [cblSubmittedQuery, setCblSubmittedQuery] = useState('')
   const [cblSource, setCblSource] = useState<CBLSourceListDiscoveryItem | null>(null)
-  const [replaceBaseline, setReplaceBaseline] = useState<string | null>(null)
   const [undoPayload, setUndoPayload] = useState<CustomCBLWrite | null>(null)
   const [undoBaseline, setUndoBaseline] = useState<string | null>(null)
-  const [replaceConfirmation, setReplaceConfirmation] = useState<{
-    issueIds: number[]
-    changes: ReadingListPredecessorChange[]
-  } | null>(null)
   const [undoConfirmation, setUndoConfirmation] = useState<
     ReadingListPredecessorChange[] | null
   >(null)
@@ -175,6 +162,12 @@ export default function CustomCBLBuilder({
     },
     enabled: open && replaceOpen && cblSource !== null,
   })
+  // Version and source tokens for the transactional commit come from the
+  // server preview of this exact list and source.
+  const replacementPreview = useReplacementPreview(
+    open && replaceOpen ? selectedId : null,
+    cblSource?.id ?? null,
+  )
   useEffect(() => {
     const list = detailQuery.data
     if (!list) return
@@ -287,52 +280,8 @@ export default function CustomCBLBuilder({
       setMessage(`Applied to Reading Plan: ${added} added${skipped ? `, ${skipped} already present` : ''}.`)
     },
   })
-  const replaceMutation = useMutation({
-    mutationFn: async ({
-      issueIds: selectedIssueIds,
-      confirmed,
-    }: {
-      issueIds: number[]
-      confirmed: ReadingListPredecessorChange[] | null
-    }) => {
-      if (!selectedId || !persisted || !cblSource) {
-        throw new Error('Choose a Reading List and a CBL source first.')
-      }
-      // Reject a stale review against the list the reader actually saw.
-      const current = await customCBLApi.get(selectedId)
-      if (replaceBaseline !== null && current.updated_at !== replaceBaseline) {
-        throw new StaleReadingListReviewError()
-      }
-      const savedByIssue = new Map(current.entries.map((entry) => [entry.issue_id, entry]))
-      const entryIntents: Record<number, ReadingListEntryIntent> = {}
-      const checkpointIssueIds: number[] = []
-      for (const issueId of selectedIssueIds) {
-        const saved = savedByIssue.get(issueId)
-        entryIntents[issueId] = { gate: saved?.gate ?? DEFAULT_GATE, skipped: saved?.skipped ?? false }
-        if (saved?.is_checkpoint) checkpointIssueIds.push(issueId)
-      }
-      const undo = buildWritePayload(
-        current.name,
-        current.description ?? '',
-        current.mode ?? DEFAULT_MODE,
-        current.entries,
-        null,
-        checkpointTargetsFor(current.entries),
-      )
-      const payload: CustomCBLWrite = {
-        name: name.trim(),
-        description: description.trim() || null,
-        mode,
-        issue_ids: selectedIssueIds,
-        entry_intents: entryIntents,
-        checkpoint_issue_ids: checkpointIssueIds,
-        expected_updated_at: current.updated_at,
-      }
-      if (confirmed) payload.confirmed_predecessor_changes = confirmed
-      const saved = await customCBLApi.update(selectedId, payload)
-      return { saved, undo, sourceLabel: cblSource.name || cblSource.source_path }
-    },
-    onSuccess: async ({ saved, undo, sourceLabel }) => {
+  const replaceMutation = useReplacementCommit(
+    async ({ saved, undo, sourceLabel }) => {
       await applyUpdatedCustomCBL(queryClient, saved)
       setDraftBaseline(saved)
       setName(saved.name)
@@ -341,7 +290,6 @@ export default function CustomCBLBuilder({
       setMode(saved.mode ?? DEFAULT_MODE)
       setUndoPayload(undo)
       setUndoBaseline(saved.updated_at)
-      setReplaceConfirmation(null)
       setReplaceOpen(false)
       setCblSource(null)
       setCblSubmittedQuery('')
@@ -351,22 +299,11 @@ export default function CustomCBLBuilder({
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
     },
-    onError: (error, variables) => {
-      const detail = decodeCustomCBLError(error)
-      if (
-        detail.code === 'reading_list_predecessor_confirmation_required' &&
-        detail.predecessorChanges.length > 0
-      ) {
-        setReplaceConfirmation({ issueIds: variables.issueIds, changes: detail.predecessorChanges })
-        setReplaceError(null)
-        return
-      }
-      setReplaceConfirmation(null)
+    (error) =>
       setReplaceError(
-        messageFor(error, 'Unable to replace this Reading List from the chosen CBL.'),
-      )
-    },
-  })
+        describeReplacementError(error, 'Unable to replace this Reading List from the chosen CBL.'),
+      ),
+  )
   const undoReplacementMutation = useMutation({
     mutationFn: async ({
       payload,
@@ -740,9 +677,7 @@ export default function CustomCBLBuilder({
     setCblSource(null)
     setCblSubmittedQuery('')
     setCblQuery('')
-    setReplaceBaseline(null)
     setReplaceError(null)
-    setReplaceConfirmation(null)
     setUndoConfirmation(null)
     setUndoPayload(null)
     setUndoBaseline(null)
@@ -799,18 +734,17 @@ export default function CustomCBLBuilder({
     if (disabled || isPending) return
     setCblSubmittedQuery(cblQuery.trim())
     setCblSource(null)
-    setReplaceBaseline(null)
-    setReplaceConfirmation(null)
     setReplaceError(null)
   }
   const chooseCblSource = (source: CBLSourceListDiscoveryItem) => {
     if (disabled || isPending) return
     const reload = cblSource?.id === source.id
     setCblSource(source)
-    setReplaceBaseline(persisted?.updated_at ?? null)
-    setReplaceConfirmation(null)
     setReplaceError(null)
-    if (reload) void cblPreviewQuery.refetch()
+    if (reload) {
+      void cblPreviewQuery.refetch()
+      void replacementPreview.refetch()
+    }
   }
   const closeReplaceReview = () => {
     if (replaceMutation.isPending) return
@@ -818,8 +752,6 @@ export default function CustomCBLBuilder({
     setCblSource(null)
     setCblSubmittedQuery('')
     setCblQuery('')
-    setReplaceBaseline(null)
-    setReplaceConfirmation(null)
     setReplaceError(null)
   }
   const undoReplacement = () => {
@@ -1167,20 +1099,23 @@ export default function CustomCBLBuilder({
                       </div>
                     )}
 
-                    {cblSource && cblPreviewQuery.isPending && (
+                    {cblSource && (cblPreviewQuery.isPending || replacementPreview.isPending) && (
                       <p role="status" className="text-sm text-[var(--theme-text-muted)]">
                         Reconciling the chosen CBL against this list…
                       </p>
                     )}
 
-                    {cblSource && cblPreviewQuery.isError && (
+                    {cblSource && (cblPreviewQuery.isError || replacementPreview.isError) && (
                       <div className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
                         <p role="alert" className="text-sm text-[var(--theme-danger)]">
-                          {messageFor(cblPreviewQuery.error, 'Unable to preview the chosen CBL source.')}
+                          {describeReplacementError(cblPreviewQuery.error ?? replacementPreview.error, 'Unable to preview the chosen CBL source.')}
                         </p>
                         <button
                           type="button"
-                          onClick={() => void cblPreviewQuery.refetch()}
+                          onClick={() => {
+                            void cblPreviewQuery.refetch()
+                            void replacementPreview.refetch()
+                          }}
                           disabled={disabled || isPending}
                           className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
                         >
@@ -1189,7 +1124,7 @@ export default function CustomCBLBuilder({
                       </div>
                     )}
 
-                    {replacement && cblSource && (
+                    {replacement && cblSource && replacementPreview.data && (
                       <CblReplaceReviewPanel
                         key={`${cblSource.id}-${replacement.after.map((entry) => entry.comicId).join(',')}`}
                         listName={persisted.name}
@@ -1198,9 +1133,18 @@ export default function CustomCBLBuilder({
                         before={replacement.before}
                         after={replacement.after}
                         unresolvedCount={replacement.unresolvedCount}
-                        onConfirm={(selectedIssueIds) =>
-                          replaceMutation.mutate({ issueIds: selectedIssueIds, confirmed: null })
-                        }
+                        onConfirmWithIntent={(intent) => {
+                          if (!replacementPreview.data) return
+                          setReplaceError(null)
+                          replaceMutation.mutate({
+                            list: persisted,
+                            preview: replacementPreview.data,
+                            sourceListId: cblSource.id,
+                            sourceLabel: cblSource.name || cblSource.source_path,
+                            intent,
+                            reviewedEntries: replacement.after,
+                          })
+                        }}
                         onCancel={closeReplaceReview}
                         onUndo={undoPayload ? undoReplacement : undefined}
                       />
@@ -1305,36 +1249,6 @@ export default function CustomCBLBuilder({
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => saveMutation.reset()} disabled={saveMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
             <button type="button" onClick={() => saveMutation.mutate({ confirmed: saveErrorDetail?.predecessorChanges ?? null, undo: persisted ? buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)) : null })} disabled={saveMutation.isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Confirm and save'}</button>
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        isOpen={replaceConfirmation !== null}
-        title="Confirm replacement waiting changes"
-        onClose={() => setReplaceConfirmation(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--theme-text-muted)]">Replacing this Reading List changes which issues wait on which. Review the new waits, then confirm the same replacement review. Cancel leaves the saved list exactly as it is.</p>
-          <ul className="space-y-2" aria-label="Replacement waiting changes">
-            {(replaceConfirmation?.changes ?? []).map((change) => (
-              <li key={change.issue_id} className="rounded-xl border border-[var(--theme-border)] p-3 text-sm text-[var(--theme-text-primary)]">{describePredecessorChange(change)}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => setReplaceConfirmation(null)} disabled={replaceMutation.isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Cancel</button>
-            <button
-              type="button"
-              onClick={() => {
-                const pending = replaceConfirmation
-                if (!pending) return
-                setReplaceConfirmation(null)
-                replaceMutation.mutate({ issueIds: pending.issueIds, confirmed: pending.changes })
-              }}
-              disabled={replaceMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
-            >
-              {replaceMutation.isPending ? 'Replacing…' : 'Confirm and replace'}
-            </button>
           </div>
         </div>
       </Modal>

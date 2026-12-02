@@ -153,14 +153,6 @@ describe('A manual pick never silently unsnoozes (#6029)', () => {
     })
   }
 
-  // Reading a snoozed series directly is legal, but the temporary exclusion
-  // stays until explicit Unsnooze, Reset Dice or midnight.
-  it('keeps the snooze cookie after set-pending commits', async () => {
-    writeRollSnoozes([3, 4, 9])
-    await createThreadsApi(fakeHttp()).setPending(4)
-    expect(readRollSnoozes()).toEqual([3, 4, 9])
-  })
-
   it('keeps the snooze cookie after setCurrentIssue commits', async () => {
     writeRollSnoozes([4, 9])
     await createThreadsApi(fakeHttp()).setCurrentIssue(4, '2')

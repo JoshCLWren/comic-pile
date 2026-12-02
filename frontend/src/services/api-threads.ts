@@ -7,7 +7,6 @@ import type {
   CheckPotentialDuplicatesRequest,
   CheckPotentialDuplicatesResponse,
   ReactivateThreadPayload,
-  RollResponse,
   SetCurrentIssueResponse,
   Thread,
   ThreadCreatePayload,
@@ -82,8 +81,20 @@ export function createThreadsApi(client: HttpClient) {
       return client.patch<Thread, ThreadPatchPayload>(`/v2/threads/${id}`, body)
     },
     delete: (id: number) => client.delete<void>(`/v2/threads/${id}`),
-    exclude: (id: number) => client.post<Thread>(`/v1/threads/${id}/exclude`),
-    restore: (id: number) => client.post<Thread>(`/v1/threads/${id}/restore`),
+    /**
+     * Removes one series from the active queue through the canonical v2 manual
+     * exclusion form (#5933). Omitting `source` is the manual, ungrouped
+     * exclusion; the container form belongs to `bulkExclude` (#5931).
+     */
+    exclude: (id: number) =>
+      client.post<BulkQueueExclusionResponse, BulkQueueExclusionRequest>('/v2/queue-exclusions', {
+        thread_ids: [id],
+      }),
+    restore: (id: number) =>
+      client.post<BulkQueueRestoreResponse, { thread_ids: number[] }>(
+        '/v2/queue-exclusions/restore',
+        { thread_ids: [id] },
+      ),
     bulkExclude: (data: BulkQueueExclusionRequest) =>
       client.post<BulkQueueExclusionResponse>('/v2/queue-exclusions', data),
     bulkRestore: (threadIds: number[]) =>
@@ -115,17 +126,16 @@ export function createThreadsApi(client: HttpClient) {
     },
     restoreExclusionGroup: (groupId: number) =>
       client.post<BulkQueueRestoreResponse>(`/v2/queue-exclusion-groups/${groupId}/restore`),
+    /**
+     * AIP-136 custom method on the Thread resource: the series id is the path
+     * segment and the body carries only the bounded new-issue count (#5932).
+     */
     reactivate: (data: ReactivateThreadPayload) =>
-      client.post<Thread, ReactivateThreadPayload>('/v1/threads/reactivate', data),
-    listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
-    // A manual pick is legal for a snoozed series but never an implicit
-    // Unsnooze: the browser-owned exclusion stays until explicit Unsnooze,
-    // Reset Dice or midnight (#6029).
-    setPending: (id: number, expectedIssueId?: number) =>
-      client.post<RollResponse, { expected_issue_id: number }>(
-        `/v1/threads/${id}/set-pending`,
-        expectedIssueId === undefined ? undefined : { expected_issue_id: expectedIssueId },
+      client.post<Thread, { issues_to_add: number }>(
+        `/v2/threads/${data.thread_id}:reactivate`,
+        { issues_to_add: data.issues_to_add },
       ),
+    listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
     setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
       setThreadCurrentIssue(client, id, issueNumber),
     /**

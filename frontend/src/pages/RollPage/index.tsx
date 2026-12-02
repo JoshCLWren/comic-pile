@@ -56,6 +56,8 @@ import {
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
 import { ThreadPool } from './components/ThreadPool'
+import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
+import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader } from './components/RollHeader'
 import { RollFooter } from './components/RollFooter'
@@ -116,6 +118,10 @@ export default function RollPage() {
   const browserSnoozedThreadIds = readRollSnoozes()
   const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
   const scopedEligibleIssueIds = eligibleRead.data
+  // All-blocked empty state (#6156): name the first readable comic and its
+  // blocker from one bounded Queue page and boundary batch, only while blocked.
+  const poolReason = scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason
+  const blockedPoolRecovery = useBlockedPoolRecovery(poolReason === 'all_blocked')
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
   // from one bounded scoped read. Cards are authoritative for the fields they
@@ -686,7 +692,8 @@ export default function RollPage() {
               // authoritative once settled. Bootstrap remains the fallback while the scoped
               // query is pending or failed. The copy and CTA stay exactly the
               // same four-way variants `ThreadPool` already renders.
-              emptyPoolReason={scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason}
+              emptyPoolReason={poolReason}
+              blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
 
               snoozedThreads={snoozedThreads}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}

@@ -164,6 +164,7 @@ export const queryKeys = {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
+    blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**
      * Cache-only timestamp of the latest committed die write (offer, snooze,
      * die command, reset, unsnooze). A pool projection fetched before it
@@ -346,9 +347,8 @@ export const queryKeys = {
       ['issueCards', 'list', [...new Set(issueIds)].sort((a, b) => a - b)] as const,
   },
   /**
-   * Session cover projections (#6111). Every surface that already loaded a
-   * cover writes its exact provider URL to `issue(id)`; surfaces that only need
-   * artwork read that cache-only entry instead of issuing another card request.
+   * Session cover projections (#6111): surfaces that loaded a cover write its
+   * exact provider URL to `issue(id)`; artwork-only surfaces reuse that cache.
    */
   covers: {
     all: ['covers'] as const,
@@ -422,6 +422,7 @@ export const queryKeys = {
     all: ['customCBLs'] as const,
     list: () => ['customCBLs', 'list'] as const,
     detail: (listId: number) => ['customCBLs', 'detail', listId] as const,
+    replacementPreview: (listId: number, sourceId: number) => ['customCBLs', 'replacementPreview', listId, sourceId] as const,
     issueSearch: (query: string) =>
       ['customCBLs', 'issueSearch', normalizedSearch(query)] as const,
     /**

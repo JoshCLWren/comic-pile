@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -26,7 +26,8 @@ import RemoveThreadDialog from './RemoveThreadDialog'
 import ShuffleQueueDialog from './ShuffleQueueDialog'
 import QueueBulkMapSeriesDialog from '../../components/QueueBulkMapSeriesDialog'
 import { useQueueBulkMapping } from './useQueueBulkMapping'
-import { useQueueFilters, type QueueSortBy } from './useQueueFilters'
+import { useQueueBrowseState } from './useQueueBrowseState'
+import { useQueueFilters } from './useQueueFilters'
 import { useQueueListLoading } from './useQueueListLoading'
 import { useQueueRestore } from './useQueueRestore'
 import { useQueueThreadActions } from './useQueueThreadActions'
@@ -43,8 +44,7 @@ import { useQueueModals as useQueueModalsHook } from './useQueueModals'
  */
 export default function QueuePage() {
   const { showToast } = useToast()
-  const [sortBy, setSortBy] = useState<QueueSortBy>('position')
-  const [searchQuery, setSearchQuery] = useState('')
+  const { sortBy, searchQuery, setSortBy, setSearchQuery } = useQueueBrowseState()
   const isSearching = searchQuery.trim() !== ''
 
   const queueLoader = useQueueThreads(searchQuery, sortBy)

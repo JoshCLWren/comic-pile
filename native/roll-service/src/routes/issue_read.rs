@@ -14,6 +14,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(issue_read::get_issue_dependencies),
         )
         .route(
+            "/api/v2/threads/{thread_id}/issueDependencies",
+            get(issue_read::get_thread_issue_dependencies),
+        )
+        .route(
             "/api/v1/threads/{thread_id}/issue-dependencies",
             get(issue_read::get_thread_issue_dependencies),
         )
@@ -36,6 +40,10 @@ where
         )
         // #5958: the release-writer v1 aliases are retired; release writing is
         // owned by the release-writer workflow, not a public API alias.
+        .route(
+            "/api/v2/threads/{thread_id}/issueDependencies",
+            get(native_dispatch.clone()),
+        )
         .route(
             "/api/v1/threads/{thread_id}/issue-dependencies",
             get(native_dispatch.clone()),

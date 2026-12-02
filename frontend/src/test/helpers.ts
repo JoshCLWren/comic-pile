@@ -647,24 +647,6 @@ export function extractThreadsFromResponse(response: unknown): Thread[] {
   return [];
 }
 
-export async function navigateToRatePage(page: Page): Promise<void> {
-  // SAFETY: the api client reads this global token slot, which the test sets and clears directly
-  const token = await page.evaluate(() => localStorage.getItem('auth_token') ?? (window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }).__COMIC_PILE_ACCESS_TOKEN)
-  const threadsResponse = await page.request.get('/api/v2/threads', {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  const threadsData = await threadsResponse.json()
-  const threads = threadsData.threads ?? threadsData
-  expect(threads.length).toBeGreaterThan(0)
-
-  await page.request.post(`/api/v1/threads/${threads[0].id}/set-pending`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-
-  await page.goto('/')
-  await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
-}
-
 export async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
   const headers = await authHeaders(page)
   const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, {
