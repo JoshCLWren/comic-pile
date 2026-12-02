@@ -164,6 +164,8 @@ export const queryKeys = {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
+    /** One bounded first queue page naming the blocked series for the all-blocked empty state (#6156). */
+    blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**
      * Cache-only timestamp of the latest committed die write (offer, snooze,
      * die command, reset, unsnooze). A pool projection fetched before it
