@@ -3,7 +3,7 @@ import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
 import { createThread, getAuthToken } from './helpers'
-import { offerThreadAsPending } from './pendingOffer'
+import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
@@ -313,7 +313,7 @@ test.describe('CBL replacement review', () => {
     await expect(ordered).toContainText(manualTitle)
     await expect(ordered).not.toContainText(removedTitle)
 
-    await builder.getByRole('button', { name: 'Undo last replacement' }).click()
+    await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(ordered).toContainText(removedTitle)
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
   })
@@ -407,7 +407,7 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: /Same Name Source/ }).click()
     // The saved entry stays checked as a manual addition by default. Replace
     // this list's membership with only the CBL source, exactly as reviewed.
-    await page.getByTestId(`toggle-${firstIssueId}`).uncheck()
+    await dropSavedEntryAndConfirm(page, firstIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
@@ -634,13 +634,13 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('Search global CBL sources').fill('Rated')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Rated Source/ }).click()
-    await page.getByTestId(`toggle-${manualIssueId}`).uncheck()
+    await dropSavedEntryAndConfirm(page, manualIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
     ).not.toContainText(manualTitle)
 
-    await builder.getByRole('button', { name: 'Undo last replacement' }).click()
+    await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     await expect(
       builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
@@ -744,7 +744,7 @@ test.describe('CBL replacement review', () => {
     // The two explicit confirmation dialogs intentionally originate from 409 responses.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'API Error: AxiosError: Request failed with status code 409' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
     )
     await page.getByTestId('confirm-replace').click()
 
@@ -765,7 +765,7 @@ test.describe('CBL replacement review', () => {
 
     // Undoing a confirmed strict reorder re-changes the same stored waits, so
     // it must ask for the same explicit confirmation instead of failing.
-    await builder.getByRole('button', { name: 'Undo last replacement' }).click()
+    await builder.getByRole('button', { name: 'Undo last save' }).click()
     const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
     await expect(undoDialog).toBeVisible()
     await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()

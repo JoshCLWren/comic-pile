@@ -53,3 +53,13 @@ export async function navigateToRatePage(page: Page): Promise<void> {
   await page.goto('/')
   await expect(page.locator(SELECTORS.rate.ratingInput)).toBeVisible()
 }
+
+/**
+ * Uncheck a saved manual entry in the Replace review and give the explicit
+ * "these saved manual entries will be removed" confirmation the panel requires
+ * before Confirm replacement is enabled.
+ */
+export async function dropSavedEntryAndConfirm(page: Page, issueId: number): Promise<void> {
+  await page.getByTestId(`toggle-${issueId}`).uncheck()
+  await page.getByTestId('confirm-manual-removal').check()
+}

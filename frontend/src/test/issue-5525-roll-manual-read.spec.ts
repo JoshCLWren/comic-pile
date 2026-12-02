@@ -7,7 +7,7 @@ import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
 import { RETIRED_PENDING_HANDOFF } from './pendingOffer'
 
 test.describe('P0 #5525 Roll manual selection', () => {
-  test('Read Now from a die face opens an exact owned issue with no pending offer write', async ({
+  test('Read in the reader from a candidate opens an exact owned issue with no pending offer write', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -28,9 +28,10 @@ test.describe('P0 #5525 Roll manual selection', () => {
       }
     })
 
+    await page.getByTestId('roll-candidates-trigger').click()
     await rollPoolThreadByTitle(page, title).click()
-    const actionSheet = page.getByRole('dialog')
-    await actionSheet.getByRole('button', { name: 'Read Now' }).click()
+    const actionSheet = page.getByTestId('roll-candidate-actions-modal')
+    await actionSheet.getByRole('button', { name: 'Read in the reader' }).click()
     const manualCard = page.getByTestId('direct-read-issue-panel')
     await expect(manualCard).toBeVisible()
     await expect(page.getByTestId('roll-workspace').getByTestId('rating-pillars-grid')).toBeVisible()
@@ -70,6 +71,10 @@ test.describe('P0 #5525 Roll manual selection', () => {
     await picker.getByRole('combobox', { name: 'Series' }).fill(title)
     await picker.getByRole('option', { name: new RegExp(title) }).click()
     await picker.getByRole('button', { name: 'Open issue card' }).click()
+    await page
+      .getByTestId('roll-candidate-actions-modal')
+      .getByRole('button', { name: 'Read in the reader' })
+      .click()
     const card = page.getByTestId('direct-read-issue-panel')
     await expect(card.getByTestId('comic-header-title')).toContainText('#1')
     await expect(card.getByTestId('rating-pillars-grid')).toBeVisible()
