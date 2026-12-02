@@ -103,12 +103,22 @@ it('calls the excluded-library endpoint with expected paths', async () => {
   })
 })
 
-it('keeps queue removal and restore on their own non-destructive endpoints', async () => {
+it('keeps queue removal and restore on the canonical v2 resources (#5933)', async () => {
   await threadsApi.exclude(5)
   await threadsApi.restore(5)
 
-  expect(post).toHaveBeenCalledWith('/v1/threads/5/exclude')
-  expect(post).toHaveBeenCalledWith('/v1/threads/5/restore')
+  // Both are single-thread calls on the v2 collection, so the manual exclusion
+  // carries no `source` provenance and stays outside any exclusion group.
+  expect(post).toHaveBeenCalledWith('/v2/queue-exclusions', { thread_ids: [5] })
+  expect(post).toHaveBeenCalledWith('/v2/queue-exclusions/restore', { thread_ids: [5] })
+})
+
+it('reactivates a completed series through the v2 Thread custom method (#5933)', async () => {
+  await threadsApi.reactivate({ thread_id: 7, issues_to_add: 3 })
+
+  // The series id is the resource path segment; only the bounded new-issue
+  // count travels in the body (#5932).
+  expect(post).toHaveBeenCalledWith('/v2/threads/7:reactivate', { issues_to_add: 3 })
 })
 
 it('calls queue resource endpoints with expected paths', async () => {

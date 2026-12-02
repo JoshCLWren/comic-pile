@@ -72,8 +72,10 @@ beforeEach(() => {
     threads: [makeThread()],
     next_page_token: null,
   })
-  mockRestore.mockResolvedValue(makeThread())
-  mockExclude.mockResolvedValue(makeThread())
+  // Both hooks ignore the write response and reconcile through cache
+  // invalidation, so the doubles only mirror the v2 wire shapes (#5933).
+  mockRestore.mockResolvedValue({ restored_thread_ids: [7] })
+  mockExclude.mockResolvedValue({ group: null, excluded_thread_ids: [7] })
   invalidate.mockResolvedValue()
 })
 
