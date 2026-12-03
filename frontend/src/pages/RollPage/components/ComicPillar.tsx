@@ -214,6 +214,10 @@ export function ComicPillar({
                   issueNumber={issueNumber}
                   initialIdentity={identityState}
                   fetchEnabled={false}
+                  coverMissing={
+                    identityState?.has_confirmed_identity === true
+                    && (coverUrl == null || coverUrl === '')
+                  }
                   onMapped={onRefreshThread}
                 />
               )}
@@ -290,7 +294,6 @@ export function ComicPillar({
           mode={mapping.searchMode}
           onClose={mapping.closeSearchDialog}
           onConfirmed={mapping.handleIdentityConfirmed}
-          onSiblingsMapped={mapping.handleSiblingsMapped}
         />
       )}
     </div>

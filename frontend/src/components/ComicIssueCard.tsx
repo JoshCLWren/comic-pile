@@ -596,7 +596,6 @@ export function ComicIssueCard({
           <p className="text-xs text-[var(--theme-text-dim)]">Direct read only — no die or queue change.</p>
         </div>
       )}
-
       {showMapping && (
         <div className="mt-2 flex flex-wrap items-start gap-1" data-testid="comic-issue-mapping">
           <ComicIssueMappingAction
@@ -609,6 +608,7 @@ export function ComicIssueCard({
             fetchEnabled={card != null}
             isOwned={isOwned}
             compact={variant === 'compact'}
+            coverMissing={card != null ? card.has_confirmed_identity && !card.cover_image_url : undefined}
             onAddToLibrary={onAddToLibrary}
             onMapped={() => invalidateIssueCards(queryClient)}
           />

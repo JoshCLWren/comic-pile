@@ -10,7 +10,19 @@ import type {
 import ImageWithLoading from './ImageWithLoading'
 import SiblingSeriesMappingOffer from './SiblingSeriesMappingOffer'
 import { LatestRequestGuard, type LoadPhase, type RequestTicket } from '../utils/latestRequest'
-import { formatIssueCount } from '../utils/formatIssueCount'
+import {
+  EMPTY_PAGINATION,
+  ISSUES_ERROR_MESSAGE,
+  SEARCH_ERROR_MESSAGE,
+  SEARCH_PAGE_SIZE,
+  isComicVineUrlLike,
+  mergeSeriesResults,
+  paginationFromResponse,
+  seriesAccessibleName,
+  seriesMetaText,
+  stripParenthesizedYears,
+  type SeriesPagination,
+} from '../utils/comicVineSeriesSearch'
 
 interface ComicVineSearchDialogProps {
   isOpen: boolean
@@ -21,7 +33,13 @@ interface ComicVineSearchDialogProps {
   providerIssueNumber?: string | null
   mode?: 'confirm' | 'replace'
   onClose: () => void
-  onConfirmed: (selected?: ComicVineIssueCandidate | null) => void
+  onConfirmed: (selected?: ComicVineIssueCandidate | null) => void | Promise<void>
+  /**
+   * Opt in to the post-confirm sibling offer (#3159). Exact-issue mapping
+   * leaves this off so confirming one comic never starts a series preview or
+   * bulk commit (#6203). Only an intentional series workflow may enable it.
+   */
+  siblingOfferEnabled?: boolean
   onSiblingsMapped?: (confirmedIssueIds: number[]) => void
 }
 
@@ -44,80 +62,6 @@ interface SiblingScope {
   seriesLabel: string
 }
 
-interface SeriesPagination {
-  offset: number
-  limit: number
-  hasMore: boolean
-  nextOffset: number | null
-}
-
-const SEARCH_PAGE_SIZE = 10
-
-const EMPTY_PAGINATION: SeriesPagination = {
-  offset: 0,
-  limit: SEARCH_PAGE_SIZE,
-  hasMore: false,
-  nextOffset: null,
-}
-
-const SEARCH_ERROR_MESSAGE = 'Failed to search ComicVine. Please try again.'
-const ISSUES_ERROR_MESSAGE = 'Failed to load issues. Please try again.'
-
-function seriesMetaParts(series: ComicVineSeriesResult): string[] {
-  return [
-    series.publisher,
-    series.start_year ? `${series.start_year}` : null,
-    series.issue_count ? formatIssueCount(series.issue_count) : null,
-  ].filter((part): part is string => part !== null)
-}
-
-function stripParenthesizedYears(title: string): string {
-  return title.replace(/\((\d{4}(-\d{4})?)\)/g, '').trim()
-}
-
-function seriesMetaText(series: ComicVineSeriesResult): string {
-  return seriesMetaParts(series).join(' · ')
-}
-
-function seriesAccessibleName(series: ComicVineSeriesResult): string {
-  const parts = seriesMetaParts(series)
-  return parts.length > 0 ? `${series.name} - ${parts.join(', ')}` : series.name
-}
-
-function isComicVineUrlLike(value: string): boolean {
-  const trimmed = value.trim()
-  return /^https?:\/\//i.test(trimmed) || trimmed.includes('://')
-}
-
-function mergeSeriesResults(
-  previous: ComicVineSeriesResult[],
-  incoming: ComicVineSeriesResult[],
-): ComicVineSeriesResult[] {
-  const seen = new Set(previous.map((series) => series.comicvine_volume_id))
-  const merged = previous.slice()
-  for (const series of incoming) {
-    if (!seen.has(series.comicvine_volume_id)) {
-      seen.add(series.comicvine_volume_id)
-      merged.push(series)
-    }
-  }
-  return merged
-}
-
-function paginationFromResponse(response: {
-  offset: number
-  limit: number
-  has_more: boolean
-  next_offset: number | null
-}): SeriesPagination {
-  return {
-    offset: response.offset,
-    limit: response.limit,
-    hasMore: response.has_more,
-    nextOffset: response.next_offset,
-  }
-}
-
 export default function ComicVineSearchDialog({
   isOpen,
   issueId,
@@ -128,6 +72,7 @@ export default function ComicVineSearchDialog({
   mode = 'confirm',
   onClose,
   onConfirmed,
+  siblingOfferEnabled = false,
   onSiblingsMapped,
 }: ComicVineSearchDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
@@ -468,27 +413,48 @@ export default function ComicVineSearchDialog({
       } else {
         await comicVineApi.confirmIdentity(issueId, targetIssue.comicvine_issue_id)
       }
-      onConfirmed(targetIssue)
-      // Issue #3159: confirming one issue's volume licenses sibling scope, so the
-      // remaining numbered siblings become offerable. Keep the dialog open for that
-      // offer instead of closing the moment the single-issue correction lands.
-      const volumeId = directIssue?.volume_id ?? selectedSeries?.comicvine_volume_id ?? null
-      if (volumeId != null) {
-        setSiblingScope({
-          provider: 'comicvine',
-          providerSeriesExternalId: String(volumeId),
-          seriesLabel: directIssue?.series_name ?? selectedSeries?.name ?? threadTitle,
-        })
-        setStep('siblings')
-      } else {
-        onClose()
-      }
     } catch {
       setError('Failed to confirm identity. Please try again.')
-    } finally {
       setIsConfirming(false)
+      return
     }
-  }, [issueId, directIssue, selectedIssue, mode, onConfirmed, onClose, selectedSeries, threadTitle])
+
+    // The exact issue is committed. Refresh the originating view before
+    // closing so the confirmed identity and cover are already current when the
+    // reader lands back on it. A refresh failure must never be reported as a
+    // failed confirmation: the mapping itself succeeded.
+    try {
+      await onConfirmed(targetIssue)
+    } catch {
+      // The parent owns refresh-error presentation; the mapping is still real.
+    }
+    setIsConfirming(false)
+
+    // Issue #6203: exact-issue Map/Change defaults to this one comic only.
+    // The sibling offer is opt-in for an intentional series workflow, so a
+    // singular confirmation never requests a series preview or bulk commit.
+    const volumeId = directIssue?.volume_id ?? selectedSeries?.comicvine_volume_id ?? null
+    if (siblingOfferEnabled && volumeId != null) {
+      setSiblingScope({
+        provider: 'comicvine',
+        providerSeriesExternalId: String(volumeId),
+        seriesLabel: directIssue?.series_name ?? selectedSeries?.name ?? threadTitle,
+      })
+      setStep('siblings')
+      return
+    }
+    onClose()
+  }, [
+    issueId,
+    directIssue,
+    selectedIssue,
+    mode,
+    onConfirmed,
+    onClose,
+    selectedSeries,
+    threadTitle,
+    siblingOfferEnabled,
+  ])
 
   const handleRetry = useCallback(() => {
     if (step === 'select-issue' && selectedSeries) {
