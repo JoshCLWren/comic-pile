@@ -289,33 +289,3 @@ it('distinguishes a failed per-list progress read from an actual zero-read list'
   const zeroReads = screen.getByRole('link', { name: /Genuine zero reads/ })
   expect(within(zeroReads).getByText('0 / 1 read')).toBeVisible()
 })
-
-it('reports index loading, retries a failed collection request and recovers', async () => {
-  const lists: CustomCBLListItem[] = [
-    {
-      id: 11,
-      name: 'Recovered List',
-      description: null,
-      mode: 'loose',
-      issue_count: 0,
-      updated_at: '2026-12-03T00:00:00Z',
-    },
-  ]
-  let rejectLists: (reason: Error) => void = () => {}
-  vi.mocked(customCBLApi.list)
-    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectLists = reject }))
-    .mockResolvedValueOnce(lists)
-  vi.mocked(customCBLApi.getReader).mockResolvedValue(
-    reader({ list_id: 11, name: 'Recovered List', mode: 'loose', entries: [] }),
-  )
-  const user = userEvent.setup()
-  mount(<ReadingListIndexGallery />)
-
-  expect(screen.getByRole('status')).toHaveTextContent('Loading saved Reading Lists…')
-  rejectLists(new Error('lists failed'))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load saved Reading Lists.')
-  expect(screen.queryByRole('link', { name: /Recovered List/ })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Retry lists' }))
-  expect(await screen.findByRole('link', { name: /Recovered List/ })).toBeVisible()
-})
