@@ -25,15 +25,22 @@ fn policy(method: &Method, path: &str) -> Policy {
     if path == "/api/v2/comicvine/search/series" {
         return Policy::ProviderSearch;
     }
+    let numeric = |id: &str| id.parse::<i32>().is_ok_and(|id| id > 0);
     let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
     match segments.as_slice() {
-        ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators"]
-        | ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", _]
-        | ["api", "v2", "threads", _, "issues" | "creatorCredits"]
-        | ["api", "v2", "issues", _, "comicvine" | "reader-context"]
-        | ["api", "v2", "reading-lists", _, "reader"]
-        | ["api", "v2", "comicvine", "issues", _, "identity"]
-        | ["api", "v2", "comicvine", "series", _, "issues"] => Policy::Revalidate,
+        ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators"] => {
+            Policy::Revalidate
+        }
+        ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", id]
+        | ["api", "v2", "threads", id, "issues" | "creatorCredits"]
+        | ["api", "v2", "issues", id, "comicvine" | "reader-context"]
+        | ["api", "v2", "reading-lists", id, "reader"]
+        | ["api", "v2", "comicvine", "issues", id, "identity"]
+        | ["api", "v2", "comicvine", "series", id, "issues"]
+            if numeric(id) =>
+        {
+            Policy::Revalidate
+        }
         _ => Policy::NoStore,
     }
 }
@@ -131,7 +138,12 @@ async fn apply_response(
     let fresh = selected == Policy::ProviderSearch
         && serde_json::from_slice::<serde_json::Value>(&bytes)
             .ok()
-            .and_then(|value| value.get("results").and_then(|rows| rows.as_array()).map(|rows| !rows.is_empty()))
+            .and_then(|value| {
+                value
+                    .get("results")
+                    .and_then(|rows| rows.as_array())
+                    .map(|rows| !rows.is_empty())
+            })
             .unwrap_or(false);
     parts.headers.insert(
         header::CACHE_CONTROL,
@@ -189,7 +201,9 @@ mod tests {
         let mut unauthorized = json(1);
         *unauthorized.status_mut() = StatusCode::UNAUTHORIZED;
         let mut cookie = json(1);
-        cookie.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_static("test=value"));
+        cookie
+            .headers_mut()
+            .insert(header::SET_COOKIE, HeaderValue::from_static("test=value"));
         for (policy, response) in [
             (Policy::NoStore, json(1)),
             (Policy::Revalidate, unauthorized),
@@ -219,9 +233,19 @@ mod tests {
     #[test]
     fn only_reviewed_get_paths_opt_in() {
         assert_eq!(policy(&Method::GET, "/api/v2/threads"), Policy::Revalidate);
-        assert_eq!(policy(&Method::GET, "/api/v2/reading-lists/12/reader"), Policy::Revalidate);
-        for path in ["/api/v2/auth/me", "/api/v2/roll/bootstrap", "/api/v2/roll/die-state",
-            "/api/v2/roll/eligible-issue-ids", "/api/v2/cron/release-sync", "/api/v2/images/proxy"] {
+        assert_eq!(
+            policy(&Method::GET, "/api/v2/reading-lists/12/reader"),
+            Policy::Revalidate
+        );
+        for path in [
+            "/api/v2/auth/me",
+            "/api/v2/roll/bootstrap",
+            "/api/v2/roll/die-state",
+            "/api/v2/roll/eligible-issue-ids",
+            "/api/v2/cron/release-sync",
+            "/api/v2/images/proxy",
+            "/api/v2/threads/future-sensitive-operation",
+        ] {
             assert_eq!(policy(&Method::GET, path), Policy::NoStore);
         }
         assert_eq!(policy(&Method::PATCH, "/api/v2/issues/2"), Policy::NoStore);

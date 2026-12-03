@@ -273,6 +273,28 @@ mod tests {
     const JWT_SECRET: &str = "synthetic-ingress-queue-secret";
 
     #[tokio::test]
+    async fn ingress_health_and_unknown_paths_are_never_cached() {
+        for (path, status) in [
+            ("/api/v2/health", StatusCode::OK),
+            ("/api/v2/nonexistent-cache-test", StatusCode::NOT_FOUND),
+        ] {
+            let response = app()
+                .call(
+                    Request::builder()
+                        .uri(path)
+                        .header(header::IF_NONE_MATCH, "*")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .expect("ingress response");
+            assert_eq!(response.status(), status);
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            assert!(!response.headers().contains_key(header::ETAG));
+        }
+    }
+
+    #[tokio::test]
     async fn metrics_aliases_are_unauthenticated_and_database_free() {
         comicpile_roll_service::metrics::record_startup_start();
         comicpile_roll_service::metrics::mark_startup_complete();
@@ -2109,11 +2131,24 @@ mod tests {
                         .body(Body::empty())
                         .expect("thread issues request")
                 };
-                let (status, first, _, text) = call_app(request(
-                    "/api/v2/threads/21/issues?page_size=2".into(),
-                    &access,
-                ))
-                .await;
+                let uri = "/api/v2/threads/21/issues?page_size=2";
+                let initial = app()
+                    .call(request(uri.into(), &access))
+                    .await
+                    .expect("initial cacheable response");
+                assert_eq!(initial.status(), StatusCode::OK);
+                assert_eq!(initial.headers()[header::CACHE_CONTROL], "private, no-cache");
+                let validator = initial.headers()[header::ETAG].clone();
+                let mut conditional = request(uri.into(), &access);
+                conditional
+                    .headers_mut()
+                    .insert(header::IF_NONE_MATCH, validator.clone());
+                let unchanged = app().call(conditional).await.expect("conditional response");
+                assert_eq!(unchanged.status(), StatusCode::NOT_MODIFIED);
+                assert_eq!(unchanged.headers()[header::ETAG], validator);
+                assert!(to_bytes(unchanged.into_body(), 4096).await.unwrap().is_empty());
+
+                let (status, first, _, text) = call_app(request(uri.into(), &access)).await;
                 assert_eq!(status, StatusCode::OK, "{text}");
                 assert_eq!(first["total_count"], 3);
                 assert_eq!(first["page_size"], 2);
@@ -2152,9 +2187,12 @@ mod tests {
 
                 let other_name = format!("thread-issues-foreign-{}", std::process::id());
                 let (other_access, _, _) = register_session(&other_name).await;
-                let (status, _, _, _) =
-                    call_app(request("/api/v2/threads/21/issues".into(), &other_access)).await;
-                assert_eq!(status, StatusCode::NOT_FOUND);
+                let mut foreign = request(uri.into(), &other_access);
+                foreign.headers_mut().insert(header::IF_NONE_MATCH, validator);
+                let denied = app().call(foreign).await.expect("foreign response");
+                assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+                assert_eq!(denied.headers()[header::CACHE_CONTROL], "no-store");
+                assert!(!denied.headers().contains_key(header::ETAG));
             })
             .await;
     }
