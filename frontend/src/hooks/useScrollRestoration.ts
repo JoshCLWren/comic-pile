@@ -74,14 +74,8 @@ function normalizePosition(value: StoredPosition | undefined): ScrollSnapshot {
   if (isNumber(value)) {
     return { y: value, anchors: [] }
   }
-  if (!isObject(value)) {
-    return { y: 0, anchors: [] }
-  }
-  const y = value.y
-  if (!isNumber(y)) {
-    return { y: 0, anchors: [] }
-  }
-  return { y, anchors: decodeAnchors(value.anchors) }
+  // readStore already decoded the persisted boundary into a typed snapshot.
+  return isObject(value) ? value : { y: 0, anchors: [] }
 }
 
 /**
