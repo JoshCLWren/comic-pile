@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ThreadListItem } from '../../types'
 import { BREAKPOINTS, useMatchMedia, useResponsive } from '../../utils/responsive'
-import QueueNextHero from './QueueNextHero'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
   type UseWindowVirtualizerOptions,
@@ -196,9 +195,6 @@ export function QueueList({
         hasNextPage={hasNextPage}
         useVirtualizer={useVirtualizer}
         columns={columns}
-        header={!isSearching && activeThreads.length > 0 ? (
-          <QueueNextHero thread={activeThreads[0]} activeCount={activeCount} />
-        ) : null}
       />
     </>
   )

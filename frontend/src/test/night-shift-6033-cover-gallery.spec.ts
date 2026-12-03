@@ -8,6 +8,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
+import { createThread, queueThreadTitle, waitForQueueReady } from './helpers'
 import { BREAKPOINTS } from '../utils/responsive'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), '..', 'docs', 'evidence', 'night-shift-6033', 'screenshots')
