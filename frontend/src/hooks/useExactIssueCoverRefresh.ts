@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  ComicVineHydrationOutcome,
-} from '../services/api-comicvine'
+import type { ComicVineHydrationOutcome } from '../services/api-comicvine'
 import { comicVineApi } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
 import { invalidateComicVineHydrationProjections } from '../query/cacheEffects'
@@ -92,8 +90,12 @@ function messageWithDelay(base: string, retryAfterSeconds: number | null): strin
 export interface UseExactIssueCoverRefreshOptions {
   /** Canonical owned issue id. Null renders an idle, actionless state. */
   issueId: number | null
+  /** Confirmed provider issue id; a remap invalidates an in-flight response. */
+  identity?: string | number | null
   /** Only a confirmed issue with a genuinely missing cover may refresh. */
   enabled: boolean
+  /** Re-read the exact issue intelligence so refreshed details appear at once. */
+  refetchIssue?: () => Promise<unknown>
 }
 
 /**
@@ -101,27 +103,34 @@ export interface UseExactIssueCoverRefreshOptions {
  * whose cover or details are missing (#6203).
  *
  * It calls the existing exact-issue `metadata:refresh` endpoint, re-reads the
- * shared card/intelligence projections on settle, and never removes the
- * confirmed identity, remaps, reads, rates or touches sibling mappings. There
- * is no timer, polling loop or per-card fanout: every attempt is a reader
- * click, and a provider delay only unlocks a later Retry.
+ * shared projections on settle, and never removes the confirmed identity,
+ * remaps, reads, rates or touches sibling mappings. There is no timer, polling
+ * loop or per-card fanout: every attempt is a reader click, and a provider
+ * delay only unlocks a later Retry.
  */
 export function useExactIssueCoverRefresh({
   issueId,
+  identity = null,
   enabled,
+  refetchIssue,
 }: UseExactIssueCoverRefreshOptions): ComicVineMetadataHydrationState {
   const [outcomeState, setOutcomeState] = useState<RefreshOutcome | null>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [retryLocked, setRetryLocked] = useState(false)
   const issueIdRef = useRef(issueId)
+  const identityRef = useRef(identity)
   const enabledRef = useRef(enabled)
+  const refetchRef = useRef(refetchIssue)
+  const generationRef = useRef(0)
   const mountedRef = useRef(true)
   const inFlightRef = useRef(false)
   const nextRetryAtRef = useRef(0)
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   issueIdRef.current = issueId
+  identityRef.current = identity
   enabledRef.current = enabled
+  refetchRef.current = refetchIssue
 
   useEffect(() => {
     mountedRef.current = true
@@ -134,8 +143,10 @@ export function useExactIssueCoverRefresh({
     }
   }, [])
 
-  // Navigating to another issue invalidates the previous issue's outcome.
+  // Navigating to another issue, or remapping this one, invalidates the
+  // previous identity's outcome and any in-flight response.
   useEffect(() => {
+    generationRef.current += 1
     inFlightRef.current = false
     nextRetryAtRef.current = 0
     if (cooldownTimerRef.current !== null) {
@@ -145,7 +156,7 @@ export function useExactIssueCoverRefresh({
     setOutcomeState(null)
     setIsRefreshing(false)
     setRetryLocked(false)
-  }, [issueId])
+  }, [issueId, identity])
 
   const refresh = useCallback(async () => {
     const targetIssueId = issueIdRef.current
@@ -162,11 +173,12 @@ export function useExactIssueCoverRefresh({
       return
     }
 
+    const generation = generationRef.current
     inFlightRef.current = true
     setIsRefreshing(true)
     try {
       const result = await comicVineApi.refreshMetadata(targetIssueId)
-      if (!mountedRef.current || issueIdRef.current !== targetIssueId) return
+      if (!mountedRef.current || generation !== generationRef.current) return
 
       if (cooldownTimerRef.current !== null) {
         clearTimeout(cooldownTimerRef.current)
@@ -192,21 +204,31 @@ export function useExactIssueCoverRefresh({
         message: messageWithDelay(details.message, retryAfter),
         retryAfterSeconds: retryAfter,
       })
+
+      // Re-read this exact issue so refreshed details appear immediately on the
+      // originating surface. A failed attempt still confirms the mapping
+      // survived; nothing here removes the confirmed identity or remaps.
+      try {
+        await refetchRef.current?.()
+      } catch {
+        // The server already persisted the provider result; presenting the
+        // refresh outcome is not invalidated by a client re-read failure.
+      }
+      if (!mountedRef.current || generation !== generationRef.current) return
+      // Shared card projections make the persisted cover appear after reload
+      // without any read/rating/queue/die side effect.
+      void invalidateComicVineHydrationProjections(queryClient)
     } catch {
-      if (!mountedRef.current || issueIdRef.current !== targetIssueId) return
+      if (!mountedRef.current || generation !== generationRef.current) return
       setOutcomeState({
         details: FAILED,
         message: FAILED.message,
         retryAfterSeconds: null,
       })
     } finally {
-      if (issueIdRef.current === targetIssueId) {
+      if (generation === generationRef.current) {
         inFlightRef.current = false
         if (mountedRef.current) setIsRefreshing(false)
-        // The refresh only persists provider metadata. Re-reading the shared
-        // projections is what makes a newly available cover appear on the
-        // originating card and after reload; it has no read/queue effects.
-        void invalidateComicVineHydrationProjections(queryClient)
       }
     }
   }, [])

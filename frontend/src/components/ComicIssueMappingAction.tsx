@@ -84,6 +84,7 @@ export default function ComicIssueMappingAction({
   const coverRefreshEnabled = mapping.isMapped && coverMissing === true && ownedIssueId != null
   const coverRefresh = useExactIssueCoverRefresh({
     issueId: ownedIssueId,
+    identity: mapping.identity?.comicvine_issue_id ?? null,
     enabled: coverRefreshEnabled,
   })
 

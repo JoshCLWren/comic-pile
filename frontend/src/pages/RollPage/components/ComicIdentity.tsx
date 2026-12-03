@@ -129,7 +129,9 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     && !metadata.image_url
   const coverRefresh = useExactIssueCoverRefresh({
     issueId: issueId ?? null,
+    identity: metadata?.comicvine_issue_id ?? null,
     enabled: coverRefreshEnabled,
+    refetchIssue: refetch,
   })
 
   useEffect(() => {

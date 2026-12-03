@@ -214,7 +214,10 @@ export function ComicPillar({
                   issueNumber={issueNumber}
                   initialIdentity={identityState}
                   fetchEnabled={false}
-                  coverMissing={identityState?.has_confirmed_identity === true && coverUrl === null}
+                  coverMissing={
+                    identityState?.has_confirmed_identity === true
+                    && (coverUrl == null || coverUrl === '')
+                  }
                   onMapped={onRefreshThread}
                 />
               )}
