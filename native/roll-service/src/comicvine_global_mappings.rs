@@ -379,13 +379,13 @@ mod tests {
     #[tokio::test]
     async fn migration_user1_precedence_wins_regardless_of_insertion_order() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         seed_conflict(&conn).await;
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
             .unwrap();
 
-        let mut tx = conn.transaction().await.unwrap();
+        let tx = conn.transaction().await.unwrap();
         let resolved = resolve_by_alias(&tx, Scope::Issue, &batman_alias())
             .await
             .unwrap()
@@ -426,7 +426,7 @@ mod tests {
     #[tokio::test]
     async fn migration_backfill_is_idempotent() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         seed_conflict(&conn).await;
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
@@ -460,7 +460,7 @@ mod tests {
     #[tokio::test]
     async fn nonconfirmed_user1_evidence_never_displaces_a_confirmed_mapping() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         conn.batch_execute(
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
              INSERT INTO external_identities \
@@ -483,7 +483,7 @@ mod tests {
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
             .unwrap();
-        let mut tx = conn.transaction().await.unwrap();
+        let tx = conn.transaction().await.unwrap();
         let resolved = resolve_by_alias(&tx, Scope::Issue, &batman_alias())
             .await
             .unwrap()
@@ -504,7 +504,7 @@ mod tests {
     #[tokio::test]
     async fn no_user1_mapping_preserves_other_user_confirmation() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         conn.batch_execute(
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
              INSERT INTO external_identities \
@@ -524,7 +524,7 @@ mod tests {
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
             .unwrap();
-        let mut tx = conn.transaction().await.unwrap();
+        let tx = conn.transaction().await.unwrap();
         let resolved = resolve_by_alias(&tx, Scope::Issue, &batman_alias())
             .await
             .unwrap()
@@ -537,7 +537,7 @@ mod tests {
     #[tokio::test]
     async fn conflicting_user1_evidence_stays_unresolved_without_silent_merge() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         conn.batch_execute(
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()); \
              INSERT INTO external_identities \
@@ -559,7 +559,7 @@ mod tests {
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
             .unwrap();
-        let mut tx = conn.transaction().await.unwrap();
+        let tx = conn.transaction().await.unwrap();
         assert!(resolve_by_alias(&tx, Scope::Issue, &batman_alias())
             .await
             .unwrap()
@@ -580,7 +580,7 @@ mod tests {
     #[tokio::test]
     async fn distinct_editions_and_variants_stay_distinct() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         conn.batch_execute(
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()); \
              INSERT INTO external_identities \
@@ -599,7 +599,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let mut tx = conn.transaction().await.unwrap();
+        let tx = conn.transaction().await.unwrap();
         // Fresh global writes key on provider-native ids and edition-aware
         // aliases; they never merge on title or issue number alone.
         let first = ensure_for_identity(
@@ -653,12 +653,12 @@ mod tests {
     #[tokio::test]
     async fn ordinary_confirmation_cannot_downgrade_global_authority() {
         let (state, _guard) = state().await;
-        let conn = db::checkout(&state).await.unwrap();
+        let mut conn = db::checkout(&state).await.unwrap();
         seed_conflict(&conn).await;
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
             .unwrap();
-        let mut tx = conn.transaction().await.unwrap();
+        let tx = conn.transaction().await.unwrap();
         let mapping = ensure_for_identity(
             &tx,
             Scope::Issue,
