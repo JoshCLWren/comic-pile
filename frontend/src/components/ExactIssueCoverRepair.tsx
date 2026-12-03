@@ -11,6 +11,7 @@ interface ExactIssueCoverRepairProps {
   className?: string
   buttonClassName: string
   buttonLabel?: string
+  buttonAriaLabel?: string
 }
 
 /**
@@ -28,6 +29,7 @@ export default function ExactIssueCoverRepair({
   className,
   buttonClassName,
   buttonLabel = 'Refresh cover',
+  buttonAriaLabel,
 }: ExactIssueCoverRepairProps) {
   const state = useExactIssueCoverRefresh({ issueId, identity, enabled, refetchIssue })
   if (!enabled) return null
@@ -40,7 +42,7 @@ export default function ExactIssueCoverRepair({
           onClick={() => void state.retry()}
           disabled={state.isHydrating}
           data-testid={buttonTestId}
-          aria-label={`${buttonLabel} via the confirmed ComicVine issue`}
+          aria-label={buttonAriaLabel ?? `${buttonLabel} via the confirmed ComicVine issue`}
           className={buttonClassName}
         >
           {state.isHydrating ? 'Refreshing…' : buttonLabel}
