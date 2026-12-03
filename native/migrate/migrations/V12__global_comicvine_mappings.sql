@@ -26,8 +26,8 @@ CREATE TABLE public.comicvine_global_mappings (
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT comicvine_global_mappings_pkey PRIMARY KEY (id),
     CONSTRAINT uq_comicvine_global_mapping UNIQUE (scope, canonical_key),
-    CONSTRAINT ck_comicvine_global_mapping_scope CHECK ((scope)::text = ANY (ARRAY['issue'::character varying, 'series'::character varying])::text[]),
-    CONSTRAINT ck_comicvine_global_mapping_status CHECK ((status)::text = ANY (ARRAY['confirmed'::character varying, 'candidate'::character varying, 'rejected'::character varying])::text[]),
+    CONSTRAINT ck_comicvine_global_mapping_scope CHECK (((scope)::text = ANY ((ARRAY['issue'::character varying, 'series'::character varying])::text[]))),
+    CONSTRAINT ck_comicvine_global_mapping_status CHECK (((status)::text = ANY ((ARRAY['confirmed'::character varying, 'candidate'::character varying, 'rejected'::character varying])::text[]))),
     CONSTRAINT fk_comicvine_global_mapping_identity FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT
 );
 
@@ -48,7 +48,7 @@ CREATE TABLE public.comicvine_canonical_aliases (
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT comicvine_canonical_aliases_pkey PRIMARY KEY (id),
     CONSTRAINT uq_comicvine_canonical_alias UNIQUE (scope, alias_key),
-    CONSTRAINT ck_comicvine_canonical_alias_scope CHECK ((scope)::text = ANY (ARRAY['issue'::character varying, 'series'::character varying])::text[]),
+    CONSTRAINT ck_comicvine_canonical_alias_scope CHECK (((scope)::text = ANY ((ARRAY['issue'::character varying, 'series'::character varying])::text[]))),
     CONSTRAINT fk_comicvine_canonical_alias_mapping FOREIGN KEY (scope, canonical_key) REFERENCES public.comicvine_global_mappings(scope, canonical_key) ON DELETE RESTRICT
 );
 
@@ -68,8 +68,8 @@ CREATE TABLE public.comicvine_mapping_conflicts (
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT comicvine_mapping_conflicts_pkey PRIMARY KEY (id),
     CONSTRAINT uq_comicvine_mapping_conflict UNIQUE (scope, alias_key, reason),
-    CONSTRAINT ck_comicvine_mapping_conflict_scope CHECK ((scope)::text = ANY (ARRAY['issue'::character varying, 'series'::character varying])::text[]),
-    CONSTRAINT ck_comicvine_mapping_conflict_resolution CHECK ((resolution)::text = ANY (ARRAY['unresolved'::character varying, 'user_1_authoritative'::character varying, 'other_user_confirmed'::character varying])::text[])
+    CONSTRAINT ck_comicvine_mapping_conflict_scope CHECK (((scope)::text = ANY ((ARRAY['issue'::character varying, 'series'::character varying])::text[]))),
+    CONSTRAINT ck_comicvine_mapping_conflict_resolution CHECK (((resolution)::text = ANY ((ARRAY['unresolved'::character varying, 'user_1_authoritative'::character varying, 'other_user_confirmed'::character varying])::text[])))
 );
 
 -- The backfill is a stored, repeatable function: the migration calls it once
