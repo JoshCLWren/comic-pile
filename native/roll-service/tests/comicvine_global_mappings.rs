@@ -5,8 +5,7 @@
 use comicpile_roll_service::{
     comicvine_global_mappings::{
         alias_key, apply_trusted_global_correction, canonical_key, ensure_alias,
-        ensure_for_identity, register_issue, register_series, resolve_by_alias, GlobalMapping,
-        Scope,
+        ensure_for_identity, resolve_by_alias, GlobalMapping, Scope,
     },
     db, test_support, AppState,
 };
