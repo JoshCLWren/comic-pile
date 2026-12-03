@@ -4,8 +4,6 @@
 //! parent module; this file only publishes them into the canonical OpenAPI
 //! contract so the generated native client stays aligned with the live routes.
 
-use utoipa::OpenApi;
-
 use super::{
     FacetGroup, FacetValue, FacetsResponse, LibrarySearchItem, LibrarySearchResponse,
     SearchFacetRef, SearchTag,
