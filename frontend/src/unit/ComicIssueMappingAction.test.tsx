@@ -176,6 +176,13 @@ describe('ComicIssueMappingAction', () => {
     expect(removeIdentitySpy).not.toHaveBeenCalled()
     expect(screen.queryByText('Find ComicVine Match')).not.toBeInTheDocument()
     expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
+    // Re-reading the shared card projection is what makes the persisted cover
+    // appear on every surface and after reload.
+    await waitFor(() =>
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: queryKeys.issueCards.all,
+      }),
+    )
     // The confirmed mapping state is untouched.
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
     expect(screen.getByTestId('comic-mapping-change')).toBeInTheDocument()
