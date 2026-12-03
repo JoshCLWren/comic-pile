@@ -241,7 +241,7 @@ health AS (
 issue_cover AS (
     SELECT DISTINCT ON (i.id)
            i.id AS issue_id, i.thread_id, i.position,
-           {cover_url_expr}
+           {cover_url_expr} AS cover_url
 
     FROM page p
     JOIN issues i ON i.thread_id = p.id
@@ -440,12 +440,6 @@ fn iso_timestamp(column: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn dump_sql_for_debug() {
-        let sql = build_threads_sql("active", "t.queue_position, t.id", "", "false", QueueBrowseFilter::Unmapped);
-        std::fs::write("/tmp/opencode/rendered.sql", sql).unwrap();
-    }
 
     #[test]
     fn browse_filter_parses_only_canonical_tokens() {
