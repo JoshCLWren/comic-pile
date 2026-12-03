@@ -609,6 +609,9 @@ export function ComicIssueCard({
             fetchEnabled={card != null}
             isOwned={isOwned}
             compact={variant === 'compact'}
+            coverMissing={
+              card != null ? card.has_confirmed_identity && !card.cover_image_url : undefined
+            }
             onAddToLibrary={onAddToLibrary}
             onMapped={() => invalidateIssueCards(queryClient)}
           />
