@@ -1,8 +1,39 @@
-import type { ComicVineComicPileMatch, ComicVineRelatedIssue } from '../services/api-comicvine'
+import type {
+  ComicVineComicPileMatch,
+  ComicVineIssueIntelligence,
+  ComicVineRelatedIssue,
+} from '../services/api-comicvine'
 
 export interface ComicIdentity {
   primary: string
   secondary: string | null
+}
+
+/**
+ * Collect the canonical issue ids referenced by an exact issue's related
+ * metadata, in provider order.
+ */
+export function collectRelatedIssueIds(
+  metadata: ComicVineIssueIntelligence | null | undefined,
+): number[] {
+  if (!metadata) return []
+  const ids: number[] = []
+  const collect = (related: ComicVineRelatedIssue) => {
+    for (const match of related.comicpile_matches) ids.push(match.issue_id)
+  }
+  for (const arc of metadata.story_arcs) {
+    for (const related of arc.related_issues) collect(related)
+  }
+  for (const group of metadata.related_characters ?? []) {
+    for (const related of group.related_issues) collect(related)
+  }
+  for (const group of metadata.related_teams ?? []) {
+    for (const related of group.related_issues) collect(related)
+  }
+  for (const group of metadata.related_creators ?? []) {
+    for (const related of group.related_issues) collect(related)
+  }
+  return ids
 }
 
 /**

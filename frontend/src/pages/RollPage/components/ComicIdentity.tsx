@@ -5,7 +5,7 @@ import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus
 import ExactIssueCoverRepair from '../../../components/ExactIssueCoverRepair'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
 import { type ComicVineRelatedDiscoveryGroup, type ComicVineRelatedIssue } from '../../../services/api-comicvine'
-import { extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
+import { collectRelatedIssueIds, extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
 import AddToComicPileDialog from '../../../components/AddToComicPileDialog'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
@@ -76,31 +76,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     ? discovery.metadata
     : metadata
   const storyArcs = relatedMetadata?.story_arcs ?? []
-  const relatedIssueIds = useMemo(() => {
-    if (!relatedMetadata) return []
-    const ids: number[] = []
-    for (const arc of relatedMetadata.story_arcs) {
-      for (const related of arc.related_issues) {
-        for (const match of related.comicpile_matches) ids.push(match.issue_id)
-      }
-    }
-    for (const group of relatedMetadata.related_characters ?? []) {
-      for (const related of group.related_issues) {
-        for (const match of related.comicpile_matches) ids.push(match.issue_id)
-      }
-    }
-    for (const group of relatedMetadata.related_teams ?? []) {
-      for (const related of group.related_issues) {
-        for (const match of related.comicpile_matches) ids.push(match.issue_id)
-      }
-    }
-    for (const group of relatedMetadata.related_creators ?? []) {
-      for (const related of group.related_issues) {
-        for (const match of related.comicpile_matches) ids.push(match.issue_id)
-      }
-    }
-    return ids
-  }, [relatedMetadata])
+  const relatedIssueIds = useMemo(() => collectRelatedIssueIds(relatedMetadata), [relatedMetadata])
   const relatedCards = useIssueCards(relatedIssueIds, { enabled: !isLoading })
   const cardsByIssue = indexIssueCards(relatedCards.data)
   const [coverRatios, setCoverRatios] = useState<Record<string, number>>({})

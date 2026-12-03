@@ -8,14 +8,13 @@ import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../se
 
 vi.mock('../components/ComicIssueMappingAction', () => ({
   default: ({
-    issueId, initialIdentity, fetchEnabled, isOwned, compact, coverMissing, onAddToLibrary, onMapped,
+    issueId, initialIdentity, fetchEnabled, isOwned, compact, onAddToLibrary, onMapped,
   }: {
     issueId: number | null
     initialIdentity?: { thread_title: string; has_unresolved: boolean; comicvine_issue_id: string | null }
     fetchEnabled: boolean
     isOwned: boolean
     compact: boolean
-    coverMissing?: boolean
     onAddToLibrary?: () => void
     onMapped: () => void
   }) => (
@@ -29,7 +28,6 @@ vi.mock('../components/ComicIssueMappingAction', () => ({
       data-fetch={String(fetchEnabled)}
       data-owned={String(isOwned)}
       data-compact={String(compact)}
-      data-cover-missing={coverMissing === undefined ? 'unknown' : String(coverMissing)}
       onClick={isOwned ? onMapped : onAddToLibrary}
     >
       Map
