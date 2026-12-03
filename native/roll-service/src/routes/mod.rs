@@ -27,6 +27,7 @@ mod dice_api;
 mod dismiss_pending;
 mod factory_github_oauth;
 mod factory_github_runs;
+mod global_cbl;
 mod health;
 mod identity_inbox;
 mod issue_duplicate_reconciliation;

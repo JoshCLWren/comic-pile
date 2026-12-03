@@ -1,11 +1,13 @@
 //! Global CBL domain operations: discover, adopt, unadopt and trusted edits.
 
-use crate::{db, AppState, ApiError};
-use crate::global_cbl::{
-    definition_from, definition_row, entries_for, lock_reader, validate_entries, DefinitionRow,
-    GlobalCblDefinition, GlobalCblReconciliation, GlobalCblSummary, QUEUE_LOCK_NAMESPACE,
+use crate::{
+    db,
+    global_cbl::{
+        definition_from, definition_row, entries_for, lock_reader, validate_entries,
+        GlobalCblDefinition, GlobalCblReconciliation, GlobalCblSummary,
+    },
+    AppState, ApiError,
 };
-use deadpool_postgres::Object;
 use std::sync::Arc;
 
 pub async fn list_definitions(
