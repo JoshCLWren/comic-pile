@@ -8,18 +8,27 @@
  */
 import { render, screen, waitFor, fireEvent, renderHook, act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IssueIdentityResponse } from '../services/api-comicvine'
+import type { IssueIdentityResponse, MetadataRefreshResponse } from '../services/api-comicvine'
+import { comicVineApi } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
 
-const { searchSeriesSpy, getIssueIdentitySpy, confirmIdentitySpy, replaceIdentitySpy, removeIdentitySpy } =
+const {
+  searchSeriesSpy,
+  getIssueIdentitySpy,
+  confirmIdentitySpy,
+  replaceIdentitySpy,
+  removeIdentitySpy,
+  refreshMetadataSpy,
+} =
   vi.hoisted(() => ({
     searchSeriesSpy: vi.fn(),
     getIssueIdentitySpy: vi.fn(),
     confirmIdentitySpy: vi.fn(),
     replaceIdentitySpy: vi.fn(),
     removeIdentitySpy: vi.fn(),
+    refreshMetadataSpy: vi.fn(),
   }))
 
 vi.mock('../services/api-comicvine', () => ({
@@ -31,7 +40,7 @@ vi.mock('../services/api-comicvine', () => ({
     confirmIdentity: confirmIdentitySpy,
     replaceIdentity: replaceIdentitySpy,
     removeIdentity: removeIdentitySpy,
-    refreshMetadata: vi.fn(),
+    refreshMetadata: refreshMetadataSpy,
     applyCorrection: vi.fn(),
     listCorrections: vi.fn().mockResolvedValue([]),
     revertCorrection: vi.fn(),
@@ -88,6 +97,15 @@ beforeEach(() => {
   getIssueIdentitySpy.mockResolvedValue(UNMAPPED)
   confirmIdentitySpy.mockResolvedValue(MAPPED)
   removeIdentitySpy.mockResolvedValue(UNMAPPED)
+  const mockedRefresh = vi.mocked(comicVineApi.refreshMetadata)
+  mockedRefresh.mockReset()
+  mockedRefresh.mockResolvedValue({
+    issue_id: 77,
+    refreshed: true,
+    comicvine_issue_id: '36956',
+    outcome: 'complete',
+    retry_after_seconds: null,
+  })
 })
 
 describe('ComicIssueMappingAction', () => {
