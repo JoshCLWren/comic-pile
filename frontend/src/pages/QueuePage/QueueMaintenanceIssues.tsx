@@ -2,8 +2,7 @@ import { useState } from 'react'
 import ComicIssueMappingAction from '../../components/ComicIssueMappingAction'
 import { comicVineApi } from '../../services/api-comicvine'
 import { queryClient } from '../../query/queryClient'
-import { queryKeys } from '../../query/queryKeys'
-import { invalidateAfterIssueMappingChange } from '../../query/cacheEffects'
+import { invalidateAfterCoverRefresh } from '../../query/cacheEffects'
 import type { ThreadMaintenanceIssue, ThreadMaintenanceSummary } from '../../types'
 
 interface QueueMaintenanceIssuesProps {
@@ -36,8 +35,7 @@ export default function QueueMaintenanceIssues({
     }))
     try {
       const result = await comicVineApi.refreshMetadata(issue.issue_id)
-      await invalidateAfterIssueMappingChange(queryClient)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.comicVine.all })
+      await invalidateAfterCoverRefresh(queryClient)
       const message = result.refreshed
         ? 'ComicVine metadata refreshed; cover status updated.'
         : result.outcome === 'rate_limited'
