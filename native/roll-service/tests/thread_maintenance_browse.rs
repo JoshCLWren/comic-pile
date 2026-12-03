@@ -181,7 +181,8 @@ async fn set_frontier(ctx: &Ctx, thread_id: i32, next_unread_issue_id: i32) {
 async fn confirm_identity(ctx: &Ctx, issue_id: i32, external_id: &str, cover_url: Option<&str>) {
     let metadata = match cover_url {
         Some(url) => json!({"image": {"original_url": url}}),
-        None => json!({"issue_number": "1"}),
+        // The provider explicitly reports no usable art: every cover path is empty.
+        None => json!({"issue_number": "1", "image": {"original_url": ""}}),
     };
     let identity: i32 = ctx
         .state
@@ -382,6 +383,77 @@ async fn cursor_is_bound_to_the_applied_browse_filter() {
     assert_eq!(status, StatusCode::OK, "{next_page:?}");
     assert_eq!(titles(&next_page), vec!["Mixed Needle"]);
     assert_eq!(next_page["filtered_count"].as_i64(), Some(2));
+}
+
+#[tokio::test]
+async fn each_browse_filter_combines_with_search_and_sort_across_pages() {
+    let ctx = setup("browse-combined").await;
+    seed_fixture(&ctx).await;
+    // Distinct timestamps make the created cursor deterministic.
+    for (title, seconds_ago) in [
+        ("Unmapped Series", 40),
+        ("Mapped Missing Art", 30),
+        ("Mixed Needle", 20),
+    ] {
+        let offset = format!("{seconds_ago} seconds");
+        ctx.state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .execute(
+                "UPDATE threads SET created_at = NOW() - $2::interval WHERE title = $1",
+                &[&title, &offset],
+            )
+            .await
+            .unwrap();
+    }
+
+    let cases: [(&str, &str, Vec<&str>); 6] = [
+        ("unmapped", "position", vec!["Unmapped Series", "Mixed Needle"]),
+        ("unmapped", "title", vec!["Mixed Needle", "Unmapped Series"]),
+        ("unmapped", "created", vec!["Mixed Needle", "Unmapped Series"]),
+        (
+            "missing_cover",
+            "position",
+            vec!["Unmapped Series", "Mapped Missing Art", "Mixed Needle"],
+        ),
+        (
+            "missing_cover",
+            "title",
+            vec!["Mapped Missing Art", "Mixed Needle", "Unmapped Series"],
+        ),
+        (
+            "missing_cover",
+            "created",
+            vec!["Mixed Needle", "Mapped Missing Art", "Unmapped Series"],
+        ),
+    ];
+    for (browse, sort, expected) in cases {
+        let mut collected: Vec<String> = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let cursor = token
+                .as_deref()
+                .map(|value| format!("&page_token={value}"))
+                .unwrap_or_default();
+            let path = format!(
+                "/api/v2/threads?browse={browse}&search=i&sort={sort}&page_size=1{cursor}"
+            );
+            let (status, body) = call(&ctx, &path).await;
+            assert_eq!(status, StatusCode::OK, "{sort}/{browse}: {body:?}");
+            assert_eq!(
+                body["filtered_count"].as_i64(),
+                Some(i64::try_from(expected.len()).unwrap())
+            );
+            collected.extend(titles(&body));
+            token = body["next_page_token"].as_str().map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
+        }
+        assert_eq!(collected, expected, "{sort}/{browse}");
+    }
 }
 
 #[tokio::test]
