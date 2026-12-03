@@ -671,6 +671,17 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(mapping.authority, "owner_user_1");
+        let correction_result = tx
+            .execute(
+                "UPDATE public.external_identities \
+                 SET metadata_json = (COALESCE(metadata_json, '{}'::json)::jsonb || \
+                     json_build_object($2, $3)::jsonb)::json, \
+                     updated_at = now() \
+                 WHERE id = $1 AND provider = 'comicvine'",
+                &[&100_i32, &"name", &"Batman (2011) #1"],
+            )
+            .await;
+        println!("correction_result={correction_result:?}");
         apply_trusted_global_correction(&tx, 100, "name", "Batman (2011) #1")
             .await
             .unwrap();
