@@ -16,8 +16,32 @@ export interface ThreadQueueExclusionGroup {
  * last_rating, or is_test to reduce payload
  * size for large lists.
  */
+/** Issue-level Queue browse filter (#6204). */
+export type QueueBrowseFilter = 'all' | 'unmapped' | 'missing_cover'
+
+/** One exact issue surfaced by a Queue maintenance filter. */
+export interface ThreadMaintenanceIssue {
+  issue_id: number
+  issue_number: string
+  status: string
+  has_confirmed_identity: boolean
+  cover_image_url: string | null
+}
+
+/** Per-series unmapped / missing-cover counts and direct-access issue rows. */
+export interface ThreadMaintenanceSummary {
+  unmapped_issue_count: number
+  mapped_missing_cover_count: number
+  missing_cover_issue_count: number
+  affected_issue_count: number
+  affected_issues: ThreadMaintenanceIssue[]
+  affected_issue_limit_reached: boolean
+}
+
 export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 'format'> & {
   queue_exclusion_group?: ThreadQueueExclusionGroup | null
+  /** Native maintenance projection for the Queue browse filters (#6204). */
+  maintenance?: ThreadMaintenanceSummary | null
   /**
    * Derived series cover from the native `/api/v2/threads` projection (#5433):
    * the next unread confirmed issue's provider CDN URL, else the first confirmed
@@ -140,6 +164,7 @@ export interface AuthTokens {
 export interface ThreadQueryParams {
   search?: string;
   sort?: 'position' | 'title' | 'created';
+  browse?: 'all' | 'unmapped' | 'missing_cover';
   page_size?: number;
   page_token?: string;
 }

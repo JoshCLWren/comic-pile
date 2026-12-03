@@ -5,6 +5,7 @@ export type QueueSort = 'position' | 'alphabetical' | 'created'
 export interface QueuePageKeyOptions {
   search?: string
   sort: QueueSort
+  browse?: 'all' | 'unmapped' | 'missing_cover'
   pageToken?: string | null
   pageSize: number
 }
@@ -46,15 +47,30 @@ export const queryKeys = {
      * `pageParam`, not the key. Changing `search`, `sort`, or `pageSize` becomes
      * a distinct query that resets to the first compatible page.
      */
-    list: ({ search, sort, pageSize }: { search?: string; sort: QueueSort; pageSize: number }) =>
-      ['queue', 'pages', { search: normalizedSearch(search), sort, pageSize }] as const,
-    page: ({ search, sort, pageToken, pageSize }: QueuePageKeyOptions) =>
+    list: ({
+      search,
+      sort,
+      browse = 'all',
+      pageSize,
+    }: {
+      search?: string
+      sort: QueueSort
+      browse?: 'all' | 'unmapped' | 'missing_cover'
+      pageSize: number
+    }) =>
+      [
+        'queue',
+        'pages',
+        { search: normalizedSearch(search), sort, browse, pageSize },
+      ] as const,
+    page: ({ search, sort, browse = 'all', pageToken, pageSize }: QueuePageKeyOptions) =>
       [
         'queue',
         'pages',
         {
           search: normalizedSearch(search),
           sort,
+          browse,
           pageToken: pageToken ?? null,
           pageSize,
         },
