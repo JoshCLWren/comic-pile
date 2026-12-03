@@ -28,6 +28,7 @@ use crate::{
         ProviderFailure,
     },
     comicvine_resolution::SeriesImportStatusResponse,
+    comicvine_global_mappings as global_mappings,
     db,
     thread_issues::natural_issue_order,
     ApiError, AppState,
@@ -1100,6 +1101,7 @@ async fn upsert_issue_identity(
 /// re-confirmed (`confidence 1.0`, no rejection reason).
 async fn link_with_source(
     tx: &Transaction<'_>,
+    user_id: i32,
     issue_id: i32,
     comicvine_issue_id: i32,
     evidence_source: &str,
@@ -1133,7 +1135,106 @@ async fn link_with_source(
     )
     .await
     .map_err(db::query_error)?;
+    register_global_issue(tx, user_id, issue_id, &external_id, identity_id, evidence_source).await?;
     Ok((identity_id, external_id))
+}
+
+/// Register a confirmed local issue mapping in the global authority (#6201).
+/// The personal mapping written by `link_with_source` stays owner-scoped and
+/// effective; this only records the shared decision and its edition-aware
+/// alias. A competing confirmation is retained as conflict evidence rather
+/// than silently remapping the canonical identity.
+async fn register_global_issue(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    issue_id: i32,
+    external_id: &str,
+    identity_id: i32,
+    evidence_source: &str,
+) -> Result<(), ApiError> {
+    use global_mappings::Scope;
+    let provenance = serde_json::json!({"issue_id": issue_id, "source": evidence_source});
+    let canonical = global_mappings::ensure_for_identity(
+        tx,
+        Scope::Issue,
+        external_id,
+        identity_id,
+        "user_confirmed",
+        provenance.clone(),
+    )
+    .await?;
+    let row = tx
+        .query_opt(
+            "SELECT t.title, i.issue_number, \
+                    (SELECT e.metadata_json ->> 'volume_year' \
+                       FROM thread_external_series_mappings sm \
+                       JOIN external_identities e ON e.id = sm.external_identity_id \
+                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1), \
+                    (SELECT e.metadata_json ->> 'publisher' \
+                       FROM thread_external_series_mappings sm \
+                       JOIN external_identities e ON e.id = sm.external_identity_id \
+                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1) \
+             FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
+            &[&issue_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if let Some(row) = row {
+        let title: String = row.get(0);
+        let number: Option<String> = row.get(1);
+        let volume_year: Option<String> = row.get(2);
+        let publisher: Option<String> = row.get(3);
+        let alias = global_mappings::alias_key(
+            Scope::Issue,
+            &title,
+            volume_year.as_deref(),
+            publisher.as_deref(),
+            number.as_deref(),
+        );
+        if let Some(existing) = global_mappings::resolve_by_alias(tx, Scope::Issue, &alias).await? {
+            if existing.external_identity_id != identity_id {
+                return global_mappings::record_conflict(
+                    tx,
+                    Scope::Issue,
+                    &alias,
+                    "runtime_conflicting_confirmation",
+                    external_id,
+                    user_id,
+                )
+                .await;
+            }
+        }
+        global_mappings::ensure_alias(tx, Scope::Issue, &alias, &canonical, provenance).await?;
+    }
+    Ok(())
+}
+
+/// Register a confirmed series import in the global authority (#6201).
+async fn register_global_series(
+    tx: &Transaction<'_>,
+    volume_id: i32,
+    identity_id: i32,
+    series_name: &str,
+) -> Result<(), ApiError> {
+    use global_mappings::Scope;
+    let external_id = volume_id.to_string();
+    let provenance = serde_json::json!({"source": "comicvine_series_import"});
+    let canonical = global_mappings::ensure_for_identity(
+        tx,
+        Scope::Series,
+        &external_id,
+        identity_id,
+        "user_confirmed",
+        provenance.clone(),
+    )
+    .await?;
+    let alias = global_mappings::alias_key(Scope::Series, series_name, None, None, None);
+    if let Some(existing) = global_mappings::resolve_by_alias(tx, Scope::Series, &alias).await? {
+        if existing.external_identity_id != identity_id {
+            return Ok(());
+        }
+    }
+    global_mappings::ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await
 }
 
 /// Confirm one user-selected identity. There is no enqueue or side-effect
@@ -1143,11 +1244,12 @@ async fn link_with_source(
 /// exactly the identity this response confirms.
 async fn link_confirmed(
     tx: &Transaction<'_>,
+    user_id: i32,
     issue_id: i32,
     comicvine_issue_id: i32,
 ) -> Result<String, ApiError> {
     let (_identity_id, external_id) =
-        link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
+        link_with_source(tx, user_id, issue_id, comicvine_issue_id, "user_confirmed").await?;
     Ok(external_id)
 }
 

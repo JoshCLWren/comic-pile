@@ -134,6 +134,20 @@ pub async fn ensure_confirmed(
     authority: &str,
     provenance: Value,
 ) -> Result<GlobalMapping, ApiError> {
+    let identity_id = external_identity_id(tx, scope, external_id).await?;
+    ensure_for_identity(tx, scope, external_id, identity_id, authority, provenance).await
+}
+
+/// Same as [`ensure_confirmed`] when the caller already resolved the shared
+/// identity row (the normal confirm/import path). Avoids a second upsert.
+pub async fn ensure_for_identity(
+    tx: &Transaction<'_>,
+    scope: Scope,
+    external_id: &str,
+    identity_id: i32,
+    authority: &str,
+    provenance: Value,
+) -> Result<GlobalMapping, ApiError> {
     let key = canonical_key(scope, external_id);
     let row = tx
         .query_one(
@@ -152,7 +166,7 @@ pub async fn ensure_confirmed(
             &[
                 &scope.as_str(),
                 &key,
-                &external_identity_id(tx, scope, external_id).await?,
+                &identity_id,
                 &authority,
                 &provenance,
             ],
@@ -160,6 +174,34 @@ pub async fn ensure_confirmed(
         .await
         .map_err(db::query_error)?;
     Ok(row_mapping(&row))
+}
+
+/// Link an edition-aware local reference to the canonical identity. Competing
+/// confirmations are recorded as conflicts instead of silently remapping.
+pub async fn ensure_alias(
+    tx: &Transaction<'_>,
+    scope: Scope,
+    alias: &str,
+    canonical: &GlobalMapping,
+    provenance: Value,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "INSERT INTO public.comicvine_canonical_aliases \
+            (scope, alias_key, canonical_key, provenance_json) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (scope, alias_key) DO UPDATE \
+         SET provenance_json = public.comicvine_canonical_aliases.provenance_json || EXCLUDED.provenance_json, \
+             updated_at = now()",
+        &[
+            &scope.as_str(),
+            &alias,
+            &canonical.canonical_key,
+            &provenance,
+        ],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
 }
 
 /// The global identity row for a provider id, created on first use. Provider
