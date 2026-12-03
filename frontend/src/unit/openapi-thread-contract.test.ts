@@ -20,11 +20,17 @@ describe('OpenAPI Thread contract adoption (#2781)', () => {
     // exclusion-group provenance on excluded rows; the checked-in generated
     // OpenAPI schema is bot-owned and may lag runtime fields until regenerated.
     expectTypeOf<
-      Omit<ThreadListItem, 'queue_exclusion_group' | 'series_cover_image_url'>
+      Omit<
+        ThreadListItem,
+        'queue_exclusion_group' | 'series_cover_image_url' | 'maintenance'
+      >
     >().toEqualTypeOf<Omit<QueueThreadListItem, 'format'>>()
     expectTypeOf<ThreadListItem['series_cover_image_url']>().toEqualTypeOf<string | null | undefined>()
     expectTypeOf<ThreadListItem['queue_exclusion_group']>().toEqualTypeOf<
       ThreadQueueExclusionGroup | null | undefined
+    >()
+    expectTypeOf<ThreadListItem['maintenance']>().toEqualTypeOf<
+      QueueThreadListItem['maintenance']
     >()
   })
 
