@@ -290,7 +290,6 @@ export function ComicPillar({
           mode={mapping.searchMode}
           onClose={mapping.closeSearchDialog}
           onConfirmed={mapping.handleIdentityConfirmed}
-          onSiblingsMapped={mapping.handleSiblingsMapped}
         />
       )}
     </div>

@@ -21,7 +21,13 @@ interface ComicVineSearchDialogProps {
   providerIssueNumber?: string | null
   mode?: 'confirm' | 'replace'
   onClose: () => void
-  onConfirmed: (selected?: ComicVineIssueCandidate | null) => void
+  onConfirmed: (selected?: ComicVineIssueCandidate | null) => void | Promise<void>
+  /**
+   * Opt in to the post-confirm sibling offer (#3159). Exact-issue mapping
+   * leaves this off so confirming one comic never starts a series preview or
+   * bulk commit (#6203). Only an intentional series workflow may enable it.
+   */
+  siblingOfferEnabled?: boolean
   onSiblingsMapped?: (confirmedIssueIds: number[]) => void
 }
 
@@ -128,6 +134,7 @@ export default function ComicVineSearchDialog({
   mode = 'confirm',
   onClose,
   onConfirmed,
+  siblingOfferEnabled = false,
   onSiblingsMapped,
 }: ComicVineSearchDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
@@ -468,27 +475,48 @@ export default function ComicVineSearchDialog({
       } else {
         await comicVineApi.confirmIdentity(issueId, targetIssue.comicvine_issue_id)
       }
-      onConfirmed(targetIssue)
-      // Issue #3159: confirming one issue's volume licenses sibling scope, so the
-      // remaining numbered siblings become offerable. Keep the dialog open for that
-      // offer instead of closing the moment the single-issue correction lands.
-      const volumeId = directIssue?.volume_id ?? selectedSeries?.comicvine_volume_id ?? null
-      if (volumeId != null) {
-        setSiblingScope({
-          provider: 'comicvine',
-          providerSeriesExternalId: String(volumeId),
-          seriesLabel: directIssue?.series_name ?? selectedSeries?.name ?? threadTitle,
-        })
-        setStep('siblings')
-      } else {
-        onClose()
-      }
     } catch {
       setError('Failed to confirm identity. Please try again.')
-    } finally {
       setIsConfirming(false)
+      return
     }
-  }, [issueId, directIssue, selectedIssue, mode, onConfirmed, onClose, selectedSeries, threadTitle])
+
+    // The exact issue is committed. Refresh the originating view before
+    // closing so the confirmed identity and cover are already current when the
+    // reader lands back on it. A refresh failure must never be reported as a
+    // failed confirmation: the mapping itself succeeded.
+    try {
+      await onConfirmed(targetIssue)
+    } catch {
+      // The parent owns refresh-error presentation; the mapping is still real.
+    }
+    setIsConfirming(false)
+
+    // Issue #6203: exact-issue Map/Change defaults to this one comic only.
+    // The sibling offer is opt-in for an intentional series workflow, so a
+    // singular confirmation never requests a series preview or bulk commit.
+    const volumeId = directIssue?.volume_id ?? selectedSeries?.comicvine_volume_id ?? null
+    if (siblingOfferEnabled && volumeId != null) {
+      setSiblingScope({
+        provider: 'comicvine',
+        providerSeriesExternalId: String(volumeId),
+        seriesLabel: directIssue?.series_name ?? selectedSeries?.name ?? threadTitle,
+      })
+      setStep('siblings')
+      return
+    }
+    onClose()
+  }, [
+    issueId,
+    directIssue,
+    selectedIssue,
+    mode,
+    onConfirmed,
+    onClose,
+    selectedSeries,
+    threadTitle,
+    siblingOfferEnabled,
+  ])
 
   const handleRetry = useCallback(() => {
     if (step === 'select-issue' && selectedSeries) {
