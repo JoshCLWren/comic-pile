@@ -23,12 +23,12 @@
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
+    comicvine_global_mappings as global_mappings,
     comicvine_provider::{
         hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
         ProviderFailure,
     },
     comicvine_resolution::SeriesImportStatusResponse,
-    comicvine_global_mappings as global_mappings,
     db,
     thread_issues::natural_issue_order,
     ApiError, AppState,
@@ -1135,7 +1135,15 @@ async fn link_with_source(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_issue(tx, user_id, issue_id, &external_id, identity_id, evidence_source).await?;
+    global_mappings::register_issue(
+        tx,
+        user_id,
+        issue_id,
+        &external_id,
+        identity_id,
+        evidence_source,
+    )
+    .await?;
     Ok((identity_id, external_id))
 }
 
@@ -1346,8 +1354,7 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    let expected =
-        link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
+    let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
@@ -1430,8 +1437,7 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    let expected =
-        link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
+    let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
@@ -1545,7 +1551,8 @@ pub async fn apply_correction(
         if let Some(identity) = identity_row {
             let identity_id: i32 = identity.get(0);
             let external_id: String = identity.get(1);
-            let canonical = global_mappings::canonical_key(global_mappings::Scope::Issue, &external_id);
+            let canonical =
+                global_mappings::canonical_key(global_mappings::Scope::Issue, &external_id);
             tx.execute(
                 "UPDATE public.comicvine_global_mappings \
                  SET authority = 'trusted_correction', status = 'confirmed', \

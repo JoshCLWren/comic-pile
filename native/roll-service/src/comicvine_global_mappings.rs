@@ -303,7 +303,7 @@ pub async fn register_issue(
     identity_id: i32,
     evidence_source: &str,
 ) -> Result<(), ApiError> {
-        let provenance = serde_json::json!({"issue_id": issue_id, "source": evidence_source});
+    let provenance = serde_json::json!({"issue_id": issue_id, "source": evidence_source});
     let canonical = ensure_for_identity(
         tx,
         Scope::Issue,
@@ -366,7 +366,7 @@ pub async fn register_series(
     identity_id: i32,
     series_name: &str,
 ) -> Result<(), ApiError> {
-        let external_id = volume_id.to_string();
+    let external_id = volume_id.to_string();
     let provenance = serde_json::json!({"source": "comicvine_series_import"});
     let canonical = ensure_for_identity(
         tx,
