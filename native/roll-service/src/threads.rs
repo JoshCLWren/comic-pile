@@ -20,9 +20,9 @@
 use axum::http::StatusCode;
 
 use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, threads_maintenance,
+    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility,
     threads_maintenance::{
-        build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary, MAINTENANCE_ISSUE_LIMIT,
+        build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary,
     },
     ApiError, AppState,
 };
@@ -339,6 +339,10 @@ fn decode_cursor(
         .get("search")
         .and_then(Value::as_str)
         .ok_or_else(invalid)?;
+    let cursor_browse = QueueBrowseFilter::parse(
+        object.get("browse").and_then(Value::as_str),
+    )
+    .map_err(|_| invalid())?;
     let raw_values = object
         .get("values")
         .and_then(Value::as_array)
@@ -360,14 +364,15 @@ fn decode_cursor(
     {
         return Err(bad_request("Invalid Queue page token values"));
     }
-    if cursor_sort != sort || cursor_search != search {
+    if cursor_sort != sort || cursor_search != search || cursor_browse != browse {
         return Err(bad_request(
-            "Queue page token does not match current search or sort",
+            "Queue page token does not match current search, sort or browse filter",
         ));
     }
     Ok(QueueCursor {
         sort: cursor_sort.to_string(),
         search: cursor_search.to_string(),
+        browse: cursor_browse,
         values,
     })
 }
@@ -394,11 +399,12 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
+    let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
     let cursor = query
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, &search, browse))
         .transpose()?;
 
     // Grouping, availability and frontier require the evaluated graph before
@@ -418,6 +424,7 @@ pub async fn list_threads(
         page_size,
         cursor.as_ref(),
         "active",
+        browse,
     )
     .await?;
     let reasons = projection.reasons(&list_names);
@@ -430,6 +437,7 @@ pub async fn list_threads(
         Some(encode_cursor(&QueueCursor {
             sort: sort.to_string(),
             search,
+            browse,
             values: match sort {
                 "position" => vec![
                     if !projection.candidates.contains(&last.id) {
@@ -586,7 +594,7 @@ pub async fn list_completed_threads(
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
         &state,
@@ -598,6 +606,7 @@ pub async fn list_completed_threads(
         page_size,
         cursor.as_ref(),
         "completed",
+        QueueBrowseFilter::All,
     )
     .await?;
     validate_auth(&claims, &auth)?;
@@ -608,6 +617,7 @@ pub async fn list_completed_threads(
             encode_cursor(&QueueCursor {
                 sort: sort.to_string(),
                 search,
+                browse: QueueBrowseFilter::All,
                 values: vec![
                     last.created_at
                         .strip_suffix('Z')
@@ -655,7 +665,7 @@ pub(crate) async fn list_excluded_page(
     let search = normalize_search(raw_search);
     let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
         state,
@@ -667,6 +677,7 @@ pub(crate) async fn list_excluded_page(
         page_size,
         cursor.as_ref(),
         "excluded",
+        QueueBrowseFilter::All,
     )
     .await?;
     validate_auth(claims, &auth)?;
@@ -677,6 +688,7 @@ pub(crate) async fn list_excluded_page(
             encode_cursor(&QueueCursor {
                 sort: sort.to_string(),
                 search,
+                browse: QueueBrowseFilter::All,
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],
                     _ => vec![
@@ -813,6 +825,7 @@ struct PageRow {
     series_documents: Vec<Value>,
     health: Option<MappingHealthRow>,
     series_cover_image_url: Option<String>,
+    maintenance: Option<ThreadMaintenanceSummary>,
 }
 
 impl PageRow {
@@ -881,6 +894,7 @@ impl PageRow {
             series_metadata: series_metadata(&self.series_documents, &self.title),
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
+            maintenance: self.maintenance,
         })
     }
 }
@@ -1182,13 +1196,14 @@ async fn query_page(
     page_size: i64,
     cursor: Option<&QueueCursor>,
     status: &str,
+    browse: QueueBrowseFilter,
 ) -> Result<(Option<AuthRow>, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     // The completed and excluded collections pass no projection and an empty
     // candidate list; their ordering never uses the blocked grouping.
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked);
+    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked, browse);
 
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
