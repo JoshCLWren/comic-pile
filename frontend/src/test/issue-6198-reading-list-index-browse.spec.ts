@@ -104,19 +104,19 @@ function entry(
   status: 'read' | 'unread',
   availability: 'read' | 'available' | 'blocked',
 ) {
-  return {
+  const base = {
     id: position, position, issue_id: issueId, thread_id: threadId, series_name: series,
     issue_number: '1', status, gate: 'none', skipped: false, is_checkpoint: false,
     availability, checkpoint_target_issue_ids: [],
-    ...(availability === 'blocked'
-      ? {
-          explanation: {
-            is_blocked: true,
-            blocking_reasons: ['Strict order in this list: waiting on Gotham Central #1'],
-            blocking_dependencies: [],
-          },
-        }
-      : {}),
+  }
+  if (availability !== 'blocked') return base
+  return {
+    ...base,
+    explanation: {
+      is_blocked: true,
+      blocking_reasons: ['Strict order in this list: waiting on Gotham Central #1'],
+      blocking_dependencies: [],
+    },
   }
 }
 
