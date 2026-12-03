@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, useMemo } from 'react'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
+import { useExactIssueCoverRefresh } from '../../../hooks/useExactIssueCoverRefresh'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
 import { type ComicVineRelatedDiscoveryGroup, type ComicVineRelatedIssue } from '../../../services/api-comicvine'
@@ -119,6 +120,16 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     issueId,
     metadata,
     refetchIntelligence: refetch,
+  })
+  // A confirmed issue whose provider cover is missing gets one explicit,
+  // exact-ID repair action. It never remaps or changes identity (#6203).
+  const coverRefreshEnabled = metadata != null
+    && metadata.creators.length > 0
+    && (coverUrl == null || coverUrl === '')
+    && !metadata.image_url
+  const coverRefresh = useExactIssueCoverRefresh({
+    issueId: issueId ?? null,
+    enabled: coverRefreshEnabled,
   })
 
   useEffect(() => {
@@ -437,6 +448,23 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-dim)]">{date}</p>
+        )}
+
+        {coverRefreshEnabled && (
+          <div className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]" data-testid="comic-cover-repair">
+            {coverRefresh.presentation == null && (
+              <button
+                type="button"
+                onClick={() => void coverRefresh.retry()}
+                disabled={coverRefresh.isHydrating}
+                data-testid="comic-cover-refresh"
+                className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline disabled:opacity-50"
+              >
+                {coverRefresh.isHydrating ? 'Refreshing…' : 'Refresh cover'}
+              </button>
+            )}
+            <ComicVineMetadataStatus state={coverRefresh} />
+          </div>
         )}
 
         {metadata.description && (
