@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
 import type { BlockingDependency, ThreadListItem } from '../types'
 import type { components } from '../generated/openapi'
+import { createMockThread, renderCard } from './queueThreadCardTestUtils'
 type ComicVineMappingHealth = components['schemas']['ComicVineMappingHealth']
 
 vi.mock('../components/Tooltip', () => ({
@@ -17,20 +18,6 @@ vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({
   default: ({ threadId }: { threadId: number }) => (
     <div data-testid="mock-queue-next-issue">Canonical issue lookup for {threadId}</div>
   ),
-}))
-
-vi.mock('../components/ComicIssueMappingAction', () => ({
-  default: ({ issueId, issueNumber }: { issueId: number; issueNumber: string }) => (
-    <button type="button" data-testid={`mock-map-issue-${issueId}`}>
-      Map #{issueNumber}
-    </button>
-  ),
-}))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    refreshMetadata: vi.fn().mockResolvedValue({ outcome: 'complete' }),
-  },
 }))
 
 vi.mock('../components/MarqueeTitle', () => ({
@@ -113,64 +100,6 @@ vi.mock('../components/QueueMapSeriesDialog', () => ({
     ) : null,
 }))
 
-function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
-  return {
-    id: 1,
-    title: 'Test Thread',
-    issues_remaining: 5,
-    total_issues: 10,
-    next_unread_issue_number: null,
-    queue_position: 1,
-    status: 'active',
-    is_blocked: false,
-    blocking_reasons: [],
-    notes: null,
-    last_activity_at: null,
-    created_at: '2024-01-01T00:00:00.000Z',
-    comicvine_mapping: null,
-    ...overrides,
-  }
-}
-
-function renderCard(thread: ThreadListItem, overrides: Partial<Parameters<typeof QueueThreadCard>[0]> = {}) {
-  const defaults = {
-    thread,
-    index: 0,
-    isBlocked: false,
-    // SAFETY: this fixture declares no blocking dependencies
-    blockingDependencies: [] as BlockingDependency[],
-    // SAFETY: empty literal satisfies the DependencyGroupSummary subset this card renders.
-    crossoverGroups: [] as { id: number; name: string }[],
-    crossoverGroupsLoading: false,
-    crossoverGroupsError: false,
-    isDragOver: false,
-    snoozeIcon: '',
-    snoozeLabel: '',
-    snoozeDisabled: false,
-    onCardClick: vi.fn(),
-    onDragStart: vi.fn(),
-    onDragEnd: vi.fn(),
-    onDragOver: vi.fn(),
-    onDrop: vi.fn(),
-    onSnooze: vi.fn(),
-    onMoveToFront: vi.fn(),
-    onMoveToBack: vi.fn(),
-    onReposition: vi.fn(),
-    onEdit: vi.fn(),
-    onDependencies: vi.fn(),
-    onDelete: vi.fn(),
-    ...overrides,
-  }
-  return {
-    props: defaults,
-    ...render(
-      <MemoryRouter>
-        <QueueThreadCard {...defaults} />
-      </MemoryRouter>,
-    ),
-  }
-}
-
 describe('QueueThreadCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -200,51 +129,6 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('button', { name: 'Hide issue actions' })).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByRole('button', { name: 'Hide issue actions' }))
     expect(screen.queryByTestId('mock-queue-next-issue')).not.toBeInTheDocument()
-  })
-
-  it('shows the truthful maintenance count and direct rows without opening Thread', async () => {
-    const user = userEvent.setup()
-    const onCardClick = vi.fn()
-    const thread = createMockThread({
-      title: 'Stormwatch Vol. 1',
-      maintenance: {
-        unmapped_issue_count: 1,
-        mapped_missing_cover_count: 1,
-        missing_cover_issue_count: 2,
-        affected_issue_count: 2,
-        affected_issues: [
-          {
-            issue_id: 41,
-            issue_number: '3',
-            status: 'read',
-            has_confirmed_identity: false,
-            cover_image_url: null,
-          },
-          {
-            issue_id: 42,
-            issue_number: '4',
-            status: 'unread',
-            has_confirmed_identity: true,
-            cover_image_url: null,
-          },
-        ],
-        affected_issue_limit_reached: false,
-      },
-    })
-    renderCard(thread, { onCardClick })
-
-    const toggle = screen.getByRole('button', { name: 'Show 2 matching comics' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await user.click(toggle)
-
-    expect(onCardClick).not.toHaveBeenCalled()
-    expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent(
-      '2 matching issues',
-    )
-    expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
-    expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
-    expect(screen.getByTestId('mock-map-issue-41')).toHaveTextContent('Map #3')
-    expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
   })
 
   it('keeps exact-issue manual actions discoverable on a blocked series', () => {
