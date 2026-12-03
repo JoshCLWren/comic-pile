@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T00:45:19.504302+00:00",
+  "generated_at": "2026-12-03T00:47:36+00:00",
   "models": [
     {
       "health": {
@@ -25409,7 +25409,7 @@
   },
   "counts_generated_at": "2026-12-03T00:45:19.504302+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-03T00:45:20Z",
+    "generated_at": "2026-12-03T00:47:37Z",
     "sources": {
       "nvidia": [
         "bigcode/starcoder2-15b",
@@ -25430,8 +25430,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-03T00:45:20.126489+00:00",
-    "days_elapsed": 2.031,
+    "checked_at": "2026-12-03T00:47:37.530664+00:00",
+    "days_elapsed": 2.033,
     "days_in_month": 31.0,
     "days_left": 28.97,
     "in_use": true,
@@ -25449,22 +25449,22 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 24965772,
-        "organization": 24965772,
+        "database": 24982167,
+        "organization": 24982167,
         "owner_target": 50000000,
-        "projected_database": 381062990,
-        "projected_organization": 381062990,
-        "projected_share": 0.7621,
-        "share_used": 0.0499
+        "projected_database": 380938110,
+        "projected_organization": 380938110,
+        "projected_share": 0.7619,
+        "share_used": 0.05
       },
       "rows_written": {
         "allowance": 10000000,
         "database": 100731,
         "organization": 100731,
         "owner_target": 1000000,
-        "projected_database": 1537499,
-        "projected_organization": 1537499,
-        "projected_share": 0.1537,
+        "projected_database": 1535987,
+        "projected_organization": 1535987,
+        "projected_share": 0.1536,
         "share_used": 0.0101
       },
       "storage_bytes": {
@@ -25493,7 +25493,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-12-03T00:45:22+00:00",
+    "checked_at": "2026-12-03T00:47:40+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -25681,7 +25681,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-12-03T00:45:22Z",
+    "generated_at": "2026-12-03T00:47:40Z",
     "groups": [
       {
         "count": 1,
@@ -25805,48 +25805,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-03T00:45:23Z",
+    "generated_at": "2026-12-03T00:47:40Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796248229,
-          "buckets": {
-            "reader": 48,
-            "workflow": 32
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4116,
-            "reset": 1796250284
-          },
-          "cache_hits": 0,
-          "github": 80,
-          "label": "dispatch roster",
-          "paginated": 13,
-          "top": [
-            [
-              "api POST graphql",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              14
-            ],
-            [
-              "api GET repos/R/issues/N",
-              9
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ]
-          ],
-          "writes": 17
-        },
         {
           "at": 1796248346,
           "buckets": {
@@ -26275,6 +26236,45 @@
             ]
           ],
           "writes": 27
+        },
+        {
+          "at": 1796258786,
+          "buckets": {
+            "reader": 162,
+            "workflow": 5
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4579,
+            "reset": 1796261875
+          },
+          "cache_hits": 0,
+          "github": 167,
+          "label": "dispatch pr:6196",
+          "paginated": 3,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              157
+            ],
+            [
+              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ],
+            [
+              "api GET repos/R/commits/main/check-runs",
+              1
+            ]
+          ],
+          "writes": 0
         }
       ],
       "merge": [
