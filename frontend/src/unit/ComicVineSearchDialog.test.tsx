@@ -1150,6 +1150,71 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(commitMappingMutateMock).not.toHaveBeenCalled()
   })
 
+  it('confirms an unread non-frontier X-Men #96 without sibling or read/rating/queue/die side effects', async () => {
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    const moveQueueSpy = vi.spyOn(queueApi, 'moveToPosition')
+    const shuffleQueueSpy = vi.spyOn(queueApi, 'shuffle')
+    const setDieSpy = vi.spyOn(rollApi, 'setDie')
+    const onClose = vi.fn()
+    const onConfirmed = vi.fn()
+    render(
+      <ComicVineSearchDialog
+        {...defaultProps({
+          issueId: 1668,
+          issueNumber: '96',
+          threadTitle: 'X-Men',
+          onClose,
+          onConfirmed,
+        })}
+      />,
+    )
+    await confirmStormwatchIssue()
+    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(1668, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(onConfirmed).toHaveBeenCalledTimes(1)
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    // Exact cover maintenance never writes read/rating/queue/die state.
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    expect(moveQueueSpy).not.toHaveBeenCalled()
+    expect(shuffleQueueSpy).not.toHaveBeenCalled()
+    expect(setDieSpy).not.toHaveBeenCalled()
+    patchIssueSpy.mockRestore()
+    moveQueueSpy.mockRestore()
+    shuffleQueueSpy.mockRestore()
+    setDieSpy.mockRestore()
+  })
+
+  it('replaces an already-read issue without sibling or read/rating/queue/die side effects', async () => {
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    const moveQueueSpy = vi.spyOn(queueApi, 'moveToFront')
+    const setDieSpy = vi.spyOn(rollApi, 'setDie')
+    const onClose = vi.fn()
+    render(
+      <ComicVineSearchDialog
+        {...defaultProps({
+          issueId: 1668,
+          issueNumber: '96',
+          threadTitle: 'X-Men',
+          mode: 'replace',
+          onClose,
+        })}
+      />,
+    )
+    await confirmStormwatchIssue()
+    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(1668, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    expect(moveQueueSpy).not.toHaveBeenCalled()
+    expect(setDieSpy).not.toHaveBeenCalled()
+    patchIssueSpy.mockRestore()
+    moveQueueSpy.mockRestore()
+    setDieSpy.mockRestore()
+  })
+
   it('closes after a pasted issue URL without entering series scope', async () => {
     resolveIdentitySpy.mockResolvedValue({
       input: ISSUE_URL,
