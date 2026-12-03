@@ -9,10 +9,11 @@ import {
  * Read-only provider facet catalog plus the viewer's effective tags (#5959).
  * `q` narrows each group in place to relevant suggestions.
  */
-export function useLibraryFacets(q?: string) {
+export function useLibraryFacets(q?: string, enabled = true) {
   return useQuery({
     queryKey: librarySearchKeys.facets(q),
     queryFn: () => librarySearchApi.facets({ q: q?.trim() || undefined, limit: 12 }),
+    enabled,
   })
 }
 
