@@ -31,10 +31,12 @@ CREATE TABLE public.comicvine_global_mappings (
     CONSTRAINT fk_comicvine_global_mapping_identity FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT
 );
 
--- Explicit aliases connect a local, edition-aware comic reference to the
+-- Explicit aliases connect an edition-aware local comic reference to the
 -- canonical identity. The alias key includes volume year and publisher when
--- the provider metadata carries them; a title or issue number alone never
--- merges two editions. Ambiguous references are deliberately not inserted.
+-- provider metadata carries them; for issues it also includes the issue
+-- number (annuals/specials/suffixes/variants included). A title or issue
+-- number alone never merges two editions. Ambiguous references are not
+-- inserted; they stay in the conflict ledger until explicitly resolved.
 CREATE TABLE public.comicvine_canonical_aliases (
     id bigserial NOT NULL,
     scope character varying(10) NOT NULL,
@@ -83,8 +85,8 @@ SELECT 'series', 'comicvine:series:' || e.external_id, e.id,
        jsonb_build_object(
            'entity_type', 'series',
            'confirmed_users', (SELECT jsonb_agg(DISTINCT t2.user_id ORDER BY t2.user_id)
-                               FROM thread_external_series_mappings m2
-                               JOIN threads t2 ON t2.id = m2.thread_id
+                               FROM public.thread_external_series_mappings m2
+                               JOIN public.threads t2 ON t2.id = m2.thread_id
                                WHERE m2.external_identity_id = e.id AND m2.status = 'confirmed'))
 FROM public.external_identities e
 JOIN public.thread_external_series_mappings m ON m.external_identity_id = e.id AND m.status = 'confirmed'
@@ -101,9 +103,9 @@ SELECT 'issue', 'comicvine:issue:' || e.external_id, e.id,
        jsonb_build_object(
            'entity_type', 'issue',
            'confirmed_users', (SELECT jsonb_agg(DISTINCT t2.user_id ORDER BY t2.user_id)
-                               FROM issue_external_identity_mappings m2
-                               JOIN issues i2 ON i2.id = m2.issue_id
-                               JOIN threads t2 ON t2.id = i2.thread_id
+                               FROM public.issue_external_identity_mappings m2
+                               JOIN public.issues i2 ON i2.id = m2.issue_id
+                               JOIN public.threads t2 ON t2.id = i2.thread_id
                                WHERE m2.external_identity_id = e.id AND m2.status = 'confirmed'))
 FROM public.external_identities e
 JOIN public.issue_external_identity_mappings m ON m.external_identity_id = e.id AND m.status = 'confirmed'
@@ -115,85 +117,68 @@ ON CONFLICT (scope, canonical_key) DO UPDATE
 SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 -- ---------------------------------------------------------------------------
--- Alias evidence and conflict resolution.
---
--- A local reference is made edition-aware from the thread title plus the
--- volume year / publisher carried in provider metadata, and for issues the
--- issue number (including annuals/specials/suffixes/variants). Only confirmed
--- mappings compete for the canonical decision. User 1's single confirmed
--- identity wins; nonconfirmed user-1 evidence never displaces a confirmed
--- mapping; conflicting user-1 evidence or an ambiguous equivalence is retained
--- as an unresolved conflict and no alias is minted.
+-- Evidence and deterministic conflict resolution. Only confirmed mappings
+-- compete. User 1's single confirmed identity wins regardless of insertion
+-- order; nonconfirmed user-1 evidence never displaces a confirmed mapping;
+-- conflicting user-1 evidence (or competing other-user confirmations with no
+-- user-1 decision) is retained as an unresolved conflict and mints no alias.
 -- ---------------------------------------------------------------------------
 
-WITH series_evidence AS (
-    SELECT 'series'::character varying(10) AS scope,
-           lower(btrim(t.title)) || '|v=' ||
-               COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') ||
-               '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key,
-           e.external_id,
-           e.id AS external_identity_id,
-           t.user_id,
-           m.status
-    FROM public.thread_external_series_mappings m
-    JOIN public.external_identities e ON e.id = m.external_identity_id
-    JOIN public.threads t ON t.id = m.thread_id
-    WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
-), issue_evidence AS (
-    SELECT 'issue'::character varying(10) AS scope,
-           lower(btrim(t.title)) || '|v=' ||
-               COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') ||
-               '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') ||
-               '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))) AS alias_key,
-           e.external_id,
-           e.id AS external_identity_id,
-           t.user_id,
-           m.status
-    FROM public.issue_external_identity_mappings m
-    JOIN public.external_identities e ON e.id = m.external_identity_id
-    JOIN public.issues i ON i.id = m.issue_id
-    JOIN public.threads t ON t.id = i.thread_id
-    WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
-), all_evidence AS (
-    SELECT * FROM series_evidence
-    UNION ALL
-    SELECT * FROM issue_evidence
-), decisions AS (
-    SELECT scope, alias_key,
-           count(DISTINCT CASE WHEN user_id = 1 AND status = 'confirmed' THEN external_id END) AS user1_confirmed_ids,
-           count(DISTINCT CASE WHEN status = 'confirmed' THEN external_id END) AS confirmed_ids,
-           (SELECT jsonb_agg(jsonb_build_object('user_id', ev.user_id, 'external_id', ev.external_id, 'status', ev.status) ORDER BY ev.user_id, ev.external_id)
-              FROM all_evidence ev
-             WHERE ev.scope = a.scope AND ev.alias_key = a.alias_key) AS evidence,
-           (SELECT min(ev.external_id) FROM all_evidence ev
-             WHERE ev.scope = a.scope AND ev.alias_key = a.alias_key AND ev.user_id = 1 AND ev.status = 'confirmed') AS user1_choice,
-           (SELECT min(ev.external_id) FROM all_evidence ev
-             WHERE ev.scope = a.scope AND ev.alias_key = a.alias_key AND ev.status = 'confirmed') AS any_choice
-    FROM (SELECT DISTINCT scope, alias_key FROM all_evidence) a
-), resolved AS (
-    SELECT d.*,
-           CASE
-             WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
-             WHEN d.user1_confirmed_ids > 1 THEN NULL
-             WHEN d.confirmed_ids = 1 THEN d.any_choice
-             ELSE NULL
-           END AS chosen_external_id
-    FROM decisions d
-)
+CREATE TEMP TABLE comicvine_mapping_evidence ON COMMIT DROP AS
+SELECT 'series'::character varying(10) AS scope,
+       lower(btrim(t.title)) || '|v=' ||
+           COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') ||
+           '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key,
+       e.external_id, t.user_id, m.status
+FROM public.thread_external_series_mappings m
+JOIN public.external_identities e ON e.id = m.external_identity_id
+JOIN public.threads t ON t.id = m.thread_id
+WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
+UNION ALL
+SELECT 'issue'::character varying(10),
+       lower(btrim(t.title)) || '|v=' ||
+           COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') ||
+           '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') ||
+           '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))),
+       e.external_id, t.user_id, m.status
+FROM public.issue_external_identity_mappings m
+JOIN public.external_identities e ON e.id = m.external_identity_id
+JOIN public.issues i ON i.id = m.issue_id
+JOIN public.threads t ON t.id = i.thread_id
+WHERE e.provider = 'comicvine' AND e.entity_type = 'issue';
+
+CREATE TEMP TABLE comicvine_mapping_decisions ON COMMIT DROP AS
+SELECT scope, alias_key,
+       count(DISTINCT CASE WHEN user_id = 1 AND status = 'confirmed' THEN external_id END) AS user1_confirmed_ids,
+       count(DISTINCT CASE WHEN status = 'confirmed' THEN external_id END) AS confirmed_ids,
+       min(CASE WHEN user_id = 1 AND status = 'confirmed' THEN external_id END) AS user1_choice,
+       min(CASE WHEN status = 'confirmed' THEN external_id END) AS any_choice,
+       jsonb_agg(jsonb_build_object('user_id', user_id, 'external_id', external_id, 'status', status)
+                 ORDER BY user_id, external_id, status) AS evidence
+FROM comicvine_mapping_evidence
+GROUP BY scope, alias_key;
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
        CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
-            WHEN chosen_external_id IS NOT NULL AND user1_confirmed_ids = 1 THEN 'user_1_authoritative'
+            WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
             ELSE 'other_user_confirmed' END,
-       CASE WHEN chosen_external_id IS NOT NULL
-            THEN (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen_external_id
+       CASE WHEN chosen IS NOT NULL
+            THEN (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen
             ELSE NULL END,
        jsonb_build_object('evidence', evidence, 'user1_confirmed_ids', user1_confirmed_ids,
-                          'confirmed_ids', confirmed_ids, 'chosen_external_id', chosen_external_id)
-FROM resolved
+                          'confirmed_ids', confirmed_ids, 'chosen_external_id', chosen)
+FROM (
+    SELECT d.*,
+           CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
+                WHEN d.user1_confirmed_ids > 1 THEN NULL
+                WHEN d.confirmed_ids = 1 THEN d.any_choice
+                ELSE NULL END AS chosen
+    FROM comicvine_mapping_decisions d
+) resolved
 WHERE confirmed_ids > 1
 ON CONFLICT (scope, alias_key, reason) DO UPDATE
 SET resolution = EXCLUDED.resolution,
@@ -203,74 +188,31 @@ SET resolution = EXCLUDED.resolution,
 
 INSERT INTO public.comicvine_canonical_aliases
     (scope, alias_key, canonical_key, provenance_json)
-SELECT CASE WHEN r.scope = 'series' THEN 'series'::character varying(10) ELSE 'issue'::character varying(10) END,
-       r.alias_key,
-       (CASE WHEN r.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || r.chosen_external_id,
-       jsonb_build_object('evidence', r.evidence, 'resolved_by',
-                          CASE WHEN r.user1_confirmed_ids = 1 THEN 'user_1_authoritative' ELSE 'other_user_confirmed' END)
+SELECT scope, alias_key,
+       (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen,
+       jsonb_build_object('evidence', evidence, 'resolved_by',
+                          CASE WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative' ELSE 'other_user_confirmed' END)
 FROM (
-    SELECT scope, alias_key, chosen_external_id, evidence, user1_confirmed_ids, confirmed_ids
-    FROM (
-        SELECT d.scope, d.alias_key,
-               CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
-                    WHEN d.user1_confirmed_ids > 1 THEN NULL
-                    WHEN d.confirmed_ids = 1 THEN d.any_choice
-                    ELSE NULL END AS chosen_external_id,
-               d.evidence, d.user1_confirmed_ids, d.confirmed_ids
-        FROM (
-            SELECT scope, alias_key,
-                   count(DISTINCT CASE WHEN user_id = 1 AND status = 'confirmed' THEN external_id END) AS user1_confirmed_ids,
-                   count(DISTINCT CASE WHEN status = 'confirmed' THEN external_id END) AS confirmed_ids,
-                   (SELECT jsonb_agg(jsonb_build_object('user_id', ev.user_id, 'external_id', ev.external_id, 'status', ev.status) ORDER BY ev.user_id, ev.external_id)
-                      FROM (
-                          SELECT 'series'::character varying(10) AS scope, lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key, e.external_id, t.user_id, m.status
-                          FROM public.thread_external_series_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.threads t ON t.id = m.thread_id
-                          WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
-                          UNION ALL
-                          SELECT 'issue'::character varying(10), lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') || '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))), e.external_id, t.user_id, m.status
-                          FROM public.issue_external_identity_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.issues i ON i.id = m.issue_id JOIN public.threads t ON t.id = i.thread_id
-                          WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
-                      ) ev WHERE ev.scope = a.scope AND ev.alias_key = a.alias_key) AS evidence,
-                   (SELECT min(ev.external_id) FROM (
-                          SELECT 'series'::character varying(10) AS scope, lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key, e.external_id, t.user_id, m.status
-                          FROM public.thread_external_series_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.threads t ON t.id = m.thread_id
-                          WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
-                          UNION ALL
-                          SELECT 'issue'::character varying(10), lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') || '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))), e.external_id, t.user_id, m.status
-                          FROM public.issue_external_identity_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.issues i ON i.id = m.issue_id JOIN public.threads t ON t.id = i.thread_id
-                          WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
-                      ) ev WHERE ev.scope = a.scope AND ev.alias_key = a.alias_key AND ev.user_id = 1 AND ev.status = 'confirmed') AS user1_choice,
-                   (SELECT min(ev.external_id) FROM (
-                          SELECT 'series'::character varying(10) AS scope, lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key, e.external_id, t.user_id, m.status
-                          FROM public.thread_external_series_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.threads t ON t.id = m.thread_id
-                          WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
-                          UNION ALL
-                          SELECT 'issue'::character varying(10), lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') || '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))), e.external_id, t.user_id, m.status
-                          FROM public.issue_external_identity_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.issues i ON i.id = m.issue_id JOIN public.threads t ON t.id = i.thread_id
-                          WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
-                      ) ev WHERE ev.scope = a.scope AND ev.alias_key = a.alias_key AND ev.status = 'confirmed') AS any_choice
-            FROM (SELECT DISTINCT scope, alias_key FROM (
-                    SELECT 'series'::character varying(10) AS scope, lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key
-                    FROM public.thread_external_series_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.threads t ON t.id = m.thread_id
-                    WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
-                    UNION ALL
-                    SELECT 'issue'::character varying(10), lower(btrim(t.title)) || '|v=' || COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') || '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') || '|i=' || lower(btrim(COALESCE(i.issue_number, '1')))
-                    FROM public.issue_external_identity_mappings m JOIN public.external_identities e ON e.id = m.external_identity_id JOIN public.issues i ON i.id = m.issue_id JOIN public.threads t ON t.id = i.thread_id
-                    WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
-                  )) a
-        ) d
-    ) x
-) r
-WHERE r.chosen_external_id IS NOT NULL
+    SELECT d.*,
+           CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
+                WHEN d.user1_confirmed_ids > 1 THEN NULL
+                WHEN d.confirmed_ids = 1 THEN d.any_choice
+                ELSE NULL END AS chosen
+    FROM comicvine_mapping_decisions d
+) resolved
+WHERE chosen IS NOT NULL
   AND EXISTS (SELECT 1 FROM public.comicvine_global_mappings g
-              WHERE g.scope = r.scope AND g.canonical_key =
-                    (CASE WHEN r.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || r.chosen_external_id)
+              WHERE g.scope = resolved.scope AND g.canonical_key =
+                    (CASE WHEN resolved.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || resolved.chosen)
 ON CONFLICT (scope, alias_key) DO UPDATE
 SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
+DROP TABLE comicvine_mapping_decisions;
+DROP TABLE comicvine_mapping_evidence;
+
 -- Reconciliation surface for migration pre/post comparison. Counts are
--- deliberately decomposed so a reviewer can compare exact user-1 confirmed id
--- sets, not only aggregates.
+-- deliberately decomposed so a reviewer can compare exact canonical keys and
+-- unresolved conflicts, not only aggregates.
 CREATE OR REPLACE VIEW public.comicvine_global_mapping_coverage AS
 SELECT scope,
        count(*) AS canonical_mappings,
