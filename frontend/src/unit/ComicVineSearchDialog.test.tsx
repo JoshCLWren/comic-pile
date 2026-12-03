@@ -1132,6 +1132,11 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
+    await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+    if (!screen.queryByRole('button', { name: 'Confirm Identity' })) {
+      // A non-matching authored number (e.g. X-Men #96) lands on the issue picker.
+      fireEvent.click(screen.getByText('#1'))
+    }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
   }
