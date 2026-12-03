@@ -89,6 +89,47 @@ describe('useQueueThreads (bounded incremental loader)', () => {
     expect(result.current.data).toHaveLength(1)
   })
 
+  it('sends the issue-level maintenance filter and resets pages when it changes', async () => {
+    const wrapper = createWrapper()
+    const { rerender } = renderHook(
+      ({ browse }: { browse: 'unmapped' | 'missing_cover' }) =>
+        useQueueThreads('', 'position', threadsApi, browse),
+      { wrapper, initialProps: { browse: 'unmapped' } },
+    )
+
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.objectContaining({ browse: 'unmapped', sort: 'position', page_size: 50 }),
+        undefined,
+      ),
+    )
+
+    // The filter is part of the query key, so switching it fetches a fresh
+    // first page instead of appending onto the previous filter's cursor.
+    rerender({ browse: 'missing_cover' })
+
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.objectContaining({ browse: 'missing_cover' }),
+        undefined,
+      ),
+    )
+  })
+
+  it('omits the browse parameter for the unfiltered Queue', async () => {
+    const wrapper = createWrapper()
+    const { result } = renderHook(() => useQueueThreads(undefined, 'position', threadsApi), {
+      wrapper,
+    })
+
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+
+    expect(listThreads).toHaveBeenCalledWith(
+      expect.not.objectContaining({ browse: expect.anything() }),
+      undefined,
+    )
+  })
+
   it('maps the alphabetical UI sort to the title API sort', async () => {
     listThreads.mockResolvedValue({ threads: [], next_page_token: null, active_count: 0 })
 

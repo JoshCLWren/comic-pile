@@ -16,6 +16,8 @@ const baseProps = {
   // SAFETY: test fixture uses the valid default sort option
   sortBy: 'position' as QueueSortBy,
   onSortChange: vi.fn(),
+  browseFilter: 'all' as const,
+  onBrowseFilterChange: vi.fn(),
   searchQuery: '',
   onSearchChange: vi.fn(),
 }
@@ -36,6 +38,7 @@ describe('QueueControls', () => {
     baseProps.onAddFromComicVine.mockClear()
     baseProps.onBulkMapSeries.mockClear()
     baseProps.onSortChange.mockClear()
+    baseProps.onBrowseFilterChange.mockClear()
     baseProps.onSearchChange.mockClear()
   })
 
