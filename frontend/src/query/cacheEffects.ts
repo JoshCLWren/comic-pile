@@ -550,17 +550,10 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
 
 /**
  * Reconcile a deliberate exact-issue cover refresh started from the Queue
- * maintenance rows (#6204). The Refresh-Metadata call rewrites the confirmed
- * cover, so the Queue row summary/art, the shared issue-card projections and
- * the ComicVine identity reads all have to re-read the same exact issue.
+ * maintenance rows. Lives in `coverRefreshEffects.ts` so this module stays
+ * within its file-size baseline (#6204).
  */
-export async function invalidateAfterCoverRefresh(client: QueryClient): Promise<void> {
-  await Promise.all([
-    invalidateAfterIssueMappingChange(client),
-    invalidateComicVineHydrationProjections(client),
-    client.invalidateQueries({ queryKey: queryKeys.comicVine.all }),
-  ])
-}
+export { invalidateAfterCoverRefresh } from './coverRefreshEffects'
 
 /**
  * Refresh every surface an undo (or session restore) rewrites (#3194).
