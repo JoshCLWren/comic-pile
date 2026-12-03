@@ -72,6 +72,14 @@ CREATE TABLE public.comicvine_mapping_conflicts (
     CONSTRAINT ck_comicvine_mapping_conflict_resolution CHECK ((resolution)::text = ANY (ARRAY['unresolved'::character varying, 'user_1_authoritative'::character varying, 'other_user_confirmed'::character varying])::text[])
 );
 
+-- The backfill is a stored, repeatable function: the migration calls it once
+-- and pre/post reconciliation (or a later authorized repair) can call it again
+-- after new evidence is seeded. It is idempotent by construction.
+CREATE OR REPLACE FUNCTION public.refresh_comicvine_global_mappings()
+RETURNS void
+LANGUAGE plpgsql
+AS $function$
+BEGIN
 -- ---------------------------------------------------------------------------
 -- Canonical identities: one row per provider-native comic identity that any
 -- confirmed local mapping already uses. ComicVine volume and issue ids are
@@ -209,6 +217,10 @@ SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 DROP TABLE comicvine_mapping_decisions;
 DROP TABLE comicvine_mapping_evidence;
+END;
+$function$;
+
+SELECT public.refresh_comicvine_global_mappings();
 
 -- Reconciliation surface for migration pre/post comparison. Counts are
 -- deliberately decomposed so a reviewer can compare exact canonical keys and
