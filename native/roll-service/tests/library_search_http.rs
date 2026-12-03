@@ -26,7 +26,12 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-type Session = (Arc<AppState>, String, i32, tokio::sync::MutexGuard<'static, ()>);
+type Session = (
+    Arc<AppState>,
+    String,
+    i32,
+    tokio::sync::MutexGuard<'static, ()>,
+);
 
 async fn setup_user(prefix: &str) -> Session {
     let url = test_support::database_url().await;
@@ -191,14 +196,34 @@ async fn facets_are_distinct_owner_scoped_and_ignore_unconfirmed_metadata() {
     let foreign_issue = issue(&conn, foreign_thread, "1", "unread", 1).await;
 
     // Two distinct identities that share a display name must stay distinct.
-    let batman_1 = identity(&conn, "1001", metadata("11", "Batman", "https://cdn.test/a.jpg")).await;
-    let batman_2 = identity(&conn, "1002", metadata("12", "Batman", "https://cdn.test/b.jpg")).await;
-    let foreign = identity(&conn, "1003", metadata("99", "Foreign Only", "https://cdn.test/f.jpg")).await;
+    let batman_1 = identity(
+        &conn,
+        "1001",
+        metadata("11", "Batman", "https://cdn.test/a.jpg"),
+    )
+    .await;
+    let batman_2 = identity(
+        &conn,
+        "1002",
+        metadata("12", "Batman", "https://cdn.test/b.jpg"),
+    )
+    .await;
+    let foreign = identity(
+        &conn,
+        "1003",
+        metadata("99", "Foreign Only", "https://cdn.test/f.jpg"),
+    )
+    .await;
     mapping(&conn, owned_issue_a, batman_1, "confirmed").await;
     mapping(&conn, owned_issue_b, batman_2, "confirmed").await;
     mapping(&conn, foreign_issue, foreign, "confirmed").await;
     // A candidate mapping is deliberately richer; it must never contribute.
-    let candidate = identity(&conn, "1004", metadata("13", "Candidate Only", "https://cdn.test/c.jpg")).await;
+    let candidate = identity(
+        &conn,
+        "1004",
+        metadata("13", "Candidate Only", "https://cdn.test/c.jpg"),
+    )
+    .await;
     mapping(&conn, no_metadata, candidate, "candidate").await;
 
     let (status, body) = get(&state, &token, "/api/v2/library/facets?limit=50").await;
@@ -221,7 +246,13 @@ async fn facets_are_distinct_owner_scoped_and_ignore_unconfirmed_metadata() {
     assert!(!serialized.contains(&"Candidate Only"));
     assert!(!serialized.contains(&"Foreign Only"));
     assert_eq!(group(&body, "team")["values"].as_array().unwrap().len(), 1);
-    assert_eq!(group(&body, "story_arc")["values"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        group(&body, "story_arc")["values"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
     // Tags are a distinct group, never mixed into provider metadata facets.
     assert_eq!(group(&body, "tag")["values"].as_array().unwrap().len(), 0);
 }
@@ -315,8 +346,12 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let items = body["items"].as_array().unwrap();
     assert_eq!(items.len(), 2, "{body:?}");
-    assert!(items.iter().all(|item| item["issue_id"].as_i64().unwrap() != foreign_issue as i64));
-    assert!(items.iter().all(|item| item["thread_title"] == "Multi Facet Series"));
+    assert!(items
+        .iter()
+        .all(|item| item["issue_id"].as_i64().unwrap() != foreign_issue as i64));
+    assert!(items
+        .iter()
+        .all(|item| item["thread_title"] == "Multi Facet Series"));
 
     // Walk every page with a tiny limit; no issue repeats and the cursor ends.
     let mut seen = Vec::new();
@@ -345,7 +380,12 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert!(token_param.is_none(), "pagination did not terminate");
 
     // Bad cursors and unknown scopes fail before any database work.
-    let (status, _) = get(&state, &token, "/api/v2/library/issueMatches?page_token=broken").await;
+    let (status, _) = get(
+        &state,
+        &token,
+        "/api/v2/library/issueMatches?page_token=broken",
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = get(&state, &token, "/api/v2/library/issueMatches?scope=secret").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -360,9 +400,12 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     // A stale completed thread that still carries a queue position is library
     // content, never Queue content (#5959).
     let completed = thread(&conn, owner, "Completed", 1).await;
-    conn.execute("UPDATE threads SET status = 'completed' WHERE id = $1", &[&completed])
-        .await
-        .unwrap();
+    conn.execute(
+        "UPDATE threads SET status = 'completed' WHERE id = $1",
+        &[&completed],
+    )
+    .await
+    .unwrap();
     let queued_issue = issue(&conn, queued, "4", "unread", 1).await;
     let parked_issue = issue(&conn, parked, "5", "unread", 1).await;
     let completed_issue = issue(&conn, completed, "6", "unread", 1).await;
@@ -378,7 +421,11 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
         .iter()
         .find(|item| item["issue_id"].as_i64() == Some(queued_issue as i64))
         .unwrap();
-    assert_eq!(hit["image_url"].as_str(), Some(cdn), "CDN URL must be verbatim");
+    assert_eq!(
+        hit["image_url"].as_str(),
+        Some(cdn),
+        "CDN URL must be verbatim"
+    );
     assert_eq!(hit["facets"][0]["kind"], "character");
     assert_eq!(hit["facets"][1]["kind"], "team");
 
@@ -394,7 +441,13 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     let (status, body) = get(&state, &token, "/api/v2/library/facets?q=Hero&limit=50").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["query"], "Hero");
-    assert_eq!(group(&body, "character")["values"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        group(&body, "character")["values"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     assert_eq!(group(&body, "team")["values"].as_array().unwrap().len(), 0);
 }
 

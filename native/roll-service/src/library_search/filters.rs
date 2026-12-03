@@ -33,9 +33,7 @@ pub(super) struct Filters {
 
 /// Reject over-long input and build a literal `ILIKE` pattern with an explicit
 /// escape character so `%`, `_` and `\` in a reader query stay literal.
-pub(super) fn like_filter(
-    raw: Option<&str>,
-) -> Result<(Option<String>, Option<String>), ApiError> {
+pub(super) fn like_filter(raw: Option<&str>) -> Result<(Option<String>, Option<String>), ApiError> {
     let Some(trimmed) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok((None, None));
     };
@@ -228,7 +226,12 @@ mod tests {
             Err(ApiError::BadRequest(_))
         ));
         let query = SearchQuery {
-            tags: Some((1..=21).map(|id| id.to_string()).collect::<Vec<_>>().join(",")),
+            tags: Some(
+                (1..=21)
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ),
             ..SearchQuery::default()
         };
         assert!(matches!(
