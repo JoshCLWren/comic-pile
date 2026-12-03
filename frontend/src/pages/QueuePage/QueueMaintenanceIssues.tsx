@@ -38,12 +38,13 @@ export default function QueueMaintenanceIssues({
       const result = await comicVineApi.refreshMetadata(issue.issue_id)
       await invalidateAfterIssueMappingChange(queryClient)
       await queryClient.invalidateQueries({ queryKey: queryKeys.comicVine.all })
-      const message =
-        result?.outcome === 'complete'
-          ? 'Cover metadata refreshed.'
-          : result?.outcome === 'no_art'
-            ? 'ComicVine has no cover for this issue.'
-            : 'Cover refresh finished without new art; you can retry later.'
+      const message = result.refreshed
+        ? 'ComicVine metadata refreshed; cover status updated.'
+        : result.outcome === 'rate_limited'
+          ? 'ComicVine asked us to wait before retrying.'
+          : result.outcome === 'not_confirmed'
+            ? 'This issue no longer has a confirmed ComicVine identity.'
+            : 'ComicVine returned no usable metadata; you can retry later.'
       setRefresh((prev) => ({
         ...prev,
         [issue.issue_id]: { status: 'success', message },
