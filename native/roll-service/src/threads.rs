@@ -20,10 +20,9 @@
 use axum::http::StatusCode;
 
 use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility,
-    threads_maintenance::{
-        build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary,
-    },
+    auth::VerifiedAccessClaims,
+    db, option_inputs, reading_eligibility,
+    threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
 use axum::{
@@ -247,10 +246,7 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
     let mut payload = BTreeMap::new();
     payload.insert("sort", Value::String(cursor.sort.clone()));
     payload.insert("search", Value::String(cursor.search.clone()));
-    payload.insert(
-        "browse",
-        Value::String(cursor.browse.as_str().to_string()),
-    );
+    payload.insert("browse", Value::String(cursor.browse.as_str().to_string()));
     payload.insert(
         "values",
         Value::Array(
@@ -298,10 +294,8 @@ fn decode_cursor(
         .get("search")
         .and_then(Value::as_str)
         .ok_or_else(invalid)?;
-    let cursor_browse = QueueBrowseFilter::parse(
-        object.get("browse").and_then(Value::as_str),
-    )
-    .map_err(|_| invalid())?;
+    let cursor_browse = QueueBrowseFilter::parse(object.get("browse").and_then(Value::as_str))
+        .map_err(|_| invalid())?;
     let raw_values = object
         .get("values")
         .and_then(Value::as_array)

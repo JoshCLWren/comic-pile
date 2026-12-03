@@ -125,10 +125,15 @@ pub fn cover_url_expression() -> String {
         .iter()
         .map(|path| format!("NULLIF(BTRIM(ei.{path}), '')"))
         .collect();
-    format!("COALESCE(
+    format!(
+        "COALESCE(
                {}
-           )", parts.join(",
-               "))
+           )",
+        parts.join(
+            ",
+               "
+        )
+    )
 }
 
 fn confirmed_issue_lateral(issue_alias: &str) -> String {
@@ -376,7 +381,6 @@ SELECT json_build_object(
 )::text
 "#;
 
-
 /// Queue-membership predicate shared by the list rows, their displayed
 /// positions and the authoritative totals.
 fn queue_membership_clause(status: &str) -> &'static str {
@@ -439,7 +443,10 @@ mod tests {
 
     #[test]
     fn browse_filter_parses_only_canonical_tokens() {
-        assert_eq!(QueueBrowseFilter::parse(None).unwrap(), QueueBrowseFilter::All);
+        assert_eq!(
+            QueueBrowseFilter::parse(None).unwrap(),
+            QueueBrowseFilter::All
+        );
         assert_eq!(
             QueueBrowseFilter::parse(Some("unmapped")).unwrap(),
             QueueBrowseFilter::Unmapped
@@ -449,14 +456,22 @@ mod tests {
             QueueBrowseFilter::MissingCover
         );
         assert_eq!(
-            QueueBrowseFilter::parse(Some("missing")).unwrap_err().detail(),
+            QueueBrowseFilter::parse(Some("missing"))
+                .unwrap_err()
+                .detail(),
             "browse must be one of: all, unmapped, missing_cover"
         );
     }
 
     #[test]
     fn missing_cover_filter_matches_unmapped_and_mapped_missing_art() {
-        let sql = build_threads_sql("active", "t.title, t.id", "", "false", QueueBrowseFilter::MissingCover);
+        let sql = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::MissingCover,
+        );
         // The page, filtered count and maintenance summary share the issue-level predicate.
         assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 3);
         assert!(sql.contains("'affected_issues', m.affected_issues"));
@@ -467,7 +482,13 @@ mod tests {
 
     #[test]
     fn all_filter_keeps_membership_and_summary_counts_without_affected_rows() {
-        let sql = build_threads_sql("active", "t.title, t.id", "", "false", QueueBrowseFilter::All);
+        let sql = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::All,
+        );
         assert!(!sql.contains("confirmed.cover_url IS NULL"));
         assert!(sql.contains("'unmapped_issue_count', m.unmapped_issue_count"));
         assert!(sql.contains("WHERE FALSE AND mi.issue_rank <= 50"));
@@ -475,8 +496,18 @@ mod tests {
 
     #[test]
     fn unmapped_filter_uses_confirmed_identity_existence_not_thumbnail() {
-        let sql = build_threads_sql("active", "t.title, t.id", "", "false", QueueBrowseFilter::Unmapped);
-        assert_eq!(sql.matches("confirmed.confirmed_identity_id IS NULL").count(), 3);
+        let sql = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::Unmapped,
+        );
+        assert_eq!(
+            sql.matches("confirmed.confirmed_identity_id IS NULL")
+                .count(),
+            3
+        );
         assert!(sql.contains("NOT mi.has_confirmed_identity"));
     }
 }
