@@ -460,6 +460,67 @@ test('empty saved-list state is explicit and has no cover placeholders', async (
   await context.close()
 })
 
+test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthful search and progress', async ({ browser }) => {
+  for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
+    const context = await browser.newContext({ viewport })
+    const page = await context.newPage()
+    await mockApis(page, 'overflow')
+
+    // Enter through the real toolbar destination, not a deep link.
+    await page.goto('/cbl-sources', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('link', { name: 'Reading Lists page' }).click()
+    await expect(page).toHaveURL(/\/reading-lists$/)
+
+    const gallery = page.getByTestId('reading-list-index-gallery')
+    await expect(gallery.getByText('13 saved lists')).toBeVisible()
+    await expect(gallery.locator('ul > li')).toHaveCount(6)
+    await expect(gallery.getByRole('link', { name: /Gotham Noir/ })).toHaveCount(0)
+
+    // Search spans the whole owned collection, not only the rendered page.
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('gotham')
+    await expect(gallery.getByText('1 of 13 lists match')).toBeVisible()
+    await expect(gallery.locator('ul > li')).toHaveCount(1)
+    await gallery.getByRole('button', { name: 'Clear search' }).click()
+    await expect(gallery.getByText('13 saved lists')).toBeVisible()
+    await expect(gallery.locator('ul > li')).toHaveCount(6)
+
+    await gallery.getByRole('button', { name: 'Next' }).click()
+    await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
+    const gotham = gallery.getByRole('link', { name: /Gotham Noir/ })
+    const hellboy = gallery.getByRole('link', { name: /Hellboy Omnibus/ })
+    await expect(gotham.getByText('1 / 2 read')).toBeVisible()
+    await expect(gotham.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    await expect(gotham.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
+    await expect(hellboy.getByText('1 / 2 read')).toBeVisible()
+    await shot(page, `index-overflow-page-two-${viewport.name}`)
+
+    // Open the exact strict CBL id and read its canonical reader contents.
+    await gotham.click()
+    await expect(page).toHaveURL(/\/reading-lists\/307$/)
+    await page.getByRole('button', { name: 'Read this list' }).click()
+    const hero = page.getByTestId('reading-list-night-shift-hero')
+    await expect(hero).toBeVisible()
+    await expect(hero.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    await expect(hero.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
+    await expect(page.getByRole('link', { name: /Read Batman: No Man's Land #1/ })).toBeVisible()
+
+    // Return through the canonical list index and open the loose CBL by name.
+    await page.getByRole('link', { name: 'All Reading Lists' }).click()
+    await expect(page).toHaveURL(/\/reading-lists$/)
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('hellboy')
+    await expect(gallery.getByRole('link', { name: /Hellboy Omnibus/ })).toBeVisible()
+    await gallery.getByRole('link', { name: /Hellboy Omnibus/ }).click()
+    await expect(page).toHaveURL(/\/reading-lists\/308$/)
+    await page.getByRole('button', { name: 'Read this list' }).click()
+    await expect(page.getByText('Eligible now (1)')).toBeVisible()
+    await expect(page.getByTestId('reading-list-night-shift-hero').getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    await expect(page.getByRole('link', { name: /Read B\.P\.R\.D\.: Hollow Earth #1/ })).toBeVisible()
+    await shot(page, `detail-overflow-loose-${viewport.name}`)
+
+    await context.close()
+  }
+})
+
 test('CBL adoption preview shows only real matched covers at desktop and mobile widths', async ({ browser }) => {
   const context = await browser.newContext({ viewport: VIEWPORTS[0] })
   const page = await context.newPage()
