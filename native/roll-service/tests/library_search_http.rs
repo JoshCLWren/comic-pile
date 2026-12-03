@@ -164,6 +164,17 @@ async fn mapping(conn: &Client, issue_id: i32, identity_id: i32, status: &str) {
     .unwrap();
 }
 
+async fn tag(conn: &Client, name: &str, scope: &str, owner: Option<i32>) -> i32 {
+    conn.query_one(
+        "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'red', now(), now()) RETURNING id",
+        &[&name, &name.to_lowercase(), &scope, &owner],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
 fn metadata(character_id: &str, character_name: &str, image: &str) -> Value {
     json!({
         "characters": [{"id": character_id, "name": character_name}],
@@ -239,12 +250,12 @@ async fn facets_are_distinct_owner_scoped_and_ignore_unconfirmed_metadata() {
         vec!["11", "12"]
     );
     assert!(characters.iter().all(|value| value["count"] == 1));
-    let serialized = characters
+    assert!(!characters
         .iter()
-        .map(|value| value["name"].as_str().unwrap())
-        .collect::<Vec<_>>();
-    assert!(!serialized.contains(&"Candidate Only"));
-    assert!(!serialized.contains(&"Foreign Only"));
+        .any(|value| value["name"] == "Candidate Only"));
+    assert!(!characters
+        .iter()
+        .any(|value| value["name"] == "Foreign Only"));
     assert_eq!(group(&body, "team")["values"].as_array().unwrap().len(), 1);
     assert_eq!(
         group(&body, "story_arc")["values"]
