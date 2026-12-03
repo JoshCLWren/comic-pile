@@ -272,7 +272,7 @@ mod tests {
 
     const JWT_SECRET: &str = "synthetic-ingress-queue-secret";
 
-    #[path = "../native_api_tests/http_cache_tests.rs"]
+    #[path = "http_cache_tests.rs"]
     mod http_cache_tests;
 
     #[tokio::test]
