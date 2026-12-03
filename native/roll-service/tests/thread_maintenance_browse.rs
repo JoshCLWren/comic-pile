@@ -312,11 +312,6 @@ async fn unmapped_filter_matches_any_owned_issue_and_keeps_full_active_count() {
     assert_eq!(affected[0]["status"].as_str(), Some("read"));
     // The next unread issue itself is healthy.
     assert_ne!(affected[0]["issue_id"].as_i64(), Some(i64::from(next_healthy)));
-    assert!(body["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|thread| thread["id"].as_i64() != Some(i64::from(mixed)) || true));
 }
 
 #[tokio::test]
@@ -402,23 +397,21 @@ async fn browsing_never_changes_reading_state_or_queue_order() {
     let (status, _) = call(&ctx, "/api/v2/threads?browse=missing_cover").await;
     assert_eq!(status, StatusCode::OK);
 
-    let stored: (String, i32, String) = ctx
+    let stored = ctx
         .state
         .pool
         .get()
         .await
         .unwrap()
         .query_one(
-            "SELECT i.status, t.queue_position, i.updated_at::text
+            "SELECT i.status, t.queue_position
              FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
             &[&read_unmapped],
         )
         .await
-        .unwrap()
-        .try_into()
         .unwrap();
-    assert_eq!(stored.0, "read");
-    assert_eq!(stored.1, 1);
+    assert_eq!(stored.get::<_, String>(0), "read");
+    assert_eq!(stored.get::<_, i32>(1), 1);
 
     let (status, all) = call(&ctx, "/api/v2/threads").await;
     assert_eq!(status, StatusCode::OK);

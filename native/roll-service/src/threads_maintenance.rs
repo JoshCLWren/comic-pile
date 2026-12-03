@@ -442,6 +442,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dump_sql_for_debug() {
+        let sql = build_threads_sql("active", "t.queue_position, t.id", "", "false", QueueBrowseFilter::Unmapped);
+        std::fs::write("/tmp/opencode/rendered.sql", sql).unwrap();
+    }
+
+    #[test]
     fn browse_filter_parses_only_canonical_tokens() {
         assert_eq!(
             QueueBrowseFilter::parse(None).unwrap(),
