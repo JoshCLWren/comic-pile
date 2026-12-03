@@ -44,16 +44,9 @@ import { useQueueModals as useQueueModalsHook } from './useQueueModals'
  */
 export default function QueuePage() {
   const { showToast } = useToast()
-  const {
-    sortBy,
-    searchQuery,
-    browseFilter,
-    setSortBy,
-    setSearchQuery,
-    setBrowseFilter,
-  } = useQueueBrowseState()
-  const isSearching = searchQuery.trim() !== ''
-  const isFiltering = browseFilter !== 'all'
+  const browse = useQueueBrowseState()
+  const { sortBy, searchQuery, browseFilter } = browse
+  const { isSearching, isFiltering } = browse
 
   const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter)
   const {
@@ -66,8 +59,7 @@ export default function QueuePage() {
     resultCountText,
   } = queueLoader
 
-  // Series that show the per-row `Map series` repair action (everything except
-  // fully mapped or non-issue-tracked rows) are the bulk action's scope; an open run keeps reading the cursor.
+  // Series that show the per-row `Map series` repair action are the bulk scope.
   const bulkMapping = useQueueBulkMapping(queueLoader)
   const { data: rollBootstrap } = useRollBootstrap()
   const createMutation = useCreateThread()
@@ -81,19 +73,12 @@ export default function QueuePage() {
   const { threads: excludedThreads } = useExcludedThreads(true)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
-  const { activeThreads, filteredThreads } = useQueueFilters(
-    threads,
-    sortBy,
-    searchQuery,
-  )
+  const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
-  // True while the Queue list is still fetching; the list uses it to tell
-  // "still fetching" apart from a settled zero-match (#3912).
+  // True while the Queue list is still fetching, told apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
 
-  // Completed/excluded rows carry the same maintenance counts from the native
-  // list projection, so a maintenance filter keeps their title search active and
-  // only surfaces series whose stored counts match the active issue filter (#6204).
+  // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
   const actions = useQueueThreadActions({})
@@ -136,8 +121,7 @@ export default function QueuePage() {
     if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id)
   }, [modals.editingThread])
 
-  // Row rendering (blocking, crossovers, snooze state) lives in the extracted
-  // module so this page stays a thin route composition.
+  // Row rendering (blocking, crossovers, snooze state) lives in the extracted module.
   const { renderThreadCard, boundaryError, retryBoundaries } = useQueueThreadCards({
     actions,
     activeThreads,
