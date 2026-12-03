@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 mod tests {
+    use crate::comicvine_provider::ProviderFailure;
     use crate::comicvine_v2::*;
     use serde_json::json;
 

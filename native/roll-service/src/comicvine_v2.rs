@@ -703,9 +703,9 @@ const MAX_ROSTER_PAGES: usize = 100;
 
 /// One validated roster page (Python `VolumeIssuePage`).
 #[derive(Debug)]
-struct RosterPage {
-    rows: Vec<Value>,
-    total: Option<usize>,
+pub(crate) struct RosterPage {
+    pub(crate) rows: Vec<Value>,
+    pub(crate) total: Option<usize>,
 }
 
 /// Python `volume.get("id") not in (None, volume_id)` with Python equality
