@@ -295,15 +295,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     mapping(&conn, foreign_issue, foreign_identity, "confirmed").await;
 
     // Private tags stay with their owner and combine with metadata facets.
-    let tag_id: i32 = conn
-        .query_one(
-            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-             VALUES ('Favourite', 'favourite', 'private', $1, 'red', now(), now()) RETURNING id",
-            &[&owner],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let tag_id = tag(&conn, "Favourite", "private", Some(owner)).await;
     conn.execute(
         "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
          VALUES ($1, 'Issue', $2, now())",
@@ -311,15 +303,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     )
     .await
     .unwrap();
-    let foreign_tag_id: i32 = conn
-        .query_one(
-            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-             VALUES ('Favourite', 'favourite', 'private', $1, 'red', now(), now()) RETURNING id",
-            &[&stranger],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let foreign_tag_id = tag(&conn, "Favourite", "private", Some(stranger)).await;
     conn.execute(
         "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
          VALUES ($1, 'Issue', $2, now())",
@@ -348,15 +332,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert!(body["items"].as_array().unwrap().is_empty());
 
     // A global tag is visible to every reader and still combines with facets.
-    let global_tag_id: i32 = conn
-        .query_one(
-            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-             VALUES ('Classic', 'classic', 'global', NULL, 'blue', now(), now()) RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let global_tag_id = tag(&conn, "Classic", "global", None).await;
     conn.execute(
         "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
          VALUES ($1, 'Issue', $2, now())",
