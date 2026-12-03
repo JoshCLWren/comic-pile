@@ -240,7 +240,11 @@ fn app() -> Router {
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
         .route("/api/v1/threads/{thread_id}", delete(native_not_found));
-    comicpile_roll_service::routes::ingress_all(router, native_dispatch).fallback(native_not_found)
+    comicpile_roll_service::routes::ingress_all(router, native_dispatch)
+        .fallback(native_not_found)
+        .layer(axum::middleware::from_fn(
+            comicpile_roll_service::http_cache::ingress_default,
+        ))
 }
 
 #[tokio::main]

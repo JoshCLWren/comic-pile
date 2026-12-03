@@ -92,6 +92,7 @@ pub mod story_arc_groups;
 pub mod tags;
 pub mod taste_discoveries;
 pub mod thread_issues;
+pub mod http_cache;
 pub mod thread_lifecycle;
 pub mod thread_ordering;
 pub mod thread_validation;
@@ -642,6 +643,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), bound_request))
         .layer(axum::middleware::from_fn(csrf_middleware))
         .layer(axum::middleware::from_fn(catch_panic))
+        .layer(axum::middleware::from_fn(http_cache::apply))
         .layer(axum::middleware::from_fn(runtime_identity))
         .with_state(state)
 }
