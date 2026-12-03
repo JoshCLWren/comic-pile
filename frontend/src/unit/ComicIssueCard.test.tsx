@@ -8,13 +8,14 @@ import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../se
 
 vi.mock('../components/ComicIssueMappingAction', () => ({
   default: ({
-    issueId, initialIdentity, fetchEnabled, isOwned, compact, onAddToLibrary, onMapped,
+    issueId, initialIdentity, fetchEnabled, isOwned, compact, coverMissing, onAddToLibrary, onMapped,
   }: {
     issueId: number | null
     initialIdentity?: { thread_title: string; has_unresolved: boolean; comicvine_issue_id: string | null }
     fetchEnabled: boolean
     isOwned: boolean
     compact: boolean
+    coverMissing?: boolean
     onAddToLibrary?: () => void
     onMapped: () => void
   }) => (
@@ -28,6 +29,7 @@ vi.mock('../components/ComicIssueMappingAction', () => ({
       data-fetch={String(fetchEnabled)}
       data-owned={String(isOwned)}
       data-compact={String(compact)}
+      data-cover-missing={coverMissing === undefined ? 'unknown' : String(coverMissing)}
       onClick={isOwned ? onMapped : onAddToLibrary}
     >
       Map
@@ -455,8 +457,57 @@ describe('shared comic mapping integration', () => {
     expect(patch).not.toHaveBeenCalled()
   })
 
-  it('keeps mapping available while a saved rating draft survives a mapping refresh', async () => {
-    const view = render(
+  it('offers cover repair only for a confirmed issue with no persisted cover', () => {
+    const { rerender } = render(
+      <ComicIssueCard
+        issueId={75}
+        card={{
+          ...card,
+          mapping_state: 'confirmed',
+          has_confirmed_identity: true,
+          comicvine_issue_id: '987',
+          cover_image_url: null,
+        }}
+        threadTitle="Cable"
+        issueNumber="Annual 1"
+        variant="compact"
+      />,
+      { wrapper },
+    )
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+
+    rerender(
+      <ComicIssueCard
+        issueId={75}
+        card={{
+          ...card,
+          mapping_state: 'confirmed',
+          has_confirmed_identity: true,
+          comicvine_issue_id: '987',
+          cover_image_url: 'https://comicvine.gamespot.com/cable-annual-1.jpg',
+        }}
+        threadTitle="Cable"
+        issueNumber="Annual 1"
+        variant="compact"
+      />,
+    )
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
+
+    rerender(
+      <ComicIssueCard
+        issueId={75}
+        card={{ ...card, mapping_state: 'unmapped', has_confirmed_identity: false }}
+        threadTitle="Cable"
+        issueNumber="Annual 1"
+        variant="compact"
+      />,
+    )
+    // An unconfirmed issue has no exact ID to repair and is never offered the
+    // repair mid-mapping.
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
+  })
+
+  it('keeps mapping available while a saved rating draft survives a mapping refresh', async () => {    const view = render(
       <ComicIssueCard
         issueId={75}
         card={{ ...card, mapping_state: 'confirmed', has_confirmed_identity: true, comicvine_issue_id: '987' }}
