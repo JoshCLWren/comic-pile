@@ -62,7 +62,35 @@ describe('ComicIssueCard cover repair scope (#6203)', () => {
     expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
   })
 
-  it('does not offer repair when the confirmed cover is present', () => {
+  it('offers the same exact repair for an unread non-frontier issue in a heavily read series', () => {
+    renderCard({
+      issue_id: 1668,
+      thread_id: 12,
+      thread_title: 'X-Men Vol. 2',
+      issue_number: '96',
+      status: 'unread',
+      rating: null,
+      mapping_state: 'confirmed',
+      has_confirmed_identity: true,
+      comicvine_issue_id: '4605',
+      cover_image_url: null,
+    })
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+  })
+
+  it('offers the same exact repair for an already-read issue', () => {
+    renderCard({
+      status: 'read',
+      rating: 4,
+      mapping_state: 'confirmed',
+      has_confirmed_identity: true,
+      comicvine_issue_id: '987',
+      cover_image_url: null,
+    })
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+  })
+
+  it('shows the persisted confirmed cover after reload and does not offer repair', () => {
     renderCard({
       mapping_state: 'confirmed',
       has_confirmed_identity: true,

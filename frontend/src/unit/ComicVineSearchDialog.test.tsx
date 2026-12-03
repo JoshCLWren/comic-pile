@@ -1183,6 +1183,51 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(commitMappingMutateMock).not.toHaveBeenCalled()
   })
 
+  it('does not open sibling scope for an unread non-frontier comic in a heavily read series', async () => {
+    const onClose = vi.fn()
+    render(
+      <ComicVineSearchDialog
+        {...defaultProps({
+          issueId: 1668,
+          threadTitle: 'X-Men Vol. 2',
+          issueNumber: '96',
+          onClose,
+        })}
+      />,
+    )
+    await confirmStormwatchIssue()
+    // The exact X-Men issue is confirmed; no sibling row, series preview or
+    // bulk receipt is created, and no read/rating/queue/die path is touched.
+    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(1668, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(confirmIdentitySpy).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+  })
+
+  it('replaces an already-read issue mapping without sibling preview or commit', async () => {
+    const onClose = vi.fn()
+    render(
+      <ComicVineSearchDialog
+        {...defaultProps({
+          issueId: 1668,
+          threadTitle: 'X-Men Vol. 2',
+          issueNumber: '96',
+          mode: 'replace',
+          onClose,
+        })}
+      />,
+    )
+    await confirmStormwatchIssue()
+    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(1668, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+  })
+
   it('keeps the sibling offer reachable only when a caller explicitly opts in', async () => {
     const onSiblingsMapped = vi.fn()
     render(
