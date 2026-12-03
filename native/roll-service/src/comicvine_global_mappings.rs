@@ -65,7 +65,7 @@ pub fn alias_key(
         "{}|v={}|p={}",
         title.trim().to_lowercase(),
         volume_year.unwrap_or("").trim(),
-        publisher.unwrap_or("").trim()
+        publisher.unwrap_or("").trim().to_lowercase().as_str()
     );
     if scope == Scope::Issue {
         key.push_str("|i=");
@@ -426,7 +426,7 @@ mod tests {
     #[tokio::test]
     async fn migration_backfill_is_idempotent() {
         let (state, _guard) = state().await;
-        let mut conn = db::checkout(&state).await.unwrap();
+        let conn = db::checkout(&state).await.unwrap();
         seed_conflict(&conn).await;
         conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
             .await
