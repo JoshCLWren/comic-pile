@@ -11,10 +11,7 @@ use comicpile_roll_service::{
 };
 use deadpool_postgres::Object;
 
-
-    use super::*;
-
-    #[test]
+#[test]
     fn canonical_keys_are_edition_aware_and_scope_separated() {
         assert_eq!(canonical_key(Scope::Series, "4050-7"), "comicvine:series:4050-7");
         assert_eq!(canonical_key(Scope::Issue, "4000-9"), "comicvine:issue:4000-9");
