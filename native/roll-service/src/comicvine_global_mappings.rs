@@ -231,23 +231,33 @@ async fn external_identity_id(
     Ok(row.get(0))
 }
 
-/// Propagate an authorized correction to the shared identity metadata. The
+/// Record an authorized correction on the shared canonical identity. The
 /// ordinary owner correction path stays personal; only a trusted correction
-/// (the owner-1 evidence that the migration treats as authoritative) rewrites
-/// the global metadata, so no ordinary reader can overwrite it.
+/// (the owner-1 evidence the migration treats as authoritative) writes here,
+/// so no ordinary reader can overwrite the global value. Raw provider
+/// `metadata_json` is deliberately untouched: its exact JSON text is part of
+/// the frozen Python-parity `provider_value` contract.
 pub async fn apply_trusted_global_correction(
     tx: &Transaction<'_>,
     external_identity_id: i32,
     field_name: &str,
     canonical_value: &str,
+    updated_by: i32,
 ) -> Result<(), ApiError> {
     tx.execute(
-        "UPDATE public.external_identities \
-         SET metadata_json = (COALESCE(metadata_json, '{}'::json)::jsonb || \
-             json_build_object($2::text, $3::text)::jsonb)::json, \
-             updated_at = now() \
-         WHERE id = $1 AND provider = 'comicvine'",
-        &[&external_identity_id, &field_name, &canonical_value],
+        "INSERT INTO public.comicvine_global_corrections \
+            (external_identity_id, field_name, canonical_value, updated_by) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (external_identity_id, field_name) DO UPDATE \
+         SET canonical_value = EXCLUDED.canonical_value, \
+             updated_by = EXCLUDED.updated_by, \
+             reverted_at = NULL, updated_at = now()",
+        &[
+            &external_identity_id,
+            &field_name,
+            &canonical_value,
+            &updated_by,
+        ],
     )
     .await
     .map_err(db::query_error)?;

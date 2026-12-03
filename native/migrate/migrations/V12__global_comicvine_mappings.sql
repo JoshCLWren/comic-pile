@@ -52,6 +52,24 @@ CREATE TABLE public.comicvine_canonical_aliases (
     CONSTRAINT fk_comicvine_canonical_alias_mapping FOREIGN KEY (scope, canonical_key) REFERENCES public.comicvine_global_mappings(scope, canonical_key) ON DELETE RESTRICT
 );
 
+-- A trusted (owner-1) correction changes the shared mapping's canonical value
+-- here, instead of rewriting raw provider metadata_json (whose exact JSON text
+-- is part of the frozen Python-parity provider_value contract).
+CREATE TABLE public.comicvine_global_corrections (
+    id bigserial NOT NULL,
+    external_identity_id integer NOT NULL,
+    field_name character varying(100) NOT NULL,
+    canonical_value text NOT NULL,
+    updated_by integer NOT NULL,
+    reverted_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT comicvine_global_corrections_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_comicvine_global_correction UNIQUE (external_identity_id, field_name),
+    CONSTRAINT fk_comicvine_global_correction_identity FOREIGN KEY (external_identity_id)
+        REFERENCES public.external_identities(id) ON DELETE CASCADE
+);
+
 -- Conflicts are evidence, never silent resolution. An unresolved row keeps
 -- every existing local mapping in place until an authorized decision records a
 -- resolution; a resolved row documents which user-1 identity was chosen and
