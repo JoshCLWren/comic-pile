@@ -267,6 +267,16 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await expect(gallery.getByText('13 saved lists')).toBeVisible()
     await expect(cards).toHaveCount(6)
 
+    // Unattached, adopted, empty and completed lists stay discoverable by name.
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('adopted')
+    await expect(gallery.getByText('2 of 13 lists match')).toBeVisible()
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('empty')
+    await expect(gallery.getByRole('link', { name: /Empty List/ })).toBeVisible()
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('completed')
+    await expect(gallery.getByRole('link', { name: /Completed Saga/ })).toBeVisible()
+    await gallery.getByRole('button', { name: 'Clear search' }).click()
+    await expect(gallery.getByText('13 saved lists')).toBeVisible()
+
     await gallery.getByRole('button', { name: 'Next' }).click()
     await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
     const gotham = gallery.getByRole('link', { name: /Gotham Noir/ })
@@ -275,6 +285,13 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await expect(gotham.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await expect(gotham.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
     await expect(hellboy.getByText('1 / 2 read')).toBeVisible()
+
+    // The thirteenth and every later list remains reachable through bounded paging.
+    await gallery.getByRole('button', { name: 'Next' }).click()
+    await expect(gallery.getByText('Showing 13–13 of 13')).toBeVisible()
+    await expect(gallery.getByRole('link', { name: /Archive List 13/ })).toBeVisible()
+    await gallery.getByRole('button', { name: 'Previous' }).click()
+    await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
     await shot(page, `index-overflow-page-two-${viewport.name}`)
 
     // Open the exact strict CBL id and read its canonical reader contents.
