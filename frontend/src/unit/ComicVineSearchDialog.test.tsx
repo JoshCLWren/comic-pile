@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+import { issueCardsApi } from '../services/issueCardsApi'
+import { queueApi } from '../services/api-queue'
+import { rollApi } from '../services/api-roll'
 
 const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
   // SAFETY: mock payload supplies only the fields this test asserts

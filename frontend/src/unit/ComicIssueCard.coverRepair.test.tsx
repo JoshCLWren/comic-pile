@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ComicIssueCard } from '../components/ComicIssueCard'
-import type { IssueCard } from '../services/issueCardsApi'
+import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
 
 vi.mock('../components/ComicIssueMappingAction', () => ({
   default: ({ coverMissing }: { coverMissing?: boolean }) => (
@@ -37,14 +37,17 @@ function wrapper({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
-function renderCard(overrides: Partial<IssueCard>) {
+function renderCard(
+  overrides: Partial<IssueCard>,
+  status: 'read' | 'unread' = 'read',
+) {
   return render(
     <ComicIssueCard
       issueId={75}
-      card={{ ...card, ...overrides }}
+      card={{ ...card, status, ...overrides }}
       threadTitle="Cable"
       issueNumber="Annual 1"
-      status="read"
+      status={status}
       variant="compact"
     />,
     { wrapper },
@@ -52,6 +55,39 @@ function renderCard(overrides: Partial<IssueCard>) {
 }
 
 describe('ComicIssueCard cover repair scope (#6203)', () => {
+  it('offers repair for an unread non-frontier issue in a substantially read series', () => {
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    renderCard(
+      {
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        comicvine_issue_id: '987',
+        cover_image_url: null,
+      },
+      'unread',
+    )
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+    // Exactly the same exact-identity repair is offered without reading or rating.
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    patchIssueSpy.mockRestore()
+  })
+
+  it('offers repair for an already-read issue without triggering a read/rating write', () => {
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    renderCard(
+      {
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        comicvine_issue_id: '987',
+        cover_image_url: null,
+      },
+      'read',
+    )
+    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    patchIssueSpy.mockRestore()
+  })
+
   it('offers repair for a confirmed issue with no persisted cover', () => {
     renderCard({
       mapping_state: 'confirmed',
