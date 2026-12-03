@@ -174,6 +174,15 @@ describe('QueueControls', () => {
     expect(screen.getByRole('button', { name: 'Recently added' })).toBeInTheDocument()
   })
 
+  it('mounts the read-only library discovery panel (#5959)', () => {
+    render(<QueueControls {...baseProps} />)
+
+    const toggle = screen.getByTestId('library-search-toggle')
+    expect(toggle).toHaveTextContent('Find comics')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('region', { name: 'Find comics' })).toBeInTheDocument()
+  })
+
   it('marks the active sort without competing with shuffle/add', () => {
     render(<QueueControls {...baseProps} sortBy="created" />)
 
