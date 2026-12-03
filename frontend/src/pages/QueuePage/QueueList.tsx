@@ -113,7 +113,7 @@ export function QueueList({
             Show all comics
           </button>
         )}
-        {hasOtherMatches ? (
+        {browseFilter !== 'all' ? null : hasOtherMatches ? (
           <div className="space-y-3 text-left max-w-xl mx-auto">
             <p className="text-sm text-[var(--theme-text-muted)]">
               Found in completed or removed series:

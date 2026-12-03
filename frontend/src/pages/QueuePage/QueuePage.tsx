@@ -91,7 +91,9 @@ export default function QueuePage() {
   // "still fetching" apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
 
-  const completedSearch = useQueueCompletedSearch(searchQuery)
+  // Completed/excluded collections have no maintenance projection, so a
+  // maintenance filter must not advertise matches it cannot verify (#6204).
+  const completedSearch = useQueueCompletedSearch(isFiltering ? '' : searchQuery)
 
   const actions = useQueueThreadActions({})
 
@@ -217,7 +219,9 @@ export default function QueuePage() {
 
         <QueueList
           activeThreads={activeThreads}
-          filteredThreads={isSearching && queueLoader.isPlaceholderData ? [] : filteredThreads}
+          filteredThreads={
+            (isSearching || isFiltering) && queueLoader.isPlaceholderData ? [] : filteredThreads
+          }
           activeCount={authoritativeActiveCount}
           reorderError={actions.reorderError}
           renderItem={renderThreadCard}
