@@ -336,6 +336,34 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert!(body["items"].as_array().unwrap().is_empty());
 
+    // A global tag is visible to every reader and still combines with facets.
+    let global_tag_id: i32 = conn
+        .query_one(
+            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES ('Classic', 'classic', 'global', NULL, 'blue', now(), now()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'Issue', $2, now())",
+        &[&global_tag_id, &ids[1]],
+    )
+    .await
+    .unwrap();
+    let (status, body) = get(
+        &state,
+        &token,
+        &format!("/api/v2/library/issueMatches?tag={global_tag_id}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["effective_tags"][0]["scope"], "global");
+
     // Same-kind values OR, different kinds AND; foreign rows never appear.
     let (status, body) = get(
         &state,
