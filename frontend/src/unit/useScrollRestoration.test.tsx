@@ -80,6 +80,7 @@ describe('useScrollRestoration', () => {
     const anchor = document.createElement('div')
     anchor.setAttribute('data-scroll-anchor', 'thread-9')
     document.body.appendChild(anchor)
+    // SAFETY: the hook reads only `top` from this rect, which the stub supplies.
     vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue({
       top: 64,
     } as DOMRect)
@@ -106,6 +107,7 @@ describe('useScrollRestoration', () => {
     const anchor = document.createElement('div')
     anchor.setAttribute('data-scroll-anchor', 'thread-9')
     document.body.appendChild(anchor)
+    // SAFETY: the hook reads only `top` from this rect, which the stub supplies.
     vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue({
       top: 40,
     } as DOMRect)

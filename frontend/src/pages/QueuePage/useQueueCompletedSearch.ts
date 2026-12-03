@@ -8,6 +8,7 @@ import { getApiErrorDetail } from '../../utils/apiError'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { useExcludedThreads } from '../../hooks/useQueue'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
+import type { QueueBrowseFilter, ThreadListItem } from '../../types'
 
 export interface CompletedSeriesMatch {
   id: number
