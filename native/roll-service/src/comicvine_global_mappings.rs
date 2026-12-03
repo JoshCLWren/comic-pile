@@ -546,9 +546,10 @@ mod tests {
                     (101, 'comicvine', 'issue', '2002', '{}'::json, now(), now()); \
              INSERT INTO threads \
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
-             VALUES (10, 1, 'Batman', 2, 1, 'active', now(), false, false); \
+             VALUES (10, 1, 'Batman', 1, 1, 'active', now(), false, false), \
+                    (11, 1, 'Batman', 1, 2, 'active', now(), false, false); \
              INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
-             VALUES (20, 10, '1', 1, 'unread', now()), (21, 10, '1', 2, 'read', now()); \
+             VALUES (20, 10, '1', 1, 'unread', now()), (21, 11, '1', 1, 'read', now()); \
              INSERT INTO issue_external_identity_mappings \
                 (id, issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
              VALUES (30, 20, 100, 'confirmed', 'owner', '{}'::json, now(), now()), \
