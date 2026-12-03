@@ -1332,6 +1332,8 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         ThreadTag,
         ComicVineMappingHealth,
         QueueSeriesMetadata,
+        crate::threads_maintenance::ThreadMaintenanceSummary,
+        crate::threads_maintenance::ThreadMaintenanceIssue,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
@@ -1365,6 +1367,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -1372,7 +1375,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
         (status = 400, description = "Invalid sort or page token"),
         (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds or retired collection_id")
+        (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -1495,16 +1498,26 @@ mod tests {
         let cursor = QueueCursor {
             sort: "position".to_string(),
             search: "saga".to_string(),
+            browse: QueueBrowseFilter::Unmapped,
             values: vec!["0".into(), "4".into(), "7".into()],
         };
         let token = encode_cursor(&cursor);
         assert_eq!(
-            decode_cursor(&token, "position", "saga").expect("valid cursor"),
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped)
+                .expect("valid cursor"),
             cursor
         );
         assert_eq!(
-            decode_cursor(&token, "title", "saga").unwrap_err().detail(),
-            "Queue page token does not match current search or sort"
+            decode_cursor(&token, "title", "saga", QueueBrowseFilter::Unmapped)
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort or browse filter"
+        );
+        assert_eq!(
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All)
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort or browse filter"
         );
     }
 
@@ -1513,11 +1526,13 @@ mod tests {
         let token =
             URL_SAFE_NO_PAD.encode(br#"{"search":"","sort":"position","values":["2","1","2"]}"#);
         assert_eq!(
-            decode_cursor(&token, "position", "").unwrap_err().detail(),
+            decode_cursor(&token, "position", "", QueueBrowseFilter::All)
+                .unwrap_err()
+                .detail(),
             "Invalid Queue page token values"
         );
         assert_eq!(
-            decode_cursor("not-base64", "position", "")
+            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All)
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token"
@@ -1731,6 +1746,7 @@ mod tests {
             Some(&QueueCursor {
                 sort: "position".to_string(),
                 search: String::new(),
+                browse: QueueBrowseFilter::All,
                 values: vec!["0".into(), "4".into(), "7".into()],
             }),
         );
@@ -1748,6 +1764,7 @@ mod tests {
             Some(&QueueCursor {
                 sort: "title".to_string(),
                 search: String::new(),
+                browse: QueueBrowseFilter::All,
                 values: vec!["Saga".into(), "7".into()],
             }),
         );
@@ -1758,6 +1775,7 @@ mod tests {
             Some(&QueueCursor {
                 sort: "created".to_string(),
                 search: String::new(),
+                browse: QueueBrowseFilter::All,
                 values: vec!["2026-01-01T00:00:00+00:00".into(), "7".into()],
             }),
         );
