@@ -244,7 +244,7 @@ pub async fn apply_trusted_global_correction(
     tx.execute(
         "UPDATE public.external_identities \
          SET metadata_json = (COALESCE(metadata_json, '{}'::json)::jsonb || \
-             json_build_object($2, $3)::jsonb)::json, \
+             json_build_object($2::text, $3::text)::jsonb)::json, \
              updated_at = now() \
          WHERE id = $1 AND provider = 'comicvine'",
         &[&external_identity_id, &field_name, &canonical_value],
@@ -675,7 +675,7 @@ mod tests {
             .execute(
                 "UPDATE public.external_identities \
                  SET metadata_json = (COALESCE(metadata_json, '{}'::json)::jsonb || \
-                     json_build_object($2, $3)::jsonb)::json, \
+                     json_build_object($2::text, $3::text)::jsonb)::json, \
                      updated_at = now() \
                  WHERE id = $1 AND provider = 'comicvine'",
                 &[&100_i32, &"name", &"Batman (2011) #1"],
