@@ -548,12 +548,6 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
   ])
 }
 
-/**
- * Reconcile a deliberate exact-issue cover refresh started from the Queue
- * maintenance rows. Lives in `coverRefreshEffects.ts` so this module stays
- * within its file-size baseline (#6204).
- */
-export { invalidateAfterCoverRefresh } from './coverRefreshEffects'
 
 /**
  * Refresh every surface an undo (or session restore) rewrites (#3194).

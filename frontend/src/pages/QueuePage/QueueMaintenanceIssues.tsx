@@ -2,7 +2,7 @@ import { useState } from 'react'
 import ComicIssueMappingAction from '../../components/ComicIssueMappingAction'
 import { comicVineApi } from '../../services/api-comicvine'
 import { queryClient } from '../../query/queryClient'
-import { invalidateAfterCoverRefresh } from '../../query/cacheEffects'
+import { invalidateAfterCoverRefresh } from '../../query/coverRefreshEffects'
 import type { ThreadMaintenanceIssue, ThreadMaintenanceSummary } from '../../types'
 
 interface QueueMaintenanceIssuesProps {
