@@ -229,6 +229,7 @@ def default_disposition(path: str) -> tuple[str, str, str, str]:
         "docs/COMICVINE_RUNTIME_FALLBACK.md",
         "docs/CREATOR_SUMMARY_READ.md",
         "docs/DATABASE_SAVE_LOAD.md",
+        "docs/FACTORY_OUT_OF_BAND_WATCHDOG.md",
         "docs/FRONTEND_OPENAPI_TYPES.md",
         "docs/FRONTEND_VISUAL_GRAMMAR.md",
         "docs/GIT_HOOKS.md",
