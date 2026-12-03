@@ -89,7 +89,7 @@ export default function LibrarySearchPanel({
     [q, scope, selection],
   )
   const active = hasLibraryFilters(filters)
-  const facets = useLibraryFacets(open ? draft.trim() : undefined, open)
+  const facets = useLibraryFacets(open ? q : undefined, open)
   const results = useLibrarySearch(filters, open && active)
 
   const groups = useMemo(() => {
