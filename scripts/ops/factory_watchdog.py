@@ -1,0 +1,302 @@
+"""Out-of-band watchdog for the Comic Pile factory.
+
+The scheduled factory starts work only through GitHub Actions triggers. When
+that control plane degrades (``workflow_dispatch`` returns HTTP 5xx, cron ticks
+stall, reusable workflows fail to start), every factory session stops and the
+successor chain dies with it.
+
+This watchdog runs from a workstation systemd timer instead of GitHub Actions:
+
+1. It reads the factory heartbeat from the Actions API.
+2. If a factory run is in flight, or one succeeded inside the staleness window,
+   it exits without doing anything.
+3. Otherwise it retries ``gh workflow run fixed-model-factory-dispatch.yml`` with
+   exponential backoff for a bounded budget.
+4. If dispatch stays unavailable and ``--local-lane`` is set, it starts exactly
+   one bounded local OpenCode session that follows the local factory protocol.
+
+A ``flock`` guard makes overlapping timer runs harmless.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import IO
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_REPO = "JoshCLWren/comic-pile"
+DISPATCH_WORKFLOW = "fixed-model-factory-dispatch.yml"
+LOCAL_LANE_PROMPT = REPO_ROOT / "prompts" / "factory-local-lane.md"
+FACTORY_WORKFLOW_NAMES = frozenset(
+    {
+        "Fixed Model Factory Dispatcher",
+        "Fixed Model Factory Entry",
+        "Factory Status Pages",
+        "Factory Ready Merge Drain",
+        "Factory Completion Drain",
+    }
+)
+ACTIVE_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
+RETRY_DELAYS = (15, 30, 60, 120, 240, 300)
+
+
+class DispatchError(RuntimeError):
+    """A workflow dispatch attempt failed."""
+
+
+@dataclass(frozen=True)
+class Heartbeat:
+    """Factory heartbeat classification and the newest successful run age."""
+
+    state: str
+    age_seconds: float | None
+    last_run: str | None
+
+
+def _parse_timestamp(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def heartbeat(
+    runs: Sequence[dict[str, object]], now: datetime, stale_seconds: float
+) -> Heartbeat:
+    """Classify the factory heartbeat from Actions run records."""
+    ages: list[tuple[float, str]] = []
+    for run in runs:
+        name = str(run.get("name") or "")
+        if name not in FACTORY_WORKFLOW_NAMES:
+            continue
+        status = str(run.get("status") or "")
+        if status in ACTIVE_STATUSES:
+            return Heartbeat("active", None, name)
+        if status != "completed" or run.get("conclusion") != "success":
+            continue
+        stamp = run.get("updated_at") or run.get("created_at")
+        if not isinstance(stamp, str):
+            continue
+        age = (now - _parse_timestamp(stamp)).total_seconds()
+        ages.append((age, name))
+    if not ages:
+        return Heartbeat("missing", None, None)
+    age, name = min(ages)
+    return Heartbeat("healthy" if age <= stale_seconds else "stale", age, name)
+
+
+def fetch_runs(
+    repo: str,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> list[dict[str, object]]:
+    """Return recent Actions runs for the repository."""
+    result = runner(
+        ["gh", "api", f"repos/{repo}/actions/runs?per_page=50"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        raise DispatchError(detail or f"gh api exited {result.returncode}")
+    payload = json.loads(result.stdout or "{}")
+    runs = payload.get("workflow_runs")
+    if not isinstance(runs, list):
+        raise DispatchError("unexpected Actions runs payload")
+    return [run for run in runs if isinstance(run, dict)]
+
+
+def dispatch_roster(
+    repo: str,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> None:
+    """Ask GitHub to start a roster dispatch pass."""
+    result = runner(
+        [
+            "gh",
+            "workflow",
+            "run",
+            DISPATCH_WORKFLOW,
+            "--repo",
+            repo,
+            "--ref",
+            "main",
+            "-f",
+            "mode=roster",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        raise DispatchError(detail or f"gh workflow run exited {result.returncode}")
+
+
+def retry_dispatch(
+    repo: str,
+    budget_seconds: float,
+    *,
+    dispatch: Callable[[str], None] = dispatch_roster,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    log: Callable[[str], None] = print,
+) -> int:
+    """Retry the roster dispatch until it succeeds or the budget is spent."""
+    started = clock()
+    attempt = 1
+    while True:
+        try:
+            dispatch(repo)
+            return attempt
+        except DispatchError as exc:
+            elapsed = clock() - started
+            delay = RETRY_DELAYS[min(attempt - 1, len(RETRY_DELAYS) - 1)]
+            if elapsed + delay > budget_seconds:
+                raise
+            log(f"dispatch attempt {attempt} failed: {exc}")
+            log(f"retrying in {delay}s")
+            sleep(delay)
+            attempt += 1
+
+
+def launch_local_lane(
+    workdir: Path,
+    prompt_path: Path,
+    model: str,
+    timeout_seconds: float,
+    *,
+    dry_run: bool = False,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    now: Callable[[], float] = time.time,
+) -> int:
+    """Start one bounded local OpenCode factory session."""
+    if not prompt_path.is_file():
+        raise DispatchError(f"local lane prompt is missing: {prompt_path}")
+    prompt = prompt_path.read_text(encoding="utf-8")
+    command = [
+        "opencode",
+        "run",
+        "--auto",
+        "--archived",
+        "--model",
+        model,
+        "--worktree",
+        f"factory-watchdog-{int(now())}",
+        "--title",
+        "Factory watchdog local lane",
+        prompt,
+    ]
+    if dry_run:
+        print("dry run: would start local lane:")
+        print(" ".join(command[:8]))
+        return 0
+    result = runner(
+        command,
+        cwd=str(workdir),
+        timeout=timeout_seconds,
+        text=True,
+    )
+    return result.returncode
+
+
+def acquire_lock(path: Path) -> IO[str] | None:
+    """Take an exclusive non-blocking lock, or return None when already held."""
+    handle = path.open("w", encoding="utf-8")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def default_lock_file() -> Path:
+    """Return the default per-user lock path."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    base = Path(runtime) if runtime else Path("/tmp")
+    return base / "comic-pile-factory-watchdog.lock"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", default=os.environ.get("FACTORY_REPO", DEFAULT_REPO))
+    parser.add_argument("--stale-minutes", type=float, default=35.0)
+    parser.add_argument("--retry-seconds", type=float, default=300.0)
+    parser.add_argument("--local-lane", action="store_true")
+    parser.add_argument(
+        "--local-model",
+        default=os.environ.get("OPENCODE_MODEL", "opencode-go/deepseek-v4.1-flash"),
+    )
+    parser.add_argument("--local-timeout-seconds", type=float, default=3600.0)
+    parser.add_argument("--workdir", type=Path, default=REPO_ROOT)
+    parser.add_argument("--prompt", type=Path, default=LOCAL_LANE_PROMPT)
+    parser.add_argument("--lock-file", type=Path, default=default_lock_file())
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one watchdog pass."""
+    args = build_parser().parse_args(argv)
+    lock = acquire_lock(args.lock_file)
+    if lock is None:
+        print("watchdog already running; skipping")
+        return 0
+    try:
+        try:
+            runs = fetch_runs(args.repo)
+        except DispatchError as exc:
+            print(f"cannot read factory heartbeat: {exc}")
+            return 2
+        place = heartbeat(runs, datetime.now(UTC), args.stale_minutes * 60.0)
+        if place.state == "active":
+            print(f"factory healthy: {place.last_run} is in flight")
+            return 0
+        if place.state == "healthy":
+            assert place.age_seconds is not None
+            print(
+                f"factory healthy: {place.last_run} succeeded "
+                f"{place.age_seconds / 60.0:.1f} min ago"
+            )
+            return 0
+        detail = "no successful factory run found"
+        if place.age_seconds is not None:
+            detail = (
+                f"newest factory success {place.last_run} is "
+                f"{place.age_seconds / 60.0:.1f} min old"
+            )
+        print(f"factory stalled: {detail}")
+        if args.dry_run:
+            print("dry run: would retry the roster dispatch")
+            return 0
+        try:
+            attempt = retry_dispatch(args.repo, args.retry_seconds)
+        except DispatchError as exc:
+            print(f"dispatch failed after retries: {exc}")
+            if not args.local_lane:
+                return 3
+            print("starting bounded local lane")
+            return launch_local_lane(
+                args.workdir,
+                args.prompt,
+                args.local_model,
+                args.local_timeout_seconds,
+                dry_run=args.dry_run,
+            )
+        print(f"dispatch recovered on attempt {attempt}")
+        return 0
+    finally:
+        lock.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
