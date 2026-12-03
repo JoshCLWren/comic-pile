@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, useMemo } from 'react'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
-import { useExactIssueCoverRefresh } from '../../../hooks/useExactIssueCoverRefresh'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
+import ExactIssueCoverRepair from '../../../components/ExactIssueCoverRepair'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
 import { type ComicVineRelatedDiscoveryGroup, type ComicVineRelatedIssue } from '../../../services/api-comicvine'
 import { extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
@@ -121,18 +121,10 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     metadata,
     refetchIntelligence: refetch,
   })
-  // A confirmed issue whose provider cover is missing gets one explicit,
-  // exact-ID repair action. It never remaps or changes identity (#6203).
   const coverRefreshEnabled = metadata != null
     && metadata.creators.length > 0
     && (coverUrl == null || coverUrl === '')
     && !metadata.image_url
-  const coverRefresh = useExactIssueCoverRefresh({
-    issueId: issueId ?? null,
-    identity: metadata?.comicvine_issue_id ?? null,
-    enabled: coverRefreshEnabled,
-    refetchIssue: refetch,
-  })
 
   useEffect(() => {
     setSummaryExpanded(false)
@@ -453,20 +445,16 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
         )}
 
         {coverRefreshEnabled && (
-          <div className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]" data-testid="comic-cover-repair">
-            {coverRefresh.presentation == null && (
-              <button
-                type="button"
-                onClick={() => void coverRefresh.retry()}
-                disabled={coverRefresh.isHydrating}
-                data-testid="comic-cover-refresh"
-                className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline disabled:opacity-50"
-              >
-                {coverRefresh.isHydrating ? 'Refreshing…' : 'Refresh cover'}
-              </button>
-            )}
-            <ComicVineMetadataStatus state={coverRefresh} />
-          </div>
+          <ExactIssueCoverRepair
+            issueId={issueId ?? null}
+            identity={metadata?.comicvine_issue_id ?? null}
+            enabled={coverRefreshEnabled}
+            refetchIssue={refetch}
+            testId="comic-cover-repair"
+            buttonTestId="comic-cover-refresh"
+            className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]"
+            buttonClassName="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline disabled:opacity-50"
+          />
         )}
 
         {metadata.description && (
