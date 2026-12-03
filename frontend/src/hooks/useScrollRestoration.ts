@@ -7,8 +7,21 @@ import {
 } from '../scroll/scrollCoordinator'
 
 const SESSION_STORAGE_KEY = 'comic-pile:scroll-positions'
+const MAX_SAVED_ANCHORS = 8
+const ANCHOR_SELECTOR = '[data-scroll-anchor]'
 
-type ScrollPositions = Record<string, number>
+interface ScrollAnchor {
+  id: string
+  top: number
+}
+
+interface ScrollSnapshot {
+  y: number
+  anchors: ScrollAnchor[]
+}
+
+type StoredPosition = ScrollSnapshot | number
+type ScrollPositions = Record<string, StoredPosition>
 
 function readStore(): ScrollPositions {
   if (typeof sessionStorage === 'undefined') {
@@ -16,11 +29,81 @@ function readStore(): ScrollPositions {
   }
   try {
     const raw = sessionStorage.getItem(SESSION_STORAGE_KEY)
-    // SAFETY: the JSON was written by writeStore from a Record<string, number>, so parse yields that shape.
     return raw ? (JSON.parse(raw) as ScrollPositions) : {}
   } catch {
     return {}
   }
+}
+
+function normalizePosition(value: StoredPosition | undefined): ScrollSnapshot {
+  if (typeof value === 'number') {
+    return { y: value, anchors: [] }
+  }
+  if (value != null && typeof value.y === 'number') {
+    return {
+      y: value.y,
+      anchors: Array.isArray(value.anchors)
+        ? value.anchors.filter(
+            (anchor): anchor is ScrollAnchor =>
+              anchor != null &&
+              typeof anchor.id === 'string' &&
+              typeof anchor.top === 'number',
+          )
+        : [],
+    }
+  }
+  return { y: 0, anchors: [] }
+}
+
+/**
+ * Capture the stable Queue/series anchors currently rendered near the viewport.
+ * The saved `top` is relative to the viewport, so restoration can place the
+ * same anchor at the same visual offset after the page re-renders.
+ */
+function captureAnchors(): ScrollAnchor[] {
+  if (typeof document === 'undefined') return []
+  return Array.from(document.querySelectorAll(ANCHOR_SELECTOR))
+    .map((element) => ({
+      id: element.getAttribute('data-scroll-anchor') ?? '',
+      top: element.getBoundingClientRect().top,
+    }))
+    .filter((anchor) => anchor.id !== '')
+    .sort((left, right) => left.top - right.top)
+    .slice(0, MAX_SAVED_ANCHORS)
+}
+
+/**
+ * Resolve the nearest still-rendered saved anchor to a window offset.
+ *
+ * Anchors are ordered from the viewport top downward. When a repaired item
+ * disappears, the next surviving anchor keeps the reader at the nearest
+ * following result instead of jumping to the page top. A null result means no
+ * saved anchor is rendered yet, so the caller falls back to the saved offset.
+ */
+function resolveAnchorTarget(snapshot: ScrollSnapshot): number | null {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return null
+  for (const anchor of snapshot.anchors) {
+    if (!anchor.id) continue
+    const element = document.querySelector(
+      `[data-scroll-anchor="${anchor.id.replaceAll('"', '\\"')}"]`,
+    )
+    if (element == null) continue
+    const rect = element.getBoundingClientRect()
+    return Math.max(0, window.scrollY + rect.top - anchor.top)
+  }
+  return null
+}
+
+/**
+ * Resolve where a saved position should place the viewport.
+ *
+ * A still-rendered anchor wins over the raw offset so a repaired Queue row
+ * disappearing above the fold cannot shift the reader to a different comic.
+ * The saved offset remains the fallback when no anchor has rendered yet.
+ */
+function resolveRestoreTarget(saved: StoredPosition | undefined): number {
+  const snapshot = normalizePosition(saved)
+  return resolveAnchorTarget(snapshot) ?? snapshot.y
 }
 
 function writeStore(store: ScrollPositions): void {
@@ -61,7 +144,7 @@ export function useScrollRestoration(): void {
       return
     }
     const store = readStore()
-    store[pathname] = window.scrollY
+    store[pathname] = { y: window.scrollY, anchors: captureAnchors() }
     writeStore(store)
   }, [pathname])
 
@@ -121,8 +204,8 @@ export function useScrollRestoration(): void {
       return
     }
     // Back/forward and reloads return to the prior position; new screens start at the top.
-    const saved = readStore()[pathname] ?? 0
-    const target = navType === 'POP' ? saved : 0
+    const saved = readStore()[pathname]
+    const target = navType === 'POP' ? resolveRestoreTarget(saved) : 0
     const endRestore = beginRouteRestore()
     let cancelled = false
     let userMoved = false
@@ -189,9 +272,9 @@ export function useScrollRestoration(): void {
       if (typeof window === 'undefined') {
         return
       }
-      const saved = readStore()[pathname] ?? 0
+      const saved = readStore()[pathname]
       const endRestore = beginRouteRestore()
-      restoreRouteScrollPosition(saved)
+      restoreRouteScrollPosition(resolveRestoreTarget(saved))
       endRestore()
     }
     const handlePageShow = (event: PageTransitionEvent) => {
