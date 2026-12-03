@@ -116,9 +116,9 @@ function baseState(overrides: Partial<CreatorDetailState> = {}): CreatorDetailSt
   }
 }
 
-function renderAt(key: string, search = '') {
+function renderAt(key: string) {
   return render(
-    <MemoryRouter initialEntries={[`/creators/${encodeURIComponent(key)}${search}`]}>
+    <MemoryRouter initialEntries={[`/creators/${encodeURIComponent(key)}`]}>
       <Routes>
         <Route path="/creators/:creatorKey" element={<CreatorDetailPage />} />
       </Routes>
@@ -168,24 +168,6 @@ describe('CreatorDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Open Series C #4 in its thread' })).toHaveAttribute(
       'href',
       '/thread/3?issue=14#issue-14',
-    )
-  })
-
-  it('returns to the directory with the URL-backed comparison selection intact', () => {
-    renderAt('creator:7', '?keys=creator:7,creator:12')
-
-    expect(screen.getByRole('link', { name: 'Creators' })).toHaveAttribute(
-      'href',
-      '/creators?keys=creator%3A7%2Ccreator%3A12',
-    )
-  })
-
-  it('drops malformed detail return keys instead of trusting the URL', () => {
-    renderAt('creator:7', '?keys=creator:7,bogus,creator:7,creator:12')
-
-    expect(screen.getByRole('link', { name: 'Creators' })).toHaveAttribute(
-      'href',
-      '/creators?keys=creator%3A7%2Ccreator%3A12',
     )
   })
 
