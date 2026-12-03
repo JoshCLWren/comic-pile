@@ -163,7 +163,7 @@ jobs:
           if [[ "$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest != null')" == 'true' ]]; then
             echo "PR #$pr already has auto-merge enabled."
           else
-            gh pr merge --repo "$GITHUB_REPOSITORY" --auto --merge "$pr"
+            gh pr merge --repo "$GITHUB_REPOSITORY" --auto --squash "$pr"
           fi
 
   deploy-after-regeneration:

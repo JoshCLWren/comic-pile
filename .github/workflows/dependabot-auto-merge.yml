@@ -87,7 +87,7 @@ jobs:
             # The active main ruleset requires CI Summary. GitHub auto-merge
             # enforces it and any future required checks; never bypass them.
             if [[ "$(jq -r '.auto_merge != null' <<< "$pr")" != 'true' ]]; then
-              gh pr merge "${number}" --repo "${GITHUB_REPOSITORY}" --auto --merge
+              gh pr merge "${number}" --repo "${GITHUB_REPOSITORY}" --auto --squash
             else
               echo "PR #${number} already has native auto-merge enabled"
             fi
