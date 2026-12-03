@@ -78,6 +78,8 @@ export function useQueueBrowseState() {
     sortBy: state.sortBy,
     searchQuery: state.searchQuery,
     browseFilter: state.browseFilter,
+    isSearching: state.searchQuery.trim() !== '',
+    isFiltering: state.browseFilter !== 'all',
     setSortBy,
     setSearchQuery,
     setBrowseFilter,
