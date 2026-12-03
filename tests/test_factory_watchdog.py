@@ -133,6 +133,61 @@ class RetryDispatchTest(unittest.TestCase):
             )
 
 
+class DispatchEffectiveTest(unittest.TestCase):
+    """A dispatch only counts when a real dispatcher run appears."""
+
+    def test_active_run_is_effective(self) -> None:
+        runs = [
+            run_record(
+                "Fixed Model Factory Dispatcher",
+                status="queued",
+                conclusion=None,
+                minutes_ago=0,
+            )
+        ]
+        self.assertTrue(
+            watchdog.dispatch_effective(
+                "owner/repo",
+                NOW - timedelta(minutes=1),
+                fetch=lambda _repo: runs,
+                sleep=lambda _seconds: None,
+                clock=lambda: 0.0,
+            )
+        )
+
+    def test_startup_failure_is_not_effective(self) -> None:
+        runs = [
+            run_record(
+                "Fixed Model Factory Dispatcher",
+                conclusion="startup_failure",
+                minutes_ago=0,
+            )
+        ]
+        self.assertFalse(
+            watchdog.dispatch_effective(
+                "owner/repo",
+                NOW - timedelta(minutes=1),
+                fetch=lambda _repo: runs,
+                sleep=lambda _seconds: None,
+                clock=lambda: 0.0,
+            )
+        )
+
+    def test_missing_run_times_out(self) -> None:
+        ticks = iter([0.0, 0.0, 200.0])
+        self.assertFalse(
+            watchdog.dispatch_effective(
+                "owner/repo",
+                NOW - timedelta(minutes=1),
+                fetch=lambda _repo: [],
+                sleep=lambda _seconds: None,
+                clock=lambda: next(ticks),
+                timeout_seconds=90,
+                interval_seconds=10,
+            )
+        )
+
+
 class LocalLaneTest(unittest.TestCase):
     """Local lane launch behaviour without starting a real agent."""
 

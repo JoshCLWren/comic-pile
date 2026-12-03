@@ -29,7 +29,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
@@ -167,6 +167,35 @@ def retry_dispatch(
             attempt += 1
 
 
+def dispatch_effective(
+    repo: str,
+    since: datetime,
+    *,
+    fetch: Callable[[str], list[dict[str, object]]] = fetch_runs,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    timeout_seconds: float = 90.0,
+    interval_seconds: float = 10.0,
+) -> bool:
+    """Return True when the dispatch produced a run that did not startup-fail."""
+    deadline = clock() + timeout_seconds
+    while True:
+        for run in fetch(repo):
+            if run.get("name") != "Fixed Model Factory Dispatcher":
+                continue
+            created = run.get("created_at")
+            if not isinstance(created, str):
+                continue
+            if _parse_timestamp(created) < since - timedelta(minutes=1):
+                continue
+            if run.get("conclusion") == "startup_failure":
+                return False
+            return True
+        if clock() >= deadline:
+            return False
+        sleep(interval_seconds)
+
+
 def launch_local_lane(
     workdir: Path,
     prompt_path: Path,
@@ -278,22 +307,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.dry_run:
             print("dry run: would retry the roster dispatch")
             return 0
+        since = datetime.now(UTC)
         try:
             attempt = retry_dispatch(args.repo, args.retry_seconds)
+            if dispatch_effective(args.repo, since):
+                print(f"dispatch recovered on attempt {attempt}")
+                return 0
+            print("dispatch was accepted but the run did not start")
         except DispatchError as exc:
             print(f"dispatch failed after retries: {exc}")
-            if not args.local_lane:
-                return 3
-            print("starting bounded local lane")
-            return launch_local_lane(
-                args.workdir,
-                args.prompt,
-                args.local_model,
-                args.local_timeout_seconds,
-                dry_run=args.dry_run,
-            )
-        print(f"dispatch recovered on attempt {attempt}")
-        return 0
+        if not args.local_lane:
+            return 3
+        print("starting bounded local lane")
+        return launch_local_lane(
+            args.workdir,
+            args.prompt,
+            args.local_model,
+            args.local_timeout_seconds,
+            dry_run=args.dry_run,
+        )
     finally:
         lock.close()
 

@@ -13,6 +13,9 @@ The watchdog is a workstation timer that does not depend on GitHub's scheduler:
   (35 minutes by default), it exits without changing anything.
 - If the heartbeat is stale, it retries a roster dispatch with exponential
   backoff for a bounded budget.
+- After a dispatch is accepted, it waits for a `Fixed Model Factory Dispatcher`
+  run to appear and treats `startup_failure` as a failed recovery, because an
+  accepted dispatch is not proof that the run started.
 - If dispatch keeps failing and local-lane mode is enabled, it starts exactly
   one bounded local OpenCode session that follows
   `prompts/factory-local-lane.md`.
