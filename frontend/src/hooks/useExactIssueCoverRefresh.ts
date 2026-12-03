@@ -95,7 +95,7 @@ export interface UseExactIssueCoverRefreshOptions {
   /** Only a confirmed issue with a genuinely missing cover may refresh. */
   enabled: boolean
   /** Re-read the exact issue intelligence so refreshed details appear at once. */
-  refetchIssue?: () => Promise<unknown>
+  refetchIssue?: () => Promise<void>
 }
 
 /**
