@@ -109,8 +109,8 @@ function intelligenceMetadata(
   }
 }
 
-function renderPillar(thread: RatingThread = linkedThread) {
-  return render(<ComicPillar activeRatingThread={thread} onRefreshThread={vi.fn()} />)
+function renderPillar(thread: RatingThread = linkedThread, manual = false) {
+  return render(<ComicPillar activeRatingThread={thread} manual={manual} onRefreshThread={vi.fn()} />)
 }
 
 function separatorTexts(progressLine: HTMLElement): string[] {
@@ -224,7 +224,7 @@ describe('Roll header metadata hierarchy (#3011)', () => {
     expect(screen.queryByTestId('comic-story-title')).toBeNull()
   })
 
-  it('renders the authored, alternate and provider numbers in the Roll header (#4652)', async () => {
+  it.each([false, true])('preserves authored and alternate numbers but hides the provider number (manual=%s, #6193)', async (manual) => {
     getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata({ issue_number: '101' }))
 
     renderPillar({
@@ -233,10 +233,40 @@ describe('Roll header metadata hierarchy (#3011)', () => {
       next_issue_number: '3',
       issue_number_alias: '100',
       provider_issue_number: '101',
-    })
+    }, manual)
 
     expect(await screen.findByTestId('comic-header-title')).toHaveTextContent('Stormwatch Vol. 1 #3 (100)')
     expect(screen.getByTestId('comic-issue-alias-number')).toHaveTextContent('(100)')
-    expect(screen.getByTestId('comic-issue-provider-number')).toHaveTextContent('Provider #101')
+    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
+  })
+
+  it.each([false, true])('keeps the displayed issue and mapped ComicVine identity without Provider #18 (manual=%s, #6193)', async (manual) => {
+    getIssueIdentitySpy.mockResolvedValue({
+      has_confirmed_identity: true,
+      comicvine_issue_id: '83111',
+      confirmed_mappings: [],
+      candidate_mappings: [],
+      has_unresolved: false,
+    })
+    getIssueIntelligenceSpy.mockResolvedValue(intelligenceMetadata({
+      comicvine_issue_id: '83111',
+      series_name: 'Generation X',
+      issue_number: '18',
+      name: 'The Quality of Mercy',
+    }))
+
+    renderPillar({
+      ...linkedThread,
+      title: 'Generation X',
+      issue_number: '46',
+      next_issue_number: '46',
+      provider_issue_number: '18',
+    }, manual)
+
+    expect(await screen.findByText('COMICVINE #83111')).toBeInTheDocument()
+    expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Generation X #46')
+    expect(await screen.findByTestId('comic-story-title')).toHaveTextContent('The Quality of Mercy')
+    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
+    expect(screen.queryByText('Provider #18')).not.toBeInTheDocument()
   })
 })
