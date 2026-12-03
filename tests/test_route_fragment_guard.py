@@ -300,6 +300,8 @@ def test_regeneration_workflow_creates_ci_gated_pr() -> None:
     assert "automation/route-regeneration/current" in script
     assert "gh pr create" in script
     assert "gh pr merge" in script and "--auto" in script
+    assert "--auto --squash" in script
+    assert "--auto --merge" not in script
     assert "--force-with-lease" in script
     assert "[skip ci]" not in script
     assert "git push\n" not in script
@@ -314,6 +316,21 @@ def test_ci_summary_gates_regeneration_proof() -> None:
     assert "generate_vercel_routes.mjs --check" in proof["run"]
     assert "generate_route_burndown.mjs --check" in proof["run"]
     assert "rust-ingress" in ci["jobs"]["check-all-jobs"]["needs"]
+
+
+def test_dependabot_auto_merge_uses_squash_only_delivery() -> None:
+    """Repository-level squash-only settings must not strand Dependabot PRs."""
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/dependabot-auto-merge.yml").read_text(encoding="utf-8")
+    )
+    script = next(
+        step["run"]
+        for step in workflow["jobs"]["auto-merge"]["steps"]
+        if step.get("name") == "Merge only verified Dependabot heads and dispatch production"
+    )
+    assert "--auto --squash" in script
+    assert "--auto --merge" not in script
+    assert "--auto --rebase" not in script
 
 
 def test_regeneration_auto_merge_dispatches_production_after_merge() -> None:
