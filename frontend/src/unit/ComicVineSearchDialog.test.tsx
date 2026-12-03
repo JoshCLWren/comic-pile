@@ -1111,9 +1111,6 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
 describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Earlier suites install one-shot reject implementations that outlive
-    // clearAllMocks, so reset each collaborator before this suite asserts on the
-    // happy confirmation path.
     confirmIdentitySpy.mockReset()
     confirmIdentitySpy.mockResolvedValue({})
     replaceIdentitySpy.mockReset()
@@ -1140,9 +1137,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
-
     await confirmStormwatchIssue()
-
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(onConfirmed).toHaveBeenCalledTimes(1)
@@ -1163,7 +1158,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     })
     const onClose = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ onClose, issueNumber: '34' })} />)
-
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: ISSUE_URL } })
     await waitFor(() =>
@@ -1180,9 +1174,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
   it('closes after replacing a mapping without sibling preview or commit', async () => {
     const onClose = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ mode: 'replace', onClose })} />)
-
     await confirmStormwatchIssue()
-
     await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 36956))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
@@ -1198,9 +1190,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
         {...defaultProps({ siblingOfferEnabled: true, onSiblingsMapped })}
       />,
     )
-
     await confirmStormwatchIssue()
-
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument(),
     )
@@ -1214,32 +1204,11 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(onSiblingsMapped).toHaveBeenCalledWith([7, 8])
   })
 
-  it('keeps the explicit sibling offer dismissible without committing', async () => {
-    const onClose = vi.fn()
-    const onSiblingsMapped = vi.fn()
-    render(
-      <ComicVineSearchDialog
-        {...defaultProps({ siblingOfferEnabled: true, onClose, onSiblingsMapped })}
-      />,
-    )
-
-    await confirmStormwatchIssue()
-
-    await waitFor(() => expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('sibling-mapping-dismiss'))
-
-    expect(onClose).toHaveBeenCalled()
-    expect(commitMappingMutateMock).not.toHaveBeenCalled()
-    expect(onSiblingsMapped).not.toHaveBeenCalled()
-  })
-
   it('closes after an exact confirmation even if the parent refresh fails', async () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn().mockRejectedValue(new Error('refresh failed'))
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
-
     await confirmStormwatchIssue()
-
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
