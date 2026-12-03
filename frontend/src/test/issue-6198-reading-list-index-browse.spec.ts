@@ -104,19 +104,19 @@ function entry(
   status: 'read' | 'unread',
   availability: 'read' | 'available' | 'blocked',
 ) {
-  return {
+  const baseEntry = {
     id: position, position, issue_id: issueId, thread_id: threadId, series_name: series,
     issue_number: '1', status, gate: 'none', skipped: false, is_checkpoint: false,
     availability, checkpoint_target_issue_ids: [],
-    ...(availability === 'blocked'
-      ? {
-          explanation: {
-            is_blocked: true,
-            blocking_reasons: ['Strict order in this list: waiting on Gotham Central #1'],
-            blocking_dependencies: [],
-          },
-        }
-      : {}),
+  }
+  if (availability !== 'blocked') return baseEntry
+  return {
+    ...baseEntry,
+    explanation: {
+      is_blocked: true,
+      blocking_reasons: ['Strict order in this list: waiting on Gotham Central #1'],
+      blocking_dependencies: [],
+    },
   }
 }
 
@@ -277,6 +277,15 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await expect(hellboy.getByText('1 / 2 read')).toBeVisible()
     await shot(page, `index-overflow-page-two-${viewport.name}`)
 
+    // The final page is reachable, and Previous returns to the same page-two cards.
+    await gallery.getByRole('button', { name: 'Next' }).click()
+    await expect(gallery.getByText('Showing 13–13 of 13')).toBeVisible()
+    await expect(cards).toHaveCount(1)
+    await expect(gallery.getByRole('link', { name: /Archive List 13/ })).toBeVisible()
+    await expect(gallery.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await gallery.getByRole('button', { name: 'Previous' }).click()
+    await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
+
     // Open the exact strict CBL id and read its canonical reader contents.
     await gotham.click()
     await expect(page).toHaveURL(/\/reading-lists\/307$/)
@@ -299,6 +308,23 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
       .toHaveAttribute('aria-valuenow', '1')
     await expect(page.getByRole('link', { name: /Read B\.P\.R\.D\.: Hollow Earth #1/ })).toBeVisible()
     await shot(page, `detail-overflow-loose-${viewport.name}`)
+
+    // Unattached, manual, empty and completed lists stay discoverable by name.
+    await page.getByRole('link', { name: 'All Reading Lists' }).click()
+    await expect(page).toHaveURL(/\/reading-lists$/)
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('adopted')
+    await expect(gallery.getByText('2 of 13 lists match')).toBeVisible()
+    await expect(cards).toHaveCount(2)
+    await expect(gallery.getByRole('link', { name: /Adopted CBL Alpha/ })).toBeVisible()
+    await expect(gallery.getByRole('link', { name: /Adopted CBL Beta/ })).toBeVisible()
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('empty')
+    await expect(gallery.getByText('1 of 13 lists match')).toBeVisible()
+    await expect(gallery.getByRole('link', { name: /Empty List/ })).toBeVisible()
+    await gallery.getByLabel('Search saved Reading Lists by name').fill('completed')
+    await expect(gallery.getByRole('link', { name: /Completed Saga/ })).toBeVisible()
+    await gallery.getByRole('button', { name: 'Clear search' }).click()
+    await expect(gallery.getByText('13 saved lists')).toBeVisible()
+    await expect(cards).toHaveCount(6)
 
     await context.close()
   }
