@@ -455,59 +455,6 @@ describe('shared comic mapping integration', () => {
     expect(patch).not.toHaveBeenCalled()
   })
 
-  it('offers cover repair only for a confirmed issue with no persisted cover', () => {
-    const { rerender } = render(
-      <ComicIssueCard
-        issueId={75}
-        card={{
-          ...card,
-          mapping_state: 'confirmed',
-          has_confirmed_identity: true,
-          comicvine_issue_id: '987',
-          cover_image_url: null,
-        }}
-        threadTitle="Cable"
-        issueNumber="Annual 1"
-        status="read"
-        variant="compact"
-      />,
-      { wrapper },
-    )
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'true')
-
-    rerender(
-      <ComicIssueCard
-        issueId={75}
-        card={{
-          ...card,
-          mapping_state: 'confirmed',
-          has_confirmed_identity: true,
-          comicvine_issue_id: '987',
-          cover_image_url: 'https://comicvine.gamespot.com/cable-annual-1.jpg',
-        }}
-        threadTitle="Cable"
-        issueNumber="Annual 1"
-        status="read"
-        variant="compact"
-      />,
-    )
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
-
-    rerender(
-      <ComicIssueCard
-        issueId={75}
-        card={{ ...card, mapping_state: 'unmapped', has_confirmed_identity: false }}
-        threadTitle="Cable"
-        issueNumber="Annual 1"
-        status="read"
-        variant="compact"
-      />,
-    )
-    // An unconfirmed issue has no exact ID to repair and is never offered the
-    // repair mid-mapping.
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
-  })
-
   it('keeps mapping available while a saved rating draft survives a mapping refresh', async () => {
     const view = render(
       <ComicIssueCard

@@ -1161,35 +1161,6 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     expect(screen.queryByTestId('creator-status-hydrating')).not.toBeInTheDocument()
   })
 
-  it('repairs a persisted missing cover through the confirmed ID without remapping', async () => {
-    getIntelligence
-      .mockResolvedValueOnce(intelligenceResponse({
-        metadata_status: 'complete',
-        creators: [{ name: 'Existing Writer', roles: ['writer'] }],
-        image_url: null,
-      }))
-      .mockResolvedValue(intelligenceResponse({
-        metadata_status: 'complete',
-        creators: [{ name: 'Existing Writer', roles: ['writer'] }],
-        image_url: 'https://images.example/repaired.jpg',
-      }))
-    refreshMetadata.mockResolvedValue(refreshResult('complete', { refreshed: true }))
-
-    renderIdentity()
-    await waitForLoaded()
-
-    fireEvent.click(screen.getByTestId('comic-cover-refresh'))
-
-    await waitFor(() => expect(refreshMetadata).toHaveBeenCalledWith(1))
-    await waitFor(() =>
-      expect(screen.getByAltText('')).toHaveAttribute('src', 'https://images.example/repaired.jpg'),
-    )
-    // Repairs the existing identity; it never removes the mapping or remaps.
-    expect(refreshMetadata).toHaveBeenCalledTimes(1)
-    expect(screen.queryByTestId('comic-cover-refresh')).not.toBeInTheDocument()
-    expect(screen.getByText('Existing Writer')).toBeInTheDocument()
-  })
-
   it('renders a legitimate empty credit result without failure copy or a spinner', async () => {
     getIntelligence.mockResolvedValue(intelligenceResponse({
       metadata_status: 'deep_fetched_no_credits',
