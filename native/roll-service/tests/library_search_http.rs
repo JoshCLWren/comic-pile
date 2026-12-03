@@ -428,6 +428,14 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     );
     assert_eq!(hit["facets"][0]["kind"], "character");
     assert_eq!(hit["facets"][1]["kind"], "team");
+    // An owned issue with no confirmed metadata is still searchable and simply
+    // contributes no facets or cover.
+    let parked_hit = items
+        .iter()
+        .find(|item| item["issue_id"].as_i64() == Some(parked_issue as i64))
+        .unwrap();
+    assert!(parked_hit["facets"].as_array().unwrap().is_empty());
+    assert!(parked_hit["image_url"].is_null());
 
     let (status, body) = get(&state, &token, "/api/v2/library/issueMatches?scope=queue").await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
