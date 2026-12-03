@@ -1124,11 +1124,14 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     commitMappingMutateMock.mockClear()
   })
 
-  async function confirmStormwatchIssue() {
+  async function confirmStormwatchIssue({ selectIssue = false } = {}) {
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
+    if (selectIssue) {
+      fireEvent.click(await screen.findByRole('button', { name: /#1/ }))
+    }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
   }
@@ -1195,7 +1198,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
         })}
       />,
     )
-    await confirmStormwatchIssue()
+    await confirmStormwatchIssue({ selectIssue: true })
     // The exact X-Men issue is confirmed; no sibling row, series preview or
     // bulk receipt is created, and no read/rating/queue/die path is touched.
     await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(1668, 36956))
@@ -1219,7 +1222,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
         })}
       />,
     )
-    await confirmStormwatchIssue()
+    await confirmStormwatchIssue({ selectIssue: true })
     await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(1668, 36956))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
