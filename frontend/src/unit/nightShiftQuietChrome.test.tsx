@@ -34,6 +34,8 @@ const controlProps = {
   onSearchChange: vi.fn(),
   searchQuery: '',
   onSortChange: vi.fn(),
+  browseFilter: 'all' as const,
+  onBrowseFilterChange: vi.fn(),
 }
 
 const pool: RollBootstrapThread[] = [

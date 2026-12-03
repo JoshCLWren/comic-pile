@@ -409,8 +409,9 @@ export type ThreadListResponse = Omit<
 > &
   Pick<components['schemas']['ThreadListResponse'], 'filtered_count'> & {
     // The stored format column is inert until #6087 retires the backend
-    // contract, so hide it at the frontend transport boundary.
-    threads: Array<Omit<components['schemas']['QueueThreadListItem'], 'format'>>
+    // contract, so hide it at the frontend transport boundary. The maintenance
+    // projection is a native extension of the generated schema (#6204).
+    threads: ThreadListItem[]
   }
 
 // The session index and current-session wire types were retired with the
