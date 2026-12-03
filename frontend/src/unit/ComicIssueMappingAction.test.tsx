@@ -13,6 +13,9 @@ import { comicVineApi } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
+import { issueCardsApi } from '../services/issueCardsApi'
+import { queueApi } from '../services/api-queue'
+import { rollApi } from '../services/api-roll'
 
 const {
   searchSeriesSpy,
@@ -155,6 +158,9 @@ describe('ComicIssueMappingAction', () => {
 
   it('repairs a mapped issue with a missing cover through its exact confirmed ID', async () => {
     const onMapped = vi.fn().mockResolvedValue(undefined)
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    const moveQueueSpy = vi.spyOn(queueApi, 'moveToPosition')
+    const setDieSpy = vi.spyOn(rollApi, 'setDie')
     render(
       <ComicIssueMappingAction
         issueId={77}
@@ -174,6 +180,10 @@ describe('ComicIssueMappingAction', () => {
     expect(confirmIdentitySpy).not.toHaveBeenCalled()
     expect(replaceIdentitySpy).not.toHaveBeenCalled()
     expect(removeIdentitySpy).not.toHaveBeenCalled()
+    // Nor does it write read/rating, reorder the queue, or change the die.
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    expect(moveQueueSpy).not.toHaveBeenCalled()
+    expect(setDieSpy).not.toHaveBeenCalled()
     expect(screen.queryByText('Find ComicVine Match')).not.toBeInTheDocument()
     expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
     // Re-reading the shared card projection is what makes the persisted cover
@@ -186,6 +196,9 @@ describe('ComicIssueMappingAction', () => {
     // The confirmed mapping state is untouched.
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
     expect(screen.getByTestId('comic-mapping-change')).toBeInTheDocument()
+    patchIssueSpy.mockRestore()
+    moveQueueSpy.mockRestore()
+    setDieSpy.mockRestore()
   })
 
   it('keeps the confirmed identity and offers a truthful Retry when cover refresh fails', async () => {
