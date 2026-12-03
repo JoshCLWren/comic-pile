@@ -1549,7 +1549,7 @@ pub async fn apply_correction(
             tx.execute(
                 "UPDATE public.comicvine_global_mappings \
                  SET authority = 'trusted_correction', status = 'confirmed', \
-                     provenance_json = provenance_json || jsonb_build_object('trusted_correction', $2), \
+                     provenance_json = provenance_json || jsonb_build_object('trusted_correction', $2::text), \
                      updated_at = now() \
                  WHERE scope = 'issue' AND canonical_key = $1",
                 &[&canonical, &request.field_name],
