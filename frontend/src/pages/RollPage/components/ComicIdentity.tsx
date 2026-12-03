@@ -2,10 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties, useMemo } from 'react'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
-import ExactIssueCoverRepair from '../../../components/ExactIssueCoverRepair'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
 import { type ComicVineRelatedDiscoveryGroup, type ComicVineRelatedIssue } from '../../../services/api-comicvine'
-import { collectRelatedIssueIds, extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
+import { extractComicIdentity, getMemberState, getStateLabel, getStateColorClass, normalizeArcName, computeArcNeighborAnchors } from '../../../utils/comicIdentity'
 import AddToComicPileDialog from '../../../components/AddToComicPileDialog'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
@@ -76,7 +75,31 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     ? discovery.metadata
     : metadata
   const storyArcs = relatedMetadata?.story_arcs ?? []
-  const relatedIssueIds = useMemo(() => collectRelatedIssueIds(relatedMetadata), [relatedMetadata])
+  const relatedIssueIds = useMemo(() => {
+    if (!relatedMetadata) return []
+    const ids: number[] = []
+    for (const arc of relatedMetadata.story_arcs) {
+      for (const related of arc.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of relatedMetadata.related_characters ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of relatedMetadata.related_teams ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    for (const group of relatedMetadata.related_creators ?? []) {
+      for (const related of group.related_issues) {
+        for (const match of related.comicpile_matches) ids.push(match.issue_id)
+      }
+    }
+    return ids
+  }, [relatedMetadata])
   const relatedCards = useIssueCards(relatedIssueIds, { enabled: !isLoading })
   const cardsByIssue = indexIssueCards(relatedCards.data)
   const [coverRatios, setCoverRatios] = useState<Record<string, number>>({})
@@ -97,10 +120,6 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
     metadata,
     refetchIntelligence: refetch,
   })
-  const coverRefreshEnabled = metadata != null
-    && metadata.creators.length > 0
-    && (coverUrl == null || coverUrl === '')
-    && !metadata.image_url
 
   useEffect(() => {
     setSummaryExpanded(false)
@@ -418,19 +437,6 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-dim)]">{date}</p>
-        )}
-
-        {coverRefreshEnabled && (
-          <ExactIssueCoverRepair
-            issueId={issueId ?? null}
-            identity={metadata?.comicvine_issue_id ?? null}
-            enabled={coverRefreshEnabled}
-            refetchIssue={refetch}
-            testId="comic-cover-repair"
-            buttonTestId="comic-cover-refresh"
-            className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]"
-            buttonClassName="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline disabled:opacity-50"
-          />
         )}
 
         {metadata.description && (
