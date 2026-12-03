@@ -696,6 +696,32 @@ describe('CreatorsPage comparison selection URL contract', () => {
     expect(screen.getByRole('button', { name: 'Compare' })).toBeInTheDocument()
   })
 
+  it('carries the durable selection into creator detail so returning restores it', () => {
+    selectionState()
+
+    renderPage(undefined, '/creators?keys=creator:7,creator:12')
+
+    expect(screen.getByRole('link', { name: /Brian K\. Vaughan/ })).toHaveAttribute(
+      'href',
+      '/creators/creator%3A7?keys=creator%3A7%2Ccreator%3A12',
+    )
+    expect(screen.getByRole('link', { name: /Steve McNiven/ })).toHaveAttribute(
+      'href',
+      '/creators/creator%3A12?keys=creator%3A7%2Ccreator%3A12',
+    )
+  })
+
+  it('omits the return keys from detail links when nothing is selected', () => {
+    selectionState()
+
+    renderPage()
+
+    expect(screen.getByRole('link', { name: /Brian K\. Vaughan/ })).toHaveAttribute(
+      'href',
+      '/creators/creator%3A7',
+    )
+  })
+
   it('drops malformed keys and collapses duplicate keys instead of trusting the URL', () => {
     selectionState()
 

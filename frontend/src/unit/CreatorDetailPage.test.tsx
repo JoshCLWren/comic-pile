@@ -171,6 +171,24 @@ describe('CreatorDetailPage', () => {
     )
   })
 
+  it('returns to the directory with the URL-backed comparison selection intact', () => {
+    renderAt('creator:7', '?keys=creator:7,creator:12')
+
+    expect(screen.getByRole('link', { name: 'Creators' })).toHaveAttribute(
+      'href',
+      '/creators?keys=creator%3A7%2Ccreator%3A12',
+    )
+  })
+
+  it('drops malformed detail return keys instead of trusting the URL', () => {
+    renderAt('creator:7', '?keys=creator:7,bogus,creator:7,creator:12')
+
+    expect(screen.getByRole('link', { name: 'Creators' })).toHaveAttribute(
+      'href',
+      '/creators?keys=creator%3A7%2Ccreator%3A12',
+    )
+  })
+
   it('shows a neutral state instead of 0 stars for unrated creators', () => {
     mockedHook.mockReturnValue(
       baseState({
