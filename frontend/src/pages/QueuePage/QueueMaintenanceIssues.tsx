@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import ComicIssueMappingAction from '../../components/ComicIssueMappingAction'
+import { comicVineApi } from '../../services/api-comicvine'
+import { queryClient } from '../../query/queryClient'
+import { invalidateAfterIssueMappingChange } from '../../query/cacheEffects'
+import type { ThreadMaintenanceIssue, ThreadMaintenanceSummary } from '../../types'
+
+interface QueueMaintenanceIssuesProps {
+  threadTitle: string
+  maintenance: ThreadMaintenanceSummary
+}
+
+type RefreshState = { status: 'idle' | 'pending' | 'success' | 'error'; message?: string }
+
+/**
+ * Direct exact-issue access for the Queue maintenance filters (#6204).
+ *
+ * The server returns only the matching issue rows (bounded per series). An
+ * unmapped issue reuses the shared exact mapping control; an already-mapped
+ * issue without provider art offers the existing exact-ID metadata refresh
+ * instead of remapping. Neither action reads, rates, reorders or changes queue
+ * membership, and neither requests sibling-series mappings.
+ */
+export default function QueueMaintenanceIssues({
+  threadTitle,
+  maintenance,
+}: QueueMaintenanceIssuesProps) {
+  const [refresh, setRefresh] = useState<Record<number, RefreshState>>({})
+
+  const refreshCover = async (issue: ThreadMaintenanceIssue) => {
+    if (refresh[issue.issue_id]?.status === 'pending') return
+    setRefresh((prev) => ({
+      ...prev,
+      [issue.issue_id]: { status: 'pending' },
+    }))
+    try {
+      const result = await comicVineApi.refreshMetadata(issue.issue_id)
+      await invalidateAfterIssueMappingChange(queryClient)
+      await queryClient.invalidateQueries({ queryKey: ['comicvine'] })
+      const message =
+        result?.outcome === 'complete'
+          ? 'Cover metadata refreshed.'
+          : result?.outcome === 'no_art'
+            ? 'ComicVine has no cover for this issue.'
+            : 'Cover refresh finished without new art; you can retry later.'
+      setRefresh((prev) => ({
+        ...prev,
+        [issue.issue_id]: { status: 'success', message },
+      }))
+    } catch {
+      setRefresh((prev) => ({
+        ...prev,
+        [issue.issue_id]: {
+          status: 'error',
+          message: 'Cover refresh failed. Check your connection and retry.',
+        },
+      }))
+    }
+  }
+
+  if (maintenance.affected_issues.length === 0) return null
+
+  return (
+    <div className="mt-2 w-full space-y-2 text-left" data-testid="queue-maintenance-issues">
+      <p className="text-xs font-semibold text-[var(--theme-text-muted)]">
+        {maintenance.affected_issue_count === 1
+          ? '1 matching issue'
+          : `${maintenance.affected_issue_count} matching issues`}
+        {maintenance.unmapped_issue_count > 0 && (
+          <span> · {maintenance.unmapped_issue_count} unmapped</span>
+        )}
+        {maintenance.mapped_missing_cover_count > 0 && (
+          <span> · {maintenance.mapped_missing_cover_count} mapped without art</span>
+        )}
+      </p>
+      <ul className="space-y-2">
+        {maintenance.affected_issues.map((issue) => {
+          const issueRefresh = refresh[issue.issue_id]
+          return (
+            <li
+              key={issue.issue_id}
+              className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2.5 py-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[var(--theme-text-primary)]">
+                    #{issue.issue_number}
+                    {issue.status === 'read' && (
+                      <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--theme-text-dim)]">
+                        Read
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[10px] text-[var(--theme-text-dim)]">
+                    {issue.has_confirmed_identity
+                      ? 'Mapped, but no usable cover is stored'
+                      : 'Not mapped to ComicVine yet'}
+                  </p>
+                </div>
+                {issue.has_confirmed_identity ? (
+                  <button
+                    type="button"
+                    onClick={() => void refreshCover(issue)}
+                    disabled={issueRefresh?.status === 'pending'}
+                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-comic-accent)] transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+                    data-testid={`queue-maintenance-refresh-${issue.issue_id}`}
+                  >
+                    {issueRefresh?.status === 'pending' ? 'Refreshing…' : 'Retry cover'}
+                  </button>
+                ) : (
+                  <ComicIssueMappingAction
+                    issueId={issue.issue_id}
+                    threadTitle={threadTitle}
+                    issueNumber={issue.issue_number}
+                    fetchEnabled={false}
+                    compact
+                  />
+                )}
+              </div>
+              {issueRefresh?.message && (
+                <p
+                  role="status"
+                  className={`mt-1 text-[11px] ${
+                    issueRefresh.status === 'error'
+                      ? 'text-[var(--theme-danger)]'
+                      : 'text-[var(--theme-text-muted)]'
+                  }`}
+                >
+                  {issueRefresh.message}
+                </p>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {maintenance.affected_issue_limit_reached && (
+        <p className="text-[10px] text-[var(--theme-text-dim)]" data-testid="queue-maintenance-limit">
+          Showing the first {maintenance.affected_issues.length} matching issues for{' '}
+          {threadTitle}. Open the series to continue.
+        </p>
+      )}
+    </div>
+  )
+}
