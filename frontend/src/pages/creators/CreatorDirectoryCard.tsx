@@ -20,15 +20,21 @@ export default function CreatorDirectoryCard({
   onToggle,
   selectionCount,
   maxSelection,
+  detailReturnKeys,
 }: {
   item: CreatorListItem
   isSelected: boolean
   onToggle: () => void
   selectionCount: number
   maxSelection: number
+  /** Canonical `keys` selection to restore when the reader returns from detail. */
+  detailReturnKeys?: string
 }) {
   const key = item.canonical_creator_key
   const detailPath = parseCreatorKey(key) != null ? creatorRoutePath(key) : null
+  const detailHref = detailPath && detailReturnKeys
+    ? `${detailPath}?keys=${encodeURIComponent(detailReturnKeys)}`
+    : detailPath
   const roles = item.normalized_roles.join(', ')
   const ratingsCount = item.ratings_count
   const average = item.average_rating
@@ -115,9 +121,9 @@ export default function CreatorDirectoryCard({
     >
       <div className="shrink-0 self-start">{checkbox}</div>
       <div className="min-w-0 flex-1">
-        {detailPath ? (
+        {detailHref ? (
           <Link
-            to={detailPath}
+            to={detailHref}
             className="block min-w-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             {body}

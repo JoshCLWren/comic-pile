@@ -116,9 +116,9 @@ function baseState(overrides: Partial<CreatorDetailState> = {}): CreatorDetailSt
   }
 }
 
-function renderAt(key: string) {
+function renderAt(key: string, search = '') {
   return render(
-    <MemoryRouter initialEntries={[`/creators/${encodeURIComponent(key)}`]}>
+    <MemoryRouter initialEntries={[`/creators/${encodeURIComponent(key)}${search}`]}>
       <Routes>
         <Route path="/creators/:creatorKey" element={<CreatorDetailPage />} />
       </Routes>
