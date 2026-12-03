@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ReadingListHero } from '../components/readingLists/ReadingListHero'
@@ -179,4 +180,112 @@ it('shows a useful empty state when no saved Reading Lists exist', async () => {
   mount(<ReadingListIndexGallery />)
   expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
   expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
+})
+
+function thirteenLists(): CustomCBLListItem[] {
+  return Array.from({ length: 13 }, (_, index) => {
+    const position = index + 1
+    const name =
+      position === 7
+        ? 'Gotham Noir CBL'
+        : position === 8
+          ? 'Hellboy Omnibus CBL'
+          : `Archive List ${String(position).padStart(2, '0')}`
+    return {
+      id: 300 + position,
+      name,
+      description: null,
+      mode: position === 7 ? 'strict' : 'loose',
+      issue_count: position === 7 || position === 8 ? 2 : 0,
+      updated_at: '2026-12-03T00:00:00Z',
+    }
+  })
+}
+
+it('pages and searches the whole saved collection beyond the bounded first reader page', async () => {
+  const lists = thirteenLists()
+  vi.mocked(customCBLApi.list).mockResolvedValue(lists)
+  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) => {
+    const list = lists.find((candidate) => candidate.id === id)
+    if (!list) throw new Error(`unexpected list ${id}`)
+    if (id === 307) {
+      return reader({
+        list_id: id,
+        name: list.name,
+        mode: 'strict',
+        entries: [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)],
+      })
+    }
+    if (id === 308) {
+      return reader({
+        list_id: id,
+        name: list.name,
+        mode: 'loose',
+        entries: [entry(30, 1, { status: 'read', availability: 'read' }), entry(40, 2)],
+      })
+    }
+    return reader({ list_id: id, name: list.name, mode: list.mode, entries: [] })
+  })
+  const user = userEvent.setup()
+  mount(<ReadingListIndexGallery />)
+
+  expect(await screen.findByText('13 saved lists')).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
+  expect(customCBLApi.getReader).toHaveBeenCalledTimes(6)
+
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  const gotham = await screen.findByRole('link', { name: /Gotham Noir CBL/ })
+  expect(within(gotham).getByText('1 / 2 read')).toBeVisible()
+  expect(within(gotham).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+  const hellboy = screen.getByRole('link', { name: /Hellboy Omnibus CBL/ })
+  expect(within(hellboy).getByText('1 / 2 read')).toBeVisible()
+  expect(screen.getByText('Showing 7–12 of 13')).toBeVisible()
+  expect(customCBLApi.getReader).toHaveBeenCalledTimes(12)
+
+  const search = screen.getByLabelText('Search saved Reading Lists by name')
+  await user.type(search, 'hellboy')
+  expect(await screen.findByText(/1 of 13 lists match/)).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Hellboy Omnibus CBL/ })).toBeVisible()
+  expect(screen.getByText('Showing 1–1 of 1')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Clear search' }))
+  expect(await screen.findByText('13 saved lists')).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Hellboy Omnibus CBL/ })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('link')).toHaveLength(6)
+})
+
+it('distinguishes a failed per-list progress read from an actual zero-read list', async () => {
+  const lists: CustomCBLListItem[] = [
+    { id: 7, name: 'Readable progress', description: null, mode: 'strict', issue_count: 2, updated_at: '2026-12-03T00:00:00Z' },
+    { id: 8, name: 'Unavailable progress', description: null, mode: 'loose', issue_count: 2, updated_at: '2026-12-03T00:00:00Z' },
+    { id: 9, name: 'Genuine zero reads', description: null, mode: 'loose', issue_count: 1, updated_at: '2026-12-03T00:00:00Z' },
+  ]
+  vi.mocked(customCBLApi.list).mockResolvedValue(lists)
+  vi.mocked(customCBLApi.getReader).mockImplementation(async (id) => {
+    if (id === 8) throw new Error('reader failed')
+    if (id === 9) {
+      return reader({
+        list_id: id,
+        name: 'Genuine zero reads',
+        mode: 'loose',
+        entries: [entry(50, 1)],
+      })
+    }
+    return reader({
+      list_id: id,
+      name: 'Readable progress',
+      mode: 'strict',
+      entries: [entry(10, 1, { status: 'read', availability: 'read' }), entry(20, 2)],
+    })
+  })
+  mount(<ReadingListIndexGallery />)
+
+  const readable = await screen.findByRole('link', { name: /Readable progress/ })
+  expect(within(readable).getByText('1 / 2 read')).toBeVisible()
+  const unavailable = screen.getByRole('link', { name: /Unavailable progress/ })
+  expect(within(unavailable).getByText('Progress unavailable')).toBeVisible()
+  expect(within(unavailable).queryByRole('progressbar')).not.toBeInTheDocument()
+  const zeroReads = screen.getByRole('link', { name: /Genuine zero reads/ })
+  expect(within(zeroReads).getByText('0 / 1 read')).toBeVisible()
 })
