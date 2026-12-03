@@ -1,0 +1,291 @@
+//! Global CBL domain operations: discover, adopt, unadopt and trusted edits.
+
+use crate::{db, AppState, ApiError};
+use crate::global_cbl::{
+    definition_from, definition_row, entries_for, lock_reader, validate_entries, DefinitionRow,
+    GlobalCblDefinition, GlobalCblReconciliation, GlobalCblSummary, QUEUE_LOCK_NAMESPACE,
+};
+use deadpool_postgres::Object;
+use std::sync::Arc;
+
+pub async fn list_definitions(
+    state: &Arc<AppState>,
+    user_id: i32,
+) -> Result<Vec<GlobalCblSummary>, ApiError> {
+    let conn = db::checkout(state).await?;
+    let rows = conn
+        .query(
+            "SELECT g.definition_key, g.name, g.description, g.mode, g.revision,
+                    g.source_list_id,
+                    EXISTS(SELECT 1 FROM global_cbl_adoptions a
+                           WHERE a.global_list_id=g.id AND a.user_id=$1),
+                    (SELECT count(*)::int FROM global_cbl_entries e WHERE e.global_list_id=g.id)
+             FROM global_cbl_lists g ORDER BY lower(g.name), g.definition_key",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows
+        .iter()
+        .map(|row| GlobalCblSummary {
+            definition_key: row.get(0),
+            name: row.get(1),
+            description: row.get(2),
+            mode: row.get(3),
+            revision: row.get(4),
+            source_list_id: row.get(5),
+            adopted: row.get(6),
+            issue_count: row.get(7),
+        })
+        .collect())
+}
+
+/// One global definition and its ordered canonical identity sequence.
+pub async fn get_definition(
+    state: &Arc<AppState>,
+    user_id: i32,
+    definition_key: &str,
+) -> Result<GlobalCblDefinition, ApiError> {
+    let conn = db::checkout(state).await?;
+    let row = definition_row(&conn, definition_key, user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
+    let entries = entries_for(&conn, row.0).await?;
+    Ok(definition_from(row, entries))
+}
+
+/// Adopt a shared definition for one reader. This only inserts the personal
+/// adoption row: it must not touch read markers, ratings, queue or graph rows.
+pub async fn adopt_definition(
+    state: &Arc<AppState>,
+    user_id: i32,
+    definition_key: &str,
+) -> Result<GlobalCblDefinition, ApiError> {
+    let mut conn = db::checkout(state).await?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+    lock_reader(&tx, user_id).await?;
+    let row = definition_row(&tx, definition_key, user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
+    tx.execute(
+        "INSERT INTO global_cbl_adoptions (user_id, global_list_id, adopted_at)
+         VALUES ($1,$2,NOW()) ON CONFLICT (user_id, global_list_id) DO NOTHING",
+        &[&user_id, &row.0],
+    )
+    .await
+    .map_err(db::query_error)?;
+    let entries = entries_for(&tx, row.0).await?;
+    tx.commit().await.map_err(db::query_error)?;
+    let mut result = definition_from(row, entries);
+    result.adopted = true;
+    Ok(result)
+}
+
+/// Remove only the caller's adoption. The shared definition and every other
+/// reader's participation remain untouched.
+pub async fn remove_adoption(
+    state: &Arc<AppState>,
+    user_id: i32,
+    definition_key: &str,
+) -> Result<(), ApiError> {
+    let mut conn = db::checkout(state).await?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+    lock_reader(&tx, user_id).await?;
+    let deleted = tx
+        .execute(
+            "DELETE FROM global_cbl_adoptions a USING global_cbl_lists g
+             WHERE a.global_list_id=g.id AND a.user_id=$1 AND g.definition_key=$2",
+            &[&user_id, &definition_key],
+        )
+        .await
+        .map_err(db::query_error)?;
+    tx.commit().await.map_err(db::query_error)?;
+    if deleted == 0 {
+        return Err(ApiError::NotFound(format!(
+            "Adoption of {definition_key} not found"
+        )));
+    }
+    Ok(())
+}
+
+pub async fn edit_definition(
+    state: &Arc<AppState>,
+    user_id: i32,
+    definition_key: &str,
+    request: &GlobalCblDefinitionEdit,
+) -> Result<GlobalCblDefinition, ApiError> {
+    let mut conn = db::checkout(state).await?;
+    let tx = conn
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+    lock_reader(&tx, user_id).await?;
+    let row = definition_row(&tx, definition_key, user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
+    let trusted: bool = tx
+        .query_one(
+            "SELECT user_id=1 OR is_admin FROM users WHERE id=$1",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
+    if !trusted {
+        return Err(ApiError::Forbidden(
+            "Only a trusted author may edit a global CBL definition".to_string(),
+        ));
+    }
+    if row.5 != request.expected_revision {
+        return Err(ApiError::Conflict(format!(
+            "Definition revision is {}; expected {}",
+            row.5, request.expected_revision
+        )));
+    }
+    if let Some(name) = request.name.as_deref() {
+        if name.trim().is_empty() || name.chars().count() > 200 {
+            return Err(ApiError::BadRequest("Invalid definition name".to_string()));
+        }
+        tx.execute(
+            "UPDATE global_cbl_lists SET name=$2 WHERE id=$1",
+            &[&row.0, &name.trim()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    if let Some(description) = request.description.as_deref() {
+        if description.chars().count() > 2000 {
+            return Err(ApiError::BadRequest("Description is too long".to_string()));
+        }
+        tx.execute(
+            "UPDATE global_cbl_lists SET description=$2 WHERE id=$1",
+            &[&row.0, &description],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    if let Some(mode) = request.mode.as_deref() {
+        if !matches!(mode, "strict" | "loose") {
+            return Err(ApiError::BadRequest("Invalid mode".to_string()));
+        }
+        tx.execute(
+            "UPDATE global_cbl_lists SET mode=$2 WHERE id=$1",
+            &[&row.0, &mode],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    if let Some(entries) = request.entries.as_deref() {
+        let entries = validate_entries(entries)?;
+        tx.execute(
+            "DELETE FROM global_cbl_entries WHERE global_list_id=$1",
+            &[&row.0],
+        )
+        .await
+        .map_err(db::query_error)?;
+        for entry in &entries {
+            let identity: Vec<&str> = entry.identity_key.splitn(2, ':').collect();
+            let key = identity[1].parse::<i32>().map_err(db::query_error)?;
+            let canonical = match identity[0] {
+                "ext" | "catalog" => Some(key),
+                _ => None,
+            };
+            tx.execute(
+                "INSERT INTO global_cbl_entries
+                    (global_list_id, position, identity_key, canonical_identity_id,
+                     series_name, issue_number, is_checkpoint, checkpoint_target_keys, gate)
+                 VALUES ($1,$2,$3,$4,'Global CBL', $3, $5,$6,$7)",
+                &[
+                    &row.0,
+                    &entry.position,
+                    &entry.identity_key,
+                    &canonical,
+                    &entry.is_checkpoint,
+                    &serde_json::to_value(&entry.checkpoint_targets)
+                        .map_err(|error| ApiError::Internal(error.to_string()))?,
+                    &entry.gate,
+                ],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
+    }
+    let revision = row.5 + 1;
+    tx.execute(
+        "UPDATE global_cbl_lists SET revision=$2, updated_at=NOW() WHERE id=$1",
+        &[&row.0, &revision],
+    )
+    .await
+    .map_err(db::query_error)?;
+    let mut updated = definition_row(&tx, definition_key, user_id)
+        .await?
+        .ok_or_else(|| ApiError::Internal("Definition vanished during edit".to_string()))?;
+    let entries = entries_for(&tx, row.0).await?;
+    tx.commit().await.map_err(db::query_error)?;
+    updated.5 = revision;
+    Ok(definition_from(updated, entries))
+}
+
+/// Identity-level reconciliation of one definition against the authoritative
+/// user 1 legacy list and recorded conflicts.
+pub async fn reconciliation(
+    state: &Arc<AppState>,
+    definition_key: &str,
+) -> Result<GlobalCblReconciliation, ApiError> {
+    let conn = db::checkout(state).await?;
+    let row = conn
+        .query_opt(
+            "SELECT g.definition_key, g.revision,
+                    COALESCE(r.identity_sequence,''), COALESCE(expected.identity_sequence,''),
+                    (SELECT count(*)::int FROM global_cbl_conflicts c
+                     WHERE c.definition_key=g.definition_key)
+             FROM global_cbl_lists g
+             LEFT JOIN global_cbl_reconciliation r ON r.definition_key=g.definition_key
+             LEFT JOIN LATERAL (
+                 SELECT string_agg(
+                            COALESCE('ext:' || ext.external_identity_id::text,
+                                     'issue:' || e.issue_id::text),
+                            '>' ORDER BY e.position) AS identity_sequence
+                 FROM global_cbl_adoptions a
+                 JOIN custom_cbl_entries e ON e.list_id=a.legacy_list_id
+                 LEFT JOIN LATERAL (
+                     SELECT ei.id AS external_identity_id
+                     FROM issue_external_identity_mappings m
+                     JOIN external_identities ei ON ei.id=m.external_identity_id
+                     WHERE m.issue_id=e.issue_id AND m.status='confirmed'
+                       AND ei.provider='comicvine' AND ei.entity_type='issue'
+                     ORDER BY m.id LIMIT 1
+                 ) ext ON true
+                 WHERE a.global_list_id=g.id
+                   AND a.user_id=(g.provenance_json->>'authoritative_user_id')::integer
+             ) expected ON true
+             WHERE g.definition_key=$1",
+            &[&definition_key],
+        )
+        .await
+        .map_err(db::query_error)?
+        .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
+    let global_sequence: String = row.get(2);
+    let legacy_sequence: String = row.get(3);
+    Ok(GlobalCblReconciliation {
+        definition_key: row.get(0),
+        global_sequence: global_sequence.clone(),
+        authoritative_legacy_sequence: legacy_sequence.clone(),
+        sequences_match: global_sequence == legacy_sequence,
+        conflict_count: row.get(4),
+        revision: row.get(1),
+    })
+}
+
