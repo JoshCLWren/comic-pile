@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import ComicIssueMappingAction from '../../components/ComicIssueMappingAction'
-import { comicVineApi } from '../../services/api-comicvine'
+import { comicVineApi, type MetadataRefreshResponse } from '../../services/api-comicvine'
 import { queryClient } from '../../query/queryClient'
 import { invalidateAfterCoverRefresh } from '../../query/coverRefreshEffects'
 import type { ThreadMaintenanceIssue, ThreadMaintenanceSummary } from '../../types'
@@ -10,7 +10,68 @@ interface QueueMaintenanceIssuesProps {
   maintenance: ThreadMaintenanceSummary
 }
 
-type RefreshState = { status: 'idle' | 'pending' | 'success' | 'error'; message?: string }
+type RefreshState = {
+  status: 'idle' | 'pending' | 'success' | 'error'
+  message?: string
+  /** False when the outcome is terminal and another retry cannot help. */
+  retryable?: boolean
+}
+
+/** Distinguish a completed refresh / absent provider art from a retryable failure. */
+function describeRefresh(result: MetadataRefreshResponse): { message: string; retryable: boolean } {
+  if (result.refreshed) {
+    return {
+      message:
+        'ComicVine metadata refreshed. If this issue still shows no art, the provider has no usable cover and retrying will not add one.',
+      retryable: false,
+    }
+  }
+  switch (result.outcome) {
+    case 'not_confirmed':
+      return {
+        message:
+          'This issue no longer has a confirmed ComicVine identity. Remap it instead of retrying the cover.',
+        retryable: false,
+      }
+    case 'provider_not_configured':
+      return {
+        message: 'ComicVine is not configured here, so a cover retry cannot succeed.',
+        retryable: false,
+      }
+    case 'rate_limited':
+      return {
+        message: result.retry_after_seconds
+          ? `ComicVine asked us to wait ${result.retry_after_seconds}s before retrying.`
+          : 'ComicVine asked us to wait before retrying.',
+        retryable: true,
+      }
+    case 'timeout':
+      return {
+        message: 'ComicVine timed out before answering. You can retry later.',
+        retryable: true,
+      }
+    case 'provider_unavailable':
+      return {
+        message: 'ComicVine is unavailable right now. You can retry later.',
+        retryable: true,
+      }
+    case 'invalid_response':
+      return {
+        message: 'ComicVine returned metadata we could not use. You can retry later.',
+        retryable: true,
+      }
+    case 'persist_failed':
+      return {
+        message: 'ComicVine answered, but the metadata could not be saved. Retry to try again.',
+        retryable: true,
+      }
+    default:
+      return {
+        message: 'ComicVine returned no usable metadata; you can retry later.',
+        retryable: true,
+      }
+  }
+}
 
 /**
  * Direct exact-issue access for the Queue maintenance filters (#6204).
@@ -36,16 +97,10 @@ export default function QueueMaintenanceIssues({
     try {
       const result = await comicVineApi.refreshMetadata(issue.issue_id)
       await invalidateAfterCoverRefresh(queryClient)
-      const message = result.refreshed
-        ? 'ComicVine metadata refreshed; cover status updated.'
-        : result.outcome === 'rate_limited'
-          ? 'ComicVine asked us to wait before retrying.'
-          : result.outcome === 'not_confirmed'
-            ? 'This issue no longer has a confirmed ComicVine identity.'
-            : 'ComicVine returned no usable metadata; you can retry later.'
+      const { message, retryable } = describeRefresh(result)
       setRefresh((prev) => ({
         ...prev,
-        [issue.issue_id]: { status: 'success', message },
+        [issue.issue_id]: { status: 'success', message, retryable },
       }))
     } catch {
       setRefresh((prev) => ({
@@ -53,6 +108,7 @@ export default function QueueMaintenanceIssues({
         [issue.issue_id]: {
           status: 'error',
           message: 'Cover refresh failed. Check your connection and retry.',
+          retryable: true,
         },
       }))
     }
@@ -98,15 +154,17 @@ export default function QueueMaintenanceIssues({
                   </p>
                 </div>
                 {issue.has_confirmed_identity ? (
-                  <button
-                    type="button"
-                    onClick={() => void refreshCover(issue)}
-                    disabled={issueRefresh?.status === 'pending'}
-                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-comic-accent)] transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
-                    data-testid={`queue-maintenance-refresh-${issue.issue_id}`}
-                  >
-                    {issueRefresh?.status === 'pending' ? 'Refreshing…' : 'Retry cover'}
-                  </button>
+                  issueRefresh?.retryable === false ? null : (
+                    <button
+                      type="button"
+                      onClick={() => void refreshCover(issue)}
+                      disabled={issueRefresh?.status === 'pending'}
+                      className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-comic-accent)] transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+                      data-testid={`queue-maintenance-refresh-${issue.issue_id}`}
+                    >
+                      {issueRefresh?.status === 'pending' ? 'Refreshing…' : 'Retry cover'}
+                    </button>
+                  )
                 ) : (
                   <ComicIssueMappingAction
                     issueId={issue.issue_id}
