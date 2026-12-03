@@ -465,8 +465,8 @@ mod tests {
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
              INSERT INTO external_identities \
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES (100, 'comicvine', 'issue', '2001', '{}'::json, now(), now()), \
-                    (101, 'comicvine', 'issue', '2002', '{}'::json, now(), now()); \
+             VALUES (100, 'comicvine', 'issue', '2001', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()), \
+                    (101, 'comicvine', 'issue', '2002', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()); \
              INSERT INTO threads \
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
              VALUES (10, 2, 'Batman', 1, 1, 'active', now(), false, false), \
@@ -509,7 +509,7 @@ mod tests {
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
              INSERT INTO external_identities \
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES (101, 'comicvine', 'issue', '2002', '{}'::json, now(), now()); \
+             VALUES (101, 'comicvine', 'issue', '2002', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()); \
              INSERT INTO threads \
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
              VALUES (10, 2, 'Batman', 1, 1, 'active', now(), false, false); \
@@ -542,8 +542,8 @@ mod tests {
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()); \
              INSERT INTO external_identities \
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES (100, 'comicvine', 'issue', '2001', '{}'::json, now(), now()), \
-                    (101, 'comicvine', 'issue', '2002', '{}'::json, now(), now()); \
+             VALUES (100, 'comicvine', 'issue', '2001', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()), \
+                    (101, 'comicvine', 'issue', '2002', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()); \
              INSERT INTO threads \
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
              VALUES (10, 1, 'Batman', 1, 1, 'active', now(), false, false), \
@@ -671,17 +671,6 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(mapping.authority, "owner_user_1");
-        let correction_result = tx
-            .execute(
-                "UPDATE public.external_identities \
-                 SET metadata_json = (COALESCE(metadata_json, '{}'::json)::jsonb || \
-                     json_build_object($2::text, $3::text)::jsonb)::json, \
-                     updated_at = now() \
-                 WHERE id = $1 AND provider = 'comicvine'",
-                &[&100_i32, &"name", &"Batman (2011) #1"],
-            )
-            .await;
-        println!("correction_result={correction_result:?}");
         apply_trusted_global_correction(&tx, 100, "name", "Batman (2011) #1")
             .await
             .unwrap();
