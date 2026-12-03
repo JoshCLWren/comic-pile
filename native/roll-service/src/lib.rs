@@ -625,10 +625,10 @@ async fn catch_panic(request: Request, next: Next) -> Response {
 /// (#5121).
 async fn runtime_identity(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        "x-comicpile-api-runtime",
-        axum::http::HeaderValue::from_static("rust"),
-    );
+    let value = axum::http::HeaderValue::from_static("rust");
+    response
+        .headers_mut()
+        .insert("x-comicpile-api-runtime", value);
     response
 }
 
