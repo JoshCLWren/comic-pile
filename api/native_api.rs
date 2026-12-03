@@ -2137,7 +2137,10 @@ mod tests {
                     .await
                     .expect("initial cacheable response");
                 assert_eq!(initial.status(), StatusCode::OK);
-                assert_eq!(initial.headers()[header::CACHE_CONTROL], "private, no-cache");
+                assert_eq!(
+                    initial.headers()[header::CACHE_CONTROL],
+                    "private, no-cache"
+                );
                 let validator = initial.headers()[header::ETAG].clone();
                 let mut conditional = request(uri.into(), &access);
                 conditional
@@ -2146,7 +2149,10 @@ mod tests {
                 let unchanged = app().call(conditional).await.expect("conditional response");
                 assert_eq!(unchanged.status(), StatusCode::NOT_MODIFIED);
                 assert_eq!(unchanged.headers()[header::ETAG], validator);
-                assert!(to_bytes(unchanged.into_body(), 4096).await.unwrap().is_empty());
+                assert!(to_bytes(unchanged.into_body(), 4096)
+                    .await
+                    .unwrap()
+                    .is_empty());
 
                 let (status, first, _, text) = call_app(request(uri.into(), &access)).await;
                 assert_eq!(status, StatusCode::OK, "{text}");
@@ -2188,7 +2194,9 @@ mod tests {
                 let other_name = format!("thread-issues-foreign-{}", std::process::id());
                 let (other_access, _, _) = register_session(&other_name).await;
                 let mut foreign = request(uri.into(), &other_access);
-                foreign.headers_mut().insert(header::IF_NONE_MATCH, validator);
+                foreign
+                    .headers_mut()
+                    .insert(header::IF_NONE_MATCH, validator);
                 let denied = app().call(foreign).await.expect("foreign response");
                 assert_eq!(denied.status(), StatusCode::NOT_FOUND);
                 assert_eq!(denied.headers()[header::CACHE_CONTROL], "no-store");

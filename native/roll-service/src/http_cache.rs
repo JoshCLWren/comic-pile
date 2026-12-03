@@ -191,7 +191,10 @@ mod tests {
         assert!(to_bytes(same.into_body(), 1024).await.unwrap().is_empty());
         let changed = apply_response(Policy::Revalidate, &conditional, json(2)).await;
         assert_eq!(changed.status(), StatusCode::OK);
-        assert_ne!(changed.headers()[header::ETAG], first.headers()[header::ETAG]);
+        assert_ne!(
+            changed.headers()[header::ETAG],
+            first.headers()[header::ETAG]
+        );
     }
 
     #[tokio::test]
@@ -249,6 +252,9 @@ mod tests {
             assert_eq!(policy(&Method::GET, path), Policy::NoStore);
         }
         assert_eq!(policy(&Method::PATCH, "/api/v2/issues/2"), Policy::NoStore);
-        assert_eq!(policy(&Method::POST, "/api/v2/issues/cards"), Policy::NoStore);
+        assert_eq!(
+            policy(&Method::POST, "/api/v2/issues/cards"),
+            Policy::NoStore
+        );
     }
 }
