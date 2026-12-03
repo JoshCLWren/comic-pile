@@ -307,11 +307,17 @@ async fn unmapped_filter_matches_any_owned_issue_and_keeps_full_active_count() {
         .as_array()
         .unwrap();
     assert_eq!(affected.len(), 1);
-    assert_eq!(affected[0]["issue_id"].as_i64(), Some(i64::from(read_unmapped_behind)));
+    assert_eq!(
+        affected[0]["issue_id"].as_i64(),
+        Some(i64::from(read_unmapped_behind))
+    );
     assert_eq!(affected[0]["has_confirmed_identity"].as_bool(), Some(false));
     assert_eq!(affected[0]["status"].as_str(), Some("read"));
     // The next unread issue itself is healthy.
-    assert_ne!(affected[0]["issue_id"].as_i64(), Some(i64::from(next_healthy)));
+    assert_ne!(
+        affected[0]["issue_id"].as_i64(),
+        Some(i64::from(next_healthy))
+    );
 }
 
 #[tokio::test]
@@ -341,7 +347,10 @@ async fn missing_cover_filter_distinguishes_mapped_missing_art_from_unmapped() {
 
     // A mapped issue with art is not an unmapped one and does not qualify.
     let healthy = row(&body, "Unmapped Series");
-    assert_eq!(healthy["maintenance"]["unmapped_issue_count"].as_i64(), Some(2));
+    assert_eq!(
+        healthy["maintenance"]["unmapped_issue_count"].as_i64(),
+        Some(2)
+    );
 }
 
 #[tokio::test]
