@@ -473,16 +473,16 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
 
     const gallery = page.getByTestId('reading-list-index-gallery')
     await expect(gallery.getByText('13 saved lists')).toBeVisible()
-    await expect(gallery.locator('ul > li')).toHaveCount(6)
+    await expect(gallery.locator('#reading-list-results > li')).toHaveCount(6)
     await expect(gallery.getByRole('link', { name: /Gotham Noir/ })).toHaveCount(0)
 
     // Search spans the whole owned collection, not only the rendered page.
     await gallery.getByLabel('Search saved Reading Lists by name').fill('gotham')
     await expect(gallery.getByText('1 of 13 lists match')).toBeVisible()
-    await expect(gallery.locator('ul > li')).toHaveCount(1)
+    await expect(gallery.locator('#reading-list-results > li')).toHaveCount(1)
     await gallery.getByRole('button', { name: 'Clear search' }).click()
     await expect(gallery.getByText('13 saved lists')).toBeVisible()
-    await expect(gallery.locator('ul > li')).toHaveCount(6)
+    await expect(gallery.locator('#reading-list-results > li')).toHaveCount(6)
 
     await gallery.getByRole('button', { name: 'Next' }).click()
     await expect(gallery.getByText('Showing 7–12 of 13')).toBeVisible()
@@ -502,7 +502,7 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await expect(hero).toBeVisible()
     await expect(hero.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await expect(hero.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
-    await expect(page.getByRole('link', { name: /Read Batman: No Man's Land #1/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Review Batman: No Man's Land #1/ })).toBeVisible()
 
     // Return through the canonical list index and open the loose CBL by name.
     await page.getByRole('link', { name: 'All Reading Lists' }).click()
