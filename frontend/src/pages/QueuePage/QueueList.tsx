@@ -113,10 +113,14 @@ export function QueueList({
             Show all comics
           </button>
         )}
-        {browseFilter !== 'all' ? null : hasOtherMatches ? (
+        {hasOtherMatches ? (
           <div className="space-y-3 text-left max-w-xl mx-auto">
             <p className="text-sm text-[var(--theme-text-muted)]">
-              Found in completed or removed series:
+              {browseFilter === 'all'
+                ? 'Found in completed or removed series:'
+                : browseFilter === 'unmapped'
+                  ? 'Completed or removed series with unmapped comics:'
+                  : 'Completed or removed series with comics missing a cover:'}
             </p>
             {completedMatches.map((match) => (
               <div key={`completed-${match.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2">
@@ -160,7 +164,9 @@ export function QueueList({
           </div>
         ) : (
           <p className="text-sm text-[var(--theme-text-muted)]">
-            No completed or removed series match this search either.
+            {browseFilter === 'all'
+              ? 'No completed or removed series match this search either.'
+              : 'No completed or removed series match this filter.'}
           </p>
         )}
       </div>

@@ -33,6 +33,7 @@ export interface QueueCompletedSearchResult {
 
 export function useQueueCompletedSearch(
   searchQuery: string,
+  browseFilter: QueueBrowseFilter = 'all',
 ): QueueCompletedSearchResult {
   const { showToast } = useToast()
   const navigate = useNavigate()
@@ -40,24 +41,43 @@ export function useQueueCompletedSearch(
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const completed = useCompletedThreads()
   const { threads: excludedThreads } = useExcludedThreads(true)
+  const isFiltering = browseFilter !== 'all'
+
+  const matchesBrowse = useCallback(
+    (thread: ThreadListItem) => {
+      if (browseFilter === 'unmapped') {
+        return (thread.maintenance?.unmapped_issue_count ?? 0) > 0
+      }
+      if (browseFilter === 'missing_cover') {
+        return (thread.maintenance?.missing_cover_issue_count ?? 0) > 0
+      }
+      return true
+    },
+    [browseFilter],
+  )
+  const matchesTitle = useCallback(
+    (thread: ThreadListItem) =>
+      !isSearching || thread.title.toLowerCase().includes(normalizedSearch),
+    [isSearching, normalizedSearch],
+  )
 
   const completedMatches = useMemo(
     () =>
-      isSearching
+      isSearching || isFiltering
         ? (completed.threads ?? [])
-            .filter((t) => t.title.toLowerCase().includes(normalizedSearch))
+            .filter((t) => matchesTitle(t) && matchesBrowse(t))
             .map((t) => ({ id: t.id, title: t.title, status: 'completed' as const }))
         : [],
-    [completed.threads, isSearching, normalizedSearch],
+    [completed.threads, isFiltering, isSearching, matchesBrowse, matchesTitle],
   )
   const excludedMatches = useMemo(
     () =>
-      isSearching
+      isSearching || isFiltering
         ? (excludedThreads ?? [])
-            .filter((t) => t.title.toLowerCase().includes(normalizedSearch))
+            .filter((t) => matchesTitle(t) && matchesBrowse(t))
             .map((t) => ({ id: t.id, title: t.title, status: 'excluded' as const }))
         : [],
-    [excludedThreads, isSearching, normalizedSearch],
+    [excludedThreads, isFiltering, isSearching, matchesBrowse, matchesTitle],
   )
 
   const handleRestoreCompletedSeries = useCallback(async (threadId: number) => {

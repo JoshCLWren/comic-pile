@@ -91,9 +91,10 @@ export default function QueuePage() {
   // "still fetching" apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
 
-  // Completed/excluded collections have no maintenance projection, so a
-  // maintenance filter must not advertise matches it cannot verify (#6204).
-  const completedSearch = useQueueCompletedSearch(isFiltering ? '' : searchQuery)
+  // Completed/excluded rows carry the same maintenance counts from the native
+  // list projection, so a maintenance filter keeps their title search active and
+  // only surfaces series whose stored counts match the active issue filter (#6204).
+  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
   const actions = useQueueThreadActions({})
 
