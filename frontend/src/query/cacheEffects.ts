@@ -548,7 +548,6 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
   ])
 }
 
-
 /**
  * Refresh every surface an undo (or session restore) rewrites (#3194).
  *

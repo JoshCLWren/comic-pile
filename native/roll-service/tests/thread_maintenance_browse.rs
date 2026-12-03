@@ -138,7 +138,8 @@ async fn seed_thread(ctx: &Ctx, title: &str, queue_position: i32) -> i32 {
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status,
                                   manual_creator_credits, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 0, $3, 'active', '[]'::json, false, false, false, NOW())
+             VALUES ($1, $2, 0, $3, 'active', '[]'::json, false, false, false,
+                     NOW() - make_interval(mins => $3))
              RETURNING id",
             &[&ctx.user_id, &title, &queue_position],
         )
@@ -389,30 +390,19 @@ async fn cursor_is_bound_to_the_applied_browse_filter() {
 async fn each_browse_filter_combines_with_search_and_sort_across_pages() {
     let ctx = setup("browse-combined").await;
     seed_fixture(&ctx).await;
-    // Distinct timestamps make the created cursor deterministic.
-    for (title, seconds_ago) in [
-        ("Unmapped Series", 40),
-        ("Mapped Missing Art", 30),
-        ("Mixed Needle", 20),
-    ] {
-        let offset = format!("{seconds_ago} seconds");
-        ctx.state
-            .pool
-            .get()
-            .await
-            .unwrap()
-            .execute(
-                "UPDATE threads SET created_at = NOW() - $2::interval WHERE title = $1",
-                &[&title, &offset],
-            )
-            .await
-            .unwrap();
-    }
 
     let cases: [(&str, &str, Vec<&str>); 6] = [
-        ("unmapped", "position", vec!["Unmapped Series", "Mixed Needle"]),
+        (
+            "unmapped",
+            "position",
+            vec!["Unmapped Series", "Mixed Needle"],
+        ),
         ("unmapped", "title", vec!["Mixed Needle", "Unmapped Series"]),
-        ("unmapped", "created", vec!["Mixed Needle", "Unmapped Series"]),
+        (
+            "unmapped",
+            "created",
+            vec!["Unmapped Series", "Mixed Needle"],
+        ),
         (
             "missing_cover",
             "position",
@@ -426,7 +416,7 @@ async fn each_browse_filter_combines_with_search_and_sort_across_pages() {
         (
             "missing_cover",
             "created",
-            vec!["Mixed Needle", "Mapped Missing Art", "Unmapped Series"],
+            vec!["Unmapped Series", "Mapped Missing Art", "Mixed Needle"],
         ),
     ];
     for (browse, sort, expected) in cases {
@@ -437,9 +427,8 @@ async fn each_browse_filter_combines_with_search_and_sort_across_pages() {
                 .as_deref()
                 .map(|value| format!("&page_token={value}"))
                 .unwrap_or_default();
-            let path = format!(
-                "/api/v2/threads?browse={browse}&search=i&sort={sort}&page_size=1{cursor}"
-            );
+            let path =
+                format!("/api/v2/threads?browse={browse}&search=i&sort={sort}&page_size=1{cursor}");
             let (status, body) = call(&ctx, &path).await;
             assert_eq!(status, StatusCode::OK, "{sort}/{browse}: {body:?}");
             assert_eq!(
