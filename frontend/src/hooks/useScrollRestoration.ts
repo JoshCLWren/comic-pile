@@ -46,7 +46,7 @@ function decodeStoredPosition(value: JsonValue): StoredPosition | null {
 }
 
 /** Parse the persisted boundary value into validated per-path positions. */
-function decodeScrollPositions(value: JsonValue): ScrollPositions {
+function decodeScrollPositions(value: JsonValue) {
   if (!isObject(value)) return {}
   const store: ScrollPositions = {}
   for (const [path, entry] of Object.entries(value)) {

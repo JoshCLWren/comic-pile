@@ -17,8 +17,14 @@ type RefreshState = {
   retryable?: boolean
 }
 
+/** Outcome-specific guidance for one explicit cover refresh. */
+interface RefreshDescription {
+  message: string
+  retryable: boolean
+}
+
 /** Distinguish a completed refresh / absent provider art from a retryable failure. */
-function describeRefresh(result: MetadataRefreshResponse): { message: string; retryable: boolean } {
+function describeRefresh(result: MetadataRefreshResponse): RefreshDescription {
   if (result.refreshed) {
     return {
       message:
