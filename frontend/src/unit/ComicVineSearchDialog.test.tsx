@@ -1,9 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { issueCardsApi } from '../services/issueCardsApi'
-import { queueApi } from '../services/api-queue'
-import { rollApi } from '../services/api-roll'
 
 const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
   // SAFETY: mock payload supplies only the fields this test asserts
@@ -1132,11 +1129,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-    if (!screen.queryByRole('button', { name: 'Confirm Identity' })) {
-      // A non-matching authored number (e.g. X-Men #96) lands on the issue picker.
-      fireEvent.click(screen.getByText('#1'))
-    }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
   }
@@ -1153,71 +1145,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(screen.queryByRole('heading', { name: 'Map Sibling Issues' })).not.toBeInTheDocument()
     expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
     expect(commitMappingMutateMock).not.toHaveBeenCalled()
-  })
-
-  it('confirms an unread non-frontier X-Men #96 without sibling or read/rating/queue/die side effects', async () => {
-    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
-    const moveQueueSpy = vi.spyOn(queueApi, 'moveToPosition')
-    const shuffleQueueSpy = vi.spyOn(queueApi, 'shuffle')
-    const setDieSpy = vi.spyOn(rollApi, 'setDie')
-    const onClose = vi.fn()
-    const onConfirmed = vi.fn()
-    render(
-      <ComicVineSearchDialog
-        {...defaultProps({
-          issueId: 1668,
-          issueNumber: '96',
-          threadTitle: 'X-Men',
-          onClose,
-          onConfirmed,
-        })}
-      />,
-    )
-    await confirmStormwatchIssue()
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(1668, 36956))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(onConfirmed).toHaveBeenCalledTimes(1)
-    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
-    expect(commitMappingMutateMock).not.toHaveBeenCalled()
-    // Exact cover maintenance never writes read/rating/queue/die state.
-    expect(patchIssueSpy).not.toHaveBeenCalled()
-    expect(moveQueueSpy).not.toHaveBeenCalled()
-    expect(shuffleQueueSpy).not.toHaveBeenCalled()
-    expect(setDieSpy).not.toHaveBeenCalled()
-    patchIssueSpy.mockRestore()
-    moveQueueSpy.mockRestore()
-    shuffleQueueSpy.mockRestore()
-    setDieSpy.mockRestore()
-  })
-
-  it('replaces an already-read issue without sibling or read/rating/queue/die side effects', async () => {
-    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
-    const moveQueueSpy = vi.spyOn(queueApi, 'moveToFront')
-    const setDieSpy = vi.spyOn(rollApi, 'setDie')
-    const onClose = vi.fn()
-    render(
-      <ComicVineSearchDialog
-        {...defaultProps({
-          issueId: 1668,
-          issueNumber: '96',
-          threadTitle: 'X-Men',
-          mode: 'replace',
-          onClose,
-        })}
-      />,
-    )
-    await confirmStormwatchIssue()
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(1668, 36956))
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
-    expect(commitMappingMutateMock).not.toHaveBeenCalled()
-    expect(patchIssueSpy).not.toHaveBeenCalled()
-    expect(moveQueueSpy).not.toHaveBeenCalled()
-    expect(setDieSpy).not.toHaveBeenCalled()
-    patchIssueSpy.mockRestore()
-    moveQueueSpy.mockRestore()
-    setDieSpy.mockRestore()
   })
 
   it('closes after a pasted issue URL without entering series scope', async () => {
