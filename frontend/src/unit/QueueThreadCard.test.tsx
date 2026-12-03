@@ -19,6 +19,20 @@ vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({
   ),
 }))
 
+vi.mock('../components/ComicIssueMappingAction', () => ({
+  default: ({ issueId, issueNumber }: { issueId: number; issueNumber: string }) => (
+    <button type="button" data-testid={`mock-map-issue-${issueId}`}>
+      Map #{issueNumber}
+    </button>
+  ),
+}))
+
+vi.mock('../services/api-comicvine', () => ({
+  comicVineApi: {
+    refreshMetadata: vi.fn().mockResolvedValue({ outcome: 'complete' }),
+  },
+}))
+
 vi.mock('../components/MarqueeTitle', () => ({
   MarqueeTitle: ({ title }: { title: string }) => <span data-testid="mock-marquee">{title}</span>,
 }))
@@ -186,6 +200,51 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('button', { name: 'Hide issue actions' })).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByRole('button', { name: 'Hide issue actions' }))
     expect(screen.queryByTestId('mock-queue-next-issue')).not.toBeInTheDocument()
+  })
+
+  it('shows the truthful maintenance count and direct rows without opening Thread', async () => {
+    const user = userEvent.setup()
+    const onCardClick = vi.fn()
+    const thread = createMockThread({
+      title: 'Stormwatch Vol. 1',
+      maintenance: {
+        unmapped_issue_count: 1,
+        mapped_missing_cover_count: 1,
+        missing_cover_issue_count: 2,
+        affected_issue_count: 2,
+        affected_issues: [
+          {
+            issue_id: 41,
+            issue_number: '3',
+            status: 'read',
+            has_confirmed_identity: false,
+            cover_image_url: null,
+          },
+          {
+            issue_id: 42,
+            issue_number: '4',
+            status: 'unread',
+            has_confirmed_identity: true,
+            cover_image_url: null,
+          },
+        ],
+        affected_issue_limit_reached: false,
+      },
+    })
+    renderCard(thread, { onCardClick })
+
+    const toggle = screen.getByRole('button', { name: 'Show 2 matching comics' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+
+    expect(onCardClick).not.toHaveBeenCalled()
+    expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent(
+      '2 matching issues',
+    )
+    expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
+    expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-map-issue-41')).toHaveTextContent('Map #3')
+    expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
   })
 
   it('keeps exact-issue manual actions discoverable on a blocked series', () => {
