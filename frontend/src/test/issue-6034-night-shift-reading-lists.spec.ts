@@ -1,5 +1,7 @@
 /**
- * Issue #6034 browser evidence for the canonical Reading Lists presentation.
+ * Issue #6034 browser evidence for the canonical Reading Lists presentation,
+ * extended by #6198 so the toolbar destination can reach every saved list,
+ * not only the bounded first page of reader projections.
  *
  * Uses deterministic API fixtures at the HTTP boundary and real provider cover
  * URL strings from the issue-card read model. No data is seeded into a shared
@@ -29,7 +31,7 @@ const VIEWPORTS = [
   { name: 'narrow-320', width: 320, height: 700 },
 ] as const
 
-type Scenario = 'populated' | 'empty'
+type Scenario = 'populated' | 'empty' | 'overflow'
 
 const CBL_SOURCE = {
   id: 77,
@@ -148,6 +150,31 @@ const CBL_GRAPH = {
   cycle_errors: [],
 }
 
+/**
+ * #6198: thirteen owned lists with the in-progress strict and loose lists
+ * deliberately beyond the six-reader first page. Ids are canonical and unique
+ * so the browser can prove the exact list opened instead of a plan substitute.
+ */
+const OVERFLOW_LISTS = [
+  { id: 301, name: 'Absolute Batman', mode: 'loose' },
+  { id: 302, name: 'Action Comics Rebirth', mode: 'strict' },
+  { id: 303, name: 'Unattached Manual List', mode: 'loose' },
+  { id: 304, name: 'Empty List', mode: 'strict' },
+  { id: 305, name: 'Adopted CBL Alpha', mode: 'strict' },
+  { id: 306, name: 'Adopted CBL Beta', mode: 'loose' },
+  { id: 307, name: 'Gotham Noir', mode: 'strict' },
+  { id: 308, name: 'Hellboy Omnibus', mode: 'loose' },
+  { id: 309, name: 'Completed Saga', mode: 'loose' },
+  { id: 310, name: 'Archive List 10', mode: 'loose' },
+  { id: 311, name: 'Archive List 11', mode: 'loose' },
+  { id: 312, name: 'Archive List 12', mode: 'loose' },
+  { id: 313, name: 'Archive List 13', mode: 'loose' },
+] as const satisfies readonly { id: number; name: string; mode: 'strict' | 'loose' }[]
+
+function overflowMode(listId: number, fallback: 'strict' | 'loose'): 'strict' | 'loose' {
+  return OVERFLOW_LISTS.find((list) => list.id === listId)?.mode ?? fallback
+}
+
 const CARDS = [
   {
     issue_id: 10, thread_id: 101, thread_title: 'Justice League International', issue_number: '1',
@@ -195,6 +222,67 @@ function detail(listId: number, mode: 'strict' | 'loose') {
 }
 
 function reader(listId: number, mode: 'strict' | 'loose') {
+  const overflow = OVERFLOW_LISTS.find((list) => list.id === listId)
+  if (overflow) {
+    if (listId === 307) {
+      return {
+        list_id: listId,
+        name: overflow.name,
+        mode: 'strict',
+        entries: [
+          {
+            id: 1, position: 1, issue_id: 10, thread_id: 101, series_name: 'Gotham Central',
+            issue_number: '1', status: 'read', gate: 'none', skipped: false, is_checkpoint: false,
+            availability: 'read', checkpoint_target_issue_ids: [],
+          },
+          {
+            id: 2, position: 2, issue_id: 20, thread_id: 102, series_name: "Batman: No Man's Land",
+            issue_number: '1', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false,
+            availability: 'blocked', checkpoint_target_issue_ids: [],
+            explanation: {
+              is_blocked: true,
+              blocking_reasons: ['Strict order in this list: waiting on Gotham Central #1'],
+              blocking_dependencies: [],
+            },
+          },
+        ],
+      }
+    }
+    if (listId === 308) {
+      return {
+        list_id: listId,
+        name: overflow.name,
+        mode: 'loose',
+        entries: [
+          {
+            id: 1, position: 1, issue_id: 40, thread_id: 104, series_name: 'Hellboy: Seed of Destruction',
+            issue_number: '1', status: 'read', gate: 'none', skipped: false, is_checkpoint: false,
+            availability: 'read', checkpoint_target_issue_ids: [],
+          },
+          {
+            id: 2, position: 2, issue_id: 50, thread_id: 105, series_name: 'B.P.R.D.: Hollow Earth',
+            issue_number: '1', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false,
+            availability: 'available', checkpoint_target_issue_ids: [],
+          },
+        ],
+      }
+    }
+    if (listId === 309) {
+      return {
+        list_id: listId,
+        name: overflow.name,
+        mode: 'loose',
+        entries: [
+          {
+            id: 1, position: 1, issue_id: 30, thread_id: 103, series_name: 'Fantastic Four',
+            issue_number: '1', status: 'read', gate: 'none', skipped: false, is_checkpoint: false,
+            availability: 'read', checkpoint_target_issue_ids: [],
+          },
+        ],
+      }
+    }
+    return { list_id: listId, name: overflow.name, mode: overflow.mode, entries: [] }
+  }
   const entries = [
     {
       id: 1, position: 1, issue_id: 10, thread_id: 101, series_name: 'Justice League International',
@@ -256,15 +344,24 @@ async function mockApis(page: Page, scenario: Scenario) {
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
       const listId = Number(readerMatch[1])
-      return json(reader(listId, listId === 7 ? 'strict' : 'loose'))
+      return json(reader(listId, overflowMode(listId, listId === 7 ? 'strict' : 'loose')))
     }
     const detailMatch = path.match(/\/reading-lists\/(\d+)$/)
     if (detailMatch && request.method() === 'GET') {
       const listId = Number(detailMatch[1])
-      return json(detail(listId, listId === 7 ? 'strict' : 'loose'))
+      return json(detail(listId, overflowMode(listId, listId === 7 ? 'strict' : 'loose')))
     }
     if (path.endsWith('/reading-lists')) {
-      return json(scenario === 'empty' ? [] : [
+      if (scenario === 'empty') return json([])
+      if (scenario === 'overflow') {
+        return json(OVERFLOW_LISTS.map((list) => ({
+          ...list,
+          description: null,
+          issue_count: list.id === 307 || list.id === 308 ? 2 : list.id === 309 ? 1 : 0,
+          updated_at: '2026-12-03T00:00:00Z',
+        })))
+      }
+      return json([
         { id: 7, name: 'Justice League International / Europe', description: 'Strict Justice League sequence', mode: 'strict', issue_count: 3, updated_at: '2026-11-29T00:00:00Z' },
         { id: 8, name: 'Fantastic Four · Early Years', description: null, mode: 'loose', issue_count: 3, updated_at: '2026-11-29T00:00:00Z' },
       ])
