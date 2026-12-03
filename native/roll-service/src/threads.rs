@@ -20,7 +20,11 @@
 use axum::http::StatusCode;
 
 use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState,
+    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, threads_maintenance,
+    threads_maintenance::{
+        build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary, MAINTENANCE_ISSUE_LIMIT,
+    },
+    ApiError, AppState,
 };
 use axum::{
     extract::{Query, State},
@@ -112,6 +116,10 @@ pub struct ThreadListItem {
     /// cover. Null when the series has no confirmed issue cover.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub series_cover_image_url: Option<String>,
+    /// Issue-level unmapped/missing-cover counts and bounded direct-access
+    /// rows for the maintenance browse filters (#6204).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<ThreadMaintenanceSummary>,
 }
 
 /// Paginated reader threads collection.
@@ -154,6 +162,8 @@ pub struct ThreadListQuery {
     pub sort: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
+    /// Issue-level maintenance filter: `all`, `unmapped`, or `missing_cover`.
+    pub browse: Option<String>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
     pub collection_id: Option<String>,
 }
@@ -162,6 +172,7 @@ pub struct ThreadListQuery {
 struct QueueCursor {
     sort: String,
     search: String,
+    browse: QueueBrowseFilter,
     values: Vec<String>,
 }
 
@@ -278,6 +289,10 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
     payload.insert("sort", Value::String(cursor.sort.clone()));
     payload.insert("search", Value::String(cursor.search.clone()));
     payload.insert(
+        "browse",
+        Value::String(cursor.browse.as_str().to_string()),
+    );
+    payload.insert(
         "values",
         Value::Array(
             cursor
@@ -291,7 +306,12 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
 }
 
-fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, ApiError> {
+fn decode_cursor(
+    token: &str,
+    sort: &str,
+    search: &str,
+    browse: QueueBrowseFilter,
+) -> Result<QueueCursor, ApiError> {
     let invalid = || bad_request("Invalid Queue page token");
     let padded = token.trim_end_matches('=');
     let raw = URL_SAFE_NO_PAD.decode(padded).map_err(|e| {
@@ -1149,219 +1169,6 @@ struct PagePayload {
     filtered_count: i32,
     list_names: Vec<ListName>,
     rows: Vec<PageRow>,
-}
-
-const THREADS_SQL_PREFIX: &str = r#"
-WITH auth AS (
-    SELECT u.id AS user_id,
-           COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) AS password_epoch,
-           EXISTS(SELECT 1 FROM revoked_tokens r WHERE r.jti = $2) AS revoked
-    FROM users u
-    WHERE u.username = $1
-    LIMIT 1
-),
-me AS (
-    SELECT COALESCE($6::int, (SELECT user_id FROM auth WHERE NOT revoked AND password_epoch <= $3)) AS user_id
-),
-ranked AS (
-    SELECT t.id,
-           row_number() OVER (ORDER BY {blocked}, t.queue_position, t.id)::int AS display_position
-    FROM threads t
-    JOIN me ON t.user_id = me.user_id
-    WHERE t.status = 'active'
-      {queue_membership}
-),
-page AS (
-    SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
-           t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
-           t.manual_creator_credits,
-           r.display_position,
-           row_number() OVER (ORDER BY {order})::int AS page_ord,
-           CASE WHEN t.total_issues IS NOT NULL
-                THEN (SELECT count(*)::int FROM issues i
-                      WHERE i.thread_id = t.id AND i.status = 'unread')
-                ELSE t.issues_remaining END AS issues_remaining,
-           (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id) AS next_issue_number
-    FROM threads t
-    JOIN me ON t.user_id = me.user_id
-    JOIN ranked r ON r.id = t.id
-    WHERE t.status = 'active'
-      AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
-      {cursor}
-      {queue_membership}
-    ORDER BY page_ord
-    LIMIT $5
-),
-health AS (
-    SELECT p.id AS thread_id,
-           COALESCE(state.tracked_issue_count, 0)::int AS tracked_issue_count,
-           COALESCE(state.confirmed_issue_count, 0)::int AS confirmed_issue_count,
-           COALESCE(state.needs_mapping_count, 0)::int AS needs_mapping_count,
-           COALESCE(state.needs_review_count, 0)::int AS needs_review_count,
-           COALESCE(state.metadata_missing_count, 0)::int AS metadata_missing_count
-    FROM page p
-    LEFT JOIN (
-        SELECT thread_state.thread_id,
-               count(*)::int AS tracked_issue_count,
-               (count(*) FILTER (WHERE thread_state.confirmed_count > 0))::int
-                   AS confirmed_issue_count,
-               (count(*) FILTER (WHERE thread_state.confirmed_count = 0))::int
-                   AS needs_mapping_count,
-               (count(*) FILTER (WHERE thread_state.confirmed_count > 1))::int
-                   AS needs_review_count,
-               (count(*) FILTER (WHERE thread_state.metadata_missing_count > 0))::int
-                   AS metadata_missing_count
-        FROM (
-            SELECT i.id, i.thread_id,
-                   count(ei.id) AS confirmed_count,
-                   count(ei.id) FILTER (
-                       WHERE COALESCE(ei.metadata_json->>'issue_number', '') = ''
-                          OR COALESCE(ei.metadata_json->'volume'->>'name',
-                                      ei.metadata_json->>'volume_name', '') = ''
-                   ) AS metadata_missing_count
-            FROM issues i
-            LEFT JOIN issue_external_identity_mappings m
-                   ON m.issue_id = i.id AND m.status = 'confirmed'
-            LEFT JOIN external_identities ei
-                   ON ei.id = m.external_identity_id AND ei.provider = 'comicvine'
-            WHERE i.thread_id IN (SELECT id FROM page WHERE total_issues IS NOT NULL)
-            GROUP BY i.id, i.thread_id
-        ) thread_state
-        GROUP BY thread_state.thread_id
-    ) state ON state.thread_id = p.id
-    WHERE p.total_issues IS NOT NULL
-),
--- One representative cover per page thread, computed set-based in one
--- statement. Each issue first takes the same mapping the issue card uses
--- (confirmed only, then confidence, updated_at and mapping id), so issue
--- actions and Queue never disagree. The thread then takes the next unread
--- issue's cover, falling back to the first covered issue by position.
--- Only ComicVine confirmed mappings expose covers, matching issue_service.rs.
-issue_cover AS (
-    SELECT DISTINCT ON (i.id)
-           i.id AS issue_id, i.thread_id, i.position,
-           COALESCE(
-               NULLIF(BTRIM(ei.metadata_json->>'image_url'), ''),
-               NULLIF(BTRIM(ei.metadata_json->>'primary_image'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,original_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,super_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,screen_large_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,medium_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,screen_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,small_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,thumb_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,tiny_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,icon_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,original_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,super_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,screen_large_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,medium_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,screen_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,small_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,thumb_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,tiny_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,icon_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,primary_image}'), ''),
-               NULLIF(BTRIM(ei.metadata_json->>'cover_image_url'), '')
-           ) AS cover_url
-    FROM page p
-    JOIN issues i ON i.thread_id = p.id
-    JOIN issue_external_identity_mappings m
-        ON m.issue_id = i.id AND m.status = 'confirmed'
-    JOIN external_identities ei
-        ON ei.id = m.external_identity_id
-       AND ei.entity_type = 'issue'
-       AND lower(ei.provider) IN ('comicvine', 'comic_vine')
-    ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
-),
-series_cover AS (
-    SELECT DISTINCT ON (ic.thread_id) ic.thread_id, ic.cover_url
-    FROM issue_cover ic
-    JOIN page p ON p.id = ic.thread_id
-    WHERE ic.cover_url IS NOT NULL
-    ORDER BY ic.thread_id,
-             COALESCE(ic.issue_id = p.next_unread_issue_id, false) DESC,
-             ic.position,
-             ic.issue_id
-)
-SELECT json_build_object(
-    'auth', (SELECT json_build_object(
-        'password_epoch', password_epoch,
-        'revoked', revoked
-    ) FROM auth),
-    'active_count', (SELECT count(*)::int FROM threads t
-                     JOIN me ON t.user_id = me.user_id
-                     WHERE t.status = 'active' AND t.queue_position >= 1),
-    'filtered_count', (SELECT count(*)::int FROM threads t
-                       JOIN me ON t.user_id = me.user_id
-                       WHERE t.status = 'active' AND t.queue_position >= 1
-                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')),
-    'list_names', COALESCE((
-        SELECT json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.id)
-        FROM custom_cbl_lists l
-        JOIN me ON l.user_id = me.user_id
-    ), '[]'::json),
-    'rows', COALESCE((
-        SELECT json_agg(json_build_object(
-            'id', p.id,
-            'title', p.title,
-            'issues_remaining', p.issues_remaining,
-            'queue_position', p.display_position,
-            'stored_position', p.queue_position,
-            'status', p.status,
-            'last_activity_at', {activity_timestamp},
-            'is_blocked', p.is_blocked,
-            'total_issues', p.total_issues,
-            'next_issue_number', p.next_issue_number,
-            'series_cover_image_url', cov.cover_url,
-            'notes', p.notes,
-            'created_at', {created_timestamp},
-            'manual_creator_credits', p.manual_creator_credits,
-            'tags', COALESCE((
-                SELECT json_agg(json_build_object(
-                    'id', tg.id,
-                    'name', tg.name,
-                    'normalized_name', tg.normalized_name,
-                    'scope', tg.scope,
-                    'owner_user_id', tg.owner_user_id,
-                    'color', tg.color,
-                    'created_at', {tag_created_timestamp},
-                    'updated_at', {tag_updated_timestamp}
-                ) ORDER BY tg.scope DESC, tg.normalized_name, ta.target_type)
-                FROM tag_assignments ta
-                JOIN tags tg ON tg.id = ta.tag_id
-                WHERE ta.target_type = 'Thread' AND ta.target_id = p.id
-                  AND (tg.scope = 'global'
-                       OR tg.owner_user_id = (SELECT user_id FROM me))
-            ), '[]'::json),
-            'series_documents', COALESCE((
-                SELECT json_agg(ei.metadata_json ORDER BY m.confidence DESC NULLS LAST, ei.id)
-                FROM thread_external_series_mappings m
-                JOIN external_identities ei ON ei.id = m.external_identity_id
-                WHERE m.thread_id = p.id AND m.status = 'confirmed'
-            ), '[]'::json),
-            'health', (SELECT json_build_object(
-                'tracked_issue_count', h.tracked_issue_count,
-                'confirmed_issue_count', h.confirmed_issue_count,
-                'needs_mapping_count', h.needs_mapping_count,
-                'needs_review_count', h.needs_review_count,
-                'metadata_missing_count', h.metadata_missing_count
-            ) FROM health h WHERE h.thread_id = p.id)
-        ) ORDER BY p.page_ord)
-        FROM page p
-        LEFT JOIN series_cover cov ON cov.thread_id = p.id
-    ), '[]'::json)
-)::text
-"#;
-
-fn iso_timestamp(column: &str) -> String {
-    format!(
-        "CASE WHEN {column} IS NULL THEN NULL \
-         WHEN date_trunc('second', {column}) = {column} \
-         THEN to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
-         ELSE to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END"
-    )
 }
 
 #[allow(clippy::too_many_arguments)]
