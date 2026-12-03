@@ -268,7 +268,8 @@ pub async fn record_conflict(
     tx.execute(
         "INSERT INTO public.comicvine_mapping_conflicts \
             (scope, alias_key, reason, resolution, evidence_json) \
-         VALUES ($1, $2, $3, 'unresolved', jsonb_build_object('external_id', $4, 'user_id', $5)) \
+         VALUES ($1, $2, $3, 'unresolved', \
+                 jsonb_build_object('external_id', $4::text, 'user_id', $5::int)) \
          ON CONFLICT (scope, alias_key, reason) DO UPDATE \
          SET evidence_json = public.comicvine_mapping_conflicts.evidence_json || EXCLUDED.evidence_json, \
              updated_at = now()",
