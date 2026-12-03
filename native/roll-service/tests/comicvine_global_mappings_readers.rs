@@ -18,10 +18,6 @@ async fn state() -> (
     (state, guard)
 }
 
-fn batman_alias() -> String {
-    alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"))
-}
-
 #[tokio::test]
     async fn two_readers_reuse_one_canonical_identity_without_library_leakage() {
         let (state, _guard) = state().await;
@@ -38,8 +34,8 @@ fn batman_alias() -> String {
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
              VALUES (10, 1, 'Batman', 1, 1, 'active', now(), false, false), \
                     (11, 2, 'Batman', 1, 1, 'active', now(), false, false); \
-             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at, rating) \
-             VALUES (20, 10, '1', 1, 'read', now(), 5), (21, 11, '1', 1, 'unread', now(), NULL); \
+             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+             VALUES (20, 10, '1', 1, 'read', now()), (21, 11, '1', 1, 'unread', now()); \
              INSERT INTO issue_external_identity_mappings \
                 (id, issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
              VALUES (30, 20, 100, 'confirmed', 'owner', '{}'::json, now(), now()), \
@@ -54,7 +50,8 @@ fn batman_alias() -> String {
             tx.commit().await.unwrap();
         }
         let tx = conn.transaction().await.unwrap();
-        let resolved = resolve_by_alias(&tx, Scope::Issue, &batman_alias())
+        let alias = alias_key(Scope::Issue, "Batman", None, None, Some("1"));
+        let resolved = resolve_by_alias(&tx, Scope::Issue, &alias)
             .await
             .unwrap()
             .expect("shared alias");
@@ -109,7 +106,7 @@ fn batman_alias() -> String {
             "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
              INSERT INTO external_identities \
                 (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
-             VALUES (100, 'comicvine', 'series', '4050-9', \
+             VALUES (100, 'comicvine', 'series', '9', \
                      'https://comicvine.gamespot.com/volume/4050-9/', '{}'::json, now(), now()); \
              INSERT INTO threads \
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked, total_issues) \
