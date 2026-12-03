@@ -44,10 +44,18 @@ import { useQueueModals as useQueueModalsHook } from './useQueueModals'
  */
 export default function QueuePage() {
   const { showToast } = useToast()
-  const { sortBy, searchQuery, setSortBy, setSearchQuery } = useQueueBrowseState()
+  const {
+    sortBy,
+    searchQuery,
+    browseFilter,
+    setSortBy,
+    setSearchQuery,
+    setBrowseFilter,
+  } = useQueueBrowseState()
   const isSearching = searchQuery.trim() !== ''
+  const isFiltering = browseFilter !== 'all'
 
-  const queueLoader = useQueueThreads(searchQuery, sortBy)
+  const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter)
   const {
     data: threads,
     isPending,
@@ -185,6 +193,8 @@ export default function QueuePage() {
           bulkMapDisabled={bulkMapping.bulkMapDisabled}
           sortBy={sortBy}
           onSortChange={setSortBy}
+          browseFilter={browseFilter}
+          onBrowseFilterChange={setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />
@@ -211,7 +221,9 @@ export default function QueuePage() {
           activeCount={authoritativeActiveCount}
           reorderError={actions.reorderError}
           renderItem={renderThreadCard}
-          isSearching={isSearching}
+          isSearching={isSearching || isFiltering}
+          browseFilter={browseFilter}
+          onClearBrowseFilter={() => setBrowseFilter('all')}
           sentinelRef={sentinelRef}
           hasNextPage={!!nextPageToken}
           isLoading={queueListLoading}

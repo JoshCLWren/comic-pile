@@ -124,15 +124,17 @@ export function queueThreadsQueryOptions(
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
+ * @param browse - Issue-level maintenance filter (`all`, `unmapped`, `missing_cover`).
  */
 export function useQueueThreads(
   searchTerm?: string,
   sort: QueueSortBy = 'position',
   threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
+  browse: QueueBrowseFilter = 'all',
 ) {
   const location = useLocation()
   const query = useInfiniteCollection<ThreadListItem, ThreadListResponse>({
-    ...queueThreadsQueryOptions(searchTerm, sort, threadsList),
+    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse),
     retry: false,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: 'always',

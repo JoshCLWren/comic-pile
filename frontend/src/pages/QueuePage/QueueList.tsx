@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { ThreadListItem } from '../../types'
+import type { QueueBrowseFilter, ThreadListItem } from '../../types'
 import { BREAKPOINTS, useMatchMedia, useResponsive } from '../../utils/responsive'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
@@ -20,6 +20,9 @@ interface QueueListProps {
   reorderError: string | null
   renderItem: (thread: ThreadListItem, index: number) => ReactNode
   isSearching: boolean
+  /** Active issue-level maintenance filter, if any (#6204). */
+  browseFilter?: QueueBrowseFilter
+  onClearBrowseFilter?: () => void
   sentinelRef: React.Ref<HTMLDivElement>
   hasNextPage: boolean
   isLoading?: boolean
@@ -55,6 +58,8 @@ export function QueueList({
   reorderError,
   renderItem,
   isSearching,
+  browseFilter = 'all',
+  onClearBrowseFilter,
   sentinelRef,
   hasNextPage,
   useVirtualizer,
@@ -90,9 +95,24 @@ export function QueueList({
 
   if (isSearching && filteredThreads.length === 0) {
     const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
+    const filterCopy =
+      browseFilter === 'unmapped'
+        ? 'No active series have unmapped comics.'
+        : browseFilter === 'missing_cover'
+          ? 'No active series have comics missing a cover.'
+          : 'No active series match your search.'
     return (
       <div className="text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
-        <p>No active series match your search.</p>
+        <p>{filterCopy}</p>
+        {browseFilter !== 'all' && onClearBrowseFilter && (
+          <button
+            type="button"
+            onClick={onClearBrowseFilter}
+            className="action-quiet min-h-11 rounded-lg px-4 text-xs font-black uppercase tracking-widest"
+          >
+            Show all comics
+          </button>
+        )}
         {hasOtherMatches ? (
           <div className="space-y-3 text-left max-w-xl mx-auto">
             <p className="text-sm text-[var(--theme-text-muted)]">
