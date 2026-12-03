@@ -465,7 +465,7 @@ test.describe('Issue #6035: Night Shift discovery redesign', () => {
     await expect(page).toHaveURL(/keys=creator%3A7(%2C|,)creator%3A12/)
     await capture(page, 'creators-detail-return-desktop.png')
 
-    await page.getByRole('link', { name: 'Creators' }).click()
+    await page.getByRole('link', { name: 'Creators', exact: true }).click()
     await expect(page.getByText('2 of 4 selected for comparison')).toBeVisible()
     await expect(page.getByRole('checkbox', { name: 'Select Brian K. Vaughan for comparison' })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: 'Select Steve McNiven for comparison' })).toBeChecked()
