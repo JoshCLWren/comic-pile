@@ -12,8 +12,7 @@ use std::sync::LazyLock;
 // ORDER BY confidence ... LIMIT 1` mirrors the established comicvine_issue
 // read so a stale candidate can never contribute a facet.
 const OWNED_CTE: &str = r#"
-WITH me AS (SELECT $1::int AS user_id),
-owned AS (
+WITH owned AS (
   SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
          t.status AS thread_status,
          COALESCE(m.metadata, '{}'::jsonb) AS metadata
