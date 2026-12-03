@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
+import { isNumber, isObject, isString, type JsonValue } from '../utils/runtimeChecks'
 import {
   beginRouteRestore,
   restoreRouteScrollPosition,
@@ -23,36 +24,64 @@ interface ScrollSnapshot {
 type StoredPosition = ScrollSnapshot | number
 type ScrollPositions = Record<string, StoredPosition>
 
+function decodeAnchors(value: JsonValue): ScrollAnchor[] {
+  if (!Array.isArray(value)) return []
+  const anchors: ScrollAnchor[] = []
+  for (const entry of value) {
+    if (!isObject(entry)) continue
+    const id = entry.id
+    const top = entry.top
+    if (!isString(id) || !isNumber(top)) continue
+    anchors.push({ id, top })
+  }
+  return anchors
+}
+
+function decodeStoredPosition(value: JsonValue): StoredPosition | null {
+  if (isNumber(value)) return value
+  if (!isObject(value)) return null
+  const y = value.y
+  if (!isNumber(y)) return null
+  return { y, anchors: decodeAnchors(value.anchors) }
+}
+
+/** Parse the persisted boundary value into validated per-path positions. */
+function decodeScrollPositions(value: JsonValue): ScrollPositions {
+  if (!isObject(value)) return {}
+  const store: ScrollPositions = {}
+  for (const [path, entry] of Object.entries(value)) {
+    const position = decodeStoredPosition(entry)
+    if (position !== null) {
+      store[path] = position
+    }
+  }
+  return store
+}
+
 function readStore(): ScrollPositions {
   if (typeof sessionStorage === 'undefined') {
     return {}
   }
   try {
     const raw = sessionStorage.getItem(SESSION_STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as ScrollPositions) : {}
+    return raw ? decodeScrollPositions(JSON.parse(raw)) : {}
   } catch {
     return {}
   }
 }
 
 function normalizePosition(value: StoredPosition | undefined): ScrollSnapshot {
-  if (typeof value === 'number') {
+  if (isNumber(value)) {
     return { y: value, anchors: [] }
   }
-  if (value != null && typeof value.y === 'number') {
-    return {
-      y: value.y,
-      anchors: Array.isArray(value.anchors)
-        ? value.anchors.filter(
-            (anchor): anchor is ScrollAnchor =>
-              anchor != null &&
-              typeof anchor.id === 'string' &&
-              typeof anchor.top === 'number',
-          )
-        : [],
-    }
+  if (!isObject(value)) {
+    return { y: 0, anchors: [] }
   }
-  return { y: 0, anchors: [] }
+  const y = value.y
+  if (!isNumber(y)) {
+    return { y: 0, anchors: [] }
+  }
+  return { y, anchors: decodeAnchors(value.anchors) }
 }
 
 /**
