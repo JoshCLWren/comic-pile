@@ -1444,7 +1444,8 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected =
+        link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
@@ -1527,7 +1528,8 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected =
+        link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
@@ -1601,9 +1603,10 @@ pub async fn apply_correction(
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     owned_issue(&tx, user.id(), issue_id).await?;
-    let provider_value = tx
+    let identity_row = tx
         .query_opt(
-            "SELECT json_typeof(e.metadata_json) = 'object', (e.metadata_json -> $2)::text \
+            "SELECT e.id, e.external_id, \
+                    json_typeof(e.metadata_json) = 'object', (e.metadata_json -> $2)::text \
              FROM external_identities e \
              JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
              WHERE m.issue_id = $1 AND m.status = 'confirmed' \
@@ -1611,9 +1614,11 @@ pub async fn apply_correction(
             &[&issue_id, &request.field_name],
         )
         .await
-        .map_err(db::query_error)?
-        .filter(|row| row.get::<_, Option<bool>>(0) == Some(true))
-        .and_then(|row| row.get::<_, Option<String>>(1))
+        .map_err(db::query_error)?;
+    let provider_value = identity_row
+        .as_ref()
+        .filter(|row| row.get::<_, Option<bool>>(2) == Some(true))
+        .and_then(|row| row.get::<_, Option<String>>(3))
         .and_then(|text| crate::python_text::python_str_of_json(&text))
         .filter(|value| !value.is_empty());
     tx.execute(
@@ -1631,6 +1636,33 @@ pub async fn apply_correction(
     )
     .await
     .map_err(db::query_error)?;
+    // A trusted (owner-1) correction changes the global mapping and the shared
+    // provider metadata; an ordinary reader's correction stays personal and
+    // cannot overwrite either. See #6201 authority separation.
+    if user.id() == 1 {
+        if let Some(identity) = identity_row {
+            let identity_id: i32 = identity.get(0);
+            let external_id: String = identity.get(1);
+            let canonical = global_mappings::canonical_key(global_mappings::Scope::Issue, &external_id);
+            tx.execute(
+                "UPDATE public.comicvine_global_mappings \
+                 SET authority = 'trusted_correction', status = 'confirmed', \
+                     provenance_json = provenance_json || jsonb_build_object('trusted_correction', $2), \
+                     updated_at = now() \
+                 WHERE scope = 'issue' AND canonical_key = $1",
+                &[&canonical, &request.field_name],
+            )
+            .await
+            .map_err(db::query_error)?;
+            global_mappings::apply_trusted_global_correction(
+                &tx,
+                identity_id,
+                &request.field_name,
+                &request.canonical_value,
+            )
+            .await?;
+        }
+    }
     let response = corrections_list(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
@@ -1950,8 +1982,14 @@ pub async fn import_issue(
         .map_err(db::query_error)?;
     let issue_id: i32 = issue_row.get(0);
     // Hydration for the exact imported issue runs after the commit below.
-    let (external_identity_id, expected) =
-        link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+    let (external_identity_id, expected) = link_with_source(
+        &tx,
+        user.id(),
+        issue_id,
+        request.comicvine_issue_id,
+        "user_confirmed",
+    )
+    .await?;
     let mut response = ImportIssueResponse {
         thread_id,
         issue_id,
@@ -2357,6 +2395,7 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
+    register_global_series(&tx, volume_id, series_identity_id, &series_name).await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
