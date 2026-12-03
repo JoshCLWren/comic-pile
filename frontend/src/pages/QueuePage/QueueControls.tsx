@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 import type { QueueSortBy } from './useQueueFilters'
 
 const SEARCH_DEBOUNCE_MS = 400
@@ -210,6 +211,8 @@ function QueueControlsInner({
           {resultCountText}
         </p>
       </div>
+      {/* #5959: read-only discovery; filtering never changes Roll eligibility. */}
+      <LibrarySearchPanel initialScope="queue" />
       <span className="sr-only" data-testid="queue-active-count">{activeCount}</span>
     </header>
   )
