@@ -399,17 +399,18 @@ use deadpool_postgres::Object;
         .await
         .unwrap();
         assert_eq!(mapping.authority, "owner_user_1");
-        apply_trusted_global_correction(&tx, 100, "name", "Batman (2011) #1")
+        apply_trusted_global_correction(&tx, 100, "name", "Batman (2011) #1", 1)
             .await
             .unwrap();
-        let metadata: serde_json::Value = tx
+        let canonical_value: String = tx
             .query_one(
-                "SELECT metadata_json::jsonb FROM external_identities WHERE id = 100",
+                "SELECT canonical_value FROM public.comicvine_global_corrections \
+                 WHERE external_identity_id = 100 AND field_name = 'name'",
                 &[],
             )
             .await
             .unwrap()
             .get(0);
-        assert_eq!(metadata["name"], "Batman (2011) #1");
+        assert_eq!(canonical_value, "Batman (2011) #1");
         tx.commit().await.unwrap();
     }

@@ -1561,6 +1561,7 @@ pub async fn apply_correction(
                 identity_id,
                 &request.field_name,
                 &request.canonical_value,
+                user.id(),
             )
             .await?;
         }
