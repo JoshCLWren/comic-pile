@@ -135,8 +135,8 @@ SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
 CREATE TEMP TABLE comicvine_mapping_evidence ON COMMIT DROP AS
 SELECT 'series'::character varying(10) AS scope,
        lower(btrim(t.title)) || '|v=' ||
-           COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') ||
-           '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') AS alias_key,
+           lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) ||
+           '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher', '')) AS alias_key,
        e.external_id, t.user_id, m.status
 FROM public.thread_external_series_mappings m
 JOIN public.external_identities e ON e.id = m.external_identity_id
@@ -145,8 +145,8 @@ WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 UNION ALL
 SELECT 'issue'::character varying(10),
        lower(btrim(t.title)) || '|v=' ||
-           COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '') ||
-           '|p=' || COALESCE(e.metadata_json ->> 'publisher', '') ||
+           lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) ||
+           '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher', '')) ||
            '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))),
        e.external_id, t.user_id, m.status
 FROM public.issue_external_identity_mappings m

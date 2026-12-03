@@ -243,8 +243,8 @@ pub async fn apply_trusted_global_correction(
 ) -> Result<(), ApiError> {
     tx.execute(
         "UPDATE public.external_identities \
-         SET metadata_json = COALESCE(metadata_json, '{}'::json) || \
-             json_build_object($2, $3)::json, \
+         SET metadata_json = (COALESCE(metadata_json, '{}'::json)::jsonb || \
+             json_build_object($2, $3)::jsonb)::json, \
              updated_at = now() \
          WHERE id = $1 AND provider = 'comicvine'",
         &[&external_identity_id, &field_name, &canonical_value],
