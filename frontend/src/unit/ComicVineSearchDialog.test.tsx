@@ -1214,6 +1214,25 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(onSiblingsMapped).toHaveBeenCalledWith([7, 8])
   })
 
+  it('keeps the explicit sibling offer dismissible without committing', async () => {
+    const onClose = vi.fn()
+    const onSiblingsMapped = vi.fn()
+    render(
+      <ComicVineSearchDialog
+        {...defaultProps({ siblingOfferEnabled: true, onClose, onSiblingsMapped })}
+      />,
+    )
+
+    await confirmStormwatchIssue()
+
+    await waitFor(() => expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('sibling-mapping-dismiss'))
+
+    expect(onClose).toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    expect(onSiblingsMapped).not.toHaveBeenCalled()
+  })
+
   it('closes after an exact confirmation even if the parent refresh fails', async () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn().mockRejectedValue(new Error('refresh failed'))

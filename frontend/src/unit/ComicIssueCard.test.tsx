@@ -470,6 +470,7 @@ describe('shared comic mapping integration', () => {
         }}
         threadTitle="Cable"
         issueNumber="Annual 1"
+        status="read"
         variant="compact"
       />,
       { wrapper },
@@ -488,6 +489,7 @@ describe('shared comic mapping integration', () => {
         }}
         threadTitle="Cable"
         issueNumber="Annual 1"
+        status="read"
         variant="compact"
       />,
     )
@@ -499,6 +501,7 @@ describe('shared comic mapping integration', () => {
         card={{ ...card, mapping_state: 'unmapped', has_confirmed_identity: false }}
         threadTitle="Cable"
         issueNumber="Annual 1"
+        status="read"
         variant="compact"
       />,
     )
@@ -507,7 +510,8 @@ describe('shared comic mapping integration', () => {
     expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-cover-missing', 'false')
   })
 
-  it('keeps mapping available while a saved rating draft survives a mapping refresh', async () => {    const view = render(
+  it('keeps mapping available while a saved rating draft survives a mapping refresh', async () => {
+    const view = render(
       <ComicIssueCard
         issueId={75}
         card={{ ...card, mapping_state: 'confirmed', has_confirmed_identity: true, comicvine_issue_id: '987' }}
