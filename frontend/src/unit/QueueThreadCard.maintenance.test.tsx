@@ -1,7 +1,8 @@
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import type { ThreadListItem } from '../types'
+import { comicVineApi } from '../services/api-comicvine'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
 
 vi.mock('../components/Tooltip', () => ({
@@ -138,5 +139,44 @@ describe('QueueThreadCard maintenance rows', () => {
     expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
     expect(screen.getByTestId('mock-map-issue-41')).toHaveTextContent('Map #3')
     expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
+  })
+
+  it('stops offering a retry once the provider confirms it has no usable cover', async () => {
+    const user = userEvent.setup()
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValueOnce({
+      issue_id: 42,
+      refreshed: true,
+      comicvine_issue_id: '12345',
+      outcome: 'complete',
+      retry_after_seconds: null,
+    })
+    const thread = createMockThread({
+      title: 'Stormwatch Vol. 1',
+      maintenance: {
+        unmapped_issue_count: 0,
+        mapped_missing_cover_count: 1,
+        missing_cover_issue_count: 1,
+        affected_issue_count: 1,
+        affected_issues: [
+          {
+            issue_id: 42,
+            issue_number: '4',
+            status: 'unread',
+            has_confirmed_identity: true,
+            cover_image_url: null,
+          },
+        ],
+        affected_issue_limit_reached: false,
+      },
+    })
+    renderCard(thread, { onCardClick: vi.fn() })
+
+    await user.click(screen.getByRole('button', { name: 'Show 1 matching comic' }))
+    await user.click(screen.getByRole('button', { name: 'Retry cover' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Retry cover' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText(/provider has no usable cover/)).toBeInTheDocument()
   })
 })
