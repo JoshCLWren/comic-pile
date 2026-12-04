@@ -72,9 +72,11 @@ export async function installFixtures(
   options: RollStageFixtureOptions = {},
 ): Promise<void> {
   const rollableCount = options.rollableCount ?? 20
-  const eligibleCount = options.eligibleCount ?? Math.min(selectedDie.value, rollableCount)
   const poolReason = options.poolReason ?? 'ready'
   const longTitle = options.longTitle ?? false
+  // Eligibility is resolved per request: selecting a larger die refetches this
+  // read, and the matrix must see the new face count.
+  const eligibleCount = () => options.eligibleCount ?? Math.min(selectedDie.value, rollableCount)
   await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
   await page.context().route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
@@ -93,11 +95,12 @@ export async function installFixtures(
       } })
     }
     if (path.endsWith('/roll/eligible-issue-ids')) {
+      const count = eligibleCount()
       return route.fulfill({ json: {
         die: selectedDie.value,
-        thread_ids: Array.from({ length: eligibleCount }, (_, index) => index + 1),
-        issue_ids: Array.from({ length: eligibleCount }, (_, index) => (index + 1) * 10),
-        pool_reason: eligibleCount === 0 ? poolReason : 'ready',
+        thread_ids: Array.from({ length: count }, (_, index) => index + 1),
+        issue_ids: Array.from({ length: count }, (_, index) => (index + 1) * 10),
+        pool_reason: count === 0 ? poolReason : 'ready',
       } })
     }
     if (path.endsWith('/issues/cards')) {
