@@ -40,7 +40,11 @@ async fn setup(prefix: &str) -> Session {
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), NEXT_CLIENT.fetch_add(1, Ordering::Relaxed));
+    let username = format!(
+        "{prefix}-{}-{}",
+        std::process::id(),
+        NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
+    );
     let (token, csrf, user_id) = register_user(&state, &username).await;
     (state, token, csrf, user_id, guard)
 }
@@ -108,6 +112,7 @@ async fn import_issue(
         .uri("/api/v2/comicvine/issues:import")
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
             json!({
@@ -121,25 +126,23 @@ async fn import_issue(
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 #[tokio::test]
 async fn two_readers_reuse_one_global_identity_through_live_import() {
     let (state, token1, csrf1, user1, _guard) = setup("cv-global-owner").await;
-    let (_, token2, csrf2, user2, _) = {
-        // The second reader shares the same state and the test-wide reset guard
-        // is already held by the first session.
-        let url = test_support::database_url().await;
-        let username = format!(
-            "cv-global-reader-{}-{}",
-            std::process::id(),
-            NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-        );
-        let (token, csrf, id) = register_user(&state, &username).await;
-        let _ = url;
-        (Arc::clone(&state), token, csrf, id, _guard)
-    };
+    // The second reader shares the same state; the reset guard held above
+    // serializes the whole test.
+    let username = format!(
+        "cv-global-reader-{}-{}",
+        std::process::id(),
+        NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
+    );
+    let (token2, csrf2, user2) = register_user(&state, &username).await;
 
     let (status1, first) = import_issue(&state, &token1, &csrf1, 2001).await;
     assert_eq!(status1, StatusCode::CREATED, "{first:?}");
@@ -164,12 +167,13 @@ async fn two_readers_reuse_one_global_identity_through_live_import() {
         .unwrap()
         .get(0);
     assert_eq!(identities, 1, "no per-reader identity duplicate");
+    let users = vec![user1, user2];
     let mappings: i64 = conn
         .query_one(
             "SELECT count(*) FROM issue_external_identity_mappings m \
              JOIN issues i ON i.id = m.issue_id JOIN threads t ON t.id = i.thread_id \
              WHERE t.user_id = ANY($1) AND m.status = 'confirmed'",
-            &[&[user1, user2]],
+            &[&users],
         )
         .await
         .unwrap()
