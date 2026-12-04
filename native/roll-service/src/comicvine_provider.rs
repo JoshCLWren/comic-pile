@@ -894,11 +894,13 @@ pub(crate) fn needs_provider_fetch(metadata: &Value, now: chrono::DateTime<chron
     age >= window
 }
 
-/// Resolve the currently confirmed ComicVine issue identity for an owned issue.
-/// Evidence provenance is not part of eligibility: imported
-/// (`comicvine_issue_adoption`) and user-confirmed identities are both
-/// recoverable through the explicit synchronous Retry path. One set-based
-/// query: no per-row round trips and no N+1.
+/// Resolve the currently confirmed ComicVine issue identity for an owned issue
+/// through the shared global authority (#6201). The global alias layer answers
+/// the edition-aware local reference and returns the shared canonical
+/// identity plus its cached metadata, so no per-user mapping read decides the
+/// next provider lookup. Imported (`comicvine_issue_adoption`) and user
+/// confirmed identities are both recoverable through the explicit synchronous
+/// Retry path.
 ///
 /// A query failure is *not* "no matching row". The caller maps `Err` to
 /// `persist_failed` and `Ok(None)` to `not_confirmed`, so a broken database is
@@ -907,33 +909,18 @@ async fn confirmed_identity_for_issue(
     conn: &deadpool_postgres::Object,
     user_id: i32,
     issue_id: i32,
-) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
-    let row = conn
-        .query_opt(
-            "SELECT e.id, e.external_id, e.metadata_json::text
-             FROM issue_external_identity_mappings m
-             JOIN external_identities e ON e.id = m.external_identity_id
-             JOIN issues i ON i.id = m.issue_id
-             JOIN threads t ON t.id = i.thread_id
-             WHERE m.issue_id = $1
-               AND t.user_id = $2
-               AND m.status = 'confirmed'
-               AND e.provider = 'comicvine'
-               AND e.entity_type = 'issue'
-             ORDER BY e.id
-             LIMIT 1",
-            &[&issue_id, &user_id],
+) -> Result<Option<(i32, String, Option<Value>)>, ApiError> {
+    let resolved = crate::comicvine_global_mappings::resolve_confirmed_comicvine_identity(
+        conn, user_id, issue_id,
+    )
+    .await?;
+    Ok(resolved.map(|identity| {
+        (
+            identity.external_identity_id,
+            identity.external_id,
+            identity.metadata_json,
         )
-        .await?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let id: i32 = row.get(0);
-    let external_id: String = row.get(1);
-    let metadata = row
-        .get::<_, Option<String>>(2)
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    Ok(Some((id, external_id, metadata)))
+    }))
 }
 
 /// A missing row is a normal `Ok(None)`; a failing query is a persistence
