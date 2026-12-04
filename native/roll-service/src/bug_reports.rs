@@ -1207,7 +1207,7 @@ async fn create_github_issue(
 }
 
 type GithubFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
-type GithubIssuer<'a> =
+pub(crate) type GithubIssuer<'a> =
     dyn Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + 'a;
 
 async fn claim_slot(
@@ -1405,6 +1405,41 @@ async fn submit_with_issuer(
     Ok(SubmitOutcome::Created(issue_url))
 }
 
+/// The issuer resolves through the app's outbound seam (#5339): production
+/// uses the real HTTPS GitHub client, test-configured apps hold a recording
+/// fake. The `GithubIssuer` closure shape is unchanged so focused tests can
+/// still inject their own issuer through the `*_with_issuer` helpers.
+pub(crate) fn production_issuer(
+    state: &Arc<AppState>,
+) -> impl Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + '_ {
+    let outbound = state.outbound.clone();
+    move |settings, title, body, labels| {
+        Box::pin(create_github_issue(
+            outbound.clone(),
+            settings,
+            title,
+            body,
+            labels,
+        ))
+    }
+}
+
+/// Parse, validate shape and load the authenticated owner before any GitHub
+/// work. Shared by the retained same-path handler and the canonical v2 Create
+/// so diagnostic sanitization and ownership checks cannot drift between them.
+pub(crate) async fn prepare_submission(
+    state: &Arc<AppState>,
+    body: &Bytes,
+    user_id: i32,
+) -> Result<(BugReportCreate, String, bool, GithubSettings), BugReportError> {
+    let environment = state.environment;
+    let request = parse_request(body).map_err(|e| e.sanitized_for(environment))?;
+    let (username, is_admin) = load_user(state, user_id)
+        .await
+        .map_err(|e| BugReportError::from(e).sanitized_for(environment))?;
+    Ok((request, username, is_admin, github_settings()))
+}
+
 /// Same create flow as the axum handler with an explicitly injected issuer.
 ///
 /// Production [`create`] always passes the real HTTPS GitHub issuer. Tests
@@ -1417,7 +1452,7 @@ async fn create_with_issuer(
     issuer: &GithubIssuer<'_>,
 ) -> Result<Response, BugReportError> {
     let (request, username, is_admin, settings) =
-        crate::bug_reports_v2::prepare_submission(state, &body, user_id).await?;
+        prepare_submission(state, &body, user_id).await?;
     let outcome = submit_with_issuer(
         state, user_id, username, is_admin, request, settings, issuer,
     )
@@ -1442,7 +1477,7 @@ pub async fn create(
     user: AuthenticatedUser,
     body: Bytes,
 ) -> Result<Response, BugReportError> {
-    let issuer = crate::bug_reports_v2::production_issuer(&state);
+    let issuer = production_issuer(&state);
     create_with_issuer(&state, user.id(), body, &issuer).await
 }
 
@@ -1521,7 +1556,7 @@ impl utoipa::Modify for BugReportsSecurityAddon {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use chrono::TimeZone;
     use std::sync::{
@@ -1532,20 +1567,20 @@ mod tests {
 
     /// Records issuer calls so a handler-boundary test can prove the in-process
     /// fake ran and that `create_github_issue` (real network) was never used.
-    struct IssuerProbe {
+    pub(crate) struct IssuerProbe {
         calls: Arc<AtomicUsize>,
         body: Arc<Mutex<String>>,
     }
 
     impl IssuerProbe {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self {
                 calls: Arc::new(AtomicUsize::new(0)),
                 body: Arc::new(Mutex::new(String::new())),
             }
         }
 
-        fn issuer(
+        pub(crate) fn issuer(
             &self,
             detail: &'static str,
         ) -> impl Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + '_
@@ -2452,60 +2487,15 @@ mod tests {
         assert!(document["components"]["schemas"]["BugReportResponse"].is_object());
     }
 
-    #[test]
-    fn v2_create_uses_stable_aip_122_resource_name_and_id() {
-        let response = created_v2_response("https://github.com/acme/repo/issues/98765")
-            .expect("a GitHub issue URL carries a stable numeric id");
-        assert_eq!(response.status(), StatusCode::CREATED);
-        assert!(
-            response.headers().get("Location").is_none(),
-            "no Get method exists, so no dereferenceable Location is published"
-        );
-        assert_eq!(
-            issue_resource("https://github.com/acme/repo/issues/98765").unwrap(),
-            ("98765".to_string(), "bugReports/98765".to_string())
-        );
-    }
-
-    #[test]
-    fn v2_create_rejects_url_without_stable_issue_id() {
-        let error = created_v2_response("https://github.com/acme/repo/issues/not-a-number")
-            .expect_err("a non-numeric issue segment cannot name a stable resource");
-        assert_eq!(error.status(), StatusCode::BAD_GATEWAY);
-    }
-
-    #[test]
-    fn v2_openapi_declares_standard_create_only() {
-        let document = serde_json::to_value(BugReportsV2Api::openapi()).expect("v2 openapi");
-        let paths = document["paths"].as_object().expect("paths");
-        assert_eq!(paths.len(), 1, "v2 contract must not republish v1 aliases");
-        let operation = &document["paths"]["/api/v2/bugReports"]["post"];
-        assert_eq!(operation["operationId"], "create_bug_report");
-        assert!(
-            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
-                .as_str()
-                .is_some_and(|reference| reference.ends_with("/BugReportCreate"))
-        );
-        assert_eq!(
-            operation["responses"]["201"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/BugReportV2Response"
-        );
-        assert!(operation["security"].is_array());
-        let schema = &document["components"]["schemas"]["BugReportV2Response"];
-        for field in ["name", "id", "issue_url"] {
-            assert!(schema["properties"][field].is_object(), "missing {field}");
-        }
-    }
-
     /// Set configured GitHub env vars for the current test process, restoring
     /// any previous values on drop so parallel test threads observe the
     /// original environment.
-    struct TempGitHubEnv {
+    pub(crate) struct TempGitHubEnv {
         previous: Vec<(&'static str, Option<String>)>,
     }
 
     impl TempGitHubEnv {
-        fn install() -> Self {
+        pub(crate) fn install() -> Self {
             let values: Vec<(&'static str, &str)> = vec![
                 ("GITHUB_TOKEN", "synthetic-test-token"),
                 ("GITHUB_REPO_OWNER", "comic-pile-test"),
@@ -2654,115 +2644,6 @@ mod tests {
         assert!(
             issued_body.contains("**Performance:** DOMContentLoaded: 2ms, Load: 1ms"),
             "{issued_body}"
-        );
-    }
-
-    /// The canonical v2 Create shares the same submit flow but returns an
-    /// AIP-133 resource with a stable `name`/`id` and no `Location` header.
-    #[tokio::test]
-    async fn v2_create_returns_stable_resource_in_disposable_postgres() {
-        use crate::{db, test_support};
-
-        let state = test_support::test_state(2)
-            .await
-            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-        let _guard = test_support::reset_for_test(&state).await;
-        let connection = db::checkout(&state).await.expect("fixture connection");
-        connection
-            .batch_execute(
-                "INSERT INTO users (id, username, is_admin) VALUES (1103, 'bug-reports-v2-test', false);",
-            )
-            .await
-            .expect("seed v2 bug reports user");
-        drop(connection);
-
-        let _env = TempGitHubEnv::install();
-        let response = create_v2_with_issuer(
-            &state,
-            1103,
-            Bytes::from(r#"{"title":"Bug","description":"Details"}"#),
-            &|_: GithubSettings, _: String, _: String, _: Vec<String>| -> GithubFuture {
-                Box::pin(async {
-                    Ok("https://github.com/comic-pile-test/synthetic/issues/314".to_string())
-                })
-            },
-        )
-        .await
-        .expect("v2 create must succeed through the shared flow");
-        assert_eq!(response.status(), StatusCode::CREATED);
-        assert!(response.headers().get("Location").is_none());
-        let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
-            .await
-            .expect("read v2 response body");
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
-            serde_json::json!({
-                "name": "bugReports/314",
-                "id": "314",
-                "issue_url": "https://github.com/comic-pile-test/synthetic/issues/314",
-            })
-        );
-
-        let connection = db::checkout(&state).await.expect("verify connection");
-        let consumed: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM github_issue_submission_limits WHERE user_id = $1 AND last_submitted_at IS NOT NULL",
-                &[&1103],
-            )
-            .await
-            .expect("verify claim committed")
-            .get(0);
-        assert_eq!(consumed, 1, "a successful v2 create consumes the allowance");
-    }
-
-    #[tokio::test]
-    async fn v2_create_enforces_rate_limit_in_disposable_postgres() {
-        use crate::{db, test_support};
-        use axum::body::to_bytes;
-
-        let state = test_support::test_state(2)
-            .await
-            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-        let _guard = test_support::reset_for_test(&state).await;
-        let connection = db::checkout(&state).await.expect("fixture connection");
-        connection
-            .batch_execute(
-                "INSERT INTO users (id, username, is_admin) VALUES (1104, 'bug-reports-v2-limit-test', false); \
-                 INSERT INTO github_issue_submission_limits (user_id, last_submitted_at) VALUES (1104, now());",
-            )
-            .await
-            .expect("seed v2 rate-limit user");
-        drop(connection);
-
-        let _env = TempGitHubEnv::install();
-        let probe = IssuerProbe::new();
-        let response = create_v2_with_issuer(
-            &state,
-            1104,
-            Bytes::from(r#"{"title":"Bug","description":"Details"}"#),
-            &probe.issuer("the rate-limited request must not reach GitHub"),
-        )
-        .await
-        .expect("the rate limit is a successful HTTP response, not a handler error");
-        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert!(response.headers().get("Retry-After").is_some());
-        assert!(response.headers().get("X-RateLimit-Reset").is_some());
-        assert_eq!(
-            probe.calls.load(Ordering::SeqCst),
-            0,
-            "no issuer call is made"
-        );
-
-        let bytes = to_bytes(response.into_body(), 64 * 1024)
-            .await
-            .expect("read rate-limit body");
-        let payload: serde_json::Value =
-            serde_json::from_slice(&bytes).expect("rate-limit body is JSON");
-        assert!(
-            payload["detail"]
-                .as_str()
-                .is_some_and(|detail| detail.contains("one GitHub issue per hour")),
-            "{payload}"
         );
     }
 
