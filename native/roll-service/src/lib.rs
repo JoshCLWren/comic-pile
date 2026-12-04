@@ -1,6 +1,6 @@
 //! Native Roll service with authenticated GET bootstrap and owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
-
+pub mod global_cbl;
 pub mod activity;
 pub mod auth;
 pub mod bootstrap;
