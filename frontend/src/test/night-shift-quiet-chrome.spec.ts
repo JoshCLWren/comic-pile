@@ -334,7 +334,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
 
   test('follow-up quiet surfaces keep computed contrast across every viewport band', async ({
     authenticatedWithThreadsPage,
-    page,
+    browser,
     allowExpectedBrowserFailures,
   }) => {
     // Local Vite HMR sockets cancel when secondary pages close; the built
@@ -348,22 +348,28 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     test.setTimeout(6 * 60 * 1000)
     await mkdir(EVIDENCE_SCREENSHOT_DIRECTORY, { recursive: true })
 
-    // Public landing: the demo link is quiet while the primary CTA stays filled.
+    // Public landing: a fresh anonymous context is required because the
+    // authenticated fixtures install the token on the shared `page` fixture
+    // and an authenticated visit to `/` redirects to the Roll workspace.
     for (const viewport of VIEWPORTS) {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height })
-      await page.goto('/', { waitUntil: 'domcontentloaded' })
-      await page.locator('main').waitFor({ state: 'visible' })
-      await settle(page)
-      const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-      const demo = page.getByRole('link', { name: 'Try demo' })
-      expect((await computed(page, demo)).background, 'landing demo link is quiet').toBe(
+      const publicContext = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+      })
+      const publicPage = await publicContext.newPage()
+      await publicPage.goto('/', { waitUntil: 'domcontentloaded' })
+      await publicPage.locator('main').waitFor({ state: 'visible' })
+      await settle(publicPage)
+      const body = await publicPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
+      const demo = publicPage.getByRole('link', { name: 'Try demo' })
+      expect((await computed(publicPage, demo)).background, 'landing demo link is quiet').toBe(
         'rgba(0, 0, 0, 0)',
       )
-      const primary = page.getByRole('link', { name: 'Create your queue' }).first()
-      expect((await computed(page, primary)).background, 'landing primary stays filled').toBe(
+      const primary = publicPage.getByRole('link', { name: 'Create your queue' }).first()
+      expect((await computed(publicPage, primary)).background, 'landing primary stays filled').toBe(
         'rgb(156, 219, 233)',
       )
-      await captureFollowupSurface(page, `landing-${viewport.name}`, demo, body)
+      await captureFollowupSurface(publicPage, `landing-${viewport.name}`, demo, body)
+      await publicContext.close()
     }
 
     // Authenticated shared utility surfaces changed by the follow-up pass.
