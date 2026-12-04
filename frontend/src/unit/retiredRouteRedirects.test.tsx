@@ -11,15 +11,14 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 
 const mockApiGet = vi.fn()
-const unauthenticatedError = () => Object.assign(new Error('unauthenticated'), {
-  isAxiosError: true,
-  response: { status: 401 },
-})
 
 vi.mock('../services/api', () => ({
   default: {
     get: (...args: Parameters<typeof mockApiGet>) => mockApiGet(...args),
-    post: vi.fn().mockRejectedValue(unauthenticatedError()),
+    post: vi.fn().mockRejectedValue(Object.assign(new Error('unauthenticated'), {
+      isAxiosError: true,
+      response: { status: 401 },
+    })),
     put: vi.fn(),
     delete: vi.fn(),
     interceptors: {
@@ -31,7 +30,10 @@ vi.mock('../services/api', () => ({
   clearAccessToken: vi.fn(),
   getAccessToken: () => 'test-token',
   readStoredAccessToken: () => null,
-  refreshSession: vi.fn().mockRejectedValue(unauthenticatedError()),
+  refreshSession: vi.fn().mockRejectedValue(Object.assign(new Error('unauthenticated'), {
+    isAxiosError: true,
+    response: { status: 401 },
+  })),
   isSessionRefreshRejected: () => false,
 }))
 vi.mock('../pages/QueuePage', () => ({ default: () => <div data-testid="queue-page">Queue</div> }))
