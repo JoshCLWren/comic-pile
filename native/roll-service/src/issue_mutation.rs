@@ -391,9 +391,7 @@ fn volume_keys(values: &Value) -> HashSet<(String, String)> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|pair| {
-            volume_key(pair.get(0)?.as_str()?, pair.get(1)?.as_str()?)
-        })
+        .filter_map(|pair| volume_key(pair.get(0)?.as_str()?, pair.get(1)?.as_str()?))
         .collect()
 }
 
@@ -1801,20 +1799,14 @@ mod tests {
             volume_key("comicvine", "123"),
             volume_key("comicvine", "456")
         );
-        assert_ne!(
-            volume_key("comicvine", "123"),
-            volume_key("cbl", "123")
-        );
+        assert_ne!(volume_key("comicvine", "123"), volume_key("cbl", "123"));
         assert_eq!(volume_key("comicvine", ""), None);
         assert_eq!(volume_key("", "123"), None);
     }
 
     #[test]
     fn volume_keys_read_mapped_and_catalog_identity_evidence() {
-        let mapped = json!([
-            ["comicvine", "4050-123"],
-            ["comicvine", "123"]
-        ]);
+        let mapped = json!([["comicvine", "4050-123"], ["comicvine", "123"]]);
         let catalog = json!([["comicvine", "123"]]);
         let unrelated = json!([["comicvine", "999"]]);
 
@@ -1822,7 +1814,9 @@ mod tests {
         assert_eq!(mapped_keys.len(), 1);
         assert!(mapped_keys.contains(&("comicvine".to_string(), "123".to_string())));
         assert!(volume_keys(&unrelated).is_disjoint(&mapped_keys));
-        assert!(volume_keys(&catalog).iter().any(|key| mapped_keys.contains(key)));
+        assert!(volume_keys(&catalog)
+            .iter()
+            .any(|key| mapped_keys.contains(key)));
         assert!(volume_keys(&Value::Null).is_empty());
     }
 
