@@ -59,6 +59,9 @@ export const ROUTE_SEO_TABLE: readonly RouteSeoEntry[] = [
   { pattern: '/analytics', visibility: 'public-noindex', canonicalPath: null, title: APP_TITLE, description: APP_DESCRIPTION },
   { pattern: '/roll', visibility: 'public-noindex', canonicalPath: null, title: `Roll the dice — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/help', visibility: 'public-noindex', canonicalPath: null, title: `Help — ${APP_TITLE}`, description: UTILITY_DESCRIPTION },
+  // Retired Identity Inbox deep link: the SPA shell redirects to /queue, so the
+  // redirect source is classified and its static HTML shell stays generated.
+  { pattern: '/identity-inbox', visibility: 'public-noindex', canonicalPath: null, title: APP_TITLE, description: APP_DESCRIPTION },
   { pattern: '/queue', visibility: 'private', canonicalPath: null, title: `Queue — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/reading-lists', visibility: 'private', canonicalPath: null, title: `Reading lists — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/reading-lists/:id', visibility: 'private', canonicalPath: null, title: `Reading list — ${APP_TITLE}`, description: APP_DESCRIPTION },

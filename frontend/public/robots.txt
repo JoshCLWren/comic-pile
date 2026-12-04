@@ -25,6 +25,7 @@ Disallow: /rate
 Disallow: /analytics
 Disallow: /roll
 Disallow: /help
+Disallow: /identity-inbox
 Disallow: /queue
 Disallow: /thread/
 Disallow: /threads/
