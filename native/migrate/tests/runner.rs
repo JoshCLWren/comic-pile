@@ -662,22 +662,6 @@ fn fixture_path() -> std::path::PathBuf {
         .join("../roll-service/tests/fixtures/schema/public_schema.sql")
 }
 
-fn fixture_dir() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../roll-service/tests/fixtures/schema")
-}
-
-fn read_fixture(path: &std::path::Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    })
-}
-
 fn pg_dump_schema(database_url: &str) -> String {
     let output = std::process::Command::new("pg_dump")
         .args([
@@ -936,14 +920,15 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
 }
 
 fn read_expected_fixture() -> String {
-    // The committed fixture pair is split by responsibility: the pre-V12 schema
-    // baseline lives in public_schema.sql and the V12 global ComicVine mapping
-    // units live in public_comicvine_global_mappings.sql. The drift guard
-    // compares their concatenation to the normalized migrated dump.
-    let directory = fixture_dir();
-    let mut raw = String::new();
-    raw.push_str(&read_fixture(&directory.join("public_schema.sql")));
-    raw.push_str(&read_fixture(&directory.join("public_comicvine_global_mappings.sql")));
+    let path = fixture_path();
+    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+        panic!(
+            "read schema fixture {}: {error}\n\
+             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
+             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
+            path.display()
+        )
+    });
     strip_named_not_null_constraints(&raw)
 }
 
