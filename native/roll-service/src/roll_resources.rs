@@ -56,10 +56,12 @@ use std::{
 /// bookkeeping are outside this counter.
 pub static DIE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
-/// Handler-level query count for the eligible-identifier read.
+/// Handler-level count of the folded eligible-identifier read.
 ///
-/// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts this handler's query, not
-/// every statement the server may execute for the connection.
+/// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts the folded snapshot
+/// query, not every statement the server may execute for the connection. A
+/// reader with an active Roll tag constraint also issues one bounded
+/// effective-tag read after that snapshot.
 pub static ELIGIBLE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 /// The most recent Roll recorded for this reader.
@@ -107,7 +109,8 @@ pub struct RollEligibleIssueIdsResponse {
     /// `GET /api/v2/roll/bootstrap` reports it. `ready` means at least one
     /// frontier is eligible; the other variants name why an empty pool has
     /// no in-play faces (`no_series`, `all_blocked`, `all_completed`,
-    /// `all_out_of_pool`). It never carries a list or whole-library report.
+    /// `all_out_of_pool`, `all_filtered`). It never carries a list or
+    /// whole-library report.
     pub pool_reason: crate::reading_constraints::PoolReason,
 }
 
