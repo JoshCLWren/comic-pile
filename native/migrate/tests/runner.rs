@@ -967,7 +967,13 @@ fn split_fixture_chunks(actual: &str) -> Vec<(String, String)> {
     let mut chunks: Vec<(String, String)> = Vec::new();
     let mut current = String::new();
     let mut part = 0usize;
-    let max_for = |p: usize| if p == 0 { FIRST_MAX_LINES } else { PART_MAX_LINES };
+    let max_for = |p: usize| {
+        if p == 0 {
+            FIRST_MAX_LINES
+        } else {
+            PART_MAX_LINES
+        }
+    };
     for (i, unit) in units.iter().enumerate() {
         let piece = if i == 0 {
             (*unit).to_string()

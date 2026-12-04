@@ -414,7 +414,7 @@ pub async fn register_series(
                 &alias,
                 "runtime_conflicting_confirmation",
                 &external_id,
-                Some(user_id),
+                user_id,
             )
             .await;
             return Ok(());
