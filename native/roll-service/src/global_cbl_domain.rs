@@ -132,7 +132,11 @@ pub async fn edit_definition(
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
         .start()
         .await
-        .map_err(db::query_error)?;
+        .map_err(&q)?;
+    let q = |error: tokio_postgres::Error| {
+        eprintln!("DEBUG edit_definition query failed: {error}");
+        db::query_error(error)
+    };
     lock_reader(&tx, user_id).await?;
     let row = definition_row(&tx, definition_key, user_id)
         .await?
@@ -143,7 +147,7 @@ pub async fn edit_definition(
             &[&user_id],
         )
         .await
-        .map_err(db::query_error)?
+        .map_err(&q)?
         .get(0);
     if !trusted {
         return Err(ApiError::Forbidden(
@@ -165,7 +169,7 @@ pub async fn edit_definition(
             &[&row.0, &name.trim()],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(&q)?;
     }
     if let Some(description) = request.description.as_deref() {
         if description.chars().count() > 2000 {
@@ -176,7 +180,7 @@ pub async fn edit_definition(
             &[&row.0, &description],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(&q)?;
     }
     if let Some(mode) = request.mode.as_deref() {
         if !matches!(mode, "strict" | "loose") {
@@ -187,7 +191,7 @@ pub async fn edit_definition(
             &[&row.0, &mode],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(&q)?;
     }
     if let Some(entries) = request.entries.as_deref() {
         let entries = validate_entries(entries)?;
@@ -196,7 +200,7 @@ pub async fn edit_definition(
             &[&row.0],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(&q)?;
         for entry in &entries {
             let identity: Vec<&str> = entry.identity_key.splitn(2, ':').collect();
             let key = identity[1]
@@ -223,7 +227,7 @@ pub async fn edit_definition(
                 ],
             )
             .await
-            .map_err(db::query_error)?;
+            .map_err(&q)?;
         }
     }
     let revision = row.5 + 1;
@@ -232,12 +236,12 @@ pub async fn edit_definition(
         &[&row.0, &revision],
     )
     .await
-    .map_err(db::query_error)?;
+    .map_err(&q)?;
     let mut updated = definition_row(&tx, definition_key, user_id)
         .await?
         .ok_or_else(|| ApiError::Internal("Definition vanished during edit".to_string()))?;
     let entries = entries_for(&tx, row.0).await?;
-    tx.commit().await.map_err(db::query_error)?;
+    tx.commit().await.map_err(&q)?;
     updated.5 = revision;
     Ok(definition_from(updated, entries))
 }
