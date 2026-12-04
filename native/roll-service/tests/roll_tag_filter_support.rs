@@ -17,7 +17,7 @@ use tower::ServiceExt;
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 static NEXT_OFFER_KEY: AtomicUsize = AtomicUsize::new(1);
 
-fn offer_key() -> String {
+pub fn offer_key() -> String {
     format!(
         "roll-offer-{:032x}",
         ((std::process::id() as u128) << 64)

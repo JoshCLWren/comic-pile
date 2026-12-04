@@ -5,7 +5,7 @@
 mod roll_tag_filter_support;
 
 use axum::http::StatusCode;
-use roll_tag_filter_support::{reader_with_series, thread_ids};
+use roll_tag_filter_support::{offer_key, reader_with_series, thread_ids};
 use serde_json::json;
 
 #[tokio::test]
