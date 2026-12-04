@@ -435,7 +435,7 @@ async fn comparison_counts_shared_credits_once() {
 /// series must stay distinct even when both map to the same ComicVine volume.
 #[tokio::test]
 async fn shared_series_identity_does_not_collapse_distinct_issues() {
-    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-series-identity").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-series").await;
     let conn = state.pool.get().await.unwrap();
     let volume = series_identity(&conn, "cv-volume-1696").await;
 
