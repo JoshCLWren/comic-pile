@@ -921,7 +921,7 @@ async fn load_library(
         })
         .collect();
     issues.sort_by_key(|issue| issue.id);
-    let issue_index: HashMap<i64, usize> = issues
+    let mut issue_index: HashMap<i64, usize> = issues
         .iter()
         .enumerate()
         .map(|(index, issue)| (issue.id, index))
