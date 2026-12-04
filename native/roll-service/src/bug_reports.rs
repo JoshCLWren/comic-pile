@@ -45,14 +45,11 @@
 #![forbid(unsafe_code)]
 
 use crate::{
-    auth::AuthenticatedUser,
     db,
     outbound::{OutboundError, OutboundHttp, OutboundRequest},
     ApiError, AppState,
 };
 use axum::{
-    body::Bytes,
-    extract::State,
     http::{HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -844,7 +841,7 @@ fn validate_diagnostics(diag: &serde_json::Value, items: &mut Vec<serde_json::Va
     }
 }
 
-fn parse_request(body: &[u8]) -> Result<BugReportCreate, BugReportError> {
+pub(crate) fn parse_request(body: &[u8]) -> Result<BugReportCreate, BugReportError> {
     // FastAPI treats a zero-length request body as a missing body parameter,
     // not as malformed JSON: `{"type":"missing","loc":["body"],
     // "msg":"Field required","input":null}`. A non-empty but invalid body
@@ -978,7 +975,7 @@ impl GithubSettings {
     }
 }
 
-fn github_settings() -> GithubSettings {
+pub(crate) fn github_settings() -> GithubSettings {
     GithubSettings::from_lookup(|name| std::env::var(name).ok())
 }
 
@@ -1206,7 +1203,7 @@ async fn create_github_issue(
         })?
 }
 
-type GithubFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
+pub(crate) type GithubFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
 pub(crate) type GithubIssuer<'a> =
     dyn Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + 'a;
 
@@ -1252,7 +1249,7 @@ async fn record_success(
     Ok(())
 }
 
-async fn load_user(state: &AppState, user_id: i32) -> Result<(String, bool), ApiError> {
+pub(crate) async fn load_user(state: &AppState, user_id: i32) -> Result<(String, bool), ApiError> {
     let connection = db::checkout(state).await?;
     let row = connection
         .query_opt(USER_SQL, &[&user_id])
@@ -1334,7 +1331,7 @@ fn rate_limit_response(retry_after_seconds: i64, resets_at: DateTime<Utc>) -> Re
 /// The axum handler supplies the real HTTPS issuer; tests supply a fake one
 /// that returns a canned `html_url` or failure. Database semantics (claim,
 /// fetch, record, commit/rollback) are exercised identically in both cases.
-async fn submit_with_issuer(
+pub(crate) async fn submit_with_issuer(
     state: &Arc<AppState>,
     user_id: i32,
     username: String,
@@ -1427,8 +1424,8 @@ pub(crate) fn production_issuer(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use chrono::TimeZone;
     use crate::bug_reports_create::{create, create_with_issuer};
+    use chrono::TimeZone;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Mutex,
@@ -1437,7 +1434,7 @@ pub(crate) mod tests {
     /// Records issuer calls so a handler-boundary test can prove the in-process
     /// fake ran and that `create_github_issue` (real network) was never used.
     pub(crate) struct IssuerProbe {
-        calls: Arc<AtomicUsize>,
+        pub(crate) calls: Arc<AtomicUsize>,
         body: Arc<Mutex<String>>,
     }
 

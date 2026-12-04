@@ -23,9 +23,9 @@ use crate::{
     auth::AuthenticatedUser,
     bug_reports::{
         github_settings, load_user, parse_request, production_issuer, submit_with_issuer,
-        BugReportCreate, BugReportDiagnostics, BugReportError, BugReportResponse,
-        DiagnosticError, DiagnosticPerformance, DiagnosticScreen, DiagnosticScroll,
-        DiagnosticViewport, GithubIssuer, GithubSettings, ReportType, SubmitOutcome,
+        BugReportCreate, BugReportDiagnostics, BugReportError, BugReportResponse, DiagnosticError,
+        DiagnosticPerformance, DiagnosticScreen, DiagnosticScroll, DiagnosticViewport,
+        GithubIssuer, GithubSettings, ReportType, SubmitOutcome,
     },
     ApiError, AppState,
 };
