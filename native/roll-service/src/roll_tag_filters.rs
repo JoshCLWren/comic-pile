@@ -91,9 +91,7 @@ fn unprocessable(detail: &str) -> ApiError {
 }
 
 /// Reject non-positive values, over-long input and unknown modes at the edge.
-fn validate_request(
-    request: &UpdateRollTagFiltersRequest,
-) -> Result<FilterSelection, ApiError> {
+fn validate_request(request: &UpdateRollTagFiltersRequest) -> Result<FilterSelection, ApiError> {
     let mode = request.include_mode.trim().to_ascii_lowercase();
     if mode != ANY && mode != ALL {
         return Err(unprocessable("include_mode must be any or all"));
@@ -115,7 +113,9 @@ fn bounded_ids(ids: &[i32], field: &str) -> Result<Vec<i32>, ApiError> {
     }
     let unique: BTreeSet<i32> = ids.iter().copied().collect();
     if unique.len() != ids.len() {
-        return Err(unprocessable(&format!("{field} must not contain duplicates")));
+        return Err(unprocessable(&format!(
+            "{field} must not contain duplicates"
+        )));
     }
     if unique.iter().any(|id| *id <= 0) {
         return Err(unprocessable(&format!(
@@ -469,11 +469,8 @@ mod tests {
     #[test]
     fn inclusion_any_needs_one_matching_effective_tag() {
         let candidates = vec![frontier(1), frontier(2), frontier(3)];
-        let effective = BTreeMap::from([
-            (10, tags(&[1])),
-            (20, tags(&[2, 3])),
-            (30, BTreeSet::new()),
-        ]);
+        let effective =
+            BTreeMap::from([(10, tags(&[1])), (20, tags(&[2, 3])), (30, BTreeSet::new())]);
         assert_eq!(
             select_frontiers(&candidates, &selection("any", &[3, 9], &[]), &effective),
             vec![frontier(2)]

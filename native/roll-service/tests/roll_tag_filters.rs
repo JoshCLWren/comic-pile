@@ -21,7 +21,7 @@ struct Reader {
     token: String,
     csrf: String,
     user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
+    _guard: Option<tokio::sync::MutexGuard<'static, ()>>,
 }
 
 impl Reader {
@@ -104,6 +104,14 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<(i32, i32)>) {
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
+    let (mut reader, series) = add_reader(&state, count).await;
+    reader._guard = Some(guard);
+    (reader, series)
+}
+
+/// Register another owner against an already-reset database, without
+/// truncating the first owner's rows.
+async fn add_reader(state: &Arc<AppState>, count: i32) -> (Reader, Vec<(i32, i32)>) {
     let username = format!(
         "tag-filter-{}-{}",
         std::process::id(),
@@ -187,11 +195,11 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<(i32, i32)>) {
     drop(client);
     (
         Reader {
-            state,
+            state: state.clone(),
             token,
             csrf,
             user_id,
-            _guard: guard,
+            _guard: None,
         },
         series,
     )
@@ -299,7 +307,7 @@ async fn exclusion_wins_when_both_sides_match() {
 }
 
 #[tokio::test]
-async fn issue_and_plan_inheritance_reach_the_candidate_constraint() {
+async fn direct_issue_inheritance_reaches_the_candidate_constraint() {
     let (reader, series) = reader_with_series(2).await;
     let direct = reader.create_tag("Direct Issue").await;
     reader.assign(direct, "Issue", series[0].1).await;
@@ -312,6 +320,45 @@ async fn issue_and_plan_inheritance_reach_the_candidate_constraint() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(thread_ids(&reader.eligible().await), vec![series[0].0]);
+}
+
+#[tokio::test]
+async fn continuity_plan_inheritance_reaches_plan_members() {
+    let (reader, series) = reader_with_series(2).await;
+    let tag = reader.create_tag("Plan Tag").await;
+    let client = reader.state.pool.get().await.unwrap();
+    let plan_id: i32 = client
+        .query_one(
+            "INSERT INTO continuity_plans
+                (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
+             VALUES ($1, 'Plan', 'informational', '{}'::json, '{}'::json, NOW(), NOW())
+             RETURNING id",
+            &[&reader.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    client
+        .execute(
+            "INSERT INTO reading_plan_issues
+                (plan_id, occurrence_id, issue_id, lane_id, display_position)
+             VALUES ($1, 'occurrence-1', $2, 'main', 1)",
+            &[&plan_id, &series[1].1],
+        )
+        .await
+        .unwrap();
+    drop(client);
+    reader.assign(tag, "ContinuityPlan", plan_id).await;
+
+    let (status, body) = reader
+        .patch_filters(json!({
+            "include_mode": "any",
+            "include_tag_ids": [tag],
+            "exclude_tag_ids": []
+        }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(thread_ids(&reader.eligible().await), vec![series[1].0]);
 }
 
 #[tokio::test]
@@ -331,11 +378,10 @@ async fn filters_are_owner_scoped_and_do_not_leak_across_readers() {
         StatusCode::OK
     );
 
-    // A second reader sees the neutral state and the unfiltered pool. The
-    // unique tag name is per-reader, so re-registering inside the same reset
-    // would drop the first reader's rows; the private tag lookup is the real
-    // isolation proof here.
-    let (other, other_series) = reader_with_series(2).await;
+    // A second reader on the same database sees the neutral state and the
+    // unfiltered pool, and cannot reference the first reader's private tag.
+    let (other, other_series) = add_reader(&owner.state, 2).await;
+    assert_ne!(owner.user_id, other.user_id);
     let (status, body) = other.send("GET", "/api/v2/roll/tagFilters", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["active"], false);
@@ -433,5 +479,5 @@ async fn clearing_the_setting_restores_the_unfiltered_pool() {
     assert_eq!(thread_ids(&reader.eligible().await).len(), 3);
     let (_, body) = reader.send("GET", "/api/v2/roll/tagFilters", None).await;
     assert_eq!(body["active"], false);
-    assert_eq!(reader.user_id > 0, true);
+    assert_eq!(body["exclude_tags"], json!([]));
 }

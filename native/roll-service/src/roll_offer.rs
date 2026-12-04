@@ -81,12 +81,13 @@ fn validate_key(key: &str) -> Result<(), ApiError> {
 
 fn empty_pool(has_candidates: bool, only_filters: bool) -> ApiError {
     ApiError::BadRequest(if only_filters {
-            "No eligible comics match your Roll tag filters. Clear or change the filters in Roll.".to_string()
-        } else if has_candidates {
-            "No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow.".to_string()
-        } else {
-            "No eligible comics to roll. Add comics or resolve reading constraints.".to_string()
-        })
+        "No eligible comics match your Roll tag filters. Clear or change the filters in Roll."
+            .to_string()
+    } else if has_candidates {
+        "No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow.".to_string()
+    } else {
+        "No eligible comics to roll. Add comics or resolve reading constraints.".to_string()
+    })
 }
 
 /// Cookie IDs are exclusion hints only. Intersecting with the live Reading List
