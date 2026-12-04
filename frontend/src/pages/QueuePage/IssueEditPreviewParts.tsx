@@ -107,7 +107,7 @@ export function PostCreateUndoBar({
         type="button"
         onClick={onUndo}
         disabled={isUndoing}
-        className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-60 transition-colors"
+        className="action-quiet min-h-9 rounded-lg px-3 py-1.5 font-bold"
         data-testid="undo-edit-add"
       >
         {isUndoing ? 'Undoing…' : 'Undo'}

@@ -319,7 +319,7 @@ export function ThreadPool({
             type="button"
             onClick={onToggleSnoozed}
             aria-expanded={snoozedExpanded}
-            className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
+            className="action-quiet w-full px-4 py-2 rounded-xl flex items-center gap-2"
           >
             <span
               className={`text-[var(--theme-text-muted)] text-xs transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}

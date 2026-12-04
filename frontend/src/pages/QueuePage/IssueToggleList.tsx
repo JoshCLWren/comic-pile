@@ -1182,7 +1182,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           <button
             type="button"
             onClick={cancelDraftReorder}
-            className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-colors"
+            className="action-quiet min-h-9 rounded-lg px-3 py-1.5 text-xs font-bold"
             data-testid="undo-pending-reorder"
           >
             Undo reorder

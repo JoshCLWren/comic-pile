@@ -300,7 +300,7 @@ export default function ContinuityCorrectionDialog({
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] py-3 text-xs font-black uppercase tracking-wider text-[var(--theme-text-primary)] transition hover:bg-[var(--theme-bg-hover)] focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            className="action-quiet flex-1 rounded-xl py-3 text-xs font-black uppercase tracking-wider"
           >
             Cancel
           </button>

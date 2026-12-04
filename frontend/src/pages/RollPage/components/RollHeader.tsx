@@ -229,7 +229,7 @@ export function RollHeader({
               onClick={onOpenDieModal}
               disabled={setDiePending}
               aria-haspopup="dialog"
-              className="hidden md:inline-flex min-h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="action-quiet hidden md:inline-flex min-h-11 items-center rounded-xl px-3 py-1.5 text-[10px] font-black uppercase tracking-widest"
             >
               Reset Dice
             </button>
@@ -255,7 +255,7 @@ export function RollHeader({
                 onClick={onOpenOverride}
                 data-roll-primary-action="pick-manually"
                 aria-haspopup="dialog"
-                className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)]/40 hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-4 md:py-2"
+                className="action-quiet min-h-11 rounded-xl px-3 py-1.5 text-[10px] font-black uppercase tracking-widest md:px-4 md:py-2"
               >
                 Pick manually
               </button>

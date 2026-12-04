@@ -755,7 +755,7 @@ export function QueueModals({
             <button
               type="button"
               onClick={onCloseEdit}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] transition-colors"
+              className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
             >
               Cancel
             </button>

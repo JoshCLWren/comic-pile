@@ -509,7 +509,7 @@ export default function QueueBulkMapSeriesDialog({
                 type="button"
                 onClick={resumeAtFirstPending}
                 data-testid="queue-bulk-map-series-continue"
-                className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition"
+                className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold"
               >
                 Continue mapping
               </button>
