@@ -1,15 +1,15 @@
 /**
  * RATE-001: User can rate a comic after viewing.
  *
- * Verifies the rating flow: after rolling and selecting a thread, the user
- * can submit a rating via the rating input and save it. The rating is
- * persisted to the backend.
+ * Verifies the rating flow: the authoritative die roll opens the rating view
+ * directly, where the user can submit a rating via the rating input and save
+ * it. The rating is persisted to the backend.
  *
  * Inventory IDs: RATE-001
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, gotoRollPage, rollPoolThreadByTitle, waitForRollPageReady } from './helpers'
+import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
 
 test.describe('RATE-001: Rating a comic', () => {
   test('rating input appears after selecting a rolled thread', async ({
@@ -25,9 +25,6 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await rollPoolThreadByTitle(page, 'Rate Visible Thread').click()
-
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -44,8 +41,6 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await rollPoolThreadByTitle(page, 'Persist Rating Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const ratingInput = page.locator('#rating-input')
@@ -72,8 +67,6 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await rollPoolThreadByTitle(page, 'Snooze Button Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const rerollOffer = page.getByTestId('reroll-offer')
@@ -92,8 +85,6 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await rollPoolThreadByTitle(page, 'Cancel Roll Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const cancelBtn = page.getByTestId('rating-secondary-actions').getByRole('button', { name: /cancel/i })

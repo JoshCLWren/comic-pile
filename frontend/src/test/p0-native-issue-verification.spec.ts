@@ -17,7 +17,7 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, gotoRollPage, rollPoolThreadByTitle, waitForRollPageReady } from './helpers'
+import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
 import type { IssueReadRateResponse } from '../generated/nativeV2Client'
 
 test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => {
@@ -50,12 +50,8 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    // Roll the die to get an issue in the pool
+    // Roll the die: the authoritative roll opens its rating view directly.
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-
-    // Click on the thread to open the rating view
-    await rollPoolThreadByTitle(page, 'Native Patch Verification Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     // Submit a rating
@@ -168,12 +164,8 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    // Roll
+    // Roll: the authoritative roll opens its rating view directly.
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-
-    // Click on the thread - this triggers a roll_offer source rating
-    await rollPoolThreadByTitle(page, 'Roll Offer Rating Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     // Submit a 4.5 rating (above threshold, should trigger die stepping)
@@ -207,10 +199,8 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    // Roll and select
+    // Roll and rate in the directly opened rating view.
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await rollPoolThreadByTitle(page, 'Idempotency Retry Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     // Submit first rating
@@ -298,8 +288,6 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await rollPoolThreadByTitle(page, 'Schema Compliance Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const ratingInput = page.locator('#rating-input')

@@ -51,13 +51,13 @@ async function installCoverRoutes(page: Page): Promise<void> {
   )
 }
 
-async function enterRatingViewForCover(page: Page, title: string): Promise<void> {
+async function enterRatingViewForCover(page: Page): Promise<void> {
   await installCoverRoutes(page)
   await gotoRollPage(page)
+  // #6045: the die fills the stage and the roll opens the rating view directly;
+  // the retired inline face board is no longer an intermediate step.
   await page.locator('#main-die-3d').click()
-  await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-  await page.getByText(title).first().click()
-  await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20000 })
   await expect(page.getByTestId('rating-actions')).toBeVisible()
   await expect(page.getByTestId('comic-cover')).toBeVisible({ timeout: 10000 })
   await page.evaluate(async () => {
@@ -148,7 +148,7 @@ test.describe('Roll comic cover keeps one stable portrait surface (issue #2352)'
     const page = authenticatedPage
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await createCoverThread(page, 'Desktop Cover Geometry')
-    await enterRatingViewForCover(page, 'Desktop Cover Geometry')
+    await enterRatingViewForCover(page)
     await waitForCoverImageLoaded(page)
 
     const g = await readCoverGeometry(page)
@@ -161,7 +161,7 @@ test.describe('Roll comic cover keeps one stable portrait surface (issue #2352)'
     const page = authenticatedPage
     await page.setViewportSize(PHONE_VIEWPORT)
     await createCoverThread(page, 'Phone Cover Geometry')
-    await enterRatingViewForCover(page, 'Phone Cover Geometry')
+    await enterRatingViewForCover(page)
     await waitForCoverImageLoaded(page)
 
     const g = await readCoverGeometry(page)
