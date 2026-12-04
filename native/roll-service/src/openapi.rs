@@ -177,20 +177,9 @@ use utoipa::OpenApi;
         crate::creators_v2::series_documentation,
         // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
-        // #5712: canonical AIP-122 collection reads for the shared CBL catalog.
-        crate::cbl_sources_v2::list_cbl_sources_documentation,
-        crate::cbl_sources_v2::get_cbl_source_documentation,
-        crate::cbl_sources_v2::list_cbl_occurrences_documentation,
     ),
     components(schemas(
         crate::activity::ActivityTypeFilter,
-        crate::cbl_sources_v2::ListCblSourcesResponse,
-        crate::cbl_sources_v2::ListCblOccurrencesResponse,
-        crate::cbl_sources_v2::CBLCatalogListItem,
-        crate::cbl_sources_v2::CBLSourceFolder,
-        crate::cbl_sources_v2::CBLBreadcrumb,
-        crate::issue_identity::CblSourceListDetail,
-        crate::issue_identity::CblComicvineOccurrence,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
         crate::auth::dto::RefreshTokenRequest,
@@ -428,10 +417,10 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
+        .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
-        // #5932: merge the typed `ThreadResponse` (array-of-objects
-        // `manual_creator_credits`) before `ThreadsApi`'s raw-`Value` emission.
+        // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())

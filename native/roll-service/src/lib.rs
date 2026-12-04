@@ -104,10 +104,9 @@ pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
-/// Test scaffolding shared by unit and integration tests.
-///
-/// Not `#[cfg(test)]` because integration tests link the library without that
-/// cfg. Nothing here runs unless a test calls it.
+/// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
+/// integration tests link the library without that cfg). Nothing runs unless a
+/// test calls it.
 pub mod test_support;
 
 use axum::{

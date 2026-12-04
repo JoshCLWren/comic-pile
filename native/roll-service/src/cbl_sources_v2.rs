@@ -1,20 +1,14 @@
 //! Canonical owner-authenticated CBL source catalog resource (#5712).
 //!
-//! This is the v2-only destination for the shared CBL catalog reads. A single
-//! `GET /api/v2/cblSources` collection serves both catalog-wide discovery and
-//! folder browsing through `filter`, `order_by`, `page_size` and `page_token`;
-//! `GET /api/v2/cblSources/{source_id}` is the read-only standard Get, and
-//! `GET /api/v2/cblOccurrences` resolves exact Comic Vine issue occurrences.
+//! `GET /api/v2/cblSources` serves discovery and folder browse via `filter`,
+//! `order_by`, `page_size` and `page_token`; `/{source_id}` is the read-only Get
+//! and `/api/v2/cblOccurrences` resolves exact Comic Vine issue occurrences.
+//! There is no `browse`, `by-*` or `issue-identity` action path, same-path v1
+//! port or feature flag. Only shared catalog tables and public external
+//! identities are read, so no private reader list can leak.
 //!
-//! There is no `browse`, `by-*` or `issue-identity` action path here, no same-path
-//! v1 port, and no feature flag. All three reads touch only the shared catalog
-//! tables (`cbl_sources`, `cbl_source_lists`, `cbl_source_entries`) and their
-//! public external identities. No reader-owned reading list, thread or issue is
-//! ever joined, so a private list cannot leak through a catalog response.
-//!
-//! Pagination is AIP-132 shaped: `page_token` is an opaque, self-describing
-//! continuation cursor that is replay-checked against the current filter,
-//! ordering, page size and effective limit before it can affect SQL or an offset.
+//! `page_token` is an opaque cursor replay-checked against the filter, ordering,
+//! page size and limit before it can affect an offset.
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
 mod filter;
