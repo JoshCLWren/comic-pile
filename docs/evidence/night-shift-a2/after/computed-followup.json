@@ -1,0 +1,223 @@
+{
+  "landing-desktop-1440x900-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "landing-narrow-desktop-1024x768-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "landing-tablet-820x1180-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "landing-phone-390x844-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "landing-narrow-phone-320x568-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "settings-sign-out-desktop-1440x900-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "identity-inbox-utility-desktop-1440x900-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-recovery-desktop-1440x900-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "creators-view-mode-desktop-1440x900-after": {
+    "background": "rgb(43, 51, 64)",
+    "color": "rgb(156, 219, 233)",
+    "border": "oklab(0.85363 -0.0557449 -0.0362135 / 0.4)",
+    "shadow": "none",
+    "contrastOnPage": 8.315445543895416
+  },
+  "settings-sign-out-narrow-desktop-1024x768-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "identity-inbox-utility-narrow-desktop-1024x768-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-recovery-narrow-desktop-1024x768-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "creators-view-mode-narrow-desktop-1024x768-after": {
+    "background": "rgb(43, 51, 64)",
+    "color": "rgb(156, 219, 233)",
+    "border": "oklab(0.85363 -0.0557449 -0.0362135 / 0.4)",
+    "shadow": "none",
+    "contrastOnPage": 8.315445543895416
+  },
+  "settings-sign-out-tablet-820x1180-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "identity-inbox-utility-tablet-820x1180-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-recovery-tablet-820x1180-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "creators-view-mode-tablet-820x1180-after": {
+    "background": "rgb(43, 51, 64)",
+    "color": "rgb(156, 219, 233)",
+    "border": "oklab(0.85363 -0.0557449 -0.0362135 / 0.4)",
+    "shadow": "none",
+    "contrastOnPage": 8.315445543895416
+  },
+  "settings-sign-out-phone-390x844-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "identity-inbox-utility-phone-390x844-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-recovery-phone-390x844-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "creators-view-mode-phone-390x844-after": {
+    "background": "rgb(43, 51, 64)",
+    "color": "rgb(156, 219, 233)",
+    "border": "oklab(0.85363 -0.0557449 -0.0362135 / 0.4)",
+    "shadow": "none",
+    "contrastOnPage": 8.315445543895416
+  },
+  "settings-sign-out-narrow-phone-320x568-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "identity-inbox-utility-narrow-phone-320x568-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "history-recovery-narrow-phone-320x568-after": {
+    "background": "rgb(20, 23, 29)",
+    "color": "rgb(178, 189, 203)",
+    "border": "rgb(54, 62, 76)",
+    "shadow": "none",
+    "contrastOnPage": 9.430745526739042
+  },
+  "creators-view-mode-narrow-phone-320x568-after": {
+    "background": "rgb(43, 51, 64)",
+    "color": "rgb(156, 219, 233)",
+    "border": "oklab(0.85363 -0.0557449 -0.0362135 / 0.4)",
+    "shadow": "none",
+    "contrastOnPage": 8.315445543895416
+  },
+  "shuffle-confirm-desktop-1440x900-after": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(156, 219, 233)",
+    "border": "color(srgb 0.611765 0.858824 0.913725 / 0.4)",
+    "shadow": "none",
+    "dialogBackground": "rgb(34, 40, 50)",
+    "contrastOnDialog": 9.680388158629894
+  },
+  "shuffle-confirm-narrow-desktop-1024x768-after": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(156, 219, 233)",
+    "border": "color(srgb 0.611765 0.858824 0.913725 / 0.4)",
+    "shadow": "none",
+    "dialogBackground": "rgb(34, 40, 50)",
+    "contrastOnDialog": 9.680388158629894
+  },
+  "shuffle-confirm-tablet-820x1180-after": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(156, 219, 233)",
+    "border": "color(srgb 0.611765 0.858824 0.913725 / 0.4)",
+    "shadow": "none",
+    "dialogBackground": "rgb(34, 40, 50)",
+    "contrastOnDialog": 9.680388158629894
+  },
+  "shuffle-confirm-phone-390x844-after": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(156, 219, 233)",
+    "border": "color(srgb 0.611765 0.858824 0.913725 / 0.4)",
+    "shadow": "none",
+    "dialogBackground": "rgb(34, 40, 50)",
+    "contrastOnDialog": 9.680388158629894
+  },
+  "shuffle-confirm-narrow-phone-320x568-after": {
+    "background": "rgba(0, 0, 0, 0)",
+    "color": "rgb(156, 219, 233)",
+    "border": "color(srgb 0.611765 0.858824 0.913725 / 0.4)",
+    "shadow": "none",
+    "dialogBackground": "rgb(34, 40, 50)",
+    "contrastOnDialog": 9.680388158629894
+  },
+  "navigation-expanded-1440x900-after": {
+    "background": "rgb(27, 31, 39)"
+  },
+  "navigation-collapsed-1440x900-after": {
+    "background": "rgb(27, 31, 39)"
+  }
+}
