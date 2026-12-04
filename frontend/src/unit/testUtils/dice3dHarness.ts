@@ -27,6 +27,8 @@ export const diceMock = {
   setSizeCalls: [] as Array<[number, number]>,
   // SAFETY: prefixed mesh slot stays null until a Mesh is constructed, so the union is only read post-assignment.
   lastMesh: null as { rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
+  // SAFETY: the camera double is created once per mount; tests read the last one after a frame.
+  lastCamera: null as { position: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
 }
 
 export function createThreeMock() {
@@ -107,14 +109,24 @@ export function createThreeMock() {
     remove() {}
   }
   class PerspectiveCamera {
-    position: { set: ReturnType<typeof vi.fn> }
+    position: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> }
     aspect: number
     updateProjectionMatrix: ReturnType<typeof vi.fn>
 
     constructor() {
-      this.position = { set: vi.fn() }
+      this.position = {
+        x: 0,
+        y: 0,
+        z: 0,
+        set: vi.fn((x: number, y: number, z: number) => {
+          this.position.x = x
+          this.position.y = y
+          this.position.z = z
+        }),
+      }
       this.aspect = 1
       this.updateProjectionMatrix = vi.fn()
+      diceMock.lastCamera = this
     }
   }
   class WebGLRenderer {
@@ -246,6 +258,7 @@ export function installDice3DHarness() {
     diceMock.materialDisposals = 0
     diceMock.setSizeCalls = []
     diceMock.lastMesh = null
+    diceMock.lastCamera = null
     diceMock.throwBox = false
     // SAFETY: partial 2D context stub covers only the surface Dice3D draws with; getContext resolves to this mock.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
