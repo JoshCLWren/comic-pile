@@ -782,7 +782,7 @@ fn default_next_steps(series_name: &str) -> Vec<String> {
             series_name
         ),
         "Paste a ComicVine volume or issue URL".to_string(),
-        "Map the issue manually in the Identity Inbox".to_string(),
+        "Map the issue manually with the shared comic mapping control".to_string(),
     ]
 }
 
