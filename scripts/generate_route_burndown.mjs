@@ -155,7 +155,7 @@ export function _loadRouteFragments(dirPath) {
     }
     const defaults = _object(document.defaults ?? {}, `${fragmentPath}.defaults`);
     const rawOperations = document.operations;
-    if (!Array.isArray(rawOperations) || rawOperations.length === 0) {
+    if (!Array.isArray(rawOperations) || (!rawOperations.length && !document.vercel_generation?.retired_rewrite_srcs?.length)) {
       throw new BurndownGenerationError(`${fragmentPath} must define a non-empty operations array`);
     }
     const operations = [];
