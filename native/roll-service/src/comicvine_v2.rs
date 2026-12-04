@@ -1128,7 +1128,8 @@ async fn link_with_source(
     // Read through the shared authority before writing the personal link: an
     // established canonical identity is reused, never re-decided per reader.
     if let Some(global) =
-        global_mappings::resolve_by_identity(tx, global_mappings::Scope::Issue, &external_id).await?
+        global_mappings::resolve_by_identity(tx, global_mappings::Scope::Issue, &external_id)
+            .await?
     {
         if global.external_identity_id != identity_id {
             return Err(bad_request(
@@ -2198,11 +2199,30 @@ struct SimEntry {
 /// lookup and without re-deciding the identity.
 async fn cached_series_import(
     state: &Arc<AppState>,
+    user_id: i32,
     volume_id: i32,
 ) -> Result<Option<(Value, Vec<Value>)>, ApiError> {
     let mut connection = db::checkout(state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     let external_id = volume_id.to_string();
+    // A reader who already imported the series is retrying it, and a retry is
+    // the only way to adopt newly published roster entries; leave that path on
+    // the provider. The cached global path is for a reader importing it first.
+    let already_imported = tx
+        .query_opt(
+            "SELECT t.id FROM thread_external_series_mappings m \
+             JOIN threads t ON t.id = m.thread_id \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE t.user_id = $1 AND m.status = 'confirmed' \
+               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
+               AND e.external_id = $2 LIMIT 1",
+            &[&user_id, &external_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if already_imported.is_some() {
+        return Ok(None);
+    }
     let Some(mapping) =
         global_mappings::resolve_by_identity(&tx, global_mappings::Scope::Series, &external_id)
             .await?
@@ -2278,7 +2298,7 @@ pub async fn import_series(
     // reader importing a series another user already mapped reuses the
     // established identity and its cached metadata (A1/A10/A12). The provider
     // is only consulted on a genuine cache miss.
-    let (volume_data, rows) = match cached_series_import(&state, volume_id).await? {
+    let (volume_data, rows) = match cached_series_import(&state, user.id(), volume_id).await? {
         Some(cached) => cached,
         None => {
             let Some(key) = provider_key() else {
@@ -2307,8 +2327,7 @@ pub async fn import_series(
                         ),
                     )
                 })?;
-            let Some(volume_data) = volume.get("results").filter(|value| value.is_object())
-            else {
+            let Some(volume_data) = volume.get("results").filter(|value| value.is_object()) else {
                 return Err(series_import_error(
                     StatusCode::BAD_GATEWAY,
                     "provider_failure",
@@ -2463,7 +2482,8 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    let volume_year = coerce_provider_int(volume_data.get("start_year")).map(|year| year.to_string());
+    let volume_year =
+        coerce_provider_int(volume_data.get("start_year")).map(|year| year.to_string());
     let publisher = publisher_name(volume_data.get("publisher"));
     global_mappings::register_series(
         &tx,

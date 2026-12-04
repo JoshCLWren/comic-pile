@@ -463,8 +463,7 @@ mod tests {
             None
         );
         assert_eq!(
-            mintable_alias(Scope::Series, " Batman ", Some(" 2011 "), Some("DC"), None)
-                .as_deref(),
+            mintable_alias(Scope::Series, " Batman ", Some(" 2011 "), Some("DC"), None).as_deref(),
             Some("batman|v=2011|p=dc")
         );
         assert_ne!(
