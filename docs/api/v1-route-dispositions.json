@@ -493,7 +493,7 @@
       "path": "/api/v1/threads/reactivate",
       "status": "not-live",
       "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
-      "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); absent from the Rust router, ingress and route fragment.",
+      "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
       "retired_by_issue": 5934
     }
   ],

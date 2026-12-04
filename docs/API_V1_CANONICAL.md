@@ -34,7 +34,10 @@ The v1 Thread exclude, restore and reactivate writers were retired by #5934
 after their frontend callers moved to `POST /api/v2/queue-exclusions`,
 `POST /api/v2/queue-exclusions/restore` and
 `POST /api/v2/threads/{thread_id}:reactivate` (#5933). Those three legacy paths
-are no longer registered and return the native JSON 404.
+have no live handler and return the native JSON 404. The retired reactivate URL
+is retained only as an explicit 404 tombstone in the Rust router and ingress
+because it overlaps the still-owned `POST /api/v1/threads/{thread_id}` action
+dispatcher.
 
 `docs/api/v2-route-inventory.json` is authoritative for the exact
 `METHOD path` list and its caller lists; it is regenerated after merge from
