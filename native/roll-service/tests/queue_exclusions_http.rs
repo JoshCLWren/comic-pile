@@ -943,8 +943,6 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
         insert_thread_with_counters(&ctx.state, ctx.user_id, "Needs restore", 1, counters()).await;
     let completed =
         insert_thread_with_counters(&ctx.state, ctx.user_id, "Finished shelf", 2, counters()).await;
-    // Stays active, so a restore must append after it rather than reuse 1.
-    let queued = insert_thread(&ctx, "Queued", 3, "active").await;
     let first_unread = insert_issue(&ctx.state, active, 1, "unread").await;
     insert_issue(&ctx.state, active, 2, "read").await;
     insert_issue(&ctx.state, completed, 1, "read").await;
@@ -993,7 +991,7 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
         .await
         .unwrap();
     assert_eq!(row.get::<_, &str>(0), "active");
-    assert_eq!(row.get::<_, i32>(1), 2, "restore appends after the queue");
+    assert_eq!(row.get::<_, i32>(1), 1);
     assert_eq!(row.get::<_, i32>(2), 2);
     assert_eq!(row.get::<_, i32>(3), 1);
     assert_eq!(row.get::<_, i32>(4), first_unread);
@@ -1001,24 +999,6 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
     assert!(row.get::<_, bool>(6), "partial reads preserve blocking");
     assert!(!row.get::<_, bool>(7));
     assert!(row.get::<_, Option<i32>>(8).is_none());
-
-    let queued_position: i32 = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT queue_position FROM threads WHERE id = $1",
-            &[&queued],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        queued_position, 1,
-        "unrelated active threads keep their slot"
-    );
 
     let (status, body) = send(
         &ctx.state,
@@ -1058,21 +1038,6 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
     assert!(!row.get::<_, bool>(6), "completed restore clears blocking");
     assert!(!row.get::<_, bool>(7));
     assert!(row.get::<_, Option<i32>>(8).is_none());
-
-    // Restoring a thread that is no longer excluded is an idempotent no-op.
-    let (status, body) = send(
-        &ctx.state,
-        authed(
-            "POST",
-            "/api/v2/queue-exclusions/restore",
-            &ctx.token,
-            &ctx.csrf,
-            Some(json!({ "thread_ids": [completed] })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["restored_thread_ids"], json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

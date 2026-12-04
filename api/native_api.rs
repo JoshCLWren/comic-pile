@@ -745,45 +745,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn retired_thread_lifecycle_writers_return_json_404_at_ingress() {
-        // #5934: the v1 Thread exclude/restore writers were replaced by the v2
-        // queue-exclusion resources. Neither the inner router nor the Vercel
-        // ingress may dispatch them; the Rust JSON 404 is the contract.
-        // `POST /api/v1/threads/reactivate` is covered by the DB-backed inner
-        // router test because the retained legacy `{thread_id}` action
-        // dispatcher owns that dynamic segment and returns the same 404.
-        for (method, uri) in [
-            ("POST", "/api/v1/threads/21/exclude"),
-            ("POST", "/api/v1/threads/21/restore"),
-        ] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
-            let bytes = to_bytes(response.into_body(), 8192)
-                .await
-                .expect("body bytes");
-            assert_eq!(
-                String::from_utf8_lossy(&bytes),
-                r#"{"detail":"Not Found"}"#,
-                "{method} {uri}"
-            );
-        }
-    }
-
-    #[tokio::test]
     async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
-        // #5958: every route in this table was unowned residue whose owning
-        // migration has closed. Inner router and Vercel ingress must agree that
-        // they are gone; the fallback is the Rust JSON 404.
+        // #5958/#5934: retired routes must terminate at the Rust JSON 404.
         let retired: &[(&str, &str)] = &[
             ("GET", "/api/v1/creators"),
             ("GET", "/api/v1/creators/"),
@@ -811,6 +774,8 @@ mod tests {
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
             ("PUT", "/api/v1/reading-order-groups/7/order"),
+            ("POST", "/api/v1/threads/21/exclude"),
+            ("POST", "/api/v1/threads/21/restore"),
             ("GET", "/api/v1/metrics"),
         ];
         for (method, uri) in retired {
