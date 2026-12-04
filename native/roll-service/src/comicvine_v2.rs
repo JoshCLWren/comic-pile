@@ -3055,3 +3055,7 @@ pub fn series_import_status_v2_documentation() {}
 // ---------------------------------------------------------------------------
 // Focused unit tests (no database or provider required).
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+#[path = "comicvine_v2_parsing.rs"]
+mod comicvine_v2_parsing;
