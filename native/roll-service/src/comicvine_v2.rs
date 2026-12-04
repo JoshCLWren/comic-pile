@@ -50,6 +50,10 @@ use std::{
 };
 use tokio_postgres::Transaction;
 
+#[cfg(test)]
+#[path = "comicvine_v2_parsing.rs"]
+mod parsing_tests;
+
 /// Server deadline for the roster-backed reads (series issues and volume
 /// resolve). A roster costs one first page plus `ceil((pages - 1) / 4)` waves
 /// of concurrent pages, each bounded by the 5 s provider timeout, so the
