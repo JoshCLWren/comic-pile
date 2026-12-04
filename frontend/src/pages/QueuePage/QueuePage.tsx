@@ -74,11 +74,7 @@ export default function QueuePage() {
   const { threads: excludedThreads } = useExcludedThreads(true)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
-  const { activeThreads, filteredThreads } = useQueueFilters(
-    threads,
-    sortBy,
-    searchQuery,
-  )
+  const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
   // True while the Queue list is still fetching; the list uses it to tell
   // "still fetching" apart from a settled zero-match (#3912).
