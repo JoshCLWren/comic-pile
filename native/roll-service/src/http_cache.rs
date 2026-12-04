@@ -76,6 +76,45 @@ fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
+fn merge_vary(headers: &mut HeaderMap, required: &[&str]) {
+    let mut tokens: Vec<String> = Vec::new();
+    for value in headers.get_all(header::VARY).iter() {
+        if let Ok(value) = value.to_str() {
+            for token in value.split(',') {
+                let token = token.trim();
+                if !token.is_empty() {
+                    tokens.push(token.to_string());
+                }
+            }
+        }
+    }
+    if tokens.iter().any(|token| token == "*") {
+        headers.insert(header::VARY, HeaderValue::from_static("*"));
+        return;
+    }
+    for required in required {
+        if !tokens
+            .iter()
+            .any(|token| token.eq_ignore_ascii_case(required))
+        {
+            tokens.push((*required).to_string());
+        }
+    }
+    let merged = if tokens.is_empty() {
+        required.join(", ")
+    } else {
+        tokens.join(", ")
+    };
+    if let Ok(value) = HeaderValue::from_str(&merged) {
+        headers.insert(header::VARY, value);
+    } else {
+        headers.insert(
+            header::VARY,
+            HeaderValue::from_static("Authorization, Cookie"),
+        );
+    }
+}
+
 /// Run authentication and the handler before evaluating any validator.
 /// No positive freshness window is used for editable or reader-specific data.
 pub async fn apply(request: Request, next: Next) -> Response {
@@ -153,10 +192,7 @@ async fn apply_response(
             "private, no-cache"
         }),
     );
-    parts.headers.append(
-        header::VARY,
-        HeaderValue::from_static("Authorization, Cookie"),
-    );
+    merge_vary(&mut parts.headers, &["Authorization", "Cookie"]);
     parts.headers.insert(header::ETAG, header_value);
 
     if matches_validator(request_headers, &etag) {
@@ -231,6 +267,38 @@ mod tests {
         let empty = Json(serde_json::json!({"results": []})).into_response();
         let empty = apply_response(Policy::ProviderSearch, &headers, empty).await;
         assert_eq!(empty.headers()[header::CACHE_CONTROL], "private, no-cache");
+    }
+
+    #[tokio::test]
+    async fn merges_existing_vary_with_credential_isolation() {
+        let headers = HeaderMap::new();
+        let mut response = json(1);
+        response
+            .headers_mut()
+            .append(header::VARY, HeaderValue::from_static("Accept-Language"));
+        response
+            .headers_mut()
+            .append(header::VARY, HeaderValue::from_static("authorization"));
+        let result = apply_response(Policy::Revalidate, &headers, response).await;
+        let vary_values: Vec<_> = result
+            .headers()
+            .get_all(header::VARY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect();
+        assert_eq!(vary_values, vec!["Accept-Language, authorization, Cookie"]);
+
+        let mut star = json(1);
+        star.headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("*"));
+        let star_result = apply_response(Policy::Revalidate, &headers, star).await;
+        let star_values: Vec<_> = star_result
+            .headers()
+            .get_all(header::VARY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect();
+        assert_eq!(star_values, vec!["*"]);
     }
 
     #[test]
