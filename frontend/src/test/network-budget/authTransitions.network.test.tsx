@@ -47,7 +47,9 @@ describe('authentication transitions', () => {
   })
 
   test('logout clears the session cache and returns to the login fast path', async () => {
-    const app = renderAppAtRoute('/glossary', { auth: 'authenticated' })
+    // /whats-new owns a real cached read (releases); the retired identity-inbox
+    // badge no longer supplies an app-wide cache entry on every shell route.
+    const app = renderAppAtRoute('/whats-new', { auth: 'authenticated' })
     await app.settle()
     expect(app.queryClient.getQueryCache().getAll().length).toBeGreaterThan(0)
 

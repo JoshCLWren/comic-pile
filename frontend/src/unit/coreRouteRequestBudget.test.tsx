@@ -348,7 +348,6 @@ function installAdapterRecorder(): void {
     adapterCalls.push({
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
-      // SAFETY: the identity service always sends offset/limit search params.
       params: config.params as Record<string, string | number>,
     })
     return {
@@ -448,7 +447,6 @@ describe('core route request budgets', () => {
 
     const view = render(renderShell())
 
-    await waitFor(() => expect(adapterCalls.length).toBeGreaterThan(0))
     await drainSettledWork()
 
     // Route elements remount the shell; the retired inbox badge must not
