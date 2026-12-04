@@ -635,7 +635,7 @@ describe('dual issue numbering (#4652)', () => {
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
   })
 
-  it('shows the exact provider identity line only for a confirmed mapping', () => {
+  it('shows the exact ComicVine identity without a provider-issue label for a confirmed mapping (#6193)', () => {
     render(
       <ComicIssueCard
         issueId={75}
@@ -646,7 +646,7 @@ describe('dual issue numbering (#4652)', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #4000-999 · provider issue #100')
+    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #4000-999')
     expect(screen.getByRole('article', { name: 'Issue Cable #3 (100)' })).toBeVisible()
   })
 

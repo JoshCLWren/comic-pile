@@ -35,6 +35,7 @@ pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
 pub mod frontier_audit;
+pub mod http_cache;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
 pub mod issue_identity;
@@ -623,10 +624,9 @@ async fn catch_panic(request: Request, next: Next) -> Response {
 /// (#5121).
 async fn runtime_identity(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        "x-comicpile-api-runtime",
-        axum::http::HeaderValue::from_static("rust"),
-    );
+    let headers = response.headers_mut();
+    let value = axum::http::HeaderValue::from_static("rust");
+    headers.insert("x-comicpile-api-runtime", value);
     response
 }
 
@@ -641,6 +641,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), bound_request))
         .layer(axum::middleware::from_fn(csrf_middleware))
         .layer(axum::middleware::from_fn(catch_panic))
+        .layer(axum::middleware::from_fn(http_cache::apply))
         .layer(axum::middleware::from_fn(runtime_identity))
         .with_state(state)
 }

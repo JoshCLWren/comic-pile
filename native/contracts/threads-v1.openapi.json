@@ -564,14 +564,6 @@
             ],
             "format": "int32"
           },
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
-          },
           "title": {
             "type": "string"
           }
@@ -895,14 +887,6 @@
           "issues_remaining"
         ],
         "properties": {
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
-          },
           "is_test": {
             "type": "boolean"
           },
@@ -1229,14 +1213,6 @@
         "type": "object",
         "description": "Body of `PUT /api/v1/threads/{thread_id}`.",
         "properties": {
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Deprecated and ignored: `Thread.format` is retired. Accepted only so\nclients that have not yet stopped sending it keep working; never stored.",
-            "deprecated": true
-          },
           "is_test": {
             "type": [
               "boolean",

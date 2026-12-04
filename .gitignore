@@ -199,6 +199,7 @@ scripts/clone_prod_users.sh
 *.png
 !frontend/src/test/visual.spec.ts-snapshots/*.png
 !docs/evidence/issue-6044-*.png
+!docs/evidence/issue-6046-*.png
 !frontend/devtools-tests/dice-playground.spec.ts-snapshots/*.png
 !screenshots/*.png
 !dogfood-output/screenshots/*.png
