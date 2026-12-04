@@ -210,7 +210,8 @@ SELECT scope, alias_key,
             THEN (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen
             ELSE NULL END,
        jsonb_build_object('evidence', evidence, 'user1_confirmed_ids', user1_confirmed_ids,
-                          'confirmed_ids', confirmed_ids, 'chosen_external_id', chosen)
+                          'confirmed_ids', confirmed_ids, 'chosen_external_id', chosen,
+                          'backfill', 'v12')
 FROM (
     SELECT d.*,
            CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
@@ -231,7 +232,8 @@ INSERT INTO public.comicvine_canonical_aliases
 SELECT scope, alias_key,
        (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen,
        jsonb_build_object('evidence', evidence, 'resolved_by',
-                          CASE WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative' ELSE 'other_user_confirmed' END)
+                          CASE WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative' ELSE 'other_user_confirmed' END,
+                          'backfill', 'v12')
 FROM (
     SELECT d.*,
            CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice

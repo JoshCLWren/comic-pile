@@ -12,6 +12,17 @@ use crate::{db, ApiError};
 use serde_json::Value;
 use tokio_postgres::Transaction;
 
+/// A shared identity and its cached provider metadata, resolved through the
+/// global authority. No user id is part of this result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedIdentity {
+    pub canonical_key: String,
+    pub identity_id: i32,
+    pub external_id: String,
+    pub metadata: Value,
+    pub authority: String,
+}
+
 /// Scope of a canonical mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -122,6 +133,44 @@ pub async fn resolve_by_alias(
         .await
         .map_err(db::query_error)?;
     Ok(row.as_ref().map(row_mapping))
+}
+
+/// Resolve the live read authority for a comic before any provider lookup.
+///
+/// An edition-aware alias wins when supplied (it is the local reference a
+/// reader actually sees); the provider-native canonical id is the fallback.
+/// The returned identity and metadata belong to the shared `external_identities`
+/// row, never to a user's personal mapping, so a second reader reuses the
+/// already-confirmed decision and its cached provider data (#6201 A1/A10).
+pub async fn resolve_shared_identity(
+    tx: &Transaction<'_>,
+    scope: Scope,
+    external_id: &str,
+    alias: Option<&str>,
+) -> Result<Option<SharedIdentity>, ApiError> {
+    let mapping = match alias {
+        Some(alias) => resolve_by_alias(tx, scope, alias).await?,
+        None => None,
+    }
+    .or(resolve_by_identity(tx, scope, external_id).await?);
+    let Some(mapping) = mapping else {
+        return Ok(None);
+    };
+    let row = tx
+        .query_opt(
+            "SELECT id, external_id, metadata_json FROM public.external_identities \
+             WHERE id = $1 AND provider = 'comicvine'",
+            &[&mapping.external_identity_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| SharedIdentity {
+        canonical_key: mapping.canonical_key,
+        identity_id: row.get(0),
+        external_id: row.get(1),
+        metadata: row.get(2),
+        authority: mapping.authority,
+    }))
 }
 
 /// Record a confirmed comic in the global authority. Stronger authority
