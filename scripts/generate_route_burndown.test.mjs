@@ -376,23 +376,24 @@ const nativeContractSkip = !existsSync(nativeContractPath) && process.env.COMICP
   ? 'native/contracts/v2-runtime.openapi.json not generated; run node scripts/generate_api_artifacts.mjs --contracts'
   : false;
 
-test('retired identity-inbox v2 routes are dropped from source fragments and regenerated inventory', (t) => {
+test('retired identity-inbox v2 routes are tombstones that regeneration prunes', (t) => {
   // #6205 retires the standalone inbox. Keep the owning-path-pattern tombstone
-  // so regeneration prunes stale inventory rows, but never re-declare any of
-  // the seven removed v2 operations.
+  // so regeneration prunes the stale inventory rows, and keep the seven retired
+  // v2 operations as excluded ingress tombstones that reach the ordinary Rust
+  // not-found. A legacy (v1/unversioned) fragment operation is never acceptable:
+  // check_final_legacy_route_guard.mjs rejects it.
   const fragment = liveFragment('identity-inbox');
   assert.ok(
     fragment.owned_path_patterns.includes('^/api/v2/identity\\-inbox(?:/.*)?$'),
     'identity-inbox fragment must retain its retired route tombstone pattern',
   );
-  assert.ok(
-    fragment.operations.every(op => op.bucket === 'v1_operations' && op.exclude_from_inventory),
-    'identity-inbox fragment may only retain excluded v1 retirement tombstones',
-  );
-  assert.ok(
-    !fragment.operations.some(op => (op.path ?? '').startsWith('/api/v2/')),
-    'identity-inbox fragment must not re-declare any retired v2 operation',
-  );
+  assert.equal(fragment.operations.length, 7);
+  for (const op of fragment.operations) {
+    assert.equal(op.bucket, 'operations', op.path);
+    assert.equal(op.exclude_from_inventory, true, op.path);
+    assert.ok((op.path ?? '').startsWith('/api/v2/identity-inbox'), op.path);
+    assert.ok(String(op.src ?? '').startsWith('^/api/v2/identity\\-inbox'), op.path);
+  }
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-retired-inbox-'));
   t.after(() => rmSync(tmp, {recursive: true, force: true}));

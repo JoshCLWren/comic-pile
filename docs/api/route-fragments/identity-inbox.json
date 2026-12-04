@@ -5,77 +5,77 @@
   ],
   "defaults": {
     "runtime": "native-rust",
-    "status": "target",
-    "owning_issue": 4335,
+    "status": "retired",
+    "owning_issue": 6205,
     "consumers": []
   },
   "operations": [
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "GET",
-      "path": "/api/v1/identity-inbox",
+      "path": "/api/v2/identity-inbox",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox$",
+      "src": "^/api/v2/identity\\-inbox$",
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "GET",
-      "path": "/api/v1/identity-inbox/search/issues",
+      "path": "/api/v2/identity-inbox/issue-matches",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox/search/issues$",
+      "src": "^/api/v2/identity\\-inbox/issue\\-matches$",
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "GET",
-      "path": "/api/v1/identity-inbox/{mapping_id}",
+      "path": "/api/v2/identity-inbox/{mapping_id}",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox/[^/]+$",
+      "src": "^/api/v2/identity\\-inbox/[^/]+$",
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "POST",
-      "path": "/api/v1/identity-inbox/{mapping_id}/confirm",
+      "path": "/api/v2/identity-inbox/{mapping_id}/confirmations",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox/[^/]+/confirm$",
+      "src": "^/api/v2/identity\\-inbox/[^/]+/confirmations$",
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "POST",
-      "path": "/api/v1/identity-inbox/{mapping_id}/defer",
+      "path": "/api/v2/identity-inbox/{mapping_id}/deferrals",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox/[^/]+/defer$",
+      "src": "^/api/v2/identity\\-inbox/[^/]+/deferrals$",
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "POST",
-      "path": "/api/v1/identity-inbox/{mapping_id}/reject",
+      "path": "/api/v2/identity-inbox/{mapping_id}/rejections",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox/[^/]+/reject$",
+      "src": "^/api/v2/identity\\-inbox/[^/]+/rejections$",
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v1_operations",
+      "bucket": "operations",
       "method": "POST",
-      "path": "/api/v1/identity-inbox/{mapping_id}/skip",
+      "path": "/api/v2/identity-inbox/{mapping_id}/skips",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/identity\\-inbox/[^/]+/skip$",
+      "src": "^/api/v2/identity\\-inbox/[^/]+/skips$",
       "exclude_from_inventory": true
     }
   ],
   "vercel_generation": {
     "retired_rewrite_srcs": [
-      "^/api/v1/identity\\-inbox$",
-      "^/api/v1/identity\\-inbox/search/issues$",
-      "^/api/v1/identity\\-inbox/[^/]+$",
-      "^/api/v1/identity\\-inbox/[^/]+/confirm$",
-      "^/api/v1/identity\\-inbox/[^/]+/defer$",
-      "^/api/v1/identity\\-inbox/[^/]+/reject$",
-      "^/api/v1/identity\\-inbox/[^/]+/skip$"
+      "^/api/v2/identity\\-inbox$",
+      "^/api/v2/identity\\-inbox/issue\\-matches$",
+      "^/api/v2/identity\\-inbox/[^/]+$",
+      "^/api/v2/identity\\-inbox/[^/]+/confirmations$",
+      "^/api/v2/identity\\-inbox/[^/]+/deferrals$",
+      "^/api/v2/identity\\-inbox/[^/]+/rejections$",
+      "^/api/v2/identity\\-inbox/[^/]+/skips$"
     ]
   }
 }
