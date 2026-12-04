@@ -184,7 +184,8 @@ pub async fn edit_definition_handler(
     Json(request): Json<GlobalCblDefinitionEdit>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        crate::global_cbl::domain::edit_definition(&state, user.id(), &definition_key, &request).await?,
+        crate::global_cbl::domain::edit_definition(&state, user.id(), &definition_key, &request)
+            .await?,
     ))
 }
 
