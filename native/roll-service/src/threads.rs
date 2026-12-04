@@ -233,6 +233,7 @@ fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str)
                 "WHERE FALSE"
             },
         )
+        .replace("{cover}", &crate::issue_cover::cover_sql("ei"))
         .replace("{order}", order)
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
@@ -1240,31 +1241,7 @@ health AS (
 issue_cover AS (
     SELECT DISTINCT ON (i.id)
            i.id AS issue_id, i.thread_id, i.position,
-           COALESCE(
-               NULLIF(BTRIM(ei.metadata_json->>'image_url'), ''),
-               NULLIF(BTRIM(ei.metadata_json->>'primary_image'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,original_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,super_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,screen_large_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,medium_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,screen_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,small_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,thumb_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,tiny_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,icon_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,original_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,super_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,screen_large_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,medium_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,screen_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,small_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,thumb_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,tiny_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,icon_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,primary_image}'), ''),
-               NULLIF(BTRIM(ei.metadata_json->>'cover_image_url'), '')
-           ) AS cover_url
+           {cover} AS cover_url
     FROM page p
     JOIN issues i ON i.thread_id = p.id
     JOIN issue_external_identity_mappings m

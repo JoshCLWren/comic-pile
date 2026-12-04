@@ -261,7 +261,7 @@ async fn card(
     let row = tx
         .query_one(
             &format!(
-            "SELECT i.id, i.thread_id, t.title, i.issue_number,
+                "SELECT i.id, i.thread_id, t.title, i.issue_number,
                 NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias,
                 i.status,
                 to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
@@ -320,7 +320,7 @@ pub(crate) async fn cards(
     let rows = connection
         .query(
             &format!(
-            "SELECT i.id, i.thread_id, t.title, i.issue_number,
+                "SELECT i.id, i.thread_id, t.title, i.issue_number,
                 NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias,
                 i.status,
                 to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),

@@ -11,7 +11,8 @@
 
 use crate::{
     auth::AuthenticatedUser,
-    comicvine_provider, comicvine_limits::ComicVineLimits,
+    comicvine_limits::ComicVineLimits,
+    comicvine_provider,
     issue_identity::{
         cbl_adoption_commit, cbl_targeted_adoption_commit, CblAdoptionCommitRequest,
         CblAdoptionCommitResponseWire,
@@ -215,11 +216,7 @@ async fn fetch_cover_patches(
 /// inside a loop and no provider call from a read projection. Identities that
 /// already carry a cover are left untouched, so a re-adoption or a manual
 /// correction is never overwritten by a sparser roster answer.
-pub(crate) async fn hydrate_adopted_covers(
-    state: &Arc<AppState>,
-    user_id: i32,
-    issue_ids: &[i32],
-) {
+pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, issue_ids: &[i32]) {
     if issue_ids.is_empty() {
         return;
     }
@@ -255,7 +252,10 @@ pub(crate) async fn hydrate_adopted_covers(
         Ok(rows) => rows,
         Err(_) => return,
     };
-    let external_ids: Vec<String> = rows.into_iter().map(|row| row.get::<_, String>(0)).collect();
+    let external_ids: Vec<String> = rows
+        .into_iter()
+        .map(|row| row.get::<_, String>(0))
+        .collect();
     if external_ids.is_empty() {
         return;
     }
@@ -295,10 +295,8 @@ pub(crate) async fn hydrate_adopted_covers(
         .await;
 }
 
-type CommitResult = Result<
-    (StatusCode, Json<CblAdoptionCommitResponseWire>),
-    (StatusCode, Json<Value>),
->;
+type CommitResult =
+    Result<(StatusCode, Json<CblAdoptionCommitResponseWire>), (StatusCode, Json<Value>)>;
 
 /// Adoption commit with the canonical post-commit cover hydration. The wire
 /// contract, status codes and error body come from the existing handler; a
@@ -309,10 +307,15 @@ pub async fn cbl_adoption_commit_with_cover(
     Path(list_id): Path<i32>,
     Json(request): Json<CblAdoptionCommitRequest>,
 ) -> CommitResult {
-    let result = cbl_adoption_commit(State(state.clone()), auth, Path(list_id), Json(request)).await;
+    let result =
+        cbl_adoption_commit(State(state.clone()), auth, Path(list_id), Json(request)).await;
     if let Ok((_, response)) = &result {
-        hydrate_adopted_covers(&state, auth.id(), &adopted_issue_ids(response.selections.as_ref()))
-            .await;
+        hydrate_adopted_covers(
+            &state,
+            auth.id(),
+            &adopted_issue_ids(response.selections.as_ref()),
+        )
+        .await;
     }
     result
 }
@@ -324,12 +327,20 @@ pub async fn cbl_targeted_adoption_commit_with_cover(
     Path((list_id, plan_id)): Path<(i32, i32)>,
     Json(request): Json<CblAdoptionCommitRequest>,
 ) -> CommitResult {
-    let result =
-        cbl_targeted_adoption_commit(State(state.clone()), auth, Path((list_id, plan_id)), Json(request))
-            .await;
+    let result = cbl_targeted_adoption_commit(
+        State(state.clone()),
+        auth,
+        Path((list_id, plan_id)),
+        Json(request),
+    )
+    .await;
     if let Ok((_, response)) = &result {
-        hydrate_adopted_covers(&state, auth.id(), &adopted_issue_ids(response.selections.as_ref()))
-            .await;
+        hydrate_adopted_covers(
+            &state,
+            auth.id(),
+            &adopted_issue_ids(response.selections.as_ref()),
+        )
+        .await;
     }
     result
 }
@@ -397,13 +408,20 @@ mod tests {
         let ids: Vec<String> = (1..=205)
             .rev()
             .map(|n| n.to_string())
-            .chain([" 42 ", "bad", "", "999999999999999999999999"].iter().map(|s| s.to_string()))
+            .chain(
+                [" 42 ", "bad", "", "999999999999999999999999"]
+                    .iter()
+                    .map(|s| s.to_string()),
+            )
             .collect();
         let chunks = cover_id_chunks(&ids);
         assert_eq!(chunks.len(), 3);
         assert_eq!(chunks[0].len(), 100);
         assert_eq!(chunks[0][0], "1");
-        assert!(chunks.iter().flatten().all(|id| id.bytes().all(|b| b.is_ascii_digit())));
+        assert!(chunks
+            .iter()
+            .flatten()
+            .all(|id| id.bytes().all(|b| b.is_ascii_digit())));
         assert_eq!(cover_id_chunks(&[]).len(), 0);
     }
 
@@ -441,7 +459,10 @@ mod tests {
         .await;
         assert_eq!(
             patches,
-            vec![("7".to_owned(), json!({"primary_image": "https://example.test/7.jpg"}))]
+            vec![(
+                "7".to_owned(),
+                json!({"primary_image": "https://example.test/7.jpg"})
+            )]
         );
         let calls = fake.calls();
         assert_eq!(calls.len(), 1);
