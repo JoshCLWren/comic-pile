@@ -76,7 +76,7 @@ describe('canonical query keys', () => {
     ).toEqual([
       'queue',
       'pages',
-      { search: null, sort: 'position', pageToken: null, pageSize: 25 },
+      { search: null, sort: 'position', browse: 'all', pageToken: null, pageSize: 25 },
     ])
     expect(
       queryKeys.queue.page({
@@ -91,6 +91,7 @@ describe('canonical query keys', () => {
       {
         search: 'Batman',
         sort: 'alphabetical',
+        browse: 'all',
         pageToken: 'page-2',
         pageSize: 50,
       },
