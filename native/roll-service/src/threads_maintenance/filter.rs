@@ -41,6 +41,17 @@ impl QueueBrowseFilter {
         }
     }
 
+    /// Predicate over the raw issue-cover join used when ranking affected rows
+    /// inside the maintenance projection. The `maintenance_issue` CTE has no
+    /// `mi` alias yet, so this mirrors `predicate` against its source columns.
+    pub(crate) fn source_predicate(self) -> String {
+        match self {
+            Self::All => "FALSE".to_string(),
+            Self::Unmapped => "ic.issue_id IS NULL".to_string(),
+            Self::MissingCover => "ic.cover_url IS NULL".to_string(),
+        }
+    }
+
     pub(crate) fn page_filter(self) -> String {
         if self == Self::All {
             return String::new();
