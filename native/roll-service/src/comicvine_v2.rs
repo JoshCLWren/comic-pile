@@ -20,10 +20,17 @@
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
+// These declarations live beside their consumer so the crate root stays at its
+// file-size ratchet cap. The global mapping module is re-exported from lib.rs
+// under its historical path for sibling modules and integration tests.
+#[path = "comicvine_global_mappings.rs"]
+pub mod global_mappings;
+#[path = "comicvine_v2_parsing.rs"]
+mod comicvine_v2_parsing;
+
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
-    comicvine_global_mappings as global_mappings,
     comicvine_provider::{
         hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
         ProviderFailure,
