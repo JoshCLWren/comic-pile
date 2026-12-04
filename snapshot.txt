@@ -1,23 +1,23 @@
-utc: 2026-12-04T00:23:33Z
-uptime: 1480.98s load: 2.30 1.82 1.26
+utc: 2026-12-04T00:23:50Z
+uptime: 1497.94s load: 2.38 1.86 1.28
 processes: 181
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1297        8279          53        6805       14685
+Mem:           15983        1307        8269          53        6805       14675
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   63G   82G  44% /
 /dev/root       145G   63G   82G  44% /
 --- top rss (KiB, name only)
-340728 opencode.exe
-158896 Runner.Worker
-118728 provjobd2848085
+351028 opencode.exe
+158920 Runner.Worker
+118664 provjobd2848085
 117988 Runner.Listener
 89484 opencode
 82084 dockerd
 56208 php-fpm8.5
-47516 ExtHandler
+47556 ExtHandler
 46260 containerd
 36836 Daemon
 33288 opencode-pty
@@ -28,7 +28,7 @@ Filesystem      Size  Used Avail Use% Mounted on
 --- top cpu (name only)
 99.9 corepack
 99.9 corepack
- 3.1 opencode.exe
+ 3.0 opencode.exe
  2.6 provjobd2848085
  1.6 hv_kvp_daemon
  0.8 Runner.Worker
