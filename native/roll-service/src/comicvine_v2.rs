@@ -20,6 +20,12 @@
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
+// The parsing/validation unit tests live in a sibling file so this route
+// module stays inside the repository file-size ratchet cap.
+#[cfg(test)]
+#[path = "comicvine_v2_parsing.rs"]
+mod parsing;
+
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
