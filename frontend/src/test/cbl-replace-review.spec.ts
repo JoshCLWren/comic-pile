@@ -4,6 +4,7 @@ import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
 import { createThread, getAuthToken } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
+const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
@@ -249,8 +250,7 @@ test.describe('CBL replacement review', () => {
     ]
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: {
-          items: [
+        json: catalogPage([
           {
             id: 9001,
             name: 'Replace Review Source',
@@ -260,10 +260,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'review-hash',
             revision_sha: 'review-revision',
           },
-          ],
-          total: 1,
-          catalog_total: 1,
-        },
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
@@ -367,8 +364,7 @@ test.describe('CBL replacement review', () => {
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: {
-          items: [
+        json: catalogPage([
           {
             id: 9101,
             name: 'Same Name Source',
@@ -378,10 +374,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'same-name-hash',
             revision_sha: 'same-name-revision',
           },
-          ],
-          total: 1,
-          catalog_total: 1,
-        },
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9101/adoption-preview', (route) =>
@@ -471,8 +464,7 @@ test.describe('CBL replacement review', () => {
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: {
-          items: [
+        json: catalogPage([
           {
             id: 9201,
             name: 'Stale Source',
@@ -482,10 +474,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'stale-hash',
             revision_sha: 'stale-revision',
           },
-          ],
-          total: 1,
-          catalog_total: 1,
-        },
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9201/adoption-preview', (route) =>
@@ -606,8 +595,7 @@ test.describe('CBL replacement review', () => {
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: {
-          items: [
+        json: catalogPage([
           {
             id: 9301,
             name: 'Rated Source',
@@ -617,10 +605,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'rated-hash',
             revision_sha: 'rated-revision',
           },
-          ],
-          total: 1,
-          catalog_total: 1,
-        },
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9301/adoption-preview', (route) =>
@@ -701,8 +686,7 @@ test.describe('CBL replacement review', () => {
 
     await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: {
-          items: [
+        json: catalogPage([
           {
             id: 9401,
             name: 'Overlap Source',
@@ -712,10 +696,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'overlap-hash',
             revision_sha: 'overlap-revision',
           },
-          ],
-          total: 1,
-          catalog_total: 1,
-        },
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9401/adoption-preview', (route) =>

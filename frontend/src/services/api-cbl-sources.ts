@@ -1,4 +1,11 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import {
+  CBL_OCCURRENCES_PATH,
+  CBL_SOURCES_PATH,
+  encodeSourcePageToken,
+  sourceFilter,
+  type SourceBrowseParams,
+} from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
 
 export interface CBLSourceListDiscoveryItem {
@@ -266,52 +273,6 @@ export interface CBLAdoptionPlanChoices {
 export interface CBLOverlapDecision {
   overlap_id: string
   choice: 'protect_order' | 'continue_series'
-}
-
-/** Canonical AIP-122 collection segments for the shared CBL catalog (#5712). */
-const CBL_SOURCES_PATH = '/v2/cblSources'
-const CBL_OCCURRENCES_PATH = '/v2/cblOccurrences'
-
-/**
- * Build the opaque continuation cursor for a requested one-based page.
- *
- * The server issues the same shape in `next_page_token` and rejects a token
- * whose filter/ordering/page size no longer matches the request. Encoding the
- * initial cursor here lets the browser keep its deep-linkable numeric page
- * position without sending a non-canonical `page=` parameter.
- */
-function encodeSourcePageToken(
-  page: number,
-  filter: string,
-  orderBy: string,
-  pageSize: number,
-): string {
-  const payload = JSON.stringify({ p: page, f: filter, o: orderBy, s: pageSize })
-  // `btoa` consumes Latin-1 bytes while the Rust cursor is UTF-8 JSON. Encode
-  // the payload to UTF-8 first so non-ASCII filters survive the round trip.
-  const bytes = new TextEncoder().encode(payload)
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-/** Named query contract for the canonical catalog List request. */
-interface SourceBrowseParams {
-  filter: string
-  order_by: string
-  page_size: number
-  page_token?: string
-}
-
-/** Fold the browser's folder/search position into one canonical `filter`. */
-function sourceFilter(options: { folder?: string; query?: string }): string {
-  const query = options.query?.trim()
-  if (query) return `q:${query}`
-  const folder = options.folder?.trim()
-  // The root folder must be spelled `folder:` rather than an empty string: the
-  // server parses both as `SourceFilter::Folder("")`, whose canonical form is
-  // `folder:`, and a page token whose `f` is empty is rejected with HTTP 400.
-  return folder ? `folder:${folder}` : 'folder:'
 }
 
 /**
