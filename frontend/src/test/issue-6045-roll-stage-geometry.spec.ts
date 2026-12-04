@@ -165,15 +165,17 @@ for (const viewport of VIEWPORTS.filter((entry) =>
 )) {
   for (const die of DICE) {
     test(`projected rotation envelope d${die} at ${viewport.name}`, async ({ page }, testInfo) => {
+      testInfo.setTimeout(120_000)
       const selectedDie = { value: 6 }
       await openRollPage(page, viewport, selectedDie)
       await selectDie(page, die, selectedDie)
       await expect(
         page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
       ).toBeVisible()
-      // Idle mode rotates a full turn roughly every second; 40 frames cover
-      // several turns so the sampled envelope reaches the corner-on maximum.
-      const samples = await projectionSamples(page, { frames: 40, intervalMs: 30 })
+      // Idle mode dwells on a face for 950ms then rotates to the next over
+      // 850ms, so a 2.2s+ sample always covers a full face-to-face transition
+      // and reaches the corner-on maximum of the rotation envelope.
+      const samples = await projectionSamples(page, { frames: 55, intervalMs: 40 })
       const summary = summarizeEnvelope(samples)
       const description = JSON.stringify({
         viewport: viewport.name,
