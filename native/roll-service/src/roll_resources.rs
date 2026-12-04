@@ -324,7 +324,7 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
 fn select_eligible(
     die_after: Option<i32>,
     snoozed: &HashSet<i32>,
-    filtered: crate::roll_tag_filters::FilteredFrontiers,
+    filtered: crate::roll_tag_filter_query::FilteredFrontiers,
     candidates: &[crate::reading_constraints::EligibleFrontier],
     validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
@@ -387,7 +387,8 @@ pub async fn eligible_issue_ids(
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let filtered = crate::roll_tag_filters::filter_frontiers(&conn, user_id, &candidates).await?;
+    let filtered =
+        crate::roll_tag_filter_query::filter_frontiers(&conn, user_id, &candidates).await?;
     Ok(Json(select_eligible(
         payload.die_after,
         &snoozed,

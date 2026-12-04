@@ -353,7 +353,8 @@ pub async fn offer(
     // die, or affects an already-pending offer's display metadata.
     let filter_conn = db::checkout(&state).await?;
     let filtered =
-        crate::roll_tag_filters::filter_frontiers(&filter_conn, user.id(), &candidates).await?;
+        crate::roll_tag_filter_query::filter_frontiers(&filter_conn, user.id(), &candidates)
+            .await?;
     drop(filter_conn);
     let filters_active = filtered.filters_active;
     let filtered_candidates = filtered.frontiers;

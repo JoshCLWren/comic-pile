@@ -992,7 +992,8 @@ pub async fn bootstrap_v2(
     // the Reading List frontier, never a second eligibility evaluator. It is
     // applied before the die bound and browser snoozes so no unavailable face
     // is silently backfilled.
-    let filtered = crate::roll_tag_filters::filter_frontiers(&conn, user.id(), &candidates).await?;
+    let filtered =
+        crate::roll_tag_filter_query::filter_frontiers(&conn, user.id(), &candidates).await?;
     // Match the offer: remove the browser's temporary snoozes before bounding
     // the eligible pool. The same cookie supplies the displayed snooze IDs.
     let excluded = crate::roll_pool::browser_snoozes(&headers);
