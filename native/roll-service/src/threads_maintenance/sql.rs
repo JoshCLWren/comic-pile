@@ -175,7 +175,7 @@ maintenance_issue AS (
            ic.cover_url,
            row_number() OVER (
                PARTITION BY i.thread_id
-               ORDER BY CASE WHEN {maintenance_predicate} THEN 0 ELSE 1 END,
+               ORDER BY CASE WHEN {affected_rank_predicate} THEN 0 ELSE 1 END,
                         i.position, i.id
            ) AS issue_rank
     FROM page p
@@ -337,6 +337,7 @@ pub fn build_threads_sql(
         .replace("{queue_membership}", queue_membership_clause(status))
         .replace("{browse_filter}", &browse.page_filter())
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
+        .replace("{affected_rank_predicate}", &browse.source_predicate())
         .replace("{maintenance_limit}", &MAINTENANCE_ISSUE_LIMIT.to_string())
         .replace("{cover_url_expr}", &cover_url_expression())
         .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
@@ -404,5 +405,24 @@ mod tests {
             2
         );
         assert!(sql.contains("NOT mi.has_confirmed_identity"));
+    }
+
+    #[test]
+    fn affected_rows_rank_matching_issues_before_the_projection_limit() {
+        for (browse, source_predicate) in [
+            (QueueBrowseFilter::Unmapped, "ic.issue_id IS NULL"),
+            (QueueBrowseFilter::MissingCover, "ic.cover_url IS NULL"),
+        ] {
+            let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse);
+            // The bound applies to matching issues, not to a series' whole
+            // issue list, so a late affected issue is still returned (#6204).
+            assert!(sql.contains(&format!(
+                "ORDER BY CASE WHEN {source_predicate} THEN 0 ELSE 1 END"
+            )));
+            assert!(sql.contains("mi.issue_rank <= 50"));
+            assert!(sql.contains("m.affected_issue_count > 50"));
+            assert!(!sql.contains("{affected_rank_predicate}"));
+            assert!(!sql.contains("{maintenance_limit}"));
+        }
     }
 }
