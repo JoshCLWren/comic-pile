@@ -6,12 +6,17 @@
 //! before commit, and a destructive edit that would leave a Reading List,
 //! prerequisite or plan dangling is refused with the owning names.
 
+// Same-comic alias detection lives in its own bounded module; the wire-facing
+// type stays re-exported here for the preview contract and OpenAPI.
+#[path = "issue_alias_offers.rs"]
+pub(crate) mod issue_alias_offers;
+
 use crate::{
-    auth::AuthenticatedUser, db, issue_alias_offers::detect_alias_offers, option_inputs,
-    reading_constraints::ValidatedReadingInputs, thread_issues::natural_issue_order, ApiError,
-    AppState,
+    auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
+    thread_issues::natural_issue_order, ApiError, AppState,
 };
-pub use crate::issue_alias_offers::IssueEditAliasOffer;
+use self::issue_alias_offers::detect_alias_offers;
+pub use self::issue_alias_offers::IssueEditAliasOffer;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
