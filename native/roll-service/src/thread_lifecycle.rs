@@ -140,11 +140,6 @@ pub struct ThreadCreateRequest {
     pub manual_creator_credits: Vec<Value>,
     #[serde(default)]
     pub is_test: bool,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[serde(default)]
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Body of `PUT /api/v1/threads/{thread_id}`.
@@ -155,11 +150,6 @@ pub struct ThreadUpdateRequest {
     pub notes: Option<String>,
     pub manual_creator_credits: Option<Vec<Value>>,
     pub is_test: Option<bool>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[serde(default)]
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
@@ -195,10 +185,6 @@ pub struct ThreadPatchRequest {
     /// Optional stale-client precondition. Every supplied value must still
     /// match the committed row; otherwise the patch returns HTTP 409.
     pub expected: Option<ThreadPatchPrecondition>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Committed values a stale client read before issuing a Thread patch.
@@ -210,10 +196,6 @@ pub struct ThreadPatchPrecondition {
     pub notes: Option<Option<String>>,
     /// Manual creator credits observed by the client.
     pub manual_creator_credits: Option<Vec<Value>>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Body of `POST /api/v1/threads/reactivate`.
@@ -235,11 +217,6 @@ pub struct CheckDuplicatesRequest {
     pub title: String,
     pub comicvine_volume_id: Option<i32>,
     pub exclude_thread_id: Option<i32>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[serde(default)]
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Body of `POST /api/v2/reading-order-groups:resolveMemberships`.
@@ -298,13 +275,6 @@ fn not_found(thread_id: i64) -> ApiError {
 fn json_response(status: StatusCode, body: impl Serialize) -> Response {
     (status, Json(body)).into_response()
 }
-
-/// Deprecated request field. `Thread.format` is retired, but clients that have
-/// not yet been redeployed still send it. It is accepted and ignored on create,
-/// update, patch and duplicate-check bodies (never stored, never returned) so the
-/// frontend and backend can deploy in either order. Rejecting it outright is a
-/// later follow-up once no client sends it.
-const IGNORED_DEPRECATED_THREAD_FIELD: &str = "format";
 
 /// Mirror `app.models.thread.normalize_notes_value`.
 fn normalize_notes_value(notes: Option<&str>) -> Option<String> {
@@ -1062,10 +1032,6 @@ fn parse_update_mask(check: &mut Check, value: Option<&Value>) -> Option<Vec<Str
             Vec::new()
         }
     };
-    let names: Vec<String> = names
-        .into_iter()
-        .filter(|name| name != IGNORED_DEPRECATED_THREAD_FIELD)
-        .collect();
     for name in &names {
         if !THREAD_PATCH_FIELDS.contains(&name.as_str()) {
             check.push(
@@ -1090,10 +1056,7 @@ fn parse_precondition(check: &mut Check, value: &Value) -> PatchPrecondition {
         return precondition;
     };
     for key in object.keys() {
-        if !matches!(
-            key.as_str(),
-            "title" | "notes" | "manual_creator_credits" | IGNORED_DEPRECATED_THREAD_FIELD
-        ) {
+        if !matches!(key.as_str(), "title" | "notes" | "manual_creator_credits") {
             check.push(
                 &["body", "expected", key],
                 "extra_forbidden",
@@ -3200,33 +3163,47 @@ mod tests {
     }
 
     #[test]
-    fn deprecated_format_field_is_accepted_and_ignored_everywhere() {
+    fn retired_format_field_is_rejected_by_mask_and_precondition() {
+        // An unmodelled body key stays ignored (Pydantic `extra="ignore"`
+        // parity), so a stale client that still posts `format` keeps working.
         let created = parse_create(Some(json!({
             "title": "Saga",
             "format": "Comic",
             "issues_remaining": 1
         })))
-        .expect("create tolerates the deprecated field");
+        .expect("create ignores an unmodelled body field");
         assert_eq!(created.title, "Saga");
         parse_create(Some(json!({"title": "Saga", "issues_remaining": 1})))
             .expect("create without format is valid");
 
         let mut check = Check::default();
-        parse_update(&mut check, Some(json!({"format": "Comic"})))
-            .expect("update parses other fields before finish");
+        parse_update(
+            &mut check,
+            Some(json!({"title": "Saga", "format": "Comic"})),
+        )
+        .expect("update ignores an unmodelled body field");
         assert!(check.is_clean());
 
+        // A retired field in the AIP-134 mask is an unsupported field mask.
         let mut check = Check::default();
         parse_patch(
             &mut check,
             Some(json!({"title": "renamed", "format": "x", "update_mask": ["title", "format"]})),
         )
-        .expect("patch tolerates format in body and mask");
-        assert!(check.is_clean());
+        .expect("patch parses before the mask check is reported");
+        assert!(!check.is_clean());
+        let errors = check.errors_snapshot();
+        assert_eq!(errors[0]["field"], "body.update_mask");
+        assert_eq!(errors[0]["type"], "value_error");
+        assert_eq!(errors[0]["message"], "Unsupported field mask: format");
 
+        // A retired field in the stale-client precondition is extra_forbidden.
         let mut check = Check::default();
         parse_precondition(&mut check, &json!({"format": "Comic"}));
-        assert!(check.is_clean());
+        let errors = check.errors_snapshot();
+        assert_eq!(errors[0]["field"], "body.expected.format");
+        assert_eq!(errors[0]["type"], "extra_forbidden");
+        assert_eq!(errors[0]["message"], "Extra inputs are not permitted");
     }
 
     #[test]
