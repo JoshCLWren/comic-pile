@@ -140,6 +140,44 @@ describe('useScrollRestoration', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 240)
   })
 
+  it('re-resolves the anchor after deferred rows render instead of re-applying a stale offset', async () => {
+    // Cold cache: no anchor exists on the first pass, so restoration falls back
+    // to the raw offset. Deferred Queue rows mount during the settle window;
+    // every reapply must resolve the surviving anchor again, otherwise a
+    // repaired row disappearing can skip results instead of holding place.
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(200)
+    sessionStorage.setItem(
+      SCROLL_KEY,
+      JSON.stringify({ '/': { y: 400, anchors: [{ id: 'thread-9', top: 100 }] } }),
+    )
+
+    renderAt('/')
+    await act(async () => {
+      frames.shift()?.(0)
+    })
+    expect(scrollTo).toHaveBeenCalledWith(0, 400)
+
+    const anchor = document.createElement('div')
+    anchor.setAttribute('data-scroll-anchor', 'thread-9')
+    document.body.appendChild(anchor)
+    // SAFETY: the hook reads only `top` from this rect, which the stub supplies.
+    vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue({ top: 40 } as DOMRect)
+
+    await act(async () => {
+      while (frames.length > 0) {
+        frames.shift()?.(0)
+      }
+    })
+
+    const calls = scrollTo.mock.calls
+    expect(calls[calls.length - 1]).toEqual([0, 140])
+  })
+
   it('persists the position across a reload so the user returns to the same place', async () => {
     sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ '/': 120 }))
     renderAt('/')

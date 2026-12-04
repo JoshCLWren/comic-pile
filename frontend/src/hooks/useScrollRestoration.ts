@@ -260,7 +260,10 @@ export function useScrollRestoration(): void {
       void waitForLayoutSettled({
         isCancelled: () => cancelled || userMoved,
         needsReapply: () =>
-          !userMoved && !cancelled && typeof window !== 'undefined' && window.scrollY !== target,
+          !userMoved &&
+          !cancelled &&
+          typeof window !== 'undefined' &&
+          window.scrollY !== resolveTarget(),
         reapply: applyRestore,
       }).then(() => {
         endRestore()
