@@ -910,8 +910,7 @@ async fn confirmed_identity_for_issue(
 ) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
     let row = conn
         .query_opt(
-            "SELECT g.external_identity_id AS identity_id, e.external_id AS external_id, \
-                    e.metadata_json::text AS metadata_json_text \
+            "SELECT g.external_identity_id, e.external_id, e.metadata_json::text
              FROM public.comicvine_global_mappings g
              JOIN public.external_identities e ON e.id = g.external_identity_id
              JOIN public.issue_external_identity_mappings m ON m.external_identity_id = e.id
