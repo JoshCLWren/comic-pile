@@ -113,53 +113,31 @@ async function selectDie(page: Page, die: number, selectedDie: { value: number }
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${die})`)
 }
 
-interface Sample {
-  width: number
-  height: number
-  top: number
-  bottom: number
-  left: number
-  right: number
-  extentX: number
-  extentY: number
-  paintedRatio: number
-}
-
-async function readProjection(page: Page): Promise<Sample> {
+async function readExtent(page: Page): Promise<{ x: number; y: number; left: number; top: number; right: number; bottom: number; w: number; h: number }> {
   const canvas = page.locator('#main-die-3d canvas')
   const rect = await canvas.boundingBox()
   const pngBase64 = (await canvas.screenshot()).toString('base64')
-  const bounds = await page.evaluate(async (base64) => {
+  return page.evaluate(async ({ base64, w, h }) => {
     const image = new Image()
     image.src = `data:image/png;base64,${base64}`
     await image.decode()
     const surface = document.createElement('canvas')
     surface.width = image.naturalWidth
     surface.height = image.naturalHeight
-    const context = surface.getContext('2d')
-    if (!context) throw new Error('no 2d')
+    const context = surface.getContext('2d')!
     context.drawImage(image, 0, 0)
     const data = context.getImageData(0, 0, surface.width, surface.height).data
-    const backgroundMatch = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(document.body).backgroundColor)
-    const background = backgroundMatch
-      ? [Number(backgroundMatch[1]), Number(backgroundMatch[2]), Number(backgroundMatch[3])]
-      : [20, 23, 29]
-    const pixel = (x: number, y: number) => {
-      const index = (y * surface.width + x) * 4
-      return [data[index], data[index + 1], data[index + 2]]
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(document.body).backgroundColor)
+    const bg = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [20, 23, 29]
+    const pix = (x: number, y: number) => {
+      const i = (y * surface.width + x) * 4
+      return [data[i], data[i + 1], data[i + 2]]
     }
-    const painted = (x: number, y: number) => pixel(x, y).some((c, i) => Math.abs(c - background[i]) > 24)
-    let minX = surface.width
-    let minY = surface.height
-    let maxX = -1
-    let maxY = -1
-    let sampled = 0
-    let paintedCount = 0
+    let minX = surface.width, minY = surface.height, maxX = -1, maxY = -1
     for (let y = 0; y < surface.height; y += 2) {
       for (let x = 0; x < surface.width; x += 2) {
-        sampled += 1
-        if (painted(x, y)) {
-          paintedCount += 1
+        const p = pix(x, y)
+        if (p.some((c, i) => Math.abs(c - bg[i]) > 24)) {
           if (x < minX) minX = x
           if (x > maxX) maxX = x
           if (y < minY) minY = y
@@ -167,37 +145,28 @@ async function readProjection(page: Page): Promise<Sample> {
         }
       }
     }
-    return { minX, minY, maxX, maxY, width: surface.width, height: surface.height, paintedRatio: paintedCount / sampled }
-  }, pngBase64)
-  const sx = (rect?.width ?? bounds.width) / bounds.width
-  const sy = (rect?.height ?? bounds.height) / bounds.height
-  return {
-    width: rect?.width ?? bounds.width,
-    height: rect?.height ?? bounds.height,
-    left: bounds.minX * sx,
-    right: (bounds.maxX + 1) * sx,
-    top: bounds.minY * sy,
-    bottom: (bounds.maxY + 1) * sy,
-    extentX: (bounds.maxX - bounds.minX + 1) / bounds.width,
-    extentY: (bounds.maxY - bounds.minY + 1) / bounds.height,
-    paintedRatio: bounds.paintedRatio,
-  }
+    const sx = w / surface.width
+    const sy = h / surface.height
+    return {
+      x: (maxX - minX + 1) / surface.width,
+      y: (maxY - minY + 1) / surface.height,
+      left: minX * sx,
+      top: minY * sy,
+      right: (maxX + 1) * sx,
+      bottom: (maxY + 1) * sy,
+      w,
+      h,
+    }
+  }, { base64: pngBase64, w: rect?.width ?? 0, h: rect?.height ?? 0 })
 }
 
-const viewports = [
-  { name: 'desktop-1440x900', width: 1440, height: 900 },
-  { name: 'desktop-1024x768', width: 1024, height: 768 },
-  { name: 'tablet-768x1024', width: 768, height: 1024 },
-  { name: 'iphone-430x932', width: 430, height: 932 },
-  { name: 'pixel-393x852', width: 393, height: 852 },
-  { name: 'mobile-390x844', width: 390, height: 844 },
-  { name: 'iphone-se-375x667', width: 375, height: 667 },
-  { name: 'narrow-320x568', width: 320, height: 568 },
-]
-
-test('scratch measure', async ({ page }) => {
-  test.setTimeout(300000)
-  for (const viewport of viewports) {
+test('scratch dense envelope', async ({ page }) => {
+  test.setTimeout(600000)
+  for (const viewport of [
+    { name: 'desktop', width: 1440, height: 900 },
+    { name: 'mobile', width: 390, height: 844 },
+    { name: 'narrow', width: 320, height: 568 },
+  ]) {
     for (const die of DICE) {
       const selectedDie = { value: 6 }
       await installFixtures(page, selectedDie)
@@ -205,30 +174,26 @@ test('scratch measure', async ({ page }) => {
       await page.goto('/', { waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await selectDie(page, die, selectedDie)
-      await expect(page.locator('[data-testid="main-die-3d"] canvas').first()).toBeVisible()
-      await page.waitForTimeout(400)
-      const stage = await page.locator('[data-testid="roll-stage"]').boundingBox()
-      const dieBox = await page.locator('[data-testid="main-die-3d"]').boundingBox()
-      let minX = 1
-      let minY = 1
-      let maxX = 0
-      let maxY = 0
-      let painted = 0
-      for (let frame = 0; frame < 12; frame += 1) {
-        await page.waitForTimeout(120)
-        const sample = await readProjection(page)
-        minX = Math.min(minX, sample.extentX)
-        minY = Math.min(minY, sample.extentY)
-        maxX = Math.max(maxX, sample.extentX)
-        maxY = Math.max(maxY, sample.extentY)
-        painted = Math.max(painted, sample.paintedRatio)
-        if (frame === 0) {
-          console.log(`DETAIL ${viewport.name} d${die} canvas=${sample.width.toFixed(1)}x${sample.height.toFixed(1)} bounds=${sample.left.toFixed(1)},${sample.top.toFixed(1)}-${sample.right.toFixed(1)},${sample.bottom.toFixed(1)} painted=${sample.paintedRatio.toFixed(3)}`)
-        }
+      await expect(page.locator('#main-die-3d canvas').first()).toBeVisible()
+      await page.waitForTimeout(300)
+      let maxX = 0, maxY = 0, minX = 1, minY = 1
+      let minLeft = 1e9, maxRight = 0, minTop = 1e9, maxBottom = 0
+      let canvasW = 0, canvasH = 0
+      for (let frame = 0; frame < 36; frame += 1) {
+        await page.waitForTimeout(35)
+        const sample = await readExtent(page)
+        canvasW = sample.w
+        canvasH = sample.h
+        maxX = Math.max(maxX, sample.x)
+        maxY = Math.max(maxY, sample.y)
+        minX = Math.min(minX, sample.x)
+        minY = Math.min(minY, sample.y)
+        minLeft = Math.min(minLeft, sample.left)
+        maxRight = Math.max(maxRight, sample.right)
+        minTop = Math.min(minTop, sample.top)
+        maxBottom = Math.max(maxBottom, sample.bottom)
       }
-      const stageLimit = Math.min(stage?.width ?? 0, stage?.height ?? 0)
-      const dieLimit = Math.min(dieBox?.width ?? 0, dieBox?.height ?? 0)
-      console.log(`MEASURE ${viewport.name} d${die} stage=${stage?.width.toFixed(0)}x${stage?.height.toFixed(0)} die=${dieBox?.width.toFixed(0)}x${dieBox?.height.toFixed(0)} envX=${minX.toFixed(3)}-${maxX.toFixed(3)} envY=${minY.toFixed(3)}-${maxY.toFixed(3)} vsStage=${(maxY * (dieBox?.height ?? 0) / stageLimit).toFixed(3)} vsDie=${(maxY * (dieBox?.height ?? 0) / dieLimit).toFixed(3)} painted=${painted.toFixed(3)}`)
+      console.log(`DENSE ${viewport.name} d${die} canvas=${canvasW}x${canvasH} env=${maxX.toFixed(3)}x${maxY.toFixed(3)} faceMin=${minX.toFixed(3)}x${minY.toFixed(3)} touch=${minLeft.toFixed(1)},${minTop.toFixed(1)}-${maxRight.toFixed(1)},${maxBottom.toFixed(1)}`)
     }
   }
 })
