@@ -42,7 +42,7 @@ fn fixture_text(units: &[String]) -> String {
     out
 }
 
-fn read_expected_fixture() -> String {
+pub(super) fn read_expected_fixture() -> String {
     let mut combined = String::new();
     for path in fixture_paths() {
         let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
@@ -89,7 +89,7 @@ fn write_schema_fixtures(actual: &str) {
     }
 }
 
-fn assert_schema_matches_fixture(actual: &str) {
+pub(super) fn assert_schema_matches_fixture(actual: &str) {
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
         write_schema_fixtures(actual);
         return;
