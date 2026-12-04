@@ -124,6 +124,92 @@ pub async fn resolve_by_alias(
     Ok(row.as_ref().map(row_mapping))
 }
 
+/// A resolved confirmed ComicVine identity for a locally owned issue, read
+/// through the shared global authority (canonical alias -> global mapping ->
+/// external identity). Ownership (`threads.user_id`) is checked here, so
+/// callers consume the shared decision instead of re-deciding identity from
+/// personal evidence rows (#6201).
+pub struct ResolvedComicVineIdentity {
+    pub external_identity_id: i32,
+    pub external_id: String,
+    pub metadata_json: Option<Value>,
+}
+
+/// Resolve the currently confirmed ComicVine issue identity for an owned
+/// issue through the global alias layer. The edition-aware issue alias is
+/// recomputed from the owned thread's local reference (title, volume year,
+/// publisher, issue number) and resolved against the shared canonical mapping,
+/// so the provider lookup is gated by the shared authority instead of a
+/// per-user mapping read. One bounded lookup, no per-user source of truth.
+pub async fn resolve_confirmed_comicvine_identity(
+    conn: &deadpool_postgres::Object,
+    user_id: i32,
+    issue_id: i32,
+) -> Result<Option<ResolvedComicVineIdentity>, ApiError> {
+    let row = conn
+        .query_opt(CONFIRMED_ISSUE_IDENTITY_SQL, &[&user_id, &issue_id])
+        .await
+        .map_err(db::query_error)?;
+    resolved_from_row(row)
+}
+
+/// Transactional twin of [`resolve_confirmed_comicvine_identity`] for the
+/// hydration write-time recheck, which runs inside a transaction.
+pub async fn resolve_confirmed_comicvine_identity_in_tx(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    issue_id: i32,
+) -> Result<Option<ResolvedComicVineIdentity>, ApiError> {
+    let row = tx
+        .query_opt(CONFIRMED_ISSUE_IDENTITY_SQL, &[&user_id, &issue_id])
+        .await
+        .map_err(db::query_error)?;
+    resolved_from_row(row)
+}
+
+fn resolved_from_row(
+    row: Option<tokio_postgres::Row>,
+) -> Result<Option<ResolvedComicVineIdentity>, ApiError> {
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(ResolvedComicVineIdentity {
+        external_identity_id: row.get(0),
+        external_id: row.get(1),
+        metadata_json: row
+            .get::<_, Option<String>>(2)
+            .and_then(|text| serde_json::from_str(&text).ok()),
+    }))
+}
+
+/// Shared lookup: owned issue -> edition-aware issue alias -> confirmed global
+/// mapping -> shared external identity + cached metadata. The alias keeps
+/// distinct editions apart and the ownership check keeps the answer scoped to
+/// the requesting user without a second identity decision.
+pub const CONFIRMED_ISSUE_IDENTITY_SQL: &str = "SELECT g.external_identity_id, e.external_id, e.metadata_json::text \
+     FROM public.comicvine_canonical_aliases a \
+     JOIN public.comicvine_global_mappings g \
+       ON g.scope = a.scope AND g.canonical_key = a.canonical_key \
+     JOIN public.external_identities e \
+       ON e.id = g.external_identity_id \
+      AND e.provider = 'comicvine' AND e.entity_type = 'issue' \
+     JOIN public.issues i ON i.id = $2 \
+     JOIN public.threads t ON t.id = i.thread_id AND t.user_id = $1 \
+     JOIN public.thread_external_series_mappings m \
+       ON m.thread_id = t.id AND m.status = 'confirmed' \
+     JOIN public.external_identities se \
+       ON se.id = m.external_identity_id \
+      AND se.provider = 'comicvine' AND se.entity_type = 'series' \
+     WHERE a.scope = 'issue' \
+       AND a.status = 'confirmed' \
+       AND g.status = 'confirmed' \
+       AND a.alias_key = (lower(btrim(t.title)) || '|v=' || \
+             btrim(COALESCE(se.metadata_json ->> 'volume_year', se.metadata_json ->> 'year', '')) || \
+             '|p=' || lower(btrim(COALESCE(se.metadata_json ->> 'publisher', ''))) || \
+             '|i=' || lower(btrim(COALESCE(i.issue_number, '1')))) \
+     ORDER BY g.external_identity_id \
+     LIMIT 1";
+
 /// Record a confirmed comic in the global authority. Stronger authority
 /// (`owner_user_1` from the migration or `trusted_correction`) is never
 /// downgraded by an ordinary reader's confirmation; provenance is appended.
