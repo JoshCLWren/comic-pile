@@ -359,9 +359,25 @@ pub async fn register_issue(
     Ok(())
 }
 
+/// Edition-aware series alias, or `None` when edition metadata is absent.
+/// An ordinary confirmation must not mint an edition-unaware alias (a bare
+/// title or an empty edition), because distinct volumes that share a title
+/// would otherwise collapse onto one identity (#6201).
+pub fn series_alias(
+    title: &str,
+    volume_year: Option<&str>,
+    publisher: Option<&str>,
+) -> Option<String> {
+    let year = volume_year.map(str::trim).filter(|value| !value.is_empty());
+    let publisher = publisher.map(str::trim).filter(|value| !value.is_empty());
+    let (year, publisher) = (year?, publisher?);
+    Some(alias_key(Scope::Series, title, Some(year), Some(publisher), None))
+}
+
 /// Register a confirmed series import in the global authority (#6201).
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
@@ -377,10 +393,43 @@ pub async fn register_series(
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+    let row = tx
+        .query_opt(
+            "SELECT e.metadata_json ->> 'volume_year' AS volume_year, \
+                    e.metadata_json ->> 'publisher' AS publisher \
+             FROM public.external_identities e \
+             WHERE e.id = $1 AND e.provider = 'comicvine' AND e.entity_type = 'series'",
+            &[&identity_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let alias = match row {
+        Some(row) => {
+            let year: Option<String> = row.get(0);
+            let publisher: Option<String> = row.get(1);
+            series_alias(series_name, year.as_deref(), publisher.as_deref())
+        }
+        None => None,
+    };
+    let Some(alias) = alias else {
+        // Edition metadata is absent: refuse to mint an edition-unaware alias
+        // that could merge distinct volumes by title alone.
+        return Ok(());
+    };
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
-            return Ok(());
+            // Surface the competing evidence instead of silently dropping it;
+            // the existing effective mapping stays authoritative until a trusted
+            // decision resolves the conflict.
+            return record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                user_id,
+            )
+            .await;
         }
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await
