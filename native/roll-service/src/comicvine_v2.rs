@@ -23,7 +23,6 @@
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
-    comicvine_global_mappings as global_mappings,
     comicvine_provider::{
         hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
         ProviderFailure,
@@ -49,6 +48,11 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_postgres::Transaction;
+
+// The ComicVine mapping authority and its focused parsing tests live under
+// this resource module so the crate root stays at its file-size ratchet cap.
+pub mod global_mappings;
+pub(crate) mod comicvine_v2_parsing;
 
 /// Server deadline for the roster-backed reads (series issues and volume
 /// resolve). A roster costs one first page plus `ceil((pages - 1) / 4)` waves
@@ -2305,7 +2309,8 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_series(&tx, volume_id, series_identity_id, &series_name).await?;
+    global_mappings::register_series(&tx, user.id(), volume_id, series_identity_id, &series_name)
+        .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
