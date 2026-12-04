@@ -228,7 +228,11 @@ export function useScrollRestoration(): void {
     }
     // Back/forward and reloads return to the prior position; new screens start at the top.
     const saved = readStore()[pathname]
-    const target = navType === 'POP' ? resolveRestoreTarget(saved) : 0
+    // Resolve on every pass, not just once: deferred Queue rows are not in the
+    // DOM at mount, so an anchor can appear only after the first restore. A
+    // target frozen at the raw offset would be re-applied even after a repaired
+    // row disappears, skipping the nearest surviving anchor.
+    const resolveTarget = () => (navType === 'POP' ? resolveRestoreTarget(saved) : 0)
     const endRestore = beginRouteRestore()
     let cancelled = false
     let userMoved = false
@@ -240,7 +244,7 @@ export function useScrollRestoration(): void {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return
       }
-      restoreRouteScrollPosition(target)
+      restoreRouteScrollPosition(resolveTarget())
     }
 
     if (!('requestAnimationFrame' in window)) {
