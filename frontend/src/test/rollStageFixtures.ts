@@ -180,6 +180,9 @@ export async function installFixtures(
         affected_lists: [], affected_threads: [], unresolved_reference_count: 0,
       } })
     }
+    if (path.endsWith('/v2/threads')) {
+      return route.fulfill({ json: { threads: [], active_count: 0, next_page_token: null, filtered_count: 0 } })
+    }
     if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
     if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
     if (path.endsWith('/reader-context')) return route.fulfill({ json: null })
