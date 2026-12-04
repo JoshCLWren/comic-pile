@@ -909,42 +909,7 @@ async fn confirmed_identity_for_issue(
     issue_id: i32,
     expected_external_id: Option<&str>,
 ) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
-    // Global authority first (#6201): resolve through the shared canonical
-    // mapping before scanning personal mapping rows, so an established mapping
-    // is reused instead of re-deriving a parallel personal decision.
-    if let Some(external_id) = expected_external_id.filter(|value| !value.is_empty()) {
-        if let Some((id, found_external, metadata)) =
-            global_mappings::resolve_confirmed(conn, global_mappings::Scope::Issue, external_id).await?
-        {
-            return Ok(Some((id, found_external, metadata)));
-        }
-    }
-    let row = conn
-        .query_opt(
-            "SELECT e.id, e.external_id, e.metadata_json::text
-             FROM issue_external_identity_mappings m
-             JOIN external_identities e ON e.id = m.external_identity_id
-             JOIN issues i ON i.id = m.issue_id
-             JOIN threads t ON t.id = i.thread_id
-             WHERE m.issue_id = $1
-               AND t.user_id = $2
-               AND m.status = 'confirmed'
-               AND e.provider = 'comicvine'
-               AND e.entity_type = 'issue'
-             ORDER BY e.id
-             LIMIT 1",
-            &[&issue_id, &user_id],
-        )
-        .await?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let id: i32 = row.get(0);
-    let external_id: String = row.get(1);
-    let metadata = row
-        .get::<_, Option<String>>(2)
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    Ok(Some((id, external_id, metadata)))
+    global_mappings::resolve_confirmed_issue(conn, user_id, issue_id, expected_external_id).await
 }
 
 /// A missing row is a normal `Ok(None)`; a failing query is a persistence

@@ -297,6 +297,52 @@ pub async fn resolve_confirmed(
     Ok(Some((id, found_external, metadata)))
 }
 
+/// Resolve the currently confirmed ComicVine issue identity for an owned issue
+/// through the global authority first and the owner-scoped personal mapping
+/// second (#6201). The global hop keeps a new reader on the established shared
+/// mapping and cached metadata instead of re-deriving a parallel personal
+/// decision; the personal hop keeps the owner-scoped ownership check.
+pub async fn resolve_confirmed_issue(
+    conn: &deadpool_postgres::Object,
+    user_id: i32,
+    issue_id: i32,
+    expected_external_id: Option<&str>,
+) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
+    if let Some(external_id) = expected_external_id.filter(|value| !value.is_empty()) {
+        if let Some((id, found_external, metadata)) =
+            resolve_confirmed(conn, Scope::Issue, external_id).await?
+        {
+            return Ok(Some((id, found_external, metadata)));
+        }
+    }
+    let row = conn
+        .query_opt(
+            "SELECT e.id, e.external_id, e.metadata_json::text
+             FROM issue_external_identity_mappings m
+             JOIN external_identities e ON e.id = m.external_identity_id
+             JOIN issues i ON i.id = m.issue_id
+             JOIN threads t ON t.id = i.thread_id
+             WHERE m.issue_id = $1
+               AND t.user_id = $2
+               AND m.status = 'confirmed'
+               AND e.provider = 'comicvine'
+               AND e.entity_type = 'issue'
+             ORDER BY e.id
+             LIMIT 1",
+            &[&issue_id, &user_id],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let id: i32 = row.get(0);
+    let external_id: String = row.get(1);
+    let metadata = row
+        .get::<_, Option<String>>(2)
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    Ok(Some((id, external_id, metadata)))
+}
+
 /// Retain competing evidence instead of silently remapping an existing global
 /// mapping. Every existing personal mapping stays effective until a trusted
 /// resolver records a decision.
