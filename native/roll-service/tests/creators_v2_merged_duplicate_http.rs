@@ -283,7 +283,8 @@ fn series_titles(body: &Value) -> Vec<String> {
 
 /// The reported shape: a canonical rated row and a reconciliation duplicate
 /// whose rate event was moved away, both credited to one writer under two
-/// series-name variants. A genuinely distinct edition stays visible.
+/// series-name variants. #6241 also collapses the live copies by ComicVine
+/// identity, and a genuinely distinct edition stays visible.
 #[tokio::test]
 async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     let (state, token, csrf, user_id, _guard) = setup_user("crv2-3580-detail").await;
@@ -304,10 +305,11 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     credit_identity(&conn, distinct, "cv-uncanny-xmen-21").await;
     rate(&conn, user_id, distinct_thread, distinct, 5.0).await;
 
-    // Before reconciliation both owned rows are live: no title/identity collapse.
+    // Before reconciliation both rows are live, but they already share one
+    // identity, so creator analytics projects the rated canonical only.
     let before = detail(&state, &token, &csrf).await;
     assert_eq!(before["summary"]["ratings_count"], 2, "{before:?}");
-    assert_eq!(before["summary"]["read_unrated_count"], 1, "{before:?}");
+    assert_eq!(before["summary"]["read_unrated_count"], 0, "{before:?}");
     let rated_before = issue_ids(&before, "rated_issues");
     assert!(
         rated_before.contains(&(canonical as i64)),
@@ -317,19 +319,16 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
         rated_before.contains(&(distinct as i64)),
         "{rated_before:?}"
     );
-    assert_eq!(
-        issue_ids(&before, "read_unrated_issues"),
-        vec![duplicate as i64]
+    assert!(
+        issue_ids(&before, "read_unrated_issues").is_empty(),
+        "{before:?}"
     );
     let rated_titles_before = row_titles(&before, "rated_issues");
     assert!(
         rated_titles_before.iter().any(|t| t == "X-Men Unlimited"),
         "{rated_titles_before:?}"
     );
-    assert_eq!(
-        row_titles(&before, "read_unrated_issues"),
-        vec!["X-Men Unlimited (Vol. 1) (1993 - 2003)"]
-    );
+    assert!(row_titles(&before, "read_unrated_issues").is_empty());
 
     merge_into(&conn, duplicate, canonical).await;
 
@@ -378,10 +377,10 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     assert_eq!(list["coverage"], after["coverage"], "{list:?}");
 }
 
-/// Unmerged rows are not collapsed by name or by a shared confirmed identity:
-/// only reconciliation's explicit merge marker suppresses a reader record.
+/// #6241: unmerged rows sharing a confirmed ComicVine identity are one comic.
+/// They are not collapsed by name alone; the provider identity decides.
 #[tokio::test]
-async fn unmerged_same_identity_rows_stay_distinct() {
+async fn unmerged_same_identity_rows_share_one_canonical() {
     let (state, token, csrf, user_id, _guard) = setup_user("crv2-3580-unmerged").await;
     let conn = state.pool.get().await.unwrap();
 
