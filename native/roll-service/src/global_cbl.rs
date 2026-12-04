@@ -116,7 +116,7 @@ pub(crate) async fn lock_reader(
 }
 
 pub(crate) async fn definition_row(
-    conn: &(impl deadpool_postgres::GenericClient + Sync),
+    conn: &(impl deadpool_postgres::GenericClient),
     definition_key: &str,
     user_id: i32,
 ) -> Result<Option<DefinitionRow>, ApiError> {
@@ -147,7 +147,7 @@ pub(crate) async fn definition_row(
 }
 
 pub(crate) async fn entries_for(
-    conn: &(impl deadpool_postgres::GenericClient + Sync),
+    conn: &(impl deadpool_postgres::GenericClient),
     global_list_id: i64,
 ) -> Result<Vec<GlobalCblEntry>, ApiError> {
     let rows = conn
