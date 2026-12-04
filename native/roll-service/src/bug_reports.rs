@@ -1424,146 +1424,15 @@ pub(crate) fn production_issuer(
     }
 }
 
-/// Parse, validate shape and load the authenticated owner before any GitHub
-/// work. Shared by the retained same-path handler and the canonical v2 Create
-/// so diagnostic sanitization and ownership checks cannot drift between them.
-pub(crate) async fn prepare_submission(
-    state: &Arc<AppState>,
-    body: &Bytes,
-    user_id: i32,
-) -> Result<(BugReportCreate, String, bool, GithubSettings), BugReportError> {
-    let environment = state.environment;
-    let request = parse_request(body).map_err(|e| e.sanitized_for(environment))?;
-    let (username, is_admin) = load_user(state, user_id)
-        .await
-        .map_err(|e| BugReportError::from(e).sanitized_for(environment))?;
-    Ok((request, username, is_admin, github_settings()))
-}
-
-/// Same create flow as the axum handler with an explicitly injected issuer.
-///
-/// Production [`create`] always passes the real HTTPS GitHub issuer. Tests
-/// pass an in-process fake so no network request is ever made while still
-/// exercising parsing, validation, rate limiting and transaction semantics.
-async fn create_with_issuer(
-    state: &Arc<AppState>,
-    user_id: i32,
-    body: Bytes,
-    issuer: &GithubIssuer<'_>,
-) -> Result<Response, BugReportError> {
-    let (request, username, is_admin, settings) =
-        prepare_submission(state, &body, user_id).await?;
-    let outcome = submit_with_issuer(
-        state, user_id, username, is_admin, request, settings, issuer,
-    )
-    .await
-    .map_err(|e| e.sanitized_for(state.environment))?;
-    match outcome {
-        SubmitOutcome::RateLimited(response) => Ok(response),
-        SubmitOutcome::Created(issue_url) => {
-            Ok((StatusCode::CREATED, Json(BugReportResponse { issue_url })).into_response())
-        }
-    }
-}
-
-/// `POST /api/bug-reports/` and `POST /api/v1/bug-reports/`.
-///
-/// Wire parity with the retired Python `create_bug_report`: same method/path,
-/// 201 on success, 422 validation, 503 unconfigured, 429 rate-limit with
-/// headers, 502 GitHub failures. Validation detail arrays are exposed only in
-/// non-production; production returns `{"detail":"Validation failed"}`.
-pub async fn create(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: Bytes,
-) -> Result<Response, BugReportError> {
-    let issuer = production_issuer(&state);
-    create_with_issuer(&state, user.id(), body, &issuer).await
-}
-
-/// Documentation-only operation for the mounted unversioned create.
-#[utoipa::path(
-    post,
-    path = "/api/bug-reports/",
-    tag = "bug-reports",
-    request_body = BugReportCreate,
-    responses(
-        (status = 201, description = "GitHub issue created", body = BugReportResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
-        (status = 429, description = "Non-admin GitHub issue rate limit reached"),
-        (status = 502, description = "GitHub issue creation failed"),
-        (status = 503, description = "GitHub integration not configured")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_documentation() {}
-
-/// Documentation-only operation for the mounted versioned create.
-#[utoipa::path(
-    post,
-    path = "/api/v1/bug-reports/",
-    tag = "bug-reports",
-    request_body = BugReportCreate,
-    responses(
-        (status = 201, description = "GitHub issue created", body = BugReportResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
-        (status = 429, description = "Non-admin GitHub issue rate limit reached"),
-        (status = 502, description = "GitHub issue creation failed"),
-        (status = 503, description = "GitHub integration not configured")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_v1_documentation() {}
-
-/// OpenAPI document for the bug-report same-path surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(create_documentation, create_v1_documentation),
-    components(schemas(
-        ReportType,
-        DiagnosticScreen,
-        DiagnosticViewport,
-        DiagnosticScroll,
-        DiagnosticPerformance,
-        DiagnosticError,
-        BugReportDiagnostics,
-        BugReportCreate,
-        BugReportResponse
-    )),
-    modifiers(&BugReportsSecurityAddon)
-)]
-pub struct BugReportsApi;
-
-pub(crate) struct BugReportsSecurityAddon;
-
-impl utoipa::Modify for BugReportsSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use chrono::TimeZone;
+    use crate::bug_reports_create::{create, create_with_issuer};
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Mutex,
     };
-    use utoipa::OpenApi;
 
     /// Records issuer calls so a handler-boundary test can prove the in-process
     /// fake ran and that `create_github_issue` (real network) was never used.
@@ -2469,22 +2338,6 @@ pub(crate) mod tests {
             _ => None,
         });
         assert!(!blank.is_configured());
-    }
-
-    #[test]
-    fn bug_reports_openapi_covers_both_same_paths() {
-        let document = serde_json::to_value(BugReportsApi::openapi()).expect("openapi");
-        let paths = document["paths"].as_object().expect("paths");
-        assert!(paths.contains_key("/api/bug-reports/"));
-        assert!(paths.contains_key("/api/v1/bug-reports/"));
-        for path in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
-            let operation = &document["paths"][path]["post"];
-            assert!(operation["operationId"].is_string());
-            assert!(operation["responses"]["201"].as_object().is_some());
-            assert!(operation["security"].is_array());
-        }
-        assert!(document["components"]["schemas"]["BugReportCreate"].is_object());
-        assert!(document["components"]["schemas"]["BugReportResponse"].is_object());
     }
 
     /// Set configured GitHub env vars for the current test process, restoring
