@@ -2393,7 +2393,7 @@ pub async fn import_series(
     // later reader's import can resolve it without a provider lookup. Existing
     // metadata (from a concurrent import or a trusted correction) is kept.
     tx.execute(
-        "UPDATE external_identities SET metadata_json = $2::json, updated_at = now() \
+        "UPDATE external_identities SET metadata_json = $2::text::json, updated_at = now() \
          WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series' \
            AND (metadata_json IS NULL OR metadata_json::jsonb = '{}'::jsonb)",
         &[&series_identity_id, &volume_data.to_string()],
