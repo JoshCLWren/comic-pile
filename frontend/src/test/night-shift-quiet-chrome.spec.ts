@@ -278,4 +278,44 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toBeHidden()
   })
+
+  test('follow-up shared secondary surfaces stay quiet in the browser', async ({
+    authenticatedWithThreadsPage,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await settle(page)
+
+    const demo = page.getByRole('link', { name: 'Try demo' })
+    expect((await computed(page, demo)).background, 'landing demo link is quiet').toBe(
+      'rgba(0, 0, 0, 0)',
+    )
+    const primary = page.getByRole('link', { name: 'Create your queue' }).first()
+    expect((await computed(page, primary)).background, 'landing primary stays filled').toBe(
+      'rgb(156, 219, 233)',
+    )
+
+    await authenticatedWithThreadsPage.setViewportSize({ width: 1440, height: 900 })
+    await authenticatedWithThreadsPage.goto('/creators', { waitUntil: 'domcontentloaded' })
+    await authenticatedWithThreadsPage.locator('main').waitFor({ state: 'visible' })
+    await settle(authenticatedWithThreadsPage)
+
+    const browse = authenticatedWithThreadsPage.getByRole('button', { name: 'Browse', exact: true })
+    const browseStyle = await computed(authenticatedWithThreadsPage, browse)
+    expect(browseStyle.background, 'selected view mode uses the restrained fill').toBe(
+      'rgb(43, 51, 64)',
+    )
+    expect(browseStyle.background, 'selected view mode is not solid primary').not.toBe(
+      'rgb(156, 219, 233)',
+    )
+
+    const discover = authenticatedWithThreadsPage.getByRole('button', {
+      name: 'Discover',
+      exact: true,
+    })
+    expect((await computed(authenticatedWithThreadsPage, discover)).background).toBe(
+      'rgba(0, 0, 0, 0)',
+    )
+  })
 })
