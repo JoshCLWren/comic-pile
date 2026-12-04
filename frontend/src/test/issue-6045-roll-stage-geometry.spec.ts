@@ -8,9 +8,6 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { rollPoolThreadByTitle } from './helpers'
-import { openRollCandidates } from './rollCandidates'
-import { expectSilhouetteOnly, silhouetteSamples } from './rollStageGeometry'
 
 const DICE = [2, 4, 6, 8, 10, 12, 20] as const
 
@@ -284,55 +281,6 @@ for (const viewport of viewports) {
   }
 }
 
-test('hero stage keeps only a silhouette shadow on a transparent surround', async ({ page }) => {
-  const selectedDie = { value: 6 }
-  await installFixtures(page, selectedDie)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByTestId('roll-stage')).toBeVisible()
-  await selectDie(page, 6, selectedDie)
-
-  const styles = await page.evaluate(() => {
-    const surface = (selector: string) => {
-      const element = document.querySelector(selector)
-      if (!element) return null
-      const computed = getComputedStyle(element)
-      return {
-        background: computed.backgroundColor,
-        boxShadow: computed.boxShadow,
-        filter: computed.filter,
-        opacity: computed.opacity,
-        borderRadius: computed.borderRadius,
-      }
-    }
-    return {
-      stage: surface('[data-testid="roll-stage"]'),
-      hero: surface('.roll-die-hero'),
-      button: surface('#main-die-3d'),
-      canvas: surface('.roll-dice-canvas'),
-    }
-  })
-
-  // The retired shared `dice-state-*` treatment painted an opaque rectangular
-  // halo and dimmed the hero at rest. Only the canvas may carry a shadow, and
-  // it must be a silhouette-following drop shadow.
-  for (const layer of [styles.stage, styles.hero, styles.button]) {
-    expect(layer?.background).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
-  }
-  expect(styles.button?.boxShadow).toBe('none')
-  expect(styles.button?.filter).toBe('none')
-  expect(styles.button?.opacity).toBe('1')
-  expect(styles.button?.borderRadius).toBe('50%')
-  expect(styles.canvas?.filter).toContain('drop-shadow')
-
-  expectSilhouetteOnly(await silhouetteSamples(page))
-
-  // Warm denomination switch: the replacement solid keeps the transparent
-  // surround instead of inheriting a rectangular layer.
-  await selectDie(page, 20, selectedDie)
-  expectSilhouetteOnly(await silhouetteSamples(page))
-})
-
 test('in-place dynamic viewport resize keeps the cockpit inside the shell', async ({ page }) => {
   const selectedDie = { value: 6 }
   await installFixtures(page, selectedDie)
@@ -352,18 +300,15 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
   ]
   for (const size of resizes) {
     await page.setViewportSize({ width: size.width, height: size.height })
-    // Dynamic viewport units (dvh) and the ResizeObserver-driven stage
-    // measurement settle on the browser's next layout pass. Poll the actual
-    // scroller instead of assuming a fixed frame count.
-    await expect.poll(async () => page.evaluate(() => {
-      return document.getElementById('root')?.scrollWidth ?? 0
-    })).toBeLessThanOrEqual(size.width + 1)
-    if (size.height >= 568) {
-      await expect.poll(async () => page.evaluate(() => {
-        return document.getElementById('root')?.scrollHeight ?? 0
-      })).toBeLessThanOrEqual(size.height + 1)
-    }
+    // Wait for the ResizeObserver-driven stage measurement, not a fixed delay.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     const geometry = await measure(page)
+    expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(size.width + 1)
+    if (size.height >= 568) {
+      expect(geometry.viewport.scrollHeight).toBeLessThanOrEqual(size.height + 1)
+    }
     if (size.width < 768) {
       expect(geometry.detail.rollRootBottom).toBeLessThanOrEqual(geometry.nav.top + 1)
     }
@@ -398,25 +343,6 @@ test('phone header keeps one control row with Reset Dice in the overflow menu', 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
   await expect(page.getByTestId('roll-header-overflow')).toBeHidden()
-})
-
-test('candidate picker exposes exact face buttons through the shared helper', async ({ page }) => {
-  const selectedDie = { value: 6 }
-  await installFixtures(page, selectedDie)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByTestId('roll-stage')).toBeVisible()
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
-
-  // The retired inline board buttons now live in the picker; the shared helper
-  // opens it and scopes the exact face locator (#6045 P0 migration).
-  await openRollCandidates(page)
-  const face = rollPoolThreadByTitle(page, 'Stage Comic 1')
-  await expect(face).toBeVisible()
-  await face.click()
-
-  // Browsing a candidate never rolls; it hands off to the shared action sheet.
-  await expect(page.getByTestId('roll-candidate-actions-modal')).toBeVisible()
 })
 
 test('before/after evidence: hero die and compact controls at desktop and mobile', async ({ page }, testInfo) => {

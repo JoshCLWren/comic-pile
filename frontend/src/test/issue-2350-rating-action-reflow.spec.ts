@@ -71,13 +71,13 @@ async function installRatingRoutes(page: Page): Promise<void> {
   )
 }
 
-async function enterRatingView(page: Page): Promise<void> {
+async function enterRatingView(page: Page, title: string): Promise<void> {
   await installRatingRoutes(page)
   await gotoRollPage(page)
-  // #6045: the die fills the stage and the roll opens the rating view directly;
-  // the retired inline face board is no longer an intermediate step.
   await page.locator('#main-die-3d').click()
-  await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20000 })
+  await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
+  await page.getByText(title).first().click()
+  await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId('rating-actions')).toBeVisible()
   await page.evaluate(async () => {
     if (document.fonts) {
@@ -147,7 +147,7 @@ test.describe('rating action cluster reflow (issue #2350)', () => {
       issues_remaining: 3,
       total_issues: 3,
     })
-    await enterRatingView(page)
+    await enterRatingView(page, 'Reflow Tablet Thread')
 
     const g = await readReflowGeometry(page)
     expect(g.grid).not.toBeNull()
@@ -183,7 +183,7 @@ test.describe('rating action cluster reflow (issue #2350)', () => {
       issues_remaining: 3,
       total_issues: 3,
     })
-    await enterRatingView(page)
+    await enterRatingView(page, 'Reflow Mobile Thread')
 
     const g = await readReflowGeometry(page)
     expect(g.grid).not.toBeNull()
