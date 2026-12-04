@@ -393,7 +393,8 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
             Some(json!({
                 "expected_revision": 2,
                 "entries": [
-                    {"position": 1, "identity_key": "ext:900001", "gate": "none"},
+                    {"position": 1, "identity_key": "ext:900001", "is_checkpoint": true,
+                     "gate": "none"},
                     {"position": 2, "identity_key": "ext:900002", "is_checkpoint": true,
                      "checkpoint_targets": ["ext:900001"], "gate": "after_previous"}
                 ]
