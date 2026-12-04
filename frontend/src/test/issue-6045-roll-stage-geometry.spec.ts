@@ -437,14 +437,14 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
     const geometry = await measure(page)
-    const debug = await page.evaluate(() => {
+    const snapshot = () => page.evaluate(() => {
       const root = document.getElementById('root')
       const overflowing = Array.from(document.querySelectorAll('*'))
         .map((element) => {
           const rect = element.getBoundingClientRect()
           return {
             tag: element.tagName,
-            cls: typeof (element as HTMLElement).className === 'string' ? (element as HTMLElement).className.slice(0, 90) : '',
+            cls: typeof (element as HTMLElement).className === 'string' ? (element as HTMLElement).className.slice(0, 100) : '',
             top: Math.round(rect.top),
             bottom: Math.round(rect.bottom),
             height: Math.round(rect.height),
@@ -452,15 +452,13 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
         })
         .filter((entry) => entry.bottom > window.innerHeight + 1)
         .slice(0, 25)
-      return {
-        innerHeight: window.innerHeight,
-        scrollHeight: root?.scrollHeight ?? 0,
-        scrollWidth: root?.scrollWidth ?? 0,
-        overflowing,
-      }
+      return { innerHeight: window.innerHeight, scrollHeight: root?.scrollHeight ?? 0, overflowing }
     })
     // eslint-disable-next-line no-console
-    console.log('RESIZE DEBUG', JSON.stringify(debug))
+    console.log('RESIZE NOW', JSON.stringify(await snapshot()))
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    // eslint-disable-next-line no-console
+    console.log('RESIZE NEXT', JSON.stringify(await snapshot()))
     expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(size.width + 1)
     if (size.height >= 568) {
       expect(geometry.viewport.scrollHeight).toBeLessThanOrEqual(size.height + 1)

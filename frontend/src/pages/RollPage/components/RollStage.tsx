@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { IssueCard } from '../../../services/issueCardsApi'
@@ -49,23 +49,31 @@ export function RollStage({
   const [size, setSize] = useState(0)
   const [candidatesOpen, setCandidatesOpen] = useState(false)
 
+  // Write the measured size straight to the stage before React's next commit,
+  // so a live resize/orientation change never paints one frame with the old
+  // die size and a transient page overflow (#6045 acceptance).
+  const applyMeasuredSize = useCallback(() => {
+    const node = stageRef.current
+    if (node == null) return
+    const next = computeHeroDieSize(node.clientWidth, node.clientHeight)
+    node.style.setProperty('--roll-hero-size', `${next}px`)
+    setSize(next)
+  }, [])
+
   useEffect(() => {
     const node = stageRef.current
     if (node == null || typeof ResizeObserver === 'undefined') return
-    const measure = () => setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
-    measure()
-    const observer = new ResizeObserver(measure)
+    applyMeasuredSize()
+    const observer = new ResizeObserver(applyMeasuredSize)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [])
+  }, [applyMeasuredSize])
 
   // The stage can settle before the observer reports a size (or never report
   // one in jsdom); measuring on every pool change keeps a real die visible.
   useEffect(() => {
-    const node = stageRef.current
-    if (node == null) return
-    setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
-  }, [pool.length])
+    applyMeasuredSize()
+  }, [applyMeasuredSize, pool.length])
 
   // SAFETY: `--roll-hero-size` is a custom CSS property accepted by React's
   // CSSProperties index signature; the value is a bounded pixel string.
