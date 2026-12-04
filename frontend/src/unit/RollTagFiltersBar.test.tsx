@@ -92,4 +92,18 @@ describe('RollTagFiltersBar (#5962)', () => {
       exclude_tag_ids: [],
     })
   })
+
+  it('saves an exclusion without requiring an inclusion', () => {
+    render(<RollTagFiltersBar />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
+    const dropRow = screen.getByText('Drop').closest('li')
+    if (!dropRow) throw new Error('Drop row missing')
+    fireEvent.click(within(dropRow).getByRole('button', { name: 'Exclude' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+    expect(mocks.mutateAsync).toHaveBeenCalledWith({
+      include_mode: 'any',
+      include_tag_ids: [],
+      exclude_tag_ids: [9],
+    })
+  })
 })
