@@ -193,6 +193,7 @@ const DIE_SELECT: &str = r#"SELECT jsonb_build_object(
 /// The eligible-identifier projection of the one owner-scoped statement.
 const ELIGIBLE_SELECT: &str = r#"SELECT jsonb_build_object(
     'auth', (SELECT jsonb_build_object(
+        'user_id', user_id,
         'password_epoch', password_epoch,
         'revoked', revoked
     ) FROM auth),

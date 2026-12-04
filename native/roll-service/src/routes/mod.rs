@@ -59,6 +59,7 @@ mod roll_offer;
 mod roll_reset;
 mod roll_resources;
 mod roll_switch_prerequisite;
+mod roll_tag_filters;
 mod session_details;
 mod session_history;
 mod session_list;
@@ -127,6 +128,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = roll_reset::mount(router);
     let router = roll_resources::mount(router);
     let router = roll_switch_prerequisite::mount(router);
+    let router = roll_tag_filters::mount(router);
     let router = session_details::mount(router);
     let router = session_history::mount(router);
     let router = session_list::mount(router);
@@ -197,6 +199,7 @@ where
     let router = roll_reset::ingress(router, native_dispatch.clone());
     let router = roll_resources::ingress(router, native_dispatch.clone());
     let router = roll_switch_prerequisite::ingress(router, native_dispatch.clone());
+    let router = roll_tag_filters::ingress(router, native_dispatch.clone());
     let router = session_details::ingress(router, native_dispatch.clone());
     let router = session_history::ingress(router, native_dispatch.clone());
     let router = session_list::ingress(router, native_dispatch.clone());

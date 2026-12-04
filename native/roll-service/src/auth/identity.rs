@@ -111,6 +111,9 @@ me AS (
 /// The authentication facts one folded statement must resolve.
 #[derive(Clone, Debug, Deserialize)]
 pub struct FoldedAuthRow {
+    /// The owned user id resolved by the folded statement, when selected.
+    #[serde(default)]
+    pub user_id: Option<i32>,
     /// The stored credential epoch, in whole seconds since the epoch.
     pub password_epoch: i64,
     /// Whether the presented token id has been revoked.
