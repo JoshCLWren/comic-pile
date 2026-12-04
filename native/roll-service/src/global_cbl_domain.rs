@@ -127,10 +127,6 @@ pub async fn edit_definition(
     request: &GlobalCblDefinitionEdit,
 ) -> Result<GlobalCblDefinition, ApiError> {
     let mut conn = db::checkout(state).await?;
-    let q = |error: tokio_postgres::Error| {
-        eprintln!("DEBUG edit_definition query failed: {error:?}");
-        db::query_error(error)
-    };
     let tx = conn
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
@@ -143,11 +139,11 @@ pub async fn edit_definition(
         .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
     let trusted: bool = tx
         .query_one(
-            "SELECT user_id=1 OR is_admin FROM users WHERE id=$1",
+            "SELECT id=1 OR is_admin FROM users WHERE id=$1",
             &[&user_id],
         )
         .await
-        .map_err(&q)?
+        .map_err(db::query_error)?
         .get(0);
     if !trusted {
         return Err(ApiError::Forbidden(
@@ -169,7 +165,7 @@ pub async fn edit_definition(
             &[&row.0, &name.trim()],
         )
         .await
-        .map_err(&q)?;
+        .map_err(db::query_error)?;
     }
     if let Some(description) = request.description.as_deref() {
         if description.chars().count() > 2000 {
@@ -180,7 +176,7 @@ pub async fn edit_definition(
             &[&row.0, &description],
         )
         .await
-        .map_err(&q)?;
+        .map_err(db::query_error)?;
     }
     if let Some(mode) = request.mode.as_deref() {
         if !matches!(mode, "strict" | "loose") {
@@ -191,7 +187,7 @@ pub async fn edit_definition(
             &[&row.0, &mode],
         )
         .await
-        .map_err(&q)?;
+        .map_err(db::query_error)?;
     }
     if let Some(entries) = request.entries.as_deref() {
         let entries = validate_entries(entries)?;
@@ -200,7 +196,7 @@ pub async fn edit_definition(
             &[&row.0],
         )
         .await
-        .map_err(&q)?;
+        .map_err(db::query_error)?;
         for entry in &entries {
             let identity: Vec<&str> = entry.identity_key.splitn(2, ':').collect();
             let key = identity[1]
@@ -227,7 +223,7 @@ pub async fn edit_definition(
                 ],
             )
             .await
-            .map_err(&q)?;
+            .map_err(db::query_error)?;
         }
     }
     let revision = row.5 + 1;
@@ -236,12 +232,12 @@ pub async fn edit_definition(
         &[&row.0, &revision],
     )
     .await
-    .map_err(&q)?;
+    .map_err(db::query_error)?;
     let mut updated = definition_row(&tx, definition_key, user_id)
         .await?
         .ok_or_else(|| ApiError::Internal("Definition vanished during edit".to_string()))?;
     let entries = entries_for(&tx, row.0).await?;
-    tx.commit().await.map_err(&q)?;
+    tx.commit().await.map_err(db::query_error)?;
     updated.5 = revision;
     Ok(definition_from(updated, entries))
 }
