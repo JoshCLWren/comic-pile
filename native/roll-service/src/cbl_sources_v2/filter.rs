@@ -1,8 +1,16 @@
 //! Filter, ordering and opaque cursor parsing for the canonical CBL catalog (#5712).
 
 use crate::{cbl_catalog, ApiError};
+use super::{MAX_COMICVINE_ID_LENGTH, MAX_FILTER_LENGTH, MAX_SEARCH_LENGTH};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
+
+pub(crate) const DEFAULT_PAGE_SIZE: i64 = 50;
+pub(crate) const MAX_PAGE_SIZE: i64 = 100;
+pub(crate) const MAX_OCCURRENCE_PAGE_SIZE: i64 = 200;
+pub(crate) const MAX_FILTER_LENGTH: usize = 1000;
+pub(crate) const MAX_SEARCH_LENGTH: usize = 200;
+pub(crate) const MAX_COMICVINE_ID_LENGTH: usize = 100;
 
 pub(crate) fn bad_page_token() -> ApiError {
     ApiError::BadRequest("Invalid CBL page token".to_string())

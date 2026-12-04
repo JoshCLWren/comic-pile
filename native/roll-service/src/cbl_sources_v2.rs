@@ -21,7 +21,9 @@ mod filter;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use filter::{source_cursor, SourceFilter};
+use filter::{
+    source_cursor, SourceFilter, DEFAULT_PAGE_SIZE, MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
+};
 use axum::{
     extract::{Path, Query, State},
     Json,
@@ -29,10 +31,6 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
-
-const DEFAULT_PAGE_SIZE: i64 = 50;
-const MAX_PAGE_SIZE: i64 = 100;
-const MAX_OCCURRENCE_PAGE_SIZE: i64 = 200;
 
 /// One root-through-folder breadcrumb.
 pub use cbl_catalog::CBLBreadcrumb;
