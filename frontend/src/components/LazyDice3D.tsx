@@ -13,7 +13,15 @@ const Dice3D = lazy(async () => ({
  */
 export default function LazyDice3D(props: Dice3DProps) {
   return (
-    <Suspense fallback={<div className="w-full h-full rounded-full bg-[var(--theme-bg-hover)] animate-pulse"></div>}>
+    <Suspense
+      fallback={
+        // Transparent placeholder: a filled disc painted a dark shape outside
+        // the die silhouette while the chunk loaded (#6045 owner regression).
+        <div className="flex h-full w-full items-center justify-center" aria-hidden="true">
+          <span className="h-12 w-12 animate-pulse rounded-full border-2 border-dashed border-[var(--theme-border)] motion-reduce:animate-none" />
+        </div>
+      }
+    >
       <Dice3D {...props} />
     </Suspense>
   )
