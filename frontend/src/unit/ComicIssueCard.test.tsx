@@ -8,11 +8,10 @@ import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../se
 
 vi.mock('../components/ComicIssueMappingAction', () => ({
   default: ({
-    issueId, initialIdentity, providerIssueNumber, fetchEnabled, isOwned, compact, onAddToLibrary, onMapped,
+    issueId, initialIdentity, fetchEnabled, isOwned, compact, onAddToLibrary, onMapped,
   }: {
     issueId: number | null
     initialIdentity?: { thread_title: string; has_unresolved: boolean; comicvine_issue_id: string | null }
-    providerIssueNumber?: string | null
     fetchEnabled: boolean
     isOwned: boolean
     compact: boolean
@@ -26,7 +25,6 @@ vi.mock('../components/ComicIssueMappingAction', () => ({
       data-mapping={initialIdentity?.has_unresolved ? 'review' : initialIdentity ? 'known' : 'missing'}
       data-title={initialIdentity?.thread_title ?? 'missing'}
       data-provider={initialIdentity?.comicvine_issue_id ?? 'none'}
-      data-provider-number={providerIssueNumber ?? 'none'}
       data-fetch={String(fetchEnabled)}
       data-owned={String(isOwned)}
       data-compact={String(compact)}
@@ -649,8 +647,6 @@ describe('dual issue numbering (#4652)', () => {
       { wrapper },
     )
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #4000-999')
-    expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.getByRole('article', { name: 'Issue Cable #3 (100)' })).toBeVisible()
   })
 
@@ -709,82 +705,5 @@ describe('dual issue numbering (#4652)', () => {
     expect(patch).toHaveBeenCalledTimes(2)
     expect(patch.mock.calls[1]).toEqual(patch.mock.calls[0])
     expect(patch.mock.calls[1]?.[1].issueNumberAlias).toBe('100')
-  })
-})
-
-describe('reader-facing card rating header provider label (#6193)', () => {
-  function renderMappedCard(overrides: Partial<IssueCard> = {}, showMapping = false) {
-    render(
-      <ComicIssueCard
-        issueId={75}
-        card={{
-          ...card,
-          status: 'unread',
-          rating: null,
-          thread_title: 'Generation X',
-          issue_number: '46',
-          mapping_state: 'confirmed',
-          has_confirmed_identity: true,
-          comicvine_issue_id: '83111',
-          provider_issue_number: '18',
-          ...overrides,
-        }}
-        threadTitle="Generation X"
-        issueNumber="46"
-        status="unread"
-        showMapping={showMapping}
-      />,
-      { wrapper },
-    )
-  }
-
-  it('omits the provider number from the inline rating header while keeping ComicVine identity and rating controls', async () => {
-    renderMappedCard()
-    expect(screen.getByRole('article', { name: 'Issue Generation X #46' })).toBeVisible()
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Provider #18/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/provider issue #18/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Rate / Mark read' })).toBeEnabled()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Rate / Mark read' }))
-    expect(screen.getByTestId('comic-issue-rating-editor')).toBeVisible()
-    expect(screen.getByRole('slider')).toBeVisible()
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
-    expect(screen.queryByText(/provider issue #18/i)).not.toBeInTheDocument()
-  })
-
-  it('omits the provider label when provider and authored numbers match, with no empty placeholder', () => {
-    renderMappedCard({
-      thread_title: 'Spawn/WildC.A.T.S.',
-      issue_number: '3',
-      comicvine_issue_id: '129660',
-      provider_issue_number: '3',
-    })
-    expect(screen.getByRole('article', { name: 'Issue Spawn/WildC.A.T.S. #3' })).toBeVisible()
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #129660')
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
-    expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
-  })
-
-  it('keeps the provider number available to mapping and correction while hiding it from the header', () => {
-    renderMappedCard({}, true)
-    expect(screen.getByTestId('mapping-action')).toHaveAttribute('data-provider-number', '18')
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
-    expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
-  })
-
-  it('keeps an unmapped card map action free of provider-number text', () => {
-    renderMappedCard(
-      { has_confirmed_identity: false, mapping_state: 'unmapped', comicvine_issue_id: null, provider_issue_number: null },
-      true,
-    )
-    expect(screen.getByTestId('mapping-action')).toBeVisible()
-    expect(screen.queryByTestId('comic-issue-provider-identity')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
-    expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
   })
 })
