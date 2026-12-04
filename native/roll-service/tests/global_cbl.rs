@@ -233,6 +233,31 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         source_author, 1,
         "user 1 must win regardless of insertion order"
     );
+    let row = conn
+        .query_one(
+            "SELECT
+               (SELECT count(*)::bigint FROM global_cbl_lists
+                 WHERE definition_key NOT LIKE 'source:%'),
+               (SELECT author_user_id FROM global_cbl_lists
+                 WHERE name='Reader label' AND source_list_id IS NULL),
+               (SELECT e.identity_key FROM global_cbl_entries e
+                 JOIN global_cbl_lists g ON g.id=e.global_list_id
+                 WHERE g.name='Unresolved')",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        row.get::<_, i64>(0),
+        2,
+        "distinct same-name lists must not be deduplicated"
+    );
+    assert_eq!(row.get::<_, i32>(1), 1);
+    assert_eq!(
+        row.get::<_, String>(2),
+        "issue:500301",
+        "unmapped issue must be retained"
+    );
 
     let uri = format!("/api/v2/cbl/definitions/{}", source_key.as_str());
     let (status, body) = send(
@@ -355,6 +380,61 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         state_row.get::<_, i32>(2),
     );
     assert_eq!(reader_state_after, reader_state);
+
+    // Shared authored entry edits are set-based, cycle-safe and keep the
+    // canonical sequence while leaving personal state alone.
+    let (status, body) = send(
+        &state,
+        authed(
+            "PATCH",
+            &uri,
+            &owner_token,
+            &owner_csrf,
+            Some(json!({
+                "expected_revision": 2,
+                "entries": [
+                    {"position": 1, "identity_key": "ext:900001", "gate": "none"},
+                    {"position": 2, "identity_key": "ext:900002", "is_checkpoint": true,
+                     "checkpoint_targets": ["ext:900001"], "gate": "after_previous"}
+                ]
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["revision"], 3);
+    assert_eq!(body["entries"].as_array().unwrap().len(), 2);
+    let (status, body) = send(
+        &state,
+        authed(
+            "PATCH",
+            &uri,
+            &owner_token,
+            &owner_csrf,
+            Some(json!({
+                "expected_revision": 3,
+                "entries": [
+                    {"position": 1, "identity_key": "ext:900001",
+                     "checkpoint_targets": ["ext:900002"], "gate": "none"},
+                    {"position": 2, "identity_key": "ext:900002", "gate": "none"}
+                ]
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+    let revision: i32 = conn
+        .query_one(
+            "SELECT revision FROM global_cbl_lists WHERE definition_key=$1",
+            &[&source_key],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        revision, 3,
+        "rejected cyclic edit must not bump the revision"
+    );
 
     // Removing one adoption leaves the definition and the other reader's
     // adoption intact.
