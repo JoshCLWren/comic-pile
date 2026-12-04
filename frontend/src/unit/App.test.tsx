@@ -113,6 +113,30 @@ const renderWithoutAuth = (initialEntry = '/') => {
   )
 }
 
+const LocationProbe = () => {
+  const location = useLocation()
+  return <div data-testid="location-path">{location.pathname}</div>
+}
+
+/** Render the routed app with a location probe so redirect assertions read the final path. */
+const renderWithLocation = (initialEntry: string) => {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <AuthProvider>
+        <BugReportRestoreProvider>
+          <ToastProvider>
+            <NavCollapseProvider>
+              <TestAuthConsumer />
+              <LocationProbe />
+              <AppRoutes />
+            </NavCollapseProvider>
+          </ToastProvider>
+        </BugReportRestoreProvider>
+      </AuthProvider>
+    </MemoryRouter>
+  )
+}
+
 test('renders retained navigation labels', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
   renderWithAuth('/')
@@ -197,25 +221,7 @@ test('loads each retained authenticated lazy route', async () => {
 
 test('redirects the retired /help route to the canonical /glossary route', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  const LocationProbe = () => {
-    const location = useLocation()
-    return <div data-testid="location-path">{location.pathname}</div>
-  }
-  render(
-    <MemoryRouter initialEntries={['/help']}>
-      <AuthProvider>
-        <BugReportRestoreProvider>
-          <ToastProvider>
-            <NavCollapseProvider>
-              <TestAuthConsumer />
-              <LocationProbe />
-              <AppRoutes />
-            </NavCollapseProvider>
-          </ToastProvider>
-        </BugReportRestoreProvider>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
+  renderWithLocation('/help')
 
   await waitFor(() => expect(screen.getByTestId('help-page')).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent('/glossary')
@@ -223,33 +229,16 @@ test('redirects the retired /help route to the canonical /glossary route', async
 
 test('redirects the retired /identity-inbox deep link to Queue without an inbox page', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  renderWithAuth('/identity-inbox')
+  renderWithLocation('/identity-inbox')
 
   await waitFor(() => expect(screen.getByTestId('queue-page')).toBeInTheDocument())
+  expect(screen.getByTestId('location-path')).toHaveTextContent('/queue')
   expect(screen.queryByText('Identity Inbox')).not.toBeInTheDocument()
 })
 
 test('redirects /crossovers to the continuity plans index', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  const LocationProbe = () => {
-    const location = useLocation()
-    return <div data-testid="location-path">{location.pathname}</div>
-  }
-  render(
-    <MemoryRouter initialEntries={['/crossovers']}>
-      <AuthProvider>
-        <BugReportRestoreProvider>
-          <ToastProvider>
-            <NavCollapseProvider>
-              <TestAuthConsumer />
-              <LocationProbe />
-              <AppRoutes />
-            </NavCollapseProvider>
-          </ToastProvider>
-        </BugReportRestoreProvider>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
+  renderWithLocation('/crossovers')
 
   await waitFor(() => expect(screen.getByTestId('continuity-plans-page')).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent('/continuity-plans')
@@ -257,25 +246,7 @@ test('redirects /crossovers to the continuity plans index', async () => {
 
 test('redirects /crossovers with a group param to the events view', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  const LocationProbe = () => {
-    const location = useLocation()
-    return <div data-testid="location-path">{location.pathname}</div>
-  }
-  render(
-    <MemoryRouter initialEntries={['/crossovers?group=avengers']}>
-      <AuthProvider>
-        <BugReportRestoreProvider>
-          <ToastProvider>
-            <NavCollapseProvider>
-              <TestAuthConsumer />
-              <LocationProbe />
-              <AppRoutes />
-            </NavCollapseProvider>
-          </ToastProvider>
-        </BugReportRestoreProvider>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
+  renderWithLocation('/crossovers?group=avengers')
 
   await waitFor(() => expect(screen.getByTestId('crossovers-page')).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent('/continuity-plans/events')
@@ -283,24 +254,7 @@ test('redirects /crossovers with a group param to the events view', async () => 
 
 test('redirects legacy /threads/:id URLs to the working /thread/:id page', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  const LocationProbe = () => {
-    const location = useLocation()
-    return <div data-testid="location-path">{location.pathname}</div>
-  }
-  render(
-    <MemoryRouter initialEntries={['/threads/1000084']}>
-      <AuthProvider>
-        <BugReportRestoreProvider>
-          <ToastProvider>
-            <NavCollapseProvider>
-              <LocationProbe />
-              <AppRoutes />
-            </NavCollapseProvider>
-          </ToastProvider>
-        </BugReportRestoreProvider>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
+  renderWithLocation('/threads/1000084')
 
   await waitFor(() => expect(screen.getByTestId('thread-detail-page')).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent('/thread/1000084')

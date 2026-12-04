@@ -423,6 +423,18 @@ test('retired identity-inbox v2 routes are tombstones that regeneration prunes',
   for (const bucket of ['v1_operations', 'unversioned_operations']) {
     assert.ok(!(regenerated.full_surface?.[bucket] ?? []).some(retired), bucket + ' still lists an inbox route');
   }
+  const regeneratedAgents = readFileSync(files.agents, 'utf8');
+  assert.ok(
+    !regeneratedAgents.includes('/api/v2/identity-inbox'),
+    'regenerated AGENTS route block still lists a retired inbox route',
+  );
+  const regeneratedVercel = JSON.parse(readFileSync(files.vercel, 'utf8'));
+  assert.deepEqual(
+    regeneratedVercel.routes.filter(route => String(route.src ?? '').includes('identity-inbox')
+      && String(route.dest ?? '').includes('/api/native_api.rs')),
+    [],
+    'regenerated ingress still pins a retired inbox API route',
+  );
 });
 
 test('generated native contract has no retired identity-inbox operations', {skip: nativeContractSkip}, () => {

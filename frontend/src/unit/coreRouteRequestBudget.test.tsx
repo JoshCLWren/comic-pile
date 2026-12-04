@@ -348,6 +348,7 @@ function installAdapterRecorder(): void {
     adapterCalls.push({
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
+      // SAFETY: this recorder only replays the flat offset/limit params the app services attach.
       params: config.params as Record<string, string | number>,
     })
     return {
