@@ -283,12 +283,12 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     let canonical_thread = thread(&conn, user_id, "X-Men Unlimited").await;
     let canonical = issue(&conn, canonical_thread, "21", 1).await;
     let shared = identity(&conn, "cv-xmen-unlimited-21").await;
-    map_identity(&conn, canonical, shared);
+    map_identity(&conn, canonical, shared).await;
     rate(&conn, user_id, canonical_thread, canonical, 3.0).await;
 
     let duplicate_thread = thread(&conn, user_id, "X-Men Unlimited (Vol. 1) (1993 - 2003)").await;
     let duplicate = issue(&conn, duplicate_thread, "21", 1).await;
-    map_identity(&conn, duplicate, shared);
+    map_identity(&conn, duplicate, shared).await;
 
     let distinct_thread = thread(&conn, user_id, "Uncanny X-Men").await;
     let distinct = issue(&conn, distinct_thread, "21", 1).await;
@@ -372,8 +372,8 @@ async fn unmerged_same_identity_rows_stay_distinct() {
     let variant_thread = thread(&conn, user_id, "Supreme (Vol. 1) (1992 - 1998)").await;
     let variant = issue(&conn, variant_thread, "52B", 1).await;
     let shared = identity(&conn, "cv-supreme-52b").await;
-    map_identity(&conn, bare, shared);
-    map_identity(&conn, variant, shared);
+    map_identity(&conn, bare, shared).await;
+    map_identity(&conn, variant, shared).await;
     rate(&conn, user_id, bare_thread, bare, 4.0).await;
 
     let body = detail(&state, &token, &csrf).await;
@@ -409,8 +409,8 @@ async fn merged_peer_is_ignored_by_unrated_edition_conflict_audit() {
     let duplicate_thread = thread(&conn, user_id, "Alpha Flight (Vol. 1) (1983 - 1994)").await;
     let duplicate = issue(&conn, duplicate_thread, "29", 1).await;
     let shared = identity(&conn, "cv-alpha-flight-29").await;
-    map_identity(&conn, kept, shared);
-    map_identity(&conn, duplicate, shared);
+    map_identity(&conn, kept, shared).await;
+    map_identity(&conn, duplicate, shared).await;
 
     let before = drill(&state, &token, &csrf).await;
     assert_eq!(before["total_count"], 2, "{before:?}");
@@ -446,17 +446,17 @@ async fn ownership_isolated_and_suppression_is_reversible() {
     let canonical_thread = thread(&conn, user_a, "X-Factor").await;
     let canonical = issue(&conn, canonical_thread, "103", 1).await;
     let shared = identity(&conn, "cv-xfactor-103").await;
-    map_identity(&conn, canonical, shared);
+    map_identity(&conn, canonical, shared).await;
     rate(&conn, user_a, canonical_thread, canonical, 3.0).await;
 
     let duplicate_thread = thread(&conn, user_a, "X-Factor (Vol. 1) (1986 - 1998)").await;
     let duplicate = issue(&conn, duplicate_thread, "103", 1).await;
-    map_identity(&conn, duplicate, shared);
+    map_identity(&conn, duplicate, shared).await;
     merge_into(&conn, duplicate, canonical).await;
 
     let thread_b = thread(&conn, user_b, "X-Factor B").await;
     let b_issue = issue(&conn, thread_b, "103", 1).await;
-    map_identity(&conn, b_issue, shared);
+    map_identity(&conn, b_issue, shared).await;
     rate(&conn, user_b, thread_b, b_issue, 2.0).await;
 
     let a = detail(&state, &token_a, &csrf_a).await;
