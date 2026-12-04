@@ -920,15 +920,14 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
 }
 
 fn read_expected_fixture() -> String {
-    let path = fixture_path();
-    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    });
+    let mut raw = String::new();
+    for name in ["public_schema.sql", "public_comicvine_global_mappings.sql"] {
+        let path = fixture_path().parent().unwrap().join(name);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!("read schema fixture {name}: {error}")
+        });
+        raw.push_str(&text);
+    }
     strip_named_not_null_constraints(&raw)
 }
 
