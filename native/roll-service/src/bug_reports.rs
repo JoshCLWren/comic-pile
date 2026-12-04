@@ -1424,7 +1424,10 @@ pub(crate) fn production_issuer(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::bug_reports_create::{create, create_with_issuer};
+    use crate::{
+        auth::AuthenticatedUser,
+        bug_reports_create::{create, create_with_issuer},
+    };
     use axum::{body::Bytes, extract::State};
     use chrono::TimeZone;
     use std::sync::{
