@@ -6,9 +6,9 @@
  * HTTP method + path + query parameters the browser would send. Exact per-key
  * counts (not `Set`s) make a duplicate in-flight or retry call fail.
  *
- * The shell case records the identity-inbox read at the Axios adapter because
- * that service module still uses the default Axios instance. Night Shift no
- * longer performs a shell appearance-preference read.
+ * The shell case records requests at the Axios adapter so a retired app-wide
+ * Identity Inbox probe cannot silently return. Night Shift has no shell
+ * appearance-preference read either.
  */
 import { StrictMode, useEffect, type ReactNode } from 'react'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
@@ -441,7 +441,7 @@ afterEach(() => {
 })
 
 describe('core route request budgets', () => {
-  it('authenticated shell makes no appearance-preference request and reads the inbox once', async () => {
+  it('authenticated shell makes no appearance-preference or retired inbox request', async () => {
     installAdapterRecorder()
     const { calls, client } = createRequestRecorder(() => ({}))
     setDefaultHttpClient(client)
@@ -451,17 +451,15 @@ describe('core route request budgets', () => {
     await waitFor(() => expect(adapterCalls.length).toBeGreaterThan(0))
     await drainSettledWork()
 
-    // Route elements remount the shell, but TanStack's fresh cache entries must
-    // prevent another inbox probe on warm navigation. Night Shift has no
-    // appearance preference to load, so no preferences request may appear.
+    // Route elements remount the shell; the retired inbox badge must not
+    // reappear as an app-wide probe on cold or warm navigation. Night Shift has
+    // no appearance preference to load either.
     view.unmount()
     render(renderShell())
     await drainSettledWork()
 
     expect(requestCounts(calls)).toEqual({})
-    expect(requestCounts(adapterCalls)).toEqual({
-      'GET /v2/identity-inbox?limit=1&offset=0': 1,
-    })
+    expect(requestCounts(adapterCalls)).toEqual({})
   })
 
   it('Roll initializes once, reads bootstrap once, and mounts the scoped header and pool', async () => {
