@@ -185,7 +185,7 @@ export function CreatorInput({
       <button
         type="button"
         onClick={handleAdd}
-        className="w-full py-2 px-3 rounded-xl bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-colors text-sm font-medium"
+        className="action-quiet w-full py-2 px-3 rounded-xl text-sm font-medium"
       >
         + Add Creator
       </button>
@@ -911,7 +911,7 @@ export function QueueModals({
               <button
                 type="button"
                 onClick={onDismissRollNudge}
-                className="flex-1 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] font-semibold py-3 px-4 rounded-lg transition-colors hover:bg-[var(--theme-bg-hover)]"
+                className="action-quiet flex-1 py-3 px-4 rounded-lg font-semibold"
               >
                 Maybe Later
               </button>

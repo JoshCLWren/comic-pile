@@ -204,7 +204,7 @@ export default function SiblingSeriesMappingOffer({
           type="button"
           onClick={onDismiss}
           data-testid="sibling-mapping-dismiss"
-          className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition"
+          className="action-quiet w-full min-h-11 rounded-xl px-4 text-sm font-bold"
         >
           Done
         </button>
@@ -227,7 +227,7 @@ export default function SiblingSeriesMappingOffer({
           type="button"
           onClick={onDismiss}
           data-testid="sibling-mapping-dismiss"
-          className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition"
+          className="action-quiet w-full min-h-11 rounded-xl px-4 text-sm font-bold"
         >
           Done
         </button>
@@ -339,7 +339,7 @@ export default function SiblingSeriesMappingOffer({
           onClick={onDismiss}
           disabled={commit.isPending}
           data-testid="sibling-mapping-dismiss"
-          className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition disabled:opacity-50"
+          className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
         >
           {commit.isSuccess ? 'Done' : 'Not now'}
         </button>

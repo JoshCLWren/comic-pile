@@ -585,7 +585,7 @@ export default function ComicVineSearchDialog({
                     onClick={handleLoadMore}
                     disabled={searchLoading}
                     data-testid="comicvine-load-more"
-                    className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/50 border border-[var(--theme-border)]/50 hover:border-[var(--theme-comic-accent)]/50 hover:bg-[var(--theme-bg-hover)] transition disabled:opacity-50"
+                    className="action-quiet w-full min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
                   >
                     {searchLoading ? 'Loading...' : 'Load more'}
                   </button>

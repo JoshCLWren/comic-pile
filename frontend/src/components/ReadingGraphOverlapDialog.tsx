@@ -273,7 +273,7 @@ export default function ReadingGraphOverlapDialog({
           <button
             type="button"
             onClick={goBack}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             {step === 0 ? 'Cancel' : 'Back'}
           </button>

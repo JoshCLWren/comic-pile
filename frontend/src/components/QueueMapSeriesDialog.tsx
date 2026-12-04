@@ -456,7 +456,7 @@ export default function QueueMapSeriesDialog({
                 type="button"
                 onClick={onFinishBatch}
                 data-testid="queue-map-series-finish-batch"
-                className="min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition"
+                className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
               >
                 Finish &amp; show results
               </button>
@@ -545,7 +545,7 @@ export default function QueueMapSeriesDialog({
                 onClick={handleLoadMore}
                 disabled={isSearchFetching}
                 data-testid="queue-map-series-load-more"
-                className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition disabled:opacity-50"
+                className="action-quiet w-full min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
               >
                 {isSearchFetching ? 'Loading...' : 'Show more volumes'}
               </button>
@@ -555,7 +555,7 @@ export default function QueueMapSeriesDialog({
                 type="button"
                 onClick={handleSkip}
                 data-testid="queue-map-series-skip"
-                className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-muted)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition"
+                className="action-quiet w-full min-h-11 rounded-xl px-4 text-sm font-bold"
               >
                 {skipLabel}
               </button>
@@ -607,7 +607,7 @@ export default function QueueMapSeriesDialog({
                     type="button"
                     onClick={onClose}
                     data-testid="queue-map-series-dismiss"
-                    className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition"
+                    className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold"
                   >
                     Done
                   </button>
@@ -625,7 +625,7 @@ export default function QueueMapSeriesDialog({
                       type="button"
                       onClick={handleSkip}
                       data-testid="queue-map-series-skip"
-                      className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-muted)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition"
+                      className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold"
                     >
                       {skipLabel}
                     </button>
@@ -654,7 +654,7 @@ export default function QueueMapSeriesDialog({
                     type="button"
                     onClick={onClose}
                     data-testid="queue-map-series-dismiss"
-                    className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition"
+                    className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold"
                   >
                     Done
                   </button>
@@ -663,7 +663,7 @@ export default function QueueMapSeriesDialog({
                       type="button"
                       onClick={handleSkip}
                       data-testid="queue-map-series-skip"
-                      className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-muted)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition"
+                      className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold"
                     >
                       {skipLabel}
                     </button>
@@ -764,7 +764,7 @@ export default function QueueMapSeriesDialog({
                     onClick={onClose}
                     disabled={commit.isPending}
                     data-testid="queue-map-series-dismiss"
-                    className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)]/60 border border-[var(--theme-border)]/50 hover:bg-[var(--theme-bg-hover)] transition disabled:opacity-50"
+                    className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
                   >
                     {commit.isSuccess ? 'Done' : 'Cancel'}
                   </button>
@@ -774,7 +774,7 @@ export default function QueueMapSeriesDialog({
                       onClick={handleSkip}
                       disabled={commit.isPending}
                       data-testid="queue-map-series-skip"
-                      className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-muted)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition disabled:opacity-50"
+                      className="action-quiet min-h-11 flex-1 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
                     >
                       {skipLabel}
                     </button>
