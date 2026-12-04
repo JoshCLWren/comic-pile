@@ -41,10 +41,10 @@ renderer's own clock attributes instead of assuming motion in the first 140 ms.
 The mesh rebuild now carries the presented rotation into the newly committed
 geometry and face mapping instead of snapping to an unrotated origin, and the
 hero camera eases to the new denomination's framing. The browser test switches
-d6 → d20, verifies the pose is not reset to `0,0,0`, verifies a face above d6
-is presented by the new mapping, then performs one authoritative roll and
-asserts the exact d20 winner. Unit coverage asserts the carried rotation and
-the camera easing directly.
+d6 → d20, verifies the pose is not reset to `0,0,0`, verifies the caption now
+presents a face `of 20` from the new mapping, then performs one authoritative
+roll and asserts the exact d20 winner. Unit coverage asserts the carried
+rotation and the camera easing directly.
 
 ## Run
 
