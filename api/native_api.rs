@@ -745,6 +745,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn retired_thread_lifecycle_writers_return_json_404_at_ingress() {
+        // #5934: the v1 Thread exclude/restore/reactivate writers were replaced
+        // by the v2 queue-exclusion and reactivate resources. Neither the inner
+        // router nor the Vercel ingress may dispatch them; the Rust JSON 404 is
+        // the contract.
+        for (method, uri) in [
+            ("POST", "/api/v1/threads/21/exclude"),
+            ("POST", "/api/v1/threads/21/restore"),
+            ("POST", "/api/v1/threads/reactivate"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            r#"{"thread_id":21,"issues_to_add":1}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
+            let bytes = to_bytes(response.into_body(), 8192)
+                .await
+                .expect("body bytes");
+            assert_eq!(
+                String::from_utf8_lossy(&bytes),
+                r#"{"detail":"Not Found"}"#,
+                "{method} {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
         // #5958: every route in this table was unowned residue whose owning
         // migration has closed. Inner router and Vercel ingress must agree that
@@ -766,12 +803,6 @@ mod tests {
             ("GET", "/api/roll/events/9/recommendation-explanation"),
             ("POST", "/api/v1/threads/"),
             ("POST", "/api/v1/threads/check-duplicates"),
-            // #5934: the legacy Thread exclude/restore/reactivate writers are
-            // retired in favour of the v2 queue-exclusion and reactivate
-            // resources. They must terminate at the native JSON 404.
-            ("POST", "/api/v1/threads/21/exclude"),
-            ("POST", "/api/v1/threads/21/restore"),
-            ("POST", "/api/v1/threads/reactivate"),
             ("POST", "/api/v1/threads/groups:batch"),
             ("PUT", "/api/v1/threads/21"),
             ("DELETE", "/api/v1/threads/21"),
