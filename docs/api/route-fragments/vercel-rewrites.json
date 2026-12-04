@@ -12,6 +12,7 @@
     "custom-cbl",
     "demo",
     "dependencies",
+    "global-cbl",
     "identity-inbox",
     "issue-duplicate-reconciliation",
     "issue-identity-cbl-catalog",
