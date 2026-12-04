@@ -7,9 +7,13 @@
 //! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
 //!   resource methods; the v1 pair remains mounted until live callers are
 //!   migrated and authenticated production proof exists)
-//! * `POST /api/v1/threads/{thread_id}/exclude`, `/restore`, `/set-pending`
-//! * `POST /api/v1/threads/reactivate`
+//! * `POST /api/v1/threads/{thread_id}/set-pending`
 //! * `GET /api/v1/threads/stale`
+//!
+//! The v1 exclude, restore and reactivate writers are retired (#5934). Their
+//! canonical replacements are `POST /api/v2/queue-exclusions`,
+//! `POST /api/v2/queue-exclusions/restore` and
+//! `POST /api/v2/threads/{thread_id}:reactivate`.
 //! * `POST /api/v1/threads/check-duplicates`
 //! * `POST /api/v2/threads:checkDuplicates` (AIP-136 advisory collection
 //!   custom method, #5705; same bounded, owner-scoped wire contract)
@@ -78,9 +82,10 @@ const MAX_MANUAL_CREATOR_CREDITS: usize = 50;
 const MAX_CREATOR_NAME_LENGTH: usize = 200;
 const MAX_MANUAL_ROLES_PER_CREDIT: usize = 12;
 const MAX_MANUAL_ROLE_LENGTH: usize = 60;
-/// Coordinator-approved hardening for `POST /api/v1/threads/reactivate`: Python
-/// accepts any positive count, but the native set-based insert must never let a
-/// single request scale an unbounded insert. Counts above this are HTTP 422.
+/// Coordinator-approved hardening for `POST /api/v2/threads/{thread_id}:reactivate`:
+/// Python accepted any positive count on the retired v1 URL, but the native
+/// set-based insert must never let a single request scale an unbounded insert.
+/// Counts above this are HTTP 422.
 pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 
 // ---------------------------------------------------------------------------
@@ -214,13 +219,6 @@ pub struct ThreadPatchPrecondition {
     /// clients that have not yet stopped sending it keep working; never stored.
     #[schema(deprecated)]
     pub format: Option<String>,
-}
-
-/// Body of `POST /api/v1/threads/reactivate`.
-#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
-pub struct ReactivateRequest {
-    pub thread_id: i32,
-    pub issues_to_add: i32,
 }
 
 /// Optional body of `POST /api/v1/threads/{thread_id}/set-pending`.
@@ -1676,138 +1674,8 @@ pub async fn delete_thread_v2(
 }
 
 // ---------------------------------------------------------------------------
-// exclude / restore / reactivate
+// reactivate
 // ---------------------------------------------------------------------------
-
-async fn exclude_once(
-    state: &AppState,
-    user: AuthenticatedUser,
-    thread_id: i64,
-) -> Result<i32, LifecycleError> {
-    let user_id = user.id();
-    with_tx!(state, tx, db::tx_error, {
-        acquire_queue_lock(&tx, user_id).await?;
-        let thread = find_owned(&tx, user_id, thread_id, true).await?;
-        if thread.status == "excluded" {
-            // Idempotent: removing an already-excluded series is a no-op.
-            return Ok(thread.id);
-        }
-        if thread.status != "active" {
-            return Err(ApiError::BadRequest(format!(
-                "Thread {thread_id} is not active and cannot be excluded"
-            ))
-            .into());
-        }
-        tx.execute(
-            "UPDATE threads SET status = 'excluded', queue_position = 0,
-                queue_position_is_manual = false, queue_exclusion_group_id = NULL
-         WHERE id = $1",
-            &[&thread.id],
-        )
-        .await
-        .map_err(db::tx_error)?;
-        renormalize(&tx, user_id).await?;
-        Ok(thread.id)
-    })
-}
-
-/// `POST /api/v1/threads/{thread_id}/exclude`
-pub async fn exclude_thread(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    check.finish(Value::Null)?;
-    let id = exclude_once(&state, user, thread_id.unwrap_or_default()).await?;
-    respond_thread(&state, user, id, StatusCode::OK).await
-}
-
-async fn restore_once(
-    state: &AppState,
-    user: AuthenticatedUser,
-    thread_id: i64,
-) -> Result<i32, LifecycleError> {
-    let user_id = user.id();
-    with_tx!(state, tx, db::tx_error, {
-        acquire_queue_lock(&tx, user_id).await?;
-        let thread = find_owned(&tx, user_id, thread_id, true).await?;
-        if thread.status != "excluded" {
-            return Err(ApiError::BadRequest(format!("Thread {thread_id} is not excluded")).into());
-        }
-        let issues_remaining = if thread.total_issues.is_some() {
-            // Re-derive the denormalized counters from the issue rows.
-            let issues = tx
-                .query(
-                    "SELECT id, status FROM issues WHERE thread_id = $1 ORDER BY position, id",
-                    &[&thread.id],
-                )
-                .await
-                .map_err(db::tx_error)?;
-            let total = issues.len() as i32;
-            let unread: Vec<i32> = issues
-                .iter()
-                .filter(|row| row.get::<_, String>(1) == "unread")
-                .map(|row| row.get(0))
-                .collect();
-            let remaining = unread.len() as i32;
-            let progress = if remaining == 0 {
-                "completed"
-            } else if remaining == total {
-                "not_started"
-            } else {
-                "in_progress"
-            };
-            let next_unread = unread.first().copied();
-            tx.execute(
-                "UPDATE threads SET total_issues = $2, issues_remaining = $3,
-                    next_unread_issue_id = $4, reading_progress = $5,
-                    is_blocked = CASE WHEN $3 = 0 THEN false ELSE is_blocked END
-             WHERE id = $1",
-                &[&thread.id, &total, &remaining, &next_unread, &progress],
-            )
-            .await
-            .map_err(db::tx_error)?;
-            remaining
-        } else {
-            thread.issues_remaining
-        };
-        let (status, position) = if issues_remaining > 0 {
-            (
-                "active",
-                max_queue_position(&tx, user_id).await?.saturating_add(1),
-            )
-        } else {
-            ("completed", 0)
-        };
-        tx.execute(
-            "UPDATE threads SET status = $2, queue_position = $3,
-                queue_position_is_manual = false, queue_exclusion_group_id = NULL
-         WHERE id = $1",
-            &[&thread.id, &status, &position],
-        )
-        .await
-        .map_err(db::tx_error)?;
-        if status == "active" {
-            renormalize(&tx, user_id).await?;
-        }
-        Ok(thread.id)
-    })
-}
-
-/// `POST /api/v1/threads/{thread_id}/restore`
-pub async fn restore_thread(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    check.finish(Value::Null)?;
-    let id = restore_once(&state, user, thread_id.unwrap_or_default()).await?;
-    respond_thread(&state, user, id, StatusCode::OK).await
-}
 
 pub(crate) async fn reactivate_once(
     state: &AppState,
@@ -1909,48 +1777,6 @@ pub(crate) async fn reactivate_once(
         renormalize(&tx, user_id).await?;
         Ok(thread.id)
     })
-}
-
-/// `POST /api/v1/threads/reactivate`
-pub async fn reactivate_thread(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: Bytes,
-) -> HandlerResult {
-    let map = require_object(parse_body(&body)?)?;
-    let raw_body = Value::Object(map.clone());
-    let mut check = Check::default();
-    let thread_id = int_field(
-        &mut check,
-        &["body", "thread_id"],
-        map.get("thread_id"),
-        Bounds::default(),
-        false,
-        true,
-    );
-    let thread_id = to_i32(&mut check, &["body", "thread_id"], thread_id);
-    let issues_to_add = int_field(
-        &mut check,
-        &["body", "issues_to_add"],
-        map.get("issues_to_add"),
-        Bounds {
-            gt: Some(0),                 // Python's gt=0 check is mirrored for counts <= 0.
-            le: Some(MAX_ISSUES_TO_ADD), // Coordinator-approved hardening cap.
-            ..Bounds::default()
-        },
-        false,
-        true,
-    );
-    let issues_to_add = to_i32(&mut check, &["body", "issues_to_add"], issues_to_add);
-    check.finish(raw_body)?;
-    let id = reactivate_once(
-        &state,
-        user,
-        thread_id.unwrap_or_default(),
-        issues_to_add.unwrap_or_default(),
-    )
-    .await?;
-    respond_thread(&state, user, id, StatusCode::OK).await
 }
 
 // ---------------------------------------------------------------------------
