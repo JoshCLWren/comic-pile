@@ -1217,7 +1217,7 @@ export default function CblBrowserPage() {
                 type="button"
                 onClick={clearSearch}
                 disabled={isCommitting}
-                className="min-h-9 rounded-lg border border-[var(--theme-border)] px-2 font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+                className="action-quiet min-h-9 rounded-lg px-2 font-bold"
               >
                 Clear search
               </button>

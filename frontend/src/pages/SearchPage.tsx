@@ -43,7 +43,7 @@ function ResultState({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-2 min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-medium text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+          className="action-quiet mt-2 min-h-11 rounded-lg px-3 text-sm font-medium"
         >
           Retry
         </button>

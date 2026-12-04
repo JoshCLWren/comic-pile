@@ -1218,7 +1218,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
           type="button"
           onClick={() => handleAddIssues()}
           disabled={isAdding || isPreviewing || !addRange.trim() || !isAddRangeValid}
-          className="px-3 py-3 md:py-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+          className="px-3 py-3 md:py-4 bg-[var(--theme-primary-action)] border border-transparent rounded-lg text-xs font-bold text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50"
           data-testid="issue-add-button"
         >
           {(isAdding || isPreviewing) ? '…' : 'Add'}
