@@ -1016,7 +1016,11 @@ fn assert_schema_matches_fixture(actual: &str) {
             }
         }
         for (i, chunk) in main_chunks.iter().enumerate() {
-            let p = if i == 0 { main_path.clone() } else { dir.join(format!("public_schema_part{}.sql", i + 1)) };
+            let p = if i == 0 {
+                main_path.clone()
+            } else {
+                dir.join(format!("public_schema_part{}.sql", i + 1))
+            };
             let mut out = chunk.join("\n\n");
             out.push('\n');
             std::fs::write(&p, out).unwrap();

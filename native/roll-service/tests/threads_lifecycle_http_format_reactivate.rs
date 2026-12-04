@@ -338,7 +338,6 @@ fn keys(value: &Value) -> Vec<&str> {
 // auth / CSRF
 // ---------------------------------------------------------------------------
 
-
 async fn stored_format(ctx: &Ctx, thread: i32) -> Option<String> {
     ctx.state
         .pool
@@ -350,7 +349,6 @@ async fn stored_format(ctx: &Ctx, thread: i32) -> Option<String> {
         .unwrap()
         .get(0)
 }
-
 
 #[tokio::test]
 async fn deprecated_format_is_accepted_and_ignored_by_create_patch_and_duplicate_check() {
@@ -611,4 +609,3 @@ async fn reactivate_rejects_issue_count_above_cap_without_side_effects() {
 // ---------------------------------------------------------------------------
 // set-pending
 // ---------------------------------------------------------------------------
-

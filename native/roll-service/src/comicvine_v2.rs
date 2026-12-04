@@ -1124,12 +1124,9 @@ async fn link_with_source(
     evidence_source: &str,
 ) -> Result<(i32, String), ApiError> {
     let external_id_str = comicvine_issue_id.to_string();
-    let _global = global_mappings::resolve_by_identity(
-        tx,
-        global_mappings::Scope::Issue,
-        &external_id_str,
-    )
-    .await?;
+    let _global =
+        global_mappings::resolve_by_identity(tx, global_mappings::Scope::Issue, &external_id_str)
+            .await?;
     let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
     let conflicting = tx
         .query_opt(
@@ -1845,12 +1842,9 @@ pub async fn import_issue(
     // Global authority (#6201): reuse an existing confirmed mapping before
     // creating personal rows. Alias resolution is edition-aware; it is a no-op
     // when no alias was minted for this local reference.
-    let _global_by_id = global_mappings::resolve_by_identity(
-        &tx,
-        global_mappings::Scope::Issue,
-        &external_id,
-    )
-    .await?;
+    let _global_by_id =
+        global_mappings::resolve_by_identity(&tx, global_mappings::Scope::Issue, &external_id)
+            .await?;
     let issue_alias = global_mappings::alias_key(
         global_mappings::Scope::Issue,
         title,
@@ -1858,12 +1852,8 @@ pub async fn import_issue(
         None,
         request.issue_number.as_deref(),
     );
-    let _global_by_alias = global_mappings::resolve_by_alias(
-        &tx,
-        global_mappings::Scope::Issue,
-        &issue_alias,
-    )
-    .await?;
+    let _global_by_alias =
+        global_mappings::resolve_by_alias(&tx, global_mappings::Scope::Issue, &issue_alias).await?;
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
@@ -2351,7 +2341,8 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_series(&tx, user.id(), volume_id, series_identity_id, &series_name).await?;
+    global_mappings::register_series(&tx, user.id(), volume_id, series_identity_id, &series_name)
+        .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {

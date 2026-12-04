@@ -123,9 +123,6 @@ ON CONFLICT (scope, canonical_key) DO UPDATE
 SET authority = CASE
         WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
             THEN 'trusted_correction'
-        WHEN EXCLUDED.authority = 'owner_user_1'
-             OR public.comicvine_global_mappings.authority = 'owner_user_1'
-            THEN 'owner_user_1'
         ELSE EXCLUDED.authority END,
     provenance_json = EXCLUDED.provenance_json,
     updated_at = now();
@@ -151,9 +148,6 @@ ON CONFLICT (scope, canonical_key) DO UPDATE
 SET authority = CASE
         WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
             THEN 'trusted_correction'
-        WHEN EXCLUDED.authority = 'owner_user_1'
-             OR public.comicvine_global_mappings.authority = 'owner_user_1'
-            THEN 'owner_user_1'
         ELSE EXCLUDED.authority END,
     provenance_json = EXCLUDED.provenance_json,
     updated_at = now();

@@ -386,7 +386,12 @@ pub async fn register_series(
         .await
         .map_err(db::query_error)?;
     let (volume_year, publisher) = metadata
-        .map(|row| (row.get::<_, Option<String>>(0), row.get::<_, Option<String>>(1)))
+        .map(|row| {
+            (
+                row.get::<_, Option<String>>(0),
+                row.get::<_, Option<String>>(1),
+            )
+        })
         .unwrap_or((None, None));
     // Edition-aware identity: never mint a bare title alias that collapses
     // distinct volumes/runs. If provider metadata lacks disambiguators, keep
