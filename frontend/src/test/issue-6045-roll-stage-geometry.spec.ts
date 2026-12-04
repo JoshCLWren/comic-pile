@@ -8,6 +8,9 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
+import { rollPoolThreadByTitle } from './helpers'
+import { openRollCandidates } from './rollCandidates'
+import { expectSilhouetteOnly, silhouetteSamples } from './rollStageGeometry'
 
 const DICE = [2, 4, 6, 8, 10, 12, 20] as const
 
@@ -206,8 +209,6 @@ async function measure(page: Page): Promise<Geometry> {
   })
 }
 
-import { expectSilhouetteOnly, silhouetteSamples } from './rollStageGeometry'
-
 // Representative CSS viewports from #6027, plus the tablet and desktop states
 // that must keep their existing layout.
 const viewports = [
@@ -397,6 +398,25 @@ test('phone header keeps one control row with Reset Dice in the overflow menu', 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('button', { name: 'Reset Dice', exact: true })).toBeVisible()
   await expect(page.getByTestId('roll-header-overflow')).toBeHidden()
+})
+
+test('candidate picker exposes exact face buttons through the shared helper', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await installFixtures(page, selectedDie)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+
+  // The retired inline board buttons now live in the picker; the shared helper
+  // opens it and scopes the exact face locator (#6045 P0 migration).
+  await openRollCandidates(page)
+  const face = rollPoolThreadByTitle(page, 'Stage Comic 1')
+  await expect(face).toBeVisible()
+  await face.click()
+
+  // Browsing a candidate never rolls; it hands off to the shared action sheet.
+  await expect(page.getByTestId('roll-candidate-actions-modal')).toBeVisible()
 })
 
 test('before/after evidence: hero die and compact controls at desktop and mobile', async ({ page }, testInfo) => {
