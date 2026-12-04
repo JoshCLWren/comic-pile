@@ -85,3 +85,59 @@ pub(crate) async fn cached_series_import(
     }
     Ok(Some((volume_data.clone(), rows)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{db, test_support};
+
+    #[tokio::test]
+    async fn reuses_cached_series_for_a_new_reader_but_refreshes_a_retry() {
+        let state = test_support::test_state(3).await.unwrap();
+        let _guard = test_support::reset_for_test(&state).await;
+        let conn = db::checkout(&state).await.unwrap();
+        conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES \
+                (1, 'owner', now()), (2, 'reader', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+             VALUES (700, 'comicvine', 'series', '9001', NULL, \
+                     '{\"raw_provider_payload\":{\"id\":9001,\"name\":\"Cached\",\"start_year\":2012}}'::json, now(), now()), \
+                    (701, 'comicvine', 'issue', '7101', NULL, \
+                     '{\"volume\":{\"id\":9001},\"raw_provider_payload\":{\"id\":7101,\"issue_number\":\"1\",\"volume\":{\"id\":9001}}}'::json, now(), now()); \
+             INSERT INTO comicvine_global_mappings \
+                (scope, canonical_key, external_identity_id, status, authority, provenance_json, created_at, updated_at) \
+             VALUES ('series', 'comicvine:series:9001', 700, 'confirmed', 'owner_user_1', '{}'::json, now(), now());",
+        )
+        .await
+        .unwrap();
+
+        let (volume, rows) = cached_series_import(&state, 2, 9001)
+            .await
+            .unwrap()
+            .expect("a new reader reuses the shared series");
+        assert_eq!(volume["name"], "Cached");
+        assert_eq!(rows.len(), 1, "cached roster row reused");
+        assert_eq!(rows[0]["id"], 7101);
+
+        // A reader retrying their own import stays on the provider path so new
+        // roster entries can be adopted.
+        conn.batch_execute(
+            "INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (50, 1, 'Cached', 1, 1, 'active', now(), false, false); \
+             INSERT INTO thread_external_series_mappings \
+                (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+             VALUES (50, 700, 'confirmed', 'comicvine_series_import', 1.0, now(), now());",
+        )
+        .await
+        .unwrap();
+        assert!(
+            cached_series_import(&state, 1, 9001)
+                .await
+                .unwrap()
+                .is_none(),
+            "an existing import must refresh its roster through the provider"
+        );
+    }
+}
