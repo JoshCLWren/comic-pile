@@ -18,7 +18,7 @@ use crate::{
         CblAdoptionCommitResponseWire,
     },
     outbound::OutboundHttp,
-    ApiError, AppState,
+    AppState,
 };
 use axum::{
     extract::{Path, State},
