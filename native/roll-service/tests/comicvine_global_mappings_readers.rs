@@ -56,13 +56,16 @@ async fn two_readers_reuse_one_canonical_identity_without_library_leakage() {
         tx.commit().await.unwrap();
     }
     let tx = conn.transaction().await.unwrap();
-    let alias = alias_key(Scope::Issue, "Batman", None, None, Some("1"));
+    let alias = alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"));
     let resolved = resolve_by_alias(&tx, Scope::Issue, &alias)
         .await
         .unwrap()
         .expect("shared alias");
     assert_eq!(resolved.external_identity_id, 100);
-    assert_eq!(resolved.authority, "user_confirmed");
+    assert_eq!(
+        resolved.authority, "owner_user_1",
+        "owner confirmation owns the shared decision"
+    );
     let identities: i64 = tx
         .query_one(
             "SELECT count(*) FROM external_identities \
@@ -128,7 +131,9 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
         .await
         .unwrap();
     let tx = conn.transaction().await.unwrap();
-    register_series(&tx, 9, 100, "Saga").await.unwrap();
+    register_series(&tx, 1, 9, 100, "Saga", Some("2012"), Some("Image"))
+        .await
+        .unwrap();
     let owner = tx
         .query_opt(
             comicpile_roll_service::comicvine_resolution::STATUS_SQL,

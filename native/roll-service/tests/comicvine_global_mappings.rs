@@ -53,15 +53,18 @@ fn alias_keys_keep_editions_and_issue_variants_distinct() {
 
 #[test]
 fn alias_key_never_merges_on_title_or_number_alone() {
-    // Missing edition metadata is represented explicitly; two comics with
-    // the same title but different volumes still need a confirmed decision,
-    // and that decision is what creates an alias. A bare title key without
-    // volume information cannot be minted by an ordinary confirmation.
+    // `alias_key` is only a canonicalizer. Production minting
+    // (`mintable_alias` via `register_series`/`register_issue`) refuses to mint
+    // any key without a volume year, so this title-only form is never written
+    // by a live confirmation path; distinct runs remain distinct.
     let no_volume = alias_key(Scope::Series, "Batman", None, None, None);
-    assert_eq!(no_volume, "batman|v=|p=");
     assert_ne!(
         no_volume,
         alias_key(Scope::Series, "Batman", Some("2011"), None, None)
+    );
+    assert_ne!(
+        alias_key(Scope::Series, "Batman", Some("2011"), None, None),
+        alias_key(Scope::Series, "Batman", Some("1940"), None, None)
     );
 }
 

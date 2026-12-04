@@ -1188,6 +1188,49 @@ async fn link_confirmed(
     Ok(external_id)
 }
 
+/// Canonical keys of the issue's currently confirmed ComicVine identities,
+/// captured before a replace/remove so an owner action can retire the shared
+/// decision that the personal mutation supersedes.
+async fn confirmed_global_keys(
+    tx: &Transaction<'_>,
+    issue_id: i32,
+) -> Result<Vec<String>, ApiError> {
+    Ok(tx
+        .query(
+            "SELECT 'comicvine:issue:' || e.external_id \
+             FROM issue_external_identity_mappings m \
+             JOIN external_identities e ON e.id = m.external_identity_id \
+             WHERE m.issue_id = $1 AND m.status = 'confirmed' \
+               AND e.provider = 'comicvine' AND e.entity_type = 'issue'",
+            &[&issue_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect())
+}
+
+/// Owner-1 replace/remove retires the shared canonical decision so other
+/// readers cannot keep resolving a mapping the owner explicitly rejected.
+async fn retire_global_mappings(tx: &Transaction<'_>, keys: &[String]) -> Result<(), ApiError> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE public.comicvine_global_mappings \
+         SET status = 'rejected', \
+             authority = CASE WHEN authority = 'trusted_correction' \
+                              THEN authority ELSE 'owner_user_1' END, \
+             updated_at = now() \
+         WHERE scope = 'issue' AND canonical_key = ANY($1)",
+        &[&keys],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Handlers.
 // ---------------------------------------------------------------------------

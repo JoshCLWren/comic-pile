@@ -98,6 +98,14 @@ RETURNS void
 LANGUAGE plpgsql
 AS $function$
 BEGIN
+-- Derived rows are rebuilt from current evidence on every run so a repeat
+-- converges with a fresh migration instead of keeping stale aliases/conflicts.
+-- Runtime decisions (no `resolved_by` provenance, non-migration conflict
+-- reasons) are deliberately preserved.
+DELETE FROM public.comicvine_canonical_aliases
+WHERE provenance_json ? 'resolved_by';
+DELETE FROM public.comicvine_mapping_conflicts
+WHERE reason IN ('user1_conflicting_confirmed', 'conflicting_confirmations');
 -- ---------------------------------------------------------------------------
 -- Canonical identities: one row per provider-native comic identity that any
 -- confirmed local mapping already uses. ComicVine volume and issue ids are
@@ -120,7 +128,11 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET external_identity_id = EXCLUDED.external_identity_id,
+    status = 'confirmed',
+    authority = CASE WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
+                     THEN 'trusted_correction' ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -140,7 +152,11 @@ JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET external_identity_id = EXCLUDED.external_identity_id,
+    status = 'confirmed',
+    authority = CASE WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
+                     THEN 'trusted_correction' ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
@@ -189,7 +205,7 @@ INSERT INTO public.comicvine_mapping_conflicts
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
-       CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
+       CASE WHEN chosen IS NULL THEN 'unresolved'
             WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
             ELSE 'other_user_confirmed' END,
        CASE WHEN chosen IS NOT NULL

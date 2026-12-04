@@ -442,3 +442,34 @@ pub async fn register_series(
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_alias_minting_requires_a_volume_year() {
+        assert_eq!(
+            mintable_alias(Scope::Series, "Batman", None, Some("DC"), None),
+            None,
+            "a publisher alone cannot distinguish runs"
+        );
+        assert_eq!(
+            mintable_alias(Scope::Series, "Batman", Some("  "), Some("DC"), None),
+            None
+        );
+        assert_eq!(
+            mintable_alias(Scope::Series, "  ", Some("2011"), Some("DC"), None),
+            None
+        );
+        assert_eq!(
+            mintable_alias(Scope::Series, " Batman ", Some(" 2011 "), Some("DC"), None)
+                .as_deref(),
+            Some("batman|v=2011|p=dc")
+        );
+        assert_ne!(
+            mintable_alias(Scope::Series, "Batman", Some("2011"), Some("DC"), None),
+            mintable_alias(Scope::Series, "Batman", Some("1940"), Some("DC"), None)
+        );
+    }
+}
