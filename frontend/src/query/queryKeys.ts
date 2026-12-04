@@ -466,13 +466,6 @@ export const queryKeys = {
     effectiveForThreadIssues: (threadId: number) =>
       ['tags', 'effective', 'thread', threadId, 'issues'] as const,
   },
-  identityInbox: {
-    all: ['identityInbox'] as const,
-    list: ({ offset, limit }: { offset: number; limit: number }) =>
-      ['identityInbox', 'list', { offset, limit }] as const,
-    search: (query: string, issueId: number) =>
-      ['identityInbox', 'search', { query: query.trim(), issueId }] as const,
-  },
   crossover: {
     all: ['crossover'] as const,
     list: () => ['crossover', 'list'] as const,
