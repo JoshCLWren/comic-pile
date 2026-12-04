@@ -360,8 +360,15 @@ pub async fn register_issue(
 }
 
 /// Register a confirmed series import in the global authority (#6201).
+///
+/// The alias is minted edition-aware: the volume year and publisher are read
+/// from the shared series external identity metadata, so distinct volumes or
+/// runs that merely share a title never collapse onto one alias (the edition-
+/// aware identity rule, "never merge by title alone"). A conflicting second
+/// confirmation is retained as conflict evidence instead of being dropped.
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
@@ -377,10 +384,36 @@ pub async fn register_series(
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+    let row = tx
+        .query_opt(
+            "SELECT e.metadata_json ->> 'volume_year' AS volume_year, \
+                    e.metadata_json ->> 'publisher' AS publisher \
+             FROM public.external_identities e \
+             WHERE e.id = $1",
+            &[&identity_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let volume_year: Option<String> = row.as_ref().and_then(|row| row.get(0));
+    let publisher: Option<String> = row.as_ref().and_then(|row| row.get(1));
+    let alias = alias_key(
+        Scope::Series,
+        series_name,
+        volume_year.as_deref(),
+        publisher.as_deref(),
+        None,
+    );
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
-            return Ok(());
+            return record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                user_id,
+            )
+            .await;
         }
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await

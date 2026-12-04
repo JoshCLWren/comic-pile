@@ -120,7 +120,14 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET status = 'confirmed',
+    authority = CASE WHEN public.comicvine_global_mappings.authority \
+                        IN ('owner_user_1', 'trusted_correction') \
+                    THEN public.comicvine_global_mappings.authority \
+                    WHEN EXCLUDED.authority = 'owner_user_1' THEN 'owner_user_1' \
+                    ELSE EXCLUDED.authority END,
+    provenance_json = public.comicvine_global_mappings.provenance_json || EXCLUDED.provenance_json,
+    updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
