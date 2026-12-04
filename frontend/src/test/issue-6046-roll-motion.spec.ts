@@ -255,6 +255,18 @@ for (const viewport of VIEWPORTS) {
   })
 }
 
+test('the bounded d6 idle tour visits every physical face without issuing a roll', async ({ page }) => {
+  const { offers } = await installFixtures(page, { die: 6, winner: 6 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
+  await recordSequence(page)
+  // Advance the renderer's own clock; no wall-clock wait and no extra command.
+  await page.clock.install()
+  await page.clock.runFor(12000)
+  expect([...(await shownFaces(page))].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6])
+  expect(offers).toHaveLength(0)
+})
+
 test('keyboard activation settles once and repeated taps never issue a second offer', async ({ page }) => {
   const { offers } = await installFixtures(page, { die: 20, winner: 17 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
