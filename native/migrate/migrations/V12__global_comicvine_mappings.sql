@@ -190,14 +190,28 @@ SELECT scope, alias_key,
 FROM comicvine_mapping_evidence
 GROUP BY scope, alias_key;
 
+-- A repeatable backfill must converge with a fresh migration: replace the
+-- aliases and conflicts *this function* derived on the previous run, keeping
+-- runtime-written evidence (which has neither decision marker). Without this
+-- a later user-1 confirmation would leave stale canonical keys and resolutions
+-- in place, so pre/post reconciliation could not compare exact decisions.
+DELETE FROM public.comicvine_canonical_aliases
+WHERE provenance_json ? 'resolved_by';
+DELETE FROM public.comicvine_mapping_conflicts
+WHERE evidence_json ? 'user1_confirmed_ids';
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
+       -- A conflict with no chosen canonical key is still unresolved: never
+       -- label it 'other_user_confirmed' when chosen IS NULL, or the coverage
+       -- view hides a genuine multi-conflict from reconciliation.
        CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
-            WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
-            ELSE 'other_user_confirmed' END,
+            WHEN user1_confirmed_ids = 1 AND chosen IS NOT NULL THEN 'user_1_authoritative'
+            WHEN chosen IS NOT NULL THEN 'other_user_confirmed'
+            ELSE 'unresolved' END,
        CASE WHEN chosen IS NOT NULL
             THEN (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen
             ELSE NULL END,
@@ -236,8 +250,9 @@ WHERE chosen IS NOT NULL
   AND EXISTS (SELECT 1 FROM public.comicvine_global_mappings g
               WHERE g.scope = resolved.scope AND g.canonical_key =
                     (CASE WHEN resolved.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || resolved.chosen)
-ON CONFLICT (scope, alias_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+ON CONFLICT (scope, alias_key) DO UPDATE SET
+    canonical_key = EXCLUDED.canonical_key,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 DROP TABLE comicvine_mapping_decisions;
 DROP TABLE comicvine_mapping_evidence;
