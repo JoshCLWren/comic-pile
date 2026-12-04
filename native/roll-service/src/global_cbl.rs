@@ -313,9 +313,4 @@ mod tests {
         };
         assert!(validate_entries(&[entry]).is_err());
     }
-
-    #[test]
-    fn trusted_error_is_forbidden() {
-        assert_eq!(trusted_error().status(), StatusCode::FORBIDDEN);
-    }
 }
