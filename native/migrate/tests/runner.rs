@@ -657,9 +657,29 @@ async fn plan_refuses_unknown_applied_version() {
 //     cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture
 // ---------------------------------------------------------------------------
 
-fn fixture_path() -> std::path::PathBuf {
+fn fixture_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../roll-service/tests/fixtures/schema/public_schema.sql")
+        .join("../roll-service/tests/fixtures/schema")
+}
+
+fn fixture_paths() -> Vec<std::path::PathBuf> {
+    let dir = fixture_dir();
+    let mut paths = vec![dir.join("public_schema.sql")];
+    let mut extras: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
+            name.starts_with("public_schema.") && name.ends_with(".sql")
+        })
+        .collect();
+    extras.sort();
+    paths.extend(extras);
+    paths.retain(|path| path.exists());
+    paths
 }
 
 fn pg_dump_schema(database_url: &str) -> String {
@@ -920,26 +940,54 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
 }
 
 fn read_expected_fixture() -> String {
-    let path = fixture_path();
-    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    });
+    let mut raw = String::new();
+    for path in fixture_paths() {
+        let part = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!(
+                "read schema fixture {}: {error}\n\
+                 Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
+                 cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
+                path.display()
+            )
+        });
+        raw.push_str(&part);
+        if !raw.ends_with('\n') {
+            raw.push('\n');
+        }
+    }
     strip_named_not_null_constraints(&raw)
 }
 
 fn assert_schema_matches_fixture(actual: &str) {
-    let path = fixture_path();
+    let dir = fixture_dir();
+    let primary = dir.join("public_schema.sql");
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        for path in fixture_paths().into_iter().skip(1) {
+            let _ = std::fs::remove_file(path);
         }
-        std::fs::write(&path, actual).unwrap();
-        eprintln!("updated schema fixture at {}", path.display());
+        let lines: Vec<&str> = actual.lines().collect();
+        let chunk_size = 4000usize;
+        if lines.len() <= chunk_size {
+            std::fs::write(&primary, actual).unwrap();
+        } else {
+            let mut part = 0usize;
+            let mut start = 0usize;
+            while start < lines.len() {
+                let end = (start + chunk_size).min(lines.len());
+                let mut chunk = lines[start..end].join("\n");
+                chunk.push('\n');
+                let path = if part == 0 {
+                    primary.clone()
+                } else {
+                    dir.join(format!("public_schema.part{part}.sql"))
+                };
+                std::fs::write(&path, chunk).unwrap();
+                part += 1;
+                start = end;
+            }
+        }
+        eprintln!("updated schema fixture at {}", primary.display());
         return;
     }
     let expected = read_expected_fixture();
@@ -953,7 +1001,7 @@ fn assert_schema_matches_fixture(actual: &str) {
          Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
          cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture\n\n\
          {diff}",
-        path.display()
+        primary.display()
     );
 }
 
