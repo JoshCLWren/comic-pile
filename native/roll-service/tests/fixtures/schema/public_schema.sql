@@ -3,1602 +3,1518 @@
 --
 
 COMMENT ON SCHEMA public IS 'standard public schema';
-
 --
 -- Name: catalog_commit_receipts catalog_commit_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_commit_receipts
     ADD CONSTRAINT catalog_commit_receipts_pkey PRIMARY KEY (id);
-
 --
 -- Name: catalog_commit_receipts uq_catalog_commit_receipt_user_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_commit_receipts
     ADD CONSTRAINT uq_catalog_commit_receipt_user_key UNIQUE (user_id, idempotency_key);
-
 --
 -- Name: catalog_issues catalog_issues_canonical_external_identity_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_issues
     ADD CONSTRAINT catalog_issues_canonical_external_identity_id_key UNIQUE (canonical_external_identity_id);
-
 --
 -- Name: catalog_issues catalog_issues_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_issues
     ADD CONSTRAINT catalog_issues_pkey PRIMARY KEY (id);
-
 --
 -- Name: catalog_series catalog_series_canonical_external_identity_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_series
     ADD CONSTRAINT catalog_series_canonical_external_identity_id_key UNIQUE (canonical_external_identity_id);
-
 --
 -- Name: catalog_series catalog_series_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_series
     ADD CONSTRAINT catalog_series_pkey PRIMARY KEY (id);
-
 --
 -- Name: cbl_adoption_receipts cbl_adoption_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_adoption_receipts
     ADD CONSTRAINT cbl_adoption_receipts_pkey PRIMARY KEY (id);
-
 --
 -- Name: cbl_adoption_receipts uq_cbl_adoption_receipt_user_list; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_adoption_receipts
     ADD CONSTRAINT uq_cbl_adoption_receipt_user_list UNIQUE (user_id, cbl_source_list_id);
-
 --
 -- Name: cbl_source_entries cbl_source_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_entries
     ADD CONSTRAINT cbl_source_entries_pkey PRIMARY KEY (id);
-
 --
 -- Name: cbl_source_entries uq_cbl_source_entry_position; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_entries
     ADD CONSTRAINT uq_cbl_source_entry_position UNIQUE (list_id, "position");
-
 --
 -- Name: cbl_source_lists cbl_source_lists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_lists
     ADD CONSTRAINT cbl_source_lists_pkey PRIMARY KEY (id);
-
 --
 -- Name: cbl_source_lists uq_cbl_source_list_path; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_lists
     ADD CONSTRAINT uq_cbl_source_list_path UNIQUE (source_id, source_path);
-
 --
 -- Name: cbl_sources cbl_sources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_sources
     ADD CONSTRAINT cbl_sources_pkey PRIMARY KEY (id);
-
 --
 -- Name: cbl_sources cbl_sources_repository_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_sources
     ADD CONSTRAINT cbl_sources_repository_key UNIQUE (repository);
-
 --
 -- Name: collection_exclusions collection_exclusions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.collection_exclusions
     ADD CONSTRAINT collection_exclusions_pkey PRIMARY KEY (id);
-
 --
 -- Name: continuity_plans continuity_plans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_plans
     ADD CONSTRAINT continuity_plans_pkey PRIMARY KEY (id);
-
 --
 -- Name: continuity_rule_selected_members continuity_rule_selected_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rule_selected_members
     ADD CONSTRAINT continuity_rule_selected_members_pkey PRIMARY KEY (id);
-
 --
 -- Name: continuity_rule_selected_members uq_continuity_rule_selected_member; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rule_selected_members
     ADD CONSTRAINT uq_continuity_rule_selected_member UNIQUE (rule_id, issue_id);
-
 --
 -- Name: continuity_rules continuity_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules
     ADD CONSTRAINT continuity_rules_pkey PRIMARY KEY (id);
-
 --
 -- Name: continuity_rules uq_continuity_rule_edge; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules
     ADD CONSTRAINT uq_continuity_rule_edge UNIQUE (user_id, source_type, source_id, target_type, target_id);
-
 --
 -- Name: continuity_rules uq_continuity_rules_legacy_dependency_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules
     ADD CONSTRAINT uq_continuity_rules_legacy_dependency_id UNIQUE (legacy_dependency_id);
-
 --
 -- Name: custom_cbl_entries custom_cbl_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_entries
     ADD CONSTRAINT custom_cbl_entries_pkey PRIMARY KEY (id);
-
 --
 -- Name: custom_cbl_entries uq_custom_cbl_entry_issue; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_entries
     ADD CONSTRAINT uq_custom_cbl_entry_issue UNIQUE (list_id, issue_id);
-
 --
 -- Name: custom_cbl_entries uq_custom_cbl_entry_position; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_entries
     ADD CONSTRAINT uq_custom_cbl_entry_position UNIQUE (list_id, "position");
-
 --
 -- Name: custom_cbl_lists custom_cbl_lists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_lists
     ADD CONSTRAINT custom_cbl_lists_pkey PRIMARY KEY (id);
-
 --
 -- Name: custom_cbl_lists uq_custom_cbl_lists_id_user; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_lists
     ADD CONSTRAINT uq_custom_cbl_lists_id_user UNIQUE (id, user_id);
-
 --
 -- Name: custom_cbl_overlap_decisions custom_cbl_overlap_decisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions
     ADD CONSTRAINT custom_cbl_overlap_decisions_pkey PRIMARY KEY (id);
-
 --
 -- Name: custom_cbl_overlap_decisions uq_custom_cbl_overlap_decision_pair; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions
     ADD CONSTRAINT uq_custom_cbl_overlap_decision_pair UNIQUE (list_id, continuing_external_identity_id, waiting_external_identity_id);
-
 --
 -- Name: custom_cbl_replacement_snapshots custom_cbl_replacement_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_replacement_snapshots
     ADD CONSTRAINT custom_cbl_replacement_snapshots_pkey PRIMARY KEY (id);
-
 --
 -- Name: custom_cbl_source_links custom_cbl_source_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links
     ADD CONSTRAINT custom_cbl_source_links_pkey PRIMARY KEY (id);
-
 --
 -- Name: custom_cbl_source_links uq_custom_cbl_source_link_list; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links
     ADD CONSTRAINT uq_custom_cbl_source_link_list UNIQUE (custom_cbl_list_id);
-
 --
 -- Name: custom_cbl_source_links uq_custom_cbl_source_link_user_source; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links
     ADD CONSTRAINT uq_custom_cbl_source_link_user_source UNIQUE (user_id, cbl_source_list_id);
-
 --
 -- Name: delivery_records delivery_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.delivery_records
     ADD CONSTRAINT delivery_records_pkey PRIMARY KEY (id);
-
 --
 -- Name: dependencies dependencies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependencies
     ADD CONSTRAINT dependencies_pkey PRIMARY KEY (id);
-
 --
 -- Name: dependencies uq_dependency_issue_edge; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependencies
     ADD CONSTRAINT uq_dependency_issue_edge UNIQUE (source_issue_id, target_issue_id);
-
 --
 -- Name: dependency_group_memberships dependency_group_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships
     ADD CONSTRAINT dependency_group_memberships_pkey PRIMARY KEY (id);
-
 --
 -- Name: dependency_group_memberships uq_dependency_group_issue; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships
     ADD CONSTRAINT uq_dependency_group_issue UNIQUE (group_id, issue_id);
-
 --
 -- Name: dependency_group_memberships uq_dependency_group_thread; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships
     ADD CONSTRAINT uq_dependency_group_thread UNIQUE (group_id, thread_id);
-
 --
 -- Name: dependency_groups dependency_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_groups
     ADD CONSTRAINT dependency_groups_pkey PRIMARY KEY (id);
-
 --
 -- Name: dependency_groups uq_dependency_groups_user_name; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_groups
     ADD CONSTRAINT uq_dependency_groups_user_name UNIQUE (user_id, name);
-
 --
 -- Name: events events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events
     ADD CONSTRAINT events_pkey PRIMARY KEY (id);
-
 --
 -- Name: external_identities external_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.external_identities
     ADD CONSTRAINT external_identities_pkey PRIMARY KEY (id);
-
 --
 -- Name: external_identities uq_external_identity_provider_entity; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.external_identities
     ADD CONSTRAINT uq_external_identity_provider_entity UNIQUE (provider, entity_type, external_id);
-
 --
 -- Name: failed_login_attempts failed_login_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.failed_login_attempts
     ADD CONSTRAINT failed_login_attempts_pkey PRIMARY KEY (id);
-
 --
 -- Name: github_issue_submission_limits github_issue_submission_limits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.github_issue_submission_limits
     ADD CONSTRAINT github_issue_submission_limits_pkey PRIMARY KEY (user_id);
+--
+-- Name: global_cbl_adoptions global_cbl_adoptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
 
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_pkey PRIMARY KEY (user_id, global_list_id);
+--
+-- Name: global_cbl_adoptions uq_global_cbl_legacy_list; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT uq_global_cbl_legacy_list UNIQUE (legacy_list_id);
+--
+-- Name: global_cbl_conflicts global_cbl_conflicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts
+    ADD CONSTRAINT global_cbl_conflicts_pkey PRIMARY KEY (id);
+--
+-- Name: global_cbl_conflicts uq_global_cbl_conflict_list; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts
+    ADD CONSTRAINT uq_global_cbl_conflict_list UNIQUE (legacy_list_id);
+--
+-- Name: global_cbl_entries global_cbl_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_pkey PRIMARY KEY (id);
+--
+-- Name: global_cbl_entries uq_global_cbl_entry_position; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT uq_global_cbl_entry_position UNIQUE (global_list_id, "position");
+--
+-- Name: global_cbl_lists global_cbl_lists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT global_cbl_lists_pkey PRIMARY KEY (id);
+--
+-- Name: global_cbl_lists uq_global_cbl_definition_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT uq_global_cbl_definition_key UNIQUE (definition_key);
+--
+-- Name: global_cbl_source_links global_cbl_source_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT global_cbl_source_links_pkey PRIMARY KEY (id);
+--
+-- Name: global_cbl_source_links uq_global_cbl_source_link; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT uq_global_cbl_source_link UNIQUE (global_list_id, cbl_source_list_id);
+--
+-- Name: global_cbl_source_links uq_global_cbl_source_list; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT uq_global_cbl_source_list UNIQUE (cbl_source_list_id);
 --
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_duplicate_reconciliations
     ADD CONSTRAINT issue_duplicate_reconciliations_pkey PRIMARY KEY (id);
-
 --
 -- Name: issue_external_identity_mappings issue_external_identity_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_external_identity_mappings
     ADD CONSTRAINT issue_external_identity_mappings_pkey PRIMARY KEY (id);
-
 --
 -- Name: issue_external_identity_mappings uq_issue_external_identity_mapping; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_external_identity_mappings
     ADD CONSTRAINT uq_issue_external_identity_mapping UNIQUE (issue_id, external_identity_id);
-
 --
 -- Name: issue_metadata_corrections issue_metadata_corrections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_metadata_corrections
     ADD CONSTRAINT issue_metadata_corrections_pkey PRIMARY KEY (id);
-
 --
 -- Name: issue_read_operation_items issue_read_operation_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operation_items
     ADD CONSTRAINT issue_read_operation_items_pkey PRIMARY KEY (id);
-
 --
 -- Name: issue_read_operations issue_read_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operations
     ADD CONSTRAINT issue_read_operations_pkey PRIMARY KEY (id);
-
 --
 -- Name: issues issues_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT issues_pkey PRIMARY KEY (id);
-
 --
 -- Name: issues uq_issue_thread_number; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT uq_issue_thread_number UNIQUE (thread_id, issue_number);
-
 --
 -- Name: issues uq_issue_thread_position; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT uq_issue_thread_position UNIQUE (thread_id, "position") DEFERRABLE INITIALLY DEFERRED;
-
 --
 -- Name: issues uq_issues_thread_id_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT uq_issues_thread_id_id UNIQUE (thread_id, id);
-
 --
 -- Name: migration_data_deletion_audit migration_data_deletion_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.migration_data_deletion_audit
     ADD CONSTRAINT migration_data_deletion_audit_pkey PRIMARY KEY (id);
-
 --
 -- Name: password_reset_tokens password_reset_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.password_reset_tokens
     ADD CONSTRAINT password_reset_tokens_pkey PRIMARY KEY (id);
-
 --
 -- Name: password_reset_tokens uq_password_reset_token_digest; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.password_reset_tokens
     ADD CONSTRAINT uq_password_reset_token_digest UNIQUE (token_digest);
-
 --
 -- Name: perf_alarm_counters perf_alarm_counters_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.perf_alarm_counters
     ADD CONSTRAINT perf_alarm_counters_pkey PRIMARY KEY (fingerprint, utc_day);
-
 --
 -- Name: perf_alarm_incidents perf_alarm_incidents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.perf_alarm_incidents
     ADD CONSTRAINT perf_alarm_incidents_pkey PRIMARY KEY (fingerprint);
-
 --
 -- Name: performance_metrics performance_metrics_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.performance_metrics
     ADD CONSTRAINT performance_metrics_pkey PRIMARY KEY (id);
-
 --
 -- Name: queue_exclusion_groups queue_exclusion_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.queue_exclusion_groups
     ADD CONSTRAINT queue_exclusion_groups_pkey PRIMARY KEY (id);
-
 --
 -- Name: reading_order_items reading_order_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_order_items
     ADD CONSTRAINT reading_order_items_pkey PRIMARY KEY (id);
-
 --
 -- Name: reading_orders reading_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_orders
     ADD CONSTRAINT reading_orders_pkey PRIMARY KEY (id);
-
 --
 -- Name: reading_plan_dependencies reading_plan_dependencies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_dependencies
     ADD CONSTRAINT reading_plan_dependencies_pkey PRIMARY KEY (plan_id, dependency_id);
-
 --
 -- Name: reading_plan_issues reading_plan_issues_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_issues
     ADD CONSTRAINT reading_plan_issues_pkey PRIMARY KEY (plan_id, occurrence_id);
-
 --
 -- Name: reading_plan_issues uq_reading_plan_issue_lane_position; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_issues
     ADD CONSTRAINT uq_reading_plan_issue_lane_position UNIQUE (plan_id, lane_id, display_position);
-
 --
 -- Name: reading_plan_issues uq_reading_plan_issue_once_per_plan; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_issues
     ADD CONSTRAINT uq_reading_plan_issue_once_per_plan UNIQUE (plan_id, issue_id);
-
 --
 -- Name: reading_plan_release_sources reading_plan_release_sources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT reading_plan_release_sources_pkey PRIMARY KEY (id);
-
 --
 -- Name: reading_plan_release_sources uq_release_source_once_per_plan_thread_volume; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT uq_release_source_once_per_plan_thread_volume UNIQUE (plan_id, thread_id, external_identity_id);
-
 --
 -- Name: reading_plan_source_placements reading_plan_source_placements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_source_placements
     ADD CONSTRAINT reading_plan_source_placements_pkey PRIMARY KEY (id);
-
 --
 -- Name: reading_plan_source_placements uq_reading_plan_source_placement; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_source_placements
     ADD CONSTRAINT uq_reading_plan_source_placement UNIQUE NULLS NOT DISTINCT (plan_id, occurrence_id, plan_source_id, source_position);
-
 --
 -- Name: reading_plan_sources reading_plan_sources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_sources
     ADD CONSTRAINT reading_plan_sources_pkey PRIMARY KEY (id);
-
 --
 -- Name: reading_plan_sources uq_reading_plan_source_snapshot; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_sources
     ADD CONSTRAINT uq_reading_plan_source_snapshot UNIQUE NULLS NOT DISTINCT (plan_id, raw_source_path, repository, source_path, revision_sha, content_hash);
-
 --
 -- Name: recommendation_contexts recommendation_contexts_event_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.recommendation_contexts
     ADD CONSTRAINT recommendation_contexts_event_id_key UNIQUE (event_id);
-
 --
 -- Name: recommendation_contexts recommendation_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.recommendation_contexts
     ADD CONSTRAINT recommendation_contexts_pkey PRIMARY KEY (id);
-
 --
 -- Name: releases releases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.releases
     ADD CONSTRAINT releases_pkey PRIMARY KEY (id);
-
 --
 -- Name: releases uq_release_source_merge_sha; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.releases
     ADD CONSTRAINT uq_release_source_merge_sha UNIQUE (source_repository, source_merge_sha);
-
 --
 -- Name: releases uq_release_source_pr; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.releases
     ADD CONSTRAINT uq_release_source_pr UNIQUE (source_repository, source_pr_number);
-
 --
 -- Name: revoked_tokens pk_revoked_tokens; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.revoked_tokens
     ADD CONSTRAINT pk_revoked_tokens PRIMARY KEY (id);
-
 --
 -- Name: revoked_tokens uq_revoked_tokens_jti; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.revoked_tokens
     ADD CONSTRAINT uq_revoked_tokens_jti UNIQUE (jti);
-
 --
 -- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT sessions_pkey PRIMARY KEY (id);
-
 --
 -- Name: snapshots snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.snapshots
     ADD CONSTRAINT snapshots_pkey PRIMARY KEY (id);
-
 --
 -- Name: tag_assignments tag_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tag_assignments
     ADD CONSTRAINT tag_assignments_pkey PRIMARY KEY (id);
-
 --
 -- Name: tags tags_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tags
     ADD CONSTRAINT tags_pkey PRIMARY KEY (id);
-
 --
 -- Name: taste_signals taste_signals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.taste_signals
     ADD CONSTRAINT taste_signals_pkey PRIMARY KEY (id);
-
 --
 -- Name: taste_signals uq_taste_signal_user_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.taste_signals
     ADD CONSTRAINT uq_taste_signal_user_key UNIQUE (user_id, signal_type, external_key);
-
 --
 -- Name: thread_external_series_mappings thread_external_series_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.thread_external_series_mappings
     ADD CONSTRAINT thread_external_series_mappings_pkey PRIMARY KEY (id);
-
 --
 -- Name: thread_external_series_mappings uq_thread_external_series_mapping; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.thread_external_series_mappings
     ADD CONSTRAINT uq_thread_external_series_mapping UNIQUE (thread_id, external_identity_id);
-
 --
 -- Name: threads threads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads
     ADD CONSTRAINT threads_pkey PRIMARY KEY (id);
-
 --
 -- Name: user_preferences uq_user_preferences_user_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.user_preferences
     ADD CONSTRAINT uq_user_preferences_user_id UNIQUE (user_id);
-
 --
 -- Name: user_preferences user_preferences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.user_preferences
     ADD CONSTRAINT user_preferences_pkey PRIMARY KEY (id);
-
 --
 -- Name: users uq_users_email; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT uq_users_email UNIQUE (email);
-
 --
 -- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
-
 --
 -- Name: users users_username_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_username_key UNIQUE (username);
-
 --
 -- Name: catalog_commit_receipts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_commit_receipts ALTER COLUMN id SET DEFAULT nextval('public.catalog_commit_receipts_id_seq'::regclass);
-
 --
 -- Name: catalog_issues id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_issues ALTER COLUMN id SET DEFAULT nextval('public.catalog_issues_id_seq'::regclass);
-
 --
 -- Name: catalog_series id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_series ALTER COLUMN id SET DEFAULT nextval('public.catalog_series_id_seq'::regclass);
-
 --
 -- Name: cbl_adoption_receipts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_adoption_receipts ALTER COLUMN id SET DEFAULT nextval('public.cbl_adoption_receipts_id_seq'::regclass);
-
 --
 -- Name: cbl_source_entries id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_entries ALTER COLUMN id SET DEFAULT nextval('public.cbl_source_entries_id_seq'::regclass);
-
 --
 -- Name: cbl_source_lists id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_lists ALTER COLUMN id SET DEFAULT nextval('public.cbl_source_lists_id_seq'::regclass);
-
 --
 -- Name: cbl_sources id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_sources ALTER COLUMN id SET DEFAULT nextval('public.cbl_sources_id_seq'::regclass);
-
 --
 -- Name: collection_exclusions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.collection_exclusions ALTER COLUMN id SET DEFAULT nextval('public.collection_exclusions_id_seq'::regclass);
-
 --
 -- Name: continuity_plans id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_plans ALTER COLUMN id SET DEFAULT nextval('public.continuity_plans_id_seq'::regclass);
-
 --
 -- Name: continuity_rule_selected_members id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rule_selected_members ALTER COLUMN id SET DEFAULT nextval('public.continuity_rule_selected_members_id_seq'::regclass);
-
 --
 -- Name: continuity_rules id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules ALTER COLUMN id SET DEFAULT nextval('public.continuity_rules_id_seq'::regclass);
-
 --
 -- Name: custom_cbl_entries id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_entries ALTER COLUMN id SET DEFAULT nextval('public.custom_cbl_entries_id_seq'::regclass);
-
 --
 -- Name: custom_cbl_lists id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_lists ALTER COLUMN id SET DEFAULT nextval('public.custom_cbl_lists_id_seq'::regclass);
-
 --
 -- Name: custom_cbl_overlap_decisions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions ALTER COLUMN id SET DEFAULT nextval('public.custom_cbl_overlap_decisions_id_seq'::regclass);
-
 --
 -- Name: custom_cbl_replacement_snapshots id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_replacement_snapshots ALTER COLUMN id SET DEFAULT nextval('public.custom_cbl_replacement_snapshots_id_seq'::regclass);
-
 --
 -- Name: custom_cbl_source_links id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links ALTER COLUMN id SET DEFAULT nextval('public.custom_cbl_source_links_id_seq'::regclass);
-
 --
 -- Name: delivery_records id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.delivery_records ALTER COLUMN id SET DEFAULT nextval('public.delivery_records_id_seq'::regclass);
-
 --
 -- Name: dependencies id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependencies ALTER COLUMN id SET DEFAULT nextval('public.dependencies_id_seq'::regclass);
-
 --
 -- Name: dependency_group_memberships id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships ALTER COLUMN id SET DEFAULT nextval('public.dependency_group_memberships_id_seq'::regclass);
-
 --
 -- Name: dependency_groups id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_groups ALTER COLUMN id SET DEFAULT nextval('public.dependency_groups_id_seq'::regclass);
-
 --
 -- Name: events id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events ALTER COLUMN id SET DEFAULT nextval('public.events_id_seq'::regclass);
-
 --
 -- Name: external_identities id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.external_identities ALTER COLUMN id SET DEFAULT nextval('public.external_identities_id_seq'::regclass);
-
 --
 -- Name: failed_login_attempts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.failed_login_attempts ALTER COLUMN id SET DEFAULT nextval('public.failed_login_attempts_id_seq'::regclass);
+--
+-- Name: global_cbl_conflicts id; Type: DEFAULT; Schema: public; Owner: -
+--
 
+ALTER TABLE ONLY public.global_cbl_conflicts ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_conflicts_id_seq'::regclass);
+--
+-- Name: global_cbl_entries id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_entries_id_seq'::regclass);
+--
+-- Name: global_cbl_lists id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_lists_id_seq'::regclass);
+--
+-- Name: global_cbl_source_links id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_source_links_id_seq'::regclass);
 --
 -- Name: issue_duplicate_reconciliations id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_duplicate_reconciliations ALTER COLUMN id SET DEFAULT nextval('public.issue_duplicate_reconciliations_id_seq'::regclass);
-
 --
 -- Name: issue_external_identity_mappings id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_external_identity_mappings ALTER COLUMN id SET DEFAULT nextval('public.issue_external_identity_mappings_id_seq'::regclass);
-
 --
 -- Name: issue_metadata_corrections id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_metadata_corrections ALTER COLUMN id SET DEFAULT nextval('public.issue_metadata_corrections_id_seq'::regclass);
-
 --
 -- Name: issue_read_operation_items id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operation_items ALTER COLUMN id SET DEFAULT nextval('public.issue_read_operation_items_id_seq'::regclass);
-
 --
 -- Name: issue_read_operations id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operations ALTER COLUMN id SET DEFAULT nextval('public.issue_read_operations_id_seq'::regclass);
-
 --
 -- Name: issues id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues ALTER COLUMN id SET DEFAULT nextval('public.issues_id_seq'::regclass);
-
 --
 -- Name: migration_data_deletion_audit id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.migration_data_deletion_audit ALTER COLUMN id SET DEFAULT nextval('public.migration_data_deletion_audit_id_seq'::regclass);
-
 --
 -- Name: password_reset_tokens id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.password_reset_tokens ALTER COLUMN id SET DEFAULT nextval('public.password_reset_tokens_id_seq'::regclass);
-
 --
 -- Name: performance_metrics id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.performance_metrics ALTER COLUMN id SET DEFAULT nextval('public.performance_metrics_id_seq'::regclass);
-
 --
 -- Name: queue_exclusion_groups id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.queue_exclusion_groups ALTER COLUMN id SET DEFAULT nextval('public.queue_exclusion_groups_id_seq'::regclass);
-
 --
 -- Name: reading_order_items id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_order_items ALTER COLUMN id SET DEFAULT nextval('public.reading_order_items_id_seq'::regclass);
-
 --
 -- Name: reading_orders id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_orders ALTER COLUMN id SET DEFAULT nextval('public.reading_orders_id_seq'::regclass);
-
 --
 -- Name: reading_plan_release_sources id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources ALTER COLUMN id SET DEFAULT nextval('public.reading_plan_release_sources_id_seq'::regclass);
-
 --
 -- Name: reading_plan_source_placements id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_source_placements ALTER COLUMN id SET DEFAULT nextval('public.reading_plan_source_placements_id_seq'::regclass);
-
 --
 -- Name: reading_plan_sources id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_sources ALTER COLUMN id SET DEFAULT nextval('public.reading_plan_sources_id_seq'::regclass);
-
 --
 -- Name: recommendation_contexts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.recommendation_contexts ALTER COLUMN id SET DEFAULT nextval('public.recommendation_contexts_id_seq'::regclass);
-
 --
 -- Name: releases id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.releases ALTER COLUMN id SET DEFAULT nextval('public.releases_id_seq'::regclass);
-
 --
 -- Name: revoked_tokens id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.revoked_tokens ALTER COLUMN id SET DEFAULT nextval('public.revoked_tokens_id_seq'::regclass);
-
 --
 -- Name: sessions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sessions ALTER COLUMN id SET DEFAULT nextval('public.sessions_id_seq'::regclass);
-
 --
 -- Name: snapshots id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.snapshots ALTER COLUMN id SET DEFAULT nextval('public.snapshots_id_seq'::regclass);
-
 --
 -- Name: tag_assignments id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tag_assignments ALTER COLUMN id SET DEFAULT nextval('public.tag_assignments_id_seq'::regclass);
-
 --
 -- Name: tags id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tags ALTER COLUMN id SET DEFAULT nextval('public.tags_id_seq'::regclass);
-
 --
 -- Name: taste_signals id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.taste_signals ALTER COLUMN id SET DEFAULT nextval('public.taste_signals_id_seq'::regclass);
-
 --
 -- Name: thread_external_series_mappings id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.thread_external_series_mappings ALTER COLUMN id SET DEFAULT nextval('public.thread_external_series_mappings_id_seq'::regclass);
-
 --
 -- Name: threads id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads ALTER COLUMN id SET DEFAULT nextval('public.threads_id_seq'::regclass);
-
 --
 -- Name: user_preferences id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.user_preferences ALTER COLUMN id SET DEFAULT nextval('public.user_preferences_id_seq'::regclass);
-
 --
 -- Name: users id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.users ALTER COLUMN id SET DEFAULT nextval('public.users_id_seq'::regclass);
-
 --
 -- Name: catalog_commit_receipts catalog_commit_receipts_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_commit_receipts
     ADD CONSTRAINT catalog_commit_receipts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: catalog_issues catalog_issues_canonical_external_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_issues
     ADD CONSTRAINT catalog_issues_canonical_external_identity_id_fkey FOREIGN KEY (canonical_external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
-
 --
 -- Name: catalog_issues catalog_issues_catalog_series_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_issues
     ADD CONSTRAINT catalog_issues_catalog_series_id_fkey FOREIGN KEY (catalog_series_id) REFERENCES public.catalog_series(id) ON DELETE SET NULL;
-
 --
 -- Name: catalog_series catalog_series_canonical_external_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.catalog_series
     ADD CONSTRAINT catalog_series_canonical_external_identity_id_fkey FOREIGN KEY (canonical_external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
-
 --
 -- Name: cbl_adoption_receipts cbl_adoption_receipts_cbl_source_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_adoption_receipts
     ADD CONSTRAINT cbl_adoption_receipts_cbl_source_list_id_fkey FOREIGN KEY (cbl_source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE CASCADE;
-
 --
 -- Name: cbl_adoption_receipts cbl_adoption_receipts_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_adoption_receipts
     ADD CONSTRAINT cbl_adoption_receipts_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.continuity_plans(id) ON DELETE CASCADE;
-
 --
 -- Name: cbl_adoption_receipts cbl_adoption_receipts_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_adoption_receipts
     ADD CONSTRAINT cbl_adoption_receipts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: cbl_source_entries cbl_source_entries_external_issue_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_entries
     ADD CONSTRAINT cbl_source_entries_external_issue_identity_id_fkey FOREIGN KEY (external_issue_identity_id) REFERENCES public.external_identities(id) ON DELETE SET NULL;
-
 --
 -- Name: cbl_source_entries cbl_source_entries_external_series_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_entries
     ADD CONSTRAINT cbl_source_entries_external_series_identity_id_fkey FOREIGN KEY (external_series_identity_id) REFERENCES public.external_identities(id) ON DELETE SET NULL;
-
 --
 -- Name: cbl_source_entries cbl_source_entries_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_entries
     ADD CONSTRAINT cbl_source_entries_list_id_fkey FOREIGN KEY (list_id) REFERENCES public.cbl_source_lists(id) ON DELETE CASCADE;
-
 --
 -- Name: cbl_source_lists cbl_source_lists_source_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cbl_source_lists
     ADD CONSTRAINT cbl_source_lists_source_id_fkey FOREIGN KEY (source_id) REFERENCES public.cbl_sources(id) ON DELETE CASCADE;
-
 --
 -- Name: collection_exclusions collection_exclusions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.collection_exclusions
     ADD CONSTRAINT collection_exclusions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: continuity_plans continuity_plans_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_plans
     ADD CONSTRAINT continuity_plans_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: continuity_rule_selected_members continuity_rule_selected_members_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rule_selected_members
     ADD CONSTRAINT continuity_rule_selected_members_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: continuity_rule_selected_members continuity_rule_selected_members_rule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rule_selected_members
     ADD CONSTRAINT continuity_rule_selected_members_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES public.continuity_rules(id) ON DELETE CASCADE;
-
 --
 -- Name: continuity_rules continuity_rules_checkpoint_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules
     ADD CONSTRAINT continuity_rules_checkpoint_issue_id_fkey FOREIGN KEY (checkpoint_issue_id) REFERENCES public.issues(id) ON DELETE RESTRICT;
-
 --
 -- Name: continuity_rules continuity_rules_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules
     ADD CONSTRAINT continuity_rules_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: continuity_rules fk_continuity_rules_legacy_dependency_id_dependencies; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.continuity_rules
     ADD CONSTRAINT fk_continuity_rules_legacy_dependency_id_dependencies FOREIGN KEY (legacy_dependency_id) REFERENCES public.dependencies(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_entries custom_cbl_entries_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_entries
     ADD CONSTRAINT custom_cbl_entries_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_entries custom_cbl_entries_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_entries
     ADD CONSTRAINT custom_cbl_entries_list_id_fkey FOREIGN KEY (list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_lists custom_cbl_lists_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_lists
     ADD CONSTRAINT custom_cbl_lists_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_overlap_decisions custom_cbl_overlap_decisions_continuing_external_identity__fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions
     ADD CONSTRAINT custom_cbl_overlap_decisions_continuing_external_identity__fkey FOREIGN KEY (continuing_external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
-
 --
 -- Name: custom_cbl_overlap_decisions custom_cbl_overlap_decisions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions
     ADD CONSTRAINT custom_cbl_overlap_decisions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_overlap_decisions custom_cbl_overlap_decisions_waiting_external_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions
     ADD CONSTRAINT custom_cbl_overlap_decisions_waiting_external_identity_id_fkey FOREIGN KEY (waiting_external_identity_id) REFERENCES public.external_identities(id) ON DELETE RESTRICT;
-
 --
 -- Name: custom_cbl_overlap_decisions fk_custom_cbl_overlap_decision_owner_list; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_overlap_decisions
     ADD CONSTRAINT fk_custom_cbl_overlap_decision_owner_list FOREIGN KEY (list_id, user_id) REFERENCES public.custom_cbl_lists(id, user_id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_source_links custom_cbl_source_links_cbl_source_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links
     ADD CONSTRAINT custom_cbl_source_links_cbl_source_list_id_fkey FOREIGN KEY (cbl_source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_source_links custom_cbl_source_links_custom_cbl_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links
     ADD CONSTRAINT custom_cbl_source_links_custom_cbl_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
-
 --
 -- Name: custom_cbl_source_links custom_cbl_source_links_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.custom_cbl_source_links
     ADD CONSTRAINT custom_cbl_source_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: dependencies fk_dependencies_source_issue_id_issues; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependencies
     ADD CONSTRAINT fk_dependencies_source_issue_id_issues FOREIGN KEY (source_issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: dependencies fk_dependencies_target_issue_id_issues; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependencies
     ADD CONSTRAINT fk_dependencies_target_issue_id_issues FOREIGN KEY (target_issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: dependency_group_memberships dependency_group_memberships_group_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships
     ADD CONSTRAINT dependency_group_memberships_group_id_fkey FOREIGN KEY (group_id) REFERENCES public.dependency_groups(id) ON DELETE CASCADE;
-
 --
 -- Name: dependency_group_memberships dependency_group_memberships_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships
     ADD CONSTRAINT dependency_group_memberships_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: dependency_group_memberships dependency_group_memberships_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_group_memberships
     ADD CONSTRAINT dependency_group_memberships_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE CASCADE;
-
 --
 -- Name: dependency_groups dependency_groups_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.dependency_groups
     ADD CONSTRAINT dependency_groups_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: events events_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events
     ADD CONSTRAINT events_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.sessions(id) ON DELETE SET NULL;
-
 --
 -- Name: events events_source_roll_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events
     ADD CONSTRAINT events_source_roll_event_id_fkey FOREIGN KEY (source_roll_event_id) REFERENCES public.events(id) ON DELETE SET NULL;
-
 --
 -- Name: events events_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events
     ADD CONSTRAINT events_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE CASCADE;
-
 --
 -- Name: events fk_events_issue_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events
     ADD CONSTRAINT fk_events_issue_id FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
-
 --
 -- Name: events fk_events_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.events
     ADD CONSTRAINT fk_events_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: github_issue_submission_limits fk_github_issue_submission_limits_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.github_issue_submission_limits
     ADD CONSTRAINT fk_github_issue_submission_limits_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+--
+-- Name: global_cbl_adoptions global_cbl_adoptions_legacy_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
 
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_legacy_fkey FOREIGN KEY (legacy_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
+--
+-- Name: global_cbl_adoptions global_cbl_adoptions_list_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE;
+--
+-- Name: global_cbl_adoptions global_cbl_adoptions_user_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_user_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+--
+-- Name: global_cbl_conflicts global_cbl_conflicts_user_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts
+    ADD CONSTRAINT global_cbl_conflicts_user_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+--
+-- Name: global_cbl_entries global_cbl_entries_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_identity_fkey FOREIGN KEY (canonical_identity_id) REFERENCES public.external_identities(id) ON DELETE SET NULL;
+--
+-- Name: global_cbl_entries global_cbl_entries_legacy_issue_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_legacy_issue_fkey FOREIGN KEY (legacy_issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
+--
+-- Name: global_cbl_entries global_cbl_entries_list_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE;
+--
+-- Name: global_cbl_lists global_cbl_lists_author_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT global_cbl_lists_author_fkey FOREIGN KEY (author_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+--
+-- Name: global_cbl_lists global_cbl_lists_source_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT global_cbl_lists_source_fkey FOREIGN KEY (source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE SET NULL;
+--
+-- Name: global_cbl_source_links global_cbl_source_links_list_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT global_cbl_source_links_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE;
+--
+-- Name: global_cbl_source_links global_cbl_source_links_source_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT global_cbl_source_links_source_fkey FOREIGN KEY (cbl_source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE CASCADE;
 --
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_canonical_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_duplicate_reconciliations
     ADD CONSTRAINT issue_duplicate_reconciliations_canonical_issue_id_fkey FOREIGN KEY (canonical_issue_id) REFERENCES public.issues(id);
-
 --
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_duplicate_reconciliations
     ADD CONSTRAINT issue_duplicate_reconciliations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
-
 --
 -- Name: issue_external_identity_mappings issue_external_identity_mappings_external_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_external_identity_mappings
     ADD CONSTRAINT issue_external_identity_mappings_external_identity_id_fkey FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_external_identity_mappings issue_external_identity_mappings_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_external_identity_mappings
     ADD CONSTRAINT issue_external_identity_mappings_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_metadata_corrections issue_metadata_corrections_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_metadata_corrections
     ADD CONSTRAINT issue_metadata_corrections_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_metadata_corrections issue_metadata_corrections_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_metadata_corrections
     ADD CONSTRAINT issue_metadata_corrections_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_read_operation_items issue_read_operation_items_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operation_items
     ADD CONSTRAINT issue_read_operation_items_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_read_operation_items issue_read_operation_items_operation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operation_items
     ADD CONSTRAINT issue_read_operation_items_operation_id_fkey FOREIGN KEY (operation_id) REFERENCES public.issue_read_operations(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_read_operation_items issue_read_operation_items_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operation_items
     ADD CONSTRAINT issue_read_operation_items_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE CASCADE;
-
 --
 -- Name: issue_read_operations issue_read_operations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issue_read_operations
     ADD CONSTRAINT issue_read_operations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: issues issues_catalog_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT issues_catalog_issue_id_fkey FOREIGN KEY (catalog_issue_id) REFERENCES public.catalog_issues(id) ON DELETE SET NULL;
-
 --
 -- Name: issues issues_merged_into_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT issues_merged_into_issue_id_fkey FOREIGN KEY (merged_into_issue_id) REFERENCES public.issues(id);
-
 --
 -- Name: issues issues_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.issues
     ADD CONSTRAINT issues_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE CASCADE;
-
 --
 -- Name: password_reset_tokens password_reset_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.password_reset_tokens
     ADD CONSTRAINT password_reset_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: performance_metrics performance_metrics_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.performance_metrics
     ADD CONSTRAINT performance_metrics_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
-
 --
 -- Name: queue_exclusion_groups queue_exclusion_groups_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.queue_exclusion_groups
     ADD CONSTRAINT queue_exclusion_groups_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_order_items reading_order_items_reading_order_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_order_items
     ADD CONSTRAINT reading_order_items_reading_order_id_fkey FOREIGN KEY (reading_order_id) REFERENCES public.reading_orders(id);
-
 --
 -- Name: reading_order_items reading_order_items_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_order_items
     ADD CONSTRAINT reading_order_items_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id);
-
 --
 -- Name: reading_orders reading_orders_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_orders
     ADD CONSTRAINT reading_orders_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
-
 --
 -- Name: reading_plan_dependencies reading_plan_dependencies_dependency_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_dependencies
     ADD CONSTRAINT reading_plan_dependencies_dependency_id_fkey FOREIGN KEY (dependency_id) REFERENCES public.dependencies(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_dependencies reading_plan_dependencies_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_dependencies
     ADD CONSTRAINT reading_plan_dependencies_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.continuity_plans(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_issues reading_plan_issues_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_issues
     ADD CONSTRAINT reading_plan_issues_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_issues reading_plan_issues_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_issues
     ADD CONSTRAINT reading_plan_issues_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.continuity_plans(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_release_sources reading_plan_release_sources_custom_cbl_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT reading_plan_release_sources_custom_cbl_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
-
 --
 -- Name: reading_plan_release_sources reading_plan_release_sources_external_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT reading_plan_release_sources_external_identity_id_fkey FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_release_sources reading_plan_release_sources_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT reading_plan_release_sources_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.continuity_plans(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_release_sources reading_plan_release_sources_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_release_sources
     ADD CONSTRAINT reading_plan_release_sources_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_source_placements reading_plan_source_placements_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_source_placements
     ADD CONSTRAINT reading_plan_source_placements_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.continuity_plans(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_source_placements reading_plan_source_placements_plan_source_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_source_placements
     ADD CONSTRAINT reading_plan_source_placements_plan_source_id_fkey FOREIGN KEY (plan_source_id) REFERENCES public.reading_plan_sources(id) ON DELETE CASCADE;
-
 --
 -- Name: reading_plan_sources reading_plan_sources_cbl_source_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_sources
     ADD CONSTRAINT reading_plan_sources_cbl_source_list_id_fkey FOREIGN KEY (cbl_source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE SET NULL;
-
 --
 -- Name: reading_plan_sources reading_plan_sources_custom_cbl_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_sources
     ADD CONSTRAINT reading_plan_sources_custom_cbl_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
-
 --
 -- Name: reading_plan_sources reading_plan_sources_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reading_plan_sources
     ADD CONSTRAINT reading_plan_sources_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.continuity_plans(id) ON DELETE CASCADE;
-
 --
 -- Name: recommendation_contexts fk_recommendation_contexts_event_id_events; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.recommendation_contexts
     ADD CONSTRAINT fk_recommendation_contexts_event_id_events FOREIGN KEY (event_id) REFERENCES public.events(id) ON DELETE CASCADE;
-
 --
 -- Name: revoked_tokens fk_revoked_tokens_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.revoked_tokens
     ADD CONSTRAINT fk_revoked_tokens_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: sessions fk_sessions_pending_issue_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT fk_sessions_pending_issue_id FOREIGN KEY (pending_issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
-
 --
 -- Name: sessions sessions_pending_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT sessions_pending_thread_id_fkey FOREIGN KEY (pending_thread_id) REFERENCES public.threads(id) ON DELETE SET NULL;
-
 --
 -- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: snapshots snapshots_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.snapshots
     ADD CONSTRAINT snapshots_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.events(id) ON DELETE CASCADE;
-
 --
 -- Name: snapshots snapshots_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.snapshots
     ADD CONSTRAINT snapshots_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.sessions(id) ON DELETE CASCADE;
-
 --
 -- Name: tag_assignments tag_assignments_tag_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tag_assignments
     ADD CONSTRAINT tag_assignments_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES public.tags(id) ON DELETE CASCADE;
-
 --
 -- Name: tags tags_owner_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tags
     ADD CONSTRAINT tags_owner_user_id_fkey FOREIGN KEY (owner_user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: taste_signals fk_taste_signal_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.taste_signals
     ADD CONSTRAINT fk_taste_signal_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: thread_external_series_mappings thread_external_series_mappings_external_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.thread_external_series_mappings
     ADD CONSTRAINT thread_external_series_mappings_external_identity_id_fkey FOREIGN KEY (external_identity_id) REFERENCES public.external_identities(id) ON DELETE CASCADE;
-
 --
 -- Name: thread_external_series_mappings thread_external_series_mappings_thread_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.thread_external_series_mappings
     ADD CONSTRAINT thread_external_series_mappings_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE CASCADE;
-
 --
 -- Name: threads fk_threads_frontier_same_thread; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads
     ADD CONSTRAINT fk_threads_frontier_same_thread FOREIGN KEY (id, next_unread_issue_id) REFERENCES public.issues(thread_id, id) DEFERRABLE INITIALLY DEFERRED;
-
 --
 -- Name: threads fk_threads_next_unread_issue_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads
     ADD CONSTRAINT fk_threads_next_unread_issue_id FOREIGN KEY (next_unread_issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
-
 --
 -- Name: threads fk_threads_queue_exclusion_group_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads
     ADD CONSTRAINT fk_threads_queue_exclusion_group_id FOREIGN KEY (queue_exclusion_group_id) REFERENCES public.queue_exclusion_groups(id) ON DELETE SET NULL;
-
 --
 -- Name: threads threads_catalog_series_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads
     ADD CONSTRAINT threads_catalog_series_id_fkey FOREIGN KEY (catalog_series_id) REFERENCES public.catalog_series(id) ON DELETE SET NULL;
-
 --
 -- Name: threads threads_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.threads
     ADD CONSTRAINT threads_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
-
 --
 -- Name: user_preferences fk_user_preferences_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.user_preferences
     ADD CONSTRAINT fk_user_preferences_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 --
 -- Name: assign_event_owner(); Type: FUNCTION; Schema: public; Owner: -
 --
@@ -1679,703 +1595,771 @@ CREATE FUNCTION public.assign_event_owner() RETURNS trigger
             RETURN NEW;
         END;
         $$;
+--
+-- Name: migrate_global_cbl_definitions(); Type: FUNCTION; Schema: public; Owner: -
+--
 
+CREATE FUNCTION public.migrate_global_cbl_definitions() RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    CREATE TEMP TABLE IF NOT EXISTS global_cbl_legacy_fingerprints (
+        list_id integer PRIMARY KEY,
+        user_id integer NOT NULL,
+        name character varying(200) NOT NULL,
+        description text,
+        mode character varying(6) NOT NULL,
+        source_list_id integer,
+        fingerprint character varying(32) NOT NULL,
+        definition_key character varying(255) NOT NULL
+    ) ON COMMIT DROP;
+    TRUNCATE TABLE global_cbl_legacy_fingerprints;
+
+    INSERT INTO global_cbl_legacy_fingerprints
+        (list_id, user_id, name, description, mode, source_list_id, fingerprint, definition_key)
+    SELECT l.id, l.user_id, l.name, l.description, l.mode, sl.cbl_source_list_id,
+           md5(
+               l.mode || '|' || COALESCE(string_agg(
+                   e.position::text || ':' ||
+                   COALESCE('ext:' || ext.external_identity_id::text, 'issue:' || e.issue_id::text) || ':' ||
+                   e.gate || ':' || e.is_checkpoint::text || ':' ||
+                   COALESCE(e.checkpoint_target_issue_ids::text, '[]')
+                   , '|' ORDER BY e.position), '')
+           ),
+           CASE
+               WHEN sl.cbl_source_list_id IS NULL THEN 'custom:'
+               ELSE 'source:' || sl.cbl_source_list_id::text || ':'
+           END || md5(
+               l.mode || '|' || COALESCE(string_agg(
+                   e.position::text || ':' ||
+                   COALESCE('ext:' || ext.external_identity_id::text, 'issue:' || e.issue_id::text) || ':' ||
+                   e.gate || ':' || e.is_checkpoint::text || ':' ||
+                   COALESCE(e.checkpoint_target_issue_ids::text, '[]')
+                   , '|' ORDER BY e.position), '')
+           )
+    FROM public.custom_cbl_lists l
+    LEFT JOIN public.custom_cbl_source_links sl ON sl.custom_cbl_list_id = l.id
+    LEFT JOIN public.custom_cbl_entries e ON e.list_id = l.id
+    LEFT JOIN LATERAL (
+        SELECT ei.id AS external_identity_id
+        FROM public.issue_external_identity_mappings m
+        JOIN public.external_identities ei ON ei.id = m.external_identity_id
+        WHERE m.issue_id = e.issue_id
+          AND m.status = 'confirmed'
+          AND ei.provider = 'comicvine'
+          AND ei.entity_type = 'issue'
+        ORDER BY m.id
+        LIMIT 1
+    ) ext ON true
+    GROUP BY l.id, l.user_id, l.name, l.description, l.mode, sl.cbl_source_list_id;
+
+    -- User 1 is authoritative for equivalent definitions, independent of
+    -- insertion order. Distinct fingerprints (including distinct user 1
+    -- customizations of one source) stay distinct definitions; title is never
+    -- used as an identity.
+    INSERT INTO public.global_cbl_lists
+        (definition_key, source_list_id, name, description, mode, author_user_id,
+         provenance_json, created_at, updated_at)
+    SELECT f.definition_key, f.source_list_id, f.name, f.description, f.mode, f.user_id,
+           jsonb_build_object(
+               'migrated_by', 'V12',
+               'fingerprint', f.fingerprint,
+               'authoritative_user_id', f.user_id,
+               'logical_key', CASE WHEN f.source_list_id IS NULL
+                   THEN 'custom' ELSE 'source:' || f.source_list_id::text END
+           ),
+           NOW(), NOW()
+    FROM (
+        SELECT f.*, row_number() OVER (
+            PARTITION BY f.definition_key
+            ORDER BY CASE WHEN f.user_id = 1 THEN 0 ELSE 1 END, f.list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints f
+    ) f
+    WHERE f.chosen = 1
+    ON CONFLICT (definition_key) DO NOTHING;
+
+    INSERT INTO public.global_cbl_entries
+        (global_list_id, position, identity_key, canonical_identity_id, legacy_issue_id,
+         series_name, issue_number, is_checkpoint, checkpoint_target_issue_ids,
+         checkpoint_target_keys, gate, skipped)
+    SELECT g.id, e.position,
+           COALESCE('ext:' || ext.external_identity_id::text, 'issue:' || e.issue_id::text),
+           ext.external_identity_id, e.issue_id,
+           COALESCE(t.title, 'Unknown series'), i.issue_number,
+           e.is_checkpoint, COALESCE(e.checkpoint_target_issue_ids::jsonb, '[]'::jsonb),
+           COALESCE((
+               SELECT jsonb_agg(
+                          COALESCE('ext:' || target_ext.external_identity_id::text,
+                                   'issue:' || target.issue_id::text)
+                          ORDER BY target.position)
+               FROM public.custom_cbl_entries target
+               LEFT JOIN LATERAL (
+                   SELECT ei.id AS external_identity_id
+                   FROM public.issue_external_identity_mappings m
+                   JOIN public.external_identities ei ON ei.id = m.external_identity_id
+                   WHERE m.issue_id = target.issue_id AND m.status = 'confirmed'
+                     AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+                   ORDER BY m.id LIMIT 1
+               ) target_ext ON true
+               WHERE target.list_id = l.id
+                 AND target.issue_id = ANY (
+                     SELECT json_array_elements_text(e.checkpoint_target_issue_ids)::integer)
+           ), '[]'::jsonb),
+           e.gate, e.skipped
+    FROM global_cbl_legacy_fingerprints f
+    JOIN (
+        SELECT list_id, row_number() OVER (
+            PARTITION BY definition_key
+            ORDER BY CASE WHEN user_id = 1 THEN 0 ELSE 1 END, list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints
+    ) picks ON picks.list_id = f.list_id AND picks.chosen = 1
+    JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
+    JOIN public.custom_cbl_lists l ON l.id = f.list_id
+    JOIN public.custom_cbl_entries e ON e.list_id = l.id
+    JOIN public.issues i ON i.id = e.issue_id
+    JOIN public.threads t ON t.id = i.thread_id
+    LEFT JOIN LATERAL (
+        SELECT ei.id AS external_identity_id
+        FROM public.issue_external_identity_mappings m
+        JOIN public.external_identities ei ON ei.id = m.external_identity_id
+        WHERE m.issue_id = e.issue_id AND m.status = 'confirmed'
+          AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+        ORDER BY m.id LIMIT 1
+    ) ext ON true
+    WHERE NOT EXISTS (SELECT 1 FROM public.global_cbl_entries existing
+                      WHERE existing.global_list_id = g.id AND existing.position = e.position);
+
+    INSERT INTO public.global_cbl_source_links
+        (global_list_id, cbl_source_list_id, source_revision_sha, source_content_hash,
+         list_version, selections_json, overlap_decisions_json, created_at, updated_at)
+    SELECT g.id, sl.cbl_source_list_id, sl.source_revision_sha, sl.source_content_hash,
+           sl.list_version, sl.selections_json, sl.overlap_decisions_json, NOW(), NOW()
+    FROM public.custom_cbl_source_links sl
+    JOIN global_cbl_legacy_fingerprints f ON f.list_id = sl.custom_cbl_list_id
+    JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
+    ON CONFLICT (cbl_source_list_id) DO NOTHING;
+
+    INSERT INTO public.global_cbl_adoptions (user_id, global_list_id, adopted_at, legacy_list_id)
+    SELECT f.user_id, g.id, l.created_at, l.id
+    FROM global_cbl_legacy_fingerprints f
+    JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
+    JOIN public.custom_cbl_lists l ON l.id = f.list_id
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO public.global_cbl_conflicts
+        (logical_key, definition_key, user_id, legacy_list_id, fingerprint, evidence_json, recorded_at)
+    SELECT CASE WHEN f.source_list_id IS NULL THEN 'custom'
+                ELSE 'source:' || f.source_list_id::text END,
+           f.definition_key, f.user_id, f.list_id, f.fingerprint,
+           jsonb_build_object('name', f.name, 'mode', f.mode, 'user_id', f.user_id), NOW()
+    FROM (
+        SELECT f.*, row_number() OVER (
+            PARTITION BY f.definition_key
+            ORDER BY CASE WHEN f.user_id = 1 THEN 0 ELSE 1 END, f.list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints f
+    ) f
+    WHERE f.chosen > 1
+    ON CONFLICT (legacy_list_id) DO NOTHING;
+END;
+$$;
 --
 -- Name: idx_issue_duplicate_reconciliations_user; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_issue_duplicate_reconciliations_user ON public.issue_duplicate_reconciliations USING btree (user_id, applied_at DESC);
-
 --
 -- Name: idx_issues_merged_into_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_issues_merged_into_issue_id ON public.issues USING btree (merged_into_issue_id) WHERE (merged_into_issue_id IS NOT NULL);
-
 --
 -- Name: ix_catalog_commit_receipt_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_catalog_commit_receipt_created_at ON public.catalog_commit_receipts USING btree (created_at);
-
 --
 -- Name: ix_catalog_commit_receipt_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_catalog_commit_receipt_user_id ON public.catalog_commit_receipts USING btree (user_id);
-
 --
 -- Name: ix_catalog_issues_catalog_series; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_catalog_issues_catalog_series ON public.catalog_issues USING btree (catalog_series_id);
-
 --
 -- Name: ix_catalog_issues_external_identity; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_catalog_issues_external_identity ON public.catalog_issues USING btree (canonical_external_identity_id);
-
 --
 -- Name: ix_catalog_series_external_identity; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_catalog_series_external_identity ON public.catalog_series USING btree (canonical_external_identity_id);
-
 --
 -- Name: ix_cbl_adoption_receipt_plan_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_adoption_receipt_plan_id ON public.cbl_adoption_receipts USING btree (plan_id);
-
 --
 -- Name: ix_cbl_replacement_snapshot_lookup; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_replacement_snapshot_lookup ON public.custom_cbl_replacement_snapshots USING btree (user_id, list_id, id DESC);
-
 --
 -- Name: ix_cbl_source_entry_issue_identity; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_entry_issue_identity ON public.cbl_source_entries USING btree (external_issue_identity_id);
-
 --
 -- Name: ix_cbl_source_entry_list_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_entry_list_id ON public.cbl_source_entries USING btree (list_id);
-
 --
 -- Name: ix_cbl_source_entry_series_identity; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_entry_series_identity ON public.cbl_source_entries USING btree (external_series_identity_id);
-
 --
 -- Name: ix_cbl_source_list_active_path; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_list_active_path ON public.cbl_source_lists USING btree (active, source_path text_pattern_ops);
-
 --
 -- Name: ix_cbl_source_list_name_trgm; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_list_name_trgm ON public.cbl_source_lists USING gin (name public.gin_trgm_ops);
-
 --
 -- Name: ix_cbl_source_list_source_active; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_list_source_active ON public.cbl_source_lists USING btree (source_id, active);
-
 --
 -- Name: ix_cbl_source_list_source_path_trgm; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_cbl_source_list_source_path_trgm ON public.cbl_source_lists USING gin (source_path public.gin_trgm_ops);
-
 --
 -- Name: ix_collection_exclusions_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_collection_exclusions_user_id ON public.collection_exclusions USING btree (user_id);
-
 --
 -- Name: ix_continuity_plans_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_continuity_plans_user_id ON public.continuity_plans USING btree (user_id);
-
 --
 -- Name: ix_continuity_rule_selected_members_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_continuity_rule_selected_members_issue_id ON public.continuity_rule_selected_members USING btree (issue_id);
-
 --
 -- Name: ix_continuity_rule_selected_members_rule_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_continuity_rule_selected_members_rule_id ON public.continuity_rule_selected_members USING btree (rule_id);
-
 --
 -- Name: ix_continuity_rules_source; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_continuity_rules_source ON public.continuity_rules USING btree (user_id, source_type, source_id);
-
 --
 -- Name: ix_continuity_rules_target; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_continuity_rules_target ON public.continuity_rules USING btree (user_id, target_type, target_id);
-
 --
 -- Name: ix_continuity_rules_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_continuity_rules_user_id ON public.continuity_rules USING btree (user_id);
-
 --
 -- Name: ix_custom_cbl_entries_issue; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_custom_cbl_entries_issue ON public.custom_cbl_entries USING btree (issue_id);
-
 --
 -- Name: ix_custom_cbl_entries_list; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_custom_cbl_entries_list ON public.custom_cbl_entries USING btree (list_id);
-
 --
 -- Name: ix_custom_cbl_lists_user_updated; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_custom_cbl_lists_user_updated ON public.custom_cbl_lists USING btree (user_id, updated_at);
-
 --
 -- Name: ix_custom_cbl_overlap_decisions_list; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_custom_cbl_overlap_decisions_list ON public.custom_cbl_overlap_decisions USING btree (list_id);
-
 --
 -- Name: ix_custom_cbl_overlap_decisions_user; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_custom_cbl_overlap_decisions_user ON public.custom_cbl_overlap_decisions USING btree (user_id);
-
 --
 -- Name: ix_custom_cbl_source_link_source_list; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_custom_cbl_source_link_source_list ON public.custom_cbl_source_links USING btree (cbl_source_list_id);
-
 --
 -- Name: ix_delivery_record_source; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_delivery_record_source ON public.delivery_records USING btree (source_repository);
-
 --
 -- Name: ix_delivery_record_target; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_delivery_record_target ON public.delivery_records USING btree (target_repository);
-
 --
 -- Name: ix_dependencies_target_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_dependencies_target_issue_id ON public.dependencies USING btree (target_issue_id);
-
 --
 -- Name: ix_dependency_group_memberships_group_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_dependency_group_memberships_group_id ON public.dependency_group_memberships USING btree (group_id);
-
 --
 -- Name: ix_dependency_group_memberships_group_order; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_dependency_group_memberships_group_order ON public.dependency_group_memberships USING btree (group_id, sequence_order);
-
 --
 -- Name: ix_dependency_group_memberships_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_dependency_group_memberships_issue_id ON public.dependency_group_memberships USING btree (issue_id);
-
 --
 -- Name: ix_dependency_group_memberships_thread_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_dependency_group_memberships_thread_id ON public.dependency_group_memberships USING btree (thread_id);
-
 --
 -- Name: ix_dependency_groups_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_dependency_groups_user_id ON public.dependency_groups USING btree (user_id);
-
 --
 -- Name: ix_event_session_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_session_id ON public.events USING btree (session_id);
-
 --
 -- Name: ix_event_session_latest_action; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_session_latest_action ON public.events USING btree (session_id, "timestamp" DESC, id DESC);
-
 --
 -- Name: ix_event_session_type_die_after; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_session_type_die_after ON public.events USING btree (session_id, type, die_after);
-
 --
 -- Name: ix_event_session_type_timestamp; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_session_type_timestamp ON public.events USING btree (session_id, type, "timestamp");
-
 --
 -- Name: ix_event_source_roll_event_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_source_roll_event_id ON public.events USING btree (source_roll_event_id);
-
 --
 -- Name: ix_event_timestamp; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_timestamp ON public.events USING btree ("timestamp");
-
 --
 -- Name: ix_event_type_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_type_issue_id ON public.events USING btree (type, issue_id);
-
 --
 -- Name: ix_event_user_timestamp_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_user_timestamp_id ON public.events USING btree (user_id, "timestamp" DESC, id DESC);
-
 --
 -- Name: ix_events_user_dice_command_key; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX ix_events_user_dice_command_key ON public.events USING btree (user_id, ((context ->> 'dice_command_key'::text))) WHERE ((context ->> 'dice_command_key'::text) IS NOT NULL);
-
 --
 -- Name: ix_external_identity_metadata_jsonb_path; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_external_identity_metadata_jsonb_path ON public.external_identities USING gin (((metadata_json)::jsonb) jsonb_path_ops);
-
 --
 -- Name: ix_external_identity_provider_type; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_external_identity_provider_type ON public.external_identities USING btree (provider, entity_type);
-
 --
 -- Name: ix_failed_login_ip_time; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_failed_login_ip_time ON public.failed_login_attempts USING btree (ip_address, attempted_at);
-
 --
 -- Name: ix_failed_login_username_time; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_failed_login_username_time ON public.failed_login_attempts USING btree (username, attempted_at);
+--
+-- Name: ix_global_cbl_adoptions_list; Type: INDEX; Schema: public; Owner: -
+--
 
+CREATE INDEX ix_global_cbl_adoptions_list ON public.global_cbl_adoptions USING btree (global_list_id);
+--
+-- Name: ix_global_cbl_entries_canonical; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_entries_canonical ON public.global_cbl_entries USING btree (canonical_identity_id);
+--
+-- Name: ix_global_cbl_entries_identity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_entries_identity ON public.global_cbl_entries USING btree (identity_key);
 --
 -- Name: ix_issue_catalog_issue; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_catalog_issue ON public.issues USING btree (catalog_issue_id);
-
 --
 -- Name: ix_issue_external_identity_external_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_external_identity_external_id ON public.issue_external_identity_mappings USING btree (external_identity_id);
-
 --
 -- Name: ix_issue_external_identity_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_external_identity_issue_id ON public.issue_external_identity_mappings USING btree (issue_id);
-
 --
 -- Name: ix_issue_metadata_correction_created_by; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_metadata_correction_created_by ON public.issue_metadata_corrections USING btree (created_by);
-
 --
 -- Name: ix_issue_metadata_correction_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_metadata_correction_issue_id ON public.issue_metadata_corrections USING btree (issue_id);
-
 --
 -- Name: ix_issue_read_operation_items_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_read_operation_items_issue_id ON public.issue_read_operation_items USING btree (issue_id);
-
 --
 -- Name: ix_issue_read_operation_items_operation_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_read_operation_items_operation_id ON public.issue_read_operation_items USING btree (operation_id);
-
 --
 -- Name: ix_issue_read_operations_user_created; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_read_operations_user_created ON public.issue_read_operations USING btree (user_id, created_at DESC, id DESC);
-
 --
 -- Name: ix_issue_thread_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_thread_id ON public.issues USING btree (thread_id);
-
 --
 -- Name: ix_issue_thread_is_read; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_issue_thread_is_read ON public.issues USING btree (thread_id, status);
-
 --
 -- Name: ix_password_reset_tokens_expires_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_password_reset_tokens_expires_at ON public.password_reset_tokens USING btree (expires_at);
-
 --
 -- Name: ix_password_reset_tokens_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_password_reset_tokens_user_id ON public.password_reset_tokens USING btree (user_id);
-
 --
 -- Name: ix_perf_metric_timestamp; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_perf_metric_timestamp ON public.performance_metrics USING btree ("timestamp");
-
 --
 -- Name: ix_perf_metric_type_cold; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_perf_metric_type_cold ON public.performance_metrics USING btree (metric_type, cold);
-
 --
 -- Name: ix_perf_metrics_cold; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_perf_metrics_cold ON public.performance_metrics USING btree (cold);
-
 --
 -- Name: ix_perf_metrics_deployment_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_perf_metrics_deployment_id ON public.performance_metrics USING btree (deployment_id);
-
 --
 -- Name: ix_perf_metrics_metric_type; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_perf_metrics_metric_type ON public.performance_metrics USING btree (metric_type);
-
 --
 -- Name: ix_queue_exclusion_groups_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_queue_exclusion_groups_user_id ON public.queue_exclusion_groups USING btree (user_id);
-
 --
 -- Name: ix_reading_plan_dependencies_dependency_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reading_plan_dependencies_dependency_id ON public.reading_plan_dependencies USING btree (dependency_id);
-
 --
 -- Name: ix_reading_plan_issues_issue_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reading_plan_issues_issue_id ON public.reading_plan_issues USING btree (issue_id);
-
 --
 -- Name: ix_reading_plan_issues_plan_issue; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reading_plan_issues_plan_issue ON public.reading_plan_issues USING btree (plan_id, issue_id);
-
 --
 -- Name: ix_reading_plan_source_placements_plan_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reading_plan_source_placements_plan_id ON public.reading_plan_source_placements USING btree (plan_id);
-
 --
 -- Name: ix_reading_plan_source_placements_source_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reading_plan_source_placements_source_id ON public.reading_plan_source_placements USING btree (plan_source_id);
-
 --
 -- Name: ix_reading_plan_sources_plan_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reading_plan_sources_plan_id ON public.reading_plan_sources USING btree (plan_id);
-
 --
 -- Name: ix_recommendation_contexts_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_recommendation_contexts_created_at ON public.recommendation_contexts USING btree (created_at);
-
 --
 -- Name: ix_recommendation_contexts_intent; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_recommendation_contexts_intent ON public.recommendation_contexts USING btree (intent);
-
 --
 -- Name: ix_release_published_order; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_release_published_order ON public.releases USING btree (status, visibility, released_at, sort_order, id);
-
 --
 -- Name: ix_release_sources_custom_cbl_list_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_release_sources_custom_cbl_list_id ON public.reading_plan_release_sources USING btree (custom_cbl_list_id);
-
 --
 -- Name: ix_release_sources_enabled; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_release_sources_enabled ON public.reading_plan_release_sources USING btree (enabled);
-
 --
 -- Name: ix_release_sources_plan_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_release_sources_plan_id ON public.reading_plan_release_sources USING btree (plan_id);
-
 --
 -- Name: ix_release_sources_thread_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_release_sources_thread_id ON public.reading_plan_release_sources USING btree (thread_id);
-
 --
 -- Name: ix_revoked_tokens_expires_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_revoked_tokens_expires_at ON public.revoked_tokens USING btree (expires_at);
-
 --
 -- Name: ix_revoked_tokens_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_revoked_tokens_user_id ON public.revoked_tokens USING btree (user_id);
-
 --
 -- Name: ix_session_ended_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_session_ended_at ON public.sessions USING btree (ended_at);
-
 --
 -- Name: ix_session_started_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_session_started_at ON public.sessions USING btree (started_at);
-
 --
 -- Name: ix_session_user_ended_started; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_session_user_ended_started ON public.sessions USING btree (user_id, ended_at, started_at);
-
 --
 -- Name: ix_snapshot_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_snapshot_created_at ON public.snapshots USING btree (created_at);
-
 --
 -- Name: ix_snapshot_event_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_snapshot_event_id ON public.snapshots USING btree (event_id);
-
 --
 -- Name: ix_snapshot_session_delta_lookup; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_snapshot_session_delta_lookup ON public.snapshots USING btree (session_id, snapshot_kind, schema_version, created_at, id);
-
 --
 -- Name: ix_snapshot_session_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_snapshot_session_id ON public.snapshots USING btree (session_id);
-
 --
 -- Name: ix_tag_assignments_tag_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_tag_assignments_tag_id ON public.tag_assignments USING btree (tag_id);
-
 --
 -- Name: ix_tag_assignments_target; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_tag_assignments_target ON public.tag_assignments USING btree (target_type, target_id);
-
 --
 -- Name: ix_tags_normalized_name; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_tags_normalized_name ON public.tags USING btree (normalized_name);
-
 --
 -- Name: ix_tags_owner_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_tags_owner_user_id ON public.tags USING btree (owner_user_id);
-
 --
 -- Name: ix_tags_scope; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_tags_scope ON public.tags USING btree (scope);
-
 --
 -- Name: ix_taste_signal_user_verdict; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_taste_signal_user_verdict ON public.taste_signals USING btree (user_id, user_verdict);
-
 --
 -- Name: ix_thread_catalog_series; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_catalog_series ON public.threads USING btree (catalog_series_id);
-
 --
 -- Name: ix_thread_external_series_external_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_external_series_external_id ON public.thread_external_series_mappings USING btree (external_identity_id);
-
 --
 -- Name: ix_thread_external_series_thread_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_external_series_thread_id ON public.thread_external_series_mappings USING btree (thread_id);
-
 --
 -- Name: ix_thread_last_activity; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_last_activity ON public.threads USING btree (last_activity_at);
-
 --
 -- Name: ix_thread_position; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_position ON public.threads USING btree (queue_position);
-
 --
 -- Name: ix_thread_status; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_status ON public.threads USING btree (status);
-
 --
 -- Name: ix_thread_user_active_queue_position; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_user_active_queue_position ON public.threads USING btree (user_id, is_blocked, queue_position, id) WHERE ((status)::text = 'active'::text);
-
 --
 -- Name: ix_thread_user_completed_created_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_user_completed_created_id ON public.threads USING btree (user_id, created_at, id) WHERE ((status)::text = 'completed'::text);
-
 --
 -- Name: ix_thread_user_completed_title_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_user_completed_title_id ON public.threads USING btree (user_id, title, id) WHERE ((status)::text = 'completed'::text);
-
 --
 -- Name: ix_thread_user_status_blocked_position; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_user_status_blocked_position ON public.threads USING btree (user_id, status, is_blocked, queue_position);
-
 --
 -- Name: ix_thread_user_status_position; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_thread_user_status_position ON public.threads USING btree (user_id, status, queue_position);
-
 --
 -- Name: ix_threads_queue_exclusion_group_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_threads_queue_exclusion_group_id ON public.threads USING btree (queue_exclusion_group_id);
-
 --
 -- Name: uq_cbl_replacement_idempotency; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_cbl_replacement_idempotency ON public.custom_cbl_replacement_snapshots USING btree (user_id, list_id, idempotency_key) WHERE (idempotency_key IS NOT NULL);
-
 --
 -- Name: uq_cbl_replacement_undo_idempotency; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_cbl_replacement_undo_idempotency ON public.custom_cbl_replacement_snapshots USING btree (user_id, list_id, undo_idempotency_key) WHERE (undo_idempotency_key IS NOT NULL);
-
 --
 -- Name: uq_collection_exclusion_owner_issue; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_collection_exclusion_owner_issue ON public.collection_exclusions USING btree (user_id, issue_id) WHERE (issue_id IS NOT NULL);
-
 --
 -- Name: uq_collection_exclusion_owner_thread; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_collection_exclusion_owner_thread ON public.collection_exclusions USING btree (user_id, thread_id) WHERE (thread_id IS NOT NULL);
-
 --
 -- Name: uq_collection_exclusion_owner_volume; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_collection_exclusion_owner_volume ON public.collection_exclusions USING btree (user_id, provider, external_volume_id) WHERE (external_volume_id IS NOT NULL);
-
 --
 -- Name: uq_tag_assignments_target; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_tag_assignments_target ON public.tag_assignments USING btree (tag_id, target_type, target_id);
-
 --
 -- Name: uq_tags_global_names; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_tags_global_names ON public.tags USING btree (normalized_name) WHERE ((scope)::text = 'global'::text);
-
 --
 -- Name: uq_tags_private_names; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_tags_private_names ON public.tags USING btree (owner_user_id, normalized_name) WHERE ((scope)::text = 'private'::text);
-
 --
 --
 
@@ -2387,7 +2371,6 @@ CREATE UNIQUE INDEX uq_tags_private_names ON public.tags USING btree (owner_user
 --
 
 CREATE SCHEMA public;
-
 --
 -- Name: catalog_commit_receipts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2399,7 +2382,6 @@ CREATE SEQUENCE public.catalog_commit_receipts_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: catalog_issues_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2410,7 +2392,6 @@ CREATE SEQUENCE public.catalog_issues_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: catalog_series_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2421,7 +2402,6 @@ CREATE SEQUENCE public.catalog_series_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: cbl_adoption_receipts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2433,7 +2413,6 @@ CREATE SEQUENCE public.cbl_adoption_receipts_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: cbl_source_entries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2445,7 +2424,6 @@ CREATE SEQUENCE public.cbl_source_entries_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: cbl_source_lists_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2457,7 +2435,6 @@ CREATE SEQUENCE public.cbl_source_lists_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: cbl_sources_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2469,7 +2446,6 @@ CREATE SEQUENCE public.cbl_sources_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: collection_exclusions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2481,7 +2457,6 @@ CREATE SEQUENCE public.collection_exclusions_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: continuity_plans_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2493,7 +2468,6 @@ CREATE SEQUENCE public.continuity_plans_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: continuity_rule_selected_members_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2505,7 +2479,6 @@ CREATE SEQUENCE public.continuity_rule_selected_members_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: continuity_rules_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2517,7 +2490,6 @@ CREATE SEQUENCE public.continuity_rules_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: custom_cbl_entries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2529,7 +2501,6 @@ CREATE SEQUENCE public.custom_cbl_entries_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: custom_cbl_lists_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2541,7 +2512,6 @@ CREATE SEQUENCE public.custom_cbl_lists_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: custom_cbl_overlap_decisions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2553,7 +2523,6 @@ CREATE SEQUENCE public.custom_cbl_overlap_decisions_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: custom_cbl_replacement_snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2565,7 +2534,6 @@ CREATE SEQUENCE public.custom_cbl_replacement_snapshots_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: custom_cbl_source_links_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2577,7 +2545,6 @@ CREATE SEQUENCE public.custom_cbl_source_links_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: delivery_records_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2589,7 +2556,6 @@ CREATE SEQUENCE public.delivery_records_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: dependencies_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2601,7 +2567,6 @@ CREATE SEQUENCE public.dependencies_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: dependency_group_memberships_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2613,7 +2578,6 @@ CREATE SEQUENCE public.dependency_group_memberships_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: dependency_groups_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2625,7 +2589,6 @@ CREATE SEQUENCE public.dependency_groups_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2637,7 +2600,6 @@ CREATE SEQUENCE public.events_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: external_identities_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2649,7 +2611,6 @@ CREATE SEQUENCE public.external_identities_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: failed_login_attempts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2661,7 +2622,46 @@ CREATE SEQUENCE public.failed_login_attempts_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
+--
+-- Name: global_cbl_conflicts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
 
+CREATE SEQUENCE public.global_cbl_conflicts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+--
+-- Name: global_cbl_entries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_entries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+--
+-- Name: global_cbl_lists_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_lists_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+--
+-- Name: global_cbl_source_links_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_source_links_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
 --
 -- Name: issue_duplicate_reconciliations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2672,7 +2672,6 @@ CREATE SEQUENCE public.issue_duplicate_reconciliations_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: issue_external_identity_mappings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2684,7 +2683,6 @@ CREATE SEQUENCE public.issue_external_identity_mappings_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: issue_metadata_corrections_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2696,7 +2694,6 @@ CREATE SEQUENCE public.issue_metadata_corrections_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: issue_read_operation_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2707,7 +2704,6 @@ CREATE SEQUENCE public.issue_read_operation_items_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: issue_read_operations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2718,7 +2714,6 @@ CREATE SEQUENCE public.issue_read_operations_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: issues_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2730,7 +2725,6 @@ CREATE SEQUENCE public.issues_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: migration_data_deletion_audit_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2742,7 +2736,6 @@ CREATE SEQUENCE public.migration_data_deletion_audit_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: password_reset_tokens_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2754,7 +2747,6 @@ CREATE SEQUENCE public.password_reset_tokens_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: performance_metrics_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2766,7 +2758,6 @@ CREATE SEQUENCE public.performance_metrics_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: queue_exclusion_groups_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2778,7 +2769,6 @@ CREATE SEQUENCE public.queue_exclusion_groups_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: reading_order_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2790,7 +2780,6 @@ CREATE SEQUENCE public.reading_order_items_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: reading_orders_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2802,7 +2791,6 @@ CREATE SEQUENCE public.reading_orders_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: reading_plan_release_sources_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2814,7 +2802,6 @@ CREATE SEQUENCE public.reading_plan_release_sources_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: reading_plan_source_placements_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2826,7 +2813,6 @@ CREATE SEQUENCE public.reading_plan_source_placements_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: reading_plan_sources_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2838,7 +2824,6 @@ CREATE SEQUENCE public.reading_plan_sources_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: recommendation_contexts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2850,7 +2835,6 @@ CREATE SEQUENCE public.recommendation_contexts_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: releases_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2862,7 +2846,6 @@ CREATE SEQUENCE public.releases_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: revoked_tokens_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2874,7 +2857,6 @@ CREATE SEQUENCE public.revoked_tokens_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: sessions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2886,7 +2868,6 @@ CREATE SEQUENCE public.sessions_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2898,7 +2879,6 @@ CREATE SEQUENCE public.snapshots_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: tag_assignments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2910,7 +2890,6 @@ CREATE SEQUENCE public.tag_assignments_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: tags_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2922,7 +2901,6 @@ CREATE SEQUENCE public.tags_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: taste_signals_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2934,7 +2912,6 @@ CREATE SEQUENCE public.taste_signals_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: thread_external_series_mappings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2946,7 +2923,6 @@ CREATE SEQUENCE public.thread_external_series_mappings_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: threads_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2958,7 +2934,6 @@ CREATE SEQUENCE public.threads_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: user_preferences_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2970,7 +2945,6 @@ CREATE SEQUENCE public.user_preferences_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: users_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -2982,307 +2956,276 @@ CREATE SEQUENCE public.users_id_seq
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
-
 --
 -- Name: catalog_commit_receipts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.catalog_commit_receipts_id_seq OWNED BY public.catalog_commit_receipts.id;
-
 --
 -- Name: catalog_issues_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.catalog_issues_id_seq OWNED BY public.catalog_issues.id;
-
 --
 -- Name: catalog_series_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.catalog_series_id_seq OWNED BY public.catalog_series.id;
-
 --
 -- Name: cbl_adoption_receipts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.cbl_adoption_receipts_id_seq OWNED BY public.cbl_adoption_receipts.id;
-
 --
 -- Name: cbl_source_entries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.cbl_source_entries_id_seq OWNED BY public.cbl_source_entries.id;
-
 --
 -- Name: cbl_source_lists_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.cbl_source_lists_id_seq OWNED BY public.cbl_source_lists.id;
-
 --
 -- Name: cbl_sources_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.cbl_sources_id_seq OWNED BY public.cbl_sources.id;
-
 --
 -- Name: collection_exclusions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.collection_exclusions_id_seq OWNED BY public.collection_exclusions.id;
-
 --
 -- Name: continuity_plans_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.continuity_plans_id_seq OWNED BY public.continuity_plans.id;
-
 --
 -- Name: continuity_rule_selected_members_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.continuity_rule_selected_members_id_seq OWNED BY public.continuity_rule_selected_members.id;
-
 --
 -- Name: continuity_rules_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.continuity_rules_id_seq OWNED BY public.continuity_rules.id;
-
 --
 -- Name: custom_cbl_entries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.custom_cbl_entries_id_seq OWNED BY public.custom_cbl_entries.id;
-
 --
 -- Name: custom_cbl_lists_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.custom_cbl_lists_id_seq OWNED BY public.custom_cbl_lists.id;
-
 --
 -- Name: custom_cbl_overlap_decisions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.custom_cbl_overlap_decisions_id_seq OWNED BY public.custom_cbl_overlap_decisions.id;
-
 --
 -- Name: custom_cbl_replacement_snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.custom_cbl_replacement_snapshots_id_seq OWNED BY public.custom_cbl_replacement_snapshots.id;
-
 --
 -- Name: custom_cbl_source_links_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.custom_cbl_source_links_id_seq OWNED BY public.custom_cbl_source_links.id;
-
 --
 -- Name: delivery_records_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.delivery_records_id_seq OWNED BY public.delivery_records.id;
-
 --
 -- Name: dependencies_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.dependencies_id_seq OWNED BY public.dependencies.id;
-
 --
 -- Name: dependency_group_memberships_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.dependency_group_memberships_id_seq OWNED BY public.dependency_group_memberships.id;
-
 --
 -- Name: dependency_groups_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.dependency_groups_id_seq OWNED BY public.dependency_groups.id;
-
 --
 -- Name: events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.events_id_seq OWNED BY public.events.id;
-
 --
 -- Name: external_identities_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.external_identities_id_seq OWNED BY public.external_identities.id;
-
 --
 -- Name: failed_login_attempts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.failed_login_attempts_id_seq OWNED BY public.failed_login_attempts.id;
+--
+-- Name: global_cbl_conflicts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
 
+ALTER SEQUENCE public.global_cbl_conflicts_id_seq OWNED BY public.global_cbl_conflicts.id;
+--
+-- Name: global_cbl_entries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_entries_id_seq OWNED BY public.global_cbl_entries.id;
+--
+-- Name: global_cbl_lists_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_lists_id_seq OWNED BY public.global_cbl_lists.id;
+--
+-- Name: global_cbl_source_links_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_source_links_id_seq OWNED BY public.global_cbl_source_links.id;
 --
 -- Name: issue_duplicate_reconciliations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.issue_duplicate_reconciliations_id_seq OWNED BY public.issue_duplicate_reconciliations.id;
-
 --
 -- Name: issue_external_identity_mappings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.issue_external_identity_mappings_id_seq OWNED BY public.issue_external_identity_mappings.id;
-
 --
 -- Name: issue_metadata_corrections_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.issue_metadata_corrections_id_seq OWNED BY public.issue_metadata_corrections.id;
-
 --
 -- Name: issue_read_operation_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.issue_read_operation_items_id_seq OWNED BY public.issue_read_operation_items.id;
-
 --
 -- Name: issue_read_operations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.issue_read_operations_id_seq OWNED BY public.issue_read_operations.id;
-
 --
 -- Name: issues_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.issues_id_seq OWNED BY public.issues.id;
-
 --
 -- Name: migration_data_deletion_audit_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.migration_data_deletion_audit_id_seq OWNED BY public.migration_data_deletion_audit.id;
-
 --
 -- Name: password_reset_tokens_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.password_reset_tokens_id_seq OWNED BY public.password_reset_tokens.id;
-
 --
 -- Name: performance_metrics_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.performance_metrics_id_seq OWNED BY public.performance_metrics.id;
-
 --
 -- Name: queue_exclusion_groups_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.queue_exclusion_groups_id_seq OWNED BY public.queue_exclusion_groups.id;
-
 --
 -- Name: reading_order_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.reading_order_items_id_seq OWNED BY public.reading_order_items.id;
-
 --
 -- Name: reading_orders_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.reading_orders_id_seq OWNED BY public.reading_orders.id;
-
 --
 -- Name: reading_plan_release_sources_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.reading_plan_release_sources_id_seq OWNED BY public.reading_plan_release_sources.id;
-
 --
 -- Name: reading_plan_source_placements_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.reading_plan_source_placements_id_seq OWNED BY public.reading_plan_source_placements.id;
-
 --
 -- Name: reading_plan_sources_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.reading_plan_sources_id_seq OWNED BY public.reading_plan_sources.id;
-
 --
 -- Name: recommendation_contexts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.recommendation_contexts_id_seq OWNED BY public.recommendation_contexts.id;
-
 --
 -- Name: releases_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.releases_id_seq OWNED BY public.releases.id;
-
 --
 -- Name: revoked_tokens_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.revoked_tokens_id_seq OWNED BY public.revoked_tokens.id;
-
 --
 -- Name: sessions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.sessions_id_seq OWNED BY public.sessions.id;
-
 --
 -- Name: snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.snapshots_id_seq OWNED BY public.snapshots.id;
-
 --
 -- Name: tag_assignments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.tag_assignments_id_seq OWNED BY public.tag_assignments.id;
-
 --
 -- Name: tags_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.tags_id_seq OWNED BY public.tags.id;
-
 --
 -- Name: taste_signals_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.taste_signals_id_seq OWNED BY public.taste_signals.id;
-
 --
 -- Name: thread_external_series_mappings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.thread_external_series_mappings_id_seq OWNED BY public.thread_external_series_mappings.id;
-
 --
 -- Name: threads_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.threads_id_seq OWNED BY public.threads.id;
-
 --
 -- Name: user_preferences_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.user_preferences_id_seq OWNED BY public.user_preferences.id;
-
 --
 -- Name: users_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.users_id_seq OWNED BY public.users.id;
-
 --
 -- Name: catalog_commit_receipts; Type: TABLE; Schema: public; Owner: -
 --
@@ -3297,7 +3240,6 @@ CREATE TABLE public.catalog_commit_receipts (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: catalog_issues; Type: TABLE; Schema: public; Owner: -
 --
@@ -3309,7 +3251,6 @@ CREATE TABLE public.catalog_issues (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: catalog_series; Type: TABLE; Schema: public; Owner: -
 --
@@ -3320,7 +3261,6 @@ CREATE TABLE public.catalog_series (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: cbl_adoption_receipts; Type: TABLE; Schema: public; Owner: -
 --
@@ -3334,7 +3274,6 @@ CREATE TABLE public.cbl_adoption_receipts (
     created_at timestamp with time zone NOT NULL,
     response_json jsonb
 );
-
 --
 -- Name: cbl_source_entries; Type: TABLE; Schema: public; Owner: -
 --
@@ -3351,7 +3290,6 @@ CREATE TABLE public.cbl_source_entries (
     external_issue_identity_id integer,
     created_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: cbl_source_lists; Type: TABLE; Schema: public; Owner: -
 --
@@ -3368,7 +3306,6 @@ CREATE TABLE public.cbl_source_lists (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: cbl_sources; Type: TABLE; Schema: public; Owner: -
 --
@@ -3381,7 +3318,6 @@ CREATE TABLE public.cbl_sources (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: collection_exclusions; Type: TABLE; Schema: public; Owner: -
 --
@@ -3397,7 +3333,6 @@ CREATE TABLE public.collection_exclusions (
     CONSTRAINT ck_collection_exclusion_exactly_one_target CHECK (((num_nonnulls(external_volume_id, thread_id, issue_id) = 1) AND ((provider IS NULL) = (external_volume_id IS NULL)))),
     CONSTRAINT ck_collection_exclusion_positive_ids CHECK ((((thread_id IS NULL) OR (thread_id > 0)) AND ((issue_id IS NULL) OR (issue_id > 0))))
 );
-
 --
 -- Name: continuity_plans; Type: TABLE; Schema: public; Owner: -
 --
@@ -3413,7 +3348,6 @@ CREATE TABLE public.continuity_plans (
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT ck_continuity_plans_ordering_mode CHECK (((ordering_mode)::text = ANY (ARRAY[('informational'::character varying)::text, ('strict_sequential'::character varying)::text])))
 );
-
 --
 -- Name: continuity_rule_selected_members; Type: TABLE; Schema: public; Owner: -
 --
@@ -3423,7 +3357,6 @@ CREATE TABLE public.continuity_rule_selected_members (
     rule_id integer NOT NULL,
     issue_id integer NOT NULL
 );
-
 --
 -- Name: continuity_rules; Type: TABLE; Schema: public; Owner: -
 --
@@ -3448,7 +3381,6 @@ CREATE TABLE public.continuity_rules (
     CONSTRAINT ck_continuity_rule_source_type CHECK (((source_type)::text = ANY (ARRAY[('issue'::character varying)::text, ('crossover'::character varying)::text]))),
     CONSTRAINT ck_continuity_rule_target_type CHECK (((target_type)::text = ANY (ARRAY[('issue'::character varying)::text, ('crossover'::character varying)::text])))
 );
-
 --
 -- Name: custom_cbl_entries; Type: TABLE; Schema: public; Owner: -
 --
@@ -3465,7 +3397,6 @@ CREATE TABLE public.custom_cbl_entries (
     skipped boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_custom_cbl_entries_gate CHECK (((gate)::text = ANY (ARRAY[('none'::character varying)::text, ('hold'::character varying)::text, ('after_previous'::character varying)::text])))
 );
-
 --
 -- Name: custom_cbl_lists; Type: TABLE; Schema: public; Owner: -
 --
@@ -3481,7 +3412,6 @@ CREATE TABLE public.custom_cbl_lists (
     overlap_decisions_updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_custom_cbl_lists_mode CHECK (((mode)::text = ANY (ARRAY[('strict'::character varying)::text, ('loose'::character varying)::text])))
 );
-
 --
 -- Name: custom_cbl_overlap_decisions; Type: TABLE; Schema: public; Owner: -
 --
@@ -3496,7 +3426,6 @@ CREATE TABLE public.custom_cbl_overlap_decisions (
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT ck_custom_cbl_overlap_decision_distinct_volumes CHECK ((continuing_external_identity_id <> waiting_external_identity_id))
 );
-
 --
 -- Name: custom_cbl_replacement_snapshots; Type: TABLE; Schema: public; Owner: -
 --
@@ -3519,7 +3448,6 @@ CREATE TABLE public.custom_cbl_replacement_snapshots (
     undone_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: custom_cbl_source_links; Type: TABLE; Schema: public; Owner: -
 --
@@ -3537,7 +3465,6 @@ CREATE TABLE public.custom_cbl_source_links (
     selections_json jsonb,
     overlap_decisions_json jsonb
 );
-
 --
 -- Name: delivery_records; Type: TABLE; Schema: public; Owner: -
 --
@@ -3559,7 +3486,6 @@ CREATE TABLE public.delivery_records (
     CONSTRAINT ck_delivery_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('branch_created'::character varying)::text, ('pr_opened'::character varying)::text, ('merged'::character varying)::text, ('failed'::character varying)::text, ('released'::character varying)::text]))),
     CONSTRAINT ck_delivery_target_repo CHECK (((target_repository)::text = ANY (ARRAY[('JoshCLWren/comic-pile'::character varying)::text, ('JoshCLWren/Latticery'::character varying)::text])))
 );
-
 --
 -- Name: dependencies; Type: TABLE; Schema: public; Owner: -
 --
@@ -3578,7 +3504,6 @@ CREATE TABLE public.dependencies (
     CONSTRAINT ck_dependency_exactly_one_type CHECK (((source_issue_id IS NOT NULL) AND (target_issue_id IS NOT NULL))),
     CONSTRAINT ck_dependency_origin CHECK (((origin IS NULL) OR ((origin)::text = ANY (ARRAY[('reader'::character varying)::text, ('converted'::character varying)::text]))))
 );
-
 --
 -- Name: dependency_group_memberships; Type: TABLE; Schema: public; Owner: -
 --
@@ -3591,7 +3516,6 @@ CREATE TABLE public.dependency_group_memberships (
     sequence_order integer,
     CONSTRAINT ck_dependency_group_membership_one_target CHECK ((((thread_id IS NOT NULL) AND (issue_id IS NULL)) OR ((thread_id IS NULL) AND (issue_id IS NOT NULL))))
 );
-
 --
 -- Name: dependency_groups; Type: TABLE; Schema: public; Owner: -
 --
@@ -3602,7 +3526,6 @@ CREATE TABLE public.dependency_groups (
     name character varying(120) NOT NULL,
     created_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: events; Type: TABLE; Schema: public; Owner: -
 --
@@ -3630,7 +3553,6 @@ CREATE TABLE public.events (
     rolling_recommendation_context json,
     user_id integer
 );
-
 --
 -- Name: external_identities; Type: TABLE; Schema: public; Owner: -
 --
@@ -3647,7 +3569,6 @@ CREATE TABLE public.external_identities (
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT ck_external_identity_entity_type CHECK (((entity_type)::text = ANY (ARRAY[('issue'::character varying)::text, ('series'::character varying)::text])))
 );
-
 --
 -- Name: failed_login_attempts; Type: TABLE; Schema: public; Owner: -
 --
@@ -3658,7 +3579,6 @@ CREATE TABLE public.failed_login_attempts (
     ip_address character varying(45) NOT NULL,
     attempted_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 --
 -- Name: github_issue_submission_limits; Type: TABLE; Schema: public; Owner: -
 --
@@ -3667,7 +3587,86 @@ CREATE TABLE public.github_issue_submission_limits (
     user_id integer NOT NULL,
     last_submitted_at timestamp with time zone
 );
+--
+-- Name: global_cbl_adoptions; Type: TABLE; Schema: public; Owner: -
+--
 
+CREATE TABLE public.global_cbl_adoptions (
+    user_id integer NOT NULL,
+    global_list_id bigint NOT NULL,
+    adopted_at timestamp with time zone NOT NULL,
+    legacy_list_id integer
+);
+--
+-- Name: global_cbl_conflicts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_conflicts (
+    id bigint NOT NULL,
+    logical_key character varying(255) NOT NULL,
+    definition_key character varying(255) NOT NULL,
+    user_id integer NOT NULL,
+    legacy_list_id integer NOT NULL,
+    fingerprint character varying(32) NOT NULL,
+    evidence_json jsonb NOT NULL,
+    recorded_at timestamp with time zone NOT NULL
+);
+--
+-- Name: global_cbl_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_entries (
+    id bigint NOT NULL,
+    global_list_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    identity_key character varying(255) NOT NULL,
+    canonical_identity_id integer,
+    legacy_issue_id integer,
+    series_name character varying(500) NOT NULL,
+    issue_number character varying(100) NOT NULL,
+    is_checkpoint boolean DEFAULT false NOT NULL,
+    checkpoint_target_issue_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    checkpoint_target_keys jsonb DEFAULT '[]'::jsonb NOT NULL,
+    gate character varying(14) DEFAULT 'none'::character varying NOT NULL,
+    skipped boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_global_cbl_entry_gate CHECK (((gate)::text = ANY (ARRAY[('none'::character varying)::text, ('hold'::character varying)::text, ('after_previous'::character varying)::text]))),
+    CONSTRAINT ck_global_cbl_entry_position CHECK (("position" > 0))
+);
+--
+-- Name: global_cbl_lists; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_lists (
+    id bigint NOT NULL,
+    definition_key character varying(255) NOT NULL,
+    source_list_id integer,
+    name character varying(200) NOT NULL,
+    description text,
+    mode character varying(6) DEFAULT 'loose'::character varying NOT NULL,
+    revision integer DEFAULT 1 NOT NULL,
+    author_user_id integer NOT NULL,
+    provenance_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_global_cbl_mode CHECK (((mode)::text = ANY (ARRAY[('strict'::character varying)::text, ('loose'::character varying)::text]))),
+    CONSTRAINT ck_global_cbl_revision CHECK ((revision > 0))
+);
+--
+-- Name: global_cbl_source_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_source_links (
+    id bigint NOT NULL,
+    global_list_id bigint NOT NULL,
+    cbl_source_list_id integer NOT NULL,
+    source_revision_sha character varying(64) NOT NULL,
+    source_content_hash character varying(64) NOT NULL,
+    list_version integer DEFAULT 0 NOT NULL,
+    selections_json jsonb,
+    overlap_decisions_json jsonb,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
 --
 -- Name: issue_duplicate_reconciliations; Type: TABLE; Schema: public; Owner: -
 --
@@ -3683,7 +3682,6 @@ CREATE TABLE public.issue_duplicate_reconciliations (
     undo_snapshot jsonb,
     details jsonb DEFAULT '{}'::jsonb NOT NULL
 );
-
 --
 -- Name: issue_external_identity_mappings; Type: TABLE; Schema: public; Owner: -
 --
@@ -3702,7 +3700,6 @@ CREATE TABLE public.issue_external_identity_mappings (
     CONSTRAINT ck_issue_external_identity_confidence CHECK (((confidence IS NULL) OR ((confidence >= (0)::double precision) AND (confidence <= (1)::double precision)))),
     CONSTRAINT ck_issue_external_identity_status CHECK (((status)::text = ANY ((ARRAY['unresolved'::character varying, 'candidate'::character varying, 'confirmed'::character varying, 'rejected'::character varying, 'deferred'::character varying])::text[])))
 );
-
 --
 -- Name: issue_metadata_corrections; Type: TABLE; Schema: public; Owner: -
 --
@@ -3719,7 +3716,6 @@ CREATE TABLE public.issue_metadata_corrections (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: issue_read_operation_items; Type: TABLE; Schema: public; Owner: -
 --
@@ -3734,7 +3730,6 @@ CREATE TABLE public.issue_read_operation_items (
     previous_read_at timestamp with time zone,
     CONSTRAINT ck_issue_read_operation_items_previous_status CHECK (((previous_status)::text = ANY (ARRAY[('read'::character varying)::text, ('unread'::character varying)::text])))
 );
-
 --
 -- Name: issue_read_operations; Type: TABLE; Schema: public; Owner: -
 --
@@ -3748,7 +3743,6 @@ CREATE TABLE public.issue_read_operations (
     applied_event_cursor integer,
     CONSTRAINT ck_issue_read_operations_type CHECK (((operation_type)::text = ANY (ARRAY[('bulk_mark_read'::character varying)::text, ('bulk_mark_unread'::character varying)::text])))
 );
-
 --
 -- Name: issues; Type: TABLE; Schema: public; Owner: -
 --
@@ -3766,7 +3760,6 @@ CREATE TABLE public.issues (
     merged_at timestamp with time zone,
     issue_number_alias character varying(50)
 );
-
 --
 -- Name: migration_data_deletion_audit; Type: TABLE; Schema: public; Owner: -
 --
@@ -3778,7 +3771,6 @@ CREATE TABLE public.migration_data_deletion_audit (
     row_count bigint NOT NULL,
     recorded_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 --
 -- Name: password_reset_tokens; Type: TABLE; Schema: public; Owner: -
 --
@@ -3791,7 +3783,6 @@ CREATE TABLE public.password_reset_tokens (
     used_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 --
 -- Name: perf_alarm_counters; Type: TABLE; Schema: public; Owner: -
 --
@@ -3801,7 +3792,6 @@ CREATE TABLE public.perf_alarm_counters (
     utc_day date NOT NULL,
     hit_count integer NOT NULL
 );
-
 --
 -- Name: perf_alarm_incidents; Type: TABLE; Schema: public; Owner: -
 --
@@ -3813,7 +3803,6 @@ CREATE TABLE public.perf_alarm_incidents (
     last_comment_at timestamp with time zone,
     filing_claimed_at timestamp with time zone
 );
-
 --
 -- Name: performance_metrics; Type: TABLE; Schema: public; Owner: -
 --
@@ -3829,7 +3818,6 @@ CREATE TABLE public.performance_metrics (
     success boolean DEFAULT true NOT NULL,
     user_id integer
 );
-
 --
 -- Name: queue_exclusion_groups; Type: TABLE; Schema: public; Owner: -
 --
@@ -3843,7 +3831,6 @@ CREATE TABLE public.queue_exclusion_groups (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_queue_exclusion_groups_source_kind CHECK (((source_kind)::text = ANY (ARRAY[('reading_list'::character varying)::text, ('reading_plan'::character varying)::text, ('crossover'::character varying)::text])))
 );
-
 --
 -- Name: reading_order_items; Type: TABLE; Schema: public; Owner: -
 --
@@ -3855,7 +3842,6 @@ CREATE TABLE public.reading_order_items (
     "position" integer NOT NULL,
     issue_number character varying(50)
 );
-
 --
 -- Name: reading_orders; Type: TABLE; Schema: public; Owner: -
 --
@@ -3866,7 +3852,6 @@ CREATE TABLE public.reading_orders (
     description text,
     user_id integer NOT NULL
 );
-
 --
 -- Name: reading_plan_dependencies; Type: TABLE; Schema: public; Owner: -
 --
@@ -3876,7 +3861,6 @@ CREATE TABLE public.reading_plan_dependencies (
     dependency_id integer NOT NULL,
     explanation character varying(500)
 );
-
 --
 -- Name: reading_plan_issues; Type: TABLE; Schema: public; Owner: -
 --
@@ -3893,7 +3877,6 @@ CREATE TABLE public.reading_plan_issues (
     is_checkpoint boolean DEFAULT false NOT NULL,
     source_metadata_json json
 );
-
 --
 -- Name: reading_plan_release_sources; Type: TABLE; Schema: public; Owner: -
 --
@@ -3909,7 +3892,6 @@ CREATE TABLE public.reading_plan_release_sources (
     updated_at timestamp with time zone NOT NULL,
     custom_cbl_list_id integer
 );
-
 --
 -- Name: reading_plan_source_placements; Type: TABLE; Schema: public; Owner: -
 --
@@ -3921,7 +3903,6 @@ CREATE TABLE public.reading_plan_source_placements (
     plan_source_id integer NOT NULL,
     source_position integer
 );
-
 --
 -- Name: reading_plan_sources; Type: TABLE; Schema: public; Owner: -
 --
@@ -3940,7 +3921,6 @@ CREATE TABLE public.reading_plan_sources (
     recorded_at timestamp with time zone NOT NULL,
     metadata_json json
 );
-
 --
 -- Name: recommendation_contexts; Type: TABLE; Schema: public; Owner: -
 --
@@ -3966,7 +3946,6 @@ CREATE TABLE public.recommendation_contexts (
     effort_confidence double precision,
     effort_sample_count integer
 );
-
 --
 -- Name: releases; Type: TABLE; Schema: public; Owner: -
 --
@@ -3991,7 +3970,6 @@ CREATE TABLE public.releases (
     CONSTRAINT ck_release_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text, ('retracted'::character varying)::text]))),
     CONSTRAINT ck_release_visibility CHECK (((visibility)::text = ANY (ARRAY[('public'::character varying)::text, ('internal'::character varying)::text])))
 );
-
 --
 -- Name: revoked_tokens; Type: TABLE; Schema: public; Owner: -
 --
@@ -4003,7 +3981,6 @@ CREATE TABLE public.revoked_tokens (
     revoked_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     expires_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: sessions; Type: TABLE; Schema: public; Owner: -
 --
@@ -4046,7 +4023,6 @@ CREATE TABLE public.sessions (
     CONSTRAINT ck_sessions_predicted_bandwidth_valid CHECK (((predicted_bandwidth IS NULL) OR ((predicted_bandwidth)::text = ANY (ARRAY[('light'::character varying)::text, ('balanced'::character varying)::text, ('deep'::character varying)::text])))),
     CONSTRAINT ck_sessions_predicted_intent_valid CHECK (((predicted_intent IS NULL) OR ((predicted_intent)::text = ANY (ARRAY[('balanced'::character varying)::text, ('momentum'::character varying)::text, ('familiar'::character varying)::text, ('explore'::character varying)::text, ('random'::character varying)::text]))))
 );
-
 --
 -- Name: snapshots; Type: TABLE; Schema: public; Owner: -
 --
@@ -4062,7 +4038,6 @@ CREATE TABLE public.snapshots (
     snapshot_kind character varying(20),
     schema_version integer
 );
-
 --
 -- Name: tag_assignments; Type: TABLE; Schema: public; Owner: -
 --
@@ -4074,7 +4049,6 @@ CREATE TABLE public.tag_assignments (
     target_id integer NOT NULL,
     created_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: tags; Type: TABLE; Schema: public; Owner: -
 --
@@ -4089,7 +4063,6 @@ CREATE TABLE public.tags (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: taste_signals; Type: TABLE; Schema: public; Owner: -
 --
@@ -4118,7 +4091,6 @@ CREATE TABLE public.taste_signals (
     CONSTRAINT ck_taste_signal_signal_type CHECK (((signal_type)::text = ANY (ARRAY[('creator'::character varying)::text, ('character'::character varying)::text, ('team'::character varying)::text, ('publisher'::character varying)::text, ('era'::character varying)::text]))),
     CONSTRAINT ck_taste_signal_user_verdict CHECK (((user_verdict IS NULL) OR ((user_verdict)::text = ANY (ARRAY[('confirmed'::character varying)::text, ('sometimes'::character varying)::text, ('rejected'::character varying)::text]))))
 );
-
 --
 -- Name: thread_external_series_mappings; Type: TABLE; Schema: public; Owner: -
 --
@@ -4135,7 +4107,6 @@ CREATE TABLE public.thread_external_series_mappings (
     CONSTRAINT ck_thread_external_series_confidence CHECK (((confidence IS NULL) OR ((confidence >= (0)::double precision) AND (confidence <= (1)::double precision)))),
     CONSTRAINT ck_thread_external_series_status CHECK (((status)::text = ANY ((ARRAY['unresolved'::character varying, 'candidate'::character varying, 'confirmed'::character varying, 'rejected'::character varying, 'deferred'::character varying])::text[])))
 );
-
 --
 -- Name: threads; Type: TABLE; Schema: public; Owner: -
 --
@@ -4163,7 +4134,6 @@ CREATE TABLE public.threads (
     queue_position_is_manual boolean DEFAULT false NOT NULL,
     queue_exclusion_group_id integer
 );
-
 --
 -- Name: user_preferences; Type: TABLE; Schema: public; Owner: -
 --
@@ -4175,7 +4145,6 @@ CREATE TABLE public.user_preferences (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL
 );
-
 --
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
@@ -4189,9 +4158,35 @@ CREATE TABLE public.users (
     is_admin boolean DEFAULT false NOT NULL,
     password_changed_at timestamp with time zone
 );
-
 --
 -- Name: events trg_assign_event_owner; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, session_id, thread_id, issue_id, selected_thread_id, source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.assign_event_owner();
+--
+-- Name: global_cbl_reconciliation; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.global_cbl_reconciliation AS
+ SELECT definition_key,
+    name,
+    mode,
+    revision,
+    source_list_id,
+    author_user_id,
+    ( SELECT (count(*))::integer AS count
+           FROM public.global_cbl_entries e
+          WHERE (e.global_list_id = g.id)) AS entry_count,
+    ( SELECT (count(*))::integer AS count
+           FROM public.global_cbl_adoptions a
+          WHERE (a.global_list_id = g.id)) AS adoption_count,
+    ( SELECT string_agg((e.identity_key)::text, '>'::text ORDER BY e."position") AS string_agg
+           FROM public.global_cbl_entries e
+          WHERE (e.global_list_id = g.id)) AS identity_sequence,
+    ( SELECT sl.cbl_source_list_id
+           FROM public.global_cbl_source_links sl
+          WHERE (sl.global_list_id = g.id)) AS source_link_id,
+    ( SELECT sl.source_content_hash
+           FROM public.global_cbl_source_links sl
+          WHERE (sl.global_list_id = g.id)) AS source_content_hash
+   FROM public.global_cbl_lists g;
