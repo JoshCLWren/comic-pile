@@ -967,14 +967,16 @@ fn assert_schema_matches_fixture(actual: &str) {
             let _ = std::fs::remove_file(path);
         }
         let lines: Vec<&str> = actual.lines().collect();
-        let chunk_size = 4000usize;
-        if lines.len() <= chunk_size {
+        let first_chunk = 4000usize;
+        let next_chunk = 500usize;
+        if lines.len() <= first_chunk {
             std::fs::write(&primary, actual).unwrap();
         } else {
             let mut part = 0usize;
             let mut start = 0usize;
             while start < lines.len() {
-                let end = (start + chunk_size).min(lines.len());
+                let limit = if part == 0 { first_chunk } else { next_chunk };
+                let end = (start + limit).min(lines.len());
                 let mut chunk = lines[start..end].join("\n");
                 chunk.push('\n');
                 let path = if part == 0 {
