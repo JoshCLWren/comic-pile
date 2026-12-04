@@ -943,6 +943,8 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
         insert_thread_with_counters(&ctx.state, ctx.user_id, "Needs restore", 1, counters()).await;
     let completed =
         insert_thread_with_counters(&ctx.state, ctx.user_id, "Finished shelf", 2, counters()).await;
+    // Stays active, so a restore must append after it rather than reuse 1.
+    let queued = insert_thread(&ctx, "Queued", 3, "active").await;
     let first_unread = insert_issue(&ctx.state, active, 1, "unread").await;
     insert_issue(&ctx.state, active, 2, "read").await;
     insert_issue(&ctx.state, completed, 1, "read").await;
@@ -991,7 +993,7 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
         .await
         .unwrap();
     assert_eq!(row.get::<_, &str>(0), "active");
-    assert_eq!(row.get::<_, i32>(1), 1);
+    assert_eq!(row.get::<_, i32>(1), 4, "restore appends after the queue");
     assert_eq!(row.get::<_, i32>(2), 2);
     assert_eq!(row.get::<_, i32>(3), 1);
     assert_eq!(row.get::<_, i32>(4), first_unread);
