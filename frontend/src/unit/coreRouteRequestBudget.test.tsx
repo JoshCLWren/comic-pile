@@ -348,6 +348,7 @@ function installAdapterRecorder(): void {
     adapterCalls.push({
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
+      // SAFETY: this test-only adapter records scalar limit/offset params for key logging; it never mutates or forwards them.
       params: config.params as Record<string, string | number>,
     })
     return {
