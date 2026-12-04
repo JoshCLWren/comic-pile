@@ -120,7 +120,13 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE
+        WHEN public.comicvine_global_mappings.authority = 'trusted_correction' THEN 'trusted_correction'
+        WHEN EXCLUDED.authority = 'owner_user_1' THEN 'owner_user_1'
+        WHEN public.comicvine_global_mappings.authority = 'owner_user_1' THEN 'owner_user_1'
+        ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -140,7 +146,13 @@ JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE
+        WHEN public.comicvine_global_mappings.authority = 'trusted_correction' THEN 'trusted_correction'
+        WHEN EXCLUDED.authority = 'owner_user_1' THEN 'owner_user_1'
+        WHEN public.comicvine_global_mappings.authority = 'owner_user_1' THEN 'owner_user_1'
+        ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
@@ -184,12 +196,22 @@ SELECT scope, alias_key,
 FROM comicvine_mapping_evidence
 GROUP BY scope, alias_key;
 
+-- Recompute derived rows so repeated runs converge (#6201 / F5).
+DELETE FROM public.comicvine_canonical_aliases a
+USING comicvine_mapping_decisions d
+WHERE a.scope = d.scope AND a.alias_key = d.alias_key;
+
+DELETE FROM public.comicvine_mapping_conflicts c
+USING comicvine_mapping_decisions d
+WHERE c.scope = d.scope AND c.alias_key = d.alias_key
+  AND c.reason IN ('user1_conflicting_confirmed', 'conflicting_confirmations');
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
-       CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
+       CASE WHEN chosen IS NULL THEN 'unresolved'
             WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
             ELSE 'other_user_confirmed' END,
        CASE WHEN chosen IS NOT NULL
