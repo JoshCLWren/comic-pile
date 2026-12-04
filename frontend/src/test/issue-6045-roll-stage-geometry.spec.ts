@@ -432,37 +432,18 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
   ]
   for (const size of resizes) {
     await page.setViewportSize({ width: size.width, height: size.height })
-    // Wait for the ResizeObserver-driven stage measurement, not a fixed delay.
-    await page.evaluate(
-      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    )
-    const geometry = await measure(page)
-    const snapshot = () => page.evaluate(() => {
-      const root = document.getElementById('root')
-      const overflowing = Array.from(document.querySelectorAll('*'))
-        .map((element) => {
-          const rect = element.getBoundingClientRect()
-          return {
-            tag: element.tagName,
-            cls: typeof (element as HTMLElement).className === 'string' ? (element as HTMLElement).className.slice(0, 100) : '',
-            top: Math.round(rect.top),
-            bottom: Math.round(rect.bottom),
-            height: Math.round(rect.height),
-          }
-        })
-        .filter((entry) => entry.bottom > window.innerHeight + 1)
-        .slice(0, 25)
-      return { innerHeight: window.innerHeight, scrollHeight: root?.scrollHeight ?? 0, overflowing }
-    })
-    // eslint-disable-next-line no-console
-    console.log('RESIZE NOW', JSON.stringify(await snapshot()))
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-    // eslint-disable-next-line no-console
-    console.log('RESIZE NEXT', JSON.stringify(await snapshot()))
-    expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(size.width + 1)
+    // Dynamic viewport units (dvh) and the ResizeObserver-driven stage
+    // measurement settle on the browser's next layout pass. Poll the actual
+    // scroller instead of assuming a fixed frame count.
+    await expect.poll(async () => page.evaluate(() => {
+      return document.getElementById('root')?.scrollWidth ?? 0
+    })).toBeLessThanOrEqual(size.width + 1)
     if (size.height >= 568) {
-      expect(geometry.viewport.scrollHeight).toBeLessThanOrEqual(size.height + 1)
+      await expect.poll(async () => page.evaluate(() => {
+        return document.getElementById('root')?.scrollHeight ?? 0
+      })).toBeLessThanOrEqual(size.height + 1)
     }
+    const geometry = await measure(page)
     if (size.width < 768) {
       expect(geometry.detail.rollRootBottom).toBeLessThanOrEqual(geometry.nav.top + 1)
     }
