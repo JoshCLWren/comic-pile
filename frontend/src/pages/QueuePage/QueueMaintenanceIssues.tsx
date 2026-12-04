@@ -25,14 +25,20 @@ interface RefreshDescription {
 
 /** Distinguish a completed refresh / absent provider art from a retryable failure. */
 function describeRefresh(result: MetadataRefreshResponse): RefreshDescription {
-  if (result.refreshed) {
-    return {
-      message:
-        'ComicVine metadata refreshed. If this issue still shows no art, the provider has no usable cover and retrying will not add one.',
-      retryable: false,
-    }
-  }
   switch (result.outcome) {
+    case 'complete':
+      return {
+        message: result.refreshed
+          ? 'ComicVine metadata refreshed. If this issue still shows no art, the provider has no usable cover and retrying will not add one.'
+          : 'ComicVine metadata was already current; no new cover was added.',
+        retryable: false,
+      }
+    case 'no_credits':
+      return {
+        message:
+          'ComicVine listed no creator credits for this issue. This does not tell us whether a cover exists; remap or inspect the issue before retrying.',
+        retryable: false,
+      }
     case 'not_confirmed':
       return {
         message:
@@ -106,7 +112,14 @@ export default function QueueMaintenanceIssues({
       const { message, retryable } = describeRefresh(result)
       setRefresh((prev) => ({
         ...prev,
-        [issue.issue_id]: { status: 'success', message, retryable },
+        [issue.issue_id]: {
+          // A retryable provider failure is not a successful repair; render it
+          // with the danger styling so the reader knows the cover is still
+          // missing and why a Retry is offered (#6204).
+          status: retryable ? 'error' : 'success',
+          message,
+          retryable,
+        },
       }))
     } catch {
       setRefresh((prev) => ({
