@@ -197,34 +197,56 @@ pub async fn edit_definition(
         )
         .await
         .map_err(db::query_error)?;
-        for entry in &entries {
-            let identity: Vec<&str> = entry.identity_key.splitn(2, ':').collect();
-            let key = identity[1]
-                .parse::<i32>()
-                .map_err(|error| ApiError::BadRequest(format!("Invalid identity_key: {error}")))?;
-            let canonical = match identity[0] {
-                "ext" | "catalog" => Some(key),
-                _ => None,
-            };
-            tx.execute(
-                "INSERT INTO global_cbl_entries
-                    (global_list_id, position, identity_key, canonical_identity_id,
-                     series_name, issue_number, is_checkpoint, checkpoint_target_keys, gate)
-                 VALUES ($1,$2,$3,$4,'Global CBL', $3, $5,$6,$7)",
-                &[
-                    &row.0,
-                    &entry.position,
-                    &entry.identity_key,
-                    &canonical,
-                    &entry.is_checkpoint,
-                    &serde_json::to_value(&entry.checkpoint_targets)
-                        .map_err(|error| ApiError::Internal(error.to_string()))?,
-                    &entry.gate,
-                ],
-            )
-            .await
-            .map_err(db::query_error)?;
-        }
+        // Set-based write: one bounded statement for the whole authored
+        // sequence, never one INSERT per entry.
+        let canonical_ids = entries
+            .iter()
+            .map(|entry| {
+                let (prefix, key) = entry.identity_key.split_once(':').unwrap_or(("", ""));
+                let numeric = key.parse::<i32>().map_err(|error| {
+                    ApiError::BadRequest(format!("Invalid identity_key: {error}"))
+                })?;
+                Ok(if prefix == "issue" {
+                    None
+                } else {
+                    Some(numeric)
+                })
+            })
+            .collect::<Result<Vec<Option<i32>>, ApiError>>()?;
+        let positions: Vec<i32> = entries.iter().map(|entry| entry.position).collect();
+        let identity_keys: Vec<String> = entries
+            .iter()
+            .map(|entry| entry.identity_key.clone())
+            .collect();
+        let checkpoints: Vec<bool> = entries.iter().map(|entry| entry.is_checkpoint).collect();
+        let checkpoint_targets: Vec<serde_json::Value> = entries
+            .iter()
+            .map(|entry| {
+                serde_json::to_value(&entry.checkpoint_targets).unwrap_or(serde_json::Value::Null)
+            })
+            .collect();
+        let gates: Vec<String> = entries.iter().map(|entry| entry.gate.clone()).collect();
+        tx.execute(
+            "INSERT INTO global_cbl_entries
+                (global_list_id, position, identity_key, canonical_identity_id,
+                 series_name, issue_number, is_checkpoint, checkpoint_target_keys, gate)
+             SELECT $1, p.position, p.identity_key, p.canonical_id,
+                    'Global CBL', p.identity_key, p.is_checkpoint, p.targets, p.gate
+             FROM unnest(
+                 $2::int[], $3::text[], $4::int[], $5::bool[], $6::jsonb[], $7::text[]
+             ) AS p(position, identity_key, canonical_id, is_checkpoint, targets, gate)",
+            &[
+                &row.0,
+                &positions,
+                &identity_keys,
+                &canonical_ids,
+                &checkpoints,
+                &checkpoint_targets,
+                &gates,
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
     }
     let revision = row.5 + 1;
     tx.execute(
