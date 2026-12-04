@@ -1471,7 +1471,21 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
+    let shared = global_mappings::resolve_shared_identity(
+        &tx,
+        global_mappings::Scope::Issue,
+        &request.comicvine_issue_id.to_string(),
+        None,
+    )
+    .await?;
+    let expected = link_confirmed(
+        &tx,
+        user.id(),
+        issue_id,
+        request.comicvine_issue_id,
+        shared.as_ref(),
+    )
+    .await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
@@ -1852,6 +1866,15 @@ pub async fn import_issue(
     // also serializes the duplicate check and queue-position assignment.
     crate::queue::lock_queue(&tx, user.id()).await?;
     let external_id = request.comicvine_issue_id.to_string();
+    // #6201: resolve the shared authority before the personal duplicate check
+    // or any provider lookup, so an already-confirmed comic is reused as-is.
+    let shared = global_mappings::resolve_shared_identity(
+        &tx,
+        global_mappings::Scope::Issue,
+        &external_id,
+        None,
+    )
+    .await?;
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
@@ -1932,6 +1955,7 @@ pub async fn import_issue(
         issue_id,
         request.comicvine_issue_id,
         "user_confirmed",
+        shared.as_ref(),
     )
     .await?;
     let mut response = ImportIssueResponse {
