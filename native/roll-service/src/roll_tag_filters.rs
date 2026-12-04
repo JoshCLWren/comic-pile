@@ -256,7 +256,7 @@ async fn effective_issue_tags(
                 AND assignment.target_id = sources.target_id
                JOIN tags tag ON tag.id = assignment.tag_id
                WHERE tag.scope = 'global'
-                  OR (tag.scope = 'private' AND tag.owner_user_id = $2)"#,
+                  OR tag.owner_user_id = $2"#,
             &[&issue_ids, &user_id],
         )
         .await
@@ -291,7 +291,7 @@ async fn require_visible_tags(
         .query(
             "SELECT id FROM tags
              WHERE id = ANY($1::int[])
-               AND (scope = 'global' OR (scope = 'private' AND owner_user_id = $2))",
+               AND (scope = 'global' OR owner_user_id = $2)",
             &[&ids, &user_id],
         )
         .await
@@ -319,7 +319,7 @@ async fn visible_tags(
                     created_at::text, updated_at::text
              FROM tags
              WHERE id = ANY($1::int[])
-               AND (scope = 'global' OR (scope = 'private' AND owner_user_id = $2))
+               AND (scope = 'global' OR owner_user_id = $2)
              ORDER BY scope DESC, normalized_name, id",
             &[&ids, &user_id],
         )
@@ -355,7 +355,7 @@ async fn response_for(
     })
 }
 
-/// GET /api/v2/roll/tag-filters
+/// GET /api/v2/roll/tagFilters
 pub async fn get_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -366,7 +366,7 @@ pub async fn get_tag_filters(
     Ok(Json(response_for(&conn, user_id, selection).await?))
 }
 
-/// PUT /api/v2/roll/tag-filters
+/// PATCH /api/v2/roll/tagFilters
 pub async fn put_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -400,7 +400,7 @@ pub async fn put_tag_filters(
 /// Documentation-only operation for the mounted v2 Roll tag-filter read.
 #[utoipa::path(
     get,
-    path = "/api/v2/roll/tag-filters",
+    path = "/api/v2/roll/tagFilters",
     tag = "roll",
     description = "The reader's persistent Roll include/exclude tag constraint. An absent setting is neutral.",
     responses(
@@ -416,8 +416,8 @@ pub fn get_tag_filters_documentation() {}
 
 /// Documentation-only operation for the mounted v2 Roll tag-filter write.
 #[utoipa::path(
-    put,
-    path = "/api/v2/roll/tag-filters",
+    patch,
+    path = "/api/v2/roll/tagFilters",
     tag = "roll",
     description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
     request_body = UpdateRollTagFiltersRequest,

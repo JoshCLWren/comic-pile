@@ -7,8 +7,8 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router.route(
-        "/api/v2/roll/tag-filters",
-        get(roll_tag_filters::get_tag_filters).put(roll_tag_filters::put_tag_filters),
+        "/api/v2/roll/tagFilters",
+        get(roll_tag_filters::get_tag_filters).patch(roll_tag_filters::put_tag_filters),
     )
 }
 
@@ -18,7 +18,7 @@ where
     T: 'static,
 {
     router.route(
-        "/api/v2/roll/tag-filters",
-        get(native_dispatch.clone()).put(native_dispatch),
+        "/api/v2/roll/tagFilters",
+        get(native_dispatch.clone()).patch(native_dispatch),
     )
 }
