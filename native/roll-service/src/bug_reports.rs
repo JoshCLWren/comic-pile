@@ -1,10 +1,16 @@
-//! Same-path Rust cutover for the bug-report family (#4852, parent #4335).
+//! Bug-report family: same-path Rust cutover plus the canonical v2 Create.
 //!
 //! Serves the retired Python `app/api/bug_report.py` wire contract at the
 //! same HTTP methods and exact paths (`POST /api/bug-reports/` and
 //! `POST /api/v1/bug-reports/`); only the implementation moved from Python
-//! FastAPI to the native Roll binary (Python handler deleted in #5162). No
-//! frontend URL changes.
+//! FastAPI to the native Roll binary (Python handler deleted in #5162).
+//!
+//! The browser now uses the canonical AIP-133 Create `POST /api/v2/bugReports`
+//! (#5718), which shares the validated submit flow and returns the created
+//! resource with a stable AIP-122 `name`/`id`. No `Location` header is emitted
+//! because no Get method exists for this collection. The old paths stay
+//! mounted until authenticated production proof allows retiring them; they
+//! are not a v2 alias.
 //!
 //! Parity with the retired Python oracle (`app/api/bug_report.py` +
 //! `app/services/github_issue_rate_limit.py`, since removed; the shared
@@ -39,14 +45,11 @@
 #![forbid(unsafe_code)]
 
 use crate::{
-    auth::AuthenticatedUser,
     db,
     outbound::{OutboundError, OutboundHttp, OutboundRequest},
     ApiError, AppState,
 };
 use axum::{
-    body::Bytes,
-    extract::State,
     http::{HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -180,6 +183,13 @@ impl ReportType {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct BugReportResponse {
     pub issue_url: String,
+}
+
+/// Outcome of the shared submit flow: either the created issue URL or the
+/// rate-limit response (which carries `Retry-After` / `X-RateLimit-Reset`).
+pub(crate) enum SubmitOutcome {
+    Created(String),
+    RateLimited(Response),
 }
 
 /// Error for the bug-report handler.
@@ -831,7 +841,7 @@ fn validate_diagnostics(diag: &serde_json::Value, items: &mut Vec<serde_json::Va
     }
 }
 
-fn parse_request(body: &[u8]) -> Result<BugReportCreate, BugReportError> {
+pub(crate) fn parse_request(body: &[u8]) -> Result<BugReportCreate, BugReportError> {
     // FastAPI treats a zero-length request body as a missing body parameter,
     // not as malformed JSON: `{"type":"missing","loc":["body"],
     // "msg":"Field required","input":null}`. A non-empty but invalid body
@@ -965,7 +975,7 @@ impl GithubSettings {
     }
 }
 
-fn github_settings() -> GithubSettings {
+pub(crate) fn github_settings() -> GithubSettings {
     GithubSettings::from_lookup(|name| std::env::var(name).ok())
 }
 
@@ -1193,8 +1203,8 @@ async fn create_github_issue(
         })?
 }
 
-type GithubFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
-type GithubIssuer<'a> =
+pub(crate) type GithubFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
+pub(crate) type GithubIssuer<'a> =
     dyn Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + 'a;
 
 async fn claim_slot(
@@ -1239,7 +1249,7 @@ async fn record_success(
     Ok(())
 }
 
-async fn load_user(state: &AppState, user_id: i32) -> Result<(String, bool), ApiError> {
+pub(crate) async fn load_user(state: &AppState, user_id: i32) -> Result<(String, bool), ApiError> {
     let connection = db::checkout(state).await?;
     let row = connection
         .query_opt(USER_SQL, &[&user_id])
@@ -1321,7 +1331,7 @@ fn rate_limit_response(retry_after_seconds: i64, resets_at: DateTime<Utc>) -> Re
 /// The axum handler supplies the real HTTPS issuer; tests supply a fake one
 /// that returns a canned `html_url` or failure. Database semantics (claim,
 /// fetch, record, commit/rollback) are exercised identically in both cases.
-async fn submit_with_issuer(
+pub(crate) async fn submit_with_issuer(
     state: &Arc<AppState>,
     user_id: i32,
     username: String,
@@ -1329,7 +1339,7 @@ async fn submit_with_issuer(
     request: BugReportCreate,
     settings: GithubSettings,
     issuer: &GithubIssuer<'_>,
-) -> Result<Response, BugReportError> {
+) -> Result<SubmitOutcome, BugReportError> {
     let (title, description) = validate_create(&request)?;
     if !settings.is_configured() {
         return Err(BugReportError::Api(not_configured()));
@@ -1351,7 +1361,7 @@ async fn submit_with_issuer(
             .map_err(|detail| {
                 BugReportError::Api(ApiError::with_status(StatusCode::BAD_GATEWAY, detail))
             })?;
-        return Ok((StatusCode::CREATED, Json(BugReportResponse { issue_url })).into_response());
+        return Ok(SubmitOutcome::Created(issue_url));
     }
 
     let mut connection = db::checkout(state).await?;
@@ -1372,7 +1382,9 @@ async fn submit_with_issuer(
             None => Utc::now() + chrono::Duration::seconds(WINDOW_SECONDS),
         };
         let retry = retry_after_seconds(resets_at, Utc::now());
-        return Ok(rate_limit_response(retry, resets_at));
+        return Ok(SubmitOutcome::RateLimited(rate_limit_response(
+            retry, resets_at,
+        )));
     }
     let issue_url = match issuer(settings, title, body, labels).await {
         Ok(url) => url,
@@ -1387,54 +1399,18 @@ async fn submit_with_issuer(
     let submitted_at_seconds = Utc::now().timestamp_micros() as f64 / 1_000_000.0;
     record_success(&tx, user_id, submitted_at_seconds).await?;
     tx.commit().await.map_err(db::query_error)?;
-    Ok((StatusCode::CREATED, Json(BugReportResponse { issue_url })).into_response())
+    Ok(SubmitOutcome::Created(issue_url))
 }
 
-/// Same create flow as the axum handler with an explicitly injected issuer.
-///
-/// Production [`create`] always passes the real HTTPS GitHub issuer. Tests
-/// pass an in-process fake so no network request is ever made while still
-/// exercising parsing, validation, rate limiting and transaction semantics.
-async fn create_with_issuer(
-    state: Arc<AppState>,
-    user_id: i32,
-    body: Bytes,
-    issuer: &GithubIssuer<'_>,
-) -> Result<Response, BugReportError> {
-    let environment = state.environment;
-    let request = parse_request(&body).map_err(|e| e.sanitized_for(environment))?;
-    let (username, is_admin) = load_user(&state, user_id)
-        .await
-        .map_err(|e| BugReportError::from(e).sanitized_for(environment))?;
-    let settings = github_settings();
-    submit_with_issuer(
-        &state, user_id, username, is_admin, request, settings, issuer,
-    )
-    .await
-    .map_err(|e| e.sanitized_for(environment))
-}
-
-/// `POST /api/bug-reports/` and `POST /api/v1/bug-reports/`.
-///
-/// Wire parity with the retired Python `create_bug_report`: same method/path,
-/// 201 on success, 422 validation, 503 unconfigured, 429 rate-limit with
-/// headers, 502 GitHub failures. Validation detail arrays are exposed only in
-/// non-production; production returns `{"detail":"Validation failed"}`.
-pub async fn create(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: Bytes,
-) -> Result<Response, BugReportError> {
-    // The issuer resolves through the app's outbound seam (#5339): production
-    // uses the real HTTPS GitHub client, test-configured apps hold a recording
-    // fake. The `GithubIssuer` closure shape is unchanged so focused tests can
-    // still inject their own issuer through `create_with_issuer`.
+/// The issuer resolves through the app's outbound seam (#5339): production
+/// uses the real HTTPS GitHub client, test-configured apps hold a recording
+/// fake. The `GithubIssuer` closure shape is unchanged so focused tests can
+/// still inject their own issuer through the `*_with_issuer` helpers.
+pub(crate) fn production_issuer(
+    state: &Arc<AppState>,
+) -> impl Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + '_ {
     let outbound = state.outbound.clone();
-    let issuer = move |settings: GithubSettings,
-                       title: String,
-                       body: String,
-                       labels: Vec<String>|
-          -> GithubFuture {
+    move |settings, title, body, labels| {
         Box::pin(create_github_issue(
             outbound.clone(),
             settings,
@@ -1442,110 +1418,39 @@ pub async fn create(
             body,
             labels,
         ))
-    };
-    create_with_issuer(state, user.id(), body, &issuer).await
-}
-
-/// Documentation-only operation for the mounted unversioned create.
-#[utoipa::path(
-    post,
-    path = "/api/bug-reports/",
-    tag = "bug-reports",
-    request_body = BugReportCreate,
-    responses(
-        (status = 201, description = "GitHub issue created", body = BugReportResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
-        (status = 429, description = "Non-admin GitHub issue rate limit reached"),
-        (status = 502, description = "GitHub issue creation failed"),
-        (status = 503, description = "GitHub integration not configured")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_documentation() {}
-
-/// Documentation-only operation for the mounted versioned create.
-#[utoipa::path(
-    post,
-    path = "/api/v1/bug-reports/",
-    tag = "bug-reports",
-    request_body = BugReportCreate,
-    responses(
-        (status = 201, description = "GitHub issue created", body = BugReportResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
-        (status = 429, description = "Non-admin GitHub issue rate limit reached"),
-        (status = 502, description = "GitHub issue creation failed"),
-        (status = 503, description = "GitHub integration not configured")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_v1_documentation() {}
-
-/// OpenAPI document for the bug-report same-path surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(create_documentation, create_v1_documentation),
-    components(schemas(
-        ReportType,
-        DiagnosticScreen,
-        DiagnosticViewport,
-        DiagnosticScroll,
-        DiagnosticPerformance,
-        DiagnosticError,
-        BugReportDiagnostics,
-        BugReportCreate,
-        BugReportResponse
-    )),
-    modifiers(&BugReportsSecurityAddon)
-)]
-pub struct BugReportsApi;
-
-struct BugReportsSecurityAddon;
-
-impl utoipa::Modify for BugReportsSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::{
+        auth::AuthenticatedUser,
+        bug_reports_create::{create, create_with_issuer},
+    };
+    use axum::{body::Bytes, extract::State};
     use chrono::TimeZone;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Mutex,
     };
-    use utoipa::OpenApi;
 
     /// Records issuer calls so a handler-boundary test can prove the in-process
     /// fake ran and that `create_github_issue` (real network) was never used.
-    struct IssuerProbe {
-        calls: Arc<AtomicUsize>,
+    pub(crate) struct IssuerProbe {
+        pub(crate) calls: Arc<AtomicUsize>,
         body: Arc<Mutex<String>>,
     }
 
     impl IssuerProbe {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self {
                 calls: Arc::new(AtomicUsize::new(0)),
                 body: Arc::new(Mutex::new(String::new())),
             }
         }
 
-        fn issuer(
+        pub(crate) fn issuer(
             &self,
             detail: &'static str,
         ) -> impl Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + '_
@@ -2377,7 +2282,7 @@ mod tests {
 
         for (name, body) in cases {
             let error = create_with_issuer(
-                state.clone(),
+                &state,
                 1,
                 Bytes::from(body),
                 &|_: GithubSettings, _: String, _: String, _: Vec<String>| -> GithubFuture {
@@ -2436,31 +2341,15 @@ mod tests {
         assert!(!blank.is_configured());
     }
 
-    #[test]
-    fn bug_reports_openapi_covers_both_same_paths() {
-        let document = serde_json::to_value(BugReportsApi::openapi()).expect("openapi");
-        let paths = document["paths"].as_object().expect("paths");
-        assert!(paths.contains_key("/api/bug-reports/"));
-        assert!(paths.contains_key("/api/v1/bug-reports/"));
-        for path in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
-            let operation = &document["paths"][path]["post"];
-            assert!(operation["operationId"].is_string());
-            assert!(operation["responses"]["201"].as_object().is_some());
-            assert!(operation["security"].is_array());
-        }
-        assert!(document["components"]["schemas"]["BugReportCreate"].is_object());
-        assert!(document["components"]["schemas"]["BugReportResponse"].is_object());
-    }
-
     /// Set configured GitHub env vars for the current test process, restoring
     /// any previous values on drop so parallel test threads observe the
     /// original environment.
-    struct TempGitHubEnv {
+    pub(crate) struct TempGitHubEnv {
         previous: Vec<(&'static str, Option<String>)>,
     }
 
     impl TempGitHubEnv {
-        fn install() -> Self {
+        pub(crate) fn install() -> Self {
             let values: Vec<(&'static str, &str)> = vec![
                 ("GITHUB_TOKEN", "synthetic-test-token"),
                 ("GITHUB_REPO_OWNER", "comic-pile-test"),
@@ -2581,7 +2470,7 @@ mod tests {
         let _env = TempGitHubEnv::install();
         let probe = IssuerProbe::new();
         let error = create_with_issuer(
-            state.clone(),
+            &state,
             1102,
             Bytes::from(
                 br#"{"title":"Bug","description":"Details","diagnostics":{"timestamp":"t","url":"u","userAgent":"a","screen":{"width":"5","height":true,"pixelRatio":"2.5"},"viewport":{"width":3.0,"height":"4"},"scroll":{"x":"0","y":5.0},"performance":{"domContentLoaded":"2","loadComplete":true},"errors":[]}}"#
@@ -2625,7 +2514,11 @@ mod tests {
         })
         .unwrap();
         let app = router(Arc::new(AppState::new(config).unwrap()));
-        for uri in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
+        for uri in [
+            "/api/bug-reports/",
+            "/api/v1/bug-reports/",
+            "/api/v2/bugReports",
+        ] {
             let response = app
                 .clone()
                 .oneshot(
