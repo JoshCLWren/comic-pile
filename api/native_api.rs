@@ -766,6 +766,12 @@ mod tests {
             ("GET", "/api/roll/events/9/recommendation-explanation"),
             ("POST", "/api/v1/threads/"),
             ("POST", "/api/v1/threads/check-duplicates"),
+            // #5934: the legacy Thread exclude/restore/reactivate writers are
+            // retired in favour of the v2 queue-exclusion and reactivate
+            // resources. They must terminate at the native JSON 404.
+            ("POST", "/api/v1/threads/21/exclude"),
+            ("POST", "/api/v1/threads/21/restore"),
+            ("POST", "/api/v1/threads/reactivate"),
             ("POST", "/api/v1/threads/groups:batch"),
             ("PUT", "/api/v1/threads/21"),
             ("DELETE", "/api/v1/threads/21"),
