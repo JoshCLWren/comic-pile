@@ -4,20 +4,27 @@ import LazyDice3D from '../components/LazyDice3D'
 
 const pending = new Promise<never>(() => {})
 
+// Resolve by default so the existing lazy-load assertion still covers the real
+// child; tests that need the Suspense fallback flip this flag.
+let diceSuspends = false
+
 vi.mock('../components/Dice3D', () => ({
   default: () => {
-    throw pending
+    if (diceSuspends) throw pending
+    return <div data-testid="dice-3d" />
   },
 }))
 
 it('renders lazy dice component', async () => {
+  diceSuspends = false
   render(<LazyDice3D sides={6} value={1} />)
-  expect(await screen.findByTestId('lazy-dice-fallback')).toBeInTheDocument()
+  expect(await screen.findByTestId('dice-3d')).toBeInTheDocument()
 })
 
-it('keeps the suspense fallback transparent outside the die silhouette', () => {
+it('keeps the suspense fallback transparent outside the die silhouette', async () => {
+  diceSuspends = true
   render(<LazyDice3D sides={6} value={1} />)
-  const fallback = screen.getByTestId('lazy-dice-fallback')
+  const fallback = await screen.findByTestId('lazy-dice-fallback')
   const ring = screen.getByTestId('lazy-dice-fallback-ring')
 
   // A filled disc used to paint a dark shape outside the die silhouette while
