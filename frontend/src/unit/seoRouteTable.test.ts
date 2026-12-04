@@ -44,7 +44,7 @@ describe('canonical route indexability table', () => {
   })
 
   test('retired redirect sources stay non-indexable', () => {
-    for (const path of ['/rate', '/analytics', '/help', '/threads/42']) {
+    for (const path of ['/rate', '/analytics', '/help', '/identity-inbox', '/threads/42']) {
       expect(matchRouteSeo(path).visibility).toBe('public-noindex')
     }
   })
@@ -89,12 +89,8 @@ describe('canonical route indexability table', () => {
     expect(matchRouteSeo('/creators/creator%3A7').pattern).toBe('/creators/:creatorKey')
   })
 
-  test('retired Identity Inbox has no explicit SEO entry', () => {
-    expect(ROUTE_SEO_TABLE.some(entry => entry.pattern === '/identity-inbox')).toBe(false)
-  })
-
   test('unknown paths safely default to private', () => {
-    for (const path of ['/identity-inbox', '/definitely-not-a-route', '/admin', '/.env', '/api/docs']) {
+    for (const path of ['/definitely-not-a-route', '/admin', '/.env', '/api/docs']) {
       const entry = matchRouteSeo(path)
       expect(entry.visibility).toBe('private')
       expect(entry.canonicalPath).toBeNull()

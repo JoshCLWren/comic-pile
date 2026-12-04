@@ -50,6 +50,7 @@ describe('sitemap generation regression', () => {
       '/rate',
       '/analytics',
       '/help',
+      '/identity-inbox',
     ]
 
     for (const path of publicNoindexPaths) {
@@ -123,6 +124,7 @@ describe('sitemap generation regression', () => {
       '/analytics',
       '/roll',
       '/help',
+      '/identity-inbox',
       '/queue',
       '/thread/:id',
       '/threads/:id',
