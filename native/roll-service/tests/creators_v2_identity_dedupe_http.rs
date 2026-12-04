@@ -183,6 +183,18 @@ async fn identity_with_credits(conn: &Conn, external_id: &str, credits: Value) -
     .get(0)
 }
 
+async fn series_identity(conn: &Conn, external_id: &str) -> i32 {
+    conn.query_one(
+        "INSERT INTO external_identities \
+         (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+         VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) RETURNING id",
+        &[&external_id],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
 async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \

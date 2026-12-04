@@ -63,6 +63,7 @@ pub(crate) async fn load_dedupe(
                    JOIN external_identities e ON e.id = m.external_identity_id
                    JOIN live l ON l.id = m.issue_id::bigint
                    WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
+                         AND e.entity_type = 'issue'
                    GROUP BY m.issue_id),
                groups AS (
                    SELECT l.id, COALESCE(i.identity_id, -l.id) AS grp
@@ -123,6 +124,7 @@ pub(crate) fn apply(
             a.external_id
                 .cmp(&b.external_id)
                 .then(a.roles.cmp(&b.roles))
+                .then(a.display_name.cmp(&b.display_name))
         });
         values.dedup_by(|a, b| a.external_id == b.external_id && a.roles == b.roles);
     }
@@ -176,6 +178,7 @@ pub(crate) async fn load_coverage(
               FROM issue_external_identity_mappings m
               JOIN external_identities e ON e.id = m.external_identity_id
               WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
+                    AND e.entity_type = 'issue'
                     AND m.issue_id IN (SELECT id::integer FROM live)
               GROUP BY m.issue_id),
           groups AS (
