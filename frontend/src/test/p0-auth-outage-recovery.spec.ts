@@ -109,6 +109,10 @@ test.describe('Auth Outage Recovery', () => {
     mockApi,
   }) => {
     let refreshCalls = 0
+    page.on('pageerror', e => console.log('PAGEERROR:', e.message))
+    page.on('console', m => { if (m.type() === 'error') console.log('CONSOLE:', m.text().slice(0, 500)) })
+    page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url()) })
+    page.on('requestfailed', r => console.log('REQFAIL', r.url(), r.failure()?.errorText))
     page.on('request', request => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/auth/refresh') refreshCalls += 1
     })
