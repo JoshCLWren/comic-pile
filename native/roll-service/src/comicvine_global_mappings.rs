@@ -365,16 +365,13 @@ pub async fn register_issue(
     let row = tx
         .query_opt(
             "SELECT t.title, i.issue_number, \
-                    (SELECT e.metadata_json ->> 'volume_year' \
-                       FROM thread_external_series_mappings sm \
-                       JOIN external_identities e ON e.id = sm.external_identity_id \
-                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1), \
-                    (SELECT e.metadata_json ->> 'publisher' \
-                       FROM thread_external_series_mappings sm \
-                       JOIN external_identities e ON e.id = sm.external_identity_id \
-                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1) \
-             FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
-            &[&issue_id],
+                    shared.metadata_json ->> 'volume_year', \
+                    shared.metadata_json ->> 'publisher' \
+             FROM issues i \
+             JOIN threads t ON t.id = i.thread_id \
+             JOIN external_identities shared ON shared.id = $2 \
+             WHERE i.id = $1",
+            &[&issue_id, &identity_id],
         )
         .await
         .map_err(db::query_error)?;
@@ -411,12 +408,20 @@ pub async fn register_issue(
 /// Register a confirmed series import in the global authority (#6201).
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
+    volume_year: Option<&str>,
+    publisher: Option<&str>,
 ) -> Result<(), ApiError> {
     let external_id = volume_id.to_string();
-    let provenance = serde_json::json!({"source": "comicvine_series_import"});
+    let provenance = serde_json::json!({
+        "source": "comicvine_series_import",
+        "series_name": series_name,
+        "volume_year": volume_year,
+        "publisher": publisher,
+    });
     let canonical = ensure_for_identity(
         tx,
         Scope::Series,
@@ -426,10 +431,28 @@ pub async fn register_series(
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+    // A title alone is not an identity: without both edition dimensions no
+    // alias is minted, so distinct volumes/runs sharing a title never collapse.
+    let (Some(year), Some(publisher)) = (
+        volume_year.filter(|value| !value.trim().is_empty()),
+        publisher.filter(|value| !value.trim().is_empty()),
+    ) else {
+        return Ok(());
+    };
+    let alias = alias_key(Scope::Series, series_name, Some(year), Some(publisher), None);
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
-            return Ok(());
+            // Keep the effective mapping; retain the competing evidence for
+            // an authorized resolver instead of silently dropping it.
+            return record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                user_id,
+            )
+            .await;
         }
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await

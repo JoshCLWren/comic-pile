@@ -2143,6 +2143,41 @@ pub async fn import_series(
             return Err(unprocessable("Invalid reading order anchor"));
         }
     }
+    let volume_id = request.comicvine_volume_id;
+    let external_volume_id = volume_id.to_string();
+
+    // #6201: the global mapping authority is the read source of truth. Resolve
+    // it before the provider lookup so a reader importing an already-confirmed
+    // volume reuses the shared identity and its cached metadata.
+    let (mut connection, shared) = {
+        let connection = db::checkout(&state).await?;
+        let tx = connection.transaction().await.map_err(db::query_error)?;
+        let shared = global_mappings::resolve_shared_identity(
+            &tx,
+            global_mappings::Scope::Series,
+            &external_volume_id,
+            None,
+        )
+        .await?;
+        tx.commit().await.map_err(db::query_error)?;
+        (connection, shared)
+    };
+    let cached_name = shared.as_ref().and_then(|found| {
+        found
+            .metadata
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .map(str::to_owned)
+    });
+    let cached_year = shared.as_ref().and_then(|found| {
+        python_str(found.metadata.get("start_year"))
+            .or_else(|| coerce_provider_int(found.metadata.get("start_year")).map(|y| y.to_string()))
+    });
+    let cached_publisher = shared
+        .as_ref()
+        .and_then(|found| publisher_name(found.metadata.get("publisher")));
+
     let Some(key) = provider_key() else {
         return Err(series_import_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -2150,44 +2185,51 @@ pub async fn import_series(
             "ComicVine is not configured on this server",
         ));
     };
-    let volume_id = request.comicvine_volume_id;
-    let volume = state
-        .comicvine_limits
-        .call_fresh(
-            &state.outbound,
-            &format!("volume/4050-{volume_id}"),
-            "",
-            &key,
-        )
-        .await
-        .map_err(|failure| {
-            series_import_error(
+    let (series_name, volume_year, publisher) = if let Some(name) = cached_name {
+        (name, cached_year, cached_publisher)
+    } else {
+        let volume = state
+            .comicvine_limits
+            .call_fresh(
+                &state.outbound,
+                &format!("volume/4050-{volume_id}"),
+                "",
+                &key,
+            )
+            .await
+            .map_err(|failure| {
+                series_import_error(
+                    StatusCode::BAD_GATEWAY,
+                    "provider_failure",
+                    format!(
+                        "Failed to fetch ComicVine series: {}",
+                        provider_failure_name(&failure)
+                    ),
+                )
+            })?;
+        let Some(volume_data) = volume.get("results").filter(|value| value.is_object()) else {
+            return Err(series_import_error(
                 StatusCode::BAD_GATEWAY,
                 "provider_failure",
-                format!(
-                    "Failed to fetch ComicVine series: {}",
-                    provider_failure_name(&failure)
-                ),
-            )
-        })?;
-    let Some(volume_data) = volume.get("results").filter(|value| value.is_object()) else {
-        return Err(series_import_error(
-            StatusCode::BAD_GATEWAY,
-            "provider_failure",
-            "ComicVine series response did not contain valid data",
-        ));
-    };
-    let Some(series_name) = volume_data
-        .get("name")
-        .and_then(Value::as_str)
-        .filter(|name| !name.trim().is_empty())
-        .map(str::to_owned)
-    else {
-        return Err(series_import_error(
-            StatusCode::BAD_GATEWAY,
-            "provider_failure",
-            "ComicVine series has no name",
-        ));
+                "ComicVine series response did not contain valid data",
+            ));
+        };
+        let Some(series_name) = volume_data
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .map(str::to_owned)
+        else {
+            return Err(series_import_error(
+                StatusCode::BAD_GATEWAY,
+                "provider_failure",
+                "ComicVine series has no name",
+            ));
+        };
+        let volume_year =
+            coerce_provider_int(volume_data.get("start_year")).map(|year| year.to_string());
+        let publisher = publisher_name(volume_data.get("publisher"));
+        (series_name, volume_year, publisher)
     };
     let rows = provider_roster(&state, volume_id, &key, true)
         .await
@@ -2219,7 +2261,6 @@ pub async fn import_series(
         ));
     }
 
-    let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     // Lock order: queue advisory lock first, then thread/issue row locks.
     crate::queue::lock_queue(&tx, user.id()).await?;
@@ -2227,7 +2268,6 @@ pub async fn import_series(
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
     let user_id = user.id();
-    let external_volume_id = volume_id.to_string();
     let reused_thread_id: Option<i32> = tx
         .query_opt(
             "SELECT t.id FROM thread_external_series_mappings m \
