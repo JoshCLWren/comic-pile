@@ -657,8 +657,6 @@ async fn plan_refuses_unknown_applied_version() {
 //     cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture
 // ---------------------------------------------------------------------------
 
-const FIXTURE_SCHEMA: &str = "../roll-service/tests/fixtures/schema";
-
 fn fixture_path() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../roll-service/tests/fixtures/schema/public_schema.sql")
@@ -666,8 +664,7 @@ fn fixture_path() -> std::path::PathBuf {
 
 fn fixture_v12_path() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(FIXTURE_SCHEMA)
-        .join("public_schema_v12_comicvine_global.sql")
+        .join("../roll-service/tests/fixtures/schema/public_schema_v12_comicvine_global.sql")
 }
 
 fn pg_dump_schema(database_url: &str) -> String {
@@ -930,10 +927,9 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
 fn read_expected_fixture() -> String {
     let mut raw = String::new();
     for path in [fixture_path(), fixture_v12_path()] {
-        let content = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+        raw.push_str(&std::fs::read_to_string(&path).unwrap_or_else(|error| {
             panic!("read schema fixture {}: {error}", path.display())
-        });
-        raw.push_str(&content);
+        }));
     }
     strip_named_not_null_constraints(&raw)
 }
