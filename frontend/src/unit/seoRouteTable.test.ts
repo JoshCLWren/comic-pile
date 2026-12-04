@@ -68,7 +68,6 @@ describe('canonical route indexability table', () => {
       '/continuity-plans/7/edit',
       '/whats-new',
       '/glossary',
-      '/identity-inbox',
       '/search',
       '/settings',
       '/more',
@@ -90,8 +89,12 @@ describe('canonical route indexability table', () => {
     expect(matchRouteSeo('/creators/creator%3A7').pattern).toBe('/creators/:creatorKey')
   })
 
+  test('retired Identity Inbox has no explicit SEO entry', () => {
+    expect(ROUTE_SEO_TABLE.some(entry => entry.pattern === '/identity-inbox')).toBe(false)
+  })
+
   test('unknown paths safely default to private', () => {
-    for (const path of ['/definitely-not-a-route', '/admin', '/.env', '/api/docs']) {
+    for (const path of ['/identity-inbox', '/definitely-not-a-route', '/admin', '/.env', '/api/docs']) {
       const entry = matchRouteSeo(path)
       expect(entry.visibility).toBe('private')
       expect(entry.canonicalPath).toBeNull()
