@@ -51,8 +51,8 @@ use tokio_postgres::Transaction;
 
 // The ComicVine mapping authority and its focused parsing tests live under
 // this resource module so the crate root stays at its file-size ratchet cap.
-pub mod global_mappings;
 pub(crate) mod comicvine_v2_parsing;
+pub mod global_mappings;
 
 /// Server deadline for the roster-backed reads (series issues and volume
 /// resolve). A roster costs one first page plus `ceil((pages - 1) / 4)` waves

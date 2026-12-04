@@ -977,15 +977,16 @@ pub(crate) async fn hydrate_confirmed_identity_inline_for(
                 return MetadataHydration::of(Outcome::PersistFailed);
             }
         };
-        let (identity_id, external_id, cached) =
-            match classify_lookup(confirmed_identity_for_issue(&conn, user_id, issue_id, expected_external_id).await) {
-                Ok(Some(found)) => found,
-                Ok(None) => return MetadataHydration::of(Outcome::NotConfirmed),
-                Err(failure) => {
-                    log_provider_failure("inline_identity_lookup", failure);
-                    return MetadataHydration::from(&failure);
-                }
-            };
+        let (identity_id, external_id, cached) = match classify_lookup(
+            confirmed_identity_for_issue(&conn, user_id, issue_id, expected_external_id).await,
+        ) {
+            Ok(Some(found)) => found,
+            Ok(None) => return MetadataHydration::of(Outcome::NotConfirmed),
+            Err(failure) => {
+                log_provider_failure("inline_identity_lookup", failure);
+                return MetadataHydration::from(&failure);
+            }
+        };
         // The response is about the identity the mutation committed. If the
         // issue was remapped before this lookup, nothing here may be reported
         // or written as that identity's result.

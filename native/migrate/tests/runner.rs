@@ -924,9 +924,8 @@ fn read_expected_fixture() -> String {
         .join("../roll-service/tests/fixtures/schema/v12_comicvine_global_mappings.sql");
     let mut raw = String::new();
     for path in [fixture_path(), v12] {
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-            panic!("read schema fixture {}: {error}", path.display())
-        });
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read schema fixture {}: {error}", path.display()));
         raw.push_str(&text);
     }
     strip_named_not_null_constraints(&raw)

@@ -342,3 +342,4 @@ async fn groups_batch_maps_threads_to_groups_in_request_order() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
