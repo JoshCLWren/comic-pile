@@ -1,0 +1,74 @@
+{
+  "family": "global-cbl",
+  "owned_path_patterns": [
+    "^/api/v2/cbl/definitions(?:/.*)?$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 6202,
+    "consumers": []
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/cbl/definitions",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cbl/definitions$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6202
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/cbl/definitions/{definition_key}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cbl/definitions/[^/]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6202
+    },
+    {
+      "bucket": "operations",
+      "method": "PATCH",
+      "path": "/api/v2/cbl/definitions/{definition_key}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cbl/definitions/[^/]+$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6202
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/cbl/definitions/{definition_key}/adoption",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cbl/definitions/[^/]+/adoption$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6202
+    },
+    {
+      "bucket": "operations",
+      "method": "DELETE",
+      "path": "/api/v2/cbl/definitions/{definition_key}/adoption",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cbl/definitions/[^/]+/adoption$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6202
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/cbl/definitions/{definition_key}/reconciliation",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cbl/definitions/[^/]+/reconciliation$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6202
+    }
+  ]
+}

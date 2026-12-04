@@ -429,6 +429,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
+        // #6202: global canonical CBL definitions and personal adoptions.
+        .merge_from(crate::global_cbl_api::GlobalCblApi::openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
         .merge_from(crate::reading_orders::ReadingOrdersApi::openapi())

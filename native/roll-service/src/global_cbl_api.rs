@@ -2,7 +2,8 @@
 
 use crate::{
     auth::AuthenticatedUser, global_cbl::{
-        GlobalCblDefinition, GlobalCblDefinitionEdit, GlobalCblReconciliation, GlobalCblSummary,
+        GlobalCblDefinition, GlobalCblDefinitionEdit, GlobalCblEntry, GlobalCblEntryWrite,
+        GlobalCblReconciliation, GlobalCblSummary,
     }, global_cbl_domain, AppState, ApiError,
 };
 use axum::{
@@ -85,6 +86,45 @@ pub fn edit_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn reconciliation_documentation() {}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        list_documentation,
+        get_documentation,
+        adopt_documentation,
+        remove_adoption_documentation,
+        edit_documentation,
+        reconciliation_documentation
+    ),
+    components(schemas(
+        GlobalCblEntry,
+        GlobalCblDefinition,
+        GlobalCblSummary,
+        GlobalCblReconciliation,
+        GlobalCblEntryWrite,
+        GlobalCblDefinitionEdit
+    )),
+    modifiers(&GlobalCblSecurityAddon)
+)]
+pub(crate) struct GlobalCblApi;
+
+struct GlobalCblSecurityAddon;
+
+impl utoipa::Modify for GlobalCblSecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "HTTPBearer",
+                utoipa::openapi::security::SecurityScheme::Http(
+                    utoipa::openapi::security::Http::new(
+                        utoipa::openapi::security::HttpAuthScheme::Bearer,
+                    ),
+                ),
+            );
+        }
+    }
+}
 
 /// `GET /api/v2/cbl/definitions`
 pub async fn list_definitions_handler(

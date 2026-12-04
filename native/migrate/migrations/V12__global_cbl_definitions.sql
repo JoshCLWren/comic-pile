@@ -226,6 +226,13 @@ BEGIN
            ), '[]'::jsonb),
            e.gate, e.skipped
     FROM global_cbl_legacy_fingerprints f
+    JOIN (
+        SELECT list_id, row_number() OVER (
+            PARTITION BY definition_key
+            ORDER BY CASE WHEN user_id = 1 THEN 0 ELSE 1 END, list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints
+    ) picks ON picks.list_id = f.list_id AND picks.chosen = 1
     JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
     JOIN public.custom_cbl_lists l ON l.id = f.list_id
     JOIN public.custom_cbl_entries e ON e.list_id = l.id
