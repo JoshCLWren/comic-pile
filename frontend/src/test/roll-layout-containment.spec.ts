@@ -108,6 +108,8 @@ async function enterRatingView(page: Page): Promise<void> {
   await installRatingRoutes(page)
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
+  await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
+  await page.getByText(THREAD_TITLE, { exact: true }).first().click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId('rating-actions')).toBeVisible()
   await expect(page.getByTestId('comic-cover')).toBeVisible()

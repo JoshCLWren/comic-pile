@@ -146,6 +146,8 @@ async function enterRatingViewWithLongArc(page: Page): Promise<void> {
   await installRatingRoutes(page)
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
+  await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
+  await page.getByText('Story Arc Thread').first().click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId('rating-actions')).toBeVisible()
   // The Story Arcs disclosure auto-expands once ComicVine intelligence loads.
