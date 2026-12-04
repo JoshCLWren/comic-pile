@@ -953,9 +953,6 @@ fn read_expected_fixture() -> String {
                 path.display()
             )
         });
-        if !raw.is_empty() && !raw.ends_with('\n') {
-            raw.push('\n');
-        }
         raw.push_str(&chunk);
     }
     strip_named_not_null_constraints(&raw)
