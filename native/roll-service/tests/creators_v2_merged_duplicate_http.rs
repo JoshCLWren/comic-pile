@@ -263,6 +263,15 @@ fn issue_ids(body: &Value, key: &str) -> Vec<i64> {
         .collect()
 }
 
+fn row_titles(body: &Value, key: &str) -> Vec<String> {
+    body[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["thread_title"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 fn series_titles(body: &Value) -> Vec<String> {
     body["series_groups"]
         .as_array()
@@ -312,11 +321,15 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
         issue_ids(&before, "read_unrated_issues"),
         vec![duplicate as i64]
     );
-    let titles_before = series_titles(&before);
-    assert!(titles_before.iter().any(|t| t == "X-Men Unlimited"));
-    assert!(titles_before
-        .iter()
-        .any(|t| t == "X-Men Unlimited (Vol. 1) (1993 - 2003)"));
+    let rated_titles_before = row_titles(&before, "rated_issues");
+    assert!(
+        rated_titles_before.iter().any(|t| t == "X-Men Unlimited"),
+        "{rated_titles_before:?}"
+    );
+    assert_eq!(
+        row_titles(&before, "read_unrated_issues"),
+        vec!["X-Men Unlimited (Vol. 1) (1993 - 2003)"]
+    );
 
     merge_into(&conn, duplicate, canonical).await;
 
@@ -334,6 +347,11 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     assert_eq!(after["summary"]["read_unrated_count"], 0, "{after:?}");
     assert_eq!(after["coverage"]["rated_issues_total"], 2);
     assert_eq!(after["coverage"]["read_unrated_issues_total"], 0);
+    let rated_titles = row_titles(&after, "rated_issues");
+    assert!(
+        rated_titles.iter().any(|t| t == "X-Men Unlimited"),
+        "{rated_titles:?}"
+    );
     let titles = series_titles(&after);
     assert!(titles.iter().any(|t| t == "X-Men Unlimited"));
     assert!(titles.iter().any(|t| t == "Uncanny X-Men"));
