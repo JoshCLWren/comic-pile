@@ -1,10 +1,16 @@
-//! Same-path Rust cutover for the bug-report family (#4852, parent #4335).
+//! Bug-report family: same-path Rust cutover plus the canonical v2 Create.
 //!
 //! Serves the retired Python `app/api/bug_report.py` wire contract at the
 //! same HTTP methods and exact paths (`POST /api/bug-reports/` and
 //! `POST /api/v1/bug-reports/`); only the implementation moved from Python
-//! FastAPI to the native Roll binary (Python handler deleted in #5162). No
-//! frontend URL changes.
+//! FastAPI to the native Roll binary (Python handler deleted in #5162).
+//!
+//! The browser now uses the canonical AIP-133 Create `POST /api/v2/bugReports`
+//! (#5718), which shares the validated submit flow and returns the created
+//! resource with a stable AIP-122 `name`/`id`. No `Location` header is emitted
+//! because no Get method exists for this collection. The old paths stay
+//! mounted until authenticated production proof allows retiring them; they
+//! are not a v2 alias.
 //!
 //! Parity with the retired Python oracle (`app/api/bug_report.py` +
 //! `app/services/github_issue_rate_limit.py`, since removed; the shared
@@ -57,6 +63,7 @@ use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use tokio_postgres::Transaction;
+use utoipa::OpenApi;
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_DESCRIPTION_CHARS: usize = 2000;
@@ -180,6 +187,68 @@ impl ReportType {
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct BugReportResponse {
     pub issue_url: String,
+}
+
+/// AIP-133 Create response for `POST /api/v2/bugReports` (#5718).
+///
+/// The created GitHub issue is the resource: `id` is its stable issue number
+/// and `name` is the AIP-122 collection-qualified resource name. `issue_url`
+/// remains on the wire so the feedback UI and downstream issue/email behavior
+/// keep working unchanged.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct BugReportV2Response {
+    /// AIP-122 resource name, `bugReports/<issue number>`.
+    pub name: String,
+    /// Stable resource id: the GitHub issue number.
+    pub id: String,
+    /// HTML URL of the created GitHub issue (retained from the v1 contract).
+    pub issue_url: String,
+}
+
+/// Outcome of the shared submit flow: either the created issue URL or the
+/// rate-limit response (which carries `Retry-After` / `X-RateLimit-Reset`).
+enum SubmitOutcome {
+    Created(String),
+    RateLimited(Response),
+}
+
+/// Derive the stable AIP-122 resource name and id from a GitHub issue URL.
+///
+/// GitHub issue HTML URLs end in `/issues/{number}`; that number is the stable
+/// identifier for the created bug report. A payload without a numeric issue
+/// segment is rejected as an invalid provider response so no fabricated
+/// resource name is ever published.
+fn issue_resource(issue_url: &str) -> Result<(String, String), BugReportError> {
+    let segment = issue_url
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
+    if !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit()) {
+        Ok((segment.to_string(), format!("bugReports/{segment}")))
+    } else {
+        Err(BugReportError::Api(ApiError::with_status(
+            StatusCode::BAD_GATEWAY,
+            "Failed to create GitHub issue: invalid provider payload".to_string(),
+        )))
+    }
+}
+
+/// Build the AIP-133 `201 Created` response for the v2 collection.
+///
+/// No `Location` header is emitted: this collection has no Get method, so a
+/// dereferenceable member URL does not exist.
+fn created_v2_response(issue_url: &str) -> Result<Response, BugReportError> {
+    let (id, name) = issue_resource(issue_url)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(BugReportV2Response {
+            name,
+            id,
+            issue_url: issue_url.to_string(),
+        }),
+    )
+        .into_response())
 }
 
 /// Error for the bug-report handler.
