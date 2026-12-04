@@ -128,7 +128,7 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
         .await
         .unwrap();
     let tx = conn.transaction().await.unwrap();
-    register_series(&tx, 9, 100, "Saga").await.unwrap();
+    register_series(&tx, 2, 9, 100, "Saga").await.unwrap();
     let owner = tx
         .query_opt(
             comicpile_roll_service::comicvine_resolution::STATUS_SQL,

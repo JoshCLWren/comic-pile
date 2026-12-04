@@ -360,8 +360,13 @@ pub async fn register_issue(
 }
 
 /// Register a confirmed series import in the global authority (#6201).
+/// The personal mapping written by the import stays owner-scoped and effective;
+/// this only records the shared decision and its edition-aware alias. Stronger
+/// authority is never downgraded; competing confirmations are retained as
+/// conflicts instead of silently remapping the canonical identity.
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
@@ -377,10 +382,48 @@ pub async fn register_series(
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+    let volume_year_and_publisher = tx
+        .query_opt(
+            "SELECT COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year') \
+                        AS volume_year, \
+                    e.metadata_json ->> 'publisher' AS publisher \
+             FROM public.external_identities e \
+             WHERE e.id = $1",
+            &[&identity_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(row) = volume_year_and_publisher else {
+        // Without edition metadata an alias cannot be minted safely; the
+        // canonical identity alone stays registered without a local alias.
+        return Ok(());
+    };
+    let volume_year: Option<String> = row.get(0);
+    let publisher: Option<String> = row.get(1);
+    if volume_year.is_none() && publisher.is_none() {
+        // Never mint a bare-title alias: distinct editions must not collapse.
+        return Ok(());
+    }
+    let alias = alias_key(
+        Scope::Series,
+        series_name,
+        volume_year.as_deref(),
+        publisher.as_deref(),
+        None,
+    );
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
-            return Ok(());
+            // Keep the existing effective mapping; retain the competing
+            // confirmation as unresolved conflict evidence.
+            return record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                user_id,
+            )
+            .await;
         }
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await
