@@ -693,11 +693,12 @@ mod tests {
             .keys()
             .filter(|path| path.contains("identity-inbox") || path.contains("identity_inbox"))
             .collect();
-        assert!(stray_paths.is_empty(), "retired inbox paths: {stray_paths:?}");
+        assert!(
+            stray_paths.is_empty(),
+            "retired inbox paths: {stray_paths:?}"
+        );
 
-        let schemas = doc["components"]["schemas"]
-            .as_object()
-            .expect("schemas");
+        let schemas = doc["components"]["schemas"].as_object().expect("schemas");
         let stray_schemas: Vec<&String> = schemas
             .keys()
             .filter(|name| name.contains("IdentityInbox"))
