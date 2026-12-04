@@ -1873,10 +1873,10 @@ async fn set_pending_and_exclude_do_not_deadlock() {
                 &state,
                 authed(
                     "POST",
-                    &format!("/api/v1/threads/{id}/exclude"),
+                    "/api/v2/queue-exclusions",
                     &token,
                     &csrf,
-                    None,
+                    Some(json!({ "thread_ids": [id] })),
                 ),
             )
             .await
