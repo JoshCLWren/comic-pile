@@ -311,18 +311,9 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     assert_eq!(before["summary"]["ratings_count"], 2, "{before:?}");
     assert_eq!(before["summary"]["read_unrated_count"], 0, "{before:?}");
     let rated_before = issue_ids(&before, "rated_issues");
-    assert!(
-        rated_before.contains(&(canonical as i64)),
-        "{rated_before:?}"
-    );
-    assert!(
-        rated_before.contains(&(distinct as i64)),
-        "{rated_before:?}"
-    );
-    assert!(
-        issue_ids(&before, "read_unrated_issues").is_empty(),
-        "{before:?}"
-    );
+    assert!(rated_before.contains(&(canonical as i64)));
+    assert!(rated_before.contains(&(distinct as i64)));
+    assert!(issue_ids(&before, "read_unrated_issues").is_empty());
     let rated_titles_before = row_titles(&before, "rated_issues");
     assert!(
         rated_titles_before.iter().any(|t| t == "X-Men Unlimited"),
