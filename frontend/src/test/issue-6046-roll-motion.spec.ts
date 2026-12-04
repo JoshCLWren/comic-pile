@@ -11,6 +11,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
+import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 import { test } from './fixtures'
 
 declare global {
@@ -57,8 +58,10 @@ async function installFixtures(
     if (path.endsWith('/roll/dice-command')) {
       // A warm denomination switch is a write to the scoped die state, not a
       // roll command. Mutating the fixture keeps every later read consistent.
-      const body = route.request().postDataJSON() as { die?: number }
-      if (typeof body.die === 'number') options.die = body.die
+      const body: unknown = route.request().postDataJSON()
+      if (isObject(body) && hasProperty(body, 'die') && isNumber(body.die)) {
+        options.die = body.die
+      }
       return route.fulfill({ json: { die: options.die, replayed: false } })
     }
     if (path.endsWith('/roll/die-state')) {
