@@ -286,12 +286,7 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     map_identity(&conn, canonical, shared);
     rate(&conn, user_id, canonical_thread, canonical, 3.0).await;
 
-    let duplicate_thread = thread(
-        &conn,
-        user_id,
-        "X-Men Unlimited (Vol. 1) (1993 - 2003)",
-    )
-    .await;
+    let duplicate_thread = thread(&conn, user_id, "X-Men Unlimited (Vol. 1) (1993 - 2003)").await;
     let duplicate = issue(&conn, duplicate_thread, "21", 1).await;
     map_identity(&conn, duplicate, shared);
 
@@ -305,8 +300,14 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     assert_eq!(before["summary"]["ratings_count"], 2, "{before:?}");
     assert_eq!(before["summary"]["read_unrated_count"], 1, "{before:?}");
     let rated_before = issue_ids(&before, "rated_issues");
-    assert!(rated_before.contains(&(canonical as i64)), "{rated_before:?}");
-    assert!(rated_before.contains(&(distinct as i64)), "{rated_before:?}");
+    assert!(
+        rated_before.contains(&(canonical as i64)),
+        "{rated_before:?}"
+    );
+    assert!(
+        rated_before.contains(&(distinct as i64)),
+        "{rated_before:?}"
+    );
     assert_eq!(
         issue_ids(&before, "read_unrated_issues"),
         vec![duplicate as i64]
@@ -347,13 +348,11 @@ async fn merged_duplicate_is_suppressed_beside_rated_canonical() {
     let scoped = summaries(&state, &token, &csrf).await;
     assert_eq!(scoped["coverage"], after["coverage"], "{scoped:?}");
     assert_eq!(
-        scoped["summaries"][CREATOR_KEY]["ratings_count"],
-        2,
+        scoped["summaries"][CREATOR_KEY]["ratings_count"], 2,
         "{scoped:?}"
     );
     assert_eq!(
-        scoped["summaries"][CREATOR_KEY]["read_unrated_count"],
-        0,
+        scoped["summaries"][CREATOR_KEY]["read_unrated_count"], 0,
         "{scoped:?}"
     );
     let (status, list) = send(&state, get("/api/v2/creators", &token, &csrf)).await;
@@ -378,7 +377,11 @@ async fn unmerged_same_identity_rows_stay_distinct() {
     rate(&conn, user_id, bare_thread, bare, 4.0).await;
 
     let body = detail(&state, &token, &csrf).await;
-    assert_eq!(issue_ids(&body, "rated_issues"), vec![bare as i64], "{body:?}");
+    assert_eq!(
+        issue_ids(&body, "rated_issues"),
+        vec![bare as i64],
+        "{body:?}"
+    );
     assert_eq!(
         issue_ids(&body, "read_unrated_issues"),
         vec![variant as i64],
@@ -388,9 +391,10 @@ async fn unmerged_same_identity_rows_stay_distinct() {
     assert_eq!(body["summary"]["read_unrated_count"], 1);
     let titles = series_titles(&body);
     assert!(titles.iter().any(|t| t == "Supreme"), "{titles:?}");
-    assert!(titles
-        .iter()
-        .any(|t| t == "Supreme (Vol. 1) (1992 - 1998)"), "{titles:?}");
+    assert!(
+        titles.iter().any(|t| t == "Supreme (Vol. 1) (1992 - 1998)"),
+        "{titles:?}"
+    );
 }
 
 /// The read-without-rating edition-conflict audit must not count a suppressed
@@ -420,7 +424,11 @@ async fn merged_peer_is_ignored_by_unrated_edition_conflict_audit() {
     assert_eq!(after["total_count"], 1, "{after:?}");
     let included = after["included_issues"].as_array().unwrap();
     assert_eq!(included.len(), 1, "{after:?}");
-    assert_eq!(included[0]["issue_id"].as_i64(), Some(kept as i64), "{after:?}");
+    assert_eq!(
+        included[0]["issue_id"].as_i64(),
+        Some(kept as i64),
+        "{after:?}"
+    );
     assert_eq!(
         included[0]["missing_rating_cause"], "no_source_rating",
         "{after:?}"
