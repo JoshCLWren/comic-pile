@@ -776,6 +776,7 @@ mod tests {
             ("PUT", "/api/v1/reading-order-groups/7/order"),
             ("POST", "/api/v1/threads/21/exclude"),
             ("POST", "/api/v1/threads/21/restore"),
+            ("POST", "/api/v1/threads/reactivate"),
             ("GET", "/api/v1/metrics"),
         ];
         for (method, uri) in retired {
