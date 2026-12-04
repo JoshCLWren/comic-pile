@@ -90,8 +90,7 @@ describe('canonical query keys', () => {
       'pages',
       {
         search: 'Batman',
-        sort: 'alphabetical',
-        browse: 'all',
+        sort: 'alphabetical', browse: 'all',
         pageToken: 'page-2',
         pageSize: 50,
       },
