@@ -409,24 +409,27 @@ export function createCblSourcesApi(client: HttpClient) {
      *
      * A blank query browses the immediate contents of `folder` (root when
      * omitted). A non-blank query searches names and source paths across the
-     * whole catalog, ignoring folder scope. Pages are one-based and bounded by
-     * the API at 100 items, while `total` and `total_pages` describe the whole
-     * matching set so the browser can page beyond the first 100 sources.
+     * whole catalog, ignoring folder scope. The one-based browser position is
+     * carried as an opaque `page_token`; the API bounds pages at 100 items and
+     * `total`/`total_pages` still describe the whole matching set.
      */
     browse: (options: { folder?: string; query?: string; page?: number; pageSize?: number }) => {
-      const query = options.query?.trim()
-      return client.get<CBLCatalogBrowsePage>('/v1/issue-identity/cbl-sources/browse', {
-        params: {
-          folder: options.folder ?? '',
-          q: query ? query : undefined,
-          page: options.page ?? 1,
-          page_size: options.pageSize,
-        },
-      })
+      const page = options.page ?? 1
+      const pageSize = options.pageSize ?? 50
+      const filter = sourceFilter(options)
+      const params: SourceBrowseParams = {
+        filter,
+        order_by: 'name',
+        page_size: pageSize,
+      }
+      if (page > 1) {
+        params.page_token = encodeSourcePageToken(page, filter, 'name', pageSize)
+      }
+      return client.get<CBLCatalogBrowsePage>(CBL_SOURCES_PATH, { params })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
     detail: (listId: number, options?: { offset?: number; limit?: number }) =>
-      client.get<CBLSourceListDetail>(`/v1/issue-identity/cbl-sources/${listId}`, {
+      client.get<CBLSourceListDetail>(`${CBL_SOURCES_PATH}/${listId}`, {
         params: options,
       }),
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
@@ -434,10 +437,12 @@ export function createCblSourcesApi(client: HttpClient) {
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
     ) =>
-      client.get<CBLComicvineOccurrencePage>(
-        `/v1/issue-identity/cbl-sources/by-comicvine-issue/${encodeURIComponent(comicvineIssueId)}`,
-        { params: options },
-      ),
+      client.get<CBLComicvineOccurrencePage>(CBL_OCCURRENCES_PATH, {
+        params: {
+          filter: `comicvine_issue_id:${comicvineIssueId}`,
+          ...options,
+        },
+      }),
     /** Rank shared sources by distinct coverage and relative order. */
     compare: (comicvineIssueIds: string[], limit = 50) =>
       client.post<CBLSourceComparisonResponse>(
