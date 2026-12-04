@@ -640,6 +640,11 @@ mod tests {
                 "POST",
                 "/api/v2/reading-lists/26/reading-plans/7/adoption-commits",
             ),
+            // #5712: the canonical shared-catalog reads must reach the Rust
+            // handlers instead of the native JSON 404 fallback at this ingress.
+            ("GET", "/api/v2/cblSources?filter=all&page_size=1"),
+            ("GET", "/api/v2/cblSources/26"),
+            ("GET", "/api/v2/cblOccurrences?filter=4000-1"),
         ];
         for (method, uri) in cases {
             let mut router = app();

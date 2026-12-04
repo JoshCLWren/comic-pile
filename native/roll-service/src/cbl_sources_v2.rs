@@ -21,12 +21,12 @@ mod filter;
 #[cfg(test)]
 mod tests;
 
-use filter::{
-    source_cursor, SourceFilter, DEFAULT_PAGE_SIZE, MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
-};
 use axum::{
     extract::{Path, Query, State},
     Json,
+};
+use filter::{
+    source_cursor, SourceFilter, DEFAULT_PAGE_SIZE, MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -106,6 +106,9 @@ pub struct ListCblOccurrencesQuery {
     pub limit: Option<String>,
 }
 
+/// Set-based page query: one count statement and one bounded page statement,
+/// no per-row lookups. The `FILTER` clause yields the full match total and the
+/// whole active catalog total in the same round trip.
 async fn query_source_page(
     conn: &deadpool_postgres::Object,
     filter: &SourceFilter,
@@ -494,4 +497,3 @@ pub fn get_cbl_source_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn list_cbl_occurrences_documentation() {}
-

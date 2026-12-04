@@ -1,5 +1,5 @@
-use super::*;
 use super::filter::*;
+use super::*;
 
 #[cfg(test)]
 mod tests {

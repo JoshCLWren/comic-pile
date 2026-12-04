@@ -1,7 +1,7 @@
 //! Filter, ordering and opaque cursor parsing for the canonical CBL catalog (#5712).
 
-use crate::{cbl_catalog, ApiError};
 use super::{MAX_COMICVINE_ID_LENGTH, MAX_FILTER_LENGTH, MAX_SEARCH_LENGTH};
+use crate::{cbl_catalog, ApiError};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 
@@ -108,7 +108,11 @@ pub(crate) fn parse_bounded_int(
     Ok(parsed)
 }
 
-pub(crate) fn parse_nonnegative_int(field: &str, raw: Option<&str>, default: i64) -> Result<i64, ApiError> {
+pub(crate) fn parse_nonnegative_int(
+    field: &str,
+    raw: Option<&str>,
+    default: i64,
+) -> Result<i64, ApiError> {
     let Some(value) = raw else {
         return Ok(default);
     };
@@ -213,6 +217,3 @@ pub(crate) fn parse_occurrence_filter(raw: Option<&str>) -> Result<String, ApiEr
     }
     Ok(issue_id.to_string())
 }
-
-/// Set-based page query: one count statement and one bounded page statement,
-/// no per-row lookups. The `FILTER` clause yields the full match total and the
