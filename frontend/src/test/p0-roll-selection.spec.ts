@@ -24,6 +24,7 @@ import {
   startRequestLedger,
   waitForRollPageReady,
 } from './helpers'
+import { openRollCandidates } from './rollCandidates'
 
 test.describe('ROLL-001: Roll selection', () => {
   test('die is visible and clickable on the home page', async ({
@@ -58,6 +59,7 @@ test.describe('ROLL-001: Roll selection', () => {
 
     const pool = page.locator('[data-roll-pool]')
     await expect(pool).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await expect(rollPoolThreadByTitle(page, 'Rolled Thread')).toBeVisible()
   })
 
@@ -76,6 +78,7 @@ test.describe('ROLL-001: Roll selection', () => {
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
 
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Rating Target Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })

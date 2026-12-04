@@ -6,7 +6,7 @@
  * projected 3D object's camera frame is checked through the die button stage,
  * and the page must not scroll or hide controls at normal populated sizes.
  */
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures'
 
 const DICE = [2, 4, 6, 8, 10, 12, 20] as const
@@ -206,6 +206,89 @@ async function measure(page: Page): Promise<Geometry> {
   })
 }
 
+type Rgb = [number, number, number]
+
+interface CanvasSamples {
+  background: Rgb
+  corners: Rgb[]
+  paintedRatio: number
+}
+
+/**
+ * Sample the composited die canvas. The page background is opaque, so a
+ * rectangular halo shows up as four corner pixels darker than the page; a
+ * transparent stage keeps every corner at the page background while the centre
+ * still paints the projected solid.
+ */
+async function readCanvasSamples(page: Page, canvas: Locator): Promise<CanvasSamples> {
+  const pngBase64 = (await canvas.screenshot()).toString('base64')
+  return page.evaluate(async (base64): Promise<CanvasSamples> => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${base64}`
+    await image.decode()
+    const surface = document.createElement('canvas')
+    surface.width = image.naturalWidth
+    surface.height = image.naturalHeight
+    const context = surface.getContext('2d')
+    if (!context) throw new Error('Unable to decode the die canvas pixels')
+    context.drawImage(image, 0, 0)
+    const data = context.getImageData(0, 0, surface.width, surface.height).data
+    const backgroundMatch = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(
+      getComputedStyle(document.body).backgroundColor,
+    )
+    const background: Rgb = backgroundMatch
+      ? [Number(backgroundMatch[1]), Number(backgroundMatch[2]), Number(backgroundMatch[3])]
+      : [20, 23, 29]
+    const pixel = (x: number, y: number): Rgb => {
+      const index = (y * surface.width + x) * 4
+      return [data[index], data[index + 1], data[index + 2]]
+    }
+    const corners: Rgb[] = [
+      pixel(0, 0),
+      pixel(surface.width - 1, 0),
+      pixel(0, surface.height - 1),
+      pixel(surface.width - 1, surface.height - 1),
+    ]
+    let sampled = 0
+    let painted = 0
+    for (let y = 0; y < surface.height; y += 4) {
+      for (let x = 0; x < surface.width; x += 4) {
+        sampled += 1
+        const color = pixel(x, y)
+        if (color.some((value, channel) => Math.abs(value - background[channel]) > 14)) {
+          painted += 1
+        }
+      }
+    }
+    return { background, corners, paintedRatio: painted / sampled }
+  }, pngBase64)
+}
+
+/** Sample five real animation frames, including the idle rotation. */
+async function silhouetteSamples(page: Page): Promise<CanvasSamples[]> {
+  const canvas = page.locator('#main-die-3d canvas')
+  await expect(canvas).toBeVisible()
+  const samples: CanvasSamples[] = []
+  for (let frame = 0; frame < 5; frame += 1) {
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    )
+    samples.push(await readCanvasSamples(page, canvas))
+  }
+  return samples
+}
+
+function expectSilhouetteOnly(samples: CanvasSamples[]): void {
+  for (const sample of samples) {
+    for (const corner of sample.corners) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        expect(Math.abs(corner[channel] - sample.background[channel])).toBeLessThanOrEqual(24)
+      }
+    }
+    expect(sample.paintedRatio).toBeGreaterThan(0.08)
+  }
+}
+
 // Representative CSS viewports from #6027, plus the tablet and desktop states
 // that must keep their existing layout.
 const viewports = [
@@ -281,6 +364,55 @@ for (const viewport of viewports) {
   }
 }
 
+test('hero stage keeps only a silhouette shadow on a transparent surround', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await installFixtures(page, selectedDie)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await selectDie(page, 6, selectedDie)
+
+  const styles = await page.evaluate(() => {
+    const surface = (selector: string) => {
+      const element = document.querySelector(selector)
+      if (!element) return null
+      const computed = getComputedStyle(element)
+      return {
+        background: computed.backgroundColor,
+        boxShadow: computed.boxShadow,
+        filter: computed.filter,
+        opacity: computed.opacity,
+        borderRadius: computed.borderRadius,
+      }
+    }
+    return {
+      stage: surface('[data-testid="roll-stage"]'),
+      hero: surface('.roll-die-hero'),
+      button: surface('#main-die-3d'),
+      canvas: surface('.roll-dice-canvas'),
+    }
+  })
+
+  // The retired shared `dice-state-*` treatment painted an opaque rectangular
+  // halo and dimmed the hero at rest. Only the canvas may carry a shadow, and
+  // it must be a silhouette-following drop shadow.
+  for (const layer of [styles.stage, styles.hero, styles.button]) {
+    expect(layer?.background).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+  }
+  expect(styles.button?.boxShadow).toBe('none')
+  expect(styles.button?.filter).toBe('none')
+  expect(styles.button?.opacity).toBe('1')
+  expect(styles.button?.borderRadius).toBe('50%')
+  expect(styles.canvas?.filter).toContain('drop-shadow')
+
+  expectSilhouetteOnly(await silhouetteSamples(page))
+
+  // Warm denomination switch: the replacement solid keeps the transparent
+  // surround instead of inheriting a rectangular layer.
+  await selectDie(page, 20, selectedDie)
+  expectSilhouetteOnly(await silhouetteSamples(page))
+})
+
 test('in-place dynamic viewport resize keeps the cockpit inside the shell', async ({ page }) => {
   const selectedDie = { value: 6 }
   await installFixtures(page, selectedDie)
@@ -305,6 +437,30 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
     const geometry = await measure(page)
+    const debug = await page.evaluate(() => {
+      const root = document.getElementById('root')
+      const overflowing = Array.from(document.querySelectorAll('*'))
+        .map((element) => {
+          const rect = element.getBoundingClientRect()
+          return {
+            tag: element.tagName,
+            cls: typeof (element as HTMLElement).className === 'string' ? (element as HTMLElement).className.slice(0, 90) : '',
+            top: Math.round(rect.top),
+            bottom: Math.round(rect.bottom),
+            height: Math.round(rect.height),
+          }
+        })
+        .filter((entry) => entry.bottom > window.innerHeight + 1)
+        .slice(0, 25)
+      return {
+        innerHeight: window.innerHeight,
+        scrollHeight: root?.scrollHeight ?? 0,
+        scrollWidth: root?.scrollWidth ?? 0,
+        overflowing,
+      }
+    })
+    // eslint-disable-next-line no-console
+    console.log('RESIZE DEBUG', JSON.stringify(debug))
     expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(size.width + 1)
     if (size.height >= 568) {
       expect(geometry.viewport.scrollHeight).toBeLessThanOrEqual(size.height + 1)
