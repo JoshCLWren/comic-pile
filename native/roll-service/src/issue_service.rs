@@ -257,7 +257,7 @@ async fn card(
 ) -> Result<IssueCard, ApiError> {
     // This is the mutated single owned card; the batch path below uses the
     // same fields and mapping precedence for every visible issue group.
-    let cover = crate::issue_cover::cover_sql("x");
+    let cover = crate::issue_cover::cover_sql("x.metadata_json");
     let row = tx
         .query_one(
             &format!(
@@ -316,7 +316,7 @@ pub(crate) async fn cards(
             requested.push(*issue_id);
         }
     }
-    let cover = crate::issue_cover::cover_sql("x");
+    let cover = crate::issue_cover::cover_sql("x.metadata_json");
     let rows = connection
         .query(
             &format!(

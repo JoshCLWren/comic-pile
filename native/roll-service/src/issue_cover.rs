@@ -376,14 +376,14 @@ mod tests {
             Some("https://example.test/raw-primary.jpg")
         );
         assert_eq!(cover_from_metadata(&json!({})), None);
-        let sql = cover_sql("x");
+        let sql = cover_sql("x.metadata_json");
         assert!(sql.starts_with("COALESCE("));
         for expected in [
-            "x->>'primary_image'",
-            "x#>>'{image,original_url}'",
-            "x#>>'{raw_provider_payload,image,icon_url}'",
-            "x#>>'{raw_provider_payload,primary_image}'",
-            "x->>'cover_image_url'",
+            "x.metadata_json->>'primary_image'",
+            "x.metadata_json#>>'{image,original_url}'",
+            "x.metadata_json#>>'{raw_provider_payload,image,icon_url}'",
+            "x.metadata_json#>>'{raw_provider_payload,primary_image}'",
+            "x.metadata_json->>'cover_image_url'",
         ] {
             assert!(sql.contains(expected), "missing {expected} in {sql}");
         }

@@ -1037,7 +1037,7 @@ pub async fn search_custom_cbl_issues(
 
         let conn = db::checkout(&state).await?;
         let normalized = raw_q.trim();
-        let cover = crate::issue_cover::cover_sql("x");
+        let cover = crate::issue_cover::cover_sql("x.metadata_json");
         let mut query = format!(
             "SELECT i.id, i.thread_id, t.title, i.issue_number, i.status,
                 mapping.cover_url
