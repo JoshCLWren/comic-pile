@@ -9,7 +9,64 @@
     "owning_issue": 4335,
     "consumers": []
   },
-  "operations": [],
+  "operations": [
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/identity-inbox",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/identity-inbox/search/issues",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox/search/issues$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/identity-inbox/{mapping_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox/[^/]+$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/identity-inbox/{mapping_id}/confirm",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox/[^/]+/confirm$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/identity-inbox/{mapping_id}/defer",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox/[^/]+/defer$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/identity-inbox/{mapping_id}/reject",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox/[^/]+/reject$",
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/identity-inbox/{mapping_id}/skip",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/identity\\-inbox/[^/]+/skip$",
+      "exclude_from_inventory": true
+    }
+  ],
   "vercel_generation": {
     "retired_rewrite_srcs": [
       "^/api/v1/identity\\-inbox$",

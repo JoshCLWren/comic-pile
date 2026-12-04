@@ -385,7 +385,14 @@ test('retired identity-inbox v2 routes are dropped from source fragments and reg
     fragment.owned_path_patterns.includes('^/api/v2/identity\\-inbox(?:/.*)?$'),
     'identity-inbox fragment must retain its retired route tombstone pattern',
   );
-  assert.deepEqual(fragment.operations, [], 'identity-inbox fragment must not declare any route');
+  assert.ok(
+    fragment.operations.every(op => op.bucket === 'v1_operations' && op.exclude_from_inventory),
+    'identity-inbox fragment may only retain excluded v1 retirement tombstones',
+  );
+  assert.ok(
+    !fragment.operations.some(op => (op.path ?? '').startsWith('/api/v2/')),
+    'identity-inbox fragment must not re-declare any retired v2 operation',
+  );
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-retired-inbox-'));
   t.after(() => rmSync(tmp, {recursive: true, force: true}));
