@@ -821,7 +821,7 @@ async fn load_coverage(
         "WITH owned AS (
              SELECT i.id, i.status, t.manual_creator_credits::jsonb AS manual
              FROM issues i JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1),
+             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL),
          rated AS (
              SELECT DISTINCT ev.issue_id
              FROM events ev JOIN owned o ON o.id = ev.issue_id
@@ -906,6 +906,7 @@ async fn candidate_threads(
              CASE WHEN jsonb_typeof(e.metadata_json::jsonb->'creator_credits') = 'array'
                   THEN e.metadata_json::jsonb->'creator_credits' ELSE '[]'::jsonb END) c
          WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
+               AND i.merged_into_issue_id IS NULL
                AND {CV_CREDIT_VALID}
                AND COALESCE(NULLIF(ltrim(c->>'id', '0'), ''), '0') = ANY($2::text[])"
     );
