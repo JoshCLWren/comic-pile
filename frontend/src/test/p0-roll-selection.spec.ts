@@ -65,7 +65,7 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
-  test('clicking a rolled thread enters the rating view', async ({
+  test('clicking an eligible candidate opens its issue actions', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -77,11 +77,14 @@ test.describe('ROLL-001: Roll selection', () => {
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    // Selecting an eligible face through the candidate picker opens the same
-    // rating view without issuing a roll (#6045).
+    // Selecting an eligible face through the candidate picker opens the shared
+    // issue-action surface without issuing a roll (#6045, #6032). The die roll
+    // remains the only path into the rating view.
     await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Rating Target Thread').click()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    const sheet = page.getByTestId('roll-candidate-actions-modal')
+    await expect(sheet).toBeVisible({ timeout: 15000 })
+    await expect(sheet).toContainText('Rating Target Thread')
   })
 
   test('die selector allows choosing different die sizes', async ({
