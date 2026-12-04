@@ -18,6 +18,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, rollPoolThreadByTitle, waitForRollPageReady } from './helpers'
+import { openRollCandidates } from './rollCandidates'
 import type { IssueReadRateResponse } from '../generated/nativeV2Client'
 
 test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => {
@@ -53,6 +54,7 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     // Roll the die to get an issue in the pool
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
 
     // Click on the thread to open the rating view
     await rollPoolThreadByTitle(page, 'Native Patch Verification Thread').click()
@@ -171,6 +173,7 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     // Roll
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
 
     // Click on the thread - this triggers a roll_offer source rating
     await rollPoolThreadByTitle(page, 'Roll Offer Rating Thread').click()
@@ -210,6 +213,7 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     // Roll and select
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Idempotency Retry Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
@@ -299,6 +303,7 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
 
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Schema Compliance Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 

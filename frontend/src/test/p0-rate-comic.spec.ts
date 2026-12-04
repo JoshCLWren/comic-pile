@@ -10,6 +10,7 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, rollPoolThreadByTitle, waitForRollPageReady } from './helpers'
+import { openRollCandidates } from './rollCandidates'
 
 test.describe('RATE-001: Rating a comic', () => {
   test('rating input appears after selecting a rolled thread', async ({
@@ -26,6 +27,7 @@ test.describe('RATE-001: Rating a comic', () => {
 
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Rate Visible Thread').click()
 
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
@@ -45,6 +47,7 @@ test.describe('RATE-001: Rating a comic', () => {
 
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Persist Rating Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
@@ -73,6 +76,7 @@ test.describe('RATE-001: Rating a comic', () => {
 
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Snooze Button Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
@@ -93,6 +97,7 @@ test.describe('RATE-001: Rating a comic', () => {
 
     await page.locator('#main-die-3d').click()
     await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Cancel Roll Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 

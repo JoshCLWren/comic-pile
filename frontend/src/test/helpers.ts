@@ -99,12 +99,14 @@ export function queueThreadTitle(page: Page, title: string): Locator {
 /**
  * Roll pool thread locator by title.
  *
- * Scoped to the roll pool's thread buttons to avoid duplicate-advisory title
- * collisions when the same title appears elsewhere on the page.
+ * Scoped to the `Roll candidates` dialog because the retired inline cover
+ * board no longer exposes these buttons (#6045). Callers open the picker with
+ * `openRollCandidates` first; scoping keeps duplicate-advisory title
+ * collisions out of the locator.
  */
 export function rollPoolThreadByTitle(page: Page, title: string): Locator {
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return page.getByRole('button', {
+  return page.getByTestId('roll-candidates-dialog').getByRole('button', {
     name: new RegExp(`^Die face \\d+: ${escaped}(,|:|$)`, 'i'),
   })
 }
