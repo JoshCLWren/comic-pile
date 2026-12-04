@@ -74,6 +74,32 @@ pub fn alias_key(
     key
 }
 
+/// Edition-aware alias that is safe to mint at runtime: it refuses to produce
+/// a key without a volume year, so a title (or title plus issue number) alone
+/// can never collapse two editions or runs onto one canonical identity.
+fn mintable_alias(
+    scope: Scope,
+    title: &str,
+    volume_year: Option<&str>,
+    publisher: Option<&str>,
+    issue_number: Option<&str>,
+) -> Option<String> {
+    let title = title.trim();
+    let volume_year = volume_year.map(str::trim).filter(|year| !year.is_empty());
+    let volume_year = volume_year?;
+    if title.is_empty() {
+        return None;
+    }
+    let publisher = publisher.map(str::trim).filter(|name| !name.is_empty());
+    Some(alias_key(
+        scope,
+        title,
+        Some(volume_year),
+        publisher,
+        issue_number,
+    ))
+}
+
 fn row_mapping(row: &tokio_postgres::Row) -> GlobalMapping {
     GlobalMapping {
         canonical_key: row.get(0),
