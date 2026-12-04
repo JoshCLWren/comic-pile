@@ -333,13 +333,16 @@ mod tests {
         assert_eq!(index.len(), 2);
         assert_eq!(index.get(&1), Some(&0));
         assert_eq!(index.get(&3), Some(&1));
-        // Shared writer credit is one row with the union of its roles; the
-        // inker only present on the duplicate is preserved, not double-counted.
+        // The identical writer credit present on both copies collapses to one
+        // row; the penciler role and the duplicate-only inker survive, and no
+        // credit is attributed to the suppressed issue.
         let folded = credits.get(&1).unwrap();
-        assert_eq!(folded.len(), 2);
+        assert_eq!(folded.len(), 3);
         assert_eq!(folded[0].external_id, 7);
-        assert_eq!(folded[0].roles, vec!["penciler", "writer"]);
-        assert_eq!(folded[1].external_id, 9);
+        assert_eq!(folded[0].roles, vec!["penciler"]);
+        assert_eq!(folded[1].external_id, 7);
+        assert_eq!(folded[1].roles, vec!["writer"]);
+        assert_eq!(folded[2].external_id, 9);
         assert!(!credits.contains_key(&2));
         // The canonical issue's own rating wins; the duplicate rating is not
         // projected as a second comic.
