@@ -173,6 +173,10 @@ async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
     );
     assert_eq!(body["created_positions"], json!([0]), "{body}");
 
+    eprintln!("RESPONSE BODY: {body}");
+    eprintln!("FAKE CALLS: {:?}", fake.calls().iter().map(|c| c.path.clone()).collect::<Vec<_>>());
+    let ids: Vec<String> = conn.query("SELECT e.external_id FROM external_identities e", &[]).await.unwrap().into_iter().map(|r| r.get(0)).collect();
+    eprintln!("IDENTITIES: {:?}", ids);
     // The shared identity metadata now carries the cover for every surface.
     let conn = state.pool.get().await.unwrap();
     let metadata_text: String = conn
