@@ -119,8 +119,11 @@ JOIN public.thread_external_series_mappings m ON m.external_identity_id = e.id A
 JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
-ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+ON CONFLICT (scope, canonical_key) DO UPDATE SET authority = CASE
+    WHEN EXCLUDED.authority = 'owner_user_1' THEN 'owner_user_1'
+    WHEN public.comicvine_global_mappings.authority = 'trusted_correction' THEN 'trusted_correction'
+    ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -139,8 +142,11 @@ JOIN public.issues i ON i.id = m.issue_id
 JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
-ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+ON CONFLICT (scope, canonical_key) DO UPDATE SET authority = CASE
+    WHEN EXCLUDED.authority = 'owner_user_1' THEN 'owner_user_1'
+    WHEN public.comicvine_global_mappings.authority = 'trusted_correction' THEN 'trusted_correction'
+    ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
