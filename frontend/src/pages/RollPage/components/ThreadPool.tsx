@@ -54,6 +54,9 @@ interface ThreadPoolProps {
   onRetryPool?: () => void
   /** Named first blocker and recovery links for the `all_blocked` empty state (#6156). */
   blockedRecovery?: ReactNode
+  /** Clear the active persistent Roll tag constraint (#5962). */
+  onClearTagFilters?: () => void
+  tagFiltersPending?: boolean
 }
 
 export function ThreadPool({
@@ -82,6 +85,8 @@ export function ThreadPool({
   poolStatus = 'ready',
   onRetryPool,
   blockedRecovery,
+  onClearTagFilters,
+  tagFiltersPending = false,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -218,6 +223,35 @@ export function ThreadPool({
               className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
+            </button>
+          </div>
+        ) : displayPool.length === 0 && emptyPoolReason === 'all_filtered' ? (
+          <div className="text-center py-6 space-y-4" data-testid="roll-pool-all-filtered">
+            <div className="text-4xl">🏷️</div>
+            <div>
+              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+                No series match your Roll filters
+              </p>
+              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+                Your eligible series are hidden by the active tag filters. Clear or change them to
+                put those faces back in play — manual reads stay available.
+              </p>
+            </div>
+            {onClearTagFilters ? (
+              <button
+                type="button"
+                onClick={onClearTagFilters}
+                disabled={tagFiltersPending}
+                className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
+              >
+                {tagFiltersPending ? 'Clearing…' : 'Clear filters'}
+              </button>
+            ) : null}
+            <button
+              onClick={() => navigate('/queue')}
+              className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors"
+            >
+              Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
