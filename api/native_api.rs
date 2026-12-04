@@ -745,6 +745,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tmp_probe_reactivate_ingress_with_db() {
+        let mut router = app();
+        let response = router
+            .call(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/threads/reactivate")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+        panic!("PROBE status={status} body={}", String::from_utf8_lossy(&bytes));
+    }
+
+    #[tokio::test]
     async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
         // #5958/#5934: retired routes must terminate at the Rust JSON 404.
         let retired: &[(&str, &str)] = &[
