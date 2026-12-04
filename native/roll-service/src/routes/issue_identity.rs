@@ -35,11 +35,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/reading-lists/{list_id}/adoption-commits",
-            post(issue_identity::cbl_adoption_commit),
+            post(issue_cover::cbl_adoption_commit_with_cover),
         )
         .route(
             "/api/v2/reading-lists/{list_id}/reading-plans/{plan_id}/adoption-commits",
-            post(issue_identity::cbl_targeted_adoption_commit),
+            post(issue_cover::cbl_targeted_adoption_commit_with_cover),
         )
 }
 
