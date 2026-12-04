@@ -908,9 +908,10 @@ async fn confirmed_identity_for_issue(
     user_id: i32,
     issue_id: i32,
 ) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
-    let row = conn
+    let personal = conn
         .query_opt(
-            "SELECT e.id, e.external_id, e.metadata_json::text
+            "SELECT m.external_identity_id AS identity_id, e.external_id AS external_id, \
+                    e.metadata_json::text AS metadata_json_text \
              FROM issue_external_identity_mappings m
              JOIN external_identities e ON e.id = m.external_identity_id
              JOIN issues i ON i.id = m.issue_id
@@ -924,16 +925,38 @@ async fn confirmed_identity_for_issue(
              LIMIT 1",
             &[&issue_id, &user_id],
         )
-        .await?;
-    let Some(row) = row else {
+        .await?
+        .ok_or... 
+    let Some(personal) = personal else {
         return Ok(None);
     };
-    let id: i32 = row.get(0);
-    let external_id: String = row.get(1);
-    let metadata = row
+    let external_id: String = personal.get(1);
+    // Resolve the confirmed personal pointer through the shared global
+    // authority before any provider lookup: the confirmed global mapping is
+    // the cross-user source of truth, and its identity row carries the cached
+    // metadata a newly confirmed reader must reuse without a provider call.
+    let global = conn
+        .query_opt(
+            "SELECT g.external_identity_id AS identity_id, e.external_id AS external_id, \
+                    e.metadata_json::text AS metadata_json_text \
+             FROM public.comicvine_global_mappings g
+             JOIN public.external_identities e ON e.id = g.external_identity_id
+             WHERE g.scope = 'issue'
+               AND g.canonical_key = 'comicvine:issue:' || $1
+               AND g.status = 'confirmed'
+             LIMIT 1",
+            &[&external_id],
+        )
+        .await?;
+    let Some(global) = global else {
+        return Ok(None);
+    };
+    let id: i32 = global.get(0);
+    let resolved_external_id: String = global.get(1);
+    let metadata = global
         .get::<_, Option<String>>(2)
         .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    Ok(Some((id, external_id, metadata)))
+    Ok(Some((id, resolved_external_id, metadata)))
 }
 
 /// A missing row is a normal `Ok(None)`; a failing query is a persistence
