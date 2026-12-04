@@ -1477,6 +1477,18 @@ async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
         assert_eq!(response["detail"], "Not Found", "{method} {path}");
     }
 
+    // The reactivate tombstone must answer 404 before any auth extractor:
+    // the still-owned POST /api/v1/threads/{thread_id} action dispatcher
+    // would otherwise answer 401 for an anonymous request.
+    let anonymous = Request::builder()
+        .method("POST")
+        .uri("/api/v1/threads/reactivate")
+        .body(Body::empty())
+        .unwrap();
+    let (status, response) = send(&ctx.state, anonymous).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{response:?}");
+    assert_eq!(response["detail"], "Not Found");
+
     assert_eq!(thread_row(&ctx, active).await.unwrap(), active_before);
     assert_eq!(thread_row(&ctx, completed).await.unwrap(), completed_before);
 }
