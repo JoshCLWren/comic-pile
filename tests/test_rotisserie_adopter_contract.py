@@ -196,12 +196,18 @@ def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
 
 
 def test_no_tracked_workflow_requests_coderabbit_reviews() -> None:
-    """No committed workflow schedules, waits for, or requests a CodeRabbit review."""
+    """Tracked ComicPile workflows only: no local request, schedule or wait marker.
+
+    The live reusable drain lives in Rotisserie (#415/#416). Its removal is
+    verified by the recorded merge-drain run, not by this repository guard.
+    """
     request_markers = ("@coderabbitai", "coderabbitai review", "hourly_coderabbit_review.py")
     for path in sorted(WORKFLOWS.glob("*.yml")):
         text = path.read_text(encoding="utf-8").lower()
         for marker in request_markers:
-            assert marker not in text, f"{path.name} requests CodeRabbit via {marker}"
+            assert marker not in text, (
+                f"tracked workflow {path.name} requests CodeRabbit via {marker}"
+            )
 
 
 def test_agent_instructions_drop_stale_coderabbit_waiting() -> None:
