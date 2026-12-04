@@ -428,7 +428,7 @@ pub fn get_tag_filters_documentation() {}
         (status = 500, description = "Invalid native Roll projection"),
         (status = 503, description = "Database temporarily unavailable")
     ),
-    security(("HTTPBearer = []"))
+    security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
 pub fn put_tag_filters_documentation() {}
