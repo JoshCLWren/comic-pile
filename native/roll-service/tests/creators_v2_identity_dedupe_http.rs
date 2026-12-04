@@ -48,10 +48,10 @@ async fn setup_user(
         })
         .unwrap(),
     ));
-    let _guard = test_support::reset_for_test(&state).await;
+    let guard = test_support::reset_for_test(&state).await;
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id)
+    (state, token, csrf, user_id, guard)
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
@@ -134,7 +134,13 @@ async fn ok(state: &Arc<AppState>, path: &str, token: &str, csrf: &str) -> Value
 }
 
 async fn detail(state: &Arc<AppState>, token: &str, csrf: &str) -> Value {
-    ok(state, &format!("/api/v2/creators/{CREATOR_KEY}"), token, csrf).await
+    ok(
+        state,
+        &format!("/api/v2/creators/{CREATOR_KEY}"),
+        token,
+        csrf,
+    )
+    .await
 }
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
@@ -207,11 +213,13 @@ fn issue_ids(body: &Value, key: &str) -> Vec<i64> {
 /// one ComicVine identity each. Headline and visible list count each comic once.
 #[tokio::test]
 async fn unmerged_duplicate_threads_count_once_per_creator() {
-    let (state, token, csrf, user_id) = setup_user("crv2-6241-promethea").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-promethea").await;
     let conn = state.pool.get().await.unwrap();
 
     let mut canonical_ids = Vec::new();
     let mut duplicate_ids = Vec::new();
+    let mut canonical_thread = 0;
+    let mut duplicate_thread = 0;
     for (number, external_id) in [("9", "cv-46891"), ("10", "cv-46892")] {
         let bare_thread = thread(&conn, user_id, "Promethea").await;
         let bare = issue(&conn, bare_thread, number).await;
@@ -220,6 +228,8 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
         let shared = identity(&conn, external_id).await;
         map_identity(&conn, bare, shared).await;
         map_identity(&conn, variant, shared).await;
+        canonical_thread = bare_thread;
+        duplicate_thread = variant_thread;
         canonical_ids.push(bare as i64);
         duplicate_ids.push(variant as i64);
     }
@@ -228,7 +238,10 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
     map_identity(&conn, annual, identity(&conn, "cv-46893").await).await;
 
     let detail_body = detail(&state, &token, &csrf).await;
-    assert_eq!(detail_body["summary"]["read_unrated_count"], 3, "{detail_body:?}");
+    assert_eq!(
+        detail_body["summary"]["read_unrated_count"], 3,
+        "{detail_body:?}"
+    );
     assert_eq!(detail_body["coverage"]["read_unrated_issues_total"], 3);
     let mut visible = issue_ids(&detail_body, "read_unrated_issues");
     visible.sort();
@@ -241,10 +254,7 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
     }
     assert_eq!(detail_body["series_groups_total"], 2, "{detail_body:?}");
     assert_eq!(detail_body["role_stats"][0]["issue_count"], 3);
-    assert_eq!(
-        detail_body["rating_distribution"]["rated_issues_count"],
-        0
-    );
+    assert_eq!(detail_body["rating_distribution"]["sample_count"], 0);
 
     // Scoped summary and full-library list share the same deduped denominator.
     let summaries = ok(
@@ -254,11 +264,11 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
         &csrf,
     )
     .await;
-    assert_eq!(summaries["coverage"], detail_body["coverage"], "{summaries:?}");
     assert_eq!(
-        summaries["summaries"][CREATOR_KEY]["read_unrated_count"],
-        3
+        summaries["coverage"], detail_body["coverage"],
+        "{summaries:?}"
     );
+    assert_eq!(summaries["summaries"][CREATOR_KEY]["read_unrated_count"], 3);
     let list = ok(&state, "/api/v2/creators", &token, &csrf).await;
     assert_eq!(list["coverage"], detail_body["coverage"], "{list:?}");
 
@@ -276,14 +286,10 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
     }
 
     // The duplicate thread no longer projects a series; the canonical one does.
-    let canonical_thread = canonical_ids[0] - 1;
-    let duplicate_thread = duplicate_ids[0] - 1;
-    let canonical_path = format!(
-        "/api/v2/creators/{CREATOR_KEY}/series/thread:{canonical_thread}/issues"
-    );
-    let duplicate_path = format!(
-        "/api/v2/creators/{CREATOR_KEY}/series/thread:{duplicate_thread}/issues"
-    );
+    let canonical_path =
+        format!("/api/v2/creators/{CREATOR_KEY}/series/thread:{canonical_thread}/issues");
+    let duplicate_path =
+        format!("/api/v2/creators/{CREATOR_KEY}/series/thread:{duplicate_thread}/issues");
     assert_eq!(
         send(&state, get(&canonical_path, &token, &csrf)).await.0,
         StatusCode::OK
@@ -294,11 +300,12 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
     );
 
     // Reader rows are untouched: both live copies remain in the database.
+    let owned = vec![canonical_ids[0] as i32, duplicate_ids[0] as i32];
     let live: i64 = conn
         .query_one(
             "SELECT count(*)::bigint FROM issues \
              WHERE id = ANY($1::int[]) AND merged_into_issue_id IS NULL",
-            &[&[canonical_ids[0] as i32, duplicate_ids[0] as i32]],
+            &[&owned],
         )
         .await
         .unwrap()
@@ -310,7 +317,7 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
 /// issue instead of being dropped, and coverage agrees with the detail view.
 #[tokio::test]
 async fn rated_duplicate_evidence_is_carried_to_canonical() {
-    let (state, token, csrf, user_id) = setup_user("crv2-6241-rated-copy").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-rated-copy").await;
     let conn = state.pool.get().await.unwrap();
 
     let canonical_thread = thread(&conn, user_id, "Alpha Flight").await;
@@ -335,7 +342,7 @@ async fn rated_duplicate_evidence_is_carried_to_canonical() {
 /// held by one creator remain two comics even if titles or numbers match.
 #[tokio::test]
 async fn distinct_identities_remain_distinct() {
-    let (state, token, csrf, user_id) = setup_user("crv2-6241-distinct").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-distinct").await;
     let conn = state.pool.get().await.unwrap();
 
     let first_thread = thread(&conn, user_id, "Alpha Flight").await;
@@ -357,8 +364,12 @@ async fn distinct_identities_remain_distinct() {
 /// see their own copy, never each other's.
 #[tokio::test]
 async fn identity_dedupe_is_user_scoped() {
-    let (state, token_a, csrf_a, user_a) = setup_user("crv2-6241-owner-a").await;
-    let username_b = format!("crv2-6241-owner-b-{}-{}", std::process::id(), unique_suffix());
+    let (state, token_a, csrf_a, user_a, _guard) = setup_user("crv2-6241-owner-a").await;
+    let username_b = format!(
+        "crv2-6241-owner-b-{}-{}",
+        std::process::id(),
+        unique_suffix()
+    );
     let (token_b, csrf_b, user_b) = register_user(&state, &username_b).await;
     let conn = state.pool.get().await.unwrap();
     let shared = identity(&conn, "cv-supreme-52b").await;
