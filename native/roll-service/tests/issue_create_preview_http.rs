@@ -494,6 +494,7 @@ async fn seed_mapped_issue_in_thread(
     user_id: i32,
     number: &str,
     volume_id: &str,
+    position: i32,
 ) -> i32 {
     let pool = state.pool.get().await.unwrap();
     let identity_id: i32 = pool
@@ -507,7 +508,7 @@ async fn seed_mapped_issue_in_thread(
         .await
         .unwrap()
         .get(0);
-    let issue_id = seed_issue(state, thread_id, number, 1).await;
+    let issue_id = seed_issue(state, thread_id, number, position).await;
     pool.execute(
         "INSERT INTO issue_external_identity_mappings
             (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
@@ -526,7 +527,7 @@ async fn seed_mapped_issue(
     volume_id: &str,
 ) -> i32 {
     let thread_id = seed_thread(state, user_id, &format!("Mapped series {number}")).await;
-    seed_mapped_issue_in_thread(state, thread_id, user_id, number, volume_id).await
+    seed_mapped_issue_in_thread(state, thread_id, user_id, number, volume_id, 1).await
 }
 
 #[tokio::test]
@@ -654,7 +655,7 @@ async fn mapped_issue_in_unrelated_series_does_not_block_create() {
 
     let alpha_flight = seed_thread(&state, user_id, "Alpha Flight (1983)").await;
     seed_series_volume(&state, alpha_flight, "2001").await;
-    seed_mapped_issue_in_thread(&state, alpha_flight, user_id, "50", "2001").await;
+    seed_mapped_issue_in_thread(&state, alpha_flight, user_id, "50", "2001", 1).await;
 
     let preview = router(state.clone())
         .oneshot(authed(
@@ -700,7 +701,7 @@ async fn same_comic_alias_is_detected_from_existing_issue_volume_evidence() {
     let (state, token, csrf, user_id, _guard) = setup_user("issue-6242-same-comic").await;
     let thread_id = seed_thread(&state, user_id, "Daredevil (Vol. 1)").await;
     seed_issue(&state, thread_id, "1", 1).await;
-    seed_mapped_issue_in_thread(&state, thread_id, user_id, "233", "3001").await;
+    seed_mapped_issue_in_thread(&state, thread_id, user_id, "233", "3001", 2).await;
     seed_mapped_issue(&state, user_id, "234", "3001").await;
 
     let preview = router(state.clone())
