@@ -6,7 +6,7 @@ use crate::{
         GlobalCblDefinition, GlobalCblDefinitionEdit, GlobalCblEntry, GlobalCblEntryWrite,
         GlobalCblReconciliation, GlobalCblSummary,
     },
-    global_cbl_domain, ApiError, AppState,
+    ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -140,7 +140,7 @@ pub async fn list_definitions_handler(
     user: AuthenticatedUser,
 ) -> Result<Json<Vec<GlobalCblSummary>>, ApiError> {
     Ok(Json(
-        global_cbl_domain::list_definitions(&state, user.id()).await?,
+        crate::global_cbl::domain::list_definitions(&state, user.id()).await?,
     ))
 }
 
@@ -151,7 +151,7 @@ pub async fn get_definition_handler(
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        global_cbl_domain::get_definition(&state, user.id(), &definition_key).await?,
+        crate::global_cbl::domain::get_definition(&state, user.id(), &definition_key).await?,
     ))
 }
 
@@ -162,7 +162,7 @@ pub async fn adopt_definition_handler(
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        global_cbl_domain::adopt_definition(&state, user.id(), &definition_key).await?,
+        crate::global_cbl::domain::adopt_definition(&state, user.id(), &definition_key).await?,
     ))
 }
 
@@ -172,7 +172,7 @@ pub async fn remove_adoption_handler(
     user: AuthenticatedUser,
     Path(definition_key): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    global_cbl_domain::remove_adoption(&state, user.id(), &definition_key).await?;
+    crate::global_cbl::domain::remove_adoption(&state, user.id(), &definition_key).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -184,7 +184,7 @@ pub async fn edit_definition_handler(
     Json(request): Json<GlobalCblDefinitionEdit>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        global_cbl_domain::edit_definition(&state, user.id(), &definition_key, &request).await?,
+        crate::global_cbl::domain::edit_definition(&state, user.id(), &definition_key, &request).await?,
     ))
 }
 
@@ -195,6 +195,6 @@ pub async fn reconciliation_handler(
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblReconciliation>, ApiError> {
     Ok(Json(
-        global_cbl_domain::reconciliation(&state, &definition_key).await?,
+        crate::global_cbl::domain::reconciliation(&state, &definition_key).await?,
     ))
 }

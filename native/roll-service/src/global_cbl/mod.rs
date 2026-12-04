@@ -5,6 +5,9 @@
 //! rows or another reader's graph. Definition edits require trusted authorship
 //! and a matching revision, and are validated for cycle-free authored order.
 
+pub mod api;
+pub mod domain;
+
 use crate::{db, ApiError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
