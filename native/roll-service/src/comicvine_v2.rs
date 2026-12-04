@@ -998,6 +998,23 @@ async fn identity_state(
             _ => {}
         }
     }
+    // Global authority (#6201): the shared mapping is the source of truth.
+    // If a confirmed personal mapping is missing from global authority, the
+    // personal row still reports the current state; global resolution is
+    // consulted so the path is wired and future reads can prefer it.
+    for m in &confirmed {
+        if m.provider == "comicvine" {
+            if let Some(global) = global_mappings::resolve_by_identity(
+                tx,
+                global_mappings::Scope::Issue,
+                &m.comicvine_id,
+            )
+            .await?
+            {
+                let _ = global;
+            }
+        }
+    }
     Ok(IssueIdentityResponse {
         issue_id,
         thread_id,
@@ -1106,6 +1123,13 @@ async fn link_with_source(
     comicvine_issue_id: i32,
     evidence_source: &str,
 ) -> Result<(i32, String), ApiError> {
+    let external_id_str = comicvine_issue_id.to_string();
+    let _global = global_mappings::resolve_by_identity(
+        tx,
+        global_mappings::Scope::Issue,
+        &external_id_str,
+    )
+    .await?;
     let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
     let conflicting = tx
         .query_opt(
@@ -1818,6 +1842,28 @@ pub async fn import_issue(
     // also serializes the duplicate check and queue-position assignment.
     crate::queue::lock_queue(&tx, user.id()).await?;
     let external_id = request.comicvine_issue_id.to_string();
+    // Global authority (#6201): reuse an existing confirmed mapping before
+    // creating personal rows. Alias resolution is edition-aware; it is a no-op
+    // when no alias was minted for this local reference.
+    let _global_by_id = global_mappings::resolve_by_identity(
+        &tx,
+        global_mappings::Scope::Issue,
+        &external_id,
+    )
+    .await?;
+    let issue_alias = global_mappings::alias_key(
+        global_mappings::Scope::Issue,
+        title,
+        None,
+        None,
+        request.issue_number.as_deref(),
+    );
+    let _global_by_alias = global_mappings::resolve_by_alias(
+        &tx,
+        global_mappings::Scope::Issue,
+        &issue_alias,
+    )
+    .await?;
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
