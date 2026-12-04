@@ -37,6 +37,7 @@ pub mod factory_github_runs;
 pub mod frontier_audit;
 pub mod http_cache;
 pub mod identity_inbox;
+pub(crate) mod issue_alias_offers;
 pub(crate) mod issue_cover;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
