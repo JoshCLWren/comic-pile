@@ -43,7 +43,6 @@ describe('native v2 Roll bootstrap compatibility', () => {
     expect(filtered.pool_reason).toBe('all_filtered')
   })
 
-
   it('fails closed when the native response omits rollable candidates', () => {
     const { rollable: _ignored, ...incomplete } = sample
     // SAFETY: deliberately incomplete fixture exercises the adapter's runtime guard.

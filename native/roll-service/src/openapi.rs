@@ -61,7 +61,7 @@ use utoipa::OpenApi;
         crate::roll_resources::die_state_documentation,
         crate::roll_resources::eligible_issue_ids_documentation,
         crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::put_tag_filters_documentation,
+        crate::roll_tag_filters::patch_tag_filters_documentation,
         crate::reading_boundary::reading_boundary_batch_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,

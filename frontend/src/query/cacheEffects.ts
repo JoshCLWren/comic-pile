@@ -1251,6 +1251,12 @@ export async function invalidateAfterTagMutation(
       exact: true,
     }),
     client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
+    // A tag assignment can change the effective result of an active persistent
+    // Roll constraint, so the canonical pool reads must refresh too.
+    client.invalidateQueries({
+      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }
 

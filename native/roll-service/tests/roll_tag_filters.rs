@@ -88,6 +88,13 @@ async fn all_inclusion_requires_every_tag_and_reports_all_filtered() {
     let eligible = reader.eligible().await;
     assert!(thread_ids(&eligible).is_empty());
     assert_eq!(eligible["pool_reason"], "all_filtered");
+
+    // Bootstrap must share the same truthful explanation and no faces.
+    reader.initialize_session().await;
+    let (status, bootstrap) = reader.send("GET", "/api/v2/roll/bootstrap", None).await;
+    assert_eq!(status, StatusCode::OK, "{bootstrap:?}");
+    assert_eq!(bootstrap["pool_reason"], "all_filtered");
+    assert_eq!(bootstrap["rollable"], json!([]));
 }
 
 #[tokio::test]

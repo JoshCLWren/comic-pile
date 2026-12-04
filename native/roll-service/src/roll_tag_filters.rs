@@ -27,7 +27,7 @@ pub async fn get_tag_filters(
 }
 
 /// PATCH /api/v2/roll/tagFilters
-pub async fn put_tag_filters(
+pub async fn patch_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Json(request): Json<UpdateRollTagFiltersRequest>,
@@ -91,4 +91,4 @@ pub fn get_tag_filters_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn put_tag_filters_documentation() {}
+pub fn patch_tag_filters_documentation() {}
