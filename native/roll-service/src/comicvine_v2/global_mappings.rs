@@ -264,6 +264,39 @@ pub async fn apply_trusted_global_correction(
     Ok(())
 }
 
+/// Resolve a provider-native comic through the global authority before any
+/// personal mapping scan, so an established mapping is reused instead of being
+/// re-derived as a parallel personal decision (#6201). Returns the identity id,
+/// provider external id and cached metadata, mirroring the personal-scan row
+/// shape. Deliberately not owner-scoped: a new reader importing the same comic
+/// reuses the established identity and its cached metadata.
+pub async fn resolve_confirmed(
+    conn: &deadpool_postgres::Object,
+    scope: Scope,
+    external_id: &str,
+) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
+    let row = conn
+        .query_opt(
+            "SELECT e.id, e.external_id, e.metadata_json::text
+             FROM public.comicvine_global_mappings g
+             JOIN public.external_identities e ON e.id = g.external_identity_id
+             WHERE g.scope = $1
+               AND g.canonical_key = $2
+               AND g.status = 'confirmed'",
+            &[&scope.as_str(), &canonical_key(scope, external_id)],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let id: i32 = row.get(0);
+    let found_external: String = row.get(1);
+    let metadata = row
+        .get::<_, Option<String>>(2)
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    Ok(Some((id, found_external, metadata)))
+}
+
 /// Retain competing evidence instead of silently remapping an existing global
 /// mapping. Every existing personal mapping stays effective until a trusted
 /// resolver records a decision.

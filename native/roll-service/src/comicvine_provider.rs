@@ -913,29 +913,9 @@ async fn confirmed_identity_for_issue(
     // mapping before scanning personal mapping rows, so an established mapping
     // is reused instead of re-deriving a parallel personal decision.
     if let Some(external_id) = expected_external_id.filter(|value| !value.is_empty()) {
-        let row = conn
-            .query_opt(
-                "SELECT g.external_identity_id, e.external_id, e.metadata_json::text
-                 FROM public.comicvine_global_mappings g
-                 JOIN public.external_identities e ON e.id = g.external_identity_id
-                 WHERE g.scope = $1
-                   AND g.canonical_key = $2
-                   AND g.status = 'confirmed'",
-                &[
-                    &crate::comicvine_v2::global_mappings::Scope::Issue.as_str(),
-                    &crate::comicvine_v2::global_mappings::canonical_key(
-                        crate::comicvine_v2::global_mappings::Scope::Issue,
-                        external_id,
-                    ),
-                ],
-            )
-            .await?;
-        if let Some(row) = row {
-            let id: i32 = row.get(0);
-            let found_external: String = row.get(1);
-            let metadata = row
-                .get::<_, Option<String>>(2)
-                .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        if let Some((id, found_external, metadata)) =
+            global_mappings::resolve_confirmed(conn, global_mappings::Scope::Issue, external_id).await?
+        {
             return Ok(Some((id, found_external, metadata)));
         }
     }
