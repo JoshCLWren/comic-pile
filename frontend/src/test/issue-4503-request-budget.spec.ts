@@ -1,12 +1,12 @@
 /**
- * Issue #4503 (parent #4499): reading/continuity and identity request budgets.
+ * Issue #4503 (parent #4499): reading/continuity request budgets and the
+ * retired Identity Inbox no-request guarantee (#6205).
  *
  * These are authenticated browser/network checks against the real app shell:
  * exact HTTP method + path counts for each route's cold load. The deterministic
- * per-action matrix lives in
- * `src/unit/continuityIdentityRequestBudget.test.tsx`; this spec proves the
- * same budgets hold in Chromium with the production build, real auth, and the
- * navigation badge mounted.
+ * per-action matrix lives in `src/unit/continuityRequestBudget.test.tsx`;
+ * this spec proves the same budgets hold in Chromium with the production build
+ * and real auth.
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
@@ -38,29 +38,22 @@ async function settleCalls(page: Page, count: () => number, minimum = 1) {
   await page.waitForTimeout(300)
 }
 
-async function expectNoDuplicateIdentityProbe(calls: ApiCall[]) {
-  const identityCalls = calls.filter(
-    (call) => call.method === 'GET' && call.path === '/api/v2/identity-inbox',
-  )
-  expect(identityCalls).toHaveLength(1)
-  expect(identityCalls[0].query.get('limit')).toBe('20')
-}
-
 test.describe('Issue #4503 route request budgets', () => {
-  test('identity inbox cold load issues one list request and no badge probe', async ({
+  test('retired Identity Inbox issues no request and its deep link lands on Queue', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
     const calls = collectApiCalls(page)
+    const inboxCalls = () => calls.filter((call) => call.path.startsWith('/api/v2/identity-inbox'))
+
+    await page.goto('/queue')
+    await expect(page.getByRole('heading', { name: 'Read Queue' })).toBeVisible()
+    await page.waitForTimeout(300)
+    expect(inboxCalls()).toEqual([])
 
     await page.goto('/identity-inbox')
-    await expect(page.getByRole('heading', { name: 'Identity Inbox' })).toBeVisible()
-    await settleCalls(
-      page,
-      () => calls.filter((call) => call.path === '/api/v2/identity-inbox').length,
-    )
-
-    await expectNoDuplicateIdentityProbe(calls)
+    await expect(page).toHaveURL(/\/queue$/)
+    expect(inboxCalls()).toEqual([])
   })
 
   test('reading plans index cold load issues one plans request', async ({ authenticatedPage }) => {
