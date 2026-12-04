@@ -647,14 +647,12 @@ async fn plan_refuses_unknown_applied_version() {
 }
 
 // ---------------------------------------------------------------------------
-// Schema fixture drift guard (issue #4735)
-//
-// The committed fixture is a normalized pg_dump of the public schema produced
-// by applying all embedded migrations to an empty database. The test fails when
-// migrations and fixture diverge; regenerate with:
-//
-//   UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-//     cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture
+// Schema fixture drift guard (issue #4735). The committed fixture is a
+// normalized pg_dump of the migrated public schema, split across
+// public_schema.sql and public_schema_global_mappings.sql; the test fails on
+// divergence. Regenerate with UPDATE_SCHEMA_FIXTURE=1 \
+// MIGRATE_TEST_DATABASE_URL=... cargo test -p comicpile-migrate --test runner \
+// schema_fixture -- --nocapture.
 // ---------------------------------------------------------------------------
 
 fn fixture_path() -> std::path::PathBuf {

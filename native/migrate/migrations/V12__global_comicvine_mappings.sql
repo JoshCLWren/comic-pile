@@ -120,7 +120,10 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
+                     THEN public.comicvine_global_mappings.authority
+                     ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -140,7 +143,10 @@ JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
+                     THEN public.comicvine_global_mappings.authority
+                     ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
@@ -184,12 +190,20 @@ SELECT scope, alias_key,
 FROM comicvine_mapping_evidence
 GROUP BY scope, alias_key;
 
+-- Each run owns its derived rows. Replace them so a later user-1 confirmation
+-- converges with a fresh migration instead of leaving stale aliases/conflicts;
+-- rows written by live confirmation paths carry no 'backfill' tag and survive.
+DELETE FROM public.comicvine_mapping_conflicts
+ WHERE evidence_json ->> 'backfill' = 'v12';
+DELETE FROM public.comicvine_canonical_aliases
+ WHERE provenance_json ->> 'backfill' = 'v12';
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
-       CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
+       CASE WHEN chosen IS NULL THEN 'unresolved'
             WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
             ELSE 'other_user_confirmed' END,
        CASE WHEN chosen IS NOT NULL
