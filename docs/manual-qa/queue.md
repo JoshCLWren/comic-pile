@@ -97,7 +97,7 @@
 
 **Expected:** The series with a confirmed cover shows the provider cover image at the start of its row, using the provider URL unchanged and reserving its frame before load (no layout shift). The later-issue series shows the first confirmed cover by issue position. The series without a confirmed cover shows the shared "No cover" placeholder, not a broken image or an empty gap. Covers never come from unconfirmed candidates.
 
-**Tracking:** Part of the V2 covers work [#5433](https://github.com/JoshCLWren/comic-pile/issues/5433). Other views (Thread detail, History, Sessions, plans, CBL browser, Identity inbox, Creators, Crossovers) are not covered by this scenario yet.
+**Tracking:** Part of the V2 covers work [#5433](https://github.com/JoshCLWren/comic-pile/issues/5433). Other views (Thread detail, History, Sessions, plans, CBL browser, Creators, Crossovers) are not covered by this scenario yet. The standalone Identity inbox was retired in #6205; exact-issue cover and mapping repair now use the shared `ComicIssueMappingAction` control and the Queue maintenance filters.
 
 ## MQA-QUEUE-013: Bulk remove and restore container series from Queue
 
