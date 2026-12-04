@@ -12,11 +12,9 @@ import { test } from './fixtures'
 import {
   createThread,
   gotoQueue,
-  rollPoolThreadByTitle,
   waitForQueueReady,
   waitForRollPageReady,
 } from './helpers'
-import { openRollCandidates } from './rollCandidates'
 
 const MOBILE_VIEWPORT = { width: 390, height: 844 }
 
@@ -106,10 +104,10 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await expect(die).toBeVisible()
     await die.click()
 
-    const pool = page.locator('[data-roll-pool]')
-    await expect(pool).toBeVisible({ timeout: 15000 })
-    await openRollCandidates(page)
-    await expect(rollPoolThreadByTitle(page, 'Mobile Roll Thread')).toBeVisible()
+    await expect(page.getByTestId('comic-header-title')).toContainText('Mobile Roll Thread', {
+      timeout: 15000,
+    })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('mobile queue page is navigable and shows threads', async ({
@@ -146,9 +144,6 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await openRollCandidates(page)
-    await rollPoolThreadByTitle(page, 'Mobile Rate Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     await page.locator('#rating-input').fill('3')

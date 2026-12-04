@@ -1,9 +1,9 @@
 /**
  * RATE-001: User can rate a comic after viewing.
  *
- * Verifies the rating flow: after rolling and selecting a thread, the user
- * can submit a rating via the rating input and save it. The rating is
- * persisted to the backend.
+ * Verifies the rating flow: the authoritative die roll opens the rating view
+ * directly, where the user can submit a rating via the rating input and save
+ * it. The rating is persisted to the backend.
  *
  * Inventory IDs: RATE-001
  */
