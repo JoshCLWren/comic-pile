@@ -360,9 +360,14 @@ test('warm denomination switch carries the pose, re-maps faces and settles on th
   await expect(dieRoot).toBeVisible()
   expect(await rotation(page)).not.toBe('0.0000,0.0000,0.0000')
 
+  // The caption and the settle identity below commit the new face mapping;
+  // the full-face tour itself is covered by the controlled-clock d6 case.
   options.winner = 20
-  await expect.poll(async () => (await shownFaces(page)).some((face) => face > 6), { timeout: 5000, intervals: [100] })
-    .toBe(true)
+  await expect(page.getByTestId('roll-dice-caption')).toContainText('OF 20')
+  await expect.poll(async () => (await rotation(page)) !== '0.0000,0.0000,0.0000', {
+    timeout: 5000,
+    intervals: [100],
+  }).toBe(true)
   await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6046-warm-switch-d6-to-d20.png` })
 
   await page.getByTestId('main-die-3d').click()
