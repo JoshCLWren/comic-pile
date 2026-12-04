@@ -13,7 +13,10 @@
 //! is lost and every denominator sees exactly one row per comic. Nothing about
 //! the reader's library rows, threads, mappings or history is changed.
 
-use super::{query_error, CreatorCredit, CreatorSummaryCoverage, OwnedIssue, CV_CREDIT_VALID, MANUAL_CREDIT_VALID};
+use super::{
+    query_error, CreatorCredit, CreatorSummaryCoverage, OwnedIssue, CV_CREDIT_VALID,
+    MANUAL_CREDIT_VALID,
+};
 use crate::ApiError;
 use chrono::{DateTime, Utc};
 use std::collections::{HashMap, HashSet};
@@ -300,7 +303,14 @@ mod tests {
             .collect();
         let mut credits = HashMap::from([
             (1, vec![credit(7, "writer")]),
-            (2, vec![credit(7, "penciler"), credit(7, "writer"), credit(9, "inker")]),
+            (
+                2,
+                vec![
+                    credit(7, "penciler"),
+                    credit(7, "writer"),
+                    credit(9, "inker"),
+                ],
+            ),
         ]);
         let mut ratings = HashMap::from([(1, 3.0), (2, 4.0)]);
         let mut timestamps = HashMap::from([
@@ -379,7 +389,10 @@ mod tests {
             .enumerate()
             .map(|(i, issue)| (issue.id, i))
             .collect();
-        let mut credits = HashMap::from([(1, vec![credit(7, "writer")]), (2, vec![credit(7, "writer")])]);
+        let mut credits = HashMap::from([
+            (1, vec![credit(7, "writer")]),
+            (2, vec![credit(7, "writer")]),
+        ]);
         let mut ratings = HashMap::from([(1, 2.0), (2, 5.0)]);
         let mut timestamps = HashMap::new();
         let mut metadata = HashSet::from([1, 2]);

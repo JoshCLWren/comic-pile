@@ -879,8 +879,7 @@ async fn load_library(
         match &scope {
             LibraryScope::Full => (None, None),
             LibraryScope::Creators(ids) => {
-                let coverage =
-                    creators_v2_identity::load_coverage(&connection, user_id).await?;
+                let coverage = creators_v2_identity::load_coverage(&connection, user_id).await?;
                 (
                     Some(candidate_threads(&connection, user_id, ids).await?),
                     Some(coverage),
@@ -1028,12 +1027,8 @@ async fn load_library(
     // #6241: two unmerged threads can hold the same confirmed ComicVine issue.
     // Fold those copies onto one canonical issue before auditing or projecting
     // credits and ratings, so a single comic never counts twice for a creator.
-    let dedupe = creators_v2_identity::load_dedupe(
-        &connection,
-        user_id,
-        issue_filter.as_deref(),
-    )
-    .await?;
+    let dedupe =
+        creators_v2_identity::load_dedupe(&connection, user_id, issue_filter.as_deref()).await?;
     creators_v2_identity::apply(
         &dedupe,
         &mut issues,
@@ -1170,8 +1165,9 @@ async fn load_library(
                      WHERE t.user_id = $1 AND i.status = 'read'
                            AND i.merged_into_issue_id IS NULL
                            AND m.status = 'confirmed'
+                           AND NOT (i.id = ANY($3::bigint[]))
                            AND m.external_identity_id = ANY($2::bigint[])",
-                    &[&user_id, &shared_identities],
+                    &[&user_id, &shared_identities, &dedupe.suppressed],
                 )
                 .await
                 .map_err(query_error)?
