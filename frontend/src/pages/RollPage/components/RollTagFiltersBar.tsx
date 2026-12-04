@@ -62,11 +62,13 @@ function FilterChip({
  */
 export function RollTagFiltersBar() {
   const filters = useRollTagFilters()
-  const tags = useTags()
   const update = useUpdateRollTagFilters()
   const [isOpen, setIsOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>({ include: [], exclude: [], mode: 'any' })
   const [error, setError] = useState('')
+  // The catalog is only needed once the editor opens; active chips always
+  // come from the persisted filter response.
+  const tags = useTags(undefined, isOpen)
 
   const active = filters.data?.active === true
   const includeTags = filters.data?.include_tags ?? []
@@ -234,7 +236,9 @@ export function RollTagFiltersBar() {
             </fieldset>
           ) : null}
 
-          {availableTags.length === 0 ? (
+          {tags.isPending ? (
+            <p className="text-xs text-[var(--theme-text-dim)]">Loading tags…</p>
+          ) : availableTags.length === 0 ? (
             <p className="text-xs text-[var(--theme-text-dim)]">
               No tags are available yet. Add tags to a series or issue, then return here.
             </p>
