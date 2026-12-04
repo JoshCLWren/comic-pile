@@ -120,7 +120,15 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE
+        WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
+            THEN 'trusted_correction'
+        WHEN EXCLUDED.authority = 'owner_user_1'
+             OR public.comicvine_global_mappings.authority = 'owner_user_1'
+            THEN 'owner_user_1'
+        ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -140,7 +148,15 @@ JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE
+        WHEN public.comicvine_global_mappings.authority = 'trusted_correction'
+            THEN 'trusted_correction'
+        WHEN EXCLUDED.authority = 'owner_user_1'
+             OR public.comicvine_global_mappings.authority = 'owner_user_1'
+            THEN 'owner_user_1'
+        ELSE EXCLUDED.authority END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
@@ -184,14 +200,16 @@ SELECT scope, alias_key,
 FROM comicvine_mapping_evidence
 GROUP BY scope, alias_key;
 
+DELETE FROM public.comicvine_mapping_conflicts
+WHERE reason IN ('user1_conflicting_confirmed', 'conflicting_confirmations');
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
-       CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
-            WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
-            ELSE 'other_user_confirmed' END,
+       CASE WHEN chosen IS NOT NULL THEN 'user_1_authoritative'
+            ELSE 'unresolved' END,
        CASE WHEN chosen IS NOT NULL
             THEN (CASE WHEN scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || chosen
             ELSE NULL END,
@@ -212,6 +230,12 @@ SET resolution = EXCLUDED.resolution,
     evidence_json = EXCLUDED.evidence_json,
     updated_at = now();
 
+DELETE FROM public.comicvine_canonical_aliases a
+USING comicvine_mapping_decisions d
+WHERE a.scope = d.scope AND a.alias_key = d.alias_key
+  AND (d.user1_confirmed_ids > 1
+       OR (d.user1_confirmed_ids = 0 AND d.confirmed_ids > 1));
+
 INSERT INTO public.comicvine_canonical_aliases
     (scope, alias_key, canonical_key, provenance_json)
 SELECT scope, alias_key,
@@ -231,7 +255,9 @@ WHERE chosen IS NOT NULL
               WHERE g.scope = resolved.scope AND g.canonical_key =
                     (CASE WHEN resolved.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || resolved.chosen)
 ON CONFLICT (scope, alias_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET canonical_key = EXCLUDED.canonical_key,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 DROP TABLE comicvine_mapping_decisions;
 DROP TABLE comicvine_mapping_evidence;
