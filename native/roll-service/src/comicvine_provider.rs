@@ -1412,10 +1412,9 @@ mod tests {
             )
             .await
             .expect("seed mapping");
-        // #6201: hydration resolves the confirmed identity through the shared
-        // global authority (alias -> canonical mapping), so the seeded personal
-        // mapping must exist in the global layer too for the lookup to resolve.
-        let seed_tx = connection.transaction().await.expect("seed identity tx");
+        // #6201: hydration resolves through the shared global authority, so
+        // the seeded personal mapping must also exist in the global layer.
+        let seed_tx = connection.transaction().await.expect("seed tx");
         let mapping = crate::comicvine_global_mappings::ensure_for_identity(
             &seed_tx,
             crate::comicvine_global_mappings::Scope::Issue,
@@ -1425,7 +1424,7 @@ mod tests {
             serde_json::json!({ "source": "provider_test_seed" }),
         )
         .await
-        .expect("seed global mapping");
+        .expect("seed mapping");
         let alias = crate::comicvine_global_mappings::alias_key(
             crate::comicvine_global_mappings::Scope::Issue,
             "Owned",
@@ -1441,8 +1440,8 @@ mod tests {
             serde_json::json!({ "source": "provider_test_seed" }),
         )
         .await
-        .expect("seed global alias");
-        seed_tx.commit().await.expect("seed identity tx commit");
+        .expect("seed alias");
+        seed_tx.commit().await.expect("seed tx commit");
         drop(Object::take(connection));
         identity_id
     }

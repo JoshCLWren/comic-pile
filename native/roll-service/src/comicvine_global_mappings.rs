@@ -164,10 +164,8 @@ fn resolved_from_row(
     }))
 }
 
-/// Shared lookup: owned issue -> edition-aware issue alias -> confirmed global
-/// mapping -> shared external identity + cached metadata. The alias keeps
-/// distinct editions apart and the ownership check keeps the answer scoped to
-/// the requesting user without a second identity decision.
+/// Shared lookup: owned issue -> edition-aware alias -> confirmed global
+/// mapping -> shared external identity + cached metadata.
 pub const CONFIRMED_ISSUE_IDENTITY_SQL: &str = "SELECT g.external_identity_id, e.external_id, e.metadata_json::text \
      FROM public.comicvine_canonical_aliases a \
      JOIN public.comicvine_global_mappings g \
