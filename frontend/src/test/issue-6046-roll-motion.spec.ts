@@ -185,19 +185,6 @@ for (const viewport of VIEWPORTS) {
       await expect(dieRoot).toBeVisible()
       await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
       const before = await rotation(page)
-      console.log('DEBUG', JSON.stringify(await page.evaluate(() => new Promise((resolve) => {
-        let frames = 0
-        let samples: Array<string | null> = []
-        const el = document.querySelector('.dice-3d[data-die-rotation]')
-        const start = performance.now()
-        const tick = () => {
-          frames += 1
-          if (frames % 10 === 0) samples.push(el?.getAttribute('data-die-rotation') ?? null)
-          if (performance.now() - start < 300) requestAnimationFrame(tick)
-          else resolve({ frames, samples, motion: el?.getAttribute('data-motion'), hidden: document.visibilityState })
-        }
-        requestAnimationFrame(tick)
-      }))), 'before', before)
       await page.waitForTimeout(140)
       expect(await rotation(page)).not.toBe(before)
 
