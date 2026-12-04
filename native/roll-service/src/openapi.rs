@@ -445,9 +445,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5718: canonical AIP-133 Create for bug reports. The retained v1
         // same-path contract is published only in same_path_openapi().
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi());
-    // The aggregate artifact is the deployed v2 runtime contract. The
-    // completed-threads v1 operation has its own same-path contract and must
-    // not expand the v2 inventory.
+    // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
         .paths
         .paths
