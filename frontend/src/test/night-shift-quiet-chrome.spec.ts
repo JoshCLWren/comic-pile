@@ -14,6 +14,23 @@ import { expect, test } from './fixtures'
 const OUTPUT_DIRECTORY = join(process.cwd(), 'test-results', 'night-shift-a2')
 const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
 
+// The evidence label lets the same rendered assertions capture both the A1
+// foundation (base checkout) and this A2 branch. Screenshots and computed
+// readings are written inside the tracked evidence tree so the before/after
+// artifacts are attached to the pull request instead of a gitignored
+// test-results directory.
+const EVIDENCE_LABEL = process.env.EVIDENCE_LABEL === 'before' ? 'before' : 'after'
+const EVIDENCE_DIRECTORY = join(
+  process.cwd(),
+  '..',
+  'docs',
+  'evidence',
+  'night-shift-a2',
+  EVIDENCE_LABEL,
+)
+const EVIDENCE_SCREENSHOT_DIRECTORY = join(EVIDENCE_DIRECTORY, 'screenshots')
+const FOLLOWUP_MEASUREMENTS_PATH = join(EVIDENCE_DIRECTORY, 'computed-followup.json')
+
 type Measurement = {
   body?: string
   nav?: string | null
@@ -44,6 +61,42 @@ function contrast(foreground: string, background: string): number {
   const light = Math.max(luminance(foreground), luminance(background))
   const dark = Math.min(luminance(foreground), luminance(background))
   return (light + 0.05) / (dark + 0.05)
+}
+
+const followupMeasurements: Record<string, Measurement> = {}
+
+/**
+ * Read a quiet secondary control, assert its contrast, and retain both a
+ * cropped control image and the full rendered state in the tracked evidence
+ * tree. Transparent fills are measured against the rendered surface behind
+ * them so the reported ratio is the one a reader actually sees.
+ */
+async function captureFollowupSurface(
+  page: import('@playwright/test').Page,
+  label: string,
+  locator: import('@playwright/test').Locator,
+  backdrop: string,
+): Promise<void> {
+  const style = await computed(page, locator)
+  const effectiveBackground =
+    style.background === 'rgba(0, 0, 0, 0)' ? backdrop : style.background
+  const ratio = contrast(style.color, effectiveBackground)
+  expect(ratio, `${label} text contrast (${EVIDENCE_LABEL})`).toBeGreaterThanOrEqual(4.5)
+  followupMeasurements[`${label}-${EVIDENCE_LABEL}`] = {
+    ...style,
+    background: effectiveBackground,
+    contrastOnPage: ratio,
+  }
+  await locator.screenshot({
+    path: join(EVIDENCE_SCREENSHOT_DIRECTORY, `${label}-control-${EVIDENCE_LABEL}.png`),
+    animations: 'disabled',
+  })
+  await page.screenshot({
+    path: join(EVIDENCE_SCREENSHOT_DIRECTORY, `${label}-full-${EVIDENCE_LABEL}.png`),
+    fullPage: true,
+    animations: 'disabled',
+    caret: 'hide',
+  })
 }
 
 const VIEWPORTS = [
@@ -279,43 +332,135 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     await expect(dialog).toBeHidden()
   })
 
-  test('follow-up shared secondary surfaces stay quiet in the browser', async ({
+  test('follow-up quiet surfaces keep computed contrast across every viewport band', async ({
     authenticatedWithThreadsPage,
     page,
   }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await settle(page)
+    await mkdir(EVIDENCE_SCREENSHOT_DIRECTORY, { recursive: true })
 
-    const demo = page.getByRole('link', { name: 'Try demo' })
-    expect((await computed(page, demo)).background, 'landing demo link is quiet').toBe(
-      'rgba(0, 0, 0, 0)',
-    )
-    const primary = page.getByRole('link', { name: 'Create your queue' }).first()
-    expect((await computed(page, primary)).background, 'landing primary stays filled').toBe(
-      'rgb(156, 219, 233)',
-    )
+    // Public landing: the demo link is quiet while the primary CTA stays filled.
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
+      await page.locator('main').waitFor({ state: 'visible' })
+      await settle(page)
+      const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+      const demo = page.getByRole('link', { name: 'Try demo' })
+      expect((await computed(page, demo)).background, 'landing demo link is quiet').toBe(
+        'rgba(0, 0, 0, 0)',
+      )
+      const primary = page.getByRole('link', { name: 'Create your queue' }).first()
+      expect((await computed(page, primary)).background, 'landing primary stays filled').toBe(
+        'rgb(156, 219, 233)',
+      )
+      await captureFollowupSurface(page, `landing-${viewport.name}`, demo, body)
+    }
 
+    // Authenticated shared utility surfaces changed by the follow-up pass.
+    const surfaces = [
+      { label: 'settings-sign-out', route: '/settings', name: 'Sign out', role: 'button' },
+      {
+        label: 'identity-inbox-utility',
+        route: '/identity-inbox',
+        name: 'Resolve duplicates',
+        role: 'link',
+      },
+      { label: 'history-recovery', route: '/history', name: 'Clear filters', role: 'button' },
+      { label: 'creators-view-mode', route: '/creators', name: 'Browse', role: 'button' },
+    ] as const
+
+    for (const viewport of VIEWPORTS) {
+      for (const surface of surfaces) {
+        const surfacePage = authenticatedWithThreadsPage
+        await surfacePage.setViewportSize({ width: viewport.width, height: viewport.height })
+        await surfacePage.goto(surface.route, { waitUntil: 'domcontentloaded' })
+        await surfacePage.locator('main').waitFor({ state: 'visible' })
+        await settle(surfacePage)
+        const body = await surfacePage.evaluate(
+          () => getComputedStyle(document.body).backgroundColor,
+        )
+        const control = surfacePage.getByRole(surface.role, {
+          name: surface.name,
+          exact: true,
+        })
+        await expect(control).toBeVisible()
+        const label = `${surface.label}-${viewport.name}`
+        await captureFollowupSurface(surfacePage, label, control, body)
+
+        if (surface.label === 'creators-view-mode') {
+          expect((await computed(surfacePage, control)).background, 'selected view mode fill').toBe(
+            'rgb(43, 51, 64)',
+          )
+          const discover = surfacePage.getByRole('button', { name: 'Discover', exact: true })
+          expect((await computed(surfacePage, discover)).background).toBe('rgba(0, 0, 0, 0)')
+        }
+      }
+    }
+
+    // Quiet dialog confirmation at every viewport, including mobile bottom sheets.
+    for (const viewport of VIEWPORTS) {
+      await authenticatedWithThreadsPage.setViewportSize({
+        width: viewport.width,
+        height: viewport.height,
+      })
+      await authenticatedWithThreadsPage.goto('/queue', { waitUntil: 'domcontentloaded' })
+      await authenticatedWithThreadsPage.getByRole('button', { name: 'Shuffle', exact: true }).click()
+      const dialog = authenticatedWithThreadsPage.getByRole('dialog', { name: 'Shuffle Queue' })
+      await expect(dialog).toBeVisible()
+      await settle(authenticatedWithThreadsPage)
+      const confirm = authenticatedWithThreadsPage.getByTestId('confirm-shuffle-queue')
+      const style = await computed(authenticatedWithThreadsPage, confirm)
+      const dialogBackground = await dialog.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      )
+      expect(style.background, 'dialog confirm stays unfilled').toBe('rgba(0, 0, 0, 0)')
+      const ratio = contrast(style.color, dialogBackground)
+      expect(ratio, 'dialog confirm contrast').toBeGreaterThanOrEqual(4.5)
+      followupMeasurements[`shuffle-confirm-${viewport.name}-${EVIDENCE_LABEL}`] = {
+        ...style,
+        dialogBackground,
+        contrastOnDialog: ratio,
+      }
+      await dialog.screenshot({
+        path: join(
+          EVIDENCE_SCREENSHOT_DIRECTORY,
+          `shuffle-dialog-${viewport.name}-${EVIDENCE_LABEL}.png`,
+        ),
+        animations: 'disabled',
+      })
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialog).toBeHidden()
+    }
+
+    // Sidebar variants keep navigation and its quiet log-out control reachable.
     await authenticatedWithThreadsPage.setViewportSize({ width: 1440, height: 900 })
-    await authenticatedWithThreadsPage.goto('/creators', { waitUntil: 'domcontentloaded' })
-    await authenticatedWithThreadsPage.locator('main').waitFor({ state: 'visible' })
-    await settle(authenticatedWithThreadsPage)
-
-    const browse = authenticatedWithThreadsPage.getByRole('button', { name: 'Browse', exact: true })
-    const browseStyle = await computed(authenticatedWithThreadsPage, browse)
-    expect(browseStyle.background, 'selected view mode uses the restrained fill').toBe(
-      'rgb(43, 51, 64)',
-    )
-    expect(browseStyle.background, 'selected view mode is not solid primary').not.toBe(
-      'rgb(156, 219, 233)',
-    )
-
-    const discover = authenticatedWithThreadsPage.getByRole('button', {
-      name: 'Discover',
-      exact: true,
+    await authenticatedWithThreadsPage.goto('/', { waitUntil: 'domcontentloaded' })
+    const sidebar = authenticatedWithThreadsPage.getByRole('navigation', {
+      name: 'Desktop navigation',
     })
-    expect((await computed(authenticatedWithThreadsPage, discover)).background).toBe(
-      'rgba(0, 0, 0, 0)',
-    )
+    await expect(sidebar).toBeVisible()
+    for (const state of ['expanded', 'collapsed'] as const) {
+      if (state === 'collapsed') {
+        await authenticatedWithThreadsPage.getByRole('button', { name: 'Collapse navigation' }).click()
+        await expect(sidebar).toHaveAttribute('data-nav-collapsed', 'true')
+      }
+      await settle(authenticatedWithThreadsPage)
+      const background = await sidebar.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      )
+      const logout = sidebar.getByRole('button', { name: 'Log out' })
+      const label = `navigation-${state}-1440x900-${EVIDENCE_LABEL}`
+      followupMeasurements[label] = { background }
+      expect(background, `${state} navigation surface`).toBe('rgb(27, 31, 39)')
+      expect((await computed(authenticatedWithThreadsPage, logout)).background).toBe(
+        'rgba(0, 0, 0, 0)',
+      )
+      await sidebar.screenshot({
+        path: join(EVIDENCE_SCREENSHOT_DIRECTORY, `${label}.png`),
+        animations: 'disabled',
+      })
+    }
+
+    await writeFile(FOLLOWUP_MEASUREMENTS_PATH, `${JSON.stringify(followupMeasurements, null, 2)}\n`)
   })
 })
