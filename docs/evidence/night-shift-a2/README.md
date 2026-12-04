@@ -74,9 +74,24 @@ Screenshots are written to `frontend/test-results/night-shift-a2/screenshots/`.
 Source-string guards live in `frontend/src/unit/nightShiftQuietChrome.test.tsx`
 and `frontend/src/unit/nightShiftPalette.test.ts`.
 
+## Follow-up quiet-chrome pass
+
+The shared `.action-quiet` treatment also covers the supporting controls the
+first pass left filled: History recovery/reset, creator view-mode selection
+(restrained `--theme-bg-hover` + comic-accent text/border instead of solid
+primary), the landing demo link, settings sign-out, identity-inbox pagination
+and item actions, CBL/planner/dependency utilities, and dialog/error recovery
+actions across Queue, Roll, Reading Lists and position editing. The rating-value
+ambient glow was also removed. No palette token, surface color, status role,
+accessible label or callback changed. The treatment is guarded by
+`frontend/src/unit/nightShiftQuietChromeSurfaces.test.tsx` and the rendered
+assertions added to `frontend/src/test/night-shift-quiet-chrome.spec.ts`.
+
 ## Unverified states
 
 Deployment and authenticated production verification are outside this child;
 the parent #6040 retains that acceptance. Identity Inbox fixture content was
-empty, so only its shell was verified. No owner reading, rating or queue data
-was touched.
+empty, so only its shell was verified. The follow-up Chromium assertions run in
+the CI browser lane; the implementation environment for that pass had no
+browser, so no additional screenshots were produced there. No owner reading,
+rating or queue data was touched.

@@ -9,8 +9,8 @@ import { ACTIVITY_TYPE_OPTIONS, activityLabel } from '../utils/activityLabels'
 /**
  * One shared secondary action for History's recovery and reset controls.
  *
- * Uses the semantic hover/focus roles and a phone-friendly hit target instead
- * of a per-call-site button dialect.
+ * Uses the shared quiet secondary treatment and a phone-friendly hit target
+ * instead of a per-call-site button dialect.
  */
 export function HistorySecondaryButton({
   onClick,
