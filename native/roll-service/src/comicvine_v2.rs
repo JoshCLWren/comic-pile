@@ -2264,6 +2264,20 @@ pub async fn import_series(
                     "ComicVine series response did not contain valid data",
                 ));
             };
+            // Validate the name before the roster call so the provider error
+            // contract keeps its original ordering (Python parity).
+            if volume_data
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .is_none()
+            {
+                return Err(series_import_error(
+                    StatusCode::BAD_GATEWAY,
+                    "provider_failure",
+                    "ComicVine series has no name",
+                ));
+            }
             let rows = provider_roster(&state, volume_id, &key, true)
                 .await
                 .map_err(|failure| {
