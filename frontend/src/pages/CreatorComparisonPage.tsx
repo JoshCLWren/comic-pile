@@ -96,8 +96,7 @@ export default function CreatorComparisonPage() {
             {uniqueKeys.length > 0 && (
               <Link
                 to={creatorsReturnUrl}
-                className="min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                style={{ backgroundColor: 'var(--theme-primary-action)', color: 'var(--theme-primary-action-text)' }}
+                className="action-quiet min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 Change selection
               </Link>
@@ -158,8 +157,7 @@ export default function CreatorComparisonPage() {
           {uniqueKeys.length > 0 && (
             <Link
               to={creatorsReturnUrl}
-              className="min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-              style={{ backgroundColor: 'var(--theme-primary-action)', color: 'var(--theme-primary-action-text)' }}
+              className="action-quiet min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Change selection
             </Link>
@@ -200,8 +198,7 @@ export default function CreatorComparisonPage() {
           {comparisonItems.length > 0 && (
             <Link
               to={resolvedReturnUrl}
-              className="min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-              style={{ backgroundColor: 'var(--theme-primary-action)', color: 'var(--theme-primary-action-text)' }}
+              className="action-quiet min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Change selection
             </Link>
@@ -300,8 +297,7 @@ export default function CreatorComparisonPage() {
             {keys.length > 0 && (
               <Link
                 to={resolvedReturnUrl}
-                className="min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                style={{ backgroundColor: 'var(--theme-primary-action)', color: 'var(--theme-primary-action-text)' }}
+                className="action-quiet min-h-10 rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 Change selection
               </Link>

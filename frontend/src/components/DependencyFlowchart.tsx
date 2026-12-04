@@ -472,7 +472,7 @@ export default function DependencyFlowchart({
           type="button" 
           onClick={handleZoomIn} 
           aria-label="Zoom in"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
+          className="action-quiet w-8 h-8 flex items-center justify-center rounded-lg text-sm font-bold"
         >
           +
         </button>
@@ -480,7 +480,7 @@ export default function DependencyFlowchart({
           type="button" 
           onClick={handleZoomOut} 
           aria-label="Zoom out"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
+          className="action-quiet w-8 h-8 flex items-center justify-center rounded-lg text-sm font-bold"
         >
           −
         </button>
@@ -488,7 +488,7 @@ export default function DependencyFlowchart({
           type="button" 
           onClick={handleReset} 
           aria-label="Reset view"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--theme-bg-page)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] text-sm font-bold cursor-pointer transition-all duration-150 hover:bg-[var(--theme-bg-panel)] hover:border-[color-mix(in_srgb,white_25%,transparent)]"
+          className="action-quiet w-8 h-8 flex items-center justify-center rounded-lg text-sm font-bold"
         >
           ⟳
         </button>

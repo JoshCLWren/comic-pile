@@ -28,7 +28,7 @@ export function HistorySecondaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50 ${className}`.trim()}
+      className={`action-quiet min-h-11 rounded-lg px-4 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50 ${className}`.trim()}
     >
       {children}
     </button>

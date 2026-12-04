@@ -92,7 +92,7 @@ export default function PlannerAddSteps({
           <button
             type="submit"
             disabled={!editor.selectedIssue || lanesEmpty}
-            className="min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-panel)] disabled:opacity-50"
+            className="action-quiet min-h-11 w-full rounded-xl px-4 font-bold disabled:opacity-50"
           >
             Add issue
           </button>
@@ -128,7 +128,7 @@ export default function PlannerAddSteps({
             type="button"
             onClick={editor.addCrossover}
             disabled={!editor.selectedGroupId || lanesEmpty}
-            className="min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-panel)] disabled:opacity-50"
+            className="action-quiet min-h-11 w-full rounded-xl px-4 font-bold disabled:opacity-50"
           >
             Add crossover
           </button>

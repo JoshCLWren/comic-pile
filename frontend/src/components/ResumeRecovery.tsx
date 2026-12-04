@@ -190,14 +190,14 @@ export default function ResumeRecovery({
               </p>
               <div className="mt-3 flex gap-2">
                 <button
-                  className="rounded-lg bg-[var(--theme-bg-page)] px-3 py-2 text-sm font-medium text-[var(--theme-text-primary)]"
+                  className="action-quiet rounded-lg px-3 py-2 text-sm font-medium"
                   onClick={() => void runRecovery('explicit')}
                   type="button"
                 >
                   Retry
                 </button>
                 <button
-                  className="rounded-lg border border-[var(--theme-border)] px-3 py-2 text-sm font-medium text-[var(--theme-text-muted)]"
+                  className="action-quiet rounded-lg px-3 py-2 text-sm font-medium"
                   onClick={() => window.location.reload()}
                   type="button"
                 >

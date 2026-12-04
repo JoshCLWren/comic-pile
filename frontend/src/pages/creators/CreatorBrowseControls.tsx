@@ -45,19 +45,11 @@ export function ViewModeToggle({
             type="button"
             aria-pressed={isActive}
             onClick={() => onChange(option.value)}
-            className="min-h-10 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-            style={
+            className={`min-h-10 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
               isActive
-                ? {
-                    borderColor: 'var(--theme-primary-action)',
-                    backgroundColor: 'var(--theme-primary-action)',
-                    color: 'var(--theme-primary-action-text)',
-                  }
-                : {
-                    borderColor: 'var(--theme-border)',
-                    color: 'var(--theme-text-muted)',
-                  }
-            }
+                ? 'bg-[var(--theme-bg-hover)] text-[var(--theme-comic-accent)] border-[var(--theme-comic-accent)]/40'
+                : 'action-quiet'
+            }`}
           >
             {option.label}
           </button>
