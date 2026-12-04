@@ -238,6 +238,11 @@ fn app() -> Router {
         // native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
+        // #5934: the retired v1 reactivate writer would otherwise be captured
+        // by the still-mounted `POST /api/v1/threads/{thread_id}` action
+        // dispatcher. Pin it to the native JSON 404 so the ingress never
+        // initialises application state for a retired operation.
+        .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
         .route("/api/v1/threads/{thread_id}", delete(native_not_found));
     comicpile_roll_service::routes::ingress_all(router, native_dispatch).fallback(native_not_found)
