@@ -96,6 +96,25 @@ fn batman_alias() -> String {
     alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"))
 }
 
+/// Exact derived-state snapshot: every authoritative field and all evidence,
+/// excluding only generated ids and timestamps. Aggregate counts alone cannot
+/// detect a stale authority or a remapped alias (#6201 review F5).
+async fn global_snapshot(conn: &Object) -> serde_json::Value {
+    conn.query_one(
+        "SELECT jsonb_build_object( \
+            'mappings', (SELECT jsonb_agg(to_jsonb(m) - 'id' - 'created_at' - 'updated_at' \
+                          ORDER BY m.canonical_key) FROM public.comicvine_global_mappings m), \
+            'aliases', (SELECT jsonb_agg(to_jsonb(a) - 'id' - 'created_at' - 'updated_at' \
+                         ORDER BY a.alias_key) FROM public.comicvine_canonical_aliases a), \
+            'conflicts', (SELECT jsonb_agg(to_jsonb(c) - 'id' - 'created_at' - 'updated_at' \
+                           ORDER BY c.alias_key, c.reason) FROM public.comicvine_mapping_conflicts c))",
+        &[],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
 /// Two users, two confirmed ComicVine ids for the same edition-aware local
 /// reference. User 2 is inserted first: precedence must not depend on
 /// insertion order.
@@ -180,30 +199,15 @@ async fn migration_backfill_is_idempotent() {
     conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
         .await
         .unwrap();
-    let before: i64 = conn
-        .query_one(
-            "SELECT (SELECT count(*) FROM public.comicvine_global_mappings) + \
-                        (SELECT count(*) FROM public.comicvine_canonical_aliases) + \
-                        (SELECT count(*) FROM public.comicvine_mapping_conflicts)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let before = global_snapshot(&conn).await;
     conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
         .await
         .unwrap();
-    let after: i64 = conn
-        .query_one(
-            "SELECT (SELECT count(*) FROM public.comicvine_global_mappings) + \
-                        (SELECT count(*) FROM public.comicvine_canonical_aliases) + \
-                        (SELECT count(*) FROM public.comicvine_mapping_conflicts)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(before, after);
+    let after = global_snapshot(&conn).await;
+    assert_eq!(
+        before, after,
+        "repeatable backfill must converge on exact canonical keys, authority and evidence"
+    );
 }
 
 #[tokio::test]
