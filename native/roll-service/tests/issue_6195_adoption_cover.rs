@@ -17,6 +17,7 @@ use comicpile_roll_service::{
 };
 use serde_json::{json, Value};
 use std::sync::{atomic::AtomicUsize, Arc};
+use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
@@ -57,7 +58,7 @@ async fn create_test_user(state: &Arc<AppState>) -> (String, String) {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let key = jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes());
+    let key = jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()).unwrap();
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": format!("jti-{suffix}"),
