@@ -189,66 +189,11 @@ pub struct BugReportResponse {
     pub issue_url: String,
 }
 
-/// AIP-133 Create response for `POST /api/v2/bugReports` (#5718).
-///
-/// The created GitHub issue is the resource: `id` is its stable issue number
-/// and `name` is the AIP-122 collection-qualified resource name. `issue_url`
-/// remains on the wire so the feedback UI and downstream issue/email behavior
-/// keep working unchanged.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct BugReportV2Response {
-    /// AIP-122 resource name, `bugReports/<issue number>`.
-    pub name: String,
-    /// Stable resource id: the GitHub issue number.
-    pub id: String,
-    /// HTML URL of the created GitHub issue (retained from the v1 contract).
-    pub issue_url: String,
-}
-
 /// Outcome of the shared submit flow: either the created issue URL or the
 /// rate-limit response (which carries `Retry-After` / `X-RateLimit-Reset`).
-enum SubmitOutcome {
+pub(crate) enum SubmitOutcome {
     Created(String),
     RateLimited(Response),
-}
-
-/// Derive the stable AIP-122 resource name and id from a GitHub issue URL.
-///
-/// GitHub issue HTML URLs end in `/issues/{number}`; that number is the stable
-/// identifier for the created bug report. A payload without a numeric issue
-/// segment is rejected as an invalid provider response so no fabricated
-/// resource name is ever published.
-fn issue_resource(issue_url: &str) -> Result<(String, String), BugReportError> {
-    let segment = issue_url
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or("");
-    if !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit()) {
-        Ok((segment.to_string(), format!("bugReports/{segment}")))
-    } else {
-        Err(BugReportError::Api(ApiError::with_status(
-            StatusCode::BAD_GATEWAY,
-            "Failed to create GitHub issue: invalid provider payload".to_string(),
-        )))
-    }
-}
-
-/// Build the AIP-133 `201 Created` response for the v2 collection.
-///
-/// No `Location` header is emitted: this collection has no Get method, so a
-/// dereferenceable member URL does not exist.
-fn created_v2_response(issue_url: &str) -> Result<Response, BugReportError> {
-    let (id, name) = issue_resource(issue_url)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(BugReportV2Response {
-            name,
-            id,
-            issue_url: issue_url.to_string(),
-        }),
-    )
-        .into_response())
 }
 
 /// Error for the bug-report handler.
@@ -1461,41 +1406,6 @@ async fn submit_with_issuer(
     Ok(SubmitOutcome::Created(issue_url))
 }
 
-/// The issuer resolves through the app's outbound seam (#5339): production
-/// uses the real HTTPS GitHub client, test-configured apps hold a recording
-/// fake. The `GithubIssuer` closure shape is unchanged so focused tests can
-/// still inject their own issuer through the `*_with_issuer` helpers.
-fn production_issuer(
-    state: &Arc<AppState>,
-) -> impl Fn(GithubSettings, String, String, Vec<String>) -> GithubFuture + Send + Sync + '_ {
-    let outbound = state.outbound.clone();
-    move |settings, title, body, labels| {
-        Box::pin(create_github_issue(
-            outbound.clone(),
-            settings,
-            title,
-            body,
-            labels,
-        ))
-    }
-}
-
-/// Parse, validate shape and load the authenticated owner before any GitHub
-/// work. Shared by the retained same-path handler and the canonical v2 Create
-/// so diagnostic sanitization and ownership checks cannot drift between them.
-async fn prepare_submission(
-    state: &Arc<AppState>,
-    body: &Bytes,
-    user_id: i32,
-) -> Result<(BugReportCreate, String, bool, GithubSettings), BugReportError> {
-    let environment = state.environment;
-    let request = parse_request(body).map_err(|e| e.sanitized_for(environment))?;
-    let (username, is_admin) = load_user(state, user_id)
-        .await
-        .map_err(|e| BugReportError::from(e).sanitized_for(environment))?;
-    Ok((request, username, is_admin, github_settings()))
-}
-
 /// Same create flow as the axum handler with an explicitly injected issuer.
 ///
 /// Production [`create`] always passes the real HTTPS GitHub issuer. Tests
@@ -1507,7 +1417,8 @@ async fn create_with_issuer(
     body: Bytes,
     issuer: &GithubIssuer<'_>,
 ) -> Result<Response, BugReportError> {
-    let (request, username, is_admin, settings) = prepare_submission(state, &body, user_id).await?;
+    let (request, username, is_admin, settings) =
+        crate::bug_reports_v2::prepare_submission(state, &body, user_id).await?;
     let outcome = submit_with_issuer(
         state, user_id, username, is_admin, request, settings, issuer,
     )
@@ -1532,46 +1443,8 @@ pub async fn create(
     user: AuthenticatedUser,
     body: Bytes,
 ) -> Result<Response, BugReportError> {
-    let issuer = production_issuer(&state);
+    let issuer = crate::bug_reports_v2::production_issuer(&state);
     create_with_issuer(&state, user.id(), body, &issuer).await
-}
-
-/// `POST /api/v2/bugReports` — AIP-133 standard Create for the bug-report
-/// collection (#5718).
-///
-/// The write path is shared with the retained same-path handlers so
-/// validation, diagnostic sanitization, rate limiting, authenticated ownership,
-/// the GitHub issue body and downstream behavior stay identical. The only
-/// difference is the v2 wire resource: a `201` carrying the AIP-122 `name`,
-/// stable `id` and `issue_url`. No `Location` header is emitted because no Get
-/// method exists. There is no trailing slash and no `:submit` custom-method
-/// alias.
-async fn create_v2_with_issuer(
-    state: &Arc<AppState>,
-    user_id: i32,
-    body: Bytes,
-    issuer: &GithubIssuer<'_>,
-) -> Result<Response, BugReportError> {
-    let (request, username, is_admin, settings) = prepare_submission(state, &body, user_id).await?;
-    let outcome = submit_with_issuer(
-        state, user_id, username, is_admin, request, settings, issuer,
-    )
-    .await
-    .map_err(|e| e.sanitized_for(state.environment))?;
-    match outcome {
-        SubmitOutcome::RateLimited(response) => Ok(response),
-        SubmitOutcome::Created(issue_url) => created_v2_response(&issue_url),
-    }
-}
-
-/// Mounted handler for `POST /api/v2/bugReports`.
-pub async fn create_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: Bytes,
-) -> Result<Response, BugReportError> {
-    let issuer = production_issuer(&state);
-    create_v2_with_issuer(&state, user.id(), body, &issuer).await
 }
 
 /// Documentation-only operation for the mounted unversioned create.
@@ -1612,26 +1485,6 @@ pub fn create_documentation() {}
 #[allow(dead_code)]
 pub fn create_v1_documentation() {}
 
-/// Documentation-only operation for the canonical AIP-133 Create (#5718).
-#[utoipa::path(
-    post,
-    path = "/api/v2/bugReports",
-    tag = "bug-reports",
-    operation_id = "create_bug_report",
-    request_body = BugReportCreate,
-    responses(
-        (status = 201, description = "Bug report created", body = BugReportV2Response),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid or blank title/description, or invalid diagnostics"),
-        (status = 429, description = "Non-admin bug report rate limit reached"),
-        (status = 502, description = "GitHub issue creation failed"),
-        (status = 503, description = "GitHub integration not configured")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_v2_documentation() {}
-
 /// OpenAPI document for the bug-report same-path surface.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -1651,33 +1504,7 @@ pub fn create_v2_documentation() {}
 )]
 pub struct BugReportsApi;
 
-/// OpenAPI document for the canonical v2 bug-report collection. Kept separate
-/// from [`BugReportsApi`] so the same-path v1/unversioned aliases never leak
-/// into the deployed `/api/v2` contract.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(create_v2_documentation),
-    components(schemas(
-        ReportType,
-        DiagnosticScreen,
-        DiagnosticViewport,
-        DiagnosticScroll,
-        DiagnosticPerformance,
-        DiagnosticError,
-        BugReportDiagnostics,
-        BugReportCreate,
-        BugReportV2Response
-    )),
-    modifiers(&BugReportsSecurityAddon)
-)]
-pub struct BugReportsV2Api;
-
-/// Mergeable v2 contract consumed by the canonical native OpenAPI aggregate.
-pub fn bug_reports_v2_openapi() -> utoipa::openapi::OpenApi {
-    BugReportsV2Api::openapi()
-}
-
-struct BugReportsSecurityAddon;
+pub(crate) struct BugReportsSecurityAddon;
 
 impl utoipa::Modify for BugReportsSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
