@@ -131,21 +131,6 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
 
 /// Same as `send`, but keeps the response headers so the AIP-133 `Location`
 /// contract of `POST /api/v2/threads` can be asserted (#5702).
-async fn send_with_headers(
-    state: &Arc<AppState>,
-    request: Request<Body>,
-) -> (StatusCode, axum::http::HeaderMap, Value) {
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    (
-        status,
-        headers,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
-}
-
 fn authed(method: &str, path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
     let builder = Request::builder()
         .method(method)
