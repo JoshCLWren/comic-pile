@@ -200,16 +200,6 @@
     },
     {
       "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads/reactivate",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/reactivate$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
       "method": "GET",
       "path": "/api/v1/threads/stale",
       "dest": "/api/native_api.rs",
@@ -247,26 +237,6 @@
       "status": "target",
       "owning_issue": 4832,
       "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/exclude",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+/exclude$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/restore",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+/restore$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
     },
     {
       "bucket": "v1_operations",
