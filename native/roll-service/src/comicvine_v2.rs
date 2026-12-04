@@ -2305,6 +2305,31 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
+    // Persist edition metadata so the global alias is edition-aware (#6201).
+    let volume_year = volume_data
+        .get("start_year")
+        .and_then(|v| {
+            v.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(str::to_owned))
+        });
+    let publisher = volume_data
+        .get("publisher")
+        .and_then(|p| p.get("name"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if volume_year.is_some() || publisher.is_some() {
+        tx.execute(
+            "UPDATE public.external_identities \
+             SET metadata_json = (COALESCE(metadata_json::jsonb, '{}'::jsonb) \
+                 || jsonb_strip_nulls(jsonb_build_object('volume_year', $2::text, 'publisher', $3::text)))::json, \
+                 updated_at = now() \
+             WHERE id = $1",
+            &[&series_identity_id, &volume_year, &publisher],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
     global_mappings::register_series(&tx, user_id, volume_id, series_identity_id, &series_name).await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
