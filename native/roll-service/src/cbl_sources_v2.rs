@@ -405,8 +405,7 @@ pub async fn list_cbl_occurrences(
     };
 
     let conn = db::checkout(&state).await?;
-    let page =
-        loaders::load_cbl_comicvine_occurrences(&conn, &issue_id, offset, limit).await?;
+    let page = loaders::load_cbl_comicvine_occurrences(&conn, &issue_id, offset, limit).await?;
     let next_page_token =
         (page.occurrences_total as i64 > offset.saturating_add(limit)).then(|| {
             encode_cursor(&OccurrencePageCursor {

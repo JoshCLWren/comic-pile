@@ -4,6 +4,17 @@
 //! lists, so no private list can leak through either response.
 
 use crate::{issue_identity, ApiError};
+use issue_identity::{
+    public_cbl_repository, public_cbl_source_path, public_cbl_source_ref, CblComicvineOccurrence,
+    CblComicvineOccurrencePage, CblSourceEntryDetail, CblSourceListDetail,
+};
+
+//! Shared catalog loaders behind the canonical v2 CBL reads (#5712).
+//!
+//! Ownership-free: only shared catalog tables are read, never reader-owned
+//! lists, so no private list can leak through either response.
+
+use crate::{issue_identity, ApiError};
 
 /// Load one active shared source list and one bounded page of its ordered
 /// occurrences. Shared by the retained v1 path and the canonical v2 Get (#5712).
@@ -120,51 +131,6 @@ pub(crate) async fn load_cbl_source_detail(
     })
 }
 
-/// `GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}`
-#[instrument(skip(state, _auth))]
-pub async fn find_cbl_sources_by_comicvine_issue(
-    State(state): State<Arc<AppState>>,
-    _auth: AuthenticatedUser,
-    Path(comicvine_issue_id): Path<String>,
-    Query(params): Query<CblOccurrenceParams>,
-) -> Result<Json<CblComicvineOccurrencePage>, IdentityError> {
-    let normalized_issue_id = comicvine_issue_id.trim().to_string();
-    if normalized_issue_id.is_empty() {
-        // Python raises HTTPException(422) with a plain string detail here.
-        return Err(
-            ApiError::Unprocessable("Comic Vine issue ID must not be blank".to_string()).into(),
-        );
-    }
-    if comicvine_issue_id.chars().count() > MAX_COMICVINE_ID_LENGTH {
-        return Err(IdentityError::Validation(vec![too_long(
-            "comicvine_issue_id",
-            &comicvine_issue_id,
-            MAX_COMICVINE_ID_LENGTH,
-            "path",
-        )]));
-    }
-
-    let offset = match parse_int("offset", params.offset.as_deref(), 0, 0, i64::MAX) {
-        Ok(offset) => offset,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
-    };
-    let limit = match parse_int(
-        "limit",
-        params.limit.as_deref(),
-        50,
-        1,
-        MAX_OCCURRENCE_LIMIT,
-    ) {
-        Ok(limit) => limit,
-        Err(errors) => return Err(IdentityError::Validation(errors)),
-    };
-
-    let pool = checkout(&state).await?;
-    Ok(Json(
-        load_cbl_comicvine_occurrences(&pool, &normalized_issue_id, offset, limit).await?,
-    ))
-}
-
 /// Load every active shared source occurrence that holds one exact Comic Vine
 /// issue identity. Shared by the retained v1 path and the canonical v2
 /// `/cblOccurrences` List (#5712). The subquery matches the persisted external
@@ -270,4 +236,3 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
         occurrences,
     })
 }
-

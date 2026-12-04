@@ -434,6 +434,51 @@ pub async fn get_cbl_source_list(
     ))
 }
 
+/// `GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}`
+#[instrument(skip(state, _auth))]
+pub async fn find_cbl_sources_by_comicvine_issue(
+    State(state): State<Arc<AppState>>,
+    _auth: AuthenticatedUser,
+    Path(comicvine_issue_id): Path<String>,
+    Query(params): Query<CblOccurrenceParams>,
+) -> Result<Json<CblComicvineOccurrencePage>, IdentityError> {
+    let normalized_issue_id = comicvine_issue_id.trim().to_string();
+    if normalized_issue_id.is_empty() {
+        // Python raises HTTPException(422) with a plain string detail here.
+        return Err(
+            ApiError::Unprocessable("Comic Vine issue ID must not be blank".to_string()).into(),
+        );
+    }
+    if comicvine_issue_id.chars().count() > MAX_COMICVINE_ID_LENGTH {
+        return Err(IdentityError::Validation(vec![too_long(
+            "comicvine_issue_id",
+            &comicvine_issue_id,
+            MAX_COMICVINE_ID_LENGTH,
+            "path",
+        )]));
+    }
+
+    let offset = match parse_int("offset", params.offset.as_deref(), 0, 0, i64::MAX) {
+        Ok(offset) => offset,
+        Err(errors) => return Err(IdentityError::Validation(errors)),
+    };
+    let limit = match parse_int(
+        "limit",
+        params.limit.as_deref(),
+        50,
+        1,
+        MAX_OCCURRENCE_LIMIT,
+    ) {
+        Ok(limit) => limit,
+        Err(errors) => return Err(IdentityError::Validation(errors)),
+    };
+
+    let pool = checkout(&state).await?;
+    Ok(Json(
+        load_cbl_comicvine_occurrences(&pool, &normalized_issue_id, offset, limit).await?,
+    ))
+}
+
 // ---------------------------------------------------------------------------
 // Compare / candidates / adoption-plan / adoption-commit (remaining #4843 ops)
 // ---------------------------------------------------------------------------

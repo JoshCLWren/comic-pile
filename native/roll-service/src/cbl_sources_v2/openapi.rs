@@ -17,6 +17,6 @@ use utoipa::OpenApi;
         crate::cbl_sources_v2::CBLBreadcrumb,
         crate::issue_identity::CblSourceListDetail,
         crate::issue_identity::CblComicvineOccurrence,
-    )),
+    ))
 )]
 pub struct CblSourcesApi;

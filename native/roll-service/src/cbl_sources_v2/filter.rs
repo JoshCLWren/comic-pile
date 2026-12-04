@@ -6,7 +6,9 @@ use cbl_catalog::CatalogError;
 impl std::fmt::Display for CatalogError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidFolder(message) | Self::Validation(message) => write!(formatter, "{message}"),
+            Self::InvalidFolder(message) | Self::Validation(message) => {
+                write!(formatter, "{message}")
+            }
             Self::FolderNotFound(folder) => write!(formatter, "CBL folder not found: {folder}"),
             Self::ValidationItems(items) => write!(
                 formatter,
