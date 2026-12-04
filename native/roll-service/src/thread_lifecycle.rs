@@ -2831,60 +2831,6 @@ pub fn delete_thread_v2_documentation() {}
 
 #[utoipa::path(
     post,
-    path = "/api/v1/threads/{thread_id}/exclude",
-    tag = "threads",
-    description = "Remove an active thread from the queue without deleting data.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 200, description = "Excluded thread", body = ThreadResponse),
-        (status = 400, description = "Thread is not active"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn exclude_thread_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}/restore",
-    tag = "threads",
-    description = "Restore an excluded thread to the queue (or the finished shelf).",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 200, description = "Restored thread", body = ThreadResponse),
-        (status = 400, description = "Thread is not excluded"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn restore_thread_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/reactivate",
-    tag = "threads",
-    description = "Reactivate a completed thread by adding more issues.",
-    request_body = ReactivateRequest,
-    responses(
-        (status = 200, description = "Reactivated thread", body = ThreadResponse),
-        (status = 400, description = "Thread is not completed"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn reactivate_thread_documentation() {}
-
-#[utoipa::path(
-    post,
     path = "/api/v1/threads/{thread_id}/set-pending",
     tag = "threads",
     description = "Manually select a thread as the pending roll.",

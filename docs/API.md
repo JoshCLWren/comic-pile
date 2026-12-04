@@ -67,7 +67,7 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
 | Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
-| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; retained lifecycle calls under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
+| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; retained excluded-list, stale and set-pending lifecycle reads/writes remain under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `GET /api/v2/roll/bootstrap`; `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
@@ -81,16 +81,23 @@ response schemas, bounds, and status codes come from the generated contracts.
 
 ### Thread lifecycle v2 mapping
 
-The decided replacement for the three retained `/api/v1/threads/{thread_id}` lifecycle operations is:
+The three legacy `/api/v1/threads` lifecycle writers are retired (#5934) and
+return the native JSON 404. Their canonical replacements are:
 
 - Per-thread exclude: `POST /api/v2/queue-exclusions` with `source` omitted (manual exclusion, no exclusion group).
 - Per-thread restore: the existing `POST /api/v2/queue-exclusions/restore`.
 - Reactivate: `POST /api/v2/threads/{thread_id}:reactivate {issues_to_add}`.
 
+The retained v1 Thread operations are only the excluded-list read, the stale
+read and `POST /api/v1/threads/{thread_id}/set-pending`.
+
 An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704.
 
 ### Retired or absent surfaces
 
+- `POST /api/v1/threads/{thread_id}/exclude`, `/restore` and
+  `POST /api/v1/threads/reactivate` are retired (#5934); the v2 queue-exclusion
+  and thread reactivate resources above are the only writers.
 - `POST /api/v1/roll/` and `POST /api/roll/` are retired. Roll mutations use the
   v2 resources above.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate
