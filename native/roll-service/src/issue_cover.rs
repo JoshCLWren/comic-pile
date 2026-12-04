@@ -157,7 +157,11 @@ pub(crate) fn adopted_issue_ids(selections: Option<&Value>) -> Vec<i32> {
     };
     let mut ids = Vec::with_capacity(values.len().min(MAX_HYDRATION_ISSUES));
     for value in values {
-        if let Some(id) = value.as_i64().and_then(|n| i32::try_from(n).ok()) {
+        if let Some(id) = value
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|id| *id > 0)
+        {
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -406,7 +410,6 @@ mod tests {
     #[test]
     fn cover_id_batches_are_bounded_and_deduplicated() {
         let ids: Vec<String> = (1..=205)
-            .rev()
             .map(|n| n.to_string())
             .chain(
                 [" 42 ", "bad", "", "999999999999999999999999"]
