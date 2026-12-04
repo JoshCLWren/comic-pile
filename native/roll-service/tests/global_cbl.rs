@@ -283,7 +283,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     assert_eq!(count(&conn, "global_cbl_adoptions").await, 5);
 
     // Adoption never changes personal read state or queue position.
-    let reader_state: (String, Option<String>, i32) = conn
+    let state_row = conn
         .query_one(
             "SELECT i.status, i.read_at::text, t.queue_position
              FROM issues i JOIN threads t ON t.id=i.thread_id WHERE i.id=500201",
@@ -291,6 +291,11 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         )
         .await
         .unwrap();
+    let reader_state = (
+        state_row.get::<_, String>(0),
+        state_row.get::<_, Option<String>>(1),
+        state_row.get::<_, i32>(2),
+    );
     assert_eq!(reader_state.0, "read");
     assert!(reader_state.1.is_some());
     assert_eq!(reader_state.2, 22);
@@ -336,7 +341,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     assert_eq!(body["revision"], 2);
     assert_eq!(body["name"], "Renamed globally");
     assert_eq!(body["entries"].as_array().unwrap().len(), 2);
-    let reader_state_after: (String, Option<String>, i32) = conn
+    let state_row = conn
         .query_one(
             "SELECT i.status, i.read_at::text, t.queue_position
              FROM issues i JOIN threads t ON t.id=i.thread_id WHERE i.id=500201",
@@ -344,6 +349,11 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         )
         .await
         .unwrap();
+    let reader_state_after = (
+        state_row.get::<_, String>(0),
+        state_row.get::<_, Option<String>>(1),
+        state_row.get::<_, i32>(2),
+    );
     assert_eq!(reader_state_after, reader_state);
 
     // Removing one adoption leaves the definition and the other reader's

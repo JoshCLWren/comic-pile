@@ -222,7 +222,7 @@ BEGIN
                ) target_ext ON true
                WHERE target.list_id = l.id
                  AND target.issue_id = ANY (
-                     SELECT jsonb_array_elements_text(e.checkpoint_target_issue_ids)::integer)
+                     SELECT json_array_elements_text(e.checkpoint_target_issue_ids)::integer)
            ), '[]'::jsonb),
            e.gate, e.skipped
     FROM global_cbl_legacy_fingerprints f
