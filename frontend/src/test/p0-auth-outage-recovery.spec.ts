@@ -34,7 +34,8 @@ test.describe('Auth Outage Recovery', () => {
    * Mock every non-auth request the authenticated shell fires on `/` and
    * `/queue`: Queue reads (active/completed/excluded), the Roll bootstrap
    * chain (CSRF setup, reading-session resolution, bootstrap, die-state,
-   * eligible ids, issue cards), prefs, taste, identity inbox and the reading graph.
+   * eligible ids, issue cards), prefs, reading mode, taste, identity inbox and
+   * the reading graph.
    *
    * Any request left unmocked reaches the real backend with the fake token,
    * answers 401, and triggers a token refresh — which both breaks the
@@ -101,6 +102,12 @@ test.describe('Auth Outage Recovery', () => {
     mockApi.get('/api/v2/roll/eligible-issue-ids').as('eligibleIssueIds').replyAlways(200, { die: 6, thread_ids: [], issue_ids: [] })
     mockApi.post('/api/v2/issues/cards').as('issueCards').replyAlways(200, { cards: [] })
     mockApi.get('/api/v2/users/me/preferences').as('preferences').replyAlways(200, { theme: 'classic', user_id: 1 })
+    mockApi.get('/api/v2/reading-mode').as('readingMode').replyAlways(200, {
+      bandwidth: null,
+      intent: null,
+      source: 'manual',
+      suggested: false,
+    })
     mockApi.get('/api/v1/taste/discoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
   }
 
@@ -109,8 +116,6 @@ test.describe('Auth Outage Recovery', () => {
     mockApi,
   }) => {
     let refreshCalls = 0
-    page.on('pageerror', e => console.log('PAGEERROR:', e.message))
-    page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url()) })
     page.on('request', request => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/auth/refresh') refreshCalls += 1
     })
