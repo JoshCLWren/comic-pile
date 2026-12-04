@@ -54,6 +54,9 @@ use tokio_postgres::Transaction;
 #[path = "comicvine_v2_parsing.rs"]
 mod parsing_tests;
 
+#[path = "comicvine_series_cache.rs"]
+mod series_cache;
+
 /// Server deadline for the roster-backed reads (series issues and volume
 /// resolve). A roster costs one first page plus `ceil((pages - 1) / 4)` waves
 /// of concurrent pages, each bounded by the 5 s provider timeout, so the
@@ -2193,81 +2196,6 @@ struct SimEntry {
     outcome: SimOutcome,
 }
 
-/// Reuse a previously imported series from the shared authority. The canonical
-/// series identity and each adopted issue identity cache the exact provider
-/// payload, so a second reader can import the same series without any provider
-/// lookup and without re-deciding the identity.
-async fn cached_series_import(
-    state: &Arc<AppState>,
-    user_id: i32,
-    volume_id: i32,
-) -> Result<Option<(Value, Vec<Value>)>, ApiError> {
-    let mut connection = db::checkout(state).await?;
-    let tx = connection.transaction().await.map_err(db::query_error)?;
-    let external_id = volume_id.to_string();
-    // A reader who already imported the series is retrying it, and a retry is
-    // the only way to adopt newly published roster entries; leave that path on
-    // the provider. The cached global path is for a reader importing it first.
-    let already_imported = tx
-        .query_opt(
-            "SELECT t.id FROM thread_external_series_mappings m \
-             JOIN threads t ON t.id = m.thread_id \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE t.user_id = $1 AND m.status = 'confirmed' \
-               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-               AND e.external_id = $2 LIMIT 1",
-            &[&user_id, &external_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if already_imported.is_some() {
-        return Ok(None);
-    }
-    let Some(mapping) =
-        global_mappings::resolve_by_identity(&tx, global_mappings::Scope::Series, &external_id)
-            .await?
-    else {
-        return Ok(None);
-    };
-    let volume_metadata = tx
-        .query_opt(
-            "SELECT metadata_json FROM external_identities \
-             WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series' \
-               AND json_typeof(metadata_json -> 'raw_provider_payload') = 'object'",
-            &[&mapping.external_identity_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get::<_, Value>(0));
-    let Some(volume_data) = volume_metadata
-        .as_ref()
-        .and_then(|metadata| metadata.get("raw_provider_payload"))
-        .filter(|value| value.is_object())
-    else {
-        return Ok(None);
-    };
-    let rows: Vec<Value> = tx
-        .query(
-            "SELECT metadata_json -> 'raw_provider_payload' \
-             FROM external_identities \
-             WHERE provider = 'comicvine' AND entity_type = 'issue' \
-               AND metadata_json -> 'volume' ->> 'id' = $1 \
-               AND json_typeof(metadata_json -> 'raw_provider_payload') = 'object' \
-             ORDER BY id",
-            &[&external_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .iter()
-        .filter_map(|row| row.get::<_, Option<Value>>(0))
-        .collect();
-    tx.commit().await.map_err(db::query_error)?;
-    if rows.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some((volume_data.clone(), rows)))
-}
-
 /// `POST /api/v2/comicvine/series:import` (Python `import_comicvine_series`).
 pub async fn import_series(
     State(state): State<Arc<AppState>>,
@@ -2298,7 +2226,7 @@ pub async fn import_series(
     // reader importing a series another user already mapped reuses the
     // established identity and its cached metadata (A1/A10/A12). The provider
     // is only consulted on a genuine cache miss.
-    let (volume_data, rows) = match cached_series_import(&state, user.id(), volume_id).await? {
+    let (volume_data, rows) = match series_cache::cached_series_import(&state, user.id(), volume_id).await? {
         Some(cached) => cached,
         None => {
             let Some(key) = provider_key() else {
