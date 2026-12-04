@@ -23,10 +23,10 @@
 // These declarations live beside their consumer so the crate root stays at its
 // file-size ratchet cap. The global mapping module is re-exported from lib.rs
 // under its historical path for sibling modules and integration tests.
-#[path = "comicvine_global_mappings.rs"]
-pub mod global_mappings;
 #[path = "comicvine_v2_parsing.rs"]
 mod comicvine_v2_parsing;
+#[path = "comicvine_global_mappings.rs"]
+pub mod global_mappings;
 
 use crate::{
     auth::AuthenticatedUser,
@@ -2312,14 +2312,8 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_series(
-        &tx,
-        user_id,
-        volume_id,
-        series_identity_id,
-        &series_name,
-    )
-    .await?;
+    global_mappings::register_series(&tx, user_id, volume_id, series_identity_id, &series_name)
+        .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {

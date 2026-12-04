@@ -44,17 +44,17 @@ pub fn expected() -> String {
 
 /// Regenerate both fixtures from a fresh normalized migration dump.
 pub fn write_split(actual: &str) {
-    let mut main: Vec<&str> = Vec::new();
-    let mut v12: Vec<&str> = Vec::new();
+    let mut main: Vec<String> = Vec::new();
+    let mut v12: Vec<String> = Vec::new();
     for unit in crate::split_sql_units(actual) {
         let trimmed = unit.trim();
         if trimmed.is_empty() {
             continue;
         }
         if is_v12_unit(trimmed) {
-            v12.push(trimmed);
+            v12.push(trimmed.to_string());
         } else {
-            main.push(trimmed);
+            main.push(trimmed.to_string());
         }
     }
     for (path, units) in [(crate::fixture_path(), main), (v12_path(), v12)] {

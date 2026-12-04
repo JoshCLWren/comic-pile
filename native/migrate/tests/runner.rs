@@ -10,6 +10,7 @@ use comicpile_migrate::{
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
+#[path = "support/schema_fixture.rs"]
 mod schema_fixture_support;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -921,58 +922,13 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
     normalize_schema_dump(&pg_dump_schema(&db.url))
 }
 
-fn read_fixture_file(path: &std::path::Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    })
-}
-
-fn read_expected_fixture() -> String {
-    let main_path = fixture_path();
-    let v12_path = v12_fixture_path();
-    let combined = format!(
-        "{}\n{}",
-        read_fixture_file(&main_path),
-        read_fixture_file(&v12_path)
-    );
-    normalize_schema_dump(&combined)
-}
-
-fn write_split_fixture(actual: &str) {
-    let mut main: Vec<String> = Vec::new();
-    let mut v12: Vec<String> = Vec::new();
-    for unit in split_sql_units(actual) {
-        let trimmed = unit.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if is_v12_fixture_unit(trimmed) {
-            v12.push(trimmed.to_string());
-        } else {
-            main.push(trimmed.to_string());
-        }
-    }
-    for (path, units) in [(fixture_path(), main), (v12_fixture_path(), v12)] {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(&path, format!("{}\n", units.join("\n\n"))).unwrap();
-        eprintln!("updated schema fixture at {}", path.display());
-    }
-}
-
 fn assert_schema_matches_fixture(actual: &str) {
     let path = fixture_path();
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
-        write_split_fixture(actual);
+        schema_fixture_support::write_split(actual);
         return;
     }
-    let expected = read_expected_fixture();
+    let expected = schema_fixture_support::expected();
     if actual == expected {
         return;
     }
@@ -1010,7 +966,7 @@ fn first_diff_context(expected: &str, actual: &str) -> String {
 }
 
 fn assert_schema_dump_rejects_mutation(mutated_dump: &str) {
-    let expected = read_expected_fixture();
+    let expected = schema_fixture_support::expected();
     let actual = normalize_schema_dump(mutated_dump);
     assert_ne!(
         actual, expected,
