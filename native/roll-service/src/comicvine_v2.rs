@@ -2202,7 +2202,7 @@ pub async fn import_series(
     // it before the provider lookup so a reader importing an already-confirmed
     // volume reuses the shared identity and its cached metadata.
     let (mut connection, shared) = {
-        let connection = db::checkout(&state).await?;
+        let mut connection = db::checkout(&state).await?;
         let tx = connection.transaction().await.map_err(db::query_error)?;
         let shared = global_mappings::resolve_shared_identity(
             &tx,
