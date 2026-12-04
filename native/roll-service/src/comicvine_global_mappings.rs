@@ -330,28 +330,28 @@ pub async fn register_issue(
     evidence_source: &str,
 ) -> Result<(), ApiError> {
     let provenance = serde_json::json!({"issue_id": issue_id, "source": evidence_source});
+    let authority = if user_id == 1 {
+        "owner_user_1"
+    } else {
+        "user_confirmed"
+    };
     let canonical = ensure_for_identity(
         tx,
         Scope::Issue,
         external_id,
         identity_id,
-        "user_confirmed",
+        authority,
         provenance.clone(),
     )
     .await?;
     let row = tx
         .query_opt(
             "SELECT t.title, i.issue_number, \
-                    (SELECT e.metadata_json ->> 'volume_year' \
-                       FROM thread_external_series_mappings sm \
-                       JOIN external_identities e ON e.id = sm.external_identity_id \
-                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1), \
-                    (SELECT e.metadata_json ->> 'publisher' \
-                       FROM thread_external_series_mappings sm \
-                       JOIN external_identities e ON e.id = sm.external_identity_id \
-                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1) \
-             FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
-            &[&issue_id],
+                    COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year'), \
+                    e.metadata_json ->> 'publisher' \
+             FROM issues i JOIN threads t ON t.id = i.thread_id \
+             JOIN external_identities e ON e.id = $2 WHERE i.id = $1",
+            &[&issue_id, &identity_id],
         )
         .await
         .map_err(db::query_error)?;
@@ -360,13 +360,17 @@ pub async fn register_issue(
         let number: Option<String> = row.get(1);
         let volume_year: Option<String> = row.get(2);
         let publisher: Option<String> = row.get(3);
-        let alias = alias_key(
+        let Some(alias) = mintable_alias(
             Scope::Issue,
             &title,
             volume_year.as_deref(),
             publisher.as_deref(),
             number.as_deref(),
-        );
+        ) else {
+            // No edition discriminator: keep the canonical identity but never
+            // mint a title/number-only alias that could merge editions.
+            return Ok(());
+        };
         if let Some(existing) = resolve_by_alias(tx, Scope::Issue, &alias).await? {
             if existing.external_identity_id != identity_id {
                 return record_conflict(
@@ -386,27 +390,54 @@ pub async fn register_issue(
 }
 
 /// Register a confirmed series import in the global authority (#6201).
+///
+/// `volume_year` and `publisher` come from the provider volume; an alias is
+/// only minted when the edition discriminator is available, so distinct runs
+/// that share a title never collapse onto one canonical series. A competing
+/// confirmation for the same edition-aware alias is retained as conflict
+/// evidence instead of being silently dropped.
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
+    volume_year: Option<&str>,
+    publisher: Option<&str>,
 ) -> Result<(), ApiError> {
     let external_id = volume_id.to_string();
     let provenance = serde_json::json!({"source": "comicvine_series_import"});
+    let authority = if user_id == 1 {
+        "owner_user_1"
+    } else {
+        "user_confirmed"
+    };
     let canonical = ensure_for_identity(
         tx,
         Scope::Series,
         &external_id,
         identity_id,
-        "user_confirmed",
+        authority,
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+    let Some(alias) = mintable_alias(Scope::Series, series_name, volume_year, publisher, None)
+    else {
+        // Without a volume year the series cannot be identified safely; keep
+        // the canonical mapping and leave alias minting to explicit evidence.
+        return Ok(());
+    };
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
-            return Ok(());
+            return record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                user_id,
+            )
+            .await;
         }
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await

@@ -2305,7 +2305,18 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_series(&tx, volume_id, series_identity_id, &series_name).await?;
+    let volume_year = coerce_provider_int(volume_data.get("start_year")).map(|year| year.to_string());
+    let publisher = publisher_name(volume_data.get("publisher"));
+    global_mappings::register_series(
+        &tx,
+        user_id,
+        volume_id,
+        series_identity_id,
+        &series_name,
+        volume_year.as_deref(),
+        publisher.as_deref(),
+    )
+    .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
