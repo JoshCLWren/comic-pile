@@ -63,7 +63,6 @@ use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use tokio_postgres::Transaction;
-use utoipa::OpenApi;
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_DESCRIPTION_CHARS: usize = 2000;
@@ -1529,6 +1528,7 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
         Mutex,
     };
+    use utoipa::OpenApi;
 
     /// Records issuer calls so a handler-boundary test can prove the in-process
     /// fake ran and that `create_github_issue` (real network) was never used.
