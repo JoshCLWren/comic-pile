@@ -57,10 +57,12 @@ test.describe('ROLL-001: Roll selection', () => {
 
     await page.locator('#main-die-3d').click()
 
-    const pool = page.locator('[data-roll-pool]')
-    await expect(pool).toBeVisible({ timeout: 15000 })
-    await openRollCandidates(page)
-    await expect(rollPoolThreadByTitle(page, 'Rolled Thread')).toBeVisible()
+    // The die is the only Roll action: an authoritative roll opens its rating
+    // view directly instead of requiring a second click in a retired board.
+    await expect(page.getByTestId('comic-header-title')).toContainText('Rolled Thread', {
+      timeout: 15000,
+    })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('clicking a rolled thread enters the rating view', async ({
@@ -75,9 +77,8 @@ test.describe('ROLL-001: Roll selection', () => {
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-
+    // Selecting an eligible face through the candidate picker opens the same
+    // rating view without issuing a roll (#6045).
     await openRollCandidates(page)
     await rollPoolThreadByTitle(page, 'Rating Target Thread').click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
