@@ -162,6 +162,7 @@ SET status = 'confirmed',
 -- user-1 decision) is retained as an unresolved conflict and mints no alias.
 -- ---------------------------------------------------------------------------
 
+DROP TABLE IF EXISTS public.comicvine_mapping_evidence;
 CREATE TEMP TABLE comicvine_mapping_evidence ON COMMIT DROP AS
 SELECT 'series'::character varying(10) AS scope,
        lower(btrim(t.title)) || '|v=' ||
@@ -185,6 +186,7 @@ JOIN public.issues i ON i.id = m.issue_id
 JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue';
 
+DROP TABLE IF EXISTS public.comicvine_mapping_decisions;
 CREATE TEMP TABLE comicvine_mapping_decisions ON COMMIT DROP AS
 SELECT scope, alias_key,
        count(DISTINCT CASE WHEN user_id = 1 AND status = 'confirmed' THEN external_id END) AS user1_confirmed_ids,
