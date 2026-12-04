@@ -246,7 +246,8 @@ WHERE chosen IS NOT NULL
               WHERE g.scope = resolved.scope AND g.canonical_key =
                     (CASE WHEN resolved.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || resolved.chosen)
 ON CONFLICT (scope, alias_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET canonical_key = EXCLUDED.canonical_key,
+    provenance_json = EXCLUDED.provenance_json, updated_at = now();
 
 DROP TABLE comicvine_mapping_decisions;
 DROP TABLE comicvine_mapping_evidence;
