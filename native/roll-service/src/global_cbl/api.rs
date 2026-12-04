@@ -22,11 +22,12 @@ use std::sync::Arc;
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn list_documentation() {}
+pub fn global_cbl_definitions_list_documentation() {}
 
 #[utoipa::path(
     get,
     path = "/api/v2/cbl/definitions/{definition_key}",
+    operation_id = "globalCblDefinitionGet",
     tag = "cbl-definitions",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses(
@@ -36,33 +37,36 @@ pub fn list_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn get_documentation() {}
+pub fn global_cbl_definition_get_documentation() {}
 
 #[utoipa::path(
     post,
     path = "/api/v2/cbl/definitions/{definition_key}/adoption",
+    operation_id = "globalCblDefinitionAdopt",
     tag = "cbl-definitions",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 200, description = "Adopted definition", body = GlobalCblDefinition)),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn adopt_documentation() {}
+pub fn global_cbl_definition_adopt_documentation() {}
 
 #[utoipa::path(
     delete,
     path = "/api/v2/cbl/definitions/{definition_key}/adoption",
+    operation_id = "globalCblDefinitionRemoveAdoption",
     tag = "cbl-definitions",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 204, description = "Adoption removed")),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn remove_adoption_documentation() {}
+pub fn global_cbl_definition_remove_adoption_documentation() {}
 
 #[utoipa::path(
     patch,
     path = "/api/v2/cbl/definitions/{definition_key}",
+    operation_id = "globalCblDefinitionEdit",
     tag = "cbl-definitions",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     request_body = GlobalCblDefinitionEdit,
@@ -74,28 +78,29 @@ pub fn remove_adoption_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn edit_documentation() {}
+pub fn global_cbl_definition_edit_documentation() {}
 
 #[utoipa::path(
     get,
     path = "/api/v2/cbl/definitions/{definition_key}/reconciliation",
+    operation_id = "globalCblDefinitionReconciliation",
     tag = "cbl-definitions",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 200, description = "Identity-level reconciliation", body = GlobalCblReconciliation)),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn reconciliation_documentation() {}
+pub fn global_cbl_definition_reconciliation_documentation() {}
 
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
-        list_documentation,
-        get_documentation,
-        adopt_documentation,
-        remove_adoption_documentation,
-        edit_documentation,
-        reconciliation_documentation
+        global_cbl_definitions_list_documentation,
+        global_cbl_definition_get_documentation,
+        global_cbl_definition_adopt_documentation,
+        global_cbl_definition_remove_adoption_documentation,
+        global_cbl_definition_edit_documentation,
+        global_cbl_definition_reconciliation_documentation
     ),
     components(schemas(
         GlobalCblEntry,
@@ -132,7 +137,7 @@ pub async fn list_definitions_handler(
     user: AuthenticatedUser,
 ) -> Result<Json<Vec<GlobalCblSummary>>, ApiError> {
     Ok(Json(
-        global_cbl_domain::list_definitions(&state, user.id()).await?,
+        domain::list_definitions(&state, user.id()).await?,
     ))
 }
 
@@ -143,7 +148,7 @@ pub async fn get_definition_handler(
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        global_cbl_domain::get_definition(&state, user.id(), &definition_key).await?,
+        domain::get_definition(&state, user.id(), &definition_key).await?,
     ))
 }
 
@@ -154,7 +159,7 @@ pub async fn adopt_definition_handler(
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        global_cbl_domain::adopt_definition(&state, user.id(), &definition_key).await?,
+        domain::adopt_definition(&state, user.id(), &definition_key).await?,
     ))
 }
 
@@ -164,7 +169,7 @@ pub async fn remove_adoption_handler(
     user: AuthenticatedUser,
     Path(definition_key): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    global_cbl_domain::remove_adoption(&state, user.id(), &definition_key).await?;
+    domain::remove_adoption(&state, user.id(), &definition_key).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -176,7 +181,7 @@ pub async fn edit_definition_handler(
     Json(request): Json<GlobalCblDefinitionEdit>,
 ) -> Result<Json<GlobalCblDefinition>, ApiError> {
     Ok(Json(
-        global_cbl_domain::edit_definition(&state, user.id(), &definition_key, &request).await?,
+        domain::edit_definition(&state, user.id(), &definition_key, &request).await?,
     ))
 }
 
@@ -187,6 +192,6 @@ pub async fn reconciliation_handler(
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblReconciliation>, ApiError> {
     Ok(Json(
-        global_cbl_domain::reconciliation(&state, &definition_key).await?,
+        domain::reconciliation(&state, &definition_key).await?,
     ))
 }
