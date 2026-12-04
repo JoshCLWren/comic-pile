@@ -408,7 +408,7 @@ pub(crate) fn breadcrumbs(folder: &str) -> Vec<CBLBreadcrumb> {
 }
 
 /// Escape SQL `LIKE` metacharacters in a literal folder or search term.
-fn escape_like(value: &str) -> String {
+pub(crate) fn escape_like(value: &str) -> String {
     value
         .replace('\\', "\\\\")
         .replace('%', "\\%")
@@ -416,13 +416,13 @@ fn escape_like(value: &str) -> String {
 }
 
 #[derive(Debug, Clone)]
-struct FolderSummary {
-    folders: Vec<CBLSourceFolder>,
-    direct_list_count: i32,
-    total_list_count: i32,
+pub(crate) struct FolderSummary {
+    pub(crate) folders: Vec<CBLSourceFolder>,
+    pub(crate) direct_list_count: i32,
+    pub(crate) total_list_count: i32,
 }
 
-async fn read_folder(
+pub(crate) async fn read_folder(
     conn: &deadpool_postgres::Object,
     folder: &str,
 ) -> Result<FolderSummary, tokio_postgres::Error> {
@@ -495,7 +495,7 @@ async fn read_folder(
     })
 }
 
-fn map_item(row: &Row) -> CBLCatalogListItem {
+pub(crate) fn map_item(row: &Row) -> CBLCatalogListItem {
     let repository: String = row.get(3);
     CBLCatalogListItem {
         id: row.get(0),

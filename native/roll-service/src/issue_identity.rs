@@ -35,7 +35,7 @@ const MAX_SEARCH_LENGTH: usize = 200;
 /// Python `Query(ge=1, le=100)` for the discovery list limit.
 const MAX_DISCOVERY_LIMIT: i64 = 100;
 /// Python `Query(ge=1, le=2000)` for the source-list entry limit.
-const MAX_ENTRIES_LIMIT: i64 = 2000;
+pub(crate) const MAX_ENTRIES_LIMIT: i64 = 2000;
 /// Python `Query(ge=1, le=200)` for Comic Vine occurrence limits.
 const MAX_OCCURRENCE_LIMIT: i64 = 200;
 /// Python `Path(max_length=100)` for the Comic Vine issue ID.
@@ -429,6 +429,21 @@ pub async fn get_cbl_source_list(
     };
 
     let pool = checkout(&state).await?;
+    Ok(Json(
+        load_cbl_source_detail(&pool, list_id, offset, limit).await?,
+    ))
+}
+
+/// Load one active shared source list and one bounded page of its ordered
+/// occurrences. Shared by the retained v1 path and the canonical v2 Get (#5712).
+/// Ownership-free: only the shared catalog tables are read, never a reader-owned
+/// list, so no private list can leak through either path.
+pub(crate) async fn load_cbl_source_detail(
+    pool: &deadpool_postgres::Object,
+    list_id: i32,
+    offset: i64,
+    limit: i64,
+) -> Result<CblSourceListDetail, ApiError> {
     let list_row = pool
         .run_query_opt(
             r#"
@@ -518,7 +533,7 @@ pub async fn get_cbl_source_list(
         })?
         .get(0);
 
-    Ok(Json(CblSourceListDetail {
+    Ok(CblSourceListDetail {
         id,
         name,
         source_path,
@@ -531,7 +546,7 @@ pub async fn get_cbl_source_list(
         entries_offset: offset as i32,
         entries_limit: limit as i32,
         entries,
-    }))
+    })
 }
 
 /// `GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}`
@@ -574,6 +589,22 @@ pub async fn find_cbl_sources_by_comicvine_issue(
     };
 
     let pool = checkout(&state).await?;
+    Ok(Json(
+        load_cbl_comicvine_occurrences(&pool, &normalized_issue_id, offset, limit).await?,
+    ))
+}
+
+/// Load every active shared source occurrence that holds one exact Comic Vine
+/// issue identity. Shared by the retained v1 path and the canonical v2
+/// `/cblOccurrences` List (#5712). The subquery matches the persisted external
+/// identity by provider and entity type, so a coincidental string match from
+/// another provider can never leak into the result.
+pub(crate) async fn load_cbl_comicvine_occurrences(
+    pool: &deadpool_postgres::Object,
+    comicvine_issue_id: &str,
+    offset: i64,
+    limit: i64,
+) -> Result<CblComicvineOccurrencePage, ApiError> {
     let rows = pool
         .run_query(
             r#"
@@ -597,7 +628,7 @@ pub async fn find_cbl_sources_by_comicvine_issue(
                  cse.position ASC, cse.id ASC
         LIMIT $2 OFFSET $3
         "#,
-            &[&normalized_issue_id, &limit, &offset],
+            &[&comicvine_issue_id, &limit, &offset],
         )
         .await
         .map_err(|error| {
