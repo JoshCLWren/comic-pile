@@ -96,8 +96,8 @@ describe('roll-mode control group (issue #2304): visual state grammar', () => {
 
     const pickManually = screen.getByRole('button', { name: /pick manually/i })
     expect(pickManually).toHaveAttribute('aria-haspopup', 'dialog')
-    expect(pickManually.className).toContain('bg-[var(--theme-bg-panel)]')
-    expect(pickManually.className).toContain('border-[var(--theme-border)]')
+    expect(pickManually.className).toContain('action-quiet')
+    expect(pickManually.className).not.toContain('bg-[var(--theme-bg-panel)]')
     expect(pickManually.className).not.toContain(ACTIVE_FILL)
   })
 
