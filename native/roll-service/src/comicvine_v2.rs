@@ -967,9 +967,12 @@ async fn identity_state(
         .query(
             &format!(
                 "SELECT e.id, e.provider, e.external_id, m.status, m.confidence, \
-                        m.evidence_source, {} \
+                        m.evidence_source, {}, g.status AS global_status \
                  FROM issue_external_identity_mappings m \
                  JOIN external_identities e ON e.id = m.external_identity_id \
+                 LEFT JOIN public.comicvine_global_mappings g \
+                   ON g.scope = 'issue' AND e.provider = 'comicvine' \
+                  AND g.canonical_key = 'comicvine:issue:' || e.external_id \
                  WHERE m.issue_id = $1 \
                  ORDER BY m.confidence DESC NULLS LAST, m.id ASC",
                 iso_timestamp("m.created_at")
@@ -982,11 +985,22 @@ async fn identity_state(
     let mut candidates = Vec::new();
     let mut has_unresolved = false;
     for row in &rows {
+        let personal_status: String = row.get(3);
+        let global_status: Option<String> = row.get(7);
+        // The shared canonical decision wins over a stale personal copy: a
+        // globally confirmed identity confirms a candidate row, and a global
+        // rejection retires a personal confirmation. Personal-only states such
+        // as deferred/rejected suggestions are never rewritten here.
+        let status = match (personal_status.as_str(), global_status.as_deref()) {
+            ("confirmed", Some("rejected")) => "rejected".to_owned(),
+            ("candidate", Some("confirmed")) => "confirmed".to_owned(),
+            _ => personal_status,
+        };
         let mapping = IssueIdentityMapping {
             external_identity_id: row.get(0),
             provider: row.get(1),
             comicvine_id: row.get(2),
-            status: row.get(3),
+            status,
             confidence: row.get(4),
             evidence_source: row.get(5),
             created_at: row.get(6),
@@ -1107,6 +1121,17 @@ async fn link_with_source(
     evidence_source: &str,
 ) -> Result<(i32, String), ApiError> {
     let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
+    // Read through the shared authority before writing the personal link: an
+    // established canonical identity is reused, never re-decided per reader.
+    if let Some(global) =
+        global_mappings::resolve_by_identity(tx, global_mappings::Scope::Issue, &external_id).await?
+    {
+        if global.external_identity_id != identity_id {
+            return Err(bad_request(
+                "global comicvine identity mapping points at a different identity",
+            ));
+        }
+    }
     let conflicting = tx
         .query_opt(
             "SELECT m.id FROM issue_external_identity_mappings m \
@@ -1427,6 +1452,7 @@ pub async fn replace_identity(
         .reason
         .filter(|reason| !reason.is_empty())
         .unwrap_or_else(|| "replaced by user".to_owned());
+    let replaced = confirmed_global_keys(&tx, issue_id).await?;
     tx.execute(
         "UPDATE issue_external_identity_mappings m \
          SET status = 'rejected', rejection_reason = $2, updated_at = now() \
@@ -1437,6 +1463,9 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
+    if user.id() == 1 {
+        retire_global_mappings(&tx, &replaced).await?;
+    }
     let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
@@ -1465,6 +1494,7 @@ pub async fn remove_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
+    let removed = confirmed_global_keys(&tx, issue_id).await?;
     let updated = tx
         .execute(
             "UPDATE issue_external_identity_mappings m \
@@ -1481,6 +1511,9 @@ pub async fn remove_identity(
         return Err(bad_request(format!(
             "No confirmed ComicVine identity mapping found for issue {issue_id}"
         )));
+    }
+    if user.id() == 1 {
+        retire_global_mappings(&tx, &removed).await?;
     }
     let response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
