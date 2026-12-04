@@ -458,14 +458,50 @@ async fn seed_session(state: &Arc<AppState>, user_id: i32) -> i32 {
         .get(0)
 }
 
-async fn seed_mapped_issue(state: &Arc<AppState>, user_id: i32, number: &str) -> i32 {
+async fn seed_series_volume(state: &Arc<AppState>, thread_id: i32, volume_id: &str) {
+    let identity_id: i32 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "INSERT INTO external_identities
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) RETURNING id",
+            &[&volume_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO thread_external_series_mappings
+                (thread_id, external_identity_id, status, evidence_json, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', '{}'::json, NOW(), NOW())",
+            &[&thread_id, &identity_id],
+        )
+        .await
+        .unwrap();
+}
+
+async fn seed_mapped_issue(
+    state: &Arc<AppState>,
+    user_id: i32,
+    number: &str,
+    volume_id: &str,
+) -> i32 {
     let pool = state.pool.get().await.unwrap();
     let identity_id: i32 = pool
         .query_one(
             "INSERT INTO external_identities
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'issue', $1, '{}'::json, NOW(), NOW()) RETURNING id",
-            &[&format!("4654-{number}-{user_id}")],
+             VALUES ('comicvine', 'issue', $1, json_build_object('volume_id', $2), NOW(), NOW())
+             RETURNING id",
+            &[&format!("4654-{number}-{user_id}"), &volume_id],
         )
         .await
         .unwrap()
@@ -488,7 +524,8 @@ async fn preview_offers_alias_for_mapped_issue_and_create_requires_acceptance() 
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-alias").await;
     let thread_id = seed_thread(&state, user_id, "Editing series").await;
     seed_issue(&state, thread_id, "1", 1).await;
-    let mapped_issue_id = seed_mapped_issue(&state, user_id, "101").await;
+    seed_series_volume(&state, thread_id, "1001").await;
+    let mapped_issue_id = seed_mapped_issue(&state, user_id, "101", "1001").await;
 
     let preview = router(state.clone())
         .oneshot(authed(
