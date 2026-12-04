@@ -399,22 +399,22 @@ async fn unmerged_same_identity_rows_share_one_canonical() {
         vec![bare as i64],
         "{body:?}"
     );
-    assert_eq!(
-        issue_ids(&body, "read_unrated_issues"),
-        vec![variant as i64],
+    assert!(
+        issue_ids(&body, "read_unrated_issues").is_empty(),
         "{body:?}"
     );
     assert_eq!(body["summary"]["ratings_count"], 1);
-    assert_eq!(body["summary"]["read_unrated_count"], 1);
+    assert_eq!(body["summary"]["read_unrated_count"], 0);
+    assert_eq!(body["coverage"]["rated_issues_total"], 1);
+    assert_eq!(body["coverage"]["read_unrated_issues_total"], 0);
     assert_eq!(row_titles(&body, "rated_issues"), vec!["Supreme"]);
-    assert_eq!(
-        row_titles(&body, "read_unrated_issues"),
-        vec!["Supreme (Vol. 1) (1992 - 1998)"]
-    );
+    assert!(!series_titles(&body)
+        .iter()
+        .any(|title| title == "Supreme (Vol. 1) (1992 - 1998)"));
 }
 
-/// The read-without-rating edition-conflict audit must not count a suppressed
-/// duplicate as a live peer of the surviving issue.
+/// The read-without-rating edition-conflict audit must not count either a
+/// reconciliation-suppressed or an identity-deduplicated duplicate as a peer.
 #[tokio::test]
 async fn merged_peer_is_ignored_by_unrated_edition_conflict_audit() {
     let (state, token, csrf, user_id, _guard) = setup_user("crv2-3580-audit").await;
@@ -429,9 +429,9 @@ async fn merged_peer_is_ignored_by_unrated_edition_conflict_audit() {
     map_identity(&conn, duplicate, shared).await;
 
     let before = drill(&state, &token, &csrf).await;
-    assert_eq!(before["total_count"], 2, "{before:?}");
+    assert_eq!(before["total_count"], 1, "{before:?}");
     for row in before["included_issues"].as_array().unwrap() {
-        assert_eq!(row["missing_rating_cause"], "edition_conflict", "{row:?}");
+        assert_eq!(row["missing_rating_cause"], "no_source_rating", "{row:?}");
     }
 
     merge_into(&conn, duplicate, kept).await;
@@ -451,8 +451,9 @@ async fn merged_peer_is_ignored_by_unrated_edition_conflict_audit() {
     );
 }
 
-/// Ownership stays isolated and suppression is reversible: undoing a
-/// reconciliation restores the retained row without touching any rating.
+/// Ownership stays isolated. Undoing a reconciliation restores the retained
+/// row without touching any rating, but identity dedupe still keeps one row
+/// per comic in creator projections.
 #[tokio::test]
 async fn ownership_isolated_and_suppression_is_reversible() {
     let (state, token_a, csrf_a, user_a, _guard) = setup_user("crv2-3580-owner-a").await;
@@ -489,11 +490,19 @@ async fn ownership_isolated_and_suppression_is_reversible() {
     unmerge(&conn, duplicate).await;
     let restored = detail(&state, &token_a, &csrf_a).await;
     assert_eq!(issue_ids(&restored, "rated_issues"), vec![canonical as i64]);
-    assert_eq!(
-        issue_ids(&restored, "read_unrated_issues"),
-        vec![duplicate as i64],
+    assert!(
+        issue_ids(&restored, "read_unrated_issues").is_empty(),
         "{restored:?}"
     );
+    let live: bool = conn
+        .query_one(
+            "SELECT merged_into_issue_id IS NULL FROM issues WHERE id = $1",
+            &[&duplicate],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(live);
     let b_after = detail(&state, &token_b, &csrf_b).await;
     assert_eq!(b_after["summary"]["average_rating"], 2.0, "{b_after:?}");
 }
