@@ -1469,7 +1469,11 @@ async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
     ];
     for (method, path, body) in requests {
         let (status, response) = call(&ctx, method, &path, body).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {response:?}");
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "{method} {path}: {response:?}"
+        );
         assert_eq!(response["detail"], "Not Found", "{method} {path}");
     }
 
