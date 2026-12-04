@@ -1,6 +1,5 @@
 //! Filter, ordering and opaque cursor parsing for the canonical CBL catalog (#5712).
 
-use super::{MAX_COMICVINE_ID_LENGTH, MAX_FILTER_LENGTH, MAX_SEARCH_LENGTH};
 use crate::{cbl_catalog, ApiError};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
@@ -127,20 +126,20 @@ pub(crate) fn parse_nonnegative_int(
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SourcePageCursor {
-    p: i64,
-    f: String,
-    o: String,
-    s: i64,
+    pub(crate) p: i64,
+    pub(crate) f: String,
+    pub(crate) o: String,
+    pub(crate) s: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OccurrencePageCursor {
-    o: i64,
-    s: i64,
+    pub(crate) o: i64,
+    pub(crate) s: i64,
     /// The effective page limit: binding it prevents a replay with a different
     /// `limit` from silently changing the continuation stride.
-    l: i64,
-    f: String,
+    pub(crate) l: i64,
+    pub(crate) f: String,
 }
 
 pub(crate) fn encode_cursor<T: Serialize>(cursor: &T) -> String {

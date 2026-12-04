@@ -26,7 +26,10 @@ use axum::{
     Json,
 };
 use filter::{
-    source_cursor, SourceFilter, DEFAULT_PAGE_SIZE, MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
+    encode_cursor, occurrence_cursor, order_by_sql, page_offset, parse_bounded_int,
+    parse_nonnegative_int, parse_occurrence_filter, parse_order_by, parse_source_filter,
+    source_cursor, OccurrencePageCursor, SourceFilter, DEFAULT_PAGE_SIZE,
+    MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -271,7 +274,7 @@ pub async fn list_cbl_sources(
             cbl_catalog::breadcrumbs(""),
         ),
         SourceFilter::Folder(folder) => {
-            let summary = cbl_catalog::read_folder(&conn, folder)
+            let summary = cbl_catalog::read_folder(&conn, folder.as_str())
                 .await
                 .map_err(db::query_error)?;
             if !folder.is_empty() && summary.folders.is_empty() && summary.direct_list_count == 0 {
@@ -284,7 +287,7 @@ pub async fn list_cbl_sources(
                 "folder".to_string(),
                 folder.clone(),
                 None,
-                cbl_catalog::breadcrumbs(folder),
+                cbl_catalog::breadcrumbs(folder.as_str()),
             )
         }
     };
