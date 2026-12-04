@@ -7,6 +7,12 @@
 //! issue id already encodes publisher, run and issue variant); explicit aliases
 //! carry the edition-aware local reference. Personal rows stay personal:
 //! ownership, imported status, reading state and lists are never resolved here.
+//!
+//! The per-user mapping tables remain as authorization links from an owned
+//! issue/thread to the canonical identity. They are never the authority that
+//! decides which identity a comic is: live imports resolve this module first,
+//! and confirm/replace/remove record the shared decision before or alongside
+//! the personal link.
 
 use crate::{db, ApiError};
 use serde_json::Value;

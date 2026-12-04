@@ -4,7 +4,7 @@
 
 use comicpile_roll_service::{
     comicvine_global_mappings::{
-        alias_key, register_issue, register_series, resolve_by_alias, Scope,
+        alias_key, canonical_key, register_issue, register_series, resolve_by_alias, Scope,
     },
     db, test_support, AppState,
 };
@@ -18,6 +18,10 @@ async fn state() -> (
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let guard = test_support::reset_for_test(&state).await;
     (state, guard)
+}
+
+fn batman_alias() -> String {
+    alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"))
 }
 
 #[tokio::test]
@@ -156,4 +160,81 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
         "imported status stays personal after mapping goes global"
     );
     tx.commit().await.unwrap();
+}
+
+/// F5 convergence: a repeat refresh must recompute authority and replace
+/// derived alias/conflict rows, not merely bump provenance. A later owner-1
+/// confirmation upgrades the shared decision and re-points the alias.
+#[tokio::test]
+async fn migration_refresh_converges_after_a_later_owner_confirmation() {
+    let (state, _guard) = state().await;
+    let mut conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES (100, 'comicvine', 'issue', '2001', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()), \
+                    (101, 'comicvine', 'issue', '2002', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()); \
+             INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (10, 2, 'Batman', 1, 1, 'active', now(), false, false); \
+             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+             VALUES (20, 10, '1', 1, 'unread', now()); \
+             INSERT INTO issue_external_identity_mappings \
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
+             VALUES (30, 20, 101, 'confirmed', 'reader', '{}'::json, now(), now());",
+        )
+        .await
+        .unwrap();
+    conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
+        .await
+        .unwrap();
+    let tx = conn.transaction().await.unwrap();
+    let first = resolve_by_alias(&tx, Scope::Issue, &batman_alias())
+        .await
+        .unwrap()
+        .expect("reader confirmation is global");
+    assert_eq!(first.external_identity_id, 101);
+    assert_eq!(first.authority, "user_confirmed");
+    tx.commit().await.unwrap();
+
+    // The owner confirms a different identity for the same edition later.
+    conn.batch_execute(
+            "INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (11, 1, 'Batman', 1, 1, 'active', now(), false, false); \
+             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+             VALUES (21, 11, '1', 1, 'read', now()); \
+             INSERT INTO issue_external_identity_mappings \
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
+             VALUES (31, 21, 100, 'confirmed', 'owner', '{}'::json, now(), now());",
+        )
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
+            .await
+            .unwrap();
+        let tx = conn.transaction().await.unwrap();
+        let resolved = resolve_by_alias(&tx, Scope::Issue, &batman_alias())
+            .await
+            .unwrap()
+            .expect("owner alias wins");
+        assert_eq!(resolved.canonical_key, canonical_key(Scope::Issue, "2001"));
+        assert_eq!(resolved.external_identity_id, 100);
+        assert_eq!(resolved.authority, "owner_user_1");
+        let conflicts: i64 = tx
+            .query_one(
+                "SELECT count(*) FROM public.comicvine_mapping_conflicts \
+                 WHERE scope = 'issue' AND resolution = 'user_1_authoritative'",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            conflicts, 1,
+            "conflict evidence is replaced, not duplicated"
+        );
+    }
 }
