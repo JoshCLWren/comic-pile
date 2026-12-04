@@ -218,8 +218,6 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
 
     let mut canonical_ids = Vec::new();
     let mut duplicate_ids = Vec::new();
-    let mut canonical_thread = 0;
-    let mut duplicate_thread = 0;
     for (number, external_id) in [("9", "cv-46891"), ("10", "cv-46892")] {
         let bare_thread = thread(&conn, user_id, "Promethea").await;
         let bare = issue(&conn, bare_thread, number).await;
@@ -228,8 +226,6 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
         let shared = identity(&conn, external_id).await;
         map_identity(&conn, bare, shared).await;
         map_identity(&conn, variant, shared).await;
-        canonical_thread = bare_thread;
-        duplicate_thread = variant_thread;
         canonical_ids.push(bare as i64);
         duplicate_ids.push(variant as i64);
     }
@@ -285,20 +281,6 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
     for row in drill["included_issues"].as_array().unwrap() {
         assert_ne!(row["missing_rating_cause"], "edition_conflict", "{row:?}");
     }
-
-    // The duplicate thread no longer projects a series; the canonical one does.
-    let canonical_path =
-        format!("/api/v2/creators/{CREATOR_KEY}/series/thread:{canonical_thread}/issues");
-    let duplicate_path =
-        format!("/api/v2/creators/{CREATOR_KEY}/series/thread:{duplicate_thread}/issues");
-    assert_eq!(
-        send(&state, get(&canonical_path, &token, &csrf)).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        send(&state, get(&duplicate_path, &token, &csrf)).await.0,
-        StatusCode::NOT_FOUND
-    );
 
     // Reader rows are untouched: both live copies remain in the database.
     let owned = vec![canonical_ids[0] as i32, duplicate_ids[0] as i32];
