@@ -656,7 +656,7 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
                 issue_number: row.get(7),
                 volume_year: row.get(8),
                 publication_year: row.get(9),
-                comicvine_issue_id: normalized_issue_id.clone(),
+                comicvine_issue_id: comicvine_issue_id.to_string(),
                 comicvine_volume_id: row.get(10),
             }
         })
@@ -676,7 +676,7 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
                 AND ei.external_id = $1
           )
         "#,
-            &[&normalized_issue_id],
+            &[&comicvine_issue_id],
         )
         .await
         .map_err(|error| {
@@ -690,14 +690,14 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
     let occurrences_total: i64 = totals.get(0);
     let lists_total: i64 = totals.get(1);
 
-    Ok(Json(CblComicvineOccurrencePage {
-        comicvine_issue_id: normalized_issue_id,
+    Ok(CblComicvineOccurrencePage {
+        comicvine_issue_id: comicvine_issue_id.to_string(),
         occurrences_total: occurrences_total as i32,
         lists_total: lists_total as i32,
         occurrences_offset: offset as i32,
         occurrences_limit: limit as i32,
         occurrences,
-    }))
+    })
 }
 
 // ---------------------------------------------------------------------------
