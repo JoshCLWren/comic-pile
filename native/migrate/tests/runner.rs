@@ -662,6 +662,27 @@ fn fixture_path() -> std::path::PathBuf {
         .join("../roll-service/tests/fixtures/schema/public_schema.sql")
 }
 
+/// The V12 global-mapping objects are split into their own fixture so the
+/// shared public-schema fixture stays at its file-size ratchet cap. Both files
+/// are normalized and re-sorted together before comparison.
+fn v12_fixture_path() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../roll-service/tests/fixtures/schema/global_comicvine_mappings.sql")
+}
+
+fn is_v12_fixture_unit(unit: &str) -> bool {
+    [
+        "comicvine_global_mappings",
+        "comicvine_canonical_aliases",
+        "comicvine_mapping_conflicts",
+        "comicvine_global_corrections",
+        "refresh_comicvine_global_mappings",
+        "comicvine_global_mapping_coverage",
+    ]
+    .iter()
+    .any(|key| unit.contains(key))
+}
+
 fn pg_dump_schema(database_url: &str) -> String {
     let output = std::process::Command::new("pg_dump")
         .args([
@@ -919,27 +940,55 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
     normalize_schema_dump(&pg_dump_schema(&db.url))
 }
 
-fn read_expected_fixture() -> String {
-    let path = fixture_path();
-    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+fn read_fixture_file(path: &std::path::Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|error| {
         panic!(
             "read schema fixture {}: {error}\n\
              Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
              cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
             path.display()
         )
-    });
-    strip_named_not_null_constraints(&raw)
+    })
+}
+
+fn read_expected_fixture() -> String {
+    let main_path = fixture_path();
+    let v12_path = v12_fixture_path();
+    let combined = format!(
+        "{}\n{}",
+        read_fixture_file(&main_path),
+        read_fixture_file(&v12_path)
+    );
+    normalize_schema_dump(&combined)
+}
+
+fn write_split_fixture(actual: &str) {
+    let mut main: Vec<String> = Vec::new();
+    let mut v12: Vec<String> = Vec::new();
+    for unit in split_sql_units(actual) {
+        let trimmed = unit.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if is_v12_fixture_unit(trimmed) {
+            v12.push(trimmed.to_string());
+        } else {
+            main.push(trimmed.to_string());
+        }
+    }
+    for (path, units) in [(fixture_path(), main), (v12_fixture_path(), v12)] {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&path, format!("{}\n", units.join("\n\n"))).unwrap();
+        eprintln!("updated schema fixture at {}", path.display());
+    }
 }
 
 fn assert_schema_matches_fixture(actual: &str) {
     let path = fixture_path();
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(&path, actual).unwrap();
-        eprintln!("updated schema fixture at {}", path.display());
+        write_split_fixture(actual);
         return;
     }
     let expected = read_expected_fixture();
