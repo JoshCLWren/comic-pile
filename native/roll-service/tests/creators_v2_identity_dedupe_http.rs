@@ -168,6 +168,10 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str) -> i32 {
 /// One ComicVine issue identity credited to the same writer in every copy.
 async fn identity(conn: &Conn, external_id: &str) -> i32 {
     let credits = json!([{"id": 42534, "name": "Todd Dezago", "role": "writer"}]);
+    identity_with_credits(conn, external_id, credits).await
+}
+
+async fn identity_with_credits(conn: &Conn, external_id: &str, credits: Value) -> i32 {
     conn.query_one(
         "INSERT INTO external_identities \
          (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
@@ -370,4 +374,47 @@ async fn identity_dedupe_is_user_scoped() {
     assert_eq!(issue_ids(&b, "read_unrated_issues"), vec![issue_b as i64]);
     assert_eq!(a["summary"]["read_unrated_count"], 1);
     assert_eq!(b["summary"]["read_unrated_count"], 1);
+}
+
+/// The reported Alpha Flight comparison: #36/#37 appear in two unmerged
+/// threads each. Shared credits must be counted once per creator on both sides.
+#[tokio::test]
+async fn comparison_counts_shared_credits_once() {
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-comparison").await;
+    let conn = state.pool.get().await.unwrap();
+    let credits = json!([
+        {"id": 42534, "name": "Todd Dezago", "role": "writer"},
+        {"id": 42535, "name": "Alan Milgrom", "role": "penciler"}
+    ]);
+    let mut canonical_ids = Vec::new();
+    for (number, external_id) in [("36", "cv-26981"), ("37", "cv-26982")] {
+        let bare_thread = thread(&conn, user_id, "Alpha Flight").await;
+        let bare = issue(&conn, bare_thread, number).await;
+        let variant_thread = thread(&conn, user_id, "Alpha Flight Vol. 1 (1983 - 1994)").await;
+        let variant = issue(&conn, variant_thread, number).await;
+        let shared = identity_with_credits(&conn, external_id, credits.clone()).await;
+        map_identity(&conn, bare, shared).await;
+        map_identity(&conn, variant, shared).await;
+        canonical_ids.push(bare as i64);
+    }
+
+    let comparison = ok(
+        &state,
+        "/api/v2/creators/compare?keys=creator:42534,creator:42535",
+        &token,
+        &csrf,
+    )
+    .await;
+    for key in ["creator:42534", "creator:42535"] {
+        let item = &comparison["comparisons"][key];
+        assert_eq!(item["read_unrated_count"], 2, "{comparison:?}");
+        let mut refs = issue_ids(item, "read_unrated_issue_refs");
+        refs.sort();
+        assert_eq!(refs, canonical_ids, "{comparison:?}");
+    }
+    let detail_body = detail(&state, &token, &csrf).await;
+    assert_eq!(
+        comparison["coverage"], detail_body["coverage"],
+        "{comparison:?}"
+    );
 }
