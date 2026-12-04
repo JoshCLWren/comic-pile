@@ -63,7 +63,7 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 189 (189 native-rust + 0 python-fastapi).
+- Live v2 operations: 183 (183 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Full Python-handler surface: 15 operations (v1 15 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -107,7 +107,6 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5970 (1): `GET /api/v2/threads/{thread_id} -> native-rust`
 - #5978 (2): `GET /api/v2/threads/{thread_id}/dependencies -> native-rust`; `GET /api/v2/threads/{thread_id}/issueDependencies -> native-rust`
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
-- #6202 (6): `GET /api/v2/cbl/definitions -> native-rust`; `GET /api/v2/cbl/definitions/{definition_key} -> native-rust`; `PATCH /api/v2/cbl/definitions/{definition_key} -> native-rust`; `DELETE /api/v2/cbl/definitions/{definition_key}/adoption -> native-rust`; `POST /api/v2/cbl/definitions/{definition_key}/adoption -> native-rust`; `GET /api/v2/cbl/definitions/{definition_key}/reconciliation -> native-rust`
 <!-- route-burndown:end -->
 
 ### Route registration is per family (no shared registry)

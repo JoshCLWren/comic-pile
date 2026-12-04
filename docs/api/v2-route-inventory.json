@@ -6,10 +6,10 @@
     "generated_by": "scripts/generate_route_burndown.mjs",
     "issue": 4739,
     "ingress_source": "vercel.json",
-    "total_live_operations": 189,
-    "native_rust": 189,
+    "total_live_operations": 183,
+    "native_rust": 183,
     "python_fastapi": 0,
-    "native_rust_status": 189,
+    "native_rust_status": 183,
     "shadowed_by_rust": 0,
     "live_transitional_python_with_callers": 0,
     "unreferenced_or_orphaned": 0
@@ -219,72 +219,6 @@
         "proof_reference": "native/roll-service/src/auth/services.rs",
         "measurement_status": "pending-fixture"
       },
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6202,
-      "consumers": [],
-      "method": "GET",
-      "path": "/api/v2/cbl/definitions",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6202,
-      "consumers": [],
-      "method": "GET",
-      "path": "/api/v2/cbl/definitions/{definition_key}",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6202,
-      "consumers": [],
-      "method": "PATCH",
-      "path": "/api/v2/cbl/definitions/{definition_key}",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6202,
-      "consumers": [],
-      "method": "DELETE",
-      "path": "/api/v2/cbl/definitions/{definition_key}/adoption",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6202,
-      "consumers": [],
-      "method": "POST",
-      "path": "/api/v2/cbl/definitions/{definition_key}/adoption",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 6202,
-      "consumers": [],
-      "method": "GET",
-      "path": "/api/v2/cbl/definitions/{definition_key}/reconciliation",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
