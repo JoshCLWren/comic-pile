@@ -364,6 +364,55 @@ for (const viewport of viewports) {
   }
 }
 
+test('hero stage keeps only a silhouette shadow on a transparent surround', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await installFixtures(page, selectedDie)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await selectDie(page, 6, selectedDie)
+
+  const styles = await page.evaluate(() => {
+    const surface = (selector: string) => {
+      const element = document.querySelector(selector)
+      if (!element) return null
+      const computed = getComputedStyle(element)
+      return {
+        background: computed.backgroundColor,
+        boxShadow: computed.boxShadow,
+        filter: computed.filter,
+        opacity: computed.opacity,
+        borderRadius: computed.borderRadius,
+      }
+    }
+    return {
+      stage: surface('[data-testid="roll-stage"]'),
+      hero: surface('.roll-die-hero'),
+      button: surface('#main-die-3d'),
+      canvas: surface('.roll-dice-canvas'),
+    }
+  })
+
+  // The retired shared `dice-state-*` treatment painted an opaque rectangular
+  // halo and dimmed the hero at rest. Only the canvas may carry a shadow, and
+  // it must be a silhouette-following drop shadow.
+  for (const layer of [styles.stage, styles.hero, styles.button]) {
+    expect(layer?.background).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+  }
+  expect(styles.button?.boxShadow).toBe('none')
+  expect(styles.button?.filter).toBe('none')
+  expect(styles.button?.opacity).toBe('1')
+  expect(styles.button?.borderRadius).toBe('50%')
+  expect(styles.canvas?.filter).toContain('drop-shadow')
+
+  expectSilhouetteOnly(await silhouetteSamples(page))
+
+  // Warm denomination switch: the replacement solid keeps the transparent
+  // surround instead of inheriting a rectangular layer.
+  await selectDie(page, 20, selectedDie)
+  expectSilhouetteOnly(await silhouetteSamples(page))
+})
+
 test('in-place dynamic viewport resize keeps the cockpit inside the shell', async ({ page }) => {
   const selectedDie = { value: 6 }
   await installFixtures(page, selectedDie)
