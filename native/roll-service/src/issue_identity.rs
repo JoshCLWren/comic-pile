@@ -19,6 +19,7 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::{
+use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
     auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
 };
 

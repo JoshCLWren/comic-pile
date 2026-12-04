@@ -1,7 +1,5 @@
 //! OpenAPI document for the canonical v2 CBL source catalog (#5712).
 
-use utoipa::OpenApi;
-
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(

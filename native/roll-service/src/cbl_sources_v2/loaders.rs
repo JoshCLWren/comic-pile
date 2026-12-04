@@ -3,18 +3,11 @@
 //! Ownership-free: only shared catalog tables are read, never reader-owned
 //! lists, so no private list can leak through either response.
 
-use crate::{issue_identity, ApiError};
+use crate::{issue_identity, db::DbExec, ApiError};
 use issue_identity::{
     public_cbl_repository, public_cbl_source_path, public_cbl_source_ref, CblComicvineOccurrence,
     CblComicvineOccurrencePage, CblSourceEntryDetail, CblSourceListDetail,
 };
-
-//! Shared catalog loaders behind the canonical v2 CBL reads (#5712).
-//!
-//! Ownership-free: only shared catalog tables are read, never reader-owned
-//! lists, so no private list can leak through either response.
-
-use crate::{issue_identity, ApiError};
 
 /// Load one active shared source list and one bounded page of its ordered
 /// occurrences. Shared by the retained v1 path and the canonical v2 Get (#5712).
