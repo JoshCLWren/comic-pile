@@ -335,7 +335,17 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
   test('follow-up quiet surfaces keep computed contrast across every viewport band', async ({
     authenticatedWithThreadsPage,
     page,
+    allowExpectedBrowserFailures,
   }) => {
+    // Local Vite HMR sockets cancel when secondary pages close; the built
+    // bundle used in CI has no dev client.
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: 'Network Error: canceled @',
+    })
+    // This case walks every required viewport band across all follow-up
+    // surfaces, so it is intentionally longer than the default 60s budget.
+    test.setTimeout(6 * 60 * 1000)
     await mkdir(EVIDENCE_SCREENSHOT_DIRECTORY, { recursive: true })
 
     // Public landing: the demo link is quiet while the primary CTA stays filled.
