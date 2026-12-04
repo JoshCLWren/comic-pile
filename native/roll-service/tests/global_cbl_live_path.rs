@@ -357,3 +357,139 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
         "removal must not change personal history"
     );
 }
+
+#[tokio::test]
+async fn custom_definition_is_adopted_not_cloned_and_migration_is_idempotent() {
+    let state = state().await;
+    let _guard = test_support::reset_for_test(&state).await;
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let (_owner_token, _owner_csrf, owner_id) =
+        register_user(&state, &format!("custom-global-owner-{suffix}")).await;
+    let (reader_token, reader_csrf, reader_id) =
+        register_user(&state, &format!("custom-global-reader-{suffix}")).await;
+    let (third_token, third_csrf, third_id) =
+        register_user(&state, &format!("custom-global-third-{suffix}")).await;
+    assert_eq!((owner_id, reader_id, third_id), (1, 2, 3));
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(
+        "INSERT INTO external_identities
+           (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at)
+         VALUES (920001, 'comicvine', 'issue', 'custom-1', 'https://example.invalid/c1', '{}'::json, NOW(), NOW()),
+                (920002, 'comicvine', 'issue', 'custom-2', 'https://example.invalid/c2', '{}'::json, NOW(), NOW());
+         INSERT INTO threads
+           (id, user_id, title, format, issues_remaining, queue_position, status,
+            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+         VALUES (620101, 1, 'Owner custom', 'single', 2, 11, 'active', '[]'::json, false, false, false, NOW()),
+                (620201, 2, 'Reader custom', 'single', 2, 22, 'active', '[]'::json, false, false, false, NOW()),
+                (620301, 3, 'Third custom', 'single', 2, 33, 'active', '[]'::json, false, false, false, NOW());
+         INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+         VALUES (620101, 620101, '1', 'read', '2026-05-05T00:00:00Z', NOW(), 1),
+                (620102, 620101, '2', 'unread', NULL, NOW(), 2),
+                (620201, 620201, '1', 'read', '2026-06-06T00:00:00Z', NOW(), 1),
+                (620202, 620201, '2', 'unread', NULL, NOW(), 2),
+                (620301, 620301, '1', 'unread', NULL, NOW(), 1),
+                (620302, 620301, '2', 'read', '2026-07-07T00:00:00Z', NOW(), 2);
+         INSERT INTO issue_external_identity_mappings
+           (id, issue_id, external_identity_id, status, evidence_source, confidence,
+            created_at, updated_at, evidence_json)
+         VALUES (620101, 620101, 920001, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
+                (620102, 620102, 920002, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
+                (620201, 620201, 920001, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
+                (620202, 620202, 920002, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
+                (620301, 620301, 920001, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
+                (620302, 620302, 920002, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json);
+         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at)
+         VALUES (620001, 1, 'Custom Saga', 'authored custom', 'loose', NOW(), NOW()),
+                (620002, 2, 'Custom Saga', 'equivalent copy', 'loose', NOW(), NOW());
+         INSERT INTO custom_cbl_entries
+           (id, list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate)
+         VALUES (620001, 620001, 620101, 1, NOW(), false, '[]'::json, 'none'),
+                (620002, 620001, 620102, 2, NOW(), false, '[]'::json, 'none'),
+                (620003, 620002, 620201, 1, NOW(), false, '[]'::json, 'none'),
+                (620004, 620002, 620202, 2, NOW(), false, '[]'::json, 'none');"
+    )
+    .await
+    .unwrap();
+    // Retry the migration: it must be idempotent and choose user 1 regardless
+    // of the higher list id inserted by the equivalent user 2 copy.
+    conn.execute("SELECT public.migrate_global_cbl_definitions()", &[])
+        .await
+        .unwrap();
+    conn.execute("SELECT public.migrate_global_cbl_definitions()", &[])
+        .await
+        .unwrap();
+    let rows: Vec<(String, i32)> = conn
+        .query(
+            "SELECT definition_key, author_user_id FROM global_cbl_lists
+             WHERE definition_key LIKE 'custom:%' ORDER BY definition_key",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        rows.len(),
+        1,
+        "equivalent custom lists must collapse to one definition"
+    );
+    assert_eq!(
+        rows[0].1, 1,
+        "user 1 must be authoritative regardless of insertion order"
+    );
+    let key = rows[0].0.clone();
+
+    for (token, csrf) in [(&reader_token, &reader_csrf), (&third_token, &third_csrf)] {
+        let (status, body) = send(
+            &state,
+            authed(
+                "POST",
+                &format!("/api/v2/cbl/definitions/{key}/adoption"),
+                token,
+                csrf,
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+    }
+    let mapped: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT l.user_id, count(e.id)::int
+             FROM custom_cbl_lists l
+             JOIN global_cbl_adoptions a ON a.legacy_list_id=l.id
+             JOIN custom_cbl_entries e ON e.list_id=l.id
+             GROUP BY l.user_id ORDER BY l.user_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        mapped.len(),
+        3,
+        "each reader keeps an independent participation list"
+    );
+    assert!(mapped.iter().all(|(_, count)| *count == 2));
+
+    // A third re-migration after adoption must not duplicate definitions.
+    conn.execute("SELECT public.migrate_global_cbl_definitions()", &[])
+        .await
+        .unwrap();
+    let definitions: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM global_cbl_lists WHERE definition_key LIKE 'custom:%'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(definitions, 1);
+}
