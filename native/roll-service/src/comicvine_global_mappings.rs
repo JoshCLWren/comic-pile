@@ -360,6 +360,9 @@ pub async fn register_issue(
 }
 
 /// Register a confirmed series import in the global authority (#6201).
+/// The alias is edition-aware: volume year and publisher come from the
+/// canonical identity metadata. When they are absent we refuse to mint a
+/// bare title-only alias because that would collapse distinct volumes/runs.
 pub async fn register_series(
     tx: &Transaction<'_>,
     volume_id: i32,
@@ -377,9 +380,42 @@ pub async fn register_series(
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+    let meta: Option<Value> = tx
+        .query_opt(
+            "SELECT metadata_json::jsonb FROM public.external_identities WHERE id = $1",
+            &[&identity_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .and_then(|row| row.get(0));
+    let volume_year = meta
+        .as_ref()
+        .and_then(|m| m.get("volume_year").or_else(|| m.get("year")))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let publisher = meta
+        .as_ref()
+        .and_then(|m| m.get("publisher"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    // Never mint a title-only alias: it would merge distinct volumes/runs.
+    if volume_year.is_none() && publisher.is_none() {
+        return Ok(());
+    }
+    let alias = alias_key(Scope::Series, series_name, volume_year, publisher, None);
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
+            record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                None,
+            )
+            .await;
             return Ok(());
         }
     }
