@@ -2,6 +2,7 @@
 //! #5962: an active tag constraint never blocks manual reads, an already
 //! pending offer, or changes the die; an empty filtered pool says so.
 
+#[path = "support/roll_tag_filters.rs"]
 mod roll_tag_filter_support;
 
 use axum::http::StatusCode;

@@ -2,6 +2,7 @@
 //! #5962: persistent reader-owned Roll include/exclude tag constraints through
 //! the mounted router and the canonical Reading List eligibility inputs.
 
+#[path = "support/roll_tag_filters.rs"]
 mod roll_tag_filter_support;
 
 use axum::http::StatusCode;
