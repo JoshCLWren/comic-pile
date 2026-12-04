@@ -1111,8 +1111,14 @@ async fn link_with_source(
     issue_id: i32,
     comicvine_issue_id: i32,
     evidence_source: &str,
+    shared: Option<&global_mappings::SharedIdentity>,
 ) -> Result<(i32, String), ApiError> {
-    let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
+    // A confirmed global mapping is the read authority: reuse its identity and
+    // cached metadata instead of re-resolving the comic from provider data.
+    let (identity_id, external_id) = match shared {
+        Some(found) => (found.identity_id, found.external_id.clone()),
+        None => upsert_issue_identity(tx, comicvine_issue_id).await?,
+    };
     let conflicting = tx
         .query_opt(
             "SELECT m.id FROM issue_external_identity_mappings m \
@@ -1163,9 +1169,17 @@ async fn link_confirmed(
     user_id: i32,
     issue_id: i32,
     comicvine_issue_id: i32,
+    shared: Option<&global_mappings::SharedIdentity>,
 ) -> Result<String, ApiError> {
-    let (_identity_id, external_id) =
-        link_with_source(tx, user_id, issue_id, comicvine_issue_id, "user_confirmed").await?;
+    let (_identity_id, external_id) = link_with_source(
+        tx,
+        user_id,
+        issue_id,
+        comicvine_issue_id,
+        "user_confirmed",
+        shared,
+    )
+    .await?;
     Ok(external_id)
 }
 
@@ -1360,7 +1374,21 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
+    let shared = global_mappings::resolve_shared_identity(
+        &tx,
+        global_mappings::Scope::Issue,
+        &request.comicvine_issue_id.to_string(),
+        None,
+    )
+    .await?;
+    let expected = link_confirmed(
+        &tx,
+        user.id(),
+        issue_id,
+        request.comicvine_issue_id,
+        shared.as_ref(),
+    )
+    .await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
@@ -2351,7 +2379,16 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_series(&tx, volume_id, series_identity_id, &series_name).await?;
+    global_mappings::register_series(
+        &tx,
+        user_id,
+        volume_id,
+        series_identity_id,
+        &series_name,
+        volume_year.as_deref(),
+        publisher.as_deref(),
+    )
+    .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
