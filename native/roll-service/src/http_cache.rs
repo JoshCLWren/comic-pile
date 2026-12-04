@@ -69,7 +69,7 @@ fn merge_vary(headers: &mut HeaderMap) {
             }
         }
     }
-    if !tokens.iter().any(|token| *token == "*") {
+    if !tokens.contains(&"*") {
         for token in ["Authorization", "Cookie"] {
             if !tokens
                 .iter()
