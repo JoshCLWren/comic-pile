@@ -1,5 +1,7 @@
 # Issue #6035 browser evidence — History and creator discovery
 
+<!-- docs-path-check: historical -->
+
 Issue-scoped rendered evidence for the Night Shift History timeline and the
 creator directory, detail and comparison surfaces. It follows the
 [`night-shift-6033`](../night-shift-6033/README.md) classification: point-in-time
