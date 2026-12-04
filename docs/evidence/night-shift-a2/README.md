@@ -19,17 +19,20 @@ pair.
   so it measures the inline first-paint shell, not a hydrated React state.
 - **Authenticated shell:** Roll, Queue, History and Reading Lists at all five
   viewports, from synthetic fixture users in a disposable local PostgreSQL
-  database. `before/` and `after/` also include expanded/collapsed sidebar
-  variants and the Shuffle Queue confirmation at `1440×900`.
+  database. The spec also captures expanded/collapsed sidebar variants and the
+  Shuffle Queue confirmation; the follow-up pass below retains those states as
+  tracked before/after artifacts.
 - **Additional after-only surfaces:** Creators, Identity Inbox and Glossary
   (support) at `1440×900` and `390×844`, public login, a forced Queue load
   failure, and the shared sidebar/login states. These are after-only because
   the A1 baseline agent did not capture them; the palette is unchanged there.
 
 The `/rate` route redirects to Roll, so the Roll captures cover its rendered
-destination. Search is the Queue search control, captured with the Queue
-header. There is no standalone settings route; the sidebar and mobile More
-tray are the remaining user chrome.
+destination. Queue's search control is captured with the Queue header; the
+standalone `/search` error-state retry shares the same `.action-quiet` primitive
+and is covered by the source contract below. Settings is a standalone `/settings`
+route, now captured by the follow-up case; the sidebar and mobile More tray are
+the remaining user chrome.
 
 ## Measured computed values
 
