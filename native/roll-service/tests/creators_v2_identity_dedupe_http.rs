@@ -430,3 +430,28 @@ async fn comparison_counts_shared_credits_once() {
         "{comparison:?}"
     );
 }
+
+/// A shared series-level identity is not a comic identity: two issues in that
+/// series must stay distinct even when both map to the same ComicVine volume.
+#[tokio::test]
+async fn shared_series_identity_does_not_collapse_distinct_issues() {
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-6241-series-identity").await;
+    let conn = state.pool.get().await.unwrap();
+    let volume = series_identity(&conn, "cv-volume-1696").await;
+
+    let first_thread = thread(&conn, user_id, "Alpha Flight").await;
+    let first = issue(&conn, first_thread, "36").await;
+    map_identity(&conn, first, identity(&conn, "cv-issue-26981").await).await;
+    map_identity(&conn, first, volume).await;
+    let second_thread = thread(&conn, user_id, "Alpha Flight (Vol. 2)").await;
+    let second = issue(&conn, second_thread, "36").await;
+    map_identity(&conn, second, identity(&conn, "cv-issue-26982").await).await;
+    map_identity(&conn, second, volume).await;
+
+    let body = detail(&state, &token, &csrf).await;
+    assert_eq!(body["summary"]["read_unrated_count"], 2, "{body:?}");
+    assert_eq!(body["coverage"]["read_unrated_issues_total"], 2);
+    let mut ids = issue_ids(&body, "read_unrated_issues");
+    ids.sort();
+    assert_eq!(ids, vec![first as i64, second as i64], "{body:?}");
+}
