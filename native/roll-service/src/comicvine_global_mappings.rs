@@ -416,7 +416,7 @@ pub async fn register_series(
                 &external_id,
                 user_id,
             )
-            .await;
+            .await?;
             return Ok(());
         }
     }
