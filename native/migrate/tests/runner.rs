@@ -657,9 +657,44 @@ async fn plan_refuses_unknown_applied_version() {
 //     cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture
 // ---------------------------------------------------------------------------
 
-fn fixture_path() -> std::path::PathBuf {
+fn fixture_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../roll-service/tests/fixtures/schema/public_schema.sql")
+        .join("../roll-service/tests/fixtures/schema")
+}
+
+fn fixture_paths() -> Vec<std::path::PathBuf> {
+    let dir = fixture_dir();
+    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("read schema fixture dir {}: {e}", dir.display()))
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("public_schema") && n.ends_with(".sql"))
+        })
+        .collect();
+    paths.sort();
+    if paths.is_empty() {
+        paths.push(dir.join("public_schema.sql"));
+    }
+    paths
+}
+
+fn is_v12_global_mapping_unit(unit: &str) -> bool {
+    [
+        "comicvine_global_mappings",
+        "comicvine_canonical_aliases",
+        "comicvine_global_corrections",
+        "comicvine_mapping_conflicts",
+        "refresh_comicvine_global_mappings",
+        "comicvine_global_mapping_coverage",
+    ]
+    .iter()
+    .any(|name| {
+        regex::Regex::new(&format!(r"\b{}\b", regex::escape(name)))
+            .unwrap()
+            .is_match(unit)
+    })
 }
 
 fn pg_dump_schema(database_url: &str) -> String {
@@ -920,26 +955,57 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
 }
 
 fn read_expected_fixture() -> String {
-    let path = fixture_path();
-    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    });
-    strip_named_not_null_constraints(&raw)
+    let mut combined = String::new();
+    for path in fixture_paths() {
+        let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!(
+                "read schema fixture {}: {error}\n\
+                 Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
+                 cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
+                path.display()
+            )
+        });
+        combined.push_str(&strip_named_not_null_constraints(&raw));
+        combined.push('\n');
+    }
+    normalize_schema_dump(&combined)
 }
 
 fn assert_schema_matches_fixture(actual: &str) {
-    let path = fixture_path();
+    let dir = fixture_dir();
+    let main_path = dir.join("public_schema.sql");
+    let v12_path = dir.join("public_schema_v12_global_mappings.sql");
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let units = split_sql_units(actual);
+        let mut main_units: Vec<String> = Vec::new();
+        let mut v12_units: Vec<String> = Vec::new();
+        for unit in units {
+            let trimmed = unit.trim().to_string();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if is_v12_global_mapping_unit(&trimmed) {
+                v12_units.push(trimmed);
+            } else {
+                main_units.push(trimmed);
+            }
         }
-        std::fs::write(&path, actual).unwrap();
-        eprintln!("updated schema fixture at {}", path.display());
+        let mut main_out = main_units.join("\n\n");
+        main_out.push('\n');
+        std::fs::write(&main_path, main_out).unwrap();
+        if v12_units.is_empty() {
+            let _ = std::fs::remove_file(&v12_path);
+        } else {
+            let mut v12_out = v12_units.join("\n\n");
+            v12_out.push('\n');
+            std::fs::write(&v12_path, v12_out).unwrap();
+        }
+        eprintln!(
+            "updated schema fixtures at {} and {}",
+            main_path.display(),
+            v12_path.display()
+        );
         return;
     }
     let expected = read_expected_fixture();
@@ -949,11 +1015,11 @@ fn assert_schema_matches_fixture(actual: &str) {
     let diff = first_diff_context(&expected, actual);
     panic!(
         "migrations and committed schema fixture diverged.\n\
-         Fixture: {}\n\
+         Fixtures: {}\n\
          Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
          cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture\n\n\
          {diff}",
-        path.display()
+        dir.display()
     );
 }
 
