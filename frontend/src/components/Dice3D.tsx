@@ -1,5 +1,6 @@
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
+import { addTriangle, normalize, type Vector2Tuple, type Vector3Tuple } from './diceGeometryPrimitives'
 import { buildD10Faces } from './d10Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import { DiceFallbackSurface } from './DiceFallbackSurface'
@@ -32,8 +33,6 @@ import {
   type DiceMotionPhase,
 } from './diceMotion'
 
-type Vector3Tuple = [number, number, number]
-type Vector2Tuple = [number, number]
 type QuadFace = [Vector3Tuple, Vector3Tuple, Vector3Tuple, Vector3Tuple]
 type FaceProjection = { u: number; v: number }
 type FaceBasis = { uAxis: Vector3Tuple; vAxis: Vector3Tuple }
@@ -41,33 +40,6 @@ type UVBounds = { uMin: number; uMax: number; vMin: number; vMax: number }
 type NormalizedUvPoint = { uNorm: number; vNorm: number }
 type TextureTileUv = { u0: number; v0: number; u1: number; v1: number }
 type DiceTextureAtlas = DiceTextureAtlasInfo
-
-function normalize(v: Vector3Tuple): Vector3Tuple {
-  const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-  return [v[0] / len, v[1] / len, v[2] / len];
-}
-
-function addTriangle(
-  verts: number[],
-  uvs: number[],
-  inds: number[],
-  v0: Vector3Tuple,
-  v1: Vector3Tuple,
-  v2: Vector3Tuple,
-  uv0: Vector2Tuple,
-  uv1: Vector2Tuple,
-  uv2: Vector2Tuple,
-): void {
-  const idx = verts.length / 3
-  verts.push(v0[0], v0[1], v0[2]);
-  verts.push(v1[0], v1[1], v1[2]);
-  verts.push(v2[0], v2[1], v2[2]);
-  uvs.push(uv0[0], uv0[1]);
-  uvs.push(uv1[0], uv1[1]);
-  uvs.push(uv2[0], uv2[1]);
-  inds.push(idx, idx + 1, idx + 2)
-}
-
 
 function createD4Geometry(atlasInfo: DiceTextureAtlas): THREE.BufferGeometry {
   const { cols, rows, uvInset, triangleUvRadius } = atlasInfo;
