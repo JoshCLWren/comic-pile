@@ -107,6 +107,9 @@ async fn count(conn: &tokio_postgres::Client, table: &str) -> i64 {
 
 #[tokio::test]
 async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::ERROR)
+        .try_init();
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
