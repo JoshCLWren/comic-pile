@@ -50,6 +50,40 @@ fn no_store(headers: &mut HeaderMap) {
     headers.remove(header::ETAG);
 }
 
+/// Fold credential dependencies into a single Vary field. Appending a second
+/// field is RFC-valid, but some caches treat repeated Vary fields differently
+/// from one comma-separated value.
+fn merge_vary(headers: &mut HeaderMap) {
+    let mut tokens: Vec<&str> = Vec::new();
+    for value in headers.get_all(header::VARY).iter() {
+        if let Ok(text) = value.to_str() {
+            for token in text.split(',') {
+                let token = token.trim();
+                if !token.is_empty()
+                    && !tokens
+                        .iter()
+                        .any(|existing| existing.eq_ignore_ascii_case(token))
+                {
+                    tokens.push(token);
+                }
+            }
+        }
+    }
+    if !tokens.iter().any(|token| *token == "*") {
+        for token in ["Authorization", "Cookie"] {
+            if !tokens
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(token))
+            {
+                tokens.push(token);
+            }
+        }
+    }
+    if let Ok(value) = HeaderValue::from_str(&tokens.join(", ")) {
+        headers.insert(header::VARY, value);
+    }
+}
+
 /// Cover ingress-only health, metrics, demo and dispatch failures without
 /// overwriting a policy already set by the authenticated inner router.
 pub async fn ingress_default(request: Request, next: Next) -> Response {
@@ -153,10 +187,7 @@ async fn apply_response(
             "private, no-cache"
         }),
     );
-    parts.headers.append(
-        header::VARY,
-        HeaderValue::from_static("Authorization, Cookie"),
-    );
+    merge_vary(&mut parts.headers);
     parts.headers.insert(header::ETAG, header_value);
 
     if matches_validator(request_headers, &etag) {
@@ -195,6 +226,31 @@ mod tests {
             changed.headers()[header::ETAG],
             first.headers()[header::ETAG]
         );
+    }
+
+    #[tokio::test]
+    async fn credential_vary_merges_into_one_field_without_duplicates() {
+        let mut response = json(1);
+        response.headers_mut().insert(
+            header::VARY,
+            HeaderValue::from_static("Accept-Encoding, Authorization"),
+        );
+        let result = apply_response(Policy::Revalidate, &HeaderMap::new(), response).await;
+        let vary = result.headers().get_all(header::VARY);
+        assert_eq!(vary.iter().count(), 1);
+        assert_eq!(
+            vary.iter().next().unwrap().to_str().unwrap(),
+            "Accept-Encoding, Authorization, Cookie"
+        );
+
+        let mut wildcard = json(1);
+        wildcard
+            .headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("*"));
+        let result = apply_response(Policy::Revalidate, &HeaderMap::new(), wildcard).await;
+        let vary = result.headers().get_all(header::VARY);
+        assert_eq!(vary.iter().count(), 1);
+        assert_eq!(vary.iter().next().unwrap().to_str().unwrap(), "*");
     }
 
     #[tokio::test]
