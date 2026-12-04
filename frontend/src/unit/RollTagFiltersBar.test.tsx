@@ -1,17 +1,17 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RollTagFiltersBar } from '../pages/RollPage/components/RollTagFiltersBar'
 import type { Tag } from '../services/api-tags'
 
 const mocks = vi.hoisted(() => ({
-  mutate: vi.fn(),
+  mutateAsync: vi.fn(),
   filters: {} as Record<string, unknown>,
   tags: [] as Tag[],
 }))
 
 vi.mock('../hooks/useRollTagFilters', () => ({
   useRollTagFilters: () => mocks.filters,
-  useUpdateRollTagFilters: () => ({ mutate: mocks.mutate, isPending: false }),
+  useUpdateRollTagFilters: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
 }))
 
 vi.mock('../hooks/useTags', () => ({
@@ -35,7 +35,7 @@ const keep = tag(4, 'Keep')
 const drop = tag(9, 'Drop')
 
 beforeEach(() => {
-  mocks.mutate.mockReset()
+  mocks.mutateAsync.mockReset().mockResolvedValue(undefined)
   mocks.tags = [keep, drop]
   mocks.filters = {
     data: {
@@ -71,7 +71,7 @@ describe('RollTagFiltersBar (#5962)', () => {
     expect(screen.getByTestId('roll-tag-filter-chip-exclude-9')).toHaveTextContent('Drop')
 
     fireEvent.click(screen.getByTestId('roll-tag-filters-clear'))
-    expect(mocks.mutate).toHaveBeenCalledWith({
+    expect(mocks.mutateAsync).toHaveBeenCalledWith({
       include_mode: 'any',
       include_tag_ids: [],
       exclude_tag_ids: [],
@@ -81,10 +81,12 @@ describe('RollTagFiltersBar (#5962)', () => {
   it('saves an ANY/ALL inclusion choice from the editor', () => {
     render(<RollTagFiltersBar />)
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Include' })[0])
+    const keepRow = screen.getByText('Keep').closest('li')
+    if (!keepRow) throw new Error('Keep row missing')
+    fireEvent.click(within(keepRow).getByRole('button', { name: 'Include' }))
     fireEvent.click(screen.getByRole('radio', { name: 'All tags' }))
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
-    expect(mocks.mutate).toHaveBeenCalledWith({
+    expect(mocks.mutateAsync).toHaveBeenCalledWith({
       include_mode: 'all',
       include_tag_ids: [4],
       exclude_tag_ids: [],
