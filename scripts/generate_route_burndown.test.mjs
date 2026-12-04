@@ -376,26 +376,53 @@ const nativeContractSkip = !existsSync(nativeContractPath) && process.env.COMICP
   ? 'native/contracts/v2-runtime.openapi.json not generated; run node scripts/generate_api_artifacts.mjs --contracts'
   : false;
 
-test('identity-inbox v2 resources retain all seven native contracts and Rust ingress', {skip: nativeContractSkip}, () => {
+test('retired identity-inbox v2 routes are dropped from source fragments and regenerated inventory', (t) => {
+  // #6205 retires the standalone inbox. Keep the owning-path-pattern tombstone
+  // so regeneration prunes stale inventory rows, but never re-declare any of
+  // the seven removed v2 operations.
+  const fragment = liveFragment('identity-inbox');
+  assert.ok(
+    fragment.owned_path_patterns.includes('^/api/v2/identity\\-inbox(?:/.*)?$'),
+    'identity-inbox fragment must retain its retired route tombstone pattern',
+  );
+  assert.deepEqual(fragment.operations, [], 'identity-inbox fragment must not declare any route');
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-retired-inbox-'));
+  t.after(() => rmSync(tmp, {recursive: true, force: true}));
+  mkdirSync(path.join(tmp, 'docs', 'api'), {recursive: true});
+  cpSync(path.join(repoRoot, 'docs/api/route-fragments'), path.join(tmp, 'fragments'), {recursive: true});
+  for (const [source, target] of [
+    ['docs/api/v2-route-inventory.json', 'inventory.json'],
+    ['docs/api/route-fragments/vercel-rewrites.json', 'vercel-rewrites.json'],
+    ['vercel.json', 'vercel.json'],
+    ['AGENTS.md', 'AGENTS.md'],
+    ['docs/api/sql-budget-sources.json', 'docs/api/sql-budget-sources.json'],
+  ]) {
+    copyFileSync(path.join(repoRoot, source), path.join(tmp, target));
+  }
+  const files = {
+    inventory: path.join(tmp, 'inventory.json'),
+    vercel: path.join(tmp, 'vercel.json'),
+    agents: path.join(tmp, 'AGENTS.md'),
+    rewrite: path.join(tmp, 'vercel-rewrites.json'),
+    fragments: path.join(tmp, 'fragments'),
+  };
+  run([process.execPath, nodeScript], generatorArgs(files), tmp);
+
+  const regenerated = JSON.parse(readFileSync(files.inventory, 'utf8'));
+  const retired = op => (op.path ?? '').includes('identity-inbox');
+  assert.ok(!regenerated.operations.some(retired), 'regenerated inventory still lists an inbox operation');
+  for (const bucket of ['v1_operations', 'unversioned_operations']) {
+    assert.ok(!(regenerated.full_surface?.[bucket] ?? []).some(retired), bucket + ' still lists an inbox route');
+  }
+});
+
+test('generated native contract has no retired identity-inbox operations', {skip: nativeContractSkip}, () => {
   const native = JSON.parse(readFileSync(
     path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json'), 'utf8',
   ));
-  const fragment = liveFragment('identity-inbox');
-  const expected = [
-    ['GET', '/api/v2/identity-inbox'],
-    ['GET', '/api/v2/identity-inbox/issue-matches'],
-    ['GET', '/api/v2/identity-inbox/{mapping_id}'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/confirmations'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/deferrals'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/rejections'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/skips'],
-  ];
-  for (const [method, route] of expected) {
-    const op = native.paths[route]?.[method.toLowerCase()];
-    assert.ok(op?.operationId, 'missing native operationId for ' + method + ' ' + route);
-    assert.ok(Object.keys(op.responses).some(code => code.startsWith('2')), route);
-    assert.equal(liveOperation(fragment, method, route).dest, '/api/native_api.rs', route);
-  }
+  const stray = Object.keys(native.paths).filter(path => path.includes('identity-inbox'));
+  assert.deepEqual(stray, [], 'retired inbox paths remain in the native OpenAPI contract');
 });
 
 test('retired roll override is a tombstone that regeneration drops from the inventory', (t) => {
