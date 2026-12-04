@@ -131,4 +131,3 @@ fn first_diff_context(expected: &str, actual: &str) -> String {
     }
     out
 }
-

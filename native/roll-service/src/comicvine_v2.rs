@@ -2226,7 +2226,9 @@ pub async fn import_series(
     // reader importing a series another user already mapped reuses the
     // established identity and its cached metadata (A1/A10/A12). The provider
     // is only consulted on a genuine cache miss.
-    let (volume_data, rows) = match series_cache::cached_series_import(&state, user.id(), volume_id).await? {
+    let (volume_data, rows) = match series_cache::cached_series_import(&state, user.id(), volume_id)
+        .await?
+    {
         Some(cached) => cached,
         None => {
             let Some(key) = provider_key() else {
