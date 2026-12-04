@@ -252,9 +252,10 @@ async fn unmerged_duplicate_threads_count_once_per_creator() {
     for duplicate in &duplicate_ids {
         assert!(!visible.contains(duplicate), "{detail_body:?}");
     }
-    assert_eq!(detail_body["series_groups_total"], 2, "{detail_body:?}");
+    // Series aggregates need ratings; none here, but shared credits collapse.
+    assert_eq!(detail_body["series_groups_total"], 0, "{detail_body:?}");
     assert_eq!(detail_body["role_stats"][0]["issue_count"], 3);
-    assert_eq!(detail_body["rating_distribution"]["sample_count"], 0);
+    assert!(detail_body["rating_distribution"].is_null());
 
     // Scoped summary and full-library list share the same deduped denominator.
     let summaries = ok(
