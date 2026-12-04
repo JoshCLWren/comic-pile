@@ -480,8 +480,8 @@ async fn seed_series_volume(state: &Arc<AppState>, thread_id: i32, volume_id: &s
         .unwrap()
         .execute(
             "INSERT INTO thread_external_series_mappings
-                (thread_id, external_identity_id, status, evidence_json, created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', '{}'::json, NOW(), NOW())",
+                (thread_id, external_identity_id, status, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&thread_id, &identity_id],
         )
         .await
@@ -500,7 +500,7 @@ async fn seed_mapped_issue_in_thread(
         .query_one(
             "INSERT INTO external_identities
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'issue', $1, json_build_object('volume_id', $2), NOW(), NOW())
+             VALUES ('comicvine', 'issue', $1, json_build_object('volume_id', $2::text), NOW(), NOW())
              RETURNING id",
             &[&format!("4654-{number}-{user_id}-{thread_id}"), &volume_id],
         )
