@@ -322,27 +322,26 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
 /// An unacted-on offer remains in the pool when eligible and in range: the
 /// die step and exclusion a later Roll Again records are not previewed here.
 fn select_eligible(
-    inputs: option_inputs::OptionInputs,
     die_after: Option<i32>,
     snoozed: &HashSet<i32>,
+    filtered: crate::roll_tag_filters::FilteredFrontiers,
+    candidates: &[crate::reading_constraints::EligibleFrontier],
+    validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
-    let validated = option_inputs::validated_contained(inputs)?;
-    let candidates = validated.eligible_frontiers().map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        ApiError::Internal("Invalid reading constraints".to_string())
-    })?;
     let die = dice_state::projected_die(die_after);
-    let pool = offer_frontiers(&candidates, snoozed, die);
+    let pool = offer_frontiers(&filtered.frontiers, snoozed, die);
     // A single reason, derived from the same validated inputs, keeps the
     // empty pool state truthful without re-materializing whole-library
     // diagnostics and without adding database work. It intentionally uses
     // `candidates` before the die bound and browser snoozes, so a pool that
     // is empty only because every face was snoozed still reports `ready`
     // and the frontend's snoozed copy owns the explanation.
-    let pool_reason = crate::reading_constraints::pool_reason(validated.inputs(), &candidates);
+    let pool_reason = crate::reading_constraints::filtered_pool_reason(
+        validated.inputs(),
+        candidates,
+        &filtered.frontiers,
+        filtered.filters_active,
+    );
     Ok(RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
@@ -373,8 +372,29 @@ pub async fn eligible_issue_ids(
 ) -> Result<Json<RollEligibleIssueIdsResponse>, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
+    let user_id = payload
+        .auth
+        .as_ref()
+        .and_then(|auth| auth.user_id)
+        .ok_or_else(invalid_projection)?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
-    Ok(Json(select_eligible(inputs, payload.die_after, &snoozed)?))
+    let validated = option_inputs::validated_contained(inputs)?;
+    let candidates = validated.eligible_frontiers().map_err(|e| {
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
+        ApiError::Internal("Invalid reading constraints".to_string())
+    })?;
+    let conn = db::checkout(&state).await?;
+    let filtered = crate::roll_tag_filters::filter_frontiers(&conn, user_id, &candidates).await?;
+    Ok(Json(select_eligible(
+        payload.die_after,
+        &snoozed,
+        filtered,
+        &candidates,
+        &validated,
+    )?))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.
