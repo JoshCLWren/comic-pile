@@ -320,6 +320,83 @@ ALTER TABLE ONLY public.github_issue_submission_limits
     ADD CONSTRAINT github_issue_submission_limits_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: global_cbl_adoptions global_cbl_adoptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_pkey PRIMARY KEY (user_id, global_list_id);
+
+--
+-- Name: global_cbl_adoptions uq_global_cbl_legacy_list; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT uq_global_cbl_legacy_list UNIQUE (legacy_list_id);
+
+--
+-- Name: global_cbl_conflicts global_cbl_conflicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts
+    ADD CONSTRAINT global_cbl_conflicts_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_cbl_conflicts uq_global_cbl_conflict_list; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts
+    ADD CONSTRAINT uq_global_cbl_conflict_list UNIQUE (legacy_list_id);
+
+--
+-- Name: global_cbl_entries global_cbl_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_cbl_entries uq_global_cbl_entry_position; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT uq_global_cbl_entry_position UNIQUE (global_list_id, "position");
+
+--
+-- Name: global_cbl_lists global_cbl_lists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT global_cbl_lists_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_cbl_lists uq_global_cbl_definition_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT uq_global_cbl_definition_key UNIQUE (definition_key);
+
+--
+-- Name: global_cbl_source_links global_cbl_source_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT global_cbl_source_links_pkey PRIMARY KEY (id);
+
+--
+-- Name: global_cbl_source_links uq_global_cbl_source_link; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT uq_global_cbl_source_link UNIQUE (global_list_id, cbl_source_list_id);
+
+--
+-- Name: global_cbl_source_links uq_global_cbl_source_list; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT uq_global_cbl_source_list UNIQUE (cbl_source_list_id);
+
+--
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -808,6 +885,30 @@ ALTER TABLE ONLY public.external_identities ALTER COLUMN id SET DEFAULT nextval(
 ALTER TABLE ONLY public.failed_login_attempts ALTER COLUMN id SET DEFAULT nextval('public.failed_login_attempts_id_seq'::regclass);
 
 --
+-- Name: global_cbl_conflicts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_conflicts_id_seq'::regclass);
+
+--
+-- Name: global_cbl_entries id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_entries_id_seq'::regclass);
+
+--
+-- Name: global_cbl_lists id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_lists_id_seq'::regclass);
+
+--
+-- Name: global_cbl_source_links id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links ALTER COLUMN id SET DEFAULT nextval('public.global_cbl_source_links_id_seq'::regclass);
+
+--
 -- Name: issue_duplicate_reconciliations id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1250,6 +1351,83 @@ ALTER TABLE ONLY public.github_issue_submission_limits
     ADD CONSTRAINT fk_github_issue_submission_limits_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: global_cbl_adoptions global_cbl_adoptions_legacy_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_legacy_fkey FOREIGN KEY (legacy_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
+
+--
+-- Name: global_cbl_adoptions global_cbl_adoptions_list_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_adoptions global_cbl_adoptions_user_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_adoptions
+    ADD CONSTRAINT global_cbl_adoptions_user_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_conflicts global_cbl_conflicts_user_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_conflicts
+    ADD CONSTRAINT global_cbl_conflicts_user_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+--
+-- Name: global_cbl_entries global_cbl_entries_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_identity_fkey FOREIGN KEY (canonical_identity_id) REFERENCES public.external_identities(id) ON DELETE SET NULL;
+
+--
+-- Name: global_cbl_entries global_cbl_entries_legacy_issue_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_legacy_issue_fkey FOREIGN KEY (legacy_issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
+
+--
+-- Name: global_cbl_entries global_cbl_entries_list_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_entries
+    ADD CONSTRAINT global_cbl_entries_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_lists global_cbl_lists_author_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT global_cbl_lists_author_fkey FOREIGN KEY (author_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+--
+-- Name: global_cbl_lists global_cbl_lists_source_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_lists
+    ADD CONSTRAINT global_cbl_lists_source_fkey FOREIGN KEY (source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE SET NULL;
+
+--
+-- Name: global_cbl_source_links global_cbl_source_links_list_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT global_cbl_source_links_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE;
+
+--
+-- Name: global_cbl_source_links global_cbl_source_links_source_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.global_cbl_source_links
+    ADD CONSTRAINT global_cbl_source_links_source_fkey FOREIGN KEY (cbl_source_list_id) REFERENCES public.cbl_source_lists(id) ON DELETE CASCADE;
+
+--
 -- Name: issue_duplicate_reconciliations issue_duplicate_reconciliations_canonical_issue_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1681,6 +1859,177 @@ CREATE FUNCTION public.assign_event_owner() RETURNS trigger
         $$;
 
 --
+-- Name: migrate_global_cbl_definitions(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.migrate_global_cbl_definitions() RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    CREATE TEMP TABLE IF NOT EXISTS global_cbl_legacy_fingerprints (
+        list_id integer PRIMARY KEY,
+        user_id integer NOT NULL,
+        name character varying(200) NOT NULL,
+        description text,
+        mode character varying(6) NOT NULL,
+        source_list_id integer,
+        fingerprint character varying(32) NOT NULL,
+        definition_key character varying(255) NOT NULL
+    ) ON COMMIT DROP;
+    TRUNCATE TABLE global_cbl_legacy_fingerprints;
+
+    INSERT INTO global_cbl_legacy_fingerprints
+        (list_id, user_id, name, description, mode, source_list_id, fingerprint, definition_key)
+    SELECT l.id, l.user_id, l.name, l.description, l.mode, sl.cbl_source_list_id,
+           md5(
+               l.mode || '|' || COALESCE(string_agg(
+                   e.position::text || ':' ||
+                   COALESCE('ext:' || ext.external_identity_id::text, 'issue:' || e.issue_id::text) || ':' ||
+                   e.gate || ':' || e.is_checkpoint::text || ':' ||
+                   COALESCE(e.checkpoint_target_issue_ids::text, '[]')
+                   , '|' ORDER BY e.position), '')
+           ),
+           CASE
+               WHEN sl.cbl_source_list_id IS NULL THEN 'custom:'
+               ELSE 'source:' || sl.cbl_source_list_id::text || ':'
+           END || md5(
+               l.mode || '|' || COALESCE(string_agg(
+                   e.position::text || ':' ||
+                   COALESCE('ext:' || ext.external_identity_id::text, 'issue:' || e.issue_id::text) || ':' ||
+                   e.gate || ':' || e.is_checkpoint::text || ':' ||
+                   COALESCE(e.checkpoint_target_issue_ids::text, '[]')
+                   , '|' ORDER BY e.position), '')
+           )
+    FROM public.custom_cbl_lists l
+    LEFT JOIN public.custom_cbl_source_links sl ON sl.custom_cbl_list_id = l.id
+    LEFT JOIN public.custom_cbl_entries e ON e.list_id = l.id
+    LEFT JOIN LATERAL (
+        SELECT ei.id AS external_identity_id
+        FROM public.issue_external_identity_mappings m
+        JOIN public.external_identities ei ON ei.id = m.external_identity_id
+        WHERE m.issue_id = e.issue_id
+          AND m.status = 'confirmed'
+          AND ei.provider = 'comicvine'
+          AND ei.entity_type = 'issue'
+        ORDER BY m.id
+        LIMIT 1
+    ) ext ON true
+    GROUP BY l.id, l.user_id, l.name, l.description, l.mode, sl.cbl_source_list_id;
+
+    -- User 1 is authoritative for equivalent definitions, independent of
+    -- insertion order. Distinct fingerprints (including distinct user 1
+    -- customizations of one source) stay distinct definitions; title is never
+    -- used as an identity.
+    INSERT INTO public.global_cbl_lists
+        (definition_key, source_list_id, name, description, mode, author_user_id,
+         provenance_json, created_at, updated_at)
+    SELECT f.definition_key, f.source_list_id, f.name, f.description, f.mode, f.user_id,
+           jsonb_build_object(
+               'migrated_by', 'V12',
+               'fingerprint', f.fingerprint,
+               'authoritative_user_id', f.user_id,
+               'logical_key', CASE WHEN f.source_list_id IS NULL
+                   THEN 'custom' ELSE 'source:' || f.source_list_id::text END
+           ),
+           NOW(), NOW()
+    FROM (
+        SELECT f.*, row_number() OVER (
+            PARTITION BY f.definition_key
+            ORDER BY CASE WHEN f.user_id = 1 THEN 0 ELSE 1 END, f.list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints f
+    ) f
+    WHERE f.chosen = 1
+    ON CONFLICT (definition_key) DO NOTHING;
+
+    INSERT INTO public.global_cbl_entries
+        (global_list_id, position, identity_key, canonical_identity_id, legacy_issue_id,
+         series_name, issue_number, is_checkpoint, checkpoint_target_issue_ids,
+         checkpoint_target_keys, gate, skipped)
+    SELECT g.id, e.position,
+           COALESCE('ext:' || ext.external_identity_id::text, 'issue:' || e.issue_id::text),
+           ext.external_identity_id, e.issue_id,
+           COALESCE(t.title, 'Unknown series'), i.issue_number,
+           e.is_checkpoint, COALESCE(e.checkpoint_target_issue_ids::jsonb, '[]'::jsonb),
+           COALESCE((
+               SELECT jsonb_agg(
+                          COALESCE('ext:' || target_ext.external_identity_id::text,
+                                   'issue:' || target.issue_id::text)
+                          ORDER BY target.position)
+               FROM public.custom_cbl_entries target
+               LEFT JOIN LATERAL (
+                   SELECT ei.id AS external_identity_id
+                   FROM public.issue_external_identity_mappings m
+                   JOIN public.external_identities ei ON ei.id = m.external_identity_id
+                   WHERE m.issue_id = target.issue_id AND m.status = 'confirmed'
+                     AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+                   ORDER BY m.id LIMIT 1
+               ) target_ext ON true
+               WHERE target.list_id = l.id
+                 AND target.issue_id = ANY (
+                     SELECT json_array_elements_text(e.checkpoint_target_issue_ids)::integer)
+           ), '[]'::jsonb),
+           e.gate, e.skipped
+    FROM global_cbl_legacy_fingerprints f
+    JOIN (
+        SELECT list_id, row_number() OVER (
+            PARTITION BY definition_key
+            ORDER BY CASE WHEN user_id = 1 THEN 0 ELSE 1 END, list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints
+    ) picks ON picks.list_id = f.list_id AND picks.chosen = 1
+    JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
+    JOIN public.custom_cbl_lists l ON l.id = f.list_id
+    JOIN public.custom_cbl_entries e ON e.list_id = l.id
+    JOIN public.issues i ON i.id = e.issue_id
+    JOIN public.threads t ON t.id = i.thread_id
+    LEFT JOIN LATERAL (
+        SELECT ei.id AS external_identity_id
+        FROM public.issue_external_identity_mappings m
+        JOIN public.external_identities ei ON ei.id = m.external_identity_id
+        WHERE m.issue_id = e.issue_id AND m.status = 'confirmed'
+          AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+        ORDER BY m.id LIMIT 1
+    ) ext ON true
+    WHERE NOT EXISTS (SELECT 1 FROM public.global_cbl_entries existing
+                      WHERE existing.global_list_id = g.id AND existing.position = e.position);
+
+    INSERT INTO public.global_cbl_source_links
+        (global_list_id, cbl_source_list_id, source_revision_sha, source_content_hash,
+         list_version, selections_json, overlap_decisions_json, created_at, updated_at)
+    SELECT g.id, sl.cbl_source_list_id, sl.source_revision_sha, sl.source_content_hash,
+           sl.list_version, sl.selections_json, sl.overlap_decisions_json, NOW(), NOW()
+    FROM public.custom_cbl_source_links sl
+    JOIN global_cbl_legacy_fingerprints f ON f.list_id = sl.custom_cbl_list_id
+    JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
+    ON CONFLICT (cbl_source_list_id) DO NOTHING;
+
+    INSERT INTO public.global_cbl_adoptions (user_id, global_list_id, adopted_at, legacy_list_id)
+    SELECT f.user_id, g.id, l.created_at, l.id
+    FROM global_cbl_legacy_fingerprints f
+    JOIN public.global_cbl_lists g ON g.definition_key = f.definition_key
+    JOIN public.custom_cbl_lists l ON l.id = f.list_id
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO public.global_cbl_conflicts
+        (logical_key, definition_key, user_id, legacy_list_id, fingerprint, evidence_json, recorded_at)
+    SELECT CASE WHEN f.source_list_id IS NULL THEN 'custom'
+                ELSE 'source:' || f.source_list_id::text END,
+           f.definition_key, f.user_id, f.list_id, f.fingerprint,
+           jsonb_build_object('name', f.name, 'mode', f.mode, 'user_id', f.user_id), NOW()
+    FROM (
+        SELECT f.*, row_number() OVER (
+            PARTITION BY f.definition_key
+            ORDER BY CASE WHEN f.user_id = 1 THEN 0 ELSE 1 END, f.list_id
+        ) AS chosen
+        FROM global_cbl_legacy_fingerprints f
+    ) f
+    WHERE f.chosen > 1
+    ON CONFLICT (legacy_list_id) DO NOTHING;
+END;
+$$;
+
+--
 -- Name: idx_issue_duplicate_reconciliations_user; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1979,6 +2328,24 @@ CREATE INDEX ix_failed_login_ip_time ON public.failed_login_attempts USING btree
 --
 
 CREATE INDEX ix_failed_login_username_time ON public.failed_login_attempts USING btree (username, attempted_at);
+
+--
+-- Name: ix_global_cbl_adoptions_list; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_adoptions_list ON public.global_cbl_adoptions USING btree (global_list_id);
+
+--
+-- Name: ix_global_cbl_entries_canonical; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_entries_canonical ON public.global_cbl_entries USING btree (canonical_identity_id);
+
+--
+-- Name: ix_global_cbl_entries_identity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_global_cbl_entries_identity ON public.global_cbl_entries USING btree (identity_key);
 
 --
 -- Name: ix_issue_catalog_issue; Type: INDEX; Schema: public; Owner: -
@@ -2663,6 +3030,50 @@ CREATE SEQUENCE public.failed_login_attempts_id_seq
     CACHE 1;
 
 --
+-- Name: global_cbl_conflicts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_conflicts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: global_cbl_entries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_entries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: global_cbl_lists_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_lists_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
+-- Name: global_cbl_source_links_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.global_cbl_source_links_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+--
 -- Name: issue_duplicate_reconciliations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -3120,6 +3531,30 @@ ALTER SEQUENCE public.external_identities_id_seq OWNED BY public.external_identi
 --
 
 ALTER SEQUENCE public.failed_login_attempts_id_seq OWNED BY public.failed_login_attempts.id;
+
+--
+-- Name: global_cbl_conflicts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_conflicts_id_seq OWNED BY public.global_cbl_conflicts.id;
+
+--
+-- Name: global_cbl_entries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_entries_id_seq OWNED BY public.global_cbl_entries.id;
+
+--
+-- Name: global_cbl_lists_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_lists_id_seq OWNED BY public.global_cbl_lists.id;
+
+--
+-- Name: global_cbl_source_links_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.global_cbl_source_links_id_seq OWNED BY public.global_cbl_source_links.id;
 
 --
 -- Name: issue_duplicate_reconciliations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
@@ -3669,6 +4104,91 @@ CREATE TABLE public.github_issue_submission_limits (
 );
 
 --
+-- Name: global_cbl_adoptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_adoptions (
+    user_id integer NOT NULL,
+    global_list_id bigint NOT NULL,
+    adopted_at timestamp with time zone NOT NULL,
+    legacy_list_id integer
+);
+
+--
+-- Name: global_cbl_conflicts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_conflicts (
+    id bigint NOT NULL,
+    logical_key character varying(255) NOT NULL,
+    definition_key character varying(255) NOT NULL,
+    user_id integer NOT NULL,
+    legacy_list_id integer NOT NULL,
+    fingerprint character varying(32) NOT NULL,
+    evidence_json jsonb NOT NULL,
+    recorded_at timestamp with time zone NOT NULL
+);
+
+--
+-- Name: global_cbl_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_entries (
+    id bigint NOT NULL,
+    global_list_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    identity_key character varying(255) NOT NULL,
+    canonical_identity_id integer,
+    legacy_issue_id integer,
+    series_name character varying(500) NOT NULL,
+    issue_number character varying(100) NOT NULL,
+    is_checkpoint boolean DEFAULT false NOT NULL,
+    checkpoint_target_issue_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    checkpoint_target_keys jsonb DEFAULT '[]'::jsonb NOT NULL,
+    gate character varying(14) DEFAULT 'none'::character varying NOT NULL,
+    skipped boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_global_cbl_entry_gate CHECK (((gate)::text = ANY (ARRAY[('none'::character varying)::text, ('hold'::character varying)::text, ('after_previous'::character varying)::text]))),
+    CONSTRAINT ck_global_cbl_entry_position CHECK (("position" > 0))
+);
+
+--
+-- Name: global_cbl_lists; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_lists (
+    id bigint NOT NULL,
+    definition_key character varying(255) NOT NULL,
+    source_list_id integer,
+    name character varying(200) NOT NULL,
+    description text,
+    mode character varying(6) DEFAULT 'loose'::character varying NOT NULL,
+    revision integer DEFAULT 1 NOT NULL,
+    author_user_id integer NOT NULL,
+    provenance_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_global_cbl_mode CHECK (((mode)::text = ANY (ARRAY[('strict'::character varying)::text, ('loose'::character varying)::text]))),
+    CONSTRAINT ck_global_cbl_revision CHECK ((revision > 0))
+);
+
+--
+-- Name: global_cbl_source_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.global_cbl_source_links (
+    id bigint NOT NULL,
+    global_list_id bigint NOT NULL,
+    cbl_source_list_id integer NOT NULL,
+    source_revision_sha character varying(64) NOT NULL,
+    source_content_hash character varying(64) NOT NULL,
+    list_version integer DEFAULT 0 NOT NULL,
+    selections_json jsonb,
+    overlap_decisions_json jsonb,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+--
 -- Name: issue_duplicate_reconciliations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4195,3 +4715,31 @@ CREATE TABLE public.users (
 --
 
 CREATE TRIGGER trg_assign_event_owner BEFORE INSERT OR UPDATE OF user_id, session_id, thread_id, issue_id, selected_thread_id, source_roll_event_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.assign_event_owner();
+
+--
+-- Name: global_cbl_reconciliation; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.global_cbl_reconciliation AS
+ SELECT definition_key,
+    name,
+    mode,
+    revision,
+    source_list_id,
+    author_user_id,
+    ( SELECT (count(*))::integer AS count
+           FROM public.global_cbl_entries e
+          WHERE (e.global_list_id = g.id)) AS entry_count,
+    ( SELECT (count(*))::integer AS count
+           FROM public.global_cbl_adoptions a
+          WHERE (a.global_list_id = g.id)) AS adoption_count,
+    ( SELECT string_agg((e.identity_key)::text, '>'::text ORDER BY e."position") AS string_agg
+           FROM public.global_cbl_entries e
+          WHERE (e.global_list_id = g.id)) AS identity_sequence,
+    ( SELECT sl.cbl_source_list_id
+           FROM public.global_cbl_source_links sl
+          WHERE (sl.global_list_id = g.id)) AS source_link_id,
+    ( SELECT sl.source_content_hash
+           FROM public.global_cbl_source_links sl
+          WHERE (sl.global_list_id = g.id)) AS source_content_hash
+   FROM public.global_cbl_lists g;
