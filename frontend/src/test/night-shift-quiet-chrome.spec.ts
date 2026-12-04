@@ -41,6 +41,7 @@ type Measurement = {
   halo?: boolean
   titleShadow?: string
   background?: string
+  fill?: string
   color?: string
   border?: string
   shadow?: string
@@ -88,6 +89,9 @@ async function captureFollowupSurface(
   expect(ratio, `${label} text contrast (${EVIDENCE_LABEL})`).toBeGreaterThanOrEqual(4.5)
   followupMeasurements[`${label}-${EVIDENCE_LABEL}`] = {
     ...style,
+    // `fill` is the raw computed background (transparent for a quiet control);
+    // `background` is the rendered backdrop used for the contrast ratio.
+    fill: style.background,
     background: effectiveBackground,
     contrastOnPage: ratio,
   }
@@ -442,6 +446,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
       expect(ratio, 'dialog confirm contrast').toBeGreaterThanOrEqual(4.5)
       followupMeasurements[`shuffle-confirm-${viewport.name}-${EVIDENCE_LABEL}`] = {
         ...style,
+        fill: style.background,
         dialogBackground,
         contrastOnDialog: ratio,
       }
