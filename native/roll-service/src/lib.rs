@@ -35,9 +35,7 @@ pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
 pub mod frontier_audit;
-pub mod global_cbl;
-pub mod global_cbl_api;
-pub mod global_cbl_domain;
+pub mod global_cbl; pub mod global_cbl_api; pub mod global_cbl_domain; // #6202
 pub mod identity_inbox;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;

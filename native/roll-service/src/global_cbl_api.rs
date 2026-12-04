@@ -19,17 +19,19 @@ use std::sync::Arc;
     get,
     path = "/api/v2/cbl/definitions",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_list",
     description = "Discover global CBL definitions with the reader's adoption flag.",
     responses((status = 200, description = "Global definitions", body = Vec<GlobalCblSummary>)),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn list_documentation() {}
+pub fn list_global_cbl_definitions_documentation() {}
 
 #[utoipa::path(
     get,
     path = "/api/v2/cbl/definitions/{definition_key}",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definition_get",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses(
         (status = 200, description = "Global definition", body = GlobalCblDefinition),
@@ -38,34 +40,37 @@ pub fn list_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn get_documentation() {}
+pub fn get_global_cbl_definition_documentation() {}
 
 #[utoipa::path(
     post,
     path = "/api/v2/cbl/definitions/{definition_key}/adoption",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definition_adopt",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 200, description = "Adopted definition", body = GlobalCblDefinition)),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn adopt_documentation() {}
+pub fn adopt_global_cbl_definition_documentation() {}
 
 #[utoipa::path(
     delete,
     path = "/api/v2/cbl/definitions/{definition_key}/adoption",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definition_remove_adoption",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 204, description = "Adoption removed")),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn remove_adoption_documentation() {}
+pub fn remove_global_cbl_definition_adoption_documentation() {}
 
 #[utoipa::path(
     patch,
     path = "/api/v2/cbl/definitions/{definition_key}",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definition_edit",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     request_body = GlobalCblDefinitionEdit,
     responses(
@@ -76,28 +81,29 @@ pub fn remove_adoption_documentation() {}
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn edit_documentation() {}
+pub fn edit_global_cbl_definition_documentation() {}
 
 #[utoipa::path(
     get,
     path = "/api/v2/cbl/definitions/{definition_key}/reconciliation",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definition_reconciliation",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 200, description = "Identity-level reconciliation", body = GlobalCblReconciliation)),
     security(("HTTPBearer" = []))
 )]
 #[allow(dead_code)]
-pub fn reconciliation_documentation() {}
+pub fn reconciliation_global_cbl_definition_documentation() {}
 
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
-        list_documentation,
-        get_documentation,
-        adopt_documentation,
-        remove_adoption_documentation,
-        edit_documentation,
-        reconciliation_documentation
+        list_global_cbl_definitions_documentation,
+        get_global_cbl_definition_documentation,
+        adopt_global_cbl_definition_documentation,
+        remove_global_cbl_definition_adoption_documentation,
+        edit_global_cbl_definition_documentation,
+        reconciliation_global_cbl_definition_documentation
     ),
     components(schemas(
         GlobalCblEntry,
