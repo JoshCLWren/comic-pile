@@ -324,6 +324,129 @@ async fn same_comic_alias_is_detected_from_existing_issue_volume_evidence() {
     );
 }
 
+async fn seed_catalog_series(state: &Arc<AppState>, volume_id: &str) -> i64 {
+    let pool = state.pool.get().await.unwrap();
+    let identity_id: i32 = pool
+        .query_one(
+            "INSERT INTO external_identities
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES ('comicvine', 'series', $1, '{}'::json, NOW(), NOW()) RETURNING id",
+            &[&volume_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    pool.query_one(
+        "INSERT INTO catalog_series (canonical_external_identity_id, created_at, updated_at)
+         VALUES ($1, NOW(), NOW()) RETURNING id",
+        &[&identity_id],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+async fn seed_catalog_issue(
+    state: &Arc<AppState>,
+    thread_id: i32,
+    number: &str,
+    position: i32,
+    series_id: i64,
+    external_id: &str,
+) -> i32 {
+    let pool = state.pool.get().await.unwrap();
+    let identity_id: i32 = pool
+        .query_one(
+            "INSERT INTO external_identities
+                (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES ('comicvine', 'issue', $1, '{}'::json, NOW(), NOW()) RETURNING id",
+            &[&external_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let catalog_issue_id: i64 = pool
+        .query_one(
+            "INSERT INTO catalog_issues
+                (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
+             VALUES ($1, $2, NOW(), NOW()) RETURNING id",
+            &[&identity_id, &series_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let issue_id = seed_issue(state, thread_id, number, position).await;
+    pool.execute(
+        "UPDATE issues SET catalog_issue_id=$1 WHERE id=$2",
+        &[&catalog_issue_id, &issue_id],
+    )
+    .await
+    .unwrap();
+    issue_id
+}
+
+#[tokio::test]
+async fn catalog_series_identity_decides_sameness_with_prefixed_volume_id() {
+    let (state, token, csrf, user_id, _guard) = setup_user("issue-6242-catalog").await;
+    let thread_id = seed_thread(&state, user_id, "Edited series").await;
+    seed_issue(&state, thread_id, "1", 1).await;
+    let edited_series = seed_catalog_series(&state, "4050-1001").await;
+    state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE threads SET catalog_series_id=$1 WHERE id=$2",
+            &[&edited_series, &thread_id],
+        )
+        .await
+        .unwrap();
+
+    let same_series = seed_catalog_series(&state, "1001").await;
+    let other_thread = seed_thread(&state, user_id, "Other series").await;
+    seed_catalog_issue(&state, other_thread, "50", 1, same_series, "cv-50").await;
+    let unrelated_series = seed_catalog_series(&state, "2001").await;
+    let unrelated_thread = seed_thread(&state, user_id, "Unrelated series").await;
+    seed_catalog_issue(&state, unrelated_thread, "51", 1, unrelated_series, "cv-51").await;
+
+    let preview = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues/preview"),
+            &token,
+            &csrf,
+            json!({"issue_range": "50-51"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::OK);
+    let bytes = to_bytes(preview.into_body(), 256 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let offers = body["alias_offers"].as_array().expect("alias offers");
+    assert_eq!(offers.len(), 1, "{body}");
+    assert_eq!(offers[0]["requested_issue_number"], "50");
+
+    let created = router(state.clone())
+        .oneshot(authed(
+            "POST",
+            &format!("/api/v2/threads/{thread_id}/issues"),
+            &token,
+            &csrf,
+            json!({
+                "issue_range": "50-51",
+                "accepted_alias_numbers": ["50"],
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let bytes = to_bytes(created.into_body(), 64 * 1024).await.unwrap();
+    let created_body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(created_body["issues"][0]["issue_number"], "51");
+    assert_eq!(issue_order(&state, thread_id).await, vec!["1", "51"]);
+}
+
 #[tokio::test]
 async fn preview_offers_alias_for_same_comic_mapped_issue_and_requires_acceptance() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-alias").await;
