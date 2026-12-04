@@ -5,7 +5,6 @@ import type { ReportType } from './BugReportModal'
 import { useAuth } from '../App'
 import { useNavCollapse } from '../contexts/NavCollapseContext'
 import api from '../services/api'
-import { useIdentityInboxStatus } from '../hooks/useIdentityInbox'
 import type { DiagnosticData } from '../hooks/useDiagnostics'
 import { useResponsive } from '../utils/responsive'
 import OverlayPortal from './OverlayPortal'
@@ -32,7 +31,6 @@ type NavIconName =
   | 'more'
   | 'new'
   | 'glossary'
-  | 'identity-inbox'
   | 'duplicate-reconciliation'
   | 'cbl-sources'
   | 'demo'
@@ -136,12 +134,6 @@ function NavIcon({ name }: { name: NavIconName }) {
         <path d="M20 4.5v17A2.5 2.5 0 0 0 17.5 19H14" />
       </>
     ),
-    'identity-inbox': (
-      <>
-        <path d="M22 12h-6l-2 3h-4l-2-3H2" />
-        <path d="M5.45 5.11 2 12v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z" />
-      </>
-    ),
     'duplicate-reconciliation': (
       <>
         <rect x="8" y="8" width="12" height="12" rx="2" />
@@ -176,8 +168,6 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   const navigate = useNavigate()
   const { isTablet } = useResponsive()
   const [isMoreOpen, setIsMoreOpen] = useState(false)
-  const { data: inboxTotal, isError: inboxStatusError } = useIdentityInboxStatus(authState.status === 'authenticated')
-  const showIdentityInbox = inboxTotal !== undefined && !inboxStatusError && inboxTotal > 0
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const moreMenuRef = useRef<HTMLElement>(null)
 
@@ -195,7 +185,6 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
     {
       title: 'Management',
       items: [
-        ...(showIdentityInbox ? [{ path: '/identity-inbox', label: 'Identity Inbox', icon: 'identity-inbox' as const, ariaLabel: 'Identity Inbox page' }] : []),
         { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
         { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
         { path: '/continuity-plans', label: 'Reading Plans', icon: 'lists', ariaLabel: 'Reading Plans page' },

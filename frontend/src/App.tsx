@@ -752,15 +752,8 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="/search" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SearchPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/settings" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SettingsPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/more" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><MorePage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/help" element={<Navigate to="/glossary" replace />} />
-        <Route path="/identity-inbox" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <IdentityInboxPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
+        {/* The standalone Identity Inbox was retired: old deep links land on the canonical Queue maintenance view. */}
+        <Route path="/identity-inbox" element={<Navigate to="/queue" replace />} />
         <Route path="/duplicate-reconciliation" element={
           <ProtectedRoute>
             <ServiceUnavailableWrapper>
