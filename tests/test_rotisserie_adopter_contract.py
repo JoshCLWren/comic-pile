@@ -181,3 +181,37 @@ def test_adopter_config_names_this_repository() -> None:
         "name": "comic-pile",
     }
     assert config["markers"]["namespace"] == "comic-pile-factory"
+
+
+def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
+    """The drain no longer requests CodeRabbit, so its caller passes no unused Jev key."""
+    drain = yaml.safe_load(
+        (WORKFLOWS / "factory-ready-merge-drain.yml").read_text(encoding="utf-8")
+    )
+    drain_secrets = drain["jobs"]["rotisserie"].get("secrets") or {}
+    assert "OPENROUTER_JEV_API_KEY" not in drain_secrets
+    # Jev still ranks ordinary factory work; that dispatcher wiring stays intact.
+    dispatch = (WORKFLOWS / "fixed-model-factory-dispatch.yml").read_text(encoding="utf-8")
+    assert "OPENROUTER_JEV_API_KEY" in dispatch
+
+
+def test_no_tracked_workflow_requests_coderabbit_reviews() -> None:
+    """No committed workflow schedules, waits for, or requests a CodeRabbit review."""
+    request_markers = ("@coderabbitai", "coderabbitai review", "hourly_coderabbit_review.py")
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        text = path.read_text(encoding="utf-8").lower()
+        for marker in request_markers:
+            assert marker not in text, f"{path.name} requests CodeRabbit via {marker}"
+
+
+def test_agent_instructions_drop_stale_coderabbit_waiting() -> None:
+    """Stale monitoring instructions are gone; the narrow legacy advisory note remains."""
+    orchestrator = (ROOT / ".claude" / "skills" / "orchestrator" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    visibility = (ROOT / "docs" / "FACTORY_GITHUB_VISIBILITY.md").read_text(encoding="utf-8")
+    for text in (orchestrator, visibility):
+        lowered = text.lower()
+        assert "waiting for coderabbit" not in lowered
+        assert "asks jev to request coderabbit" not in lowered
+    assert "Historical CodeRabbit review bodies and inline comments stay advisory" in visibility
