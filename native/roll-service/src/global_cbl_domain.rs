@@ -4,7 +4,7 @@ use crate::{
     db,
     global_cbl::{
         definition_from, definition_row, entries_for, lock_reader, validate_entries,
-        GlobalCblDefinition, GlobalCblReconciliation, GlobalCblSummary,
+        GlobalCblDefinition, GlobalCblDefinitionEdit, GlobalCblReconciliation, GlobalCblSummary,
     },
     ApiError, AppState,
 };
@@ -199,7 +199,9 @@ pub async fn edit_definition(
         .map_err(db::query_error)?;
         for entry in &entries {
             let identity: Vec<&str> = entry.identity_key.splitn(2, ':').collect();
-            let key = identity[1].parse::<i32>().map_err(db::query_error)?;
+            let key = identity[1]
+                .parse::<i32>()
+                .map_err(|error| ApiError::BadRequest(format!("Invalid identity_key: {error}")))?;
             let canonical = match identity[0] {
                 "ext" | "catalog" => Some(key),
                 _ => None,

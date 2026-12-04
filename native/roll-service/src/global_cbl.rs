@@ -6,7 +6,6 @@
 //! and a matching revision, and are validated for cycle-free authored order.
 
 use crate::{db, ApiError};
-use deadpool_postgres::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
@@ -62,7 +61,7 @@ pub struct GlobalCblReconciliation {
     pub revision: i32,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct GlobalCblEntryWrite {
     pub position: i32,
     pub identity_key: String,
@@ -103,7 +102,7 @@ type DefinitionRow = (
     bool,
 );
 
-async fn lock_reader(
+pub(crate) async fn lock_reader(
     tx: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
 ) -> Result<(), ApiError> {
@@ -116,8 +115,8 @@ async fn lock_reader(
     Ok(())
 }
 
-async fn definition_row(
-    conn: &Object,
+pub(crate) async fn definition_row(
+    conn: &(impl tokio_postgres::GenericClient + Sync),
     definition_key: &str,
     user_id: i32,
 ) -> Result<Option<DefinitionRow>, ApiError> {
@@ -147,7 +146,7 @@ async fn definition_row(
     }))
 }
 
-async fn entries_for(conn: &Object, global_list_id: i64) -> Result<Vec<GlobalCblEntry>, ApiError> {
+pub(crate) async fn entries_for(conn: &(impl tokio_postgres::GenericClient + Sync), global_list_id: i64) -> Result<Vec<GlobalCblEntry>, ApiError> {
     let rows = conn
         .query(
             "SELECT position, identity_key, canonical_identity_id, legacy_issue_id,
@@ -185,7 +184,7 @@ async fn entries_for(conn: &Object, global_list_id: i64) -> Result<Vec<GlobalCbl
         .collect())
 }
 
-fn definition_from(row: DefinitionRow, entries: Vec<GlobalCblEntry>) -> GlobalCblDefinition {
+pub(crate) fn definition_from(row: DefinitionRow, entries: Vec<GlobalCblEntry>) -> GlobalCblDefinition {
     GlobalCblDefinition {
         definition_key: row.1,
         name: row.2,
@@ -200,7 +199,7 @@ fn definition_from(row: DefinitionRow, entries: Vec<GlobalCblEntry>) -> GlobalCb
 }
 
 /// All discoverable global definitions with the reader's personal adoption flag.
-fn validate_entries(entries: &[GlobalCblEntryWrite]) -> Result<Vec<GlobalCblEntryWrite>, ApiError> {
+pub(crate) fn validate_entries(entries: &[GlobalCblEntryWrite]) -> Result<Vec<GlobalCblEntryWrite>, ApiError> {
     if entries.is_empty() || entries.len() > MAX_ENTRIES {
         return Err(ApiError::BadRequest(format!(
             "entries must contain between 1 and {MAX_ENTRIES} items"
