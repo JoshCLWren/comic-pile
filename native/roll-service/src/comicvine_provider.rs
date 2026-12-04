@@ -916,16 +916,11 @@ async fn confirmed_identity_for_issue(
              JOIN public.issue_external_identity_mappings m ON m.external_identity_id = e.id
              JOIN public.issues i ON i.id = m.issue_id
              JOIN public.threads t ON t.id = i.thread_id
-             WHERE m.issue_id = $1
-               AND t.user_id = $2
-               AND m.status = 'confirmed'
-               AND e.provider = 'comicvine'
-               AND e.entity_type = 'issue'
-               AND g.scope = 'issue'
-               AND g.canonical_key = 'comicvine:issue:' || e.external_id
+             WHERE m.issue_id = $1 AND t.user_id = $2 AND m.status = 'confirmed'
+               AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+               AND g.scope = 'issue' AND g.canonical_key = 'comicvine:issue:' || e.external_id
                AND g.status = 'confirmed'
-             ORDER BY e.id
-             LIMIT 1",
+             ORDER BY e.id LIMIT 1",
             &[&issue_id, &user_id],
         )
         .await?;
