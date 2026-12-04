@@ -302,4 +302,5 @@ SELECT g.definition_key,
        (SELECT sl.cbl_source_list_id FROM public.global_cbl_source_links sl
         WHERE sl.global_list_id = g.id) AS source_link_id,
        (SELECT sl.source_content_hash FROM public.global_cbl_source_links sl
-        WHERE sl.global_list_id = g.id) AS source_content_hash;
+        WHERE sl.global_list_id = g.id) AS source_content_hash
+FROM public.global_cbl_lists g;

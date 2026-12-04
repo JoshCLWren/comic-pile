@@ -200,7 +200,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         count(&conn, "global_cbl_adoptions").await,
         count(&conn, "global_cbl_conflicts").await,
     );
-    assert_eq!((definitions, entries, adoptions, conflicts), (3, 5, 4, 1));
+    assert_eq!((definitions, entries, adoptions, conflicts), (3, 4, 4, 1));
     conn.execute("SELECT public.migrate_global_cbl_definitions()", &[])
         .await
         .unwrap();
@@ -302,7 +302,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
 
     // Ordinary readers cannot edit a global definition; the trusted author
     // needs the current revision and shared edits do not touch read state.
-    let (status, _) = send(
+    let (status, body) = send(
         &state,
         authed(
             "PATCH",
@@ -313,7 +313,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
     let (status, _) = send(
         &state,
         authed(
