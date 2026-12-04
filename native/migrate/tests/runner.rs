@@ -10,6 +10,8 @@ use comicpile_migrate::{
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
+mod schema_fixture_support;
+
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// Migration versions at or below `through`, adopted from Alembic-managed DBs.
@@ -660,27 +662,6 @@ async fn plan_refuses_unknown_applied_version() {
 fn fixture_path() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../roll-service/tests/fixtures/schema/public_schema.sql")
-}
-
-/// The V12 global-mapping objects are split into their own fixture so the
-/// shared public-schema fixture stays at its file-size ratchet cap. Both files
-/// are normalized and re-sorted together before comparison.
-fn v12_fixture_path() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../roll-service/tests/fixtures/schema/global_comicvine_mappings.sql")
-}
-
-fn is_v12_fixture_unit(unit: &str) -> bool {
-    [
-        "comicvine_global_mappings",
-        "comicvine_canonical_aliases",
-        "comicvine_mapping_conflicts",
-        "comicvine_global_corrections",
-        "refresh_comicvine_global_mappings",
-        "comicvine_global_mapping_coverage",
-    ]
-    .iter()
-    .any(|key| unit.contains(key))
 }
 
 fn pg_dump_schema(database_url: &str) -> String {
