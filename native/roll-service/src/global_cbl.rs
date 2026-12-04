@@ -91,9 +91,22 @@ pub struct GlobalCblDefinitionEdit {
     pub entries: Option<Vec<GlobalCblEntryWrite>>,
 }
 
-type DefinitionRow = (i64, String, String, Option<String>, String, i32, Option<i32>, i32, bool);
+type DefinitionRow = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    String,
+    i32,
+    Option<i32>,
+    i32,
+    bool,
+);
 
-async fn lock_reader(tx: &deadpool_postgres::Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
+async fn lock_reader(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user_id: i32,
+) -> Result<(), ApiError> {
     tx.execute(
         "SELECT pg_advisory_xact_lock($1,$2)",
         &[&QUEUE_LOCK_NAMESPACE, &user_id],
@@ -221,7 +234,9 @@ fn validate_entries(entries: &[GlobalCblEntryWrite]) -> Result<Vec<GlobalCblEntr
             return Err(ApiError::BadRequest("Invalid gate".to_string()));
         }
         if entry.checkpoint_targets.len() > MAX_ENTRIES {
-            return Err(ApiError::BadRequest("Too many checkpoint targets".to_string()));
+            return Err(ApiError::BadRequest(
+                "Too many checkpoint targets".to_string(),
+            ));
         }
         for target in &entry.checkpoint_targets {
             let target_position = positions.get(target).copied().ok_or_else(|| {

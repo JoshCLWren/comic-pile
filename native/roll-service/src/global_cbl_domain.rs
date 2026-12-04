@@ -6,7 +6,7 @@ use crate::{
         definition_from, definition_row, entries_for, lock_reader, validate_entries,
         GlobalCblDefinition, GlobalCblReconciliation, GlobalCblSummary,
     },
-    AppState, ApiError,
+    ApiError, AppState,
 };
 use std::sync::Arc;
 
@@ -290,4 +290,3 @@ pub async fn reconciliation(
         revision: row.get(1),
     })
 }
-

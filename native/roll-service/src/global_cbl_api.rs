@@ -1,10 +1,12 @@
 //! Authenticated v2 handlers and documented operations for global CBLs.
 
 use crate::{
-    auth::AuthenticatedUser, global_cbl::{
+    auth::AuthenticatedUser,
+    global_cbl::{
         GlobalCblDefinition, GlobalCblDefinitionEdit, GlobalCblEntry, GlobalCblEntryWrite,
         GlobalCblReconciliation, GlobalCblSummary,
-    }, global_cbl_domain, AppState, ApiError,
+    },
+    global_cbl_domain, ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -131,7 +133,9 @@ pub async fn list_definitions_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<Vec<GlobalCblSummary>>, ApiError> {
-    Ok(Json(global_cbl_domain::list_definitions(&state, user.id()).await?))
+    Ok(Json(
+        global_cbl_domain::list_definitions(&state, user.id()).await?,
+    ))
 }
 
 /// `GET /api/v2/cbl/definitions/{definition_key}`
@@ -184,6 +188,7 @@ pub async fn reconciliation_handler(
     _user: AuthenticatedUser,
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblReconciliation>, ApiError> {
-    Ok(Json(global_cbl_domain::reconciliation(&state, &definition_key).await?))
+    Ok(Json(
+        global_cbl_domain::reconciliation(&state, &definition_key).await?,
+    ))
 }
-
