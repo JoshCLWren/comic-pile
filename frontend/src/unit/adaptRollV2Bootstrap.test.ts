@@ -38,6 +38,12 @@ describe('native v2 Roll bootstrap compatibility', () => {
     expect(state.pool_reason).toBe('ready')
   })
 
+  it('accepts the all_filtered empty-pool reason for the persistent tag constraint (#5962)', () => {
+    const filtered = adaptRollV2Bootstrap({ ...sample, pool_reason: 'all_filtered' })
+    expect(filtered.pool_reason).toBe('all_filtered')
+  })
+
+
   it('fails closed when the native response omits rollable candidates', () => {
     const { rollable: _ignored, ...incomplete } = sample
     // SAFETY: deliberately incomplete fixture exercises the adapter's runtime guard.
