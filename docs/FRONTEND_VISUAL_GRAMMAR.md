@@ -181,6 +181,8 @@ Buttons in the same group should share height, radius, typography, and interacti
 
 **Quiet secondary actions (#6043):** supporting controls such as Shuffle, sort, Map Series and sidebar utilities use the shared `.action-quiet` class. It reads as a transparent control with a semantic border (`--theme-border`), a restrained hover fill (`--theme-bg-hover`), muted/primary text and a visible `--theme-focus-ring`; the `.action-quiet-emphasis` modifier adds comic emphasis for the affirmative button in a quiet confirmation. These roles are not danger semantics: reordering the queue is a secondary action, not a destructive outcome. Do not add local filled or red treatments to these controls.
 
+A selected toggle in a quiet group (view mode, sort) is a restrained fill too: `--theme-bg-hover` with `--theme-comic-accent` text and border. Solid `--theme-primary-action` fill is reserved for the primary action of the surface, not for the currently selected member of a secondary control group.
+
 Decorative glow is not a surface or a status cue. Titles use no ambient text shadow, and the Roll workspace has no large colored halo behind the die. Purposeful die-state lighting, focus rings and status feedback keep their semantic roles.
 
 ### Form controls
