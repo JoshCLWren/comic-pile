@@ -276,7 +276,7 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let propagated: (String, bool, String) = conn
+    let row = conn
         .query_one(
             "SELECT l.name, e.is_checkpoint, e.gate
              FROM custom_cbl_lists l JOIN custom_cbl_entries e ON e.list_id=l.id
@@ -285,16 +285,22 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
         )
         .await
         .unwrap();
+    let propagated = (
+        row.get::<_, String>(0),
+        row.get::<_, bool>(1),
+        row.get::<_, String>(2),
+    );
     assert_eq!(propagated.0, "Shared Saga v2");
     assert!(propagated.1, "authored checkpoint must propagate");
     assert_eq!(propagated.2, "none");
-    let read_state: (String, Option<String>) = conn
+    let row = conn
         .query_one(
             "SELECT status, read_at::text FROM issues WHERE id=600201",
             &[],
         )
         .await
         .unwrap();
+    let read_state = (row.get::<_, String>(0), row.get::<_, Option<String>>(1));
     assert_eq!(read_state.0, "read");
     assert!(
         read_state.1.is_some(),
@@ -338,13 +344,14 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
         .unwrap()
         .get(0);
     assert_eq!(owner_list_left, 1, "the other reader's list must survive");
-    let read_after: (String, Option<String>) = conn
+    let row = conn
         .query_one(
             "SELECT status, read_at::text FROM issues WHERE id=600201",
             &[],
         )
         .await
         .unwrap();
+    let read_after = (row.get::<_, String>(0), row.get::<_, Option<String>>(1));
     assert_eq!(
         read_after, read_state,
         "removal must not change personal history"
