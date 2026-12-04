@@ -888,7 +888,11 @@ mod tests {
 
     #[tokio::test]
     async fn bug_report_ingress_preserves_same_paths_and_requires_auth() {
-        for uri in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
+        for uri in [
+            "/api/bug-reports/",
+            "/api/v1/bug-reports/",
+            "/api/v2/bugReports",
+        ] {
             let mut router = app();
             let response = router
                 .call(
