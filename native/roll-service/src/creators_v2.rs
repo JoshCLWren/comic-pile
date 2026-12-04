@@ -821,7 +821,7 @@ async fn load_coverage(
         "WITH owned AS (
              SELECT i.id, i.status, t.manual_creator_credits::jsonb AS manual
              FROM issues i JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL),
+             WHERE t.user_id = $1),
          rated AS (
              SELECT DISTINCT ev.issue_id
              FROM events ev JOIN owned o ON o.id = ev.issue_id
@@ -906,7 +906,6 @@ async fn candidate_threads(
              CASE WHEN jsonb_typeof(e.metadata_json::jsonb->'creator_credits') = 'array'
                   THEN e.metadata_json::jsonb->'creator_credits' ELSE '[]'::jsonb END) c
          WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
-               AND i.merged_into_issue_id IS NULL
                AND {CV_CREDIT_VALID}
                AND COALESCE(NULLIF(ltrim(c->>'id', '0'), ''), '0') = ANY($2::text[])"
     );
@@ -939,9 +938,6 @@ async fn candidate_threads(
     Ok(threads.into_iter().collect())
 }
 
-/// Loads the live reader library for creator analytics. Reconciliation
-/// duplicates are suppressed: their rating and mapping evidence has moved to
-/// the canonical issue, so projecting them would duplicate creator rows.
 async fn load_library(
     state: &AppState,
     user_id: i32,
@@ -977,7 +973,7 @@ async fn load_library(
             "SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
                     t.queue_position::bigint, i.position::bigint
              FROM issues i JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+             WHERE t.user_id = $1
                    AND ($2::bigint[] IS NULL OR i.thread_id = ANY($2::bigint[]))",
             &[&user_id, &thread_filter],
         )
@@ -1029,7 +1025,6 @@ async fn load_library(
              JOIN issue_external_identity_mappings m ON m.issue_id = i.id
              JOIN external_identities e ON e.id = m.external_identity_id
              WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
-                   AND i.merged_into_issue_id IS NULL
                    AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))",
             &[&user_id, &issue_filter],
         )
@@ -1077,7 +1072,6 @@ async fn load_library(
              JOIN issues i ON i.id = ev.issue_id
              JOIN threads t ON t.id = i.thread_id
              WHERE t.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
-                   AND i.merged_into_issue_id IS NULL
                    AND ev.rating IS NOT NULL
                    AND ev.context->>'undone_by_snapshot_id' IS NULL
                    AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
@@ -1222,7 +1216,6 @@ async fn load_library(
                      JOIN issues i ON i.id = m.issue_id
                      JOIN threads t ON t.id = i.thread_id
                      WHERE t.user_id = $1 AND i.status = 'read'
-                           AND i.merged_into_issue_id IS NULL
                            AND m.status = 'confirmed'
                            AND m.external_identity_id = ANY($2::bigint[])",
                     &[&user_id, &shared_identities],
@@ -4559,17 +4552,24 @@ mod tests {
             .enumerate()
             .map(|(index, issue)| (issue.id, index))
             .collect();
-        let both = vec![
-            credit(7, "writer", "Writer Seven"),
-            credit(12, "penciler", "Penciler Twelve"),
-        ];
-        let writer = vec![credit(7, "writer", "Writer Seven")];
         let credits = HashMap::from([
-            (1, both.clone()),
-            (2, writer.clone()),
-            (3, both),
-            (4, writer.clone()),
-            (5, writer),
+            (
+                1,
+                vec![
+                    credit(7, "writer", "Writer Seven"),
+                    credit(12, "penciler", "Penciler Twelve"),
+                ],
+            ),
+            (2, vec![credit(7, "writer", "Writer Seven")]),
+            (
+                3,
+                vec![
+                    credit(7, "writer", "Writer Seven"),
+                    credit(12, "penciler", "Penciler Twelve"),
+                ],
+            ),
+            (4, vec![credit(7, "writer", "Writer Seven")]),
+            (5, vec![credit(7, "writer", "Writer Seven")]),
         ]);
         let ratings = HashMap::from([(1, 4.0), (2, 5.0), (3, 3.0)]);
         let rating_timestamps = HashMap::from([

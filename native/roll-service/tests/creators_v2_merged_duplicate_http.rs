@@ -407,11 +407,10 @@ async fn unmerged_same_identity_rows_stay_distinct() {
     );
     assert_eq!(body["summary"]["ratings_count"], 1);
     assert_eq!(body["summary"]["read_unrated_count"], 1);
-    let titles = series_titles(&body);
-    assert!(titles.iter().any(|t| t == "Supreme"), "{titles:?}");
-    assert!(
-        titles.iter().any(|t| t == "Supreme (Vol. 1) (1992 - 1998)"),
-        "{titles:?}"
+    assert_eq!(row_titles(&body, "rated_issues"), vec!["Supreme"]);
+    assert_eq!(
+        row_titles(&body, "read_unrated_issues"),
+        vec!["Supreme (Vol. 1) (1992 - 1998)"]
     );
 }
 
