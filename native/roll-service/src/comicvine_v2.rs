@@ -1486,22 +1486,32 @@ pub async fn remove_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    let updated = tx
-        .execute(
+    let removed_rows = tx
+        .query(
             "UPDATE issue_external_identity_mappings m \
              SET status = 'unresolved', evidence_source = NULL, confidence = NULL, \
                  updated_at = now() \
              FROM external_identities e \
              WHERE m.external_identity_id = e.id AND m.issue_id = $1 \
-               AND m.status = 'confirmed' AND e.provider = 'comicvine'",
+               AND m.status = 'confirmed' AND e.provider = 'comicvine' \
+             RETURNING e.external_id",
             &[&issue_id],
         )
         .await
         .map_err(db::query_error)?;
-    if updated == 0 {
+    if removed_rows.is_empty() {
         return Err(bad_request(format!(
             "No confirmed ComicVine identity mapping found for issue {issue_id}"
         )));
+    }
+    for row in &removed_rows {
+        let external_id: String = row.get(0);
+        let _ = global_mappings::resolve_by_identity(
+            &tx,
+            global_mappings::Scope::Issue,
+            &external_id,
+        )
+        .await?;
     }
     let response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
