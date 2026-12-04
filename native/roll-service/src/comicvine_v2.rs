@@ -2223,8 +2223,9 @@ pub async fn import_series(
             .map(str::to_owned)
     });
     let cached_year = shared.as_ref().and_then(|found| {
-        python_str(found.metadata.get("start_year"))
-            .or_else(|| coerce_provider_int(found.metadata.get("start_year")).map(|y| y.to_string()))
+        python_str(found.metadata.get("start_year")).or_else(|| {
+            coerce_provider_int(found.metadata.get("start_year")).map(|y| y.to_string())
+        })
     });
     let cached_publisher = shared
         .as_ref()

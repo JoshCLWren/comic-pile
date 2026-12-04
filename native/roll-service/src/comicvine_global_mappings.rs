@@ -439,7 +439,13 @@ pub async fn register_series(
     ) else {
         return Ok(());
     };
-    let alias = alias_key(Scope::Series, series_name, Some(year), Some(publisher), None);
+    let alias = alias_key(
+        Scope::Series,
+        series_name,
+        Some(year),
+        Some(publisher),
+        None,
+    );
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
             // Keep the effective mapping; retain the competing evidence for
