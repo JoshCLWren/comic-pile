@@ -1,31 +1,25 @@
-import { expect } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
-import { test } from './fixtures'
-import { openRollPage, selectDie } from './rollStageFixtures'
+import { expect, test } from '@playwright/test'
+import { DICE, openRollPage, selectDie } from './rollStageFixtures'
+import { projectionSamples, summarizeEnvelope } from './rollStageGeometry'
 
-const TARGET = process.env.EVIDENCE_DIR ?? '/tmp/opencode/iss6045-evidence'
-
-test('capture issue 6045 framing evidence', async ({ page }) => {
-  test.setTimeout(180_000)
-  mkdirSync(TARGET, { recursive: true })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const label = process.env.EVIDENCE_LABEL ?? 'current'
+test('scratch dense envelope matrix', async ({ page }) => {
+  test.setTimeout(900000)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   for (const viewport of [
     { name: 'desktop-1440x900', width: 1440, height: 900 },
     { name: 'mobile-390x844', width: 390, height: 844 },
+    { name: 'narrow-320x568', width: 320, height: 568 },
   ]) {
-    for (const die of [6, 4, 20]) {
+    for (const die of DICE) {
       const selectedDie = { value: 6 }
       await openRollPage(page, viewport, selectedDie)
       await selectDie(page, die, selectedDie)
-      await expect(
-        page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
-      ).toBeVisible()
-      await page.waitForTimeout(500)
-      await page.screenshot({
-        path: `${TARGET}/${label}-d${die}-${viewport.name}.png`,
-        fullPage: false,
-      })
+      await expect(page.locator('#main-die-3d canvas')).toBeVisible()
+      const samples = await projectionSamples(page, { frames: 55, intervalMs: 40 })
+      const summary = summarizeEnvelope(samples)
+      console.log(
+        `ENV ${viewport.name} d${die} max=${summary.envelope.toFixed(3)} faceMin=${summary.faceMin.toFixed(3)} clipped=${summary.clipped} margin=${summary.edgeMargin.toFixed(1)}`,
+      )
       await page.goto('/', { waitUntil: 'domcontentloaded' })
     }
   }
