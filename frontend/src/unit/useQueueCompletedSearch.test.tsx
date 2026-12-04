@@ -153,6 +153,35 @@ describe('useQueueCompletedSearch', () => {
     expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
   })
 
+  it('never treats a series without a maintenance projection as matching a filter', () => {
+    mocks.completedThreads = [{ id: 9, title: 'No Projection' }]
+    mocks.excludedThreads = [{ id: 10, title: 'Also Missing' }]
+
+    const unmapped = renderHook(() => useQueueCompletedSearch('', 'unmapped'))
+    expect(unmapped.result.current.completedMatches).toEqual([])
+    expect(unmapped.result.current.excludedMatches).toEqual([])
+
+    const missingCover = renderHook(() => useQueueCompletedSearch('', 'missing_cover'))
+    expect(missingCover.result.current.completedMatches).toEqual([])
+  })
+
+  it('reports a restore that exceeds the bounded page walk', async () => {
+    let page = 0
+    mocks.list.mockImplementation(() => {
+      page += 1
+      return Promise.resolve({ issues: [{ id: page }], next_page_token: `page-${page}` })
+    })
+    const { result } = renderHook(() => useQueueCompletedSearch('anything'))
+
+    await act(async () => { await result.current.handleRestoreCompletedSeries(42) })
+
+    expect(mocks.showToast).toHaveBeenCalledWith(
+      'Failed to restore unread: Unable to load every read issue for this series.',
+      'error',
+    )
+    expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
+  })
+
   it('reports a restore failure without hiding the underlying detail', async () => {
     mocks.list.mockRejectedValueOnce(new Error('boom'))
     const { result } = renderHook(() => useQueueCompletedSearch('anything'))

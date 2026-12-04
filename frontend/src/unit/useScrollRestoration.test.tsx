@@ -244,4 +244,47 @@ describe('useScrollRestoration', () => {
     // gesture instead of re-applying over an intentional scroll.
     expect(scrollTo.mock.calls.length).toBe(callsAfterFirstRestore)
   })
+
+  it('ignores a malformed persisted payload instead of failing restoration', async () => {
+    sessionStorage.setItem(SCROLL_KEY, '{not json')
+    renderAt('/')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('drops invalid stored positions and anchor entries at the storage boundary', async () => {
+    sessionStorage.setItem(
+      SCROLL_KEY,
+      JSON.stringify({
+        '/': {
+          y: 120,
+          anchors: [null, { id: 5, top: 10 }, { id: '', top: 5 }, { id: 'thread-kept', top: 40 }],
+        },
+        '/no-number': { y: 'not-a-number' },
+        '/legacy-string': 'invalid',
+      }),
+    )
+
+    renderAt('/')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    // The unrendered anchor falls back to the saved offset rather than the
+    // empty-id entry, and the sibling invalid paths never reach restoration.
+    expect(scrollTo).toHaveBeenCalledWith(0, 120)
+  })
+
+  it('treats a non-object store as empty', async () => {
+    sessionStorage.setItem(SCROLL_KEY, JSON.stringify([1, 2]))
+    renderAt('/')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
 })
