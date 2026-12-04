@@ -363,7 +363,7 @@ test('warm denomination switch carries the pose, re-maps faces and settles on th
   // The caption and the settle identity below commit the new face mapping;
   // the full-face tour itself is covered by the controlled-clock d6 case.
   options.winner = 20
-  await expect(page.getByTestId('roll-dice-caption')).toContainText('OF 20')
+  await expect(page.getByTestId('roll-dice-caption')).toContainText('of 20')
   await expect.poll(async () => (await rotation(page)) !== '0.0000,0.0000,0.0000', {
     timeout: 5000,
     intervals: [100],
