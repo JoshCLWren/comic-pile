@@ -127,16 +127,16 @@ pub async fn edit_definition(
     request: &GlobalCblDefinitionEdit,
 ) -> Result<GlobalCblDefinition, ApiError> {
     let mut conn = db::checkout(state).await?;
+    let q = |error: tokio_postgres::Error| {
+        eprintln!("DEBUG edit_definition query failed: {error}");
+        db::query_error(error)
+    };
     let tx = conn
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
         .start()
         .await
-        .map_err(&q)?;
-    let q = |error: tokio_postgres::Error| {
-        eprintln!("DEBUG edit_definition query failed: {error}");
-        db::query_error(error)
-    };
+        .map_err(db::query_error)?;
     lock_reader(&tx, user_id).await?;
     let row = definition_row(&tx, definition_key, user_id)
         .await?
