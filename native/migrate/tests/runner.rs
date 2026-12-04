@@ -991,21 +991,45 @@ fn assert_schema_matches_fixture(actual: &str) {
                 main_units.push(trimmed);
             }
         }
-        let mut main_out = main_units.join("\n\n");
-        main_out.push('\n');
-        std::fs::write(&main_path, main_out).unwrap();
+        // Keep each fixture file under the repo file-size cap.
+        let chunk_target = 1800usize;
+        let mut main_chunks: Vec<Vec<String>> = vec![Vec::new()];
+        let mut cur_lines = 0usize;
+        for unit in main_units {
+            let ulines = unit.lines().count() + 2;
+            if cur_lines > 0 && cur_lines + ulines > chunk_target {
+                main_chunks.push(Vec::new());
+                cur_lines = 0;
+            }
+            cur_lines += ulines;
+            main_chunks.last_mut().unwrap().push(unit);
+        }
+        // remove old part files
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if let Some(n) = p.file_name().and_then(|n| n.to_str()) {
+                    if n.starts_with("public_schema_part") && n.ends_with(".sql") {
+                        let _ = std::fs::remove_file(p);
+                    }
+                }
+            }
+        }
+        for (i, chunk) in main_chunks.iter().enumerate() {
+            let p = if i == 0 { main_path.clone() } else { dir.join(format!("public_schema_part{}.sql", i + 1)) };
+            let mut out = chunk.join("\n\n");
+            out.push('\n');
+            std::fs::write(&p, out).unwrap();
+            eprintln!("updated schema fixture at {}", p.display());
+        }
         if v12_units.is_empty() {
             let _ = std::fs::remove_file(&v12_path);
         } else {
             let mut v12_out = v12_units.join("\n\n");
             v12_out.push('\n');
             std::fs::write(&v12_path, v12_out).unwrap();
+            eprintln!("updated schema fixture at {}", v12_path.display());
         }
-        eprintln!(
-            "updated schema fixtures at {} and {}",
-            main_path.display(),
-            v12_path.display()
-        );
         return;
     }
     let expected = read_expected_fixture();
