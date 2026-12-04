@@ -10,7 +10,11 @@ Issue: #5720 (parent #4456, epic #4335). Design sources:
 `/api/v2` operation which does not follow that contract. It does **not** rename,
 retire or otherwise change any live route. Existing debt is recorded, per
 operation, in [v2-aip-shapes-baseline.json](v2-aip-shapes-baseline.json) with the
-issue that owns its removal.
+issue that owns its removal. When a route is retired, its baseline row is left
+in place for one regeneration cycle: the generated inventory is bot-owned and
+still lists the route until the post-merge route bot lands, and removing the row
+early would fail the guard with a phantom new violation. Stale rows are reported
+as notes, not errors, and are pruned by a later cleanup.
 
 ## Rules enforced
 
