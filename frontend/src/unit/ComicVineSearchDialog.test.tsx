@@ -1108,112 +1108,111 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
   })
 })
 
-describe('ComicVineSearchDialog sibling mapping offer (#3159)', () => {
+describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Earlier suites install one-shot reject implementations that outlive
-    // clearAllMocks, so reset each collaborator before this suite asserts on the
-    // happy confirmation path.
     confirmIdentitySpy.mockReset()
     confirmIdentitySpy.mockResolvedValue({})
+    replaceIdentitySpy.mockReset()
+    replaceIdentitySpy.mockResolvedValue({})
+    resolveIdentitySpy.mockReset()
     searchSeriesSpy.mockReset()
     searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
     getSeriesIssuesSpy.mockReset()
     getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
+    useSiblingSeriesMappingPreviewMock.mockClear()
+    commitMappingMutateMock.mockClear()
   })
 
-  it('offers the series siblings after confirming an identity with a volume', async () => {
-    render(<ComicVineSearchDialog {...defaultProps()} />)
-
-    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Stormwatch' } })
-    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
-
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
-
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument())
-    expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText('Search series title or paste a ComicVine URL')).not.toBeInTheDocument()
-  })
-
-  it('passes the confirmed volume to the sibling offer and keeps the dialog open', async () => {
-    render(<ComicVineSearchDialog {...defaultProps()} />)
-
+  async function confirmStormwatchIssue() {
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+  }
 
-    await waitFor(() => expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument())
-    expect(useSiblingSeriesMappingPreviewMock).toHaveBeenCalledWith(43, 'comicvine', '42')
-  })
-
-  it('closes the dialog instead of offering siblings when the confirmed volume is missing', async () => {
+  it('closes after confirming only the selected issue, with no sibling preview', async () => {
     const onClose = vi.fn()
-    searchSeriesSpy.mockResolvedValue({
-      query: 'Stormwatch',
-      results: [{ ...mockSeries, comicvine_volume_id: null }],
-      total_available: 1,
-      offset: 0,
-      limit: 10,
-      has_more: false,
-      next_offset: null,
-    })
-    render(<ComicVineSearchDialog {...defaultProps({ onClose })} />)
+    const onConfirmed = vi.fn()
+    render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
+    await confirmStormwatchIssue()
+    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(onConfirmed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Map Sibling Issues' })).not.toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+  })
 
+  it('closes after a pasted issue URL without entering series scope', async () => {
+    resolveIdentitySpy.mockResolvedValue({
+      input: ISSUE_URL,
+      kind: 'issue',
+      validation_error: null,
+      issue: mockResolvedIssue,
+      volume: null,
+      issues: [],
+    })
+    const onClose = vi.fn()
+    render(<ComicVineSearchDialog {...defaultProps({ onClose, issueNumber: '34' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Stormwatch' } })
-    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
+    fireEvent.change(input, { target: { value: ISSUE_URL } })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
+    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1154070))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
   })
 
-  it('reports confirmed sibling issues back to the caller', async () => {
+  it('closes after replacing a mapping without sibling preview or commit', async () => {
+    const onClose = vi.fn()
+    render(<ComicVineSearchDialog {...defaultProps({ mode: 'replace', onClose })} />)
+    await confirmStormwatchIssue()
+    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
+    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the sibling offer reachable only when a caller explicitly opts in', async () => {
     const onSiblingsMapped = vi.fn()
-    render(<ComicVineSearchDialog {...defaultProps({ onSiblingsMapped })} />)
+    render(
+      <ComicVineSearchDialog
+        {...defaultProps({ siblingOfferEnabled: true, onSiblingsMapped })}
+      />,
+    )
+    await confirmStormwatchIssue()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument(),
+    )
+    expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument()
+    expect(useSiblingSeriesMappingPreviewMock).toHaveBeenCalledWith(43, 'comicvine', '42')
 
-    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Stormwatch' } })
-    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
-
-    await waitFor(() => expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
-
     expect(commitMappingMutateMock).toHaveBeenCalledTimes(1)
     const commitHandlers = commitMappingMutateMock.mock.calls[0][1]
     commitHandlers.onSuccess({ confirmed_issue_ids: [7, 8] })
-
     expect(onSiblingsMapped).toHaveBeenCalledWith([7, 8])
   })
 
-  it('closes the dialog when the reader finishes the sibling offer', async () => {
+  it('closes after an exact confirmation even if the parent refresh fails', async () => {
     const onClose = vi.fn()
-    render(<ComicVineSearchDialog {...defaultProps({ onClose })} />)
-
-    const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
-    fireEvent.change(input, { target: { value: 'Stormwatch' } })
-    await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
-
-    await waitFor(() => expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('sibling-mapping-dismiss'))
-
-    expect(onClose).toHaveBeenCalled()
+    const onConfirmed = vi.fn().mockRejectedValue(new Error('refresh failed'))
+    render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
+    await confirmStormwatchIssue()
+    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
   })
 })
 

@@ -5,9 +5,13 @@
  * owner data is read or written and no Math.random winner is involved. The
  * browser sequence is read from the renderer's own clock attributes so idle
  * motion, acceleration, deceleration and the exact settled face are observable
- * even though the die unmounts when Rate opens.
+ * even though the die unmounts when Rate opens. `data-showcase-face` exposes
+ * the face the idle tour is presenting, so the recording proves every physical
+ * face is visited rather than inferring it from a single transform sample.
  */
+import { mkdirSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
+import { hasProperty, isNumber, isObject } from '../utils/runtimeChecks'
 import { test } from './fixtures'
 
 declare global {
@@ -18,9 +22,10 @@ declare global {
 
 const DICE = [2, 4, 6, 8, 10, 12, 20] as const
 const VIEWPORTS = [
-  { name: 'desktop-1440x900', width: 1440, height: 900 },
-  { name: 'mobile-390x844', width: 390, height: 844 },
+  { name: 'desktop-1440x900', width: 1440, height: 900, mobile: false },
+  { name: 'mobile-390x844', width: 390, height: 844, mobile: true },
 ] as const
+const EVIDENCE_DIR = '../docs/evidence'
 
 interface FixtureOptions {
   die: number
@@ -50,6 +55,15 @@ async function installFixtures(
     }
     if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
     if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
+    if (path.endsWith('/roll/dice-command')) {
+      // A warm denomination switch is a write to the scoped die state, not a
+      // roll command. Mutating the fixture keeps every later read consistent.
+      const body: unknown = route.request().postDataJSON()
+      if (isObject(body) && hasProperty(body, 'die') && isNumber(body.die)) {
+        options.die = body.die
+      }
+      return route.fulfill({ json: { die: options.die, replayed: false } })
+    }
     if (path.endsWith('/roll/die-state')) {
       return route.fulfill({ json: { die: options.die, default_die: 6, ladder: [...DICE], last_roll: null } })
     }
@@ -158,13 +172,15 @@ async function recordSequence(page: Page): Promise<void> {
     const sample = () => {
       const value = die.getAttribute('data-motion')
       const settled = die.getAttribute('data-settled-face')
+      const showcase = die.getAttribute('data-showcase-face')
       if (value) window.iss6046Sequence?.push(value)
+      if (showcase) window.iss6046Sequence?.push(`face:${showcase}`)
       if (settled) window.iss6046Sequence?.push(`settled-face:${settled}`)
     }
     sample()
     new MutationObserver(sample).observe(die, {
       attributes: true,
-      attributeFilter: ['data-motion', 'data-settled-face'],
+      attributeFilter: ['data-motion', 'data-settled-face', 'data-showcase-face'],
     })
   })
 }
@@ -173,47 +189,90 @@ async function sequence(page: Page): Promise<string[]> {
   return page.evaluate(() => window.iss6046Sequence ?? [])
 }
 
-for (const viewport of VIEWPORTS) {
-  for (const die of DICE) {
-    test(`idle rotation and exact d${die} settle at ${viewport.name}`, async ({ page }) => {
-      const winner = die === 2 ? 2 : die
-      const { offers } = await installFixtures(page, { die, winner })
-      await page.setViewportSize({ width: viewport.width, height: viewport.height })
-      await page.goto('/', { waitUntil: 'domcontentloaded' })
-
-      const dieRoot = page.locator('.dice-3d[data-motion]')
-      await expect(dieRoot).toBeVisible()
-      await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
-      const before = await rotation(page)
-      await page.waitForTimeout(140)
-      expect(await rotation(page)).not.toBe(before)
-
-      await recordSequence(page)
-      const button = page.getByTestId('main-die-3d')
-      if (viewport.name.startsWith('mobile')) {
-        const box = await button.boundingBox()
-        if (box == null) throw new Error('die has no touch target')
-        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
-      } else {
-        await button.click()
-      }
-
-      await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', String(winner))
-      await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', String(winner))
-      expect(offers).toHaveLength(1)
-      const steps = await sequence(page)
-      expect(steps).toContain('spin')
-      expect(steps).toContain('settled')
-      expect(steps).toContain(`settled-face:${winner}`)
-      await expect(page.locator('#main-die-3d')).toHaveCount(0)
-      await expect(page.locator('.roll-rate-stage')).toBeVisible()
-    })
-  }
+async function shownFaces(page: Page): Promise<number[]> {
+  const steps = await sequence(page)
+  return [...new Set(steps.filter((step) => step.startsWith('face:')).map((step) => Number(step.slice(5))))]
 }
+
+/** Wait for the renderer's own clock to move the die away from its initial pose. */
+async function expectIdleMotion(page: Page): Promise<string> {
+  const before = await rotation(page)
+  await expect.poll(async () => (await rotation(page)) !== before, { timeout: 5000, intervals: [100] }).toBe(true)
+  return before ?? ''
+}
+
+mkdirSync(EVIDENCE_DIR, { recursive: true })
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`Roll motion at ${viewport.name}`, () => {
+    test.use({
+      viewport: { width: viewport.width, height: viewport.height },
+      hasTouch: viewport.mobile,
+      isMobile: viewport.mobile,
+    })
+
+    for (const die of DICE) {
+      test(`idle rotation, full-face tour and exact d${die} settle`, async ({ page }) => {
+        const winner = die === 2 ? 2 : die
+        const { offers } = await installFixtures(page, { die, winner })
+        await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+        const dieRoot = page.locator('.dice-3d[data-motion]')
+        await expect(dieRoot).toBeVisible()
+        await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
+        await recordSequence(page)
+        await expectIdleMotion(page)
+        await expect.poll(async () => (await shownFaces(page)).length, { timeout: 5000, intervals: [100] })
+          .toBeGreaterThanOrEqual(2)
+
+        if (!viewport.mobile) {
+          await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6046-d${die}-idle-desktop.png` })
+        }
+
+        const button = page.getByTestId('main-die-3d')
+        if (viewport.mobile) {
+          const box = await button.boundingBox()
+          if (box == null) throw new Error('die has no touch target')
+          await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+        } else {
+          await button.click()
+        }
+
+        await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', String(winner))
+        await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', String(winner))
+        expect(offers).toHaveLength(1)
+        const steps = await sequence(page)
+        expect(steps).toContain('spin')
+        expect(steps).toContain('settled')
+        expect(steps).toContain(`settled-face:${winner}`)
+        await expect(page.locator('#main-die-3d')).toHaveCount(0)
+        await expect(page.locator('.roll-rate-stage')).toBeVisible()
+
+        if (!viewport.mobile) {
+          await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6046-d${die}-settled-desktop.png` })
+        } else if (die === 2 || die === 20) {
+          await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6046-d${die}-settled-mobile.png` })
+        }
+      })
+    }
+  })
+}
+
+test('the bounded d6 idle tour visits every physical face without issuing a roll', async ({ page }) => {
+  const { offers } = await installFixtures(page, { die: 6, winner: 6 })
+  // Install before navigation so the renderer schedules every frame on the
+  // controlled clock; no wall-clock wait and no extra command is involved.
+  await page.clock.install()
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
+  await recordSequence(page)
+  await page.clock.runFor(12000)
+  expect([...(await shownFaces(page))].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6])
+  expect(offers).toHaveLength(0)
+})
 
 test('keyboard activation settles once and repeated taps never issue a second offer', async ({ page }) => {
   const { offers } = await installFixtures(page, { die: 20, winner: 17 })
-  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const button = page.getByTestId('main-die-3d')
   await expect(button).toBeVisible()
@@ -244,6 +303,8 @@ test('hidden page pauses idle motion and ResizeObserver keeps the renderer alive
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const dieRoot = page.locator('.dice-3d[data-motion]')
   await expect(dieRoot).toBeVisible()
+  await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
+  await expectIdleMotion(page)
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))
@@ -255,8 +316,8 @@ test('hidden page pauses idle motion and ResizeObserver keeps the renderer alive
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await page.waitForTimeout(140)
-  expect(await rotation(page)).not.toBe(hiddenRotation)
+  await expect.poll(async () => (await rotation(page)) !== hiddenRotation, { timeout: 5000, intervals: [100] })
+    .toBe(true)
   await page.setViewportSize({ width: 1024, height: 768 })
   await expect(page.getByTestId('main-die-3d')).toBeVisible()
   expect(await rotation(page)).not.toBeNull()
@@ -281,5 +342,36 @@ test('missing artwork and WebGL fallback still report the exact winner', async (
   await page.getByTestId('main-die-3d').click()
   await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '3')
   await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', '3')
+  expect(offers).toHaveLength(1)
+})
+
+test('warm denomination switch carries the pose, re-maps faces and settles on the new exact winner', async ({ page }) => {
+  const options: FixtureOptions = { die: 6, winner: 6 }
+  const { offers } = await installFixtures(page, options)
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const dieRoot = page.locator('.dice-3d[data-motion]')
+  await expect(dieRoot).toBeVisible()
+  await expectIdleMotion(page)
+  await recordSequence(page)
+
+  const d20Button = page.locator('#die-selector').getByRole('button', { name: 'd20', exact: true })
+  await d20Button.click()
+  await expect(d20Button).toHaveAttribute('aria-pressed', 'true')
+  await expect(dieRoot).toBeVisible()
+  expect(await rotation(page)).not.toBe('0.0000,0.0000,0.0000')
+
+  // The caption and the settle identity below commit the new face mapping;
+  // the full-face tour itself is covered by the controlled-clock d6 case.
+  options.winner = 20
+  await expect(page.getByTestId('roll-dice-caption')).toContainText('of 20')
+  await expect.poll(async () => (await rotation(page)) !== '0.0000,0.0000,0.0000', {
+    timeout: 5000,
+    intervals: [100],
+  }).toBe(true)
+  await page.screenshot({ path: `${EVIDENCE_DIR}/issue-6046-warm-switch-d6-to-d20.png` })
+
+  await page.getByTestId('main-die-3d').click()
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '20')
+  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-thread-id', '20')
   expect(offers).toHaveLength(1)
 })

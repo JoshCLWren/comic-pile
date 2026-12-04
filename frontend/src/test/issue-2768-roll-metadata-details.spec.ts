@@ -113,8 +113,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     await installRoutes(page, baseIntelligence({ image_url: COVER_DATA_URI }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Cover Modal Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -140,8 +138,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     await installRoutes(page, baseIntelligence({ image_url: null }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('No Cover Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -164,8 +160,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     await installRoutes(page, baseIntelligence({ comicvine_url: 'https://comicvine.example/100' }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('ComicVine Link Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -189,8 +183,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     await installRoutes(page, baseIntelligence({ comicvine_url: null }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('No ComicVine Link Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -217,8 +209,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Story Title Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -245,8 +235,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Normal Summary Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -270,8 +258,6 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     await installRoutes(page, baseIntelligence({ description: longDescription }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Long Summary Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -312,8 +298,6 @@ test.describe('issue #2768: creators and story arcs', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Creators Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -347,8 +331,6 @@ test.describe('issue #2768: creators and story arcs', () => {
     await installRoutes(page, baseIntelligence({ creators: manyCreators }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Long Creators Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -396,8 +378,6 @@ test.describe('issue #2768: creators and story arcs', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Story Arcs Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -438,8 +418,6 @@ test.describe('issue #2768: creators and story arcs', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Tablet Arc Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -474,8 +452,6 @@ test.describe('issue #2768: responsive and edge cases', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Phone Overflow Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -506,8 +482,6 @@ test.describe('issue #2768: responsive and edge cases', () => {
     }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
-    await page.getByText('Sparse Metadata Thread').first().click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {

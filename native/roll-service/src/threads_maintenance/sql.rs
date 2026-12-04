@@ -9,46 +9,13 @@
 use super::{QueueBrowseFilter, MAINTENANCE_ISSUE_LIMIT};
 
 /// Exact provider CDN cover expression for the confirmed ComicVine identity in
-/// scope. Only stored metadata is read; no image bytes or proxies are created.
+/// scope. Delegates to the single authoritative projection in
+/// [`crate::issue_cover::cover_sql`] so the Queue, Roll candidates and issue
+/// cards agree instead of maintaining a second copy of the stored art paths
+/// (#6204, #6195). Only stored metadata is read; no image bytes or proxies are
+/// created.
 pub fn cover_url_expression() -> String {
-    const PATHS: &[&str] = &[
-        "metadata_json->>'image_url'",
-        "metadata_json->>'primary_image'",
-        "metadata_json#>>'{image,original_url}'",
-        "metadata_json#>>'{image,super_url}'",
-        "metadata_json#>>'{image,screen_large_url}'",
-        "metadata_json#>>'{image,medium_url}'",
-        "metadata_json#>>'{image,screen_url}'",
-        "metadata_json#>>'{image,small_url}'",
-        "metadata_json#>>'{image,thumb_url}'",
-        "metadata_json#>>'{image,tiny_url}'",
-        "metadata_json#>>'{image,icon_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,original_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,super_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,screen_large_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,medium_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,screen_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,small_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,thumb_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,tiny_url}'",
-        "metadata_json#>>'{raw_provider_payload,image,icon_url}'",
-        "metadata_json#>>'{raw_provider_payload,image_url}'",
-        "metadata_json#>>'{raw_provider_payload,primary_image}'",
-        "metadata_json->>'cover_image_url'",
-    ];
-    let parts: Vec<String> = PATHS
-        .iter()
-        .map(|path| format!("NULLIF(BTRIM(ei.{path}), '')"))
-        .collect();
-    format!(
-        "COALESCE(
-               {}
-           )",
-        parts.join(
-            ",
-               "
-        )
-    )
+    crate::issue_cover::cover_sql("ei.metadata_json")
 }
 
 pub(crate) fn confirmed_issue_lateral(issue_alias: &str) -> String {

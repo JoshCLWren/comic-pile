@@ -1,10 +1,10 @@
 //! Native Roll service with authenticated GET bootstrap and owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
-
 pub mod activity;
 pub mod auth;
 pub mod bootstrap;
 pub mod bug_reports;
+pub mod bug_reports_create;
 pub mod catalog_commit;
 pub mod catalog_series_mapping_preview;
 pub mod cbl_catalog;
@@ -35,7 +35,9 @@ pub mod factory_github_artifact;
 pub mod factory_github_oauth;
 pub mod factory_github_runs;
 pub mod frontier_audit;
+pub mod http_cache;
 pub mod identity_inbox;
+pub(crate) mod issue_cover;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
 pub mod issue_identity;
@@ -625,10 +627,9 @@ async fn catch_panic(request: Request, next: Next) -> Response {
 /// (#5121).
 async fn runtime_identity(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        "x-comicpile-api-runtime",
-        axum::http::HeaderValue::from_static("rust"),
-    );
+    let headers = response.headers_mut();
+    let value = axum::http::HeaderValue::from_static("rust");
+    headers.insert("x-comicpile-api-runtime", value);
     response
 }
 
@@ -643,6 +644,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), bound_request))
         .layer(axum::middleware::from_fn(csrf_middleware))
         .layer(axum::middleware::from_fn(catch_panic))
+        .layer(axum::middleware::from_fn(http_cache::apply))
         .layer(axum::middleware::from_fn(runtime_identity))
         .with_state(state)
 }

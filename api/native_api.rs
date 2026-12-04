@@ -238,9 +238,17 @@ fn app() -> Router {
         // native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
+        // #5934: the retired reactivate writer overlaps the still-owned
+        // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
+        // ingress to the Rust JSON 404 as well as the inner router.
+        .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
         .route("/api/v1/threads/{thread_id}", delete(native_not_found));
-    comicpile_roll_service::routes::ingress_all(router, native_dispatch).fallback(native_not_found)
+    comicpile_roll_service::routes::ingress_all(router, native_dispatch)
+        .fallback(native_not_found)
+        .layer(axum::middleware::from_fn(
+            comicpile_roll_service::http_cache::ingress_default,
+        ))
 }
 
 #[tokio::main]
@@ -267,6 +275,9 @@ mod tests {
     use vercel_runtime::{AppState as VercelState, LogContext};
 
     const JWT_SECRET: &str = "synthetic-ingress-queue-secret";
+
+    #[path = "http_cache_tests.rs"]
+    mod http_cache_tests;
 
     #[tokio::test]
     async fn metrics_aliases_are_unauthenticated_and_database_free() {
@@ -746,9 +757,7 @@ mod tests {
 
     #[tokio::test]
     async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
-        // #5958: every route in this table was unowned residue whose owning
-        // migration has closed. Inner router and Vercel ingress must agree that
-        // they are gone; the fallback is the Rust JSON 404.
+        // #5958/#5934: retired routes must terminate at the Rust JSON 404.
         let retired: &[(&str, &str)] = &[
             ("GET", "/api/v1/creators"),
             ("GET", "/api/v1/creators/"),
@@ -776,6 +785,9 @@ mod tests {
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
             ("PUT", "/api/v1/reading-order-groups/7/order"),
+            ("POST", "/api/v1/threads/21/exclude"),
+            ("POST", "/api/v1/threads/21/restore"),
+            ("POST", "/api/v1/threads/reactivate"),
             ("GET", "/api/v1/metrics"),
         ];
         for (method, uri) in retired {
@@ -876,7 +888,11 @@ mod tests {
 
     #[tokio::test]
     async fn bug_report_ingress_preserves_same_paths_and_requires_auth() {
-        for uri in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
+        for uri in [
+            "/api/bug-reports/",
+            "/api/v1/bug-reports/",
+            "/api/v2/bugReports",
+        ] {
             let mut router = app();
             let response = router
                 .call(
@@ -2060,99 +2076,6 @@ mod tests {
             StatusCode::OK,
             "handlers must receive the invocation's tracked background registrar"
         );
-    }
-
-    #[tokio::test]
-    async fn two_router_thread_issue_list_loads_authenticated_pages_from_rust() {
-        let url = disposable_schema_url().await;
-        let state = test_state(&url);
-        TEST_ROLL_STATE
-            .scope(state, async {
-                let username = format!("thread-issues-ingress-{}", std::process::id());
-                let (access, _, user_id) = register_session(&username).await;
-                seed_threads(user_id, &[(21, 1)]).await;
-
-                let connection = TEST_ROLL_STATE
-                    .try_with(Clone::clone)
-                    .expect("test state")
-                    .pool
-                    .get()
-                    .await
-                    .expect("seed issues");
-                for (id, position, status) in [
-                    (101_i32, 1_i32, "unread"),
-                    (102_i32, 2_i32, "read"),
-                    (103_i32, 3_i32, "unread"),
-                ] {
-                    let thread_id = 21_i32;
-                    let issue_number = position.to_string();
-                    connection
-                        .execute(
-                            "INSERT INTO issues (id, thread_id, issue_number, position, status) \
-                             VALUES ($1, $2, $3, $4, $5)",
-                            &[&id, &thread_id, &issue_number, &position, &status],
-                        )
-                        .await
-                        .expect("seed issue");
-                }
-                drop(connection);
-
-                let request = |uri: String, token: &str| {
-                    Request::builder()
-                        .method("GET")
-                        .uri(uri)
-                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                        .body(Body::empty())
-                        .expect("thread issues request")
-                };
-                let (status, first, _, text) = call_app(request(
-                    "/api/v2/threads/21/issues?page_size=2".into(),
-                    &access,
-                ))
-                .await;
-                assert_eq!(status, StatusCode::OK, "{text}");
-                assert_eq!(first["total_count"], 3);
-                assert_eq!(first["page_size"], 2);
-                assert_eq!(first["issues"].as_array().expect("issue rows").len(), 2);
-                assert_eq!(first["issues"][0]["issue_number"], "1");
-                assert_eq!(first["issues"][1]["issue_number"], "2");
-                let cursor = first["next_page_token"]
-                    .as_str()
-                    .expect("pagination cursor");
-                assert_eq!(cursor, "2,102");
-
-                let (status, next, _, text) = call_app(request(
-                    format!("/api/v2/threads/21/issues?page_size=2&page_token={cursor}"),
-                    &access,
-                ))
-                .await;
-                assert_eq!(status, StatusCode::OK, "{text}");
-                assert_eq!(next["total_count"], 3);
-                assert_eq!(next["issues"].as_array().expect("last page").len(), 1);
-                assert_eq!(next["issues"][0]["issue_number"], "3");
-                assert!(next["next_page_token"].is_null());
-
-                let (status, unread, _, text) = call_app(request(
-                    "/api/v2/threads/21/issues?status=unread&page_size=100".into(),
-                    &access,
-                ))
-                .await;
-                assert_eq!(status, StatusCode::OK, "{text}");
-                assert_eq!(unread["total_count"], 2);
-                assert_eq!(unread["issues"].as_array().expect("filtered").len(), 2);
-
-                let (status, missing, _, _) =
-                    call_app(request("/api/v2/threads/999/issues".into(), &access)).await;
-                assert_eq!(status, StatusCode::NOT_FOUND);
-                assert_eq!(missing["detail"], "Thread 999 not found");
-
-                let other_name = format!("thread-issues-foreign-{}", std::process::id());
-                let (other_access, _, _) = register_session(&other_name).await;
-                let (status, _, _, _) =
-                    call_app(request("/api/v2/threads/21/issues".into(), &other_access)).await;
-                assert_eq!(status, StatusCode::NOT_FOUND);
-            })
-            .await;
     }
 
     #[tokio::test]

@@ -594,3 +594,73 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 })
+
+/** #6046 owner follow-up: warm denomination switches must not teleport the die. */
+describe('Dice3D warm denomination transition (#6046)', () => {
+  function frameDriver() {
+    let nextFrame: FrameRequestCallback | undefined
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
+      nextFrame = callback
+      return 1
+    }))
+    return {
+      tick: (timestamp: number) => act(() => { nextFrame?.(timestamp) }),
+    }
+  }
+
+  it('carries the presented pose into newly committed geometry and face mapping', () => {
+    const frames = frameDriver()
+    const { rerender, unmount } = render(<Dice3D sides={6} value={1} />)
+    frames.tick(1000)
+    const presented = diceMock.lastMesh
+    if (presented == null) throw new Error('the mounted die must have a mesh')
+    presented.rotation.x = 1.1
+    presented.rotation.y = 0.6
+    presented.rotation.z = -0.2
+
+    rerender(<Dice3D sides={20} value={1} />)
+    const rebuilt = diceMock.lastMesh
+    expect(rebuilt).not.toBe(presented)
+    expect(rebuilt?.rotation.set).toHaveBeenCalledWith(1.1, 0.6, -0.2)
+    unmount()
+  })
+
+  it('eases the camera framing on a warm switch and settles on the new distance', () => {
+    const frames = frameDriver()
+    const { rerender, unmount } = render(<Dice3D sides={6} value={1} cameraDistance={4} />)
+    frames.tick(1000)
+    const camera = diceMock.lastCamera
+    if (camera == null) throw new Error('the mounted die must have a camera')
+    expect(camera.position.z).toBeCloseTo(4, 3)
+
+    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} />)
+    frames.tick(1016)
+    const eased = camera.position.z
+    expect(eased).toBeLessThan(4)
+    expect(eased).toBeGreaterThan(2.75)
+    for (let at = 1032; at <= 2200; at += 16) frames.tick(at)
+    expect(camera.position.z).toBeCloseTo(2.75, 2)
+    unmount()
+  })
+
+  it('exposes the presented showcase face for the browser trajectory recording', () => {
+    const frames = frameDriver()
+    const onPreviewFace = vi.fn()
+    const art = Array.from({ length: 6 }, (_, index) => ({
+      face: index + 1,
+      issueId: 100 + index,
+      threadId: 900 + index,
+      coverUrl: null,
+      identityLabel: `Fixture ${index + 1}`,
+    }))
+    const { container, unmount } = render(
+      <Dice3D sides={6} value={1} faceArt={art} onPreviewFace={onPreviewFace} />,
+    )
+    frames.tick(1000)
+    const shownFace = Number(container.querySelector('.dice-3d')?.getAttribute('data-showcase-face'))
+    expect(shownFace).toBeGreaterThanOrEqual(1)
+    expect(shownFace).toBeLessThanOrEqual(6)
+    expect(onPreviewFace).toHaveBeenCalledWith(shownFace)
+    unmount()
+  })
+})

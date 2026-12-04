@@ -1,6 +1,8 @@
 import ComicVineSearchDialog from './ComicVineSearchDialog'
+import ComicVineMetadataStatus from './ComicVineMetadataStatus'
 import Modal from './Modal'
 import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
+import { useExactIssueCoverRefresh } from '../hooks/useExactIssueCoverRefresh'
 import type { IssueIdentityResponse } from '../services/api-comicvine'
 
 export interface ComicIssueMappingActionProps {
@@ -25,6 +27,12 @@ export interface ComicIssueMappingActionProps {
   onAddToLibrary?: () => void
   /** Compact treatment for dense rows. */
   compact?: boolean
+  /**
+   * True only when this exact issue is confirmed but its persisted cover is
+   * missing. Renders a standalone exact-ID refresh instead of remapping (#6203).
+   * Leave undefined when cover state is unknown so no false repair is offered.
+   */
+  coverMissing?: boolean
 }
 
 const BASE_BUTTON =
@@ -55,6 +63,7 @@ export default function ComicIssueMappingAction({
   onMapped,
   onAddToLibrary,
   compact = false,
+  coverMissing,
 }: ComicIssueMappingActionProps) {
   // Only a canonical owned issue may enter the owner-scoped mapping workflow.
   // A provider-only reference or a legacy placeholder id must never trigger an
@@ -69,6 +78,14 @@ export default function ComicIssueMappingAction({
     fetchEnabled,
     isOwned,
     onMapped,
+  })
+  // Standalone exact-ID repair: only a confirmed issue with a genuinely
+  // missing cover offers it. It never enters the mapping/remap dialog.
+  const coverRefreshEnabled = mapping.isMapped && coverMissing === true && ownedIssueId != null
+  const coverRefresh = useExactIssueCoverRefresh({
+    issueId: ownedIssueId,
+    identity: mapping.identity?.comicvine_issue_id ?? null,
+    enabled: coverRefreshEnabled,
   })
 
   if (!isOwned) {
@@ -166,6 +183,24 @@ export default function ComicIssueMappingAction({
         </>
       )}
 
+      {coverRefreshEnabled && (
+        <span className="inline-flex flex-wrap items-center gap-2" data-testid="comic-mapping-cover-repair">
+          {coverRefresh.presentation == null && (
+            <button
+              type="button"
+              onClick={() => void coverRefresh.retry()}
+              disabled={coverRefresh.isHydrating}
+              data-testid="comic-mapping-refresh-cover"
+              aria-label={`Refresh ComicVine cover and details for ${issueLabel}`}
+              className={`${BASE_BUTTON} border border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]`}
+            >
+              {coverRefresh.isHydrating ? 'Refreshing…' : 'Refresh cover'}
+            </button>
+          )}
+          <ComicVineMetadataStatus state={coverRefresh} />
+        </span>
+      )}
+
       {mapping.isSearchDialogOpen && ownedIssueId != null && (
         <ComicVineSearchDialog
           isOpen
@@ -177,7 +212,6 @@ export default function ComicIssueMappingAction({
           mode={mapping.searchMode}
           onClose={mapping.closeSearchDialog}
           onConfirmed={mapping.handleIdentityConfirmed}
-          onSiblingsMapped={mapping.handleSiblingsMapped}
         />
       )}
 
