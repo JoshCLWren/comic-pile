@@ -2,10 +2,14 @@
 
 <!-- docs-path-check: historical -->
 
-Issue-scoped rendered evidence for the A2 quiet-chrome change. It follows the
-[`night-shift-a1`](../night-shift-a1/README.md) layout: `before/` is the merged
-A1 foundation (`58d053f7c`) and `after/` is this change. A2 does not alter the
-approved palette; it changes the treatment of shared surfaces and actions.
+Issue-scoped rendered evidence for the A2 quiet-chrome change. The first-pass
+computed captures follow the [`night-shift-a1`](../night-shift-a1/README.md)
+layout: `before/` is the merged A1 foundation (`58d053f7c`) and `after/` is the
+A2 change. A2 does not alter the approved palette; it changes the treatment of
+shared surfaces and actions. The follow-up before/after screenshots below use
+the pull request base (`a6cf3d1de`, already carrying the first A2 pass) as their
+`before` baseline so every changed follow-up surface has a directly comparable
+pair.
 
 ## What was captured
 
@@ -70,9 +74,12 @@ BASE_URL=http://localhost:5173 pnpm exec playwright test \
   src/test/night-shift-quiet-chrome.spec.ts --project=chromium --workers=1
 ```
 
-Screenshots are written to `frontend/test-results/night-shift-a2/screenshots/`.
-Source-string guards live in `frontend/src/unit/nightShiftQuietChrome.test.tsx`
-and `frontend/src/unit/nightShiftPalette.test.ts`.
+Screenshots from the shell/route and dialog cases are written to
+`frontend/test-results/night-shift-a2/screenshots/`. The follow-up before/after
+screenshots are written directly to `before/screenshots/` and
+`after/screenshots/` in this evidence directory (see below). Source-string
+guards live in `frontend/src/unit/nightShiftQuietChrome.test.tsx` and
+`frontend/src/unit/nightShiftPalette.test.ts`.
 
 ## Follow-up quiet-chrome pass
 
@@ -87,11 +94,62 @@ accessible label or callback changed. The treatment is guarded by
 `frontend/src/unit/nightShiftQuietChromeSurfaces.test.tsx` and the rendered
 assertions added to `frontend/src/test/night-shift-quiet-chrome.spec.ts`.
 
+### Follow-up rendered before/after evidence
+
+The `follow-up quiet surfaces keep computed contrast across every viewport band`
+case walks the landing demo link, settings sign-out, the identity-inbox utility
+link, the History recovery control, the creator view-mode toggle, the Shuffle
+confirmation dialog and expanded/collapsed navigation at `1440×900`,
+`1024×768`, tablet `820×1180`, `390×844` and `320×568`. For each control it
+asserts WCAG AA contrast against the surface actually rendered behind it
+(transparent fills use the page or dialog background) and writes:
+
+- `before/screenshots/` and `after/screenshots/` — 57 files each: a cropped
+  `*-control-*.png` and a full rendered `*-full-*.png` per surface and viewport,
+  five `shuffle-dialog-*.png` files and expanded/collapsed `navigation-*.png`;
+- `before/computed-followup.json` and `after/computed-followup.json` — 32
+  entries each with the raw computed `fill`, text `color`, `border`, the
+  effective `background` and the asserted contrast ratio.
+
+Measured at `1440×900` (RGB values as rendered):
+
+| Surface | Before fill / text | After fill / text | After contrast |
+| --- | --- | --- | --- |
+| Landing demo link | hover fill `rgb(43,51,64)` / `rgb(238,241,244)` | transparent / muted `rgb(178,189,203)` | 9.43:1 on page |
+| Settings sign out | panel fill `rgb(34,40,50)` / `rgb(238,241,244)` | transparent / muted | 9.43:1 on page |
+| Identity inbox utility | transparent / primary `rgb(238,241,244)` | transparent / muted | 9.43:1 on page |
+| History recovery | transparent / muted | transparent / muted | 9.43:1 on page |
+| Creator view mode (selected) | solid primary `rgb(156,219,233)` / `rgb(17,17,17)` | restrained hover fill `rgb(43,51,64)` / comic accent | 8.32:1 |
+| Shuffle confirmation | transparent / comic accent | transparent / comic accent | 9.68:1 on dialog |
+
+Both labels are produced by the same spec. `EVIDENCE_LABEL=before` runs against
+a checkout of the PR base (`a6cf3d1de`) and retains the baseline readings and
+images without asserting the A2 fills; `EVIDENCE_LABEL=after` runs against this
+branch and enforces them:
+
+```sh
+BASE_URL=http://127.0.0.1:<port> EVIDENCE_LABEL=<before|after> \
+  pnpm --dir frontend exec playwright test \
+  src/test/night-shift-quiet-chrome.spec.ts --project=chromium --workers=1 \
+  -g "follow-up quiet surfaces"
+```
+
+The audited set therefore covers Roll, Queue, History and Reading Lists at all
+five viewports (`computed-styles.json`), the public first-paint shell and login
+(`computed-colors.json`, with the A1 PNGs retained under
+[`night-shift-a1`](../night-shift-a1/README.md)), and every changed follow-up
+surface in the before/after screenshots above.
+
 ## Unverified states
 
 Deployment and authenticated production verification are outside this child;
-the parent #6040 retains that acceptance. Identity Inbox fixture content was
-empty, so only its shell was verified. The follow-up Chromium assertions run in
-the CI browser lane; the implementation environment for that pass had no
-browser, so no additional screenshots were produced there. No owner reading,
-rating or queue data was touched.
+the parent #6040 retains that acceptance. The Identity Inbox fixture has no
+unresolved mappings, so its item-level Confirm/Reject/Defer/Skip actions were
+not exercised in the browser; their quiet treatment is covered by the source
+contract in `frontend/src/unit/nightShiftQuietChromeSurfaces.test.tsx`, while
+the page shell and utility link were captured at all five viewports. Search,
+CBL and planner utilities changed through the same shared `.action-quiet`
+primitive and are covered by that source contract and the shared-surface
+rendered cases, not by dedicated screenshots here. No owner reading, rating or
+queue data was touched: browser fixtures are synthetic users in a disposable
+local database.
