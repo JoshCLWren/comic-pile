@@ -154,3 +154,162 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
     );
     tx.commit().await.unwrap();
 }
+
+#[tokio::test]
+async fn multiple_other_user_confirmations_stay_unresolved_and_unminted() {
+    let (state, _guard) = state().await;
+    let mut conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES \
+                (1, 'owner', now()), (2, 'reader_a', now()), (3, 'reader_b', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES (100, 'comicvine', 'issue', '2001', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()), \
+                    (101, 'comicvine', 'issue', '2002', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()); \
+             INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (10, 2, 'Batman', 1, 1, 'active', now(), false, false), \
+                    (11, 3, 'Batman', 1, 2, 'active', now(), false, false); \
+             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+             VALUES (20, 10, '1', 1, 'unread', now()), (21, 11, '1', 1, 'unread', now()); \
+             INSERT INTO issue_external_identity_mappings \
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
+             VALUES (30, 20, 100, 'confirmed', 'reader_a', '{}'::json, now(), now()), \
+                    (31, 21, 101, 'confirmed', 'reader_b', '{}'::json, now(), now());",
+        )
+        .await
+        .unwrap();
+    conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
+        .await
+        .unwrap();
+    let tx = conn.transaction().await.unwrap();
+    let conflict = tx
+        .query_one(
+            "SELECT resolution, resolved_canonical_key FROM comicvine_mapping_conflicts \
+             WHERE scope = 'issue' AND reason = 'conflicting_confirmations'",
+            &[],
+        )
+        .await
+        .unwrap();
+    let resolution: String = conflict.get(0);
+    let chosen: Option<String> = conflict.get(1);
+    assert_eq!(resolution, "unresolved", "no chosen key means unresolved");
+    assert!(chosen.is_none());
+    let alias = alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"));
+    assert!(resolve_by_alias(&tx, Scope::Issue, &alias)
+        .await
+        .unwrap()
+        .is_none());
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_later_user1_confirmation_converges_on_rerun() {
+    let (state, _guard) = state().await;
+    let mut conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES \
+                (1, 'owner', now()), (2, 'reader', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES (100, 'comicvine', 'issue', '2001', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()), \
+                    (101, 'comicvine', 'issue', '2002', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()); \
+             INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (10, 2, 'Batman', 1, 1, 'active', now(), false, false), \
+                    (11, 1, 'Batman', 1, 2, 'active', now(), false, false); \
+             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+             VALUES (20, 10, '1', 1, 'unread', now()), (21, 11, '1', 1, 'unread', now()); \
+             INSERT INTO issue_external_identity_mappings \
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
+             VALUES (30, 20, 101, 'confirmed', 'reader', '{}'::json, now(), now()), \
+                    (31, 21, 100, 'candidate', 'owner', '{}'::json, now(), now());",
+        )
+        .await
+        .unwrap();
+    conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
+        .await
+        .unwrap();
+    conn.execute(
+        "UPDATE issue_external_identity_mappings SET status = 'confirmed' WHERE id = 31",
+        &[],
+    )
+    .await
+    .unwrap();
+    conn.execute("SELECT public.refresh_comicvine_global_mappings()", &[])
+        .await
+        .unwrap();
+    let tx = conn.transaction().await.unwrap();
+    let alias = alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"));
+    let resolved = resolve_by_alias(&tx, Scope::Issue, &alias)
+        .await
+        .unwrap()
+        .expect("rerun converges to the user-1 identity");
+    assert_eq!(resolved.external_identity_id, 100);
+    assert_eq!(resolved.authority, "owner_user_1");
+    let resolution: String = tx
+        .query_one(
+            "SELECT resolution FROM comicvine_mapping_conflicts \
+             WHERE scope = 'issue' AND reason = 'conflicting_confirmations'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(resolution, "user_1_authoritative");
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn series_aliases_are_edition_aware_and_conflicts_are_retained() {
+    let (state, _guard) = state().await;
+    let mut conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()), (2, 'reader', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES (100, 'comicvine', 'series', '9', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now()), \
+                    (101, 'comicvine', 'series', '10', '{\"volume_year\":\"2011\",\"publisher\":\"DC\"}'::json, now(), now());",
+        )
+        .await
+        .unwrap();
+    {
+        let tx = conn.transaction().await.unwrap();
+        register_series(&tx, 1, 9, 100, "Batman", Some("2011"), Some("DC"))
+            .await
+            .unwrap();
+        register_series(&tx, 2, 10, 101, "Batman", Some("2011"), Some("DC"))
+            .await
+            .unwrap();
+        let alias = alias_key(Scope::Series, "Batman", Some("2011"), Some("DC"), None);
+        let resolved = resolve_by_alias(&tx, Scope::Series, &alias)
+            .await
+            .unwrap()
+            .expect("first edition stays effective");
+        assert_eq!(resolved.external_identity_id, 100);
+        let conflicts: i64 = tx
+            .query_one(
+                "SELECT count(*) FROM comicvine_mapping_conflicts \
+                 WHERE scope = 'series' AND reason = 'runtime_conflicting_confirmation' \
+                   AND resolution = 'unresolved'",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(conflicts, 1, "competing evidence is retained, not dropped");
+        tx.commit().await.unwrap();
+    }
+    // Without edition metadata no alias is minted, so two volumes sharing a
+    // title cannot collapse onto a single identity.
+    let tx = conn.transaction().await.unwrap();
+    register_series(&tx, 1, 9, 100, "Untitled", None, None)
+        .await
+        .unwrap();
+    let empty = alias_key(Scope::Series, "Untitled", None, None, None);
+    assert!(resolve_by_alias(&tx, Scope::Series, &empty)
+        .await
+        .unwrap()
+        .is_none());
+    tx.commit().await.unwrap();
+}
