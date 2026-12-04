@@ -6,6 +6,7 @@
 //! failure, and no detached task outlives the response.
 use crate::{
     comicvine_limits::{parse_retry_after, python_envelope_ok},
+    comicvine_v2::global_mappings,
     db,
     outbound::{OutboundHttp, OutboundRequest},
     ApiError, AppState,

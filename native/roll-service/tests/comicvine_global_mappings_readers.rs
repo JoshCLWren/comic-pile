@@ -3,7 +3,7 @@
 //! ComicVine mapping layer (#6201). Requires `RUST_ROLL_TEST_DATABASE_URL`.
 
 use comicpile_roll_service::{
-    comicvine_global_mappings::{
+    comicvine_v2::global_mappings::{
         alias_key, register_issue, register_series, resolve_by_alias, Scope,
     },
     db, test_support, AppState,
@@ -128,7 +128,7 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
         .await
         .unwrap();
     let tx = conn.transaction().await.unwrap();
-    register_series(&tx, 9, 100, "Saga").await.unwrap();
+    register_series(&tx, 1, 9, 100, "Saga").await.unwrap();
     let owner = tx
         .query_opt(
             comicpile_roll_service::comicvine_resolution::STATUS_SQL,
