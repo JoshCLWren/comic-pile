@@ -2306,13 +2306,11 @@ pub async fn import_series(
     .await
     .map_err(db::query_error)?;
     // Persist edition metadata so the global alias is edition-aware (#6201).
-    let volume_year = volume_data
-        .get("start_year")
-        .and_then(|v| {
-            v.as_i64()
-                .map(|n| n.to_string())
-                .or_else(|| v.as_str().map(str::to_owned))
-        });
+    let volume_year = volume_data.get("start_year").and_then(|v| {
+        v.as_i64()
+            .map(|n| n.to_string())
+            .or_else(|| v.as_str().map(str::to_owned))
+    });
     let publisher = volume_data
         .get("publisher")
         .and_then(|p| p.get("name"))
@@ -2330,7 +2328,8 @@ pub async fn import_series(
         .await
         .map_err(db::query_error)?;
     }
-    global_mappings::register_series(&tx, user_id, volume_id, series_identity_id, &series_name).await?;
+    global_mappings::register_series(&tx, user_id, volume_id, series_identity_id, &series_name)
+        .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
