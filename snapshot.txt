@@ -1,18 +1,18 @@
-utc: 2026-12-04T00:26:38Z
-uptime: 1666.40s load: 2.08 1.96 1.42
-processes: 179
+utc: 2026-12-04T00:26:55Z
+uptime: 1683.28s load: 2.06 1.97 1.43
+processes: 178
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1308        8267          53        6805       14674
+Mem:           15983        1305        8270          53        6805       14677
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   63G   82G  44% /
 /dev/root       145G   63G   82G  44% /
 --- top rss (KiB, name only)
-341188 opencode.exe
-158920 Runner.Worker
-119408 provjobd2848085
+341284 opencode.exe
+159120 Runner.Worker
+119392 provjobd2848085
 118220 Runner.Listener
 89484 opencode
 82096 dockerd
@@ -32,7 +32,7 @@ Filesystem      Size  Used Avail Use% Mounted on
  2.5 provjobd2848085
  1.6 hv_kvp_daemon
  0.7 Runner.Worker
- 0.2 systemd
+ 0.1 systemd
  0.1 Runner.Listener
 --- kernel oom/kill
 --- shutdown/session signals
