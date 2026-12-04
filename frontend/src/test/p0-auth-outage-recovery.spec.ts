@@ -98,7 +98,7 @@ test.describe('Auth Outage Recovery', () => {
       default_die: 6,
       last_roll: null,
     })
-    mockApi.get('/api/v2/roll/eligible-issue-ids').as('eligibleIssueIds').replyAlways(200, { die: 6, issue_ids: [] })
+    mockApi.get('/api/v2/roll/eligible-issue-ids').as('eligibleIssueIds').replyAlways(200, { die: 6, thread_ids: [], issue_ids: [] })
     mockApi.post('/api/v2/issues/cards').as('issueCards').replyAlways(200, { cards: [] })
     mockApi.get('/api/v2/users/me/preferences').as('preferences').replyAlways(200, { theme: 'classic', user_id: 1 })
     mockApi.get('/api/v1/taste/discoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
@@ -110,9 +110,7 @@ test.describe('Auth Outage Recovery', () => {
   }) => {
     let refreshCalls = 0
     page.on('pageerror', e => console.log('PAGEERROR:', e.message))
-    page.on('console', m => { if (m.type() === 'error') console.log('CONSOLE:', m.text().slice(0, 500)) })
     page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url()) })
-    page.on('requestfailed', r => console.log('REQFAIL', r.url(), r.failure()?.errorText))
     page.on('request', request => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/auth/refresh') refreshCalls += 1
     })
