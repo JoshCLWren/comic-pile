@@ -459,7 +459,6 @@ export function ComicIssueCard({
               threadTitle={resolvedTitle}
               issueNumber={resolvedNumber}
               issueNumberAlias={resolvedAlias}
-              providerIssueNumber={resolvedProviderNumber}
               status={resolvedStatus}
               rating={resolvedRating}
               variant={variant}
@@ -468,7 +467,6 @@ export function ComicIssueCard({
             {card?.has_confirmed_identity && card.comicvine_issue_id && (
               <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="comic-issue-provider-identity">
                 ComicVine #{card.comicvine_issue_id}
-                {card.provider_issue_number ? ` · provider issue #${card.provider_issue_number}` : ''}
               </p>
             )}
             {children}
