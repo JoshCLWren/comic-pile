@@ -70,14 +70,14 @@ async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-async fn register(state: &Arc<AppState>, username: &str) -> String {
+async fn register(state: &Arc<AppState>, username: &str, client_ip: &str) -> String {
     let response = router(state.clone())
         .oneshot(
             Request::builder()
                 .method("POST")
                 .uri("/api/v2/auth/register")
                 .header(header::CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", "203.0.113.81")
+                .header("x-forwarded-for", client_ip)
                 .body(Body::from(
                     json!({
                         "username": username,
@@ -146,6 +146,21 @@ async fn create_v2_is_db_backed_and_rate_limited_after_the_claim() {
         "an unauthenticated request must never reach GitHub"
     );
 
+    let token = register(&state, "bug-report-v2-http", "203.0.113.81").await;
+
+    let blank = post(
+        &state,
+        Some(&token),
+        "/api/v2/bugReports",
+        json!({"title": "   ", "description": "Details"}),
+    )
+    .await;
+    assert_eq!(blank.0, StatusCode::UNPROCESSABLE_ENTITY, "{blank:?}");
+    assert!(
+        fake.calls().is_empty(),
+        "a rejected request must never reach GitHub"
+    );
+
     fake.push_ok(
         StatusCode::CREATED,
         HeaderMap::new(),
@@ -154,7 +169,6 @@ async fn create_v2_is_db_backed_and_rate_limited_after_the_claim() {
                 .to_string(),
         ),
     );
-    let token = register(&state, "bug-report-v2-http").await;
     let created = post(
         &state,
         Some(&token),
@@ -213,5 +227,37 @@ async fn create_v2_is_db_backed_and_rate_limited_after_the_claim() {
             .as_str()
             .is_some_and(|detail| detail.contains("one GitHub issue per hour")),
         "{limited:?}"
+    );
+
+    // A provider success that cannot name a stable resource must fail the
+    // Create with 502 instead of fabricating an AIP-122 resource name.
+    let second = register(&state, "bug-report-v2-invalid", "203.0.113.82").await;
+    fake.push_ok(
+        StatusCode::CREATED,
+        HeaderMap::new(),
+        Bytes::from(json!({"html_url": "not-a-github-issue-url"}).to_string()),
+    );
+    let invalid_provider = post(
+        &state,
+        Some(&second),
+        "/api/v2/bugReports",
+        json!({"title": "Bug", "description": "Details"}),
+    )
+    .await;
+    assert_eq!(
+        invalid_provider.0,
+        StatusCode::BAD_GATEWAY,
+        "{invalid_provider:?}"
+    );
+    assert!(
+        invalid_provider.2["detail"]
+            .as_str()
+            .is_some_and(|detail| detail.contains("invalid provider payload")),
+        "{invalid_provider:?}"
+    );
+    assert_eq!(
+        fake.calls().len(),
+        2,
+        "the invalid provider payload makes exactly one additional GitHub call"
     );
 }
