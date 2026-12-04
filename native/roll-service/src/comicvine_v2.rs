@@ -2305,7 +2305,14 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
-    global_mappings::register_series(&tx, volume_id, series_identity_id, &series_name).await?;
+    global_mappings::register_series(
+        &tx,
+        user_id,
+        volume_id,
+        series_identity_id,
+        &series_name,
+    )
+    .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {

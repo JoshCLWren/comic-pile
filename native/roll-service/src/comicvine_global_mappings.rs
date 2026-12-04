@@ -360,8 +360,16 @@ pub async fn register_issue(
 }
 
 /// Register a confirmed series import in the global authority (#6201).
+///
+/// The canonical key is provider-native (the ComicVine volume id), so two
+/// volumes that share a title never merge. An alias is minted only when the
+/// shared identity carries genuine edition coordinates (volume year and
+/// publisher); without them a title-only alias would collapse unrelated runs
+/// and is deliberately refused. A competing confirmation is retained as an
+/// unresolved conflict instead of being silently dropped.
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
@@ -377,10 +385,48 @@ pub async fn register_series(
         provenance.clone(),
     )
     .await?;
-    let alias = alias_key(Scope::Series, series_name, None, None, None);
+
+    let row = tx
+        .query_opt(
+            "SELECT metadata_json FROM public.external_identities WHERE id = $1",
+            &[&identity_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let metadata: Value = row.get(0);
+    let volume_year = metadata
+        .get("volume_year")
+        .and_then(Value::as_str)
+        .or_else(|| metadata.get("year").and_then(Value::as_str));
+    let publisher = metadata.get("publisher").and_then(Value::as_str);
+    let (Some(volume_year), Some(publisher)) = (volume_year, publisher) else {
+        return Ok(());
+    };
+    if volume_year.trim().is_empty() || publisher.trim().is_empty() {
+        return Ok(());
+    }
+
+    let alias = alias_key(
+        Scope::Series,
+        series_name,
+        Some(volume_year),
+        Some(publisher),
+        None,
+    );
     if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
         if existing.external_identity_id != identity_id {
-            return Ok(());
+            return record_conflict(
+                tx,
+                Scope::Series,
+                &alias,
+                "runtime_conflicting_confirmation",
+                &external_id,
+                user_id,
+            )
+            .await;
         }
     }
     ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await
