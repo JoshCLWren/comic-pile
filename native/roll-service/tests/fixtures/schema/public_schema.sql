@@ -1829,6 +1829,13 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
+SET authority = CASE
+      WHEN public.comicvine_global_mappings.authority IN ('owner_user_1', 'trusted_correction')
+        THEN public.comicvine_global_mappings.authority
+      ELSE EXCLUDED.authority
+    END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -1848,6 +1855,13 @@ JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
+SET authority = CASE
+      WHEN public.comicvine_global_mappings.authority IN ('owner_user_1', 'trusted_correction')
+        THEN public.comicvine_global_mappings.authority
+      ELSE EXCLUDED.authority
+    END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
@@ -1891,12 +1905,41 @@ SELECT scope, alias_key,
 FROM comicvine_mapping_evidence
 GROUP BY scope, alias_key;
 
+-- Replace migration-derived conflicts/aliases so repeated refreshes converge
+-- when evidence changes (e.g. a later user-1 confirmation). Runtime-recorded
+-- conflicts (reason = runtime_conflicting_confirmation) and runtime aliases
+-- are preserved.
+DELETE FROM public.comicvine_mapping_conflicts c
+WHERE c.reason IN ('user1_conflicting_confirmed', 'conflicting_confirmations')
+  AND NOT EXISTS (
+    SELECT 1 FROM comicvine_mapping_decisions d
+    WHERE d.scope = c.scope AND d.alias_key = c.alias_key
+      AND d.confirmed_ids > 1
+      AND ((d.user1_confirmed_ids > 1 AND c.reason = 'user1_conflicting_confirmed')
+           OR (d.user1_confirmed_ids <= 1 AND c.reason = 'conflicting_confirmations'))
+  );
+
+DELETE FROM public.comicvine_canonical_aliases a
+WHERE a.provenance_json ? 'resolved_by'
+  AND NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT d.scope, d.alias_key,
+             CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
+                  WHEN d.user1_confirmed_ids > 1 THEN NULL
+                  WHEN d.confirmed_ids = 1 THEN d.any_choice
+                  ELSE NULL END AS chosen
+      FROM comicvine_mapping_decisions d
+    ) resolved
+    WHERE resolved.chosen IS NOT NULL
+      AND resolved.scope = a.scope AND resolved.alias_key = a.alias_key
+  );
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
-       CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
+       CASE WHEN chosen IS NULL THEN 'unresolved'
             WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
             ELSE 'other_user_confirmed' END,
        CASE WHEN chosen IS NOT NULL
@@ -4135,48 +4178,4 @@ CREATE TABLE public.issue_read_operation_items (
 
 --
 -- Name: issue_read_operations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.issue_read_operations (
-    id bigint NOT NULL,
-    user_id integer NOT NULL,
-    operation_type character varying(32) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    undone_at timestamp with time zone,
-    applied_event_cursor integer,
-    CONSTRAINT ck_issue_read_operations_type CHECK (((operation_type)::text = ANY (ARRAY[('bulk_mark_read'::character varying)::text, ('bulk_mark_unread'::character varying)::text])))
-);
-
---
--- Name: issues; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.issues (
-    id integer NOT NULL,
-    thread_id integer NOT NULL,
-    issue_number character varying(50) NOT NULL,
-    status character varying(20) NOT NULL,
-    read_at timestamp with time zone,
-    created_at timestamp with time zone NOT NULL,
-    "position" integer NOT NULL,
-    catalog_issue_id bigint,
-    merged_into_issue_id integer,
-    merged_at timestamp with time zone,
-    issue_number_alias character varying(50)
-);
-
---
--- Name: migration_data_deletion_audit; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.migration_data_deletion_audit (
-    id integer NOT NULL,
-    migration_revision character varying(32) NOT NULL,
-    resource character varying(100) NOT NULL,
-    row_count bigint NOT NULL,
-    recorded_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
---
--- Name: password_reset_tokens; Type: TABLE; Schema: public; Owner: -
 --
