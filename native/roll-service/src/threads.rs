@@ -233,7 +233,10 @@ fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str)
                 "WHERE FALSE"
             },
         )
-        .replace("{cover}", &crate::issue_cover::cover_sql("ei.metadata_json"))
+        .replace(
+            "{cover}",
+            &crate::issue_cover::cover_sql("ei.metadata_json"),
+        )
         .replace("{order}", order)
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)

@@ -188,7 +188,9 @@ async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
         "{status} {body}"
     );
     assert!(
-        body["created_positions"].as_array().is_some_and(|a| a.is_empty())
+        body["created_positions"]
+            .as_array()
+            .is_some_and(|a| a.is_empty())
             || body["created_positions"] == json!([0]),
         "{body}"
     );

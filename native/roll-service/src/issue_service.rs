@@ -357,7 +357,7 @@ pub(crate) async fn cards(
             &[&user.id(), &requested],
         )
         .await
-        .map_err(|e| { eprintln!("CARDS QUERY ERROR: {e:?}"); db::query_error(e) })?;
+        .map_err(db::query_error)?;
     let mut by_id: HashMap<i32, IssueCard> = HashMap::with_capacity(rows.len());
     for row in &rows {
         let card = card_from_row(row);
