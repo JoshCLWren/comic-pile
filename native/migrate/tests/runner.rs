@@ -920,14 +920,13 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
 }
 
 fn read_expected_fixture() -> String {
-    let path = fixture_path();
-    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
+    let paths = [
+        fixture_path(),
+        fixture_path().with_file_name("public_schema_global_mappings.sql"),
+    ];
+    let raw: String = paths.iter().fold(String::new(), |acc, path| {
+        acc + &std::fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("read schema fixture {}: {error}", path.display()))
     });
     strip_named_not_null_constraints(&raw)
 }
@@ -935,11 +934,14 @@ fn read_expected_fixture() -> String {
 fn assert_schema_matches_fixture(actual: &str) {
     let path = fixture_path();
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(&path, actual).unwrap();
-        eprintln!("updated schema fixture at {}", path.display());
+        let lines: Vec<&str> = actual.lines().collect();
+        let split = 4192.min(lines.len());
+        std::fs::write(fixture_path(), format!("{}\n", lines[..split].join("\n"))).unwrap();
+        std::fs::write(
+            fixture_path().with_file_name("public_schema_global_mappings.sql"),
+            format!("{}\n", lines[split..].join("\n")),
+        )
+        .unwrap();
         return;
     }
     let expected = read_expected_fixture();
