@@ -147,6 +147,7 @@ beforeEach(() => {
     threads: { 1: { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } },
   })
   vi.mocked(dependenciesApi.getConnectedThreads).mockReset().mockResolvedValue({
+    thread_id: 1,
     connected_threads: [],
   })
   vi.mocked(tagsApi.threadIssuesEffective).mockReset().mockResolvedValue({ thread_id: 1, issues: [] })
@@ -263,8 +264,9 @@ it('resets bulk selection on cross-thread navigation and starts clean on re-entr
     </MemoryRouter>,
   )
   await waitFor(() =>
-    expect(screen.queryByRole('checkbox', { name: 'Select issue #1' })).not.toBeInTheDocument(),
+    expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument(),
   )
+  expect(screen.queryByRole('checkbox', { name: 'Select issue #1' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'false')
 
   routeParams.id = '1'
@@ -275,6 +277,7 @@ it('resets bulk selection on cross-thread navigation and starts clean on re-entr
       </ToastProvider>
     </MemoryRouter>,
   )
+  await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Select' }))
