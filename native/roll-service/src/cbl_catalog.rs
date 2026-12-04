@@ -153,13 +153,38 @@ pub struct CBLCatalogBrowseQuery {
 }
 
 #[derive(Debug)]
-enum CatalogError {
+pub(crate) enum CatalogError {
     InvalidFolder(String),
     FolderNotFound(String),
     Validation(String),
     ValidationItems(Vec<ValidationErrorItem>),
     Unavailable,
     Database(ApiError),
+}
+
+impl std::fmt::Display for CatalogError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidFolder(message) | Self::Validation(message) => {
+                write!(formatter, "{message}")
+            }
+            Self::FolderNotFound(folder) => {
+                write!(formatter, "CBL folder not found: {folder}")
+            }
+            Self::ValidationItems(items) => write!(
+                formatter,
+                "{}",
+                items
+                    .first()
+                    .map_or_else(|| "invalid query".to_string(), |item| item.msg.clone())
+            ),
+            Self::Unavailable => write!(
+                formatter,
+                "The shared CBL catalog is temporarily unavailable."
+            ),
+            Self::Database(error) => write!(formatter, "{error}"),
+        }
+    }
 }
 
 impl From<ApiError> for CatalogError {
@@ -320,7 +345,7 @@ fn public_cbl_repository(repository: &str) -> String {
 /// Validate and normalize a source-relative folder path.
 ///
 /// Mirrors `normalize_cbl_folder_path`.
-fn normalize_folder(raw: Option<&str>) -> Result<String, CatalogError> {
+pub(crate) fn normalize_folder(raw: Option<&str>) -> Result<String, CatalogError> {
     let Some(folder) = raw else {
         return Ok(String::new());
     };
@@ -360,7 +385,7 @@ fn folder_prefix_len(folder: &str) -> i32 {
 }
 
 /// Build root-through-folder breadcrumbs for a normalized folder path.
-fn breadcrumbs(folder: &str) -> Vec<CBLBreadcrumb> {
+pub(crate) fn breadcrumbs(folder: &str) -> Vec<CBLBreadcrumb> {
     let mut out = vec![CBLBreadcrumb {
         name: ROOT_BREADCRUMB_NAME.to_string(),
         path: String::new(),
