@@ -120,7 +120,13 @@ JOIN public.threads t ON t.id = m.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE
+      WHEN public.comicvine_global_mappings.authority IN ('owner_user_1', 'trusted_correction')
+        THEN public.comicvine_global_mappings.authority
+      ELSE EXCLUDED.authority
+    END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 INSERT INTO public.comicvine_global_mappings
     (scope, canonical_key, external_identity_id, authority, provenance_json)
@@ -140,7 +146,13 @@ JOIN public.threads t ON t.id = i.thread_id
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'
 GROUP BY e.id, e.external_id
 ON CONFLICT (scope, canonical_key) DO UPDATE
-SET provenance_json = EXCLUDED.provenance_json, updated_at = now();
+SET authority = CASE
+      WHEN public.comicvine_global_mappings.authority IN ('owner_user_1', 'trusted_correction')
+        THEN public.comicvine_global_mappings.authority
+      ELSE EXCLUDED.authority
+    END,
+    provenance_json = EXCLUDED.provenance_json,
+    updated_at = now();
 
 -- ---------------------------------------------------------------------------
 -- Evidence and deterministic conflict resolution. Only confirmed mappings
@@ -189,7 +201,7 @@ INSERT INTO public.comicvine_mapping_conflicts
 SELECT scope, alias_key,
        CASE WHEN user1_confirmed_ids > 1 THEN 'user1_conflicting_confirmed'
             ELSE 'conflicting_confirmations' END,
-       CASE WHEN user1_confirmed_ids > 1 THEN 'unresolved'
+       CASE WHEN chosen IS NULL THEN 'unresolved'
             WHEN user1_confirmed_ids = 1 THEN 'user_1_authoritative'
             ELSE 'other_user_confirmed' END,
        CASE WHEN chosen IS NOT NULL
