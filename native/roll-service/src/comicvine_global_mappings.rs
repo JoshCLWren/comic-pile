@@ -365,12 +365,13 @@ pub async fn register_issue(
 /// bare title-only alias because that would collapse distinct volumes/runs.
 pub async fn register_series(
     tx: &Transaction<'_>,
+    user_id: i32,
     volume_id: i32,
     identity_id: i32,
     series_name: &str,
 ) -> Result<(), ApiError> {
     let external_id = volume_id.to_string();
-    let provenance = serde_json::json!({"source": "comicvine_series_import"});
+    let provenance = serde_json::json!({"source": "comicvine_series_import", "user_id": user_id});
     let canonical = ensure_for_identity(
         tx,
         Scope::Series,
@@ -413,7 +414,7 @@ pub async fn register_series(
                 &alias,
                 "runtime_conflicting_confirmation",
                 &external_id,
-                None,
+                Some(user_id),
             )
             .await;
             return Ok(());

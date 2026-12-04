@@ -117,7 +117,7 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
              INSERT INTO external_identities \
                 (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
              VALUES (100, 'comicvine', 'series', '9', \
-                     'https://comicvine.gamespot.com/volume/4050-9/', '{}'::json, now(), now()); \
+                     'https://comicvine.gamespot.com/volume/4050-9/', '{\"volume_year\":\"2012\",\"publisher\":\"Image\"}'::json, now(), now()); \
              INSERT INTO threads \
                 (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked, total_issues) \
              VALUES (10, 1, 'Saga', 1, 1, 'active', now(), false, false, 12); \
@@ -128,7 +128,7 @@ async fn global_series_mapping_does_not_expose_another_readers_import_status() {
         .await
         .unwrap();
     let tx = conn.transaction().await.unwrap();
-    register_series(&tx, 9, 100, "Saga").await.unwrap();
+    register_series(&tx, 1, 9, 100, "Saga").await.unwrap();
     let owner = tx
         .query_opt(
             comicpile_roll_service::comicvine_resolution::STATUS_SQL,
