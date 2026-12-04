@@ -136,9 +136,7 @@ pub async fn list_definitions_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<Vec<GlobalCblSummary>>, ApiError> {
-    Ok(Json(
-        domain::list_definitions(&state, user.id()).await?,
-    ))
+    Ok(Json(domain::list_definitions(&state, user.id()).await?))
 }
 
 /// `GET /api/v2/cbl/definitions/{definition_key}`
@@ -191,7 +189,5 @@ pub async fn reconciliation_handler(
     _user: AuthenticatedUser,
     Path(definition_key): Path<String>,
 ) -> Result<Json<GlobalCblReconciliation>, ApiError> {
-    Ok(Json(
-        domain::reconciliation(&state, &definition_key).await?,
-    ))
+    Ok(Json(domain::reconciliation(&state, &definition_key).await?))
 }

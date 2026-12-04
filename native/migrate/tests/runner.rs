@@ -764,7 +764,7 @@ fn normalize_schema_dump(raw: &str) -> String {
         .into_iter()
         .map(|(_, _, unit)| unit)
         .collect::<Vec<_>>()
-        .join("\n\n");
+        .join("\n");
     out.push('\n');
     out
 }
