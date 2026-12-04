@@ -5,7 +5,7 @@
 use comicpile_roll_service::{
     comicvine_global_mappings::{
         alias_key, apply_trusted_global_correction, canonical_key, ensure_alias,
-        ensure_for_identity, resolve_by_alias, GlobalMapping, Scope,
+        ensure_for_identity, resolve_by_alias, series_alias, GlobalMapping, Scope,
     },
     db, test_support, AppState,
 };
@@ -56,13 +56,27 @@ fn alias_key_never_merges_on_title_or_number_alone() {
     // Missing edition metadata is represented explicitly; two comics with
     // the same title but different volumes still need a confirmed decision,
     // and that decision is what creates an alias. A bare title key without
-    // volume information cannot be minted by an ordinary confirmation.
+    // volume information must never be minted by an ordinary confirmation.
     let no_volume = alias_key(Scope::Series, "Batman", None, None, None);
     assert_eq!(no_volume, "batman|v=|p=");
     assert_ne!(
         no_volume,
         alias_key(Scope::Series, "Batman", Some("2011"), None, None)
     );
+}
+
+#[test]
+fn series_alias_refuses_missing_edition_metadata() {
+    // #6201: register_series must load volume year and publisher from the
+    // series external identity metadata and refuse to mint an alias when the
+    // edition is absent, instead of minting an empty-edition key.
+    assert_eq!(
+        series_alias("Batman", Some("2011"), Some("DC")),
+        Some("batman|v=2011|p=dc".to_owned())
+    );
+    assert_eq!(series_alias("Batman", None, Some("DC")), None);
+    assert_eq!(series_alias("Batman", Some("2011"), None), None);
+    assert_eq!(series_alias("Batman", None, None), None);
 }
 
 #[test]
