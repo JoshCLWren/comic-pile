@@ -146,7 +146,10 @@ pub(crate) async fn definition_row(
     }))
 }
 
-pub(crate) async fn entries_for(conn: &(impl deadpool_postgres::GenericClient + Sync), global_list_id: i64) -> Result<Vec<GlobalCblEntry>, ApiError> {
+pub(crate) async fn entries_for(
+    conn: &(impl deadpool_postgres::GenericClient + Sync),
+    global_list_id: i64,
+) -> Result<Vec<GlobalCblEntry>, ApiError> {
     let rows = conn
         .query(
             "SELECT position, identity_key, canonical_identity_id, legacy_issue_id,
@@ -184,7 +187,10 @@ pub(crate) async fn entries_for(conn: &(impl deadpool_postgres::GenericClient + 
         .collect())
 }
 
-pub(crate) fn definition_from(row: DefinitionRow, entries: Vec<GlobalCblEntry>) -> GlobalCblDefinition {
+pub(crate) fn definition_from(
+    row: DefinitionRow,
+    entries: Vec<GlobalCblEntry>,
+) -> GlobalCblDefinition {
     GlobalCblDefinition {
         definition_key: row.1,
         name: row.2,
@@ -199,7 +205,9 @@ pub(crate) fn definition_from(row: DefinitionRow, entries: Vec<GlobalCblEntry>) 
 }
 
 /// All discoverable global definitions with the reader's personal adoption flag.
-pub(crate) fn validate_entries(entries: &[GlobalCblEntryWrite]) -> Result<Vec<GlobalCblEntryWrite>, ApiError> {
+pub(crate) fn validate_entries(
+    entries: &[GlobalCblEntryWrite],
+) -> Result<Vec<GlobalCblEntryWrite>, ApiError> {
     if entries.is_empty() || entries.len() > MAX_ENTRIES {
         return Err(ApiError::BadRequest(format!(
             "entries must contain between 1 and {MAX_ENTRIES} items"
