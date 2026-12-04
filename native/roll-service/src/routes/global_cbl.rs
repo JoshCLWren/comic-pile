@@ -9,21 +9,21 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         .route(
             "/api/v2/cbl/definitions",
-            get(global_cbl_api::list_definitions_handler),
+            get(crate::global_cbl::api::list_definitions_handler),
         )
         .route(
             "/api/v2/cbl/definitions/{definition_key}",
-            get(global_cbl_api::get_definition_handler)
-                .patch(global_cbl_api::edit_definition_handler),
+            get(crate::global_cbl::api::get_definition_handler)
+                .patch(crate::global_cbl::api::edit_definition_handler),
         )
         .route(
             "/api/v2/cbl/definitions/{definition_key}/adoption",
-            post(global_cbl_api::adopt_definition_handler)
-                .delete(global_cbl_api::remove_adoption_handler),
+            post(crate::global_cbl::api::adopt_definition_handler)
+                .delete(crate::global_cbl::api::remove_adoption_handler),
         )
         .route(
             "/api/v2/cbl/definitions/{definition_key}/reconciliation",
-            get(global_cbl_api::reconciliation_handler),
+            get(crate::global_cbl::api::reconciliation_handler),
         )
 }
 
