@@ -20,6 +20,10 @@ const SCREENSHOT_DIRECTORY = join(OUTPUT_DIRECTORY, 'screenshots')
 // artifacts are attached to the pull request instead of a gitignored
 // test-results directory.
 const EVIDENCE_LABEL = process.env.EVIDENCE_LABEL === 'before' ? 'before' : 'after'
+// `before` is a baseline capture against the A1 foundation: the A2 style
+// assertions would intentionally fail there, so only computed readings and
+// screenshots are retained. `after` is the regression assertion for this PR.
+const BASELINE = EVIDENCE_LABEL === 'before'
 const EVIDENCE_DIRECTORY = join(
   process.cwd(),
   '..',
@@ -361,9 +365,11 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
       await settle(publicPage)
       const body = await publicPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
       const demo = publicPage.getByRole('link', { name: 'Try demo' })
-      expect((await computed(publicPage, demo)).background, 'landing demo link is quiet').toBe(
-        'rgba(0, 0, 0, 0)',
-      )
+      if (!BASELINE) {
+        expect((await computed(publicPage, demo)).background, 'landing demo link is quiet').toBe(
+          'rgba(0, 0, 0, 0)',
+        )
+      }
       const primary = publicPage.getByRole('link', { name: 'Create your queue' }).first()
       expect((await computed(publicPage, primary)).background, 'landing primary stays filled').toBe(
         'rgb(156, 219, 233)',
@@ -403,7 +409,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
         const label = `${surface.label}-${viewport.name}`
         await captureFollowupSurface(surfacePage, label, control, body)
 
-        if (surface.label === 'creators-view-mode') {
+        if (surface.label === 'creators-view-mode' && !BASELINE) {
           expect((await computed(surfacePage, control)).background, 'selected view mode fill').toBe(
             'rgb(43, 51, 64)',
           )
@@ -429,7 +435,9 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
       const dialogBackground = await dialog.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
       )
-      expect(style.background, 'dialog confirm stays unfilled').toBe('rgba(0, 0, 0, 0)')
+      if (!BASELINE) {
+        expect(style.background, 'dialog confirm stays unfilled').toBe('rgba(0, 0, 0, 0)')
+      }
       const ratio = contrast(style.color, dialogBackground)
       expect(ratio, 'dialog confirm contrast').toBeGreaterThanOrEqual(4.5)
       followupMeasurements[`shuffle-confirm-${viewport.name}-${EVIDENCE_LABEL}`] = {
@@ -468,9 +476,11 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
       const label = `navigation-${state}-1440x900-${EVIDENCE_LABEL}`
       followupMeasurements[label] = { background }
       expect(background, `${state} navigation surface`).toBe('rgb(27, 31, 39)')
-      expect((await computed(authenticatedWithThreadsPage, logout)).background).toBe(
-        'rgba(0, 0, 0, 0)',
-      )
+      if (!BASELINE) {
+        expect((await computed(authenticatedWithThreadsPage, logout)).background).toBe(
+          'rgba(0, 0, 0, 0)',
+        )
+      }
       await sidebar.screenshot({
         path: join(EVIDENCE_SCREENSHOT_DIRECTORY, `${label}.png`),
         animations: 'disabled',
