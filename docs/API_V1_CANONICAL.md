@@ -37,9 +37,12 @@ after their frontend callers moved to `POST /api/v2/queue-exclusions`,
 are no longer registered and return the native JSON 404.
 
 `docs/api/v2-route-inventory.json` is authoritative for the exact
-`METHOD path` list and its caller lists. `scripts/check_v1_canonical_guidance.mjs`
-fails CI when the count above and the inventory disagree, when any retained v1
-operation is attributed to a non-Rust runtime, or when active guidance starts
+`METHOD path` list and its caller lists; it is regenerated after merge from
+`docs/api/route-fragments/`. `scripts/check_v1_canonical_guidance.mjs` merges
+the committed inventory with those source fragments, so a retirement PR is
+checked against its live surface before the bot regenerates the artifact. It
+fails CI when the count above and that live surface disagree, when any retained
+v1 operation is attributed to a non-Rust runtime, or when active guidance starts
 telling new code to use v1 again.
 
 The v1 count is **not** the v2 retirement proof: the v2 inventory counts v2

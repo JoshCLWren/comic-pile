@@ -762,9 +762,7 @@ mod tests {
                         .method(method)
                         .uri(uri)
                         .header("content-type", "application/json")
-                        .body(Body::from(
-                            r#"{"thread_id":21,"issues_to_add":1}"#,
-                        ))
+                        .body(Body::from(r#"{"thread_id":21,"issues_to_add":1}"#))
                         .unwrap(),
                 )
                 .await
