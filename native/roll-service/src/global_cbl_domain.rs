@@ -128,7 +128,7 @@ pub async fn edit_definition(
 ) -> Result<GlobalCblDefinition, ApiError> {
     let mut conn = db::checkout(state).await?;
     let q = |error: tokio_postgres::Error| {
-        eprintln!("DEBUG edit_definition query failed: {error}");
+        eprintln!("DEBUG edit_definition query failed: {error:?}");
         db::query_error(error)
     };
     let tx = conn
