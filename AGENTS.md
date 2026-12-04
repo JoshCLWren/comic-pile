@@ -23,7 +23,7 @@ calls that no check can make.
 | Work | Read |
 | --- | --- |
 | Any issue or PR | `docs/ISSUE_EXECUTION_PROTOCOL.md` |
-| Factory / autonomous delivery | `docs/AUTONOMOUS_FACTORY_POLICY.md`, `docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md`, `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
+| Factory / autonomous delivery | [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md), [docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md), `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
 | Frontend visual change | `docs/FRONTEND_VISUAL_GRAMMAR.md` (mandatory) |
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
@@ -96,7 +96,7 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 - Ownership failures return `404`, not another account's resource existence.
 - New or changed writers need a concurrent DB test against sibling writers.
 - Durable reading history is `ReadingSession`, never `Session`; see
-  `docs/READING_SESSION_NAMING.md`.
+  [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
 Do not require numeric per-route SQL budgets or `pg_stat_statements` proof; that
 program is canceled. Profile a demonstrated slow query and add a focused test.

@@ -33,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VENV_BIN = ROOT / ".venv" / "bin"
-TASK_PROMPT = ROOT / "scripts" / "context_eval" / "tooling_task.md"
+TASK_PROMPT = ROOT / "scripts" / "context_eval" / "tooling_task.txt"
 PROBE = ROOT / "scripts" / "context_eval" / "probe_tooling.py"
 OUTPUT_ROOT = Path("/tmp/opencode/ablation")
 INSTRUCTION_PATHS = (

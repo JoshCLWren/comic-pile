@@ -24,9 +24,9 @@ would change the codebase rather than the instruction set.
 
 ## Task
 
-`scripts/context_eval/tooling_task.md`: add
-`scripts/check_text_files.py` (trailing whitespace, CRLF, missing final newline,
-`--fix`, `--root`) plus tests, ready to push. This mirrors recurring repository
+`scripts/context_eval/tooling_task.txt`: add `scripts/check_text_files.py` <!-- docs-path-check: ignore -->
+(trailing whitespace, CRLF, missing final newline, `--fix`, `--root`) plus tests,
+ready to push. This mirrors recurring repository
 tooling work and exercises the rules the prune kept: tests, typed Python,
 whole-repo Ruff/ty, file-size limits.
 
