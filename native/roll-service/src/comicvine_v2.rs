@@ -2192,6 +2192,62 @@ struct SimEntry {
     outcome: SimOutcome,
 }
 
+/// Reuse a previously imported series from the shared authority. The canonical
+/// series identity and each adopted issue identity cache the exact provider
+/// payload, so a second reader can import the same series without any provider
+/// lookup and without re-deciding the identity.
+async fn cached_series_import(
+    state: &Arc<AppState>,
+    volume_id: i32,
+) -> Result<Option<(Value, Vec<Value>)>, ApiError> {
+    let mut connection = db::checkout(state).await?;
+    let tx = connection.transaction().await.map_err(db::query_error)?;
+    let external_id = volume_id.to_string();
+    let Some(mapping) =
+        global_mappings::resolve_by_identity(&tx, global_mappings::Scope::Series, &external_id)
+            .await?
+    else {
+        return Ok(None);
+    };
+    let volume_metadata = tx
+        .query_opt(
+            "SELECT metadata_json FROM external_identities \
+             WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series' \
+               AND json_typeof(metadata_json -> 'raw_provider_payload') = 'object'",
+            &[&mapping.external_identity_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| row.get::<_, Value>(0));
+    let Some(volume_data) = volume_metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("raw_provider_payload"))
+        .filter(|value| value.is_object())
+    else {
+        return Ok(None);
+    };
+    let rows: Vec<Value> = tx
+        .query(
+            "SELECT metadata_json -> 'raw_provider_payload' \
+             FROM external_identities \
+             WHERE provider = 'comicvine' AND entity_type = 'issue' \
+               AND metadata_json -> 'volume' ->> 'id' = $1 \
+               AND json_typeof(metadata_json -> 'raw_provider_payload') = 'object' \
+             ORDER BY id",
+            &[&external_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .filter_map(|row| row.get::<_, Option<Value>>(0))
+        .collect();
+    tx.commit().await.map_err(db::query_error)?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some((volume_data.clone(), rows)))
+}
+
 /// `POST /api/v2/comicvine/series:import` (Python `import_comicvine_series`).
 pub async fn import_series(
     State(state): State<Arc<AppState>>,
@@ -2217,39 +2273,62 @@ pub async fn import_series(
             return Err(unprocessable("Invalid reading order anchor"));
         }
     }
-    let Some(key) = provider_key() else {
-        return Err(series_import_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "provider_unavailable",
-            "ComicVine is not configured on this server",
-        ));
-    };
     let volume_id = request.comicvine_volume_id;
-    let volume = state
-        .comicvine_limits
-        .call_fresh(
-            &state.outbound,
-            &format!("volume/4050-{volume_id}"),
-            "",
-            &key,
-        )
-        .await
-        .map_err(|failure| {
-            series_import_error(
-                StatusCode::BAD_GATEWAY,
-                "provider_failure",
-                format!(
-                    "Failed to fetch ComicVine series: {}",
-                    provider_failure_name(&failure)
-                ),
-            )
-        })?;
-    let Some(volume_data) = volume.get("results").filter(|value| value.is_object()) else {
-        return Err(series_import_error(
-            StatusCode::BAD_GATEWAY,
-            "provider_failure",
-            "ComicVine series response did not contain valid data",
-        ));
+    // Resolve the shared canonical series before any provider request, so a
+    // reader importing a series another user already mapped reuses the
+    // established identity and its cached metadata (A1/A10/A12). The provider
+    // is only consulted on a genuine cache miss.
+    let (volume_data, rows) = match cached_series_import(&state, volume_id).await? {
+        Some(cached) => cached,
+        None => {
+            let Some(key) = provider_key() else {
+                return Err(series_import_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "provider_unavailable",
+                    "ComicVine is not configured on this server",
+                ));
+            };
+            let volume = state
+                .comicvine_limits
+                .call_fresh(
+                    &state.outbound,
+                    &format!("volume/4050-{volume_id}"),
+                    "",
+                    &key,
+                )
+                .await
+                .map_err(|failure| {
+                    series_import_error(
+                        StatusCode::BAD_GATEWAY,
+                        "provider_failure",
+                        format!(
+                            "Failed to fetch ComicVine series: {}",
+                            provider_failure_name(&failure)
+                        ),
+                    )
+                })?;
+            let Some(volume_data) = volume.get("results").filter(|value| value.is_object())
+            else {
+                return Err(series_import_error(
+                    StatusCode::BAD_GATEWAY,
+                    "provider_failure",
+                    "ComicVine series response did not contain valid data",
+                ));
+            };
+            let rows = provider_roster(&state, volume_id, &key, true)
+                .await
+                .map_err(|failure| {
+                    series_import_error(
+                        StatusCode::BAD_GATEWAY,
+                        "provider_failure",
+                        format!(
+                            "Failed to fetch series issues: {}",
+                            provider_failure_name(&failure)
+                        ),
+                    )
+                })?;
+            (volume_data.clone(), rows)
+        }
     };
     let Some(series_name) = volume_data
         .get("name")
@@ -2263,18 +2342,6 @@ pub async fn import_series(
             "ComicVine series has no name",
         ));
     };
-    let rows = provider_roster(&state, volume_id, &key, true)
-        .await
-        .map_err(|failure| {
-            series_import_error(
-                StatusCode::BAD_GATEWAY,
-                "provider_failure",
-                format!(
-                    "Failed to fetch series issues: {}",
-                    provider_failure_name(&failure)
-                ),
-            )
-        })?;
     if rows.is_empty() {
         return Err(series_import_error(
             StatusCode::BAD_REQUEST,
@@ -2373,6 +2440,17 @@ pub async fn import_series(
         .await
         .map_err(db::query_error)?
         .get(0);
+    // Cache the exact provider volume payload on the shared identity so a
+    // later reader's import can resolve it without a provider lookup. Existing
+    // metadata (from a concurrent import or a trusted correction) is kept.
+    tx.execute(
+        "UPDATE external_identities SET metadata_json = $2::json, updated_at = now() \
+         WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series' \
+           AND (metadata_json IS NULL OR metadata_json::jsonb = '{}'::jsonb)",
+        &[&series_identity_id, &volume_data.to_string()],
+    )
+    .await
+    .map_err(db::query_error)?;
     tx.execute(
         "INSERT INTO thread_external_series_mappings \
             (thread_id, external_identity_id, status, evidence_source, confidence, \
