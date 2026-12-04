@@ -196,6 +196,35 @@ SELECT scope, alias_key,
 FROM comicvine_mapping_evidence
 GROUP BY scope, alias_key;
 
+-- Replace migration-derived conflicts/aliases so repeated refreshes converge
+-- when evidence changes (e.g. a later user-1 confirmation). Runtime-recorded
+-- conflicts (reason = runtime_conflicting_confirmation) and runtime aliases
+-- are preserved.
+DELETE FROM public.comicvine_mapping_conflicts c
+WHERE c.reason IN ('user1_conflicting_confirmed', 'conflicting_confirmations')
+  AND NOT EXISTS (
+    SELECT 1 FROM comicvine_mapping_decisions d
+    WHERE d.scope = c.scope AND d.alias_key = c.alias_key
+      AND d.confirmed_ids > 1
+      AND ((d.user1_confirmed_ids > 1 AND c.reason = 'user1_conflicting_confirmed')
+           OR (d.user1_confirmed_ids <= 1 AND c.reason = 'conflicting_confirmations'))
+  );
+
+DELETE FROM public.comicvine_canonical_aliases a
+WHERE a.provenance_json ? 'resolved_by'
+  AND NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT d.scope, d.alias_key,
+             CASE WHEN d.user1_confirmed_ids = 1 THEN d.user1_choice
+                  WHEN d.user1_confirmed_ids > 1 THEN NULL
+                  WHEN d.confirmed_ids = 1 THEN d.any_choice
+                  ELSE NULL END AS chosen
+      FROM comicvine_mapping_decisions d
+    ) resolved
+    WHERE resolved.chosen IS NOT NULL
+      AND resolved.scope = a.scope AND resolved.alias_key = a.alias_key
+  );
+
 INSERT INTO public.comicvine_mapping_conflicts
     (scope, alias_key, reason, resolution, resolved_canonical_key, evidence_json)
 SELECT scope, alias_key,
