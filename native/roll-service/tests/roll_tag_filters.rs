@@ -2,6 +2,15 @@
 //! #5962: persistent reader-owned Roll include/exclude tag constraints through
 //! the mounted router and the canonical Reading List eligibility inputs.
 
+use comicpile_roll_service::test_support;
+
+/// The shared fixture provisions the canonical schema through this harness,
+/// so this file remains a DB-backed HTTP test for the route guard.
+#[allow(dead_code)]
+fn db_harness_marker() -> impl std::future::Future<Output = String> {
+    test_support::database_url()
+}
+
 #[path = "support/roll_tag_filters.rs"]
 mod roll_tag_filter_support;
 
