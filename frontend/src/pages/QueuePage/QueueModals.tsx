@@ -142,7 +142,7 @@ export function CreatorInput({
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="text-xs px-2 py-1 rounded-lg bg-[var(--theme-error)]/20 text-[var(--theme-error)] hover:bg-[var(--theme-error)]/30 transition-colors"
+                className="action-quiet text-xs px-2 py-1 rounded-lg"
               >
                 Cancel
               </button>

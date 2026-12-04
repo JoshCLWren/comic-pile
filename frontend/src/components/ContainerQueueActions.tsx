@@ -263,7 +263,7 @@ export default function ContainerQueueActions({
             type="button"
             onClick={openRemove}
             disabled={isBusy || memberStatusPending || memberStatusError || removable.length === 0}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             Remove all series from Queue
           </button>
@@ -271,7 +271,7 @@ export default function ContainerQueueActions({
             type="button"
             onClick={openRestore}
             disabled={isBusy || memberStatusPending || memberStatusError || restorable.length === 0}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             Restore all to Queue
           </button>

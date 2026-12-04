@@ -194,21 +194,21 @@ function InboxItemCard({
               <button
                 type="button"
                 onClick={() => setShowSearch((visible) => !visible)}
-                className="rounded-md bg-[var(--theme-bg-hover)] px-3 py-1.5 text-xs font-medium text-[var(--theme-text-primary)] transition-colors"
+                className="action-quiet rounded-md px-3 py-1.5 text-xs font-medium"
               >
                 {showSearch ? 'Hide search' : 'Find match'}
               </button>
               <button
                 type="button"
                 onClick={() => onDefer(item.mapping_id)}
-                className="rounded-md bg-[var(--theme-bg-hover)] px-3 py-1.5 text-xs font-medium text-[var(--theme-text-primary)] transition-colors"
+                className="action-quiet rounded-md px-3 py-1.5 text-xs font-medium"
               >
                 Defer
               </button>
               <button
                 type="button"
                 onClick={() => onSkip(item.mapping_id)}
-                className="rounded-md bg-[var(--theme-bg-hover)] px-3 py-1.5 text-xs font-medium text-[var(--theme-text-primary)] transition-colors"
+                className="action-quiet rounded-md px-3 py-1.5 text-xs font-medium"
               >
                 Skip
               </button>
@@ -300,7 +300,7 @@ export default function IdentityInboxPage() {
         </div>
         <Link
           to="/duplicate-reconciliation"
-          className="rounded-lg border border-[var(--theme-border)] px-3 py-2 text-sm text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-panel)]"
+          className="action-quiet rounded-lg px-3 py-2 text-sm"
         >
           Resolve duplicates
         </Link>
@@ -352,7 +352,7 @@ export default function IdentityInboxPage() {
                 type="button"
                 onClick={() => setOffset((current) => Math.max(0, current - INBOX_LIMIT))}
                 disabled={offset === 0}
-                className="rounded-md bg-[var(--theme-bg-hover)] px-3 py-1.5 text-xs font-medium text-[var(--theme-text-primary)] transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                className="action-quiet rounded-md px-3 py-1.5 text-xs font-medium"
               >
                 Previous
               </button>
@@ -363,7 +363,7 @@ export default function IdentityInboxPage() {
                 type="button"
                 onClick={() => setOffset((current) => current + INBOX_LIMIT)}
                 disabled={currentPage >= totalPages}
-                className="rounded-md bg-[var(--theme-bg-hover)] px-3 py-1.5 text-xs font-medium text-[var(--theme-text-primary)] transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                className="action-quiet rounded-md px-3 py-1.5 text-xs font-medium"
               >
                 Next
               </button>

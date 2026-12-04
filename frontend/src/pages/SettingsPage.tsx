@@ -48,7 +48,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-medium text-[var(--theme-text-primary)] transition-colors hover:bg-[var(--theme-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              className="action-quiet min-h-11 rounded-xl px-4 text-sm font-medium"
             >
               Sign out
             </button>

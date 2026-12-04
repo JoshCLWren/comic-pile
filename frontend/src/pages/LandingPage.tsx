@@ -31,7 +31,7 @@ export default function LandingPage() {
             <Link
               to="/demo"
               data-landing-try-demo
-              className="inline-flex h-11 items-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] px-5 text-sm font-bold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              className="action-quiet inline-flex h-11 items-center rounded-xl px-5 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               Try demo
             </Link>

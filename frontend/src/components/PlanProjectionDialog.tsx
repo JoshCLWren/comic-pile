@@ -154,7 +154,7 @@ export default function PlanProjectionDialog({
       </div>
 
       <div className="mt-4 flex gap-2">
-        <button type="button" onClick={runPreview} disabled={!selectedOrder || isPreviewing || isConfirming} className="min-h-11 flex-1 rounded-xl bg-[var(--theme-bg-panel)] px-4 font-bold text-[var(--theme-text-primary)] disabled:opacity-40">
+        <button type="button" onClick={runPreview} disabled={!selectedOrder || isPreviewing || isConfirming} className="action-quiet min-h-11 flex-1 rounded-xl px-4 font-bold">
           {isPreviewing ? 'Previewing…' : 'Preview projection'}
         </button>
         <button type="button" onClick={confirmProjection} disabled={!selectedOrder || isConfirming || hasConflicts} className="min-h-11 flex-1 rounded-xl bg-[var(--theme-primary-action)] px-4 font-black text-[var(--theme-primary-action-text)] disabled:opacity-40">

@@ -163,7 +163,7 @@ export default function BugReportModal({
         </p>
 
         <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 pt-2">
-          <button type="button" onClick={onClose} disabled={isSubmitting} className="w-full py-3 bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all disabled:opacity-50">
+          <button type="button" onClick={onClose} disabled={isSubmitting} className="action-quiet w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] disabled:opacity-50">
             Cancel
           </button>
           <button type="submit" disabled={isSubmitting || !title.trim() || !description.trim()} className="w-full py-3 bg-[var(--theme-comic-accent)]/20 hover:bg-[var(--theme-comic-accent)]/30 border border-[var(--theme-comic-accent)]/50 rounded-xl text-[10px] font-black uppercase tracking-[0.1em] min-[360px]:tracking-[0.2em] transition-all disabled:opacity-50">

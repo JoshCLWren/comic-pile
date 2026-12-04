@@ -64,7 +64,7 @@ export default function ContinuityPlansIndexPage() {
           <button
             type="button"
             onClick={() => navigate('/reading-lists')}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)]"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             Reading Lists
           </button>
@@ -78,21 +78,21 @@ export default function ContinuityPlansIndexPage() {
           <button
             type="button"
             onClick={openAddFromCbl}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)]"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             Add from CBL
           </button>
           <button
             type="button"
             onClick={() => navigate('/cbl-sources')}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)]"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             Browse CBL sources
           </button>
           <button
             type="button"
             onClick={() => navigate('/continuity-plans/events')}
-            className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)]"
+            className="action-quiet min-h-11 rounded-xl px-4 text-sm font-bold"
           >
             Crossover events
           </button>
