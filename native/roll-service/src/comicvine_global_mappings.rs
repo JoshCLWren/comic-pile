@@ -124,47 +124,29 @@ pub async fn resolve_by_alias(
     Ok(row.as_ref().map(row_mapping))
 }
 
-/// A resolved confirmed ComicVine identity for a locally owned issue, read
-/// through the shared global authority (canonical alias -> global mapping ->
-/// external identity). Ownership (`threads.user_id`) is checked here, so
-/// callers consume the shared decision instead of re-deciding identity from
-/// personal evidence rows (#6201).
+/// A resolved confirmed ComicVine identity for an owned issue via the shared
+/// global authority: canonical alias -> global mapping -> external identity
+/// (#6201). Ownership is checked here, so callers consume the shared decision
+/// without re-deciding identity from personal evidence rows.
 pub struct ResolvedComicVineIdentity {
     pub external_identity_id: i32,
     pub external_id: String,
     pub metadata_json: Option<Value>,
 }
 
-/// Resolve the currently confirmed ComicVine issue identity for an owned
-/// issue through the global alias layer. The edition-aware issue alias is
-/// recomputed from the owned thread's local reference (title, volume year,
-/// publisher, issue number) and resolved against the shared canonical mapping,
-/// so the provider lookup is gated by the shared authority instead of a
-/// per-user mapping read. One bounded lookup, no per-user source of truth.
+/// Resolve the confirmed ComicVine issue identity for an owned issue through
+/// the global alias layer; one bounded lookup, no per-user source of truth.
 pub async fn resolve_confirmed_comicvine_identity(
     conn: &deadpool_postgres::Object,
     user_id: i32,
     issue_id: i32,
 ) -> Result<Option<ResolvedComicVineIdentity>, ApiError> {
-    let row = conn
-        .query_opt(CONFIRMED_ISSUE_IDENTITY_SQL, &[&user_id, &issue_id])
-        .await
-        .map_err(db::query_error)?;
-    resolved_from_row(row)
-}
-
-/// Transactional twin of [`resolve_confirmed_comicvine_identity`] for the
-/// hydration write-time recheck, which runs inside a transaction.
-pub async fn resolve_confirmed_comicvine_identity_in_tx(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    issue_id: i32,
-) -> Result<Option<ResolvedComicVineIdentity>, ApiError> {
-    let row = tx
-        .query_opt(CONFIRMED_ISSUE_IDENTITY_SQL, &[&user_id, &issue_id])
-        .await
-        .map_err(db::query_error)?;
-    resolved_from_row(row)
+    resolved_from_row(
+        conn.query_opt(CONFIRMED_ISSUE_IDENTITY_SQL, &[&user_id, &issue_id])
+            .await
+            .map_err(db::query_error)?,
+    )
+    .await
 }
 
 fn resolved_from_row(
