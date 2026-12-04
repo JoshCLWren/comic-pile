@@ -1,5 +1,9 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { RollResponse } from '../types'
+import type {
+  RollTagFilters,
+  UpdateRollTagFiltersPayload,
+} from '../types/rollBootstrap'
 import type { RollUnsnoozeResponse } from './apiTypes'
 import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeChecks'
 
@@ -218,6 +222,14 @@ export function createRollApi(client: HttpClient) {
     roll: offer,
     dismissPending: () => client.post<void>('/v2/roll/dismiss-pending'),
     reroll: offer,
+    /** Persistent reader-owned Roll tag constraint (#5962). */
+    tagFilters: () => client.get<RollTagFilters>('/v2/roll/tagFilters'),
+    /** Replace the persistent Roll tag constraint; empty arrays are neutral. */
+    updateTagFilters: (payload: UpdateRollTagFiltersPayload) =>
+      client.patch<RollTagFilters, UpdateRollTagFiltersPayload>(
+        '/v2/roll/tagFilters',
+        payload,
+      ),
     unsnooze: async (threadId: number): Promise<RollUnsnoozeResponse> => {
       const response = await client.post<RollUnsnoozeResponse, { thread_id: number }>('/v2/roll/unsnooze', { thread_id: threadId })
       // Clear the browser snooze cookie since the server has unsnoozed

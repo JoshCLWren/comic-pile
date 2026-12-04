@@ -164,6 +164,8 @@ export const queryKeys = {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
+    /** Persistent reader-owned include/exclude tag constraint (#5962). */
+    tagFilters: () => ['roll', 'tag-filters'] as const,
     blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**
      * Cache-only timestamp of the latest committed die write (offer, snooze,
