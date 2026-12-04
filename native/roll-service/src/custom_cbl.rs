@@ -1037,39 +1037,15 @@ pub async fn search_custom_cbl_issues(
 
         let conn = db::checkout(&state).await?;
         let normalized = raw_q.trim();
-        let mut query = String::from(
+        let cover = crate::issue_cover::cover_sql("x.metadata_json");
+        let mut query = format!(
             "SELECT i.id, i.thread_id, t.title, i.issue_number, i.status,
                 mapping.cover_url
              FROM issues i
              JOIN threads t ON t.id=i.thread_id
              LEFT JOIN LATERAL (
                  SELECT
-                     CASE WHEN m.status='confirmed' THEN
-                         COALESCE(
-                             NULLIF(BTRIM(x.metadata_json->>'image_url'), ''),
-                             NULLIF(BTRIM(x.metadata_json->>'primary_image'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,original_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,super_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,screen_large_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,medium_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,screen_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,small_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,thumb_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,tiny_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{image,icon_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,original_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,super_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,screen_large_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,medium_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,screen_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,small_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,thumb_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,tiny_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,icon_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image_url}'), ''),
-                             NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,primary_image}'), ''),
-                             NULLIF(BTRIM(x.metadata_json->>'cover_image_url'), '')
-                         )
+                     CASE WHEN m.status='confirmed' THEN {cover}
                      ELSE NULL END AS cover_url
                  FROM issue_external_identity_mappings m
                  JOIN external_identities x ON x.id=m.external_identity_id
@@ -1080,7 +1056,7 @@ pub async fn search_custom_cbl_issues(
                           m.updated_at DESC, m.id DESC
                  LIMIT 1
              ) mapping ON true
-             WHERE t.user_id=$1",
+             WHERE t.user_id=$1"
         );
         let pattern;
         let mut params_vec: Vec<&(dyn ToSql + Sync)> = vec![&user_id];
