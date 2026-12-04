@@ -19,6 +19,7 @@ use std::sync::Arc;
     get,
     path = "/api/v2/cbl/definitions",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_list",
     description = "Discover global CBL definitions with the reader's adoption flag.",
     responses((status = 200, description = "Global definitions", body = Vec<GlobalCblSummary>)),
     security(("HTTPBearer" = []))
@@ -30,6 +31,7 @@ pub fn list_documentation() {}
     get,
     path = "/api/v2/cbl/definitions/{definition_key}",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_get",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses(
         (status = 200, description = "Global definition", body = GlobalCblDefinition),
@@ -44,6 +46,7 @@ pub fn get_documentation() {}
     post,
     path = "/api/v2/cbl/definitions/{definition_key}/adoption",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_adopt",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 200, description = "Adopted definition", body = GlobalCblDefinition)),
     security(("HTTPBearer" = []))
@@ -55,6 +58,7 @@ pub fn adopt_documentation() {}
     delete,
     path = "/api/v2/cbl/definitions/{definition_key}/adoption",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_remove_adoption",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 204, description = "Adoption removed")),
     security(("HTTPBearer" = []))
@@ -66,6 +70,7 @@ pub fn remove_adoption_documentation() {}
     patch,
     path = "/api/v2/cbl/definitions/{definition_key}",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_update",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     request_body = GlobalCblDefinitionEdit,
     responses(
@@ -82,6 +87,7 @@ pub fn edit_documentation() {}
     get,
     path = "/api/v2/cbl/definitions/{definition_key}/reconciliation",
     tag = "cbl-definitions",
+    operation_id = "global_cbl_definitions_reconciliation",
     params(("definition_key" = String, Path, description = "Stable global definition key")),
     responses((status = 200, description = "Identity-level reconciliation", body = GlobalCblReconciliation)),
     security(("HTTPBearer" = []))
