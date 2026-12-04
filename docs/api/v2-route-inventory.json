@@ -6,10 +6,10 @@
     "generated_by": "scripts/generate_route_burndown.mjs",
     "issue": 4739,
     "ingress_source": "vercel.json",
-    "total_live_operations": 185,
-    "native_rust": 185,
+    "total_live_operations": 183,
+    "native_rust": 183,
     "python_fastapi": 0,
-    "native_rust_status": 185,
+    "native_rust_status": 183,
     "shadowed_by_rust": 0,
     "live_transitional_python_with_callers": 0,
     "unreferenced_or_orphaned": 0
@@ -2378,32 +2378,6 @@
       ],
       "method": "POST",
       "path": "/api/v2/roll/switch-prerequisite",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5962,
-      "consumers": [
-        "frontend/src/services/api-roll.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/roll/tagFilters",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5962,
-      "consumers": [
-        "frontend/src/services/api-roll.ts"
-      ],
-      "method": "PATCH",
-      "path": "/api/v2/roll/tagFilters",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
