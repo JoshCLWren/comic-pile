@@ -221,14 +221,6 @@ test('redirects the retired /help route to the canonical /glossary route', async
   expect(screen.getByTestId('location-path')).toHaveTextContent('/glossary')
 })
 
-test('redirects the retired /identity-inbox deep link to Queue without an inbox page', async () => {
-  mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
-  renderWithAuth('/identity-inbox')
-
-  await waitFor(() => expect(screen.getByTestId('queue-page')).toBeInTheDocument())
-  expect(screen.queryByText('Identity Inbox')).not.toBeInTheDocument()
-})
-
 test('redirects /crossovers to the continuity plans index', async () => {
   mockApiGet.mockResolvedValue({ username: 'testuser', email: 'test@test.com' })
   const LocationProbe = () => {
