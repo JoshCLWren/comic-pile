@@ -55,7 +55,7 @@ export function resolveProductionDie(value: number): ProductionDie {
 const HERO_CAMERA_DISTANCE: Record<ProductionDie, number> = {
   2: 2.55,
   4: 2.55,
-  6: 3.85,
+  6: 3.99,
   8: 2.55,
   10: 2.7,
   12: 2.8,
