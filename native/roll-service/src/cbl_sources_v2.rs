@@ -18,6 +18,8 @@
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
 mod filter;
+mod loaders;
+pub mod openapi;
 #[cfg(test)]
 mod tests;
 
@@ -379,7 +381,7 @@ pub async fn get_cbl_source(
     )?;
     let conn = db::checkout(&state).await?;
     Ok(Json(
-        issue_identity::load_cbl_source_detail(&conn, source_id, offset, limit).await?,
+        loaders::load_cbl_source_detail(&conn, source_id, offset, limit).await?,
     ))
 }
 
@@ -410,7 +412,7 @@ pub async fn list_cbl_occurrences(
 
     let conn = db::checkout(&state).await?;
     let page =
-        issue_identity::load_cbl_comicvine_occurrences(&conn, &issue_id, offset, limit).await?;
+        loaders::load_cbl_comicvine_occurrences(&conn, &issue_id, offset, limit).await?;
     let next_page_token =
         (page.occurrences_total as i64 > offset.saturating_add(limit)).then(|| {
             encode_cursor(&OccurrencePageCursor {

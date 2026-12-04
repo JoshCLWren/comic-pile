@@ -270,7 +270,7 @@ fn is_filesystem_location(value: &str) -> bool {
     value.starts_with('/') || value.starts_with("file:") || value.starts_with("mnt/")
 }
 
-fn public_cbl_repository(repository: &str) -> String {
+pub(crate) fn public_cbl_repository(repository: &str) -> String {
     let normalized = repository.trim().replace('\\', "/");
     if !is_filesystem_location(&normalized) {
         return repository.to_string();
@@ -283,7 +283,7 @@ fn public_cbl_repository(repository: &str) -> String {
     PUBLIC_REPOSITORY_FALLBACK.to_string()
 }
 
-fn public_cbl_source_path(source_path: &str) -> String {
+pub(crate) fn public_cbl_source_path(source_path: &str) -> String {
     let normalized = source_path.trim().replace('\\', "/");
     if normalized.is_empty() {
         return source_path.to_string();
@@ -308,7 +308,7 @@ fn public_cbl_source_path(source_path: &str) -> String {
     source_path.to_string()
 }
 
-fn public_cbl_source_ref(repository: &str, source_path: &str) -> String {
+pub(crate) fn public_cbl_source_ref(repository: &str, source_path: &str) -> String {
     format!(
         "{}:{}",
         public_cbl_repository(repository),

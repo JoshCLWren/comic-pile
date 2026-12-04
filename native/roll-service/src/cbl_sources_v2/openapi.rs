@@ -1,0 +1,22 @@
+//! OpenAPI document for the canonical v2 CBL source catalog (#5712).
+
+use utoipa::OpenApi;
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::cbl_sources_v2::list_cbl_sources_documentation,
+        crate::cbl_sources_v2::get_cbl_source_documentation,
+        crate::cbl_sources_v2::list_cbl_occurrences_documentation,
+    ),
+    components(schemas(
+        crate::cbl_sources_v2::ListCblSourcesResponse,
+        crate::cbl_sources_v2::ListCblOccurrencesResponse,
+        crate::cbl_sources_v2::CBLCatalogListItem,
+        crate::cbl_sources_v2::CBLSourceFolder,
+        crate::cbl_sources_v2::CBLBreadcrumb,
+        crate::issue_identity::CblSourceListDetail,
+        crate::issue_identity::CblComicvineOccurrence,
+    )),
+)]
+pub struct CblSourcesApi;
