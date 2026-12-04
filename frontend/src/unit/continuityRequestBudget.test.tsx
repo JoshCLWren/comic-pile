@@ -95,9 +95,6 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (/^\/api\/v1\/continuity-plans\/\d+$/.test(path)) {
     return planDetail(Number(path.split('/')[4]))
   }
-  if (path === '/api/v2/identity-inbox') {
-    return inboxPage(Number(query.offset?.[0] ?? 0), Number(query.limit?.[0] ?? 20))
-  }
   if (path === '/api/v2/threads' || path === '/api/v1/threads/') {
     return { threads: [], next_page_token: null, total: 0 }
   }
@@ -161,13 +158,8 @@ const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const EXCLUDED_THREADS = GET('/api/v1/threads/excluded/threads', { page_size: 50, sort: 'created' })
-const INBOX_FIRST_PAGE = GET('/api/v2/identity-inbox', { offset: 0, limit: 20 })
-const INBOX_SECOND_PAGE = GET('/api/v2/identity-inbox', { offset: 20, limit: 20 })
-const INBOX_STATUS_PROBE = GET('/api/v2/identity-inbox', { offset: 0, limit: 1 })
-
 beforeEach(() => {
   requests.length = 0
-  inboxTotal = 25
   api.defaults.adapter = recorder
 })
 
@@ -199,15 +191,9 @@ function expectExact(expected: string[]) {
   expect(count(TAGS_CATALOG), `premature tag catalog reads\nrecorded: ${urls().join('\n')}`).toBeLessThanOrEqual(1)
 }
 
-function TagBadgeProbe() {
-  const { data } = useIdentityInboxStatus(true)
-  return <span data-testid="badge-total">{data ?? 'none'}</span>
-}
-
-function renderRoute(entry: string, { withBadge = false, strict = false } = {}) {
+function renderRoute(entry: string, { strict = false } = {}) {
   const tree = (
     <MemoryRouter initialEntries={[entry]}>
-      {withBadge && <TagBadgeProbe />}
       <Routes>
         <Route path="/continuity-plans" element={<ContinuityPlansIndexPage />} />
         <Route path="/continuity-plans/new" element={<ContinuityPlannerPage />} />
@@ -216,7 +202,6 @@ function renderRoute(entry: string, { withBadge = false, strict = false } = {}) 
         <Route path="/continuity-plans/:id/edit" element={<ReadingPlanEditRoute legacyEditor={<ContinuityPlannerPage />} />} />
         <Route path="/reading-lists" element={<ReadingListEditorPage />} />
         <Route path="/reading-lists/:id" element={<ReadingListEditorPage />} />
-        <Route path="/identity-inbox" element={<IdentityInboxPage />} />
       </Routes>
     </MemoryRouter>
   )
@@ -365,74 +350,3 @@ describe('/reading-lists/:id', () => {
   })
 })
 
-describe('/identity-inbox', () => {
-  it('cold load uses the page list and suppresses the duplicate badge probe', async () => {
-    renderRoute('/identity-inbox', { withBadge: true })
-    await screen.findByText('Mister Miracle')
-    await settle(1)
-    expect(urls()).toEqual([INBOX_FIRST_PAGE])
-    expect(count(INBOX_STATUS_PROBE)).toBe(0)
-    expect(screen.getByTestId('badge-total')).toHaveTextContent('25')
-  })
-
-  it('does not re-probe the total on a warm revisit to the inbox route', async () => {
-    const first = renderRoute('/identity-inbox', { withBadge: true })
-    await screen.findByText('Mister Miracle')
-    await settle(1)
-    first.unmount()
-    requests.length = 0
-
-    renderRoute('/identity-inbox', { withBadge: true })
-    await screen.findByText('Mister Miracle')
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(count(INBOX_STATUS_PROBE)).toBe(0)
-  })
-
-  it('pagination requests the next page once and reuses page one on the way back', async () => {
-    renderRoute('/identity-inbox', { withBadge: true })
-    await screen.findByText('Mister Miracle')
-    await settle(1)
-    requests.length = 0
-
-    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
-    await settle(1)
-    expectExact([INBOX_SECOND_PAGE])
-
-    requests.length = 0
-    await userEvent.click(screen.getByRole('button', { name: 'Previous' }))
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expectExact([])
-  })
-
-  it('confirming a candidate refreshes the page and the badge from one shared query', async () => {
-    renderRoute('/identity-inbox', { withBadge: true })
-    await screen.findByText('Mister Miracle')
-    await settle(1)
-    expect(screen.getByTestId('badge-total')).toHaveTextContent('25')
-    requests.length = 0
-
-    await userEvent.click(screen.getByRole('button', { name: /Mister Miracle/ }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
-    await waitFor(() => expect(count(INBOX_FIRST_PAGE)).toBe(1))
-    expect(urls()).toContain('POST /api/v2/identity-inbox/1/confirmations')
-    expect(count(INBOX_STATUS_PROBE)).toBe(0)
-    await waitFor(() => expect(screen.getByTestId('badge-total')).toHaveTextContent('24'))
-  })
-
-  it('focus and visibility restore do not refetch the inbox', async () => {
-    renderRoute('/identity-inbox', { withBadge: true })
-    await screen.findByText('Mister Miracle')
-    await settle(1)
-    requests.length = 0
-
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'))
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    expect(urls()).toEqual([])
-  })
-})

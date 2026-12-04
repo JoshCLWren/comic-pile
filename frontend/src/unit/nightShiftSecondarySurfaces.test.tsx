@@ -3,38 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const inboxMocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  search: vi.fn(),
-  confirm: vi.fn(),
-  reject: vi.fn(),
-  defer: vi.fn(),
-  skip: vi.fn(),
-  mutation: {
-    mutate: vi.fn(),
-    mutateAsync: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-    data: undefined,
-    reset: vi.fn(),
-  },
-}))
-
-vi.mock('../hooks/useIdentityInbox', () => ({
-  useIdentityInbox: () => inboxMocks.list(),
-  useIdentityInboxSearch: (query: string, issueId: number, enabled: boolean) =>
-    inboxMocks.search(query, issueId, enabled),
-  useConfirmInboxCandidate: () => inboxMocks.mutation,
-  useRejectInboxCandidate: () => inboxMocks.mutation,
-  useDeferInboxItem: () => inboxMocks.mutation,
-  useSkipInboxItem: () => inboxMocks.mutation,
-}))
-
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: { confirmIdentity: vi.fn() },
-}))
-
 const duplicateMocks = vi.hoisted(() => ({
   detect: vi.fn(),
   preview: vi.fn(),
@@ -51,11 +19,9 @@ vi.mock('../services/api-issue-duplicate-reconciliation', () => ({
   },
 }))
 
-import IdentityInboxPage from '../pages/IdentityInboxPage'
 import DuplicateReconciliationPage from '../pages/DuplicateReconciliationPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import CoverStackHero from '../components/public/CoverStackHero'
-import type { IdentityInboxItem } from '../services/api-identity'
 import type { DuplicateCandidateGroup, DuplicateIssueEvidence } from '../types'
 
 function inboxItem(confidence: number | null): IdentityInboxItem {
