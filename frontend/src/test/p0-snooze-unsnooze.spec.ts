@@ -162,8 +162,14 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
       .filter({ hasText: pendingThreadName })
     await expect(threadItem).toBeVisible()
     const before = {
-      queuePages: ledger.count('GET', '/api/v2/threads'),
-      excluded: ledger.count('GET', '/api/v1/threads/excluded/threads'),
+      // The completed, excluded and active reads share `GET /api/v2/threads`
+      // (#5971), so each read model is counted by its own query.
+      queuePages: ledger.countQuery('GET', '/api/v2/threads', 'page_size=50&sort=position'),
+      excluded: ledger.countQuery(
+        'GET',
+        '/api/v2/threads',
+        'collection=excluded&page_size=50&sort=created',
+      ),
     }
 
     // Arm the settle signal BEFORE the user action so the reconciliation
@@ -183,9 +189,15 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     // handler-layer invalidation of the same key would trip these budgets.
     // The retired current-session read is never requested (#4343).
     expect(ledger.count('GET', '/api/v1/sessions/current/')).toBe(0)
-    expect(ledger.count('GET', '/api/v2/threads') - before.queuePages).toBe(1)
     expect(
-      ledger.count('GET', '/api/v1/threads/excluded/threads') - before.excluded,
+      ledger.countQuery('GET', '/api/v2/threads', 'page_size=50&sort=position') - before.queuePages,
+    ).toBe(1)
+    expect(
+      ledger.countQuery(
+        'GET',
+        '/api/v2/threads',
+        'collection=excluded&page_size=50&sort=created',
+      ) - before.excluded,
     ).toBe(1)
 
     // Mutation feedback stays reserved for failures.
