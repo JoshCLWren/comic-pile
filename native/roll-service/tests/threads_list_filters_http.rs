@@ -353,9 +353,9 @@ async fn v2_list_stale_uses_canonical_eligibility_and_a_stable_cursor() {
     let mut token: Option<String> = None;
     loop {
         let path = match &token {
-            Some(token) => format!(
-                "/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}"
-            ),
+            Some(token) => {
+                format!("/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}")
+            }
             None => "/api/v2/threads?collection=stale&days=30&page_size=1".to_string(),
         };
         let (status, page) = call(&ctx, &path).await;
@@ -373,11 +373,7 @@ async fn v2_list_stale_uses_canonical_eligibility_and_a_stable_cursor() {
     );
 
     // A cursor is bound to the horizon that issued it.
-    let (_, first) = call(
-        &ctx,
-        "/api/v2/threads?collection=stale&days=10&page_size=1",
-    )
-    .await;
+    let (_, first) = call(&ctx, "/api/v2/threads?collection=stale&days=10&page_size=1").await;
     let token = first["next_page_token"].as_str().unwrap();
     let (status, body) = call(
         &ctx,
@@ -421,8 +417,11 @@ async fn v2_list_search_pagination_and_counts_cover_filtered_collections() {
     assert_eq!(ordered, vec!["Alpha One", "Alpha Two"]);
 
     // The same bounded page contract applies to the excluded collection.
-    let (status, body) =
-        call(&ctx, "/api/v2/threads?collection=excluded&search=alpha&page_size=50").await;
+    let (status, body) = call(
+        &ctx,
+        "/api/v2/threads?collection=excluded&search=alpha&page_size=50",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["filtered_count"], 0);
     assert!(ids(&body).is_empty());

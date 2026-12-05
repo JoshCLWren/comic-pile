@@ -25,7 +25,9 @@ use super::{
     QueueCursor, ReadingProjection, ThreadListQuery, ThreadListResponse, DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE, PAGE_STATEMENTS_ISSUED, THREADS_SQL_PREFIX,
 };
-use crate::{auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState};
+use crate::{
+    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState,
+};
 use axum::Json;
 use std::sync::atomic::Ordering;
 
@@ -141,7 +143,11 @@ async fn list_status_page(
     status: &str,
     default_sort: &str,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
-    let requested = resolve_sort(query.sort.as_deref(), query.order_by.as_deref(), default_sort)?;
+    let requested = resolve_sort(
+        query.sort.as_deref(),
+        query.order_by.as_deref(),
+        default_sort,
+    )?;
     let sort = if requested == "position" {
         "created"
     } else {

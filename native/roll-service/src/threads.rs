@@ -336,18 +336,13 @@ pub async fn list_threads(
             return Err(unprocessable("days must be between 1 and 3650"));
         }
     }
-    let collection = list_filters::parse_collection(
-        query.collection.as_deref(),
-        query.filter.as_deref(),
-    )?;
+    let collection =
+        list_filters::parse_collection(query.collection.as_deref(), query.filter.as_deref())?;
     if collection != list_filters::ThreadCollection::Active {
         return list_filters::list_collection(&state, &claims, collection, &query).await;
     }
-    let sort = list_filters::resolve_sort(
-        query.sort.as_deref(),
-        query.order_by.as_deref(),
-        "position",
-    )?;
+    let sort =
+        list_filters::resolve_sort(query.sort.as_deref(), query.order_by.as_deref(), "position")?;
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
