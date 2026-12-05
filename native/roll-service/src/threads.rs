@@ -19,11 +19,12 @@
 
 use axum::http::StatusCode;
 
+mod stale;
+
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
-    threads_stale::{decode_stale_cursor, list_stale_page},
     ApiError, AppState,
 };
 use axum::{
@@ -415,9 +416,9 @@ pub async fn list_threads(
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_stale_cursor(token, sort, &search, days))
+                .map(|token| stale::decode_stale_cursor(token, sort, &search, days))
                 .transpose()?;
-            list_stale_page(
+            stale::list_stale_page(
                 &state,
                 &claims,
                 &search,

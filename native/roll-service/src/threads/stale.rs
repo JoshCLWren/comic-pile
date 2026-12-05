@@ -14,12 +14,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use crate::{
-    auth::VerifiedAccessClaims,
-    db, option_inputs,
-    threads::{bad_request, ListName, PageRow, Param, ReadingProjection, ThreadListResponse},
-    ApiError, AppState,
-};
+use super::{bad_request, ListName, PageRow, Param, ReadingProjection, ThreadListResponse};
+use crate::{auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StaleCursor {
