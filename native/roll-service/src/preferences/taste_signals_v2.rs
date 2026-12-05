@@ -150,6 +150,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v2_patch_requires_auth_through_service_router() {
+        use crate::{config::Config, router, AppState};
+        use axum::{
+            body::Body,
+            http::{Request, StatusCode},
+        };
+        use tower::ServiceExt;
+
+        let config = Config::from_lookup(|name| match name {
+            "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-secret".into()),
+            _ => None,
+        })
+        .unwrap();
+        let app = router(Arc::new(AppState::new(config).unwrap()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri("/api/v2/users/me/tasteSignals/7")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"user_verdict":"confirmed","update_mask":["user_verdict"]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
     async fn v2_patch_is_owner_scoped_and_idempotent() {
         let state = crate::test_support::test_state(2)
             .await
