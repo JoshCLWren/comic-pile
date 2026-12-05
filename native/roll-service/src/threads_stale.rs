@@ -109,7 +109,7 @@ fn decode_stale_cursor(
     })
 }
 
-async fn list_stale_page(
+pub(crate) async fn list_stale_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     search: &str,

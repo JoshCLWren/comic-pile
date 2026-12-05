@@ -23,7 +23,7 @@ use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
-    threads_stale::list_stale_page,
+    threads_stale::{decode_stale_cursor, list_stale_page},
     ApiError, AppState,
 };
 use axum::{
@@ -897,24 +897,24 @@ struct MappingHealthRow {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct PageRow {
-    id: i32,
-    title: String,
-    issues_remaining: i32,
-    queue_position: i32,
-    stored_position: i32,
-    status: String,
-    last_activity_at: Option<String>,
-    is_blocked: bool,
-    total_issues: Option<i32>,
-    next_issue_number: Option<String>,
-    notes: Option<String>,
-    created_at: String,
-    manual_creator_credits: Value,
-    tags: Vec<ThreadTag>,
-    series_documents: Vec<Value>,
-    health: Option<MappingHealthRow>,
-    series_cover_image_url: Option<String>,
-    maintenance: Option<ThreadMaintenanceSummary>,
+    pub(crate) id: i32,
+    pub(crate) title: String,
+    pub(crate) last_activity_at: Option<String>,
+    pub(crate) issues_remaining: i32,
+    pub(crate) queue_position: i32,
+    pub(crate) stored_position: i32,
+    pub(crate) status: String,
+    pub(crate) is_blocked: bool,
+    pub(crate) total_issues: Option<i32>,
+    pub(crate) next_issue_number: Option<String>,
+    pub(crate) notes: Option<String>,
+    pub(crate) created_at: String,
+    pub(crate) manual_creator_credits: Value,
+    pub(crate) tags: Vec<ThreadTag>,
+    pub(crate) series_documents: Vec<Value>,
+    pub(crate) health: Option<MappingHealthRow>,
+    pub(crate) series_cover_image_url: Option<String>,
+    pub(crate) maintenance: Option<ThreadMaintenanceSummary>,
 }
 
 impl PageRow {
