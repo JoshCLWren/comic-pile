@@ -551,7 +551,7 @@ export default function CustomCBLBuilder({
     issueSearchInput.current?.focus()
   }
   const focusSearchResult = (event: KeyboardEvent<HTMLElement>, fromInput = false) => {
-    const buttons = Array.from(issueSearchResults.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+    const buttons = Array.from(issueSearchResults.current?.querySelectorAll<HTMLButtonElement>('button[aria-label$=" Add"]:not(:disabled)') ?? [])
     if (event.key === 'Escape' && !fromInput) {
       event.preventDefault()
       issueSearchInput.current?.focus()
