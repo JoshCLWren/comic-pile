@@ -1172,6 +1172,7 @@ pub fn thread_reading_orders_documentation() {}
         get_blocking_info_documentation,
         get_threads_blocking_info_documentation,
         connected_documentation,
+        connections_v2_documentation,
         dependency_order_check_documentation,
         validate_order_documentation,
         thread_reading_orders_documentation
