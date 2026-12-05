@@ -353,6 +353,37 @@ fn select_eligible(
     })
 }
 
+/// An unacted-on offer remains in the pool when eligible and in range: the
+/// die step and exclusion a later Roll Again records are not previewed here.
+pub(crate) fn select_eligible(
+    die_after: Option<i32>,
+    snoozed: &HashSet<i32>,
+    filtered: crate::roll_tag_filter_query::FilteredFrontiers,
+    candidates: &[crate::reading_constraints::EligibleFrontier],
+    validated: &crate::reading_constraints::ValidatedReadingInputs,
+) -> Result<RollEligibleIssueIdsResponse, ApiError> {
+    let die = dice_state::projected_die(die_after);
+    let pool = offer_frontiers(&filtered.frontiers, snoozed, die);
+    // A single reason, derived from the same validated inputs, keeps the
+    // empty pool state truthful without re-materializing whole-library
+    // diagnostics and without adding database work. It intentionally uses
+    // `candidates` before the die bound and browser snoozes, so a pool that
+    // is empty only because every face was snoozed still reports `ready`
+    // and the frontend's snoozed copy owns the explanation.
+    let pool_reason = crate::roll_pool::filtered_pool_reason(
+        validated.inputs(),
+        candidates,
+        &filtered.frontiers,
+        filtered.filters_active,
+    );
+    Ok(RollEligibleIssueIdsResponse {
+        die,
+        issue_ids: pool.iter().map(|item| item.issue_id).collect(),
+        thread_ids: pool.iter().map(|item| item.thread_id).collect(),
+        pool_reason,
+    })
+}
+
 /// Read the reader's current logical die, the ladder and the last roll.
 pub async fn die_state(
     State(state): State<Arc<AppState>>,
