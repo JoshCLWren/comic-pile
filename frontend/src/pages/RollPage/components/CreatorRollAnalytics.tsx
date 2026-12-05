@@ -9,6 +9,8 @@ import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger
 import type { ComicVineCreator } from '../../../services/api-comicvine'
 import type { CreatorSummariesResponse } from '../../../services/creatorsApi'
 import { creatorKeyFor, creatorRoutePath } from '../../../utils/creatorKey'
+import { queryKeys } from '../../../query/queryKeys'
+import { threadIssueRoutePath } from '../../../utils/threadRoutes'
 
 type SummaryItem = CreatorSummariesResponse['summaries'][string]
 type Coverage = CreatorSummariesResponse['coverage']
@@ -33,7 +35,7 @@ function CreatorExamples({
   currentIssueId: number | null | undefined
 }) {
   const { data, isPending, isError } = useQuery({
-    queryKey: ['creator-roll-examples', creatorKey],
+    queryKey: queryKeys.creator.detail(creatorKey, { limit: 1 }),
     queryFn: () => creatorsApi.getDetail(creatorKey, { limit: 1 }),
     staleTime: 5 * 60 * 1000,
   })
@@ -82,8 +84,8 @@ function CreatorExamples({
               ★ {formatRating(issue.effective_rating)}
             </span>
             <Link
-              to={`/thread/${issue.thread_id}/issues/${issue.issue_id}`}
-              className="underline hover:text-[var(--theme-comic-accent)]"
+              to={threadIssueRoutePath(issue.thread_id, issue.issue_id)}
+              className="underline hover:text-[var(--theme-comic-accent)] focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded"
             >
               Open details
             </Link>
