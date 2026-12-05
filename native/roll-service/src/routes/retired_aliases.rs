@@ -20,14 +20,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/groups:batch",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
-        // #5934: the reactivate writer is retired. An explicit tombstone is
-        // required because the still-owned POST /api/v1/threads/{thread_id}
-        // action dispatcher would otherwise answer 401 for anonymous callers
-        // and 404 only after authentication.
-        .route(
-            "/api/v1/threads/reactivate",
-            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
-        )
         .route(
             "/api/v1/threads/{thread_id}",
             put(|| async { ApiError::NotFound("Not Found".to_string()) }),

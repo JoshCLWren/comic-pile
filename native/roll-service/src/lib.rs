@@ -179,8 +179,7 @@ impl AppState {
         Self::build(config, RecyclingMethod::Fast, outbound)
     }
 
-    /// Construct with an explicit pool recycling method and outbound
-    /// transport; test-only combination.
+    /// Construct with an explicit pool recycling method and outbound transport; test-only.
     pub fn with_recycling_and_outbound(
         config: Config,
         recycling_method: RecyclingMethod,
@@ -236,8 +235,7 @@ impl AppState {
         })
     }
 
-    /// The recording fake outbound client when one is installed (test
-    /// contexts), so tests can assert on recorded calls.
+    /// The recording fake outbound client when installed in tests, for assertions.
     pub fn recording_fake(&self) -> Option<&outbound::RecordingFakeOutbound> {
         self.outbound.as_any().downcast_ref()
     }
