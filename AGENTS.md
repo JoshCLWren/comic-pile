@@ -45,6 +45,8 @@ changed. Add `--dry-run` to see the commands, `--staged` for the index.
   `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
 - Re-run after every later edit; a green run is stale as soon as sources change.
 
+Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
+
 ## Code contracts
 
 These are enforced by the listed check; read the failure message instead of
@@ -120,9 +122,10 @@ cd frontend && pnpm exec vitest run <file>
 cd frontend && pnpm exec playwright test <spec> --project=chromium
 ```
 
-Build frontend before Playwright (`pnpm --dir frontend run build`). Chromium is
-required; Firefox/WebKit optional. Regression: `e2e-chromium-regression` skill
-and `docs/e2e-behavior-inventory.yaml`.
+Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
+is the required target; Firefox/WebKit are optional diagnostics. The regression
+lane is governed by the `e2e-chromium-regression` skill and
+`docs/e2e-behavior-inventory.yaml`.
 
 DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
 production or a shared database. Migrations are append-only files under
