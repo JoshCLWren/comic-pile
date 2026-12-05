@@ -23,7 +23,7 @@ calls that no check can make.
 | Work | Read |
 | --- | --- |
 | Any issue or PR | `docs/ISSUE_EXECUTION_PROTOCOL.md` |
-| Factory / autonomous delivery | [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md), [docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md), `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
+| Factory / autonomous delivery | `docs/AUTONOMOUS_FACTORY_POLICY.md`, `docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md`, `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
 | Frontend visual change | `docs/FRONTEND_VISUAL_GRAMMAR.md` (mandatory) |
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
@@ -44,8 +44,6 @@ changed. Add `--dry-run` to see the commands, `--staged` for the index.
 - Tests: run only the files or cases covering the change. Do not run bare
   `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
 - Re-run after every later edit; a green run is stale as soon as sources change.
-
-Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
 
 ## Code contracts
 
