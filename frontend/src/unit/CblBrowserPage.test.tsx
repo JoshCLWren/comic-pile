@@ -501,12 +501,15 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
+    mockPreview.mockResolvedValue(preview())
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')
     expect(detail).toHaveTextContent('4000-2')
-    // No reader-owned reconciliation is needed to read the shared source.
-    expect(mockPreview).not.toHaveBeenCalled()
+    // Ownership evidence is consulted read-only so owned positions can render
+    // the shared card; a source with no owned matches still shows as references.
+    expect(mockPreview).toHaveBeenCalledWith(7)
+    expect(detail.querySelectorAll('[data-testid^="issue-card-trigger"]')).toHaveLength(0)
   })
 
   it('shows an empty state for an empty folder', async () => {
