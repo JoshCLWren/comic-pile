@@ -837,11 +837,6 @@ async fn list_stale_page(
         "AND t.id = ANY($7::int[]) AND (t.last_activity_at < NOW() - make_interval(days => {days_i32}::int) OR t.last_activity_at IS NULL)"
     );
     let sql = THREADS_SQL_PREFIX
-        .replace("t.status = 'active'", "t.status = 'active'")
-        .replace(
-            "WHERE t.status = 'active' AND t.queue_position >= 1",
-            "WHERE t.status = 'active' AND t.queue_position >= 1",
-        )
         .replace("{cover}", &crate::issue_cover::cover_sql("ei.metadata_json"))
         .replace("{order}", order)
         .replace("{cursor}", &format!("{stale_predicate} {cursor_sql}"))
