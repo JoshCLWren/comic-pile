@@ -551,7 +551,7 @@ pub async fn dismiss_taste_discovery_v2(
     dismiss_taste_discovery_inner(state, user, id).await
 }
 
-/// Documentation-only operation for the mounted discovery listing.
+/// Documentation-only operation for the mounted discovery listing (v1).
 #[utoipa::path(
     get,
     path = "/api/v1/taste/discoveries",
@@ -570,7 +570,7 @@ pub async fn dismiss_taste_discovery_v2(
 #[allow(dead_code)]
 pub fn list_documentation() {}
 
-/// Documentation-only operation for the mounted dismiss.
+/// Documentation-only operation for the mounted dismiss (v1).
 #[utoipa::path(
     post,
     path = "/api/v1/taste/discoveries/{signal_id}/dismiss",
@@ -587,6 +587,44 @@ pub fn list_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn dismiss_documentation() {}
+
+/// Documentation-only operation for the mounted discovery listing (v2).
+#[utoipa::path(
+    get,
+    path = "/api/v2/users/me/tasteDiscoveries",
+    tag = "taste",
+    operation_id = "taste_discoveries_list_v2",
+    description = "Return ranked prompt-eligible taste discoveries for the authenticated reader (v2).",
+    params(TasteDiscoveryQuery),
+    responses(
+        (status = 200, description = "Ranked discoveries", body = TasteDiscoveryListResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "limit is outside the allowed range"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn list_v2_documentation() {}
+
+/// Documentation-only operation for the mounted dismiss (v2).
+#[utoipa::path(
+    post,
+    path = "/api/v2/users/me/tasteDiscoveries/{id}:dismiss",
+    tag = "taste",
+    operation_id = "taste_discoveries_dismiss_v2",
+    description = "Dismiss one owner-scoped taste discovery without recording a verdict (v2).",
+    params(("id" = i32, Path, description = "Owned taste signal identifier")),
+    responses(
+        (status = 200, description = "Dismissed", body = TasteDismissResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Taste discovery not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn dismiss_v2_documentation() {}
 
 #[cfg(test)]
 mod tests {

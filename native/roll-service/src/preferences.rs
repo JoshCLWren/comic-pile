@@ -321,7 +321,8 @@ pub async fn patch_taste_signal_v2(
         .query_opt(&sql, &[&verdict, &signal_id, &user.id()])
         .await
         .map_err(db::query_error)?;
-    let row = row.ok_or_else(|| ApiError::not_found("Taste signal not found"))?;
+    let row = row
+        .ok_or_else(|| ApiError::NotFound("Taste signal not found".to_string()))?;
     TASTE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     Ok(Json(taste_signal_from_row(&row)))
 }

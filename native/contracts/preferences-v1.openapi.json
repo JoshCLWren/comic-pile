@@ -467,3 +467,5 @@ help: there is a variant with a similar name
 324 +     let row = row.ok_or_else(|| ApiError::NotFound("Taste signal not found"))?;
     |
 
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `comicpile-roll-service` (lib) due to 1 previous error
