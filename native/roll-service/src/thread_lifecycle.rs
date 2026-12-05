@@ -428,9 +428,11 @@ fn canonical_block_reason(validated: &ValidatedReadingInputs, thread_id: i32) ->
 /// holds, strict order, exclusions, cycles) remove them, replacing the stored
 /// `is_blocked` flag.
 fn canonical_available_ids(validated: &ValidatedReadingInputs) -> Result<HashSet<i32>, ApiError> {
-    Ok(crate::reading_eligibility::blocker_free_thread_ids(validated)?
-        .into_iter()
-        .collect())
+    Ok(
+        crate::reading_eligibility::blocker_free_thread_ids(validated)?
+            .into_iter()
+            .collect(),
+    )
 }
 
 /// Load `ThreadResponse` projections for owned threads, in `ids` order.
