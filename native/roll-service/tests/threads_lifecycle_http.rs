@@ -2788,3 +2788,118 @@ async fn test_backdate_route_is_retired_without_a_v2_successor() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
     assert_eq!(body["detail"], "Not Found");
 }
+
+#[tokio::test]
+async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor() {
+    let ctx = setup("lcqueuefilters").await;
+    let (_, _, other_id) = second_user(&ctx).await;
+
+    let active = seed_thread(&ctx, ctx.user_id, "Active One", "active", 1, 1).await;
+    let completed = seed_thread(&ctx, ctx.user_id, "Done Saga", "completed", 0, 0).await;
+    let excluded = seed_thread(&ctx, ctx.user_id, "Excluded Saga", "excluded", 0, 1).await;
+    let stale_old = seed_thread(&ctx, ctx.user_id, "Old Stale", "active", 2, 1).await;
+    let stale_older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 3, 1).await;
+    let fresh = seed_thread(&ctx, ctx.user_id, "Fresh Active", "active", 4, 1).await;
+    let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
+
+    let pool = ctx.state.pool.get().await.unwrap();
+    for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
+        pool.execute(
+            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
+            &[&id, &days],
+        )
+        .await
+        .unwrap();
+    }
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '1 day' WHERE id = $1",
+        &[&fresh],
+    )
+    .await
+    .unwrap();
+    drop(pool);
+
+    // completed collection (v2) + order_by alias
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=completed&order_by=title&page_size=50",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![completed as i64]);
+    assert_eq!(body["next_page_token"], Value::Null);
+
+    // excluded collection (v2) enumerates through queue exclusion semantics endpoint surface
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=excluded&search=Excluded&sort=created&page_size=10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![excluded as i64]);
+    assert_eq!(body["threads"][0]["queue_position"], 0);
+
+    // stale collection uses canonical eligibility projection + stable keyset cursor
+    let (status, first) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    assert_eq!(first["filtered_count"], 2);
+    let first_ids: Vec<i64> = first["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
+    let token = first["next_page_token"].as_str().unwrap().to_string();
+
+    let (status, second) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1&page_token={token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second:?}");
+    let second_ids: Vec<i64> = second["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(second_ids, vec![stale_old as i64]);
+    assert_eq!(second["next_page_token"], Value::Null);
+
+    // active default unchanged
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active One", None).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.contains(&(active as i64)));
+    assert!(!ids.contains(&(completed as i64)));
+}
