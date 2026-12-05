@@ -2134,6 +2134,134 @@ pub async fn list_stale_threads(
     Ok(json_response(StatusCode::OK, views))
 }
 
+/// V2 stale collection page (ThreadListResponse shape) for GET /api/v2/threads?collection=stale.
+/// Uses canonical Option E eligibility projection (never stored is_blocked) and stable keyset cursor.
+pub(crate) async fn list_stale_threads_v2_page(
+    state: &AppState,
+    claims: &crate::auth::VerifiedAccessClaims,
+    search: &str,
+    page_size: i64,
+    page_token: Option<&str>,
+    days: i64,
+) -> Result<axum::Json<crate::threads::ThreadListResponse>, ApiError> {
+    use crate::threads::{ThreadListItem, ThreadListResponse};
+    #[derive(serde::Deserialize)]
+    struct StaleCursor { sort: String, search: String, values: Vec<String> }
+    let sort = "stale";
+    let cursor: Option<StaleCursor> = match page_token.filter(|t| !t.is_empty()) {
+        None => None,
+        Some(token) => {
+            let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token.trim_end_matches('=')).map_err(|_| ApiError::BadRequest("Invalid Queue page token".to_string()))?;
+            let c: StaleCursor = serde_json::from_slice(&raw).map_err(|_| ApiError::BadRequest("Invalid Queue page token".to_string()))?;
+            if c.sort != sort || c.search != search || c.values.len() != 3 || !matches!(c.values[0].as_str(), "0"|"1") {
+                return Err(ApiError::BadRequest("Queue page token does not match current search or sort".to_string()));
+            }
+            Some(c)
+        }
+    };
+
+    let user = crate::auth::authenticate_claims(state, claims).await?;
+    let canonical = canonical_eligibility_inputs(state, user).await?;
+    let available_ids: HashSet<i32> = canonical_available_ids(&canonical)?;
+    let mut available_list: Vec<i32> = available_ids.iter().copied().collect();
+    available_list.sort_unstable();
+    let days_i32 = i32::try_from(days).map_err(|_| ApiError::Unprocessable("days must be between 0 and 36500".to_string()))?;
+
+    // Build keyset cursor predicate
+    let mut extra_where = String::new();
+    let mut bind_ts: Option<String> = None;
+    let mut bind_id: Option<i32> = None;
+    let mut bind_has_activity: Option<bool> = None;
+    if let Some(c) = &cursor {
+        bind_has_activity = Some(c.values[0] == "1");
+        bind_ts = Some(c.values[1].clone());
+        bind_id = c.values[2].parse().ok();
+        if bind_has_activity == Some(true) {
+            extra_where = " AND (t.last_activity_at > ($6::text)::timestamptz OR (t.last_activity_at = ($6::text)::timestamptz AND t.id > $7::int))".to_string();
+        } else {
+            extra_where = " AND ((t.last_activity_at IS NULL AND t.id > $6::int) OR t.last_activity_at IS NOT NULL)".to_string();
+        }
+    }
+
+    let conn = db::checkout(state).await?;
+    // filtered_count
+    let count_sql = "SELECT count(*)::int FROM threads t WHERE t.user_id = $1 AND t.status = 'active' AND t.queue_position >= 1 AND t.id = ANY($2::int[]) AND (t.last_activity_at < NOW() - make_interval(days => $3::int) OR t.last_activity_at IS NULL) AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')";
+    let count_row = conn.query_one(count_sql, &[&user.id(), &available_list, &days_i32, &search]).await.map_err(db::query_error)?;
+    let filtered_count: i32 = count_row.get(0);
+    let active_count_row = conn.query_one("SELECT count(*)::int FROM threads t WHERE t.user_id = $1 AND t.status = 'active' AND t.queue_position >= 1", &[&user.id()]).await.map_err(db::query_error)?;
+    let active_count: i32 = active_count_row.get(0);
+
+    let base_sql = format!(
+        "SELECT t.id, t.title,
+                CASE WHEN t.total_issues IS NOT NULL THEN (SELECT count(*)::int FROM issues i WHERE i.thread_id=t.id AND i.status='unread') ELSE t.issues_remaining END AS issues_remaining,
+                t.queue_position, t.status,
+                to_char(t.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as last_activity_at,
+                t.total_issues, t.next_unread_issue_id,
+                (SELECT i.issue_number FROM issues i WHERE i.id=t.next_unread_issue_id) as next_unread_issue_number,
+                t.notes,
+                CASE WHEN date_trunc('second', t.created_at)=t.created_at THEN to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') ELSE to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END as created_at,
+                COALESCE(t.manual_creator_credits::text,'[]') as manual_creator_credits
+         FROM threads t
+         WHERE t.user_id = $1 AND t.status='active' AND t.queue_position >= 1
+           AND t.id = ANY($2::int[])
+           AND (t.last_activity_at < NOW() - make_interval(days => $3::int) OR t.last_activity_at IS NULL)
+           AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
+           {extra_where}
+         ORDER BY t.last_activity_at ASC NULLS FIRST, t.id ASC
+         LIMIT $5"
+    );
+    let limit = page_size + 1;
+    let rows = if let Some(has_act) = bind_has_activity {
+        if has_act {
+            let ts = bind_ts.unwrap_or_default();
+            let id = bind_id.unwrap_or(0);
+            conn.query(&base_sql, &[&user.id(), &available_list, &days_i32, &search, &limit, &ts, &id]).await.map_err(db::query_error)?
+        } else {
+            let id = bind_id.unwrap_or(0);
+            conn.query(&base_sql, &[&user.id(), &available_list, &days_i32, &search, &limit, &id]).await.map_err(db::query_error)?
+        }
+    } else {
+        conn.query(&base_sql, &[&user.id(), &available_list, &days_i32, &search, &limit]).await.map_err(db::query_error)?
+    };
+    drop(conn);
+
+    let mut items: Vec<ThreadListItem> = rows.iter().map(|row| {
+        let id: i32 = row.get(0);
+        let is_blocked = !available_ids.contains(&id);
+        ThreadListItem {
+            id,
+            title: row.get(1),
+            issues_remaining: row.get(2),
+            queue_position: row.get(3),
+            status: row.get(4),
+            last_activity_at: row.get(5),
+            is_blocked,
+            blocking_reasons: if is_blocked { vec!["No available unread issue".to_string()] } else { Vec::new() },
+            total_issues: row.get(6),
+            next_unread_issue_number: row.get(8),
+            notes: row.get(9),
+            created_at: row.get(10),
+            comicvine_mapping: None,
+            manual_creator_credits: row.get::<_, String>(11).parse().unwrap_or(serde_json::Value::Array(Vec::new())),
+            tags: Vec::new(),
+            series_metadata: None,
+            queue_exclusion_group: None,
+            series_cover_image_url: None,
+        }
+    }).collect();
+
+    let next_page_token = if items.len() > page_size as usize {
+        items.truncate(page_size as usize);
+        let last = items.last().unwrap();
+        let has_activity = last.last_activity_at.is_some();
+        let ts = last.last_activity_at.as_deref().map(|v| v.strip_suffix('Z').map(|s| format!("{s}+00:00")).unwrap_or_else(|| v.to_string())).unwrap_or_default();
+        let cursor = serde_json::json!({"sort":"stale","search":search,"values":[if has_activity {"1"} else {"0"}, ts.as_str(), &last.id.to_string()]});
+        Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).unwrap()))
+    } else { None };
+
+    Ok(axum::Json(ThreadListResponse { threads: items, next_page_token, active_count, filtered_count: Some(filtered_count) }))
+}
+
 // ---------------------------------------------------------------------------
 // GET /api/v1/threads/excluded/threads
 // ---------------------------------------------------------------------------
