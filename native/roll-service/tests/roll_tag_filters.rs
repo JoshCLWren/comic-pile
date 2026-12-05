@@ -15,7 +15,7 @@ fn db_harness_marker() -> impl std::future::Future<Output = String> {
 mod roll_tag_filter_support;
 
 use axum::http::StatusCode;
-use roll_tag_filter_support::{add_reader, reader_with_series, thread_ids};
+use roll_tag_filter_support::{add_reader, patch_filters_from, reader_with_series, thread_ids};
 use serde_json::json;
 
 #[tokio::test]
@@ -212,6 +212,60 @@ async fn filters_are_owner_scoped_and_do_not_leak_across_readers() {
         }))
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn sibling_owners_write_filters_concurrently_without_cross_talk() {
+    let (owner, series) = reader_with_series(2).await;
+    let (other, other_series) = add_reader(&owner.state, 2).await;
+    let owner_tag = owner.create_tag("Concurrent Owner").await;
+    let other_tag = other.create_tag("Concurrent Other").await;
+    owner.assign(owner_tag, "Thread", series[0].0).await;
+    other.assign(other_tag, "Thread", other_series[0].0).await;
+
+    let (owner_state, owner_token, owner_csrf) = owner.detached_credentials();
+    let (other_state, other_token, other_csrf) = other.detached_credentials();
+    let (saved_owner, saved_other) = tokio::join!(
+        patch_filters_from(
+            owner_state,
+            owner_token,
+            owner_csrf,
+            json!({"include_mode": "any", "include_tag_ids": [owner_tag], "exclude_tag_ids": []}),
+        ),
+        patch_filters_from(
+            other_state,
+            other_token,
+            other_csrf,
+            json!({"include_mode": "any", "include_tag_ids": [], "exclude_tag_ids": [other_tag]}),
+        ),
+    );
+    assert_eq!(saved_owner.0, StatusCode::OK, "{saved_owner:?}");
+    assert_eq!(saved_other.0, StatusCode::OK, "{saved_other:?}");
+    assert_eq!(thread_ids(&owner.eligible().await), vec![series[0].0]);
+    assert_eq!(thread_ids(&other.eligible().await), vec![other_series[1].0]);
+
+    // Two concurrent writes by the same reader still converge to one valid
+    // setting: the upsert is keyed by owner, so it cannot create a duplicate.
+    let (state, token, csrf) = owner.detached_credentials();
+    let (include, exclude) = tokio::join!(
+        patch_filters_from(
+            state.clone(),
+            token.clone(),
+            csrf.clone(),
+            json!({"include_mode": "any", "include_tag_ids": [owner_tag], "exclude_tag_ids": []}),
+        ),
+        patch_filters_from(
+            state,
+            token,
+            csrf,
+            json!({"include_mode": "any", "include_tag_ids": [], "exclude_tag_ids": [owner_tag]}),
+        ),
+    );
+    assert_eq!(include.0, StatusCode::OK, "{include:?}");
+    assert_eq!(exclude.0, StatusCode::OK, "{exclude:?}");
+    let (status, filters) = owner.send("GET", "/api/v2/roll/tagFilters", None).await;
+    assert_eq!(status, StatusCode::OK, "{filters:?}");
+    assert_eq!(filters["active"], true);
 }
 
 #[tokio::test]

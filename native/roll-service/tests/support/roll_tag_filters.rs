@@ -85,6 +85,12 @@ impl Reader {
             .await
     }
 
+    /// Detached credentials let sibling owners issue concurrent writes without
+    /// moving this reader's test-database mutex guard into another task.
+    pub fn detached_credentials(&self) -> (Arc<AppState>, String, String) {
+        (self.state.clone(), self.token.clone(), self.csrf.clone())
+    }
+
     pub async fn eligible(&self) -> Value {
         let (status, body) = self
             .send("GET", "/api/v2/roll/eligible-issue-ids", None)
@@ -239,6 +245,31 @@ pub async fn add_reader(state: &Arc<AppState>, count: i32) -> (Reader, Vec<(i32,
             _guard: None,
         },
         series,
+    )
+}
+
+/// PATCH using detached credentials, for the concurrent sibling-writer test.
+pub async fn patch_filters_from(
+    state: Arc<AppState>,
+    token: String,
+    csrf: String,
+    body: Value,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method("PATCH")
+        .uri("/api/v2/roll/tagFilters")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", &csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = router(state).oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
 }
 
