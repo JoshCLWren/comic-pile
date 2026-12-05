@@ -321,18 +321,11 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
 fn select_eligible(
     die_after: Option<i32>,
     snoozed: &HashSet<i32>,
-    filtered: crate::roll_tag_filters::roll_tag_filter_query::FilteredFrontiers,
-    candidates: &[crate::reading_constraints::EligibleFrontier],
-    validated: &crate::reading_constraints::ValidatedReadingInputs,
+    frontiers: &[crate::reading_constraints::EligibleFrontier],
+    pool_reason: crate::reading_constraints::PoolReason,
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
     let die = dice_state::projected_die(die_after);
-    let pool = offer_frontiers(&filtered.frontiers, snoozed, die);
-    let pool_reason =
-        if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
-            crate::reading_constraints::PoolReason::AllFiltered
-        } else {
-            crate::reading_constraints::pool_reason(validated.inputs(), candidates)
-        };
+    let pool = offer_frontiers(frontiers, snoozed, die);
     Ok(RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
@@ -378,18 +371,19 @@ pub async fn eligible_issue_ids(
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let filtered = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(
-        &conn,
-        user_id,
-        &candidates,
-    )
-    .await?;
+    let (frontiers, pool_reason) =
+        crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers_with_reason(
+            &conn,
+            user_id,
+            &candidates,
+            validated.inputs(),
+        )
+        .await?;
     Ok(Json(select_eligible(
         payload.die_after,
         &snoozed,
-        filtered,
-        &candidates,
-        &validated,
+        &frontiers,
+        pool_reason,
     )?))
 }
 

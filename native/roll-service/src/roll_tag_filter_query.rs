@@ -173,6 +173,22 @@ pub(crate) async fn filter_frontiers(
     })
 }
 
+/// Filter frontiers and classify the resulting pool reason (#5962).
+pub(crate) async fn filter_frontiers_with_reason(
+    conn: &deadpool_postgres::Object,
+    user_id: i32,
+    candidates: &[EligibleFrontier],
+    inputs: &crate::reading_constraints::OptionInputs,
+) -> Result<(Vec<EligibleFrontier>, crate::reading_constraints::PoolReason), ApiError> {
+    let filtered = filter_frontiers(conn, user_id, candidates).await?;
+    let pool_reason = if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
+        crate::reading_constraints::PoolReason::AllFiltered
+    } else {
+        crate::reading_constraints::pool_reason(inputs, candidates)
+    };
+    Ok((filtered.frontiers, pool_reason))
+}
+
 /// The pure candidate constraint: exclusion wins, then ANY/ALL inclusion.
 pub(crate) fn select_frontiers(
     candidates: &[EligibleFrontier],
