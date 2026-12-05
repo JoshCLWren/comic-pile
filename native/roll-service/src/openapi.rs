@@ -529,6 +529,32 @@ mod tests {
         );
     }
 
+    /// #5971: the extended collection read publishes its documented filter and
+    /// pagination parameters on the same AIP-132 operation as `search`/`sort`.
+    #[test]
+    fn thread_collection_read_publishes_filtered_read_parameters() {
+        let doc = document();
+        let parameters = doc["paths"]["/api/v2/threads"]["get"]["parameters"]
+            .as_array()
+            .expect("GET /api/v2/threads query parameters");
+        for name in [
+            "search",
+            "sort",
+            "order_by",
+            "collection",
+            "days",
+            "page_size",
+            "page_token",
+        ] {
+            assert!(
+                parameters
+                    .iter()
+                    .any(|parameter| parameter["name"] == name && parameter["in"] == "query"),
+                "missing documented query parameter {name}: {parameters:?}"
+            );
+        }
+    }
+
     /// #5716: the canonical preview is an AIP-136 stateless collection custom
     /// method on the lowerCamelCase `seriesMappings` collection. It must not be
     /// published as a v1 same-path operation in the v2 contract, and it must
