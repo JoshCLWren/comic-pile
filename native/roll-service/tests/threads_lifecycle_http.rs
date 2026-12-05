@@ -209,6 +209,30 @@ async fn call(ctx: &Ctx, method: &str, path: &str, body: Option<Value>) -> (Stat
     .await
 }
 
+async fn call_with_uri(ctx: &Ctx, method: &str, uri: http::Uri, body: Option<Value>) -> (StatusCode, Value) {
+    send(
+        &ctx.state,
+        authed_with_uri(method, uri, &ctx.token, &ctx.csrf, body),
+    )
+    .await
+}
+
+fn authed_with_uri(method: &str, uri: http::Uri, token: &str, csrf: &str, body: Option<Value>) -> Request<Body> {
+    let builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"));
+    match body {
+        Some(body) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
+    }
+}
+
 async fn seed_thread(
     ctx: &Ctx,
     user_id: i32,
@@ -2895,10 +2919,11 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     let uri: Uri = path.parse().unwrap();
     eprintln!("PARSED URI OK: {}", uri);
 
-    let (status, second) = call(
+    // Use a custom call that accepts Uri
+    let (status, second) = call_with_uri(
         &ctx,
         "GET",
-        &uri.to_string(),
+        uri,
         None,
     )
     .await;
