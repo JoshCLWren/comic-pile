@@ -2803,9 +2803,11 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
 
     let pool = ctx.state.pool.get().await.unwrap();
+    // The stale flag is set on purpose: the stale authority reads the evaluated
+    // Option E graph, never the stored `is_blocked` column.
     for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
         pool.execute(
-            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
+            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int), is_blocked = true WHERE id = $1",
             &[&id, &days],
         )
         .await
@@ -2869,6 +2871,10 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     .await;
     assert_eq!(status, StatusCode::OK, "{first:?}");
     assert_eq!(first["filtered_count"], 2);
+    assert_eq!(
+        first["threads"][0]["is_blocked"], false,
+        "stored is_blocked never decides stale membership: {first:?}"
+    );
     let first_ids: Vec<i64> = first["threads"]
         .as_array()
         .unwrap()
