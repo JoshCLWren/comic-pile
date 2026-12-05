@@ -1,3 +1,21 @@
+//! Stale-collection filtered read for the v2 thread list (#5971).
+//!
+//! Split out of `threads.rs` to keep the module within the file-size ratchet.
+//! The stale collection reuses the canonical Option E eligibility projection
+//! (never the stored `is_blocked` flag) and keyset-paginates on
+//! `last_activity_at ASC NULLS FIRST, id` so the page is stable while readers
+//! page through it.
+
+use super::{bad_request, ListName, PageRow, Param, ReadingProjection};
+use crate::{
+    auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState, ThreadListResponse,
+};
+use axum::Json;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct StaleCursor {
     sort: String,
