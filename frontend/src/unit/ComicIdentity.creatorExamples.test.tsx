@@ -213,4 +213,73 @@ describe('ComicIdentity on-demand creator examples and collaboration (issue #599
     expect(screen.getByText(/4 shared rated issues/)).toBeInTheDocument()
     expect(screen.queryByText('Writer One + Other')).not.toBeInTheDocument()
   })
+
+  it('omits collaboration instead of claiming an unsupported association below the minimum sample', async () => {
+    const user = userEvent.setup()
+    getIntelligence.mockResolvedValue(baseIntelligence({
+      creators: [
+        { creator_id: 900, name: 'Writer One', roles: ['writer'] },
+        { creator_id: 901, name: 'Artist Two', roles: ['artist'] },
+      ],
+    }))
+    getSummaries.mockResolvedValue(summariesResponse({
+      'creator:900': { display_name: 'Writer One', average_rating: 4.0, ratings_count: 1, upcoming_count: 0 },
+      'creator:901': { display_name: 'Artist Two', average_rating: 3.5, ratings_count: 1, upcoming_count: 0 },
+    }))
+    // SAFETY: the chemistry fixture supplies the ranked-pair fields the collaboration panel reads; the team-chemistry response's other collections are not exercised by this test.
+    getChemistry.mockResolvedValue({
+      pairs: [
+        {
+          // Only one shared rated issue: below the existing minimum shared
+          // sample, so the panel must not claim a qualifying association.
+          pair_key: 'creator:900|creator:901',
+          creators: [
+            { canonical_creator_key: 'creator:900', display_name: 'Writer One' },
+            { canonical_creator_key: 'creator:901', display_name: 'Artist Two' },
+          ],
+          shared_rated_issue_count: 1,
+          shared_average_rating: 4.0,
+          shared_median_rating: 4.0,
+          shared_rating_distribution: {},
+          shared_series: [],
+          shared_issue_refs: [],
+          max_shared_issue_refs: 10,
+        },
+      ],
+      pairs_total: 1,
+      min_shared_team_sample: 3,
+      max_ranked_pairs: 25,
+      coverage: null,
+    } as never)
+
+    renderComicIdentity()
+    await screen.findByText('Writer One')
+    await user.click(screen.getByRole('button', { name: 'Show collaboration on this issue' }))
+
+    await waitFor(() => expect(getChemistry).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('No qualifying shared rating history for this pairing yet.')).toBeInTheDocument()
+    expect(screen.queryByText('Writer One + Artist Two')).not.toBeInTheDocument()
+    // The primary workflow stays usable while collaboration has no sample.
+    expect(screen.getByText('1 rated')).toBeInTheDocument()
+  })
+
+  it('keeps creator names usable when the example expansion request fails', async () => {
+    const user = userEvent.setup()
+    getIntelligence.mockResolvedValue(baseIntelligence({
+      creators: [{ creator_id: 800, name: 'Top Rated', roles: ['writer'] }],
+    }))
+    getSummaries.mockResolvedValue(summariesResponse({
+      'creator:800': { display_name: 'Top Rated', average_rating: 4.5, ratings_count: 4, upcoming_count: 0 },
+    }))
+    getDetail.mockRejectedValue(new Error('network failure'))
+
+    renderComicIdentity(1)
+    await screen.findByText('Top Rated')
+    await user.click(screen.getByRole('button', { name: 'Show other comics rated by Top Rated' }))
+
+    await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:800', { limit: 1 }))
+    expect(await screen.findByText('Could not load examples.')).toBeInTheDocument()
+    // Summary metrics and the primary workflow remain intact.
+    expect(screen.getByLabelText(/Average rating 4\.5 out of 5 from 4 ratings/)).toBeInTheDocument()
+  })
 })
