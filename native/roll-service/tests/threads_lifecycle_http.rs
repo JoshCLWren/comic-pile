@@ -2880,18 +2880,20 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .collect();
     assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
     let token = first["next_page_token"].as_str().unwrap().to_string();
-    eprintln!("STALE TOKEN: {}", token);
-    eprintln!("TOKEN LEN: {}", token.len());
-    for (i, c) in token.chars().enumerate() {
-        if !c.is_ascii_alphanumeric() && c != '-' && c != '_' {
-            eprintln!("TOKEN CHAR {}: '{}' (U+{:04X})", i, c, c as u32);
-        }
-    }
+    // Use url crate to properly build the URL with query parameters
+    let mut url = url::Url::parse("http://localhost/api/v2/threads").unwrap();
+    url.query_pairs_mut()
+        .append_pair("collection", "stale")
+        .append_pair("days", "30")
+        .append_pair("order_by", "created")
+        .append_pair("page_size", "1")
+        .append_pair("page_token", &token);
+    let path = url.path().to_string() + "?" + url.query().unwrap_or("");
 
     let (status, second) = call(
         &ctx,
         "GET",
-        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1&page_token={token}"),
+        &path,
         None,
     )
     .await;
