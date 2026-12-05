@@ -501,7 +501,6 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
-    // Ownership may be unavailable; the shared source stays readable anyway.
     mockPreview.mockRejectedValue(new Error('ownership unavailable'))
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
