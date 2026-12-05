@@ -1243,19 +1243,11 @@ export async function invalidateRollBootstrap(client: QueryClient): Promise<void
  */
 /** Refresh Roll reads after the persistent tag constraint changes (#5962). */
 export async function invalidateAfterRollTagFilterUpdate(client: QueryClient): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
-  ])
+  const rollKeys = [queryKeys.roll.tagFilters(), queryKeys.roll.eligibleIssueIdsAll(), queryKeys.roll.issueCardsAll()]
+  await Promise.all([client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }), ...rollKeys.map((queryKey) => client.invalidateQueries({ queryKey }))])
 }
-
 export async function invalidateAfterTagMutation(client: QueryClient): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.tags.all }),
-    invalidateAfterRollTagFilterUpdate(client),
-  ])
+  await Promise.all([client.invalidateQueries({ queryKey: queryKeys.tags.all }), invalidateAfterRollTagFilterUpdate(client)])
 }
 
 interface ReadingEligibilityInvalidationOptions {
