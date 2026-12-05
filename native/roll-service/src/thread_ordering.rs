@@ -14,9 +14,6 @@
 //! * `GET  /api/v1/threads/{thread_id}/issues:validateOrder`
 //! * `GET  /api/v1/threads/{thread_id}/reading-orders`
 //!
-//! The canonical v2 `GET /api/v2/threads/{thread_id}/connections` read exposes
-//! the same owner-scoped related-thread derivation for browser callers (#5977).
-//!
 //! All six are reads (the two `getBlockingInfo` POSTs are idempotent
 //! queries), so there are no transactions or side effects to preserve; each
 //! handler is owner-scoped on every statement.
@@ -886,19 +883,6 @@ pub async fn get_thread_connected_threads(
     }))
 }
 
-/// Serve `GET /api/v2/threads/{thread_id}/connections`.
-///
-/// Canonical AIP-122 spelling of the retained v1 alias above. It delegates to
-/// the same owner-scoped derivation, so the response keeps the frozen
-/// relationship direction, dependency id, issue number and circularity fields.
-pub async fn get_thread_connections_v2(
-    state: State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<ThreadConnectedResponse>, ApiError> {
-    get_thread_connected_threads(state, user, thread_id).await
-}
-
 // ---------------------------------------------------------------------------
 // Reading orders containing a thread
 // ---------------------------------------------------------------------------
@@ -1039,25 +1023,6 @@ pub async fn get_thread_reading_orders_v2(
 )]
 #[allow(dead_code)]
 pub fn thread_reading_orders_v2_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/connections",
-    operation_id = "list_thread_connections",
-    tag = "dependencies",
-    description = "List the authenticated reader's related threads derived from reader-authored issue dependencies, with relationship type, dependency id, issue number and circularity. A foreign or unknown thread is a 404.",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Related threads connected through dependencies", body = ThreadConnectedResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn thread_connections_v2_documentation() {}
 
 // ---------------------------------------------------------------------------
 // OpenAPI documentation

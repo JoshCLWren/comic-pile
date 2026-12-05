@@ -38,7 +38,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5977: canonical AIP-122 spelling of the related-thread read.
         .route(
             "/api/v2/threads/{thread_id}/connections",
-            get(thread_ordering::get_thread_connections_v2),
+            get(threads_v2::get_thread_connections_v2),
         )
 }
 

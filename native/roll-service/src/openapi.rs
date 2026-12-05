@@ -42,8 +42,6 @@ use utoipa::OpenApi;
         // same-path contract only and must not be published here.
         crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
         crate::thread_ordering::thread_reading_orders_v2_documentation,
-        // #5977: canonical AIP-122 related-thread collection read.
-        crate::thread_ordering::thread_connections_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
@@ -296,9 +294,6 @@ use utoipa::OpenApi;
         crate::thread_ordering::ThreadReadingOrdersResponse,
         crate::thread_ordering::ReadingOrderResponse,
         crate::thread_ordering::ReadingOrderItemResponse,
-        // #5977: the related-thread read keeps the frozen connection DTOs.
-        crate::thread_ordering::ThreadConnectedResponse,
-        crate::thread_ordering::ConnectedThreadInfo,
         crate::continuity_plans::ReleaseSourceCreate,
         crate::continuity_plans::ReleaseSourceUpdate,
         crate::continuity_plans::ReleaseSourceResponse,
@@ -627,30 +622,6 @@ mod tests {
             doc["paths"]["/api/v2/continuity-plans/{plan_id}/reading-orders/project"]["post"]
                 .is_object(),
             "durable v2 projection commit must stay registered"
-        );
-    }
-
-    /// #5977: the canonical related-thread read is an AIP-122 nested
-    /// collection on the Thread resource. It publishes the frozen connection
-    /// DTOs in the v2 contract, while the retained v1 alias stays out.
-    #[test]
-    fn thread_connections_v2_is_in_v2_contract() {
-        let doc = document();
-        let connections = &doc["paths"]["/api/v2/threads/{thread_id}/connections"]["get"];
-        assert_eq!(connections["operationId"], "list_thread_connections");
-        assert_eq!(
-            connections["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ThreadConnectedResponse"
-        );
-        for schema in ["ThreadConnectedResponse", "ConnectedThreadInfo"] {
-            assert!(
-                doc["components"]["schemas"][schema].is_object(),
-                "missing {schema} in v2 contract"
-            );
-        }
-        assert!(
-            doc["paths"]["/api/v1/threads/{thread_id}/connected"].is_null(),
-            "the retained v1 alias must not be published in the canonical v2 contract"
         );
     }
 

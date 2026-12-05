@@ -212,25 +212,6 @@ mod tests {
         }
     }
 
-    /// #5977: the canonical v2 related-thread collection read keeps the same
-    /// connection schema in the generated same-path client contract while the
-    /// retained v1 alias remains published.
-    #[test]
-    fn same_path_contract_documents_the_canonical_connections_read() {
-        let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
-        let paths = document["paths"].as_object().expect("paths");
-        let operation = &paths["/api/v2/threads/{thread_id}/connections"]["get"];
-        assert_eq!(operation["operationId"], "list_thread_connections");
-        assert_eq!(
-            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ThreadConnectedResponse"
-        );
-        assert!(
-            paths["/api/v1/threads/{thread_id}/connected"]["get"].is_object(),
-            "the retained v1 connected alias must stay published"
-        );
-    }
-
     /// Every issue-identity / CBL-adoption operation routed to native Rust
     /// must keep its wire contract in the same-path document so the generated
     /// TypeScript client does not lose those methods when the Python handlers
