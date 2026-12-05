@@ -278,7 +278,7 @@ fn candidate_item(row: &tokio_postgres::Row) -> Result<(i32, BootstrapRollableIt
         .and_then(|v| v.get("name"))
         .or_else(|| meta.get("volume_name"))
         .and_then(Value::as_str);
-    let cover = crate::cover_source::extract_cover_source(&meta)
+    let cover = crate::issue_handler::extract_cover_source(&meta)
         .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
         .filter(|s| !s.split('/').nth(2).unwrap_or("").contains('@'));
     let source = if canonical_id.is_some() && mapping_status.as_deref() == Some("confirmed") {
@@ -416,7 +416,7 @@ async fn latest_session_read(
             .as_deref()
             .and_then(|source| serde_json::from_str(source).ok())
             .unwrap_or(Value::Null);
-        let cover_url = crate::cover_source::extract_cover_source(&metadata)
+        let cover_url = crate::issue_handler::extract_cover_source(&metadata)
             .filter(|source| source.starts_with("https://") || source.starts_with("http://"))
             .filter(|source| !source.split('/').nth(2).unwrap_or("").contains('@'));
         Ok(BootstrapLastRead {
