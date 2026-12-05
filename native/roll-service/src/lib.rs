@@ -97,9 +97,6 @@ pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod taste_discoveries;
-/// Test scaffolding for unit and integration tests; not `#[cfg(test)]` because
-/// integration tests link the library without that cfg.
-pub mod test_support;
 pub mod thread_issues;
 pub mod thread_lifecycle;
 pub mod thread_ordering;
