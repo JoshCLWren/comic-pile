@@ -256,12 +256,8 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
     assert_eq!(detail["entries"].as_array().unwrap().len(), 2);
 
     // A personal hold is reader state: a shared edit must preserve it.
-    conn.execute(
-        "UPDATE custom_cbl_entries SET skipped=true WHERE list_id=$1 AND position=1",
-        &[&participation_id],
-    )
-    .await
-    .unwrap();
+    let hold = "UPDATE custom_cbl_entries SET skipped=true WHERE list_id=$1 AND position=1";
+    conn.execute(hold, &[&participation_id]).await.unwrap();
 
     // A shared authored edit propagates to the participation list without
     // touching the reader's read history.
