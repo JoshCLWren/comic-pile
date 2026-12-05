@@ -479,10 +479,10 @@ async fn concurrent_bulk_exclude_and_single_exclude_serialize_consistently() {
                 &state,
                 authed(
                     "POST",
-                    "/api/v2/queue-exclusions",
+                    &format!("/api/v1/threads/{t3}/exclude"),
                     &token,
                     &csrf,
-                    Some(json!({ "thread_ids": [t3] })),
+                    None,
                 ),
             )
             .await
@@ -673,10 +673,10 @@ async fn concurrent_bulk_restore_and_single_restore_serialize_consistently() {
                 &state,
                 authed(
                     "POST",
-                    "/api/v2/queue-exclusions/restore",
+                    &format!("/api/v1/threads/{t1}/restore"),
                     &token,
                     &csrf,
-                    Some(json!({ "thread_ids": [t1] })),
+                    None,
                 ),
             )
             .await

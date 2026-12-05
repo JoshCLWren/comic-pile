@@ -24,7 +24,6 @@ import {
   startRequestLedger,
   waitForRollPageReady,
 } from './helpers'
-import { openRollCandidates } from './rollCandidates'
 
 test.describe('ROLL-001: Roll selection', () => {
   test('die is visible and clickable on the home page', async ({
@@ -57,15 +56,12 @@ test.describe('ROLL-001: Roll selection', () => {
 
     await page.locator('#main-die-3d').click()
 
-    // The die is the only Roll action: an authoritative roll opens its rating
-    // view directly instead of requiring a second click in a retired board.
-    await expect(page.getByTestId('comic-header-title')).toContainText('Rolled Thread', {
-      timeout: 15000,
-    })
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    const pool = page.locator('[data-roll-pool]')
+    await expect(pool).toBeVisible({ timeout: 15000 })
+    await expect(rollPoolThreadByTitle(page, 'Rolled Thread')).toBeVisible()
   })
 
-  test('clicking an eligible candidate opens its issue actions', async ({
+  test('clicking a rolled thread enters the rating view', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -77,14 +73,11 @@ test.describe('ROLL-001: Roll selection', () => {
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    // Selecting an eligible face through the candidate picker opens the shared
-    // issue-action surface without issuing a roll (#6045, #6032). The die roll
-    // remains the only path into the rating view.
-    await openRollCandidates(page)
+    await page.locator('#main-die-3d').click()
+    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
+
     await rollPoolThreadByTitle(page, 'Rating Target Thread').click()
-    const sheet = page.getByTestId('roll-candidate-actions-modal')
-    await expect(sheet).toBeVisible({ timeout: 15000 })
-    await expect(sheet).toContainText('Rating Target Thread')
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('die selector allows choosing different die sizes', async ({

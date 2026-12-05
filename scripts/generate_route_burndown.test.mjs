@@ -272,18 +272,9 @@ test('real custom CBL source retains native reading-list route ownership', () =>
 
 test('real taste and bug-report fragments cannot regress to Python ingress', () => {
   const taste = liveFragment('taste-discoveries');
-  assert.equal(taste.operations.length, 4);
+  assert.equal(taste.operations.length, 2);
   liveOperation(taste, 'GET', '/api/v1/taste/discoveries');
   liveOperation(taste, 'POST', '/api/v1/taste/discoveries/{signal_id}/dismiss');
-  for (const [method, route] of [
-    ['GET', '/api/v2/users/me/tasteDiscoveries'],
-    ['POST', '/api/v2/users/me/tasteDiscoveries/{id}:dismiss'],
-  ]) {
-    const op = liveOperation(taste, method, route);
-    assert.equal(op.runtime, 'native-rust', route);
-    assert.equal(op.status, 'target', route);
-    assert.equal(op.owning_issue, 5717, route);
-  }
   assert.ok(!taste.operations.some(op => op.method === 'OPTIONS'));
   assert.equal(taste.defaults.runtime, 'native-rust');
   for (const op of taste.operations) assert.equal(op.dest, '/api/native_api.rs', op.path);
@@ -291,26 +282,13 @@ test('real taste and bug-report fragments cannot regress to Python ingress', () 
   const bugs = liveFragment('bug-reports');
   assert.deepEqual(
     new Set(bugs.operations.map(op => op.method + ' ' + op.path)),
-    new Set([
-      'POST /api/bug-reports/',
-      'POST /api/v1/bug-reports/',
-      'POST /api/v2/bugReports',
-    ]),
+    new Set(['POST /api/bug-reports/', 'POST /api/v1/bug-reports/']),
   );
   for (const op of bugs.operations) {
     assert.equal(op.dest, '/api/native_api.rs', op.path);
-  }
-  // Retained same-path aliases stay excluded from the live inventory until
-  // production proof allows their retirement (#5718). The canonical v2 Create
-  // is an inventoried native-rust target.
-  for (const op of bugs.operations.filter(op => op.path !== '/api/v2/bugReports')) {
     assert.equal(op.exclude_from_inventory, true, op.path);
     assert.equal(op.owning_issue, 4852, op.path);
   }
-  const v2 = liveOperation(bugs, 'POST', '/api/v2/bugReports');
-  assert.equal(v2.runtime, 'native-rust');
-  assert.equal(v2.status, 'target');
-  assert.equal(v2.owning_issue, 5718);
 });
 
 test('real session and undo fragments retain native-only supported operations', () => {

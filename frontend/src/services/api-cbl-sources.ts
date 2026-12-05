@@ -1,11 +1,4 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import {
-  CBL_OCCURRENCES_PATH,
-  CBL_SOURCES_PATH,
-  encodeSourcePageToken,
-  sourceFilter,
-  type SourceBrowseParams,
-} from './cblSourcesQuery'
 import type { ContinuityPlan } from './api-continuity-plans'
 
 export interface CBLSourceListDiscoveryItem {
@@ -347,50 +340,33 @@ export function createCblSourcesApi(client: HttpClient) {
     return payload
   }
   return {
-    /**
-     * Discover shared sources for the Add-material picker. The canonical List
-     * collection returns a bounded page; callers receive only its items so the
-     * existing picker contract stays an array.
-     */
-    discover: async (query: string, limit = 25) => {
-      const page = await client.get<CBLCatalogBrowsePage>(CBL_SOURCES_PATH, {
-        params: {
-          filter: query.trim() ? `q:${query.trim()}` : 'all',
-          order_by: 'name',
-          page_size: limit,
-        },
-      })
-      // SAFETY: `CBLCatalogListItem` is a structural alias of
-      // `CBLSourceListDiscoveryItem`, so the List `items` already have the
-      // caller's discovery contract without a cast.
-      return page.items
-    },
+    discover: (query: string, limit = 25) =>
+      client.get<CBLSourceListDiscoveryItem[]>('/v1/issue-identity/cbl-sources', {
+        params: { q: query, limit },
+      }),
     /**
      * Read one page of the shared CBL catalog.
      *
      * A blank query browses the immediate contents of `folder` (root when
      * omitted). A non-blank query searches names and source paths across the
-     * whole catalog, ignoring folder scope. The one-based browser position is
-     * carried as an opaque `page_token`; the API bounds pages at 100 items and
-     * `total`/`total_pages` still describe the whole matching set.
+     * whole catalog, ignoring folder scope. Pages are one-based and bounded by
+     * the API at 100 items, while `total` and `total_pages` describe the whole
+     * matching set so the browser can page beyond the first 100 sources.
      */
     browse: (options: { folder?: string; query?: string; page?: number; pageSize?: number }) => {
-      const page = options.page ?? 1
-      const pageSize = options.pageSize ?? 50
-      const filter = sourceFilter(options)
-      const params: SourceBrowseParams = {
-        filter,
-        order_by: 'name',
-        page_size: pageSize,
-      }
-      if (page > 1) {
-        params.page_token = encodeSourcePageToken(page, filter, 'name', pageSize)
-      }
-      return client.get<CBLCatalogBrowsePage>(CBL_SOURCES_PATH, { params })
+      const query = options.query?.trim()
+      return client.get<CBLCatalogBrowsePage>('/v1/issue-identity/cbl-sources/browse', {
+        params: {
+          folder: options.folder ?? '',
+          q: query ? query : undefined,
+          page: options.page ?? 1,
+          page_size: options.pageSize,
+        },
+      })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
     detail: (listId: number, options?: { offset?: number; limit?: number }) =>
-      client.get<CBLSourceListDetail>(`${CBL_SOURCES_PATH}/${listId}`, {
+      client.get<CBLSourceListDetail>(`/v1/issue-identity/cbl-sources/${listId}`, {
         params: options,
       }),
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
@@ -398,12 +374,10 @@ export function createCblSourcesApi(client: HttpClient) {
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
     ) =>
-      client.get<CBLComicvineOccurrencePage>(CBL_OCCURRENCES_PATH, {
-        params: {
-          filter: `comicvine_issue_id:${comicvineIssueId}`,
-          ...options,
-        },
-      }),
+      client.get<CBLComicvineOccurrencePage>(
+        `/v1/issue-identity/cbl-sources/by-comicvine-issue/${encodeURIComponent(comicvineIssueId)}`,
+        { params: options },
+      ),
     /** Rank shared sources by distinct coverage and relative order. */
     compare: (comicvineIssueIds: string[], limit = 50) =>
       client.post<CBLSourceComparisonResponse>(

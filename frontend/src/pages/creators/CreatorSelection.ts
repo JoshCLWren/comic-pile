@@ -53,13 +53,6 @@ export function useCreatorSelection(items: readonly CreatorListItem[]) {
     () => parseSelectionKeys(searchParams.get('keys')),
     [searchParams],
   )
-  // Canonical, validated keys from the URL (including off-page selections).
-  // Detail links carry this string so returning from a creator page restores
-  // the exact URL-backed comparison selection instead of dropping it.
-  const selectionParam = useMemo(
-    () => Array.from(parsedSelectionKeys).join(','),
-    [parsedSelectionKeys],
-  )
 
   const selectedKeys = useMemo(() => {
     const visible = new Set(items.map((item) => item.canonical_creator_key))
@@ -109,5 +102,5 @@ export function useCreatorSelection(items: readonly CreatorListItem[]) {
 
   const clear = useCallback(() => updateSelectionUrl(new Set()), [updateSelectionUrl])
 
-  return { selectedKeys, selectionParam, selectionCount, canCompare, toggle, compare, clear }
+  return { selectedKeys, selectionCount, canCompare, toggle, compare, clear }
 }

@@ -10,19 +10,6 @@ import { createHttpClientStub } from './httpClientStub'
 const client = createHttpClientStub()
 const cblSourcesApi = createCblSourcesApi(client)
 
-/** The canonical catalog List query emitted by `browse`. */
-interface BrowseParams {
-  filter: string
-  order_by: string
-  page_size: number
-  page_token?: string
-}
-
-/** One GET call recorded by the transport stub for a catalog browse. */
-interface BrowseRequestConfig {
-  params: BrowseParams
-}
-
 function entry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionPreviewEntry {
   return {
     cbl_position: 1,
@@ -81,106 +68,6 @@ const reviewedPreview = {
     }),
   ],
 } as CBLAdoptionPreview
-
-describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
-  beforeEach(() => {
-    client.get.mockReset()
-  })
-
-  it('discovers sources through the canonical List collection and unwraps items', async () => {
-    const items = [
-      {
-        id: 7,
-        name: 'JLI',
-        source_path: 'DC/JLI/JLI.cbl',
-        source_repository: 'JoshCLWren/CBL-ReadingLists',
-        declared_issue_count: 10,
-        content_hash: 'h-jli',
-        revision_sha: 'rev-1',
-      },
-    ]
-    client.get.mockResolvedValue({ items, total: 1, catalog_total: 1 })
-
-    await expect(cblSourcesApi.discover('  JLI  ', 10)).resolves.toEqual(items)
-    expect(client.get).toHaveBeenCalledWith('/v2/cblSources', {
-      params: { filter: 'q:JLI', order_by: 'name', page_size: 10 },
-    })
-  })
-
-  it('uses the whole-catalog filter for an empty discovery term', async () => {
-    client.get.mockResolvedValue({ items: [], total: 0 })
-
-    await cblSourcesApi.discover('   ')
-    expect(client.get).toHaveBeenCalledWith('/v2/cblSources', {
-      params: { filter: 'all', order_by: 'name', page_size: 25 },
-    })
-  })
-
-  it('encodes folder browse positions as opaque page tokens, never a page parameter', async () => {
-    client.get.mockResolvedValue({ items: [], folders: [], total: 0 })
-
-    await cblSourcesApi.browse({ folder: 'DC/Marvel', page: 3, pageSize: 25 })
-    // SAFETY: `browse` makes exactly one GET whose config is a BrowseRequestConfig.
-    const [path, config] = client.get.mock.calls[0] as [string, BrowseRequestConfig]
-    expect(path).toBe('/v2/cblSources')
-    expect(config.params.filter).toBe('folder:DC/Marvel')
-    expect(config.params.order_by).toBe('name')
-    expect(config.params.page_size).toBe(25)
-    expect('page' in config.params).toBe(false)
-    const token = String(config.params.page_token)
-    expect(token).not.toContain('=')
-    expect(atob(token)).toBe(JSON.stringify({ p: 3, f: 'folder:DC/Marvel', o: 'name', s: 25 }))
-  })
-
-  it('canonicalizes the root folder so page 2 tokens match the server filter', async () => {
-    client.get.mockResolvedValue({ items: [], folders: [], total: 0 })
-
-    await cblSourcesApi.browse({ page: 2, pageSize: 25 })
-    // SAFETY: `browse` makes exactly one GET whose config is a BrowseRequestConfig.
-    const [, config] = client.get.mock.calls[0] as [string, BrowseRequestConfig]
-    expect(config.params.filter).toBe('folder:')
-    const token = String(config.params.page_token)
-    expect(JSON.parse(atob(token))).toEqual({ p: 2, f: 'folder:', o: 'name', s: 25 })
-  })
-
-  it('turns a search query into a catalog-wide filter and ignores folder scope', async () => {
-    client.get.mockResolvedValue({ items: [], folders: [], total: 0 })
-
-    await cblSourcesApi.browse({ folder: 'DC', query: '  Secret Wars ', page: 1 })
-    // SAFETY: `browse` makes exactly one GET whose config is a BrowseRequestConfig.
-    const [, config] = client.get.mock.calls[0] as [string, BrowseRequestConfig]
-    expect(config.params.filter).toBe('q:Secret Wars')
-    expect(config.params.page_token).toBeUndefined()
-  })
-
-  it('encodes non-ASCII search filters as UTF-8 bytes in the opaque token', async () => {
-    client.get.mockResolvedValue({ items: [], folders: [], total: 0 })
-
-    await cblSourcesApi.browse({ query: 'Café', page: 2, pageSize: 25 })
-    // SAFETY: `browse` makes exactly one GET whose config is a BrowseRequestConfig.
-    const [, config] = client.get.mock.calls[0] as [string, BrowseRequestConfig]
-    expect(config.params.filter).toBe('q:Café')
-    const token = String(config.params.page_token)
-    const bytes = Uint8Array.from(atob(token), (char) => char.charCodeAt(0))
-    expect(new TextDecoder().decode(bytes)).toBe(
-      JSON.stringify({ p: 2, f: 'q:Café', o: 'name', s: 25 }),
-    )
-  })
-
-  it('reads detail and exact occurrences from the canonical v2 resources', async () => {
-    client.get.mockResolvedValue({ id: 42 })
-    await cblSourcesApi.detail(42, { offset: 10, limit: 100 })
-    expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42', {
-      params: { offset: 10, limit: 100 },
-    })
-
-    client.get.mockResolvedValue({ occurrences: [] })
-    await cblSourcesApi.findByComicvineIssue('4000-123', { limit: 25 })
-    expect(client.get).toHaveBeenCalledWith('/v2/cblOccurrences', {
-      params: { filter: 'comicvine_issue_id:4000-123', limit: 25 },
-    })
-  })
-})
 
 describe('cblSourcesApi.commit', () => {
   beforeEach(() => {

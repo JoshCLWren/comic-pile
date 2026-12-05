@@ -257,11 +257,9 @@ async fn card(
 ) -> Result<IssueCard, ApiError> {
     // This is the mutated single owned card; the batch path below uses the
     // same fields and mapping precedence for every visible issue group.
-    let cover = crate::issue_cover::cover_sql("x.metadata_json");
     let row = tx
         .query_one(
-            &format!(
-                "SELECT i.id, i.thread_id, t.title, i.issue_number,
+            "SELECT i.id, i.thread_id, t.title, i.issue_number,
                 NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias,
                 i.status,
                 to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
@@ -279,10 +277,35 @@ async fn card(
                  CASE WHEN m.status='confirmed' THEN
                      NULLIF(BTRIM(COALESCE(
                          x.metadata_json->>'issue_number',
-                         x.metadata_json#>>'{{raw_provider_payload,issue_number}}'
+                         x.metadata_json#>>'{raw_provider_payload,issue_number}'
                      )), '')
                  ELSE NULL END AS provider_issue_number,
-                 CASE WHEN m.status='confirmed' THEN {cover}
+                 CASE WHEN m.status='confirmed' THEN
+                     COALESCE(
+                         NULLIF(BTRIM(x.metadata_json->>'image_url'), ''),
+                         NULLIF(BTRIM(x.metadata_json->>'primary_image'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,original_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,super_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,screen_large_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,medium_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,screen_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,small_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,thumb_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,tiny_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,icon_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,original_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,super_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,screen_large_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,medium_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,screen_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,small_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,thumb_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,tiny_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,icon_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,primary_image}'), ''),
+                         NULLIF(BTRIM(x.metadata_json->>'cover_image_url'), '')
+                     )
                  ELSE NULL END AS cover_url
              FROM issue_external_identity_mappings m
              JOIN external_identities x ON x.id=m.external_identity_id
@@ -293,8 +316,7 @@ async fn card(
                       m.updated_at DESC, m.id DESC
              LIMIT 1
          ) mapping ON true
-         WHERE i.id=$1 AND t.user_id=$2"
-            ),
+         WHERE i.id=$1 AND t.user_id=$2",
             &[&issue_id, &user.id()],
         )
         .await
@@ -316,11 +338,9 @@ pub(crate) async fn cards(
             requested.push(*issue_id);
         }
     }
-    let cover = crate::issue_cover::cover_sql("x.metadata_json");
     let rows = connection
         .query(
-            &format!(
-                "SELECT i.id, i.thread_id, t.title, i.issue_number,
+            "SELECT i.id, i.thread_id, t.title, i.issue_number,
                 NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias,
                 i.status,
                 to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
@@ -338,10 +358,35 @@ pub(crate) async fn cards(
                  CASE WHEN m.status='confirmed' THEN
                      NULLIF(BTRIM(COALESCE(
                          x.metadata_json->>'issue_number',
-                         x.metadata_json#>>'{{raw_provider_payload,issue_number}}'
+                         x.metadata_json#>>'{raw_provider_payload,issue_number}'
                      )), '')
                  ELSE NULL END AS provider_issue_number,
-                 CASE WHEN m.status='confirmed' THEN {cover}
+                 CASE WHEN m.status='confirmed' THEN
+                     COALESCE(
+                         NULLIF(BTRIM(x.metadata_json->>'image_url'), ''),
+                         NULLIF(BTRIM(x.metadata_json->>'primary_image'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,original_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,super_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,screen_large_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,medium_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,screen_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,small_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,thumb_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,tiny_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{image,icon_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,original_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,super_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,screen_large_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,medium_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,screen_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,small_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,thumb_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,tiny_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image,icon_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,image_url}'), ''),
+                         NULLIF(BTRIM(x.metadata_json#>>'{raw_provider_payload,primary_image}'), ''),
+                         NULLIF(BTRIM(x.metadata_json->>'cover_image_url'), '')
+                     )
                  ELSE NULL END AS cover_url
              FROM issue_external_identity_mappings m
              JOIN external_identities x ON x.id=m.external_identity_id
@@ -352,8 +397,7 @@ pub(crate) async fn cards(
                       m.updated_at DESC, m.id DESC
              LIMIT 1
          ) mapping ON true
-         WHERE t.user_id=$1 AND i.id=ANY($2::int[])"
-            ),
+         WHERE t.user_id=$1 AND i.id=ANY($2::int[])",
             &[&user.id(), &requested],
         )
         .await

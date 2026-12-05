@@ -13,7 +13,7 @@ import type {
   MetadataRefreshResponse,
 } from '../services/api-comicvine'
 import { test } from './fixtures'
-import { createThread, gotoRollPage } from './helpers'
+import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 
@@ -119,6 +119,8 @@ async function openUnhydratedComicIdentity(
 
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
+  await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 20000 })
+  await rollPoolThreadByTitle(page, title).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
   await expect.poll(() => refreshCalls.count).toBe(1)
 }

@@ -58,11 +58,32 @@ The hook will block commits containing `# type: ignore`, `# noqa`, `# ruff: igno
 To test the shared lint checks manually: `make githook` or `bash scripts/lint.sh`.
 Run `ruff check .` and `ty check --error-on-warning` separately for Python changes.
 
-## Never skip tests
+## 🚫 CORE PRINCIPLE: NEVER SKIP TESTS
 
-Fix the test or the code that breaks it. Never skip, disable, weaken, or bypass a
-test or hook (`--no-verify`), and never suppress a lint. Add a regression test
-for every bug you fix.
+**⚠️ THIS IS THE MOST IMPORTANT RULE IN THIS PROJECT.**
+
+**TESTS MUST NEVER BE SKIPPED - EVER.**
+
+When a test fails:
+1. ✅ Fix the test
+2. ✅ Fix the code that breaks the test
+3. ✅ Investigate root cause
+4. ❌ **NEVER skip the test**
+
+**This applies to:**
+- All automated tests (unit, integration, E2E)
+- All contributors (human and AI)
+- All situations (no exceptions)
+
+**Consequences of skipping tests:**
+- Broken code gets merged
+- Technical debt accumulates
+- Confidence in the test suite is lost
+- Other developers waste time debugging
+
+**If you're tempted to use `--no-verify`, skip a test, or disable a check, DON'T.**
+
+Fix the problem instead.
 
 ## Development workflow
 
@@ -143,19 +164,20 @@ make migrate  # or: cargo run --locked -p comicpile-migrate -- up
 
 ## Code quality standards
 
-`python3 scripts/agent_check.py` selects and runs the gates for the files you
-changed (`--dry-run` prints them). It covers the full-repo Ruff/ty pair,
-`scripts/lint.sh`, Rust format/Clippy and the frontend lint/typecheck/build.
-Beyond what the checks enforce:
-
-- Use specific types instead of `Any` in type annotations.
-- Run focused tests for changed logic: `cargo test -p comicpile-roll-service
-  <filter>`, `pnpm --filter frontend exec vitest run <file>`, or
-  `uv run python -m pytest tests/test_<name>.py`.
-- Add a regression test for every bug fix; fix the code and the test together.
+- Run linting after each change:
+  - `ruff check .` and `ty check --error-on-warning` for Python tooling
+  - `bash scripts/lint.sh` for the other repository static checks
+  - `pnpm --filter frontend run lint && pnpm --filter frontend run typecheck` (TypeScript)
+- Use specific types instead of `Any` in type annotations (ruff ANN401 rule)
+- Run focused tests when you touch logic or input handling:
+  - `cargo test -p comicpile-roll-service <filter>` (Rust API)
+  - `pnpm --filter frontend exec vitest run <file>` (frontend)
+  - `uv run python -m pytest tests/test_<name>.py` (repository tooling)
+- Always write a regression test when fixing a bug.
+- If you break something while fixing it, fix both in the same PR.
 - Do not check in sample data or proprietary content.
-- Do not narrate code with comments; prefer clear code and commit messages.
-
+- Do not use in-line comments to disable linting or type checks.
+- Do not narrate your code with comments; prefer clear code and commit messages.
 
 ### Source file size limit
 

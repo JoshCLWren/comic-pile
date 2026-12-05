@@ -18,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
 
-use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
     auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
 };
@@ -36,7 +35,7 @@ const MAX_SEARCH_LENGTH: usize = 200;
 /// Python `Query(ge=1, le=100)` for the discovery list limit.
 const MAX_DISCOVERY_LIMIT: i64 = 100;
 /// Python `Query(ge=1, le=2000)` for the source-list entry limit.
-pub(crate) const MAX_ENTRIES_LIMIT: i64 = 2000;
+const MAX_ENTRIES_LIMIT: i64 = 2000;
 /// Python `Query(ge=1, le=200)` for Comic Vine occurrence limits.
 const MAX_OCCURRENCE_LIMIT: i64 = 200;
 /// Python `Path(max_length=100)` for the Comic Vine issue ID.
@@ -271,7 +270,7 @@ fn is_filesystem_location(value: &str) -> bool {
     value.starts_with('/') || value.starts_with("file:") || value.starts_with("mnt/")
 }
 
-pub(crate) fn public_cbl_repository(repository: &str) -> String {
+fn public_cbl_repository(repository: &str) -> String {
     let normalized = repository.trim().replace('\\', "/");
     if !is_filesystem_location(&normalized) {
         return repository.to_string();
@@ -284,7 +283,7 @@ pub(crate) fn public_cbl_repository(repository: &str) -> String {
     PUBLIC_REPOSITORY_FALLBACK.to_string()
 }
 
-pub(crate) fn public_cbl_source_path(source_path: &str) -> String {
+fn public_cbl_source_path(source_path: &str) -> String {
     let normalized = source_path.trim().replace('\\', "/");
     if normalized.is_empty() {
         return source_path.to_string();
@@ -309,7 +308,7 @@ pub(crate) fn public_cbl_source_path(source_path: &str) -> String {
     source_path.to_string()
 }
 
-pub(crate) fn public_cbl_source_ref(repository: &str, source_path: &str) -> String {
+fn public_cbl_source_ref(repository: &str, source_path: &str) -> String {
     format!(
         "{}:{}",
         public_cbl_repository(repository),
@@ -430,9 +429,109 @@ pub async fn get_cbl_source_list(
     };
 
     let pool = checkout(&state).await?;
-    Ok(Json(
-        load_cbl_source_detail(&pool, list_id, offset, limit).await?,
-    ))
+    let list_row = pool
+        .run_query_opt(
+            r#"
+        SELECT csl.id, csl.name, csl.source_path, cs.repository,
+               csl.declared_issue_count, csl.content_hash, csl.revision_sha
+        FROM cbl_source_lists csl
+        JOIN cbl_sources cs ON cs.id = csl.source_id
+        WHERE csl.id = $1 AND csl.active = true
+        "#,
+            &[&list_id],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "CBL source list load failed"
+            );
+            ApiError::Internal("CBL source list load failed".to_string())
+        })?
+        .ok_or_else(|| ApiError::NotFound("CBL source list not found".to_string()))?;
+
+    let id: i32 = list_row.get(0);
+    let name: String = list_row.get(1);
+    let raw_source_path: String = list_row.get(2);
+    let repository: String = list_row.get(3);
+    let declared_issue_count: Option<i32> = list_row.get(4);
+    let content_hash: String = list_row.get(5);
+    let revision_sha: String = list_row.get(6);
+
+    let source_path = public_cbl_source_path(&raw_source_path);
+    let source_repository = public_cbl_repository(&repository);
+    let source_ref = public_cbl_source_ref(&repository, &raw_source_path);
+
+    let entries_rows = pool
+        .run_query(
+            r#"
+        SELECT cse.position, cse.series_name, cse.issue_number,
+               cse.volume_year, cse.publication_year,
+               ei.external_id, ev.external_id
+        FROM cbl_source_entries cse
+        LEFT JOIN external_identities ei
+               ON ei.id = cse.external_issue_identity_id
+              AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+        LEFT JOIN external_identities ev
+               ON ev.id = cse.external_series_identity_id
+              AND ev.provider = 'comicvine' AND ev.entity_type = 'series'
+        WHERE cse.list_id = $1
+        ORDER BY cse.position ASC, cse.id ASC
+        LIMIT $2 OFFSET $3
+        "#,
+            &[&list_id, &limit, &offset],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "CBL source entries load failed"
+            );
+            ApiError::Internal("CBL source entries load failed".to_string())
+        })?;
+
+    let entries = entries_rows
+        .into_iter()
+        .map(|row| CblSourceEntryDetail {
+            position: row.get(0),
+            series_name: row.get(1),
+            issue_number: row.get(2),
+            volume_year: row.get(3),
+            publication_year: row.get(4),
+            comicvine_issue_id: row.get(5),
+            comicvine_volume_id: row.get(6),
+        })
+        .collect();
+
+    let total_count: i64 = pool
+        .run_query_one(
+            "SELECT COUNT(*) FROM cbl_source_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "CBL source entries count failed"
+            );
+            ApiError::Internal("CBL source entries count failed".to_string())
+        })?
+        .get(0);
+
+    Ok(Json(CblSourceListDetail {
+        id,
+        name,
+        source_path,
+        source_repository,
+        source_ref,
+        declared_issue_count,
+        content_hash,
+        revision_sha,
+        entries_total: total_count as i32,
+        entries_offset: offset as i32,
+        entries_limit: limit as i32,
+        entries,
+    }))
 }
 
 /// `GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}`
@@ -475,9 +574,99 @@ pub async fn find_cbl_sources_by_comicvine_issue(
     };
 
     let pool = checkout(&state).await?;
-    Ok(Json(
-        load_cbl_comicvine_occurrences(&pool, &normalized_issue_id, offset, limit).await?,
-    ))
+    let rows = pool
+        .run_query(
+            r#"
+        SELECT csl.id, csl.name, csl.source_path, cs.repository, csl.revision_sha,
+               cse.position, cse.series_name, cse.issue_number,
+               cse.volume_year, cse.publication_year, ev.external_id
+        FROM cbl_source_entries cse
+        JOIN cbl_source_lists csl ON csl.id = cse.list_id
+        JOIN cbl_sources cs ON cs.id = csl.source_id
+        LEFT JOIN external_identities ev
+               ON ev.id = cse.external_series_identity_id
+              AND ev.provider = 'comicvine' AND ev.entity_type = 'series'
+        WHERE csl.active = true
+          AND cse.external_issue_identity_id IN (
+              SELECT ei.id FROM external_identities ei
+              WHERE ei.provider = 'comicvine'
+                AND ei.entity_type = 'issue'
+                AND ei.external_id = $1
+          )
+        ORDER BY csl.name ASC, csl.source_path ASC, csl.id ASC,
+                 cse.position ASC, cse.id ASC
+        LIMIT $2 OFFSET $3
+        "#,
+            &[&normalized_issue_id, &limit, &offset],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "CBL comicvine lookup failed"
+            );
+            ApiError::Internal("CBL comicvine lookup failed".to_string())
+        })?;
+
+    let occurrences = rows
+        .into_iter()
+        .map(|row| {
+            let raw_source_path: &str = row.get(2);
+            let repository: &str = row.get(3);
+            CblComicvineOccurrence {
+                list_id: row.get(0),
+                list_name: row.get(1),
+                source_path: public_cbl_source_path(raw_source_path),
+                source_repository: public_cbl_repository(repository),
+                source_ref: public_cbl_source_ref(repository, raw_source_path),
+                revision_sha: row.get(4),
+                position: row.get(5),
+                series_name: row.get(6),
+                issue_number: row.get(7),
+                volume_year: row.get(8),
+                publication_year: row.get(9),
+                comicvine_issue_id: normalized_issue_id.clone(),
+                comicvine_volume_id: row.get(10),
+            }
+        })
+        .collect();
+
+    let totals = pool
+        .run_query_one(
+            r#"
+        SELECT COUNT(cse.id), COUNT(DISTINCT csl.id)
+        FROM cbl_source_entries cse
+        JOIN cbl_source_lists csl ON csl.id = cse.list_id
+        WHERE csl.active = true
+          AND cse.external_issue_identity_id IN (
+              SELECT ei.id FROM external_identities ei
+              WHERE ei.provider = 'comicvine'
+                AND ei.entity_type = 'issue'
+                AND ei.external_id = $1
+          )
+        "#,
+            &[&normalized_issue_id],
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                error_kind = crate::error_kind(&error),
+                "CBL comicvine lookup totals failed"
+            );
+            ApiError::Internal("CBL comicvine lookup totals failed".to_string())
+        })?;
+
+    let occurrences_total: i64 = totals.get(0);
+    let lists_total: i64 = totals.get(1);
+
+    Ok(Json(CblComicvineOccurrencePage {
+        comicvine_issue_id: normalized_issue_id,
+        occurrences_total: occurrences_total as i32,
+        lists_total: lists_total as i32,
+        occurrences_offset: offset as i32,
+        occurrences_limit: limit as i32,
+        occurrences,
+    }))
 }
 
 // ---------------------------------------------------------------------------

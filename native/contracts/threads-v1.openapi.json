@@ -167,6 +167,54 @@
         ]
       }
     },
+    "/api/v1/threads/reactivate": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "description": "Reactivate a completed thread by adding more issues.",
+        "operationId": "reactivate_thread_documentation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reactivated thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Thread is not completed"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/threads/stale": {
       "get": {
         "tags": [
@@ -304,6 +352,106 @@
           },
           "400": {
             "description": "The database refused the deletion"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/threads/{thread_id}/exclude": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "description": "Remove an active thread from the queue without deleting data.",
+        "operationId": "exclude_thread_documentation",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Owned thread identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excluded thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Thread is not active"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/threads/{thread_id}/restore": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "description": "Restore an excluded thread to the queue (or the finished shelf).",
+        "operationId": "restore_thread_documentation",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "Owned thread identifier",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restored thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Thread is not excluded"
           },
           "401": {
             "description": "Not authenticated"
@@ -608,6 +756,24 @@
           }
         }
       },
+      "ReactivateRequest": {
+        "type": "object",
+        "description": "Body of `POST /api/v1/threads/reactivate`.",
+        "required": [
+          "thread_id",
+          "issues_to_add"
+        ],
+        "properties": {
+          "issues_to_add": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "thread_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RollResponse": {
         "type": "object",
         "description": "Response body: the Python `RollResponse` projection for a manual pick.",
@@ -802,17 +968,6 @@
               "null"
             ]
           },
-          "maintenance": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ThreadMaintenanceSummary",
-                "description": "Issue-level unmapped/missing-cover counts and bounded direct-access\nrows for the maintenance browse filters (#6204)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "manual_creator_credits": {},
           "next_unread_issue_number": {
             "type": [
@@ -910,76 +1065,6 @@
             "items": {
               "$ref": "#/components/schemas/ThreadListItem"
             }
-          }
-        }
-      },
-      "ThreadMaintenanceIssue": {
-        "type": "object",
-        "description": "One affected exact issue in a series maintenance summary.",
-        "required": [
-          "issue_id",
-          "issue_number",
-          "status",
-          "has_confirmed_identity"
-        ],
-        "properties": {
-          "cover_image_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "has_confirmed_identity": {
-            "type": "boolean"
-          },
-          "issue_id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        }
-      },
-      "ThreadMaintenanceSummary": {
-        "type": "object",
-        "description": "Per-series issue maintenance counts and bounded direct-access issue rows.",
-        "required": [
-          "unmapped_issue_count",
-          "mapped_missing_cover_count",
-          "missing_cover_issue_count",
-          "affected_issue_count",
-          "affected_issues",
-          "affected_issue_limit_reached"
-        ],
-        "properties": {
-          "affected_issue_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "affected_issue_limit_reached": {
-            "type": "boolean"
-          },
-          "affected_issues": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ThreadMaintenanceIssue"
-            }
-          },
-          "mapped_missing_cover_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "missing_cover_issue_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unmapped_issue_count": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },

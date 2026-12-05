@@ -402,10 +402,10 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
-        .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
-        // #5932: merge typed ThreadResponse before ThreadsApi's raw Value emission.
+        // #5932: merge the typed `ThreadResponse` (array-of-objects
+        // `manual_creator_credits`) before `ThreadsApi`'s raw-`Value` emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
@@ -420,17 +420,16 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
-        // #5711: the six crossover-membership operations are v2-only because
-        // the retired `/api/v1` aliases were unmounted from the live ingress.
+        // #5711: the six crossover-membership operations are v2-only after the
+        // retired `/api/v1` aliases were unmounted. Publish them here so the
+        // generated frontend client stays aligned with the live ingress.
         .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
-        // #5710: canonical v2 reading-order-group collection CRUD only.
-        .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
-        // #5718: canonical AIP-133 Create; v1 is same-path-only.
-        .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
-        // #5717: canonical v2 Taste Bank discovery and verdict resources.
-        .merge_from(crate::taste_discoveries::v2::TasteDiscoveriesV2Api::openapi())
-        .merge_from(crate::preferences::taste_signals_v2::TasteSignalsV2Api::openapi());
-    // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
+        // #5710: canonical v2 reading-order-group collection CRUD; the retired
+        // v1 paths are no longer part of the deployed contract.
+        .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
+    // The aggregate artifact is the deployed v2 runtime contract. The
+    // completed-threads v1 operation has its own same-path contract and must
+    // not expand the v2 inventory.
     openapi
         .paths
         .paths

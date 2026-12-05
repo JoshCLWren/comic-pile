@@ -248,10 +248,10 @@ async function mockApis(page: Page, scenario: Scenario) {
       return json({ access_token: 'issue-6034-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
-    if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
+    if (path.endsWith('/cbl-sources/browse')) return json(CBL_BROWSE)
     if (path.endsWith('/adoption-preview')) return json(cblPreview())
     if (path.endsWith('/reading-graph-preview')) return json(CBL_GRAPH)
-    const cblDetailMatch = path.match(/\/cblSources\/(\d+)$/)
+    const cblDetailMatch = path.match(/\/cbl-sources\/(\d+)$/)
     if (cblDetailMatch) return json(CBL_DETAIL)
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {

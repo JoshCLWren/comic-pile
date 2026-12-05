@@ -12,14 +12,11 @@ at all, and it never changes reader-owned rows.
 ## Endpoint
 
 ```http
-GET /api/v2/cblOccurrences?filter=comicvine_issue_id:{comicvine_issue_id}&limit=50
+GET /api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}?offset=0&limit=50
 ```
 
-The canonical route is an authenticated (any signed-in reader), read-only AIP-122 List over the
-shared catalog. The `filter` accepts the exact Comic Vine issue ID directly or with the
-`comicvine_issue_id:` prefix. `offset` is a zero-based index, `limit` is capped at 200, and the
-response may issue an opaque `next_page_token` for deeper pages. The v1 `by-comicvine-issue` path is
-retained as a native alias only until production proof; no new caller uses it.
+The route is authenticated (any signed-in reader) and read-only. `offset` is a zero-based index and
+`limit` is capped at 200.
 
 ```json
 {
@@ -81,10 +78,9 @@ matching comic gets the same answer as a reader who does not.
 
 ## Layers
 
-The Python router, service and repository were removed (#4843). The canonical v2 read is served by
-native Rust in `native/roll-service/src/cbl_sources_v2.rs`, sharing the provenance-safe query helper
-in `native/roll-service/src/issue_identity.rs`; the helper also serves the retained v1 alias. The
-URL version does not identify the implementation language.
+The Python router, service and repository were removed (#4843); native Rust handlers in
+`native/roll-service/src/issue_identity.rs` serve these retained v1 paths. The URL version
+does not identify the implementation language.
 
 The reverse lookup is a read path. It performs no writes, triggers no GitHub fetch, and does not
 depend on the reading-plan sync, so a lookup never causes per-CBL network work.

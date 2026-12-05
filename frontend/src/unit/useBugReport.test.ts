@@ -39,11 +39,7 @@ describe('useBugReport', () => {
   })
 
   it('should set issueUrl on success', async () => {
-    const mockResponse = {
-      name: 'bugReports/1',
-      id: '1',
-      issue_url: 'https://github.com/test/issues/1',
-    }
+    const mockResponse = { issue_url: 'https://github.com/test/issues/1' }
     createSpy.mockResolvedValue(mockResponse)
 
     const { result } = renderHook(() => useBugReport())
@@ -100,11 +96,7 @@ describe('useBugReport', () => {
   })
 
   it('should include diagnostics and report type in payload when provided', async () => {
-    const mockResponse = {
-      name: 'bugReports/1',
-      id: '1',
-      issue_url: 'https://github.com/test/issues/1',
-    }
+    const mockResponse = { issue_url: 'https://github.com/test/issues/1' }
     createSpy.mockResolvedValue(mockResponse)
 
     const { result } = renderHook(() => useBugReport())
@@ -133,11 +125,7 @@ describe('useBugReport', () => {
   })
 
   it('should not include diagnostics key when null', async () => {
-    const mockResponse = {
-      name: 'bugReports/1',
-      id: '1',
-      issue_url: 'https://github.com/test/issues/1',
-    }
+    const mockResponse = { issue_url: 'https://github.com/test/issues/1' }
     createSpy.mockResolvedValue(mockResponse)
 
     const { result } = renderHook(() => useBugReport())
