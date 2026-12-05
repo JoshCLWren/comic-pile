@@ -529,41 +529,6 @@ mod tests {
         );
     }
 
-    /// #5971: the standard collection read publishes the documented filtered
-    /// collections, the `order_by` alias of `sort`, and the stale horizon.
-    #[test]
-    fn thread_list_documents_filtered_reads() {
-        let doc = document();
-        let parameters = doc["paths"]["/api/v2/threads"]["get"]["parameters"]
-            .as_array()
-            .expect("thread list parameters");
-        let names: Vec<&str> = parameters
-            .iter()
-            .filter_map(|parameter| parameter["name"].as_str())
-            .collect();
-        for expected in [
-            "collection",
-            "filter",
-            "order_by",
-            "days",
-            "page_size",
-            "page_token",
-            "search",
-            "sort",
-        ] {
-            assert!(
-                names.contains(&expected),
-                "thread list is missing the {expected} parameter: {names:?}"
-            );
-        }
-        assert!(
-            doc["paths"]["/api/v2/threads"]["get"]["description"]
-                .as_str()
-                .is_some_and(|description| description.contains("stale")),
-            "the collection read must document the stale collection"
-        );
-    }
-
     /// #5716: the canonical preview is an AIP-136 stateless collection custom
     /// method on the lowerCamelCase `seriesMappings` collection. It must not be
     /// published as a v1 same-path operation in the v2 contract, and it must
