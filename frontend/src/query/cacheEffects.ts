@@ -1241,15 +1241,13 @@ export async function invalidateRollBootstrap(client: QueryClient): Promise<void
  * TanStack Query refetches invalidated active queries — callers must not also
  * call `refetch()` for a key this helper already refreshes.
  */
-export async function invalidateAfterTagMutation(
-  client: QueryClient,
-): Promise<void> {
+export async function invalidateAfterTagMutation(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.tags.all }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }
 
