@@ -411,9 +411,8 @@ impl utoipa::Modify for NativeSecurityAddon {
 
 /// Merge every native v2 domain document into one canonical contract.
 ///
-/// `NativeSurfaceApi` is the base so its info block is retained; the existing
-/// per-domain documents contribute their paths, component schemas and security
-/// scheme. Merge order is deterministic and the surfaces are disjoint.
+/// `NativeSurfaceApi` keeps its info block; each domain document contributes
+/// paths, schemas and security. Merge order is deterministic and disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
         .merge_from(crate::queue::QueueApi::openapi())
@@ -486,9 +485,8 @@ mod tests {
     }
 
     /// The advisory duplicate check is a v2 AIP-136 collection custom method
-    /// (#5705). It must be published with its own operation identity and DTOs,
-    /// separate from both the `GET /api/v2/threads` list/filter contract
-    /// (AIP-132) and the standard AIP-133 Create on the same collection (#5702).
+    /// (#5705) with its own identity and DTOs, separate from the `GET` list/filter
+    /// contract (AIP-132) and the AIP-133 Create on the same collection (#5702).
     #[test]
     fn check_duplicates_custom_method_is_in_v2_contract() {
         let doc = document();
@@ -528,10 +526,9 @@ mod tests {
         );
     }
 
-    /// #5716: the canonical preview is an AIP-136 stateless collection custom
-    /// method on the lowerCamelCase `seriesMappings` collection. It must not be
-    /// published as a v1 same-path operation in the v2 contract, and it must
-    /// share its DTOs with the retained commit so the idempotency token stays
+    /// #5716: the canonical preview is an AIP-136 stateless collection custom method
+    /// on `seriesMappings`. It must not be published as a v1 same-path operation,
+    /// and it shares DTOs with the retained commit so the idempotency token stays
     /// intelligible end to end.
     #[test]
     fn series_mappings_preview_custom_method_is_in_v2_contract() {
@@ -569,11 +566,10 @@ mod tests {
         );
     }
 
-    /// #5715: the canonical projection preview is an AIP-136 custom method on
-    /// the lowerCamelCase `continuityPlans` resource, and the thread collection
-    /// read is an AIP-122 nested collection. Both publish the frozen wire DTOs;
-    /// neither v1 alias leaks into the v2 contract, while the durable v2 commit
-    /// stays registered for the confirmation step.
+    /// #5715: the canonical projection preview is an AIP-136 custom method on the
+    /// lowerCamelCase `continuityPlans` resource; the thread read is an AIP-122 nested
+    /// collection. Both publish the frozen wire DTOs, no v1 alias leaks into the v2
+    /// contract, and the durable v2 commit stays registered for confirmation.
     #[test]
     fn reading_order_v2_operations_are_in_v2_contract() {
         let doc = document();

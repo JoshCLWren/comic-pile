@@ -159,11 +159,9 @@ impl AppState {
         Self::with_recycling(config, RecyclingMethod::Fast)
     }
 
-    /// Test and operator override for the pool recycling method.
-    ///
-    /// Production callers should use [`Self::new`]. Negative-control fixtures may select
-    /// `RecyclingMethod::Fast` with `connection_recovery` disabled so a fault fires on the
-    /// handler's first statement rather than during pool recycling.
+    /// Test and operator override for the pool recycling method. Production callers use
+    /// [`Self::new`]; negative-control fixtures may disable recovery so a fault fires on the
+    /// handler's first statement rather than during recycling.
     pub fn with_recycling(
         config: Config,
         recycling_method: RecyclingMethod,
@@ -284,13 +282,10 @@ pub async fn serve(
 /// Python-compatible JSON detail boundary; never serialize a dependency error.
 ///
 /// Typed error taxonomy: behavior branches (Retry-After, deadlock retry) must
-/// match on variants, never on message text (#4766). Construct with the
-/// most specific variant; `Detail` is the explicit escape hatch for statuses
-/// without a dedicated variant. The detail is owned so per-request validation
-/// and lookup messages never leak memory through `'static` borrows. Static
-/// messages still allocate on the error path, which is bounded by request
-/// volume and always freed when the response is sent; it is cheaper than
-/// leaking every dynamic message for the life of the process.
+/// match on variants, never on message text (#4766). Construct with the most
+/// specific variant; `Detail` covers statuses without one. The detail is owned
+/// so dynamic messages never leak through `'static` borrows, while static
+/// messages allocate only for the request and free with the response.
 #[derive(Debug)]
 pub enum ApiError {
     /// 503 with `Retry-After: 30` and the `database_unavailable` envelope.
