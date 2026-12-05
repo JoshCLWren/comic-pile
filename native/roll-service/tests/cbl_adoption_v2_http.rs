@@ -13,9 +13,14 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
+static NEXT_USER: AtomicUsize = AtomicUsize::new(1);
 
-async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>) {
+struct Reader {
+    token: String,
+    csrf: String,
+}
+
+async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -27,19 +32,38 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
-    let suffix = std::time::SystemTime::now()
+    let reader = create_reader(&state).await;
+    seed(&state).await;
+    (state, reader, guard)
+}
+
+async fn create_reader(state: &Arc<AppState>) -> Reader {
+    let suffix = NEXT_USER.fetch_add(1, Ordering::Relaxed);
+    let username = format!("cbl-adopt-v2-{suffix}");
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
+        &[&username],
+    )
+    .await
+    .unwrap();
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
-        .as_nanos();
-    let username = format!("cbl-adopt-v2-{suffix}");
-    let (status, body) = send(&state, Request::builder().method("POST").uri("/api/v2/auth/register")
-        .header("x-forwarded-for", format!("2001:db8::{:x}", NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(json!({"username": username, "email": format!("{username}@example.com"), "password": "correct-horse-battery"}).to_string())).unwrap()).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    seed(&state).await;
-    (state, token, guard)
+        .as_secs() as i64;
+    let key =
+        jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()).unwrap();
+    let token = jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
+        &json!({"sub": username, "jti": format!("jti-{suffix}"),
+                "type": "access", "exp": now + 3600}),
+        &key,
+    )
+    .unwrap();
+    Reader {
+        token,
+        csrf: format!("csrf-{suffix}"),
+    }
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
@@ -54,21 +78,22 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     )
 }
 
-async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
+async fn get(state: &Arc<AppState>, reader: &Reader, uri: &str) -> (StatusCode, Value) {
     send(
         state,
         Request::builder()
             .method("GET")
             .uri(uri)
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", reader.token))
             .body(Body::empty())
             .unwrap(),
     )
     .await
 }
+
 async fn post_json(
     state: &Arc<AppState>,
-    token: &str,
+    reader: &Reader,
     uri: &str,
     body: Value,
 ) -> (StatusCode, Value) {
@@ -77,8 +102,10 @@ async fn post_json(
         Request::builder()
             .method("POST")
             .uri(uri)
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", reader.token))
             .header(header::CONTENT_TYPE, "application/json")
+            .header("x-csrf-token", &reader.csrf)
+            .header(header::COOKIE, format!("csrf_token={}", reader.csrf))
             .body(Body::from(body.to_string()))
             .unwrap(),
     )
@@ -87,23 +114,28 @@ async fn post_json(
 
 async fn seed(state: &Arc<AppState>) {
     let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(r#"
+    conn.batch_execute(
+        r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
         VALUES (1, 'JoshCLWren/CBL-ReadingLists', 'rev-1', NOW(), NOW(), NOW());
         INSERT INTO cbl_source_lists
-          (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
         VALUES (40, 1, 'DC/Test/Test.cbl', 'Test List', 1, 'h-test', 'rev-test', TRUE, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, NULL, NULL, NOW());
-    "#).await.unwrap();
+        "#,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
 async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
-    let (state, token, _guard) = setup().await;
-    let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
+    let (state, reader, _guard) = setup().await;
+    let (status, preview) = get(&state, &reader, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert_eq!(preview["source"]["source_list_id"], 40);
     assert_eq!(preview["source"]["content_hash"], "h-test");
@@ -111,7 +143,7 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
 
     let (status, plan) = post_json(
         &state,
-        &token,
+        &reader,
         "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
@@ -119,24 +151,14 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
     assert_eq!(status, StatusCode::OK, "{plan}");
     assert_eq!(preview, plan);
 
-    let (status, preview2) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
+    let (status, preview2) = get(&state, &reader, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview2}");
     assert_eq!(preview, preview2);
 
-    // cross-user: different registered reader sees unresolved (no owned issues)
-    let suffix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let other = format!("cbl-other-{suffix}");
-    let (status, body) = send(&state, Request::builder().method("POST").uri("/api/v2/auth/register")
-        .header("x-forwarded-for", format!("2001:db8::{:x}", NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(json!({"username": other, "email": format!("{other}@example.com"), "password": "correct-horse-battery"}).to_string())).unwrap()).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let other_token = body["access_token"].as_str().unwrap();
+    // Cross-user: a different registered reader sees no owned-issue resolutions.
+    let other = create_reader(&state).await;
     let (status, other_preview) =
-        get(&state, other_token, "/api/v2/cblSources/40/adoptionPreview").await;
+        get(&state, &other, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{other_preview}");
     for entry in other_preview["entries"].as_array().unwrap() {
         assert!(
@@ -145,7 +167,7 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
         );
     }
 
-    // read-only: no lists/sessions/exclusions created
+    // Read-only: no lists, reading history, graph rows or exclusions created.
     let conn = state.pool.get().await.unwrap();
     let lists: i64 = conn
         .query_one("SELECT count(*) FROM reading_lists", &[])
@@ -169,10 +191,10 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
 
 #[tokio::test]
 async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
-    let (state, token, _guard) = setup().await;
+    let (state, reader, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
-        &token,
+        &reader,
         "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1]}),
     )
@@ -184,7 +206,7 @@ async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
 
     let (status, body2) = post_json(
         &state,
-        &token,
+        &reader,
         "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1]}),
     )
