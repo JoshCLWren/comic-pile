@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "description": "Executable budget for text agents load before work. Lower caps after each prune; never raise one to land a change. Rules that a check already enforces belong in that check, not in prose.",
+  "files": {
+    "AGENTS.md": {
+      "max_bytes": 20000,
+      "max_lines": 200,
+      "role": "root instructions"
+    },
+    "frontend/AGENTS.md": {
+      "max_bytes": 1000,
+      "max_lines": 22,
+      "role": "scoped instructions"
+    },
+    ".agents/skills/e2e-chromium-regression/SKILL.md": {
+      "max_bytes": 5300,
+      "max_lines": 96,
+      "role": "skill"
+    },
+    ".agents/skills/github-issue-kanban/SKILL.md": {
+      "max_bytes": 8200,
+      "max_lines": 126,
+      "role": "skill"
+    },
+    ".claude/skills/handoff/SKILL.md": {
+      "max_bytes": 3400,
+      "max_lines": 70,
+      "role": "skill"
+    },
+    ".claude/skills/orchestrator/SKILL.md": {
+      "max_bytes": 4300,
+      "max_lines": 82,
+      "role": "skill"
+    },
+    "prompts/agent-next-task.md": {
+      "max_bytes": 3400,
+      "max_lines": 38,
+      "role": "execution prompt"
+    },
+    "prompts/issue-413-dependency-range-fix.md": {
+      "max_bytes": 7000,
+      "max_lines": 145,
+      "role": "execution prompt"
+    },
+    "prompts/issue_gantt.md": {
+      "max_bytes": 3250,
+      "max_lines": 82,
+      "role": "execution prompt"
+    }
+  }
+}

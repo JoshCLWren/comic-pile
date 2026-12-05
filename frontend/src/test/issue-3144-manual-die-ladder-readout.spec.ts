@@ -30,11 +30,11 @@ async function pinDieFromHeader(page: Page, die: number): Promise<void> {
   )
 }
 
-async function openRatingView(page: Page, title: string): Promise<void> {
+async function openRatingView(page: Page): Promise<void> {
+  // #6045: the die roll opens the rating view directly; the retired inline
+  // candidate board is no longer an intermediate step.
   await page.locator('#main-die-3d').click()
-  await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-  await page.getByText(title).first().click()
-  await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
 }
 
 test.describe('Decision card die readout with a pinned die (#3144)', () => {
@@ -64,7 +64,7 @@ test.describe('Decision card die readout with a pinned die (#3144)', () => {
       'true',
     )
 
-    await openRatingView(page, threadTitle)
+    await openRatingView(page)
 
     const card = page.getByTestId('decision-card')
     // #4353 retired the Manual/Auto segments: the live readout shows the
@@ -86,7 +86,7 @@ test.describe('Decision card die readout with a pinned die (#3144)', () => {
     await gotoRollPage(page)
     await waitForRollPageReady(page)
 
-    await openRatingView(page, threadTitle)
+    await openRatingView(page)
 
     const card = page.getByTestId('decision-card')
     await expect(card).toContainText('d6 → d8')

@@ -243,55 +243,6 @@ fn identity_state(confirmed: i64, candidate: i64) -> &'static str {
     }
 }
 
-/// Mirror Python extract_cover_source: trim strings and skip absent, null,
-/// non-string and empty values before falling back through stored image sizes.
-/// URL validation remains separate, so an invalid nonempty source does not
-/// silently select different artwork from a lower-priority field.
-fn extract_cover_source(metadata: &Value) -> Option<&str> {
-    fn nonempty(value: &Value) -> Option<&str> {
-        value.as_str().map(str::trim).filter(|s| !s.is_empty())
-    }
-    let image_keys = [
-        "original_url",
-        "super_url",
-        "screen_large_url",
-        "medium_url",
-        "screen_url",
-        "small_url",
-        "thumb_url",
-        "tiny_url",
-        "icon_url",
-    ];
-    ["image_url", "primary_image"]
-        .iter()
-        .filter_map(|key| metadata.get(key))
-        .find_map(nonempty)
-        .or_else(|| {
-            let image = metadata.get("image")?;
-            image_keys
-                .iter()
-                .filter_map(|key| image.get(key))
-                .find_map(nonempty)
-        })
-        .or_else(|| {
-            let raw = metadata.get("raw_provider_payload")?;
-            let raw_image = raw.get("image");
-            raw_image
-                .and_then(|image| {
-                    image_keys
-                        .iter()
-                        .filter_map(|key| image.get(key))
-                        .find_map(nonempty)
-                })
-                .or_else(|| {
-                    ["image_url", "primary_image"]
-                        .iter()
-                        .filter_map(|key| raw.get(key))
-                        .find_map(nonempty)
-                })
-        })
-}
-
 fn candidate_item(row: &tokio_postgres::Row) -> Result<(i32, BootstrapRollableItem), ApiError> {
     let thread_id: i32 = row.try_get(0).map_err(db::query_error)?;
     let issue_id: i32 = row.try_get(3).map_err(db::query_error)?;
@@ -326,7 +277,7 @@ fn candidate_item(row: &tokio_postgres::Row) -> Result<(i32, BootstrapRollableIt
         .and_then(|v| v.get("name"))
         .or_else(|| meta.get("volume_name"))
         .and_then(Value::as_str);
-    let cover = extract_cover_source(&meta)
+    let cover = crate::issue_cover::cover_from_metadata(&meta)
         .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
         .filter(|s| !s.split('/').nth(2).unwrap_or("").contains('@'));
     let source = if canonical_id.is_some() && mapping_status.as_deref() == Some("confirmed") {
@@ -464,7 +415,7 @@ async fn latest_session_read(
             .as_deref()
             .and_then(|source| serde_json::from_str(source).ok())
             .unwrap_or(Value::Null);
-        let cover_url = extract_cover_source(&metadata)
+        let cover_url = crate::issue_cover::cover_from_metadata(&metadata)
             .filter(|source| source.starts_with("https://") || source.starts_with("http://"))
             .filter(|source| !source.split('/').nth(2).unwrap_or("").contains('@'));
         Ok(BootstrapLastRead {
@@ -1297,72 +1248,6 @@ mod recovery_diagnostic_tests {
         assert_eq!(diagnostics[0]["code"], "cycle_detected");
         assert_eq!(diagnostics[0]["node_id"], 1);
         assert_eq!(diagnostics[0]["limit"], serde_json::Value::Null);
-    }
-}
-
-#[cfg(test)]
-mod cover_source_tests {
-    use super::extract_cover_source;
-    use serde_json::json;
-
-    #[test]
-    fn stored_image_sizes_follow_python_fallback_order() {
-        for key in ["original_url", "super_url", "medium_url", "small_url"] {
-            let mut metadata = json!({"image": {}});
-            metadata["image"][key] = json!(" https://example.com/cover.jpg ");
-            assert_eq!(
-                extract_cover_source(&metadata),
-                Some("https://example.com/cover.jpg")
-            );
-        }
-        let metadata = json!({"image": {
-            "original_url": null, "super_url": " ",
-            "medium_url": "https://example.com/medium.jpg",
-            "small_url": "https://example.com/small.jpg"
-        }});
-        assert_eq!(
-            extract_cover_source(&metadata),
-            Some("https://example.com/medium.jpg")
-        );
-    }
-
-    #[test]
-    fn empty_and_non_string_direct_fields_do_not_hide_stored_covers() {
-        for value in [json!(null), json!(""), json!("  "), json!(23), json!({})] {
-            let metadata = json!({"image_url": value, "primary_image": " https://example.com/primary.jpg ",
-                                  "image": {"original_url": "https://example.com/nested.jpg"}});
-            assert_eq!(
-                extract_cover_source(&metadata),
-                Some("https://example.com/primary.jpg")
-            );
-        }
-        assert_eq!(
-            extract_cover_source(&json!({"image_url": null, "primary_image": " ",
-            "image": {"super_url": "https://example.com/super.jpg"}})),
-            Some("https://example.com/super.jpg")
-        );
-        for metadata in [
-            json!(null),
-            json!({}),
-            json!({"image": "bad"}),
-            json!({"image": {"original_url": false}}),
-        ] {
-            assert_eq!(extract_cover_source(&metadata), None);
-        }
-    }
-
-    #[test]
-    fn first_nonempty_source_wins_even_before_url_validation() {
-        let metadata = json!({"image_url": " invalid-source ",
-            "primary_image": "https://example.com/primary.jpg",
-            "image": {"original_url": "https://example.com/original.jpg"}});
-        assert_eq!(extract_cover_source(&metadata), Some("invalid-source"));
-        let metadata = json!({"image_url": " https://example.com/direct.jpg ",
-            "primary_image": "https://example.com/primary.jpg"});
-        assert_eq!(
-            extract_cover_source(&metadata),
-            Some("https://example.com/direct.jpg")
-        );
     }
 }
 

@@ -112,7 +112,7 @@ const preview = {
 }
 
 async function installCblRoutes(page: Page, commits: CommitPayload[]): Promise<void> {
-  await page.route(/\/api\/v1\/issue-identity\/cbl-sources\/browse(?:\?|$)/, (route) =>
+  await page.route(/\/api\/v2\/cblSources(?:\?|$)/, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -133,7 +133,7 @@ async function installCblRoutes(page: Page, commits: CommitPayload[]): Promise<v
       }),
     }),
   )
-  await page.route(/\/api\/v1\/issue-identity\/cbl-sources\/42(?:\?|$)/, (route) =>
+  await page.route(/\/api\/v2\/cblSources\/42(?:\?|$)/, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -361,7 +361,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
       cycle_errors: [],
     }
 
-    await page.route(/\/api\/v1\/issue-identity\/cbl-sources\/browse(?:\?|$)/, (route) =>
+    await page.route(/\/api\/v2\/cblSources(?:\?|$)/, (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -382,7 +382,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
         }),
       }),
     )
-    await page.route(/\/api\/v1\/issue-identity\/cbl-sources\/42(?:\?|$)/, (route) =>
+    await page.route(/\/api\/v2\/cblSources\/42(?:\?|$)/, (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

@@ -6,6 +6,13 @@
 //! before commit, and a destructive edit that would leave a Reading List,
 //! prerequisite or plan dangling is refused with the owning names.
 
+// Same-comic alias detection lives in its own bounded module; the wire-facing
+// type stays re-exported here for the preview contract and OpenAPI.
+#[path = "issue_alias_offers.rs"]
+pub(crate) mod issue_alias_offers;
+
+use self::issue_alias_offers::detect_alias_offers;
+pub use self::issue_alias_offers::IssueEditAliasOffer;
 use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
     thread_issues::natural_issue_order, ApiError, AppState,
@@ -344,84 +351,6 @@ pub(crate) async fn reseat_positions(
     .await
     .map_err(db::query_error)?;
     Ok(())
-}
-
-/// A source-preserving alternative to creating a new physical issue (#4654).
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct IssueEditAliasOffer {
-    /// Issue number the reader asked to add.
-    pub requested_issue_number: String,
-    /// Existing identity-mapped issue that can be aliased instead.
-    pub existing_issue_id: i32,
-    pub existing_issue_number: String,
-    /// Human-readable series the existing issue belongs to.
-    pub series_title: String,
-    /// Concrete identity evidence, not a generic duplicate warning.
-    pub evidence: String,
-}
-
-/// Find requested numbers that already exist as identity-mapped issues in
-/// another owned series. One set-based query; the reader must explicitly accept
-/// an offer before a physical duplicate may be created (#4654).
-async fn detect_alias_offers(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    thread_id: i32,
-    numbers: &[String],
-) -> Result<Vec<IssueEditAliasOffer>, ApiError> {
-    if numbers.is_empty() {
-        return Ok(Vec::new());
-    }
-    let rows = tx
-        .query(
-            "SELECT i.id, i.issue_number, t.title,
-                    i.catalog_issue_id IS NOT NULL AS catalog_evidence,
-                    EXISTS (
-                        SELECT 1 FROM issue_external_identity_mappings m
-                        WHERE m.issue_id=i.id AND m.status='confirmed'
-                    ) AS mapping_evidence
-             FROM issues i
-             JOIN threads t ON t.id=i.thread_id
-             WHERE t.user_id=$1 AND i.thread_id<>$2 AND i.issue_number = ANY($3::text[])
-             ORDER BY t.title, i.id",
-            &[&user_id, &thread_id, &numbers],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let mut offers: Vec<IssueEditAliasOffer> = Vec::new();
-    for row in &rows {
-        let number: String = row.get(1);
-        if offers
-            .iter()
-            .any(|offer| offer.requested_issue_number == number)
-        {
-            continue;
-        }
-        let catalog_evidence: bool = row.get(3);
-        let mapping_evidence: bool = row.get(4);
-        // An alias must be backed by real identity evidence. Without it, a
-        // same-number issue in another series is only a possible duplicate,
-        // not a source-preserving alternative; offering it would block a
-        // legitimate create because the UI requires acceptance (#4654).
-        if !catalog_evidence && !mapping_evidence {
-            continue;
-        }
-        let evidence = if catalog_evidence && mapping_evidence {
-            "confirmed catalog identity and external mapping"
-        } else if catalog_evidence {
-            "confirmed catalog identity"
-        } else {
-            "confirmed external identity mapping"
-        };
-        offers.push(IssueEditAliasOffer {
-            requested_issue_number: number.clone(),
-            existing_issue_id: row.get(0),
-            existing_issue_number: number,
-            series_title: row.get(2),
-            evidence: evidence.to_string(),
-        });
-    }
-    Ok(offers)
 }
 
 /// Write a bounded, version-two undo delta inside the create transaction. The

@@ -9,11 +9,14 @@
  *
  * Checks, all deterministic and database-free:
  *
- * 1. Every operation in `full_surface.v1_operations` of the live route inventory is
- *    served by native Rust. A retained v1 path is a compatibility operation, never a
- *    surviving Python handler, and the v2-only inventory count is not v1 retirement
- *    proof.
- * 2. `docs/API_V1_CANONICAL.md` states that same live v1 operation count.
+ * 1. Every operation in the live v1 surface (`full_surface.v1_operations` of the
+ *    committed inventory merged with the source route fragments) is served by
+ *    native Rust. A retained v1 path is a compatibility operation, never a
+ *    surviving Python handler, and the v2-only inventory count is not v1
+ *    retirement proof.
+ * 2. `docs/API_V1_CANONICAL.md` states that same live v1 operation count. The
+ *    fragments are included because the committed inventory is regenerated only
+ *    after merge; a retirement PR must be checked against its live surface.
  * 3. No active guidance document instructs new code to use v1. Files carrying the
  *    `docs-path-check: historical` marker are archival and are not scanned; the
  *    canonical catalogue itself is always scanned because it is the file that
@@ -24,10 +27,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {
+  _loadRouteFragments,
+  _mergeRouteFragments,
+} from './generate_route_burndown.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const INVENTORY_PATH = 'docs/api/v2-route-inventory.json';
 export const CANONICAL_DOC_PATH = 'docs/API_V1_CANONICAL.md';
+export const ROUTE_FRAGMENTS_DIR = 'docs/api/route-fragments';
 export const HISTORICAL_MARKER = '<!-- docs-path-check: historical -->';
 
 /** Guidance documents that direct agent and contributor work. */
@@ -53,10 +61,18 @@ export const NEW_CONSUMER_PATTERNS = [
 
 const COUNT_STATEMENT = /There are (\d+) retained `\/api\/v1` operations/;
 
-/** Return the retained v1 operations recorded by the live route inventory. */
-export function liveV1Operations(inventory) {
-  const fullSurface = inventory?.full_surface;
-  const operations = fullSurface?.v1_operations;
+/**
+ * Return the retained v1 operations recorded by the live route surface.
+ *
+ * The committed inventory is a bot-owned artifact regenerated post-merge, so a
+ * route-retirement PR must not be forced to wait for it to drop the removed
+ * operations. Merging the committed inventory with the current source fragments
+ * yields the same operation list the generator will publish after merge.
+ */
+export function liveV1Operations(inventory, root = ROOT) {
+  const fragments = _loadRouteFragments(path.join(root, ROUTE_FRAGMENTS_DIR));
+  const merged = _mergeRouteFragments(inventory, fragments);
+  const operations = merged?.full_surface?.v1_operations;
   if (!Array.isArray(operations)) {
     throw new Error(`${INVENTORY_PATH}: full_surface.v1_operations is missing`);
   }
@@ -113,8 +129,8 @@ export function checkRepository(root = ROOT) {
     );
   } else if (Number(declared[1]) !== operations.length) {
     failures.push(
-      `${CANONICAL_DOC_PATH}: declares ${declared[1]} retained v1 operations but `
-      + `${INVENTORY_PATH} records ${operations.length}`,
+      `${CANONICAL_DOC_PATH}: declares ${declared[1]} retained v1 operations but the `
+      + `live route surface records ${operations.length}`,
     );
   }
 

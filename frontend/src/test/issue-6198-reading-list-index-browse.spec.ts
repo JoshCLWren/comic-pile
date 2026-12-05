@@ -201,7 +201,7 @@ async function mockReadingLists(page: Page) {
       return json({ access_token: 'issue-6198-fixture-token', refresh_token: 'fixture-refresh' })
     }
     if (request.method() === 'POST' && path.endsWith('/issues/cards')) return json({ items: CARDS })
-    if (path.endsWith('/cbl-sources/browse')) return json(CBL_BROWSE)
+    if (path.endsWith('/cblSources')) return json(CBL_BROWSE)
     const readerMatch = path.match(/\/reading-lists\/(\d+)\/reader$/)
     if (readerMatch) {
       const listId = Number(readerMatch[1])

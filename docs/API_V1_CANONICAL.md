@@ -21,19 +21,31 @@ operation is served by the native Rust ingress `api/native_api.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
-There are 15 retained `/api/v1` operations, all served by native Rust, in three
+There are 12 retained `/api/v1` operations, all served by native Rust, in three
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
 |-------|------------------------|--------------------|
 | Stateless previews | 2 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`, `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`) | stateless v2 preview operations (#5715, #5716) |
 | Reading-order groups | 7 (`GET/POST /api/v1/reading-order-groups/`, `GET/PATCH/DELETE /api/v1/reading-order-groups/{group_id}`, `GET /api/v1/reading-order-groups/{group_id}/detail`, `PUT /api/v1/reading-order-groups/{group_id}/order`) | `/api/v2/readingOrderGroups…` and memberships/ranges (#5710 retired collection CRUD, #5711 retains order) |
-| Threads | 6 (`GET /api/v1/threads/excluded/threads`, `POST /api/v1/threads/reactivate`, `GET /api/v1/threads/stale`, `POST /api/v1/threads/{thread_id}/exclude`, `POST /api/v1/threads/{thread_id}/restore`, `POST /api/v1/threads/{thread_id}/set-pending`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5704, #5705, #5706) |
+| Threads | 3 (`GET /api/v1/threads/excluded/threads`, `GET /api/v1/threads/stale`, `POST /api/v1/threads/{thread_id}/set-pending`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5705, #5706) plus the v2 queue-exclusion and reactivate resources |
+
+The v1 Thread exclude, restore and reactivate writers were retired by #5934
+after their frontend callers moved to `POST /api/v2/queue-exclusions`,
+`POST /api/v2/queue-exclusions/restore` and
+`POST /api/v2/threads/{thread_id}:reactivate` (#5933). Those three legacy paths
+have no live handler and return the native JSON 404. The retired reactivate URL
+is retained only as an explicit 404 tombstone in the Rust router and ingress
+because it overlaps the still-owned `POST /api/v1/threads/{thread_id}` action
+dispatcher.
 
 `docs/api/v2-route-inventory.json` is authoritative for the exact
-`METHOD path` list and its caller lists. `scripts/check_v1_canonical_guidance.mjs`
-fails CI when the count above and the inventory disagree, when any retained v1
-operation is attributed to a non-Rust runtime, or when active guidance starts
+`METHOD path` list and its caller lists; it is regenerated after merge from
+`docs/api/route-fragments/`. `scripts/check_v1_canonical_guidance.mjs` merges
+the committed inventory with those source fragments, so a retirement PR is
+checked against its live surface before the bot regenerates the artifact. It
+fails CI when the count above and that live surface disagree, when any retained
+v1 operation is attributed to a non-Rust runtime, or when active guidance starts
 telling new code to use v1 again.
 
 The v1 count is **not** the v2 retirement proof: the v2 inventory counts v2
@@ -99,7 +111,7 @@ are not supported surface.
 These are the checks that actually exist and run:
 
 ```bash
-node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live inventory, no v1 instructions
+node scripts/check_v1_canonical_guidance.mjs   # this catalogue vs live surface (inventory + fragments), no v1 instructions
 python3 scripts/check_route_fragment_guard.py  # route fragments only; generated outputs stay bot-owned
 node scripts/generate_api_artifacts.mjs         # generate the (gitignored) OpenAPI contracts, schema, types and native client
 python3 scripts/check_markdown_docs.py         # Markdown policy
