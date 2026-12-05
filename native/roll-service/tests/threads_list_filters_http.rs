@@ -96,7 +96,15 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id = body["user"]["id"].as_i64().unwrap() as i32;
+    let user_id: i32 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
     (token, csrf, user_id)
 }
 
