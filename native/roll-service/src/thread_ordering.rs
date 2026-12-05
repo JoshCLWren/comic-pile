@@ -1284,21 +1284,16 @@ mod tests {
         assert!(cyclic_components(&edges).is_empty());
     }
 
+    #[rustfmt::skip]
     #[test]
     fn contract_documents_every_operation_and_stays_current() {
         let document = serde_json::to_value(thread_ordering_openapi()).unwrap();
         for path in [
-            "/api/v1/threads/{thread_id}:getBlockingInfo",
-            "/api/v1/threads:getBlockingInfo",
-            "/api/v1/threads/{thread_id}/connected",
-            "/api/v1/threads/{thread_id}/dependency-order-check",
-            "/api/v1/threads/{thread_id}/issues:validateOrder",
-            "/api/v1/threads/{thread_id}/reading-orders",
-            "/api/v2/threads/{thread_id}/eligibility",
-            "/api/v2/threads:explainEligibility",
-        ] {
-            assert!(document["paths"].get(path).is_some(), "{path}");
-        }
+            "/api/v1/threads/{thread_id}:getBlockingInfo", "/api/v1/threads:getBlockingInfo",
+            "/api/v1/threads/{thread_id}/connected", "/api/v1/threads/{thread_id}/dependency-order-check",
+            "/api/v1/threads/{thread_id}/issues:validateOrder", "/api/v1/threads/{thread_id}/reading-orders",
+            "/api/v2/threads/{thread_id}/eligibility", "/api/v2/threads:explainEligibility",
+        ] { assert!(document["paths"].get(path).is_some(), "{path}"); }
         let expected = include_str!("../../contracts/thread-ordering-v1.openapi.json").trim_end();
         let generated = thread_ordering_openapi().to_pretty_json().unwrap();
         assert_eq!(expected, generated.trim_end());
