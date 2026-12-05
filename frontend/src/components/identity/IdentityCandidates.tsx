@@ -216,7 +216,7 @@ export function IdentityMatchSearchPanel({ item }: { item: InboxItem }) {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="rounded-md border border-[var(--theme-border)] px-2 py-0.5 text-xs font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--theme-focus-ring)]"
+            className="action-quiet rounded-md px-2 py-0.5 text-xs font-semibold"
           >
             Retry search
           </button>
