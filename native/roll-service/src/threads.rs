@@ -154,7 +154,7 @@ pub struct ThreadDetailResponse {
 pub struct ThreadListQuery {
     pub search: Option<String>,
     pub sort: Option<String>,
-    pub order_by: Option<String>, // alias of sort (#5971)
+    pub order_by: Option<String>,   // alias of sort (#5971)
     pub collection: Option<String>, // active|completed|stale|excluded (#5971)
     pub filter: Option<String>,     // alias of collection
     pub days: Option<i64>,          // stale horizon
@@ -327,14 +327,13 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
-    if query.days.is_some_and(|days| !(1..=3650).contains(&days)) {
-        return Err(unprocessable("days must be between 1 and 3650"));
-    }
-    let collection = list_filters::parse_collection(query.collection.as_deref(), query.filter.as_deref())?;
+    let collection =
+        list_filters::parse_collection(query.collection.as_deref(), query.filter.as_deref())?;
     if collection != list_filters::ThreadCollection::Active {
         return list_filters::list_collection(&state, &claims, collection, &query).await;
     }
-    let sort = list_filters::resolve_sort(query.sort.as_deref(), query.order_by.as_deref(), "position")?;
+    let sort =
+        list_filters::resolve_sort(query.sort.as_deref(), query.order_by.as_deref(), "position")?;
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
