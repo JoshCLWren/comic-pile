@@ -21,6 +21,10 @@ CREATE TABLE public.global_cbl_lists (
     revision integer DEFAULT 1 NOT NULL,
     author_user_id integer NOT NULL,
     provenance_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    -- Immutable pre-migration authored sequence/evidence, captured by the
+    -- migration so reconciliation compares against a snapshot that later edits
+    -- cannot move (F8).
+    migration_snapshot_json jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT global_cbl_lists_pkey PRIMARY KEY (id),
@@ -61,8 +65,9 @@ CREATE TABLE public.global_cbl_source_links (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT global_cbl_source_links_pkey PRIMARY KEY (id),
-    CONSTRAINT uq_global_cbl_source_link UNIQUE (global_list_id, cbl_source_list_id),
-    CONSTRAINT uq_global_cbl_source_list UNIQUE (cbl_source_list_id)
+    -- One link per (source list, global definition): a source may back more than
+    -- one preserved user-1 customization, so the source list alone is not unique.
+    CONSTRAINT uq_global_cbl_source_link UNIQUE (global_list_id, cbl_source_list_id)
 );
 
 CREATE TABLE public.global_cbl_adoptions (
@@ -73,6 +78,25 @@ CREATE TABLE public.global_cbl_adoptions (
     CONSTRAINT global_cbl_adoptions_pkey PRIMARY KEY (user_id, global_list_id),
     CONSTRAINT uq_global_cbl_legacy_list UNIQUE (legacy_list_id)
 );
+
+-- Durable reader-specific references for authored entries that cannot yet be
+-- resolved to one of the reader's own issues. Deliberately not an `issues` FK:
+-- a definition never falls back to another reader's issue, and an unresolved
+-- reference survives until #6201 can map the reader's own issue.
+CREATE TABLE public.global_cbl_reader_pending_entries (
+    user_id integer NOT NULL,
+    global_list_id bigint NOT NULL,
+    position integer NOT NULL,
+    identity_key character varying(255) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT global_cbl_reader_pending_entries_pkey PRIMARY KEY (user_id, global_list_id, position),
+    CONSTRAINT ck_global_cbl_pending_position CHECK (position > 0),
+    CONSTRAINT global_cbl_reader_pending_user_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE,
+    CONSTRAINT global_cbl_reader_pending_list_fkey FOREIGN KEY (global_list_id) REFERENCES public.global_cbl_lists(id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_global_cbl_pending_user_list
+    ON public.global_cbl_reader_pending_entries USING btree (user_id, global_list_id);
 
 CREATE TABLE public.global_cbl_conflicts (
     id bigserial NOT NULL,
