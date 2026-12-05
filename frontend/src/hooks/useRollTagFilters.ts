@@ -3,7 +3,7 @@ import { rollApi } from '../services/api-roll'
 import type { UpdateRollTagFiltersPayload } from '../types/rollBootstrap'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterRollTagFilterUpdate } from '../query/cacheEffects'
+import { invalidateAfterTagMutation } from '../query/cacheEffects'
 
 /**
  * The reader's persistent Roll include/exclude tag constraint (#5962).
@@ -29,7 +29,7 @@ export function useUpdateRollTagFilters() {
     mutationFn: (payload: UpdateRollTagFiltersPayload) =>
       rollApi.updateTagFilters(payload),
     onSuccess: async () => {
-      await invalidateAfterRollTagFilterUpdate(queryClient)
+      await invalidateAfterTagMutation(queryClient)
     },
   })
 }
