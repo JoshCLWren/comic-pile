@@ -77,8 +77,5 @@ where
             "/api/v2/threads/{thread_id}/eligibility",
             get(native_dispatch.clone()),
         )
-        .route(
-            "/api/v2/threads:explainEligibility",
-            post(native_dispatch),
-        )
+        .route("/api/v2/threads:explainEligibility", post(native_dispatch))
 }

@@ -2581,7 +2581,10 @@ async fn v2_thread_eligibility_and_explain_eligibility_contract() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|r| r.as_str().unwrap_or("").contains("Reading constraint cycle")),
+            .any(|r| r
+                .as_str()
+                .unwrap_or("")
+                .contains("Reading constraint cycle")),
         "cycle reason present: {body:?}"
     );
     assert_eq!(body["threads"][free.to_string()]["is_blocked"], false);

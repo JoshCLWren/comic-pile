@@ -528,7 +528,10 @@ pub async fn explain_eligibility_v2(
     let mut out = Vec::with_capacity(requested_i32.len());
     for id in requested_i32 {
         let explanation = if owned.contains(&id) {
-            detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation)
+            detail_map
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(not_found_explanation)
         } else {
             not_found_explanation()
         };
@@ -539,7 +542,6 @@ pub async fn explain_eligibility_v2(
         threads: OrderedExplanations(out),
     }))
 }
-
 
 // ---------------------------------------------------------------------------
 // Dependency order check / validate order
