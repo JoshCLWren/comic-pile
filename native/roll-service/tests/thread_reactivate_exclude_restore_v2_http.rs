@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Handler-level HTTP regressions for the retired v1 exclude / restore /
-//! reactivate Thread lifecycle writers (#5958).
+//! Handler-level HTTP regressions for the retired v1 exclude / restore / reactivate Thread lifecycle writers (#5958).
 
 use axum::{
     body::{to_bytes, Body},
@@ -35,8 +34,7 @@ async fn setup(prefix: &str) -> Ctx {
     setup_with_pool(prefix, "2").await
 }
 
-/// Same fixture as `setup`, with a larger pool for deterministic multi-writer
-/// lock tests (a lock holder plus two in-flight requests need three sockets).
+/// Same fixture as `setup`, with a larger pool for deterministic multi-writer lock tests.
 async fn setup_with_pool(prefix: &str, pool_size: &str) -> Ctx {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
