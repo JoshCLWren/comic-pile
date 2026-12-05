@@ -133,6 +133,10 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
     assert_eq!(preview["source"]["source_list_id"], 40);
     assert_eq!(preview["source"]["content_hash"], "h-test");
     assert_eq!(preview["source"]["revision_sha"], "rev-test");
+    assert_eq!(
+        preview["entries"][0]["resolved_issue_id"], 9401,
+        "canonical resolution must match the reader's mapped issue: {preview}"
+    );
 
     let (status, plan) = post_json(
         &state,
