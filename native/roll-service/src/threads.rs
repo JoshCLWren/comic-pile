@@ -22,6 +22,7 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState,
 };
+use crate::threads_v2::attach_queue_exclusion_groups;
 use axum::{
     extract::{Query, State},
     Json,
@@ -598,12 +599,7 @@ async fn list_simple_page(
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
     if status == "excluded" {
-        crate::thread_exclusion_provenance::attach_queue_exclusion_groups(
-            state,
-            claims,
-            &mut threads,
-        )
-        .await?;
+        attach_queue_exclusion_groups(state, claims, &mut threads).await?;
     }
     Ok(Json(ThreadListResponse {
         threads,
