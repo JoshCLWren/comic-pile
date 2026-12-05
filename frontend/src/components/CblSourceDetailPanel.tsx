@@ -12,6 +12,7 @@ import {
   type CBLSourceListDetail,
 } from '../services/api-cbl-sources'
 import { queryKeys } from '../query/queryKeys'
+import { invalidateCblAdoptionPreviews } from '../query/cacheEffects'
 import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
 
@@ -117,7 +118,7 @@ export function CblSourceDetailPanel({
     return byPosition
   }, [previewQuery.data])
 
-  const pages = detailQuery.data?.pages ?? []
+  const pages = useMemo(() => detailQuery.data?.pages ?? [], [detailQuery.data?.pages])
   const detail = pages[0] ?? null
   const entries = useMemo(() => pages.flatMap((page) => page.entries), [pages])
   const visibleOwnedIssueIds = useMemo(
@@ -139,7 +140,7 @@ export function CblSourceDetailPanel({
     setAddTarget(null)
     // The imported issue now resolves this position, so every preview surface
     // swaps its Add affordance for the shared card.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+    void invalidateCblAdoptionPreviews(queryClient)
   }
 
   if (detailQuery.isPending) {

@@ -1442,3 +1442,11 @@ export async function invalidateAfterReadingGraphRepair(
     invalidateReadingEligibility(client, { includeAuthoringLists: true }),
   ])
 }
+
+/**
+ * Refresh CBL adoption previews after a source-only row was imported into the
+ * reader's collection, so the resolved position swaps to the shared owned card.
+ */
+export async function invalidateCblAdoptionPreviews(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+}
