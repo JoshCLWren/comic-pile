@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useCreatorDetail } from '../hooks/useCreatorDetail'
 import { useCreatorTeamChemistry } from '../hooks/useCreatorTeamChemistry'
 import { parseCreatorKey } from '../utils/creatorKey'
@@ -9,6 +9,7 @@ import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import type { IssueCard } from '../services/issueCardsApi'
 import CreatorDetailMetrics from './creators/CreatorDetailMetrics'
 import CreatorDetailCollections from './creators/CreatorDetailCollections'
+import { parseSelectionKeys } from './creators/CreatorSelection'
 import { CreatorDetailStates } from './creators/creatorDetailParts'
 
 /**
@@ -41,7 +42,17 @@ function creatorCoverIssues(
 
 export default function CreatorDetailPage() {
   const { creatorKey } = useParams<{ creatorKey: string }>()
+  const [searchParams] = useSearchParams()
   const isValidKey = parseCreatorKey(creatorKey) != null
+  // The directory passes its validated comparison keys through the detail URL,
+  // so the breadcrumb returns to the same URL-backed selection instead of
+  // silently dropping it. Malformed or duplicate keys are dropped.
+  const creatorsReturnUrl = useMemo(() => {
+    const keys = Array.from(parseSelectionKeys(searchParams.get('keys')))
+    return keys.length > 0
+      ? `/creators?keys=${encodeURIComponent(keys.join(','))}`
+      : '/creators'
+  }, [searchParams])
   // Team chemistry is a library-wide aggregation, so it stays inert until the
   // reader explicitly asks for this optional panel.
   const [showTeamChemistry, setShowTeamChemistry] = useState(false)
@@ -118,7 +129,7 @@ export default function CreatorDetailPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
       <Breadcrumbs
-        items={[{ label: 'Creators', to: '/creators' }, { label: 'Creator' }]}
+        items={[{ label: 'Creators', to: creatorsReturnUrl }, { label: 'Creator' }]}
       />
       <h1 className="mt-1 break-words text-xl font-bold leading-tight md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
         {summary.display_name}

@@ -468,6 +468,33 @@
       "disposition": "retire-without-replacement",
       "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
       "retired_by_issue": 5958
+    },
+    {
+      "issue": 5934,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}/exclude",
+      "status": "not-live",
+      "disposition": "POST /api/v2/queue-exclusions (source omitted)",
+      "notes": "#5934: retired the v1 exclude writer after the frontend moved to the v2 manual exclusion form (#5933); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5934
+    },
+    {
+      "issue": 5934,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}/restore",
+      "status": "not-live",
+      "disposition": "POST /api/v2/queue-exclusions/restore",
+      "notes": "#5934: retired the v1 restore writer after the frontend moved to the v2 restore resource (#5933); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5934
+    },
+    {
+      "issue": 5934,
+      "method": "POST",
+      "path": "/api/v1/threads/reactivate",
+      "status": "not-live",
+      "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
+      "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
+      "retired_by_issue": 5934
     }
   ],
   "families": [
@@ -477,26 +504,6 @@
       "replacement": "retire-without-replacement",
       "rollout_status": "owner-issue-open",
       "notes": "Binding sunset contract #4344; P0 #5525 proved the live 503. Replacement is the existing direct Rust v2 issue read/rate workflow (#4443/#4444, #4405), never a same-path v1 port."
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/exclude",
-      "owner_issue": 5704,
-      "replacement": "POST /api/v2/queue-exclusions (source omitted)",
-      "rollout_status": "slice-open",
-      "notes": "Durable queue exclusion; do not conflate with prerequisite blocking (#5704)."
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/restore",
-      "owner_issue": 5704,
-      "replacement": "POST /api/v2/queue-exclusions/restore",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads/reactivate",
-      "owner_issue": 5704,
-      "replacement": "POST /api/v2/threads/{thread_id}:reactivate",
-      "rollout_status": "slice-open",
-      "notes": "AIP-136 custom method for reactivation with added issues."
     },
     {
       "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",

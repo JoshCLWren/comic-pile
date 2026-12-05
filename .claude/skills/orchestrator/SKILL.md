@@ -13,7 +13,7 @@ The user wants to delegate a task to another model via opencode. $ARGUMENTS cont
 2. **Never use ScheduleWakeup.** Not for CI polling, not for "checking back later," not for anything.
 3. **Never take over a failed handoff.** If opencode exits non-zero or the agent didn't finish: write a second handoff to a different model and launch that. If two handoffs both fail, report the failure to the user and stop. Do not start doing the work yourself.
 4. **Never perform the delegated work directly.** If you find yourself writing code, running tests, or editing files to complete the task — stop. That is the agent's job.
-5. **Delegate monitoring only when the user requested delegation.** If the task involves watching CI, polling GitHub, or waiting for CodeRabbit, the handoff prompt must assign that work to the selected configured model. Do not watch it yourself or require a static free/cheap model.
+5. **Delegate monitoring only when the user requested delegation.** If the task involves watching CI, polling GitHub, or waiting for review feedback, the handoff prompt must assign that work to the selected configured model. Do not watch it yourself or require a static free/cheap model.
 
 ## Step 1 — Pick a model
 

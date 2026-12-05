@@ -227,7 +227,7 @@ function _validatedNamedOperations(value, context) {
   return operations;
 }
 
-function _mergeRouteFragments(inventory, fragments) {
+export function _mergeRouteFragments(inventory, fragments) {
   const merged = {...inventory};
   const rawOperations = _validatedOperations(inventory).filter(
     operation => operation.runtime !== 'python-fastapi',

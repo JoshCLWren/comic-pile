@@ -387,7 +387,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
                     key={item.path}
                     to={item.path}
                     aria-label={item.ariaLabel}
-                    className={`flex min-h-12 items-center gap-3 rounded-xl px-4 py-3 font-bold hover:bg-[var(--theme-bg-panel)] ${isActive(item.path) ? 'text-[var(--theme-comic-accent)]' : 'text-[var(--theme-text-primary)]'}`}
+                    className={`flex min-h-12 items-center gap-3 rounded-xl px-4 py-3 font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] hover:bg-[var(--theme-bg-hover)] ${isActive(item.path) ? 'text-[var(--theme-comic-accent)]' : 'text-[var(--theme-text-primary)]'}`}
                   >
                     <NavIcon name={item.icon} />
                     <span>{item.label}</span>
@@ -397,7 +397,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             ))}
             <div className="space-y-1 border-t border-[var(--theme-border)] pt-2 md:hidden">
               <BugReportButton onSubmit={onBugReportSubmit} variant="nav" />
-              <button type="button" onClick={handleLogout} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-panel)] hover:text-[var(--theme-text-primary)]">
+              <button type="button" onClick={handleLogout} className="action-quiet flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium">
                 <svg aria-hidden="true" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
                 </svg>

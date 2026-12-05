@@ -561,8 +561,8 @@ describe('core route request budgets', () => {
         onCreateThread={() => undefined}
         onAddFromComicVine={() => undefined}
         onBulkMapSeries={() => undefined}
-        sortBy="position"
-        onSortChange={() => undefined}
+        sortBy="position" onSortChange={() => undefined}
+        browseFilter="all" onBrowseFilterChange={() => undefined}
         searchQuery=""
         onSearchChange={onSearchChange}
       />,

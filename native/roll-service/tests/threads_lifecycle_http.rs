@@ -342,19 +342,16 @@ fn keys(value: &Value) -> Vec<&str> {
 async fn every_lifecycle_route_requires_auth() {
     let ctx = setup("lcauth").await;
     let routes = [
-        // #5958: retired v1 lifecycle writes were replaced by their canonical
-        // v2 resources. An anonymous request must hit the auth extractor (401),
-        // never the inner router's JSON 404 fallback.
+        // #5934: the retired v1 exclude/restore/reactivate writers are covered
+        // by their JSON 404 regression below. Every retained write must hit the
+        // auth extractor (401), never the inner router's JSON 404 fallback.
         ("POST", "/api/v2/threads"),
         ("POST", "/api/v2/threads:checkDuplicates"),
         ("GET", "/api/v1/threads/excluded/threads"),
         ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
-        ("POST", "/api/v1/threads/reactivate"),
         ("GET", "/api/v1/threads/stale"),
         ("PATCH", "/api/v2/threads/1"),
         ("DELETE", "/api/v2/threads/1"),
-        ("POST", "/api/v1/threads/1/exclude"),
-        ("POST", "/api/v1/threads/1/restore"),
         ("POST", "/api/v1/threads/1/set-pending"),
         ("GET", "/api/v2/threads/1/creatorCredits"),
     ];
@@ -966,10 +963,10 @@ async fn update_and_exclude_do_not_deadlock() {
                     &state,
                     authed(
                         "POST",
-                        &format!("/api/v1/threads/{id}/exclude"),
+                        "/api/v2/queue-exclusions",
                         &token,
                         &csrf,
-                        None,
+                        Some(json!({"thread_ids": [id]})),
                     ),
                 )
                 .await
@@ -1325,380 +1322,55 @@ async fn delete_is_owner_scoped() {
 }
 
 // ---------------------------------------------------------------------------
-// exclude / restore / reactivate
+// retired v1 lifecycle writers
 // ---------------------------------------------------------------------------
 
+/// #5934: the v1 Thread exclude/restore/reactivate writers are retired. Their
+/// canonical replacements are `POST /api/v2/queue-exclusions`,
+/// `POST /api/v2/queue-exclusions/restore` and
+/// `POST /api/v2/threads/{thread_id}:reactivate`. The legacy URLs must
+/// terminate at the inner router's JSON 404 and must not mutate the thread.
 #[tokio::test]
-async fn exclude_and_restore_round_trip_with_queue_renumbering() {
-    let ctx = setup("lcexres").await;
-    let a = seed_thread(&ctx, ctx.user_id, "A", "active", 1, 2).await;
-    let b = seed_thread(&ctx, ctx.user_id, "B", "active", 2, 2).await;
-    let c = seed_thread(&ctx, ctx.user_id, "C", "active", 3, 2).await;
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE threads SET queue_position_is_manual = true WHERE id = $1",
-            &[&b],
-        )
-        .await
-        .unwrap();
-
-    let (status, body) = call(&ctx, "POST", &format!("/api/v1/threads/{b}/exclude"), None).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["status"], "excluded");
-    assert_eq!(body["queue_position"], 0);
-    assert_eq!(
-        thread_row(&ctx, b).await.unwrap(),
-        ("excluded".into(), 0, false)
-    );
-    assert_eq!(
-        active_positions(&ctx, ctx.user_id).await,
-        vec![(a, 1), (c, 2)]
-    );
-
-    // Idempotent.
-    let (status, body) = call(&ctx, "POST", &format!("/api/v1/threads/{b}/exclude"), None).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["status"], "excluded");
-
-    let (status, body) = call(&ctx, "POST", &format!("/api/v1/threads/{b}/restore"), None).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["status"], "active");
-    assert_eq!(body["queue_position"], 3);
-    assert_eq!(
-        active_positions(&ctx, ctx.user_id).await,
-        vec![(a, 1), (c, 2), (b, 3)]
-    );
-
-    let (status, body) = call(&ctx, "POST", &format!("/api/v1/threads/{b}/restore"), None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["detail"], format!("Thread {b} is not excluded"));
-}
-
-#[tokio::test]
-async fn exclude_rejects_inactive_threads_and_foreign_threads() {
-    let ctx = setup("lcexrej").await;
-    let done = seed_thread(&ctx, ctx.user_id, "Done", "completed", 0, 0).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{done}/exclude"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
-    assert_eq!(
-        body["detail"],
-        format!("Thread {done} is not active and cannot be excluded")
-    );
-    let (_, _, other_id) = second_user(&ctx).await;
-    let theirs = seed_thread(&ctx, other_id, "Theirs", "active", 1, 2).await;
-    for action in ["exclude", "restore"] {
-        let (status, body) = call(
-            &ctx,
-            "POST",
-            &format!("/api/v1/threads/{theirs}/{action}"),
-            None,
-        )
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{action}: {body:?}");
-    }
-    assert_eq!(thread_row(&ctx, theirs).await.unwrap().0, "active");
-}
-
-#[tokio::test]
-async fn restore_rederives_tracked_counters_and_shelves_finished_series() {
-    let ctx = setup("lcrestore").await;
-    let tracked = seed_thread(&ctx, ctx.user_id, "Tracked", "excluded", 0, 99).await;
-    let issues = track(&ctx, tracked, &["read", "unread", "unread"]).await;
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE threads SET issues_remaining = 99, next_unread_issue_id = NULL,
-                    reading_progress = 'stale' WHERE id = $1",
-            &[&tracked],
-        )
-        .await
-        .unwrap();
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{tracked}/restore"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["status"], "active");
-    assert_eq!(body["issues_remaining"], 2);
-    assert_eq!(body["next_unread_issue_id"], issues[1]);
-    assert_eq!(body["reading_progress"], "in_progress");
-
-    let finished = seed_thread(&ctx, ctx.user_id, "Finished", "excluded", 0, 0).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/threads/{finished}/restore"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["status"], "completed");
-    assert_eq!(body["queue_position"], 0);
-}
-
-#[tokio::test]
-async fn reactivate_requeues_at_front_and_adds_issues() {
-    let ctx = setup("lcreact").await;
-    let a = seed_thread(&ctx, ctx.user_id, "A", "active", 1, 2).await;
-    let done = seed_thread(&ctx, ctx.user_id, "Done", "completed", 0, 0).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": done, "issues_to_add": 3})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["status"], "active");
-    assert_eq!(body["queue_position"], 1);
-    assert_eq!(body["issues_remaining"], 3);
-    assert_eq!(
-        active_positions(&ctx, ctx.user_id).await,
-        vec![(done, 1), (a, 2)]
-    );
-
-    let tracked = seed_thread(&ctx, ctx.user_id, "Tracked", "completed", 0, 0).await;
-    let issues = track(&ctx, tracked, &["read", "read"]).await;
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE threads SET status = 'completed', queue_position = 0, issues_remaining = 0,
-                    next_unread_issue_id = NULL, reading_progress = 'completed' WHERE id = $1",
-            &[&tracked],
-        )
-        .await
-        .unwrap();
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": tracked, "issues_to_add": 2})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["total_issues"], 4);
-    assert_eq!(body["issues_remaining"], 2);
-    assert_eq!(body["reading_progress"], "in_progress");
-    assert_eq!(body["next_unread_issue_number"], "3");
-    assert_ne!(body["next_unread_issue_id"], issues[0]);
-    let rows: Vec<(String, i32, String)> = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query(
-            "SELECT issue_number, position, status FROM issues WHERE thread_id = $1 ORDER BY position",
-            &[&tracked],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2)))
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("1".into(), 1, "read".into()),
-            ("2".into(), 2, "read".into()),
-            ("3".into(), 3, "unread".into()),
-            ("4".into(), 4, "unread".into()),
-        ]
-    );
-}
-
-#[tokio::test]
-async fn reactivate_rejects_bad_requests_and_foreign_threads() {
-    let ctx = setup("lcreactbad").await;
+async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
+    let ctx = setup("lcretired").await;
     let active = seed_thread(&ctx, ctx.user_id, "Active", "active", 1, 2).await;
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": active, "issues_to_add": 1})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
-    assert_eq!(body["detail"], format!("Thread {active} is not completed"));
-
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": active, "issues_to_add": 0})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(
-        body["errors"][0]["message"],
-        "Input should be greater than 0"
-    );
-
-    let (_, _, other_id) = second_user(&ctx).await;
-    let theirs = seed_thread(&ctx, other_id, "Theirs", "completed", 0, 0).await;
-    let (status, _) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": theirs, "issues_to_add": 2})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(thread_row(&ctx, theirs).await.unwrap().0, "completed");
-}
-
-/// `generate_series` must produce exactly the requested rows, numbered and
-/// positioned from 1 when the tracked thread has no prior issues.
-#[tokio::test]
-async fn reactivate_generates_exactly_three_numbered_rows_in_sql() {
-    let ctx = setup("lcreactseries").await;
-    let tracked = seed_thread(&ctx, ctx.user_id, "Tracked", "completed", 0, 0).await;
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE threads SET total_issues = 0, issues_remaining = 0,
-                    next_unread_issue_id = NULL, reading_progress = 'completed'
-             WHERE id = $1",
-            &[&tracked],
-        )
-        .await
-        .unwrap();
-
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": tracked, "issues_to_add": 3})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["total_issues"], 3);
-    assert_eq!(body["issues_remaining"], 3);
-    assert_eq!(body["next_unread_issue_number"], "1");
-
-    let rows: Vec<(String, i32, String)> = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query(
-            "SELECT issue_number, position, status FROM issues
-             WHERE thread_id = $1 ORDER BY position",
-            &[&tracked],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("1".into(), 1, "unread".into()),
-            ("2".into(), 2, "unread".into()),
-            ("3".into(), 3, "unread".into()),
-        ],
-        "generate_series must materialize exactly three correctly numbered rows"
-    );
-}
-
-/// Counts above the coordinator-approved 10_000 cap are rejected by validation
-/// before the handler runs: no issue rows, no queue bump, no thread mutation.
-#[tokio::test]
-async fn reactivate_rejects_issue_count_above_cap_without_side_effects() {
-    let ctx = setup("lcreactcap").await;
-    let active = seed_thread(&ctx, ctx.user_id, "Active", "active", 1, 2).await;
-    let tracked = seed_thread(&ctx, ctx.user_id, "Tracked", "completed", 0, 0).await;
-    track(&ctx, tracked, &["read", "unread"]).await;
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE threads SET status = 'completed', queue_position = 0, issues_remaining = 0,
-                    next_unread_issue_id = NULL, reading_progress = 'completed' WHERE id = $1",
-            &[&tracked],
-        )
-        .await
-        .unwrap();
-
-    let tracked_before = thread_row(&ctx, tracked).await.unwrap();
+    let completed = seed_thread(&ctx, ctx.user_id, "Completed", "completed", 0, 0).await;
     let active_before = thread_row(&ctx, active).await.unwrap();
-    let positions_before = active_positions(&ctx, ctx.user_id).await;
-    let issues_before: Vec<(String, i32, String)> = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query(
-            "SELECT issue_number, position, status FROM issues
-             WHERE thread_id = $1 ORDER BY position",
-            &[&tracked],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
+    let completed_before = thread_row(&ctx, completed).await.unwrap();
 
-    let (status, body) = call(
-        &ctx,
-        "POST",
-        "/api/v1/threads/reactivate",
-        Some(json!({"thread_id": tracked, "issues_to_add": 10001})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
-    assert_eq!(body["detail"], "Validation failed");
+    let requests = [
+        ("POST", format!("/api/v1/threads/{active}/exclude"), None),
+        ("POST", format!("/api/v1/threads/{active}/restore"), None),
+        (
+            "POST",
+            "/api/v1/threads/reactivate".to_string(),
+            Some(json!({"thread_id": completed, "issues_to_add": 2})),
+        ),
+    ];
+    for (method, path, body) in requests {
+        let (status, response) = call(&ctx, method, &path, body).await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "{method} {path}: {response:?}"
+        );
+        assert_eq!(response["detail"], "Not Found", "{method} {path}");
+    }
 
-    assert_eq!(thread_row(&ctx, tracked).await.unwrap(), tracked_before);
+    // The reactivate tombstone must answer 404 before any auth extractor:
+    // the still-owned POST /api/v1/threads/{thread_id} action dispatcher
+    // would otherwise answer 401 for an anonymous request.
+    let anonymous = Request::builder()
+        .method("POST")
+        .uri("/api/v1/threads/reactivate")
+        .body(Body::empty())
+        .unwrap();
+    let (status, response) = send(&ctx.state, anonymous).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{response:?}");
+    assert_eq!(response["detail"], "Not Found");
+
     assert_eq!(thread_row(&ctx, active).await.unwrap(), active_before);
-    assert_eq!(active_positions(&ctx, ctx.user_id).await, positions_before);
-    let issues_after: Vec<(String, i32, String)> = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query(
-            "SELECT issue_number, position, status FROM issues
-             WHERE thread_id = $1 ORDER BY position",
-            &[&tracked],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
-    assert_eq!(
-        issues_after, issues_before,
-        "capped request must not insert rows"
-    );
+    assert_eq!(thread_row(&ctx, completed).await.unwrap(), completed_before);
 }
 
 // ---------------------------------------------------------------------------
@@ -2093,10 +1765,10 @@ async fn set_pending_and_exclude_do_not_deadlock() {
                 &state,
                 authed(
                     "POST",
-                    &format!("/api/v1/threads/{id}/exclude"),
+                    "/api/v2/queue-exclusions",
                     &token,
                     &csrf,
-                    None,
+                    Some(json!({ "thread_ids": [id] })),
                 ),
             )
             .await

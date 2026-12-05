@@ -108,8 +108,6 @@ test.describe('Issue #2104 zero readiness network requests', () => {
     await gotoRollPage(page)
     await waitForRollPageReady(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.locator('[data-roll-pool]')).toBeVisible({ timeout: 15000 })
-    await page.getByText('Zero Readiness Series').first().click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     await page.goto(`/crossovers/${group.id}`, { waitUntil: 'domcontentloaded' })

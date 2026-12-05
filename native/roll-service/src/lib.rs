@@ -1,14 +1,15 @@
 //! Native Roll service with authenticated GET bootstrap and owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
-
 pub mod activity;
 pub mod auth;
 pub mod bootstrap;
 pub mod bug_reports;
+pub mod bug_reports_create;
 pub mod catalog_commit;
 pub mod catalog_series_mapping_preview;
 pub mod cbl_catalog;
 pub mod cbl_ingest;
+pub mod cbl_sources_v2;
 pub mod comicvine_issue;
 pub mod comicvine_limits;
 pub mod comicvine_matching;
@@ -37,6 +38,7 @@ pub mod factory_github_runs;
 pub mod frontier_audit;
 pub mod http_cache;
 pub mod identity_inbox;
+pub(crate) mod issue_cover;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
 pub mod issue_identity;
@@ -97,17 +99,16 @@ pub mod thread_lifecycle;
 pub mod thread_ordering;
 pub mod thread_validation;
 pub mod threads;
+pub mod threads_maintenance;
 pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
-/// Test scaffolding shared by unit and integration tests.
-///
-/// Not `#[cfg(test)]` because integration tests link the library without that
-/// cfg. Nothing here runs unless a test calls it.
+/// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
+/// integration tests link the library without that cfg). Nothing runs unless a
+/// test calls it.
 pub mod test_support;
-
 use axum::{
     extract::{Request, State},
     http::StatusCode,

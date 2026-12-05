@@ -17,6 +17,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             patch(preferences::patch_user_preferences),
         )
         .route(
+            "/api/v2/users/me/tasteSignals/{signal_id}",
+            patch(preferences::taste_signals_v2::patch_taste_signal_v2),
+        )
+        .route(
             "/api/v1/users/me/taste-signals",
             get(preferences::list_taste_signals),
         )
@@ -35,6 +39,10 @@ where
         .route("/api/v2/users/me/preferences", get(native_dispatch.clone()))
         .route(
             "/api/v2/users/me/preferences",
+            patch(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/users/me/tasteSignals/{signal_id}",
             patch(native_dispatch.clone()),
         )
         .route(

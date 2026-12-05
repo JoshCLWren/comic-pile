@@ -238,6 +238,10 @@ fn app() -> Router {
         // native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
+        // #5934: the retired reactivate writer overlaps the still-owned
+        // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
+        // ingress to the Rust JSON 404 as well as the inner router.
+        .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
         .route("/api/v1/threads/{thread_id}", delete(native_not_found));
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
@@ -636,6 +640,11 @@ mod tests {
                 "POST",
                 "/api/v2/reading-lists/26/reading-plans/7/adoption-commits",
             ),
+            // #5712: the canonical shared-catalog reads must reach the Rust
+            // handlers instead of the native JSON 404 fallback at this ingress.
+            ("GET", "/api/v2/cblSources?filter=all&page_size=1"),
+            ("GET", "/api/v2/cblSources/26"),
+            ("GET", "/api/v2/cblOccurrences?filter=4000-1"),
         ];
         for (method, uri) in cases {
             let mut router = app();
@@ -753,9 +762,7 @@ mod tests {
 
     #[tokio::test]
     async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
-        // #5958: every route in this table was unowned residue whose owning
-        // migration has closed. Inner router and Vercel ingress must agree that
-        // they are gone; the fallback is the Rust JSON 404.
+        // #5958/#5934: retired routes must terminate at the Rust JSON 404.
         let retired: &[(&str, &str)] = &[
             ("GET", "/api/v1/creators"),
             ("GET", "/api/v1/creators/"),
@@ -783,6 +790,9 @@ mod tests {
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
             ("PUT", "/api/v1/reading-order-groups/7/order"),
+            ("POST", "/api/v1/threads/21/exclude"),
+            ("POST", "/api/v1/threads/21/restore"),
+            ("POST", "/api/v1/threads/reactivate"),
             ("GET", "/api/v1/metrics"),
         ];
         for (method, uri) in retired {
@@ -883,7 +893,11 @@ mod tests {
 
     #[tokio::test]
     async fn bug_report_ingress_preserves_same_paths_and_requires_auth() {
-        for uri in ["/api/bug-reports/", "/api/v1/bug-reports/"] {
+        for uri in [
+            "/api/bug-reports/",
+            "/api/v1/bug-reports/",
+            "/api/v2/bugReports",
+        ] {
             let mut router = app();
             let response = router
                 .call(
