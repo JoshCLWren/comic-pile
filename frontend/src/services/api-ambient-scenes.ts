@@ -1,4 +1,4 @@
-import { get } from './http'
+import api from './api'
 
 export type AmbientSceneIssue = {
   issue_id: number
@@ -24,5 +24,5 @@ export type AmbientScenesResponse = {
 }
 
 export function fetchAmbientScenes(): Promise<AmbientScenesResponse> {
-  return get<AmbientScenesResponse>('/api/v2/creators/ambient-scenes')
+  return api.get<AmbientScenesResponse>('/api/v2/creators/ambient-scenes')
 }
