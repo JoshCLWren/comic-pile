@@ -23,6 +23,7 @@ use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    threads_stale::list_stale_page,
     ApiError, AppState,
 };
 use axum::{
@@ -181,11 +182,11 @@ struct QueueCursor {
     values: Vec<String>,
 }
 
-fn bad_request(detail: &str) -> ApiError {
+pub(crate) fn bad_request(detail: &str) -> ApiError {
     ApiError::BadRequest(detail.to_string())
 }
 
-fn unprocessable(detail: &str) -> ApiError {
+pub(crate) fn unprocessable(detail: &str) -> ApiError {
     ApiError::Unprocessable(detail.to_string())
 }
 
@@ -730,7 +731,6 @@ async fn list_completed_page(
     }))
 }
 
-
 /// Read one validated page of the authenticated reader's excluded threads.
 ///
 /// Mirrors `thread_service.list_excluded_threads`: `position` has no meaning
@@ -881,7 +881,7 @@ struct AuthRow {
 }
 
 #[derive(Debug, Deserialize)]
-struct ListName {
+pub(crate) struct ListName {
     id: i32,
     name: String,
 }
@@ -896,7 +896,7 @@ struct MappingHealthRow {
 }
 
 #[derive(Debug, Deserialize)]
-struct PageRow {
+pub(crate) struct PageRow {
     id: i32,
     title: String,
     issues_remaining: i32,
@@ -918,7 +918,7 @@ struct PageRow {
 }
 
 impl PageRow {
-    fn into_item(
+    pub(crate) fn into_item(
         self,
         projection: Option<&ReadingProjection>,
         reasons: Option<&HashMap<i32, Vec<String>>>,
@@ -1116,7 +1116,7 @@ struct BlockerGate {
 }
 
 /// Evaluated reading-order projection for the active queue rows.
-struct ReadingProjection {
+pub(crate) struct ReadingProjection {
     candidates: HashSet<i32>,
     unread_counts: HashMap<i32, i32>,
     frontiers: HashMap<i32, Option<i32>>,
@@ -1127,7 +1127,7 @@ struct ReadingProjection {
 }
 
 impl ReadingProjection {
-    fn build(
+    pub(crate) fn build(
         validated: &crate::reading_constraints::ValidatedReadingInputs,
     ) -> Result<Self, ApiError> {
         let inputs = validated.inputs();
@@ -1186,7 +1186,7 @@ impl ReadingProjection {
         })
     }
 
-    fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
+    pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
         let list_names: HashMap<i32, &str> = list_names
             .iter()
             .map(|list| (list.id, list.name.as_str()))
@@ -1337,7 +1337,7 @@ async fn query_page(
     ))
 }
 
-enum Param {
+pub(crate) enum Param {
     Text(String),
     Int(i32),
     BigInt(i64),
@@ -1347,7 +1347,7 @@ enum Param {
 }
 
 impl Param {
-    fn as_sql(&self) -> &(dyn tokio_postgres::types::ToSql + Sync) {
+    pub(crate) fn as_sql(&self) -> &(dyn tokio_postgres::types::ToSql + Sync) {
         match self {
             Param::Text(value) => value,
             Param::Int(value) => value,
