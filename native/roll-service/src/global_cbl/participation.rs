@@ -105,7 +105,7 @@ pub(crate) async fn fill_participation_entries(
 /// Participation lists materialized for a global CBL adoption are not
 /// independently authored. Mutate the global definition or remove the adoption.
 pub(crate) async fn reject_adopted_participation_list(
-    conn: &impl tokio_postgres::GenericClient,
+    conn: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     list_id: i32,
 ) -> Result<(), ApiError> {
