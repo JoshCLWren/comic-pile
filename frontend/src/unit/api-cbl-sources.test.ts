@@ -393,3 +393,48 @@ describe('cblSourcesApi.commitSource', () => {
     expect(payload).not.toHaveProperty('idempotency_key')
   })
 })
+
+describe('cblSourcesApi comparison and owned candidates (#5713)', () => {
+  beforeEach(() => {
+    client.get.mockReset()
+    client.post.mockReset()
+  })
+
+  it('ranks sources through the canonical AIP-136 compare method', async () => {
+    const response = {
+      comicvine_issue_ids: ['4000-1', '4000-2'],
+      input_total: 2,
+      candidates_total: 1,
+      candidates: [],
+    }
+    client.post.mockResolvedValue(response)
+
+    await expect(cblSourcesApi.compare(['4000-1', '4000-2'], 25)).resolves.toEqual(response)
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/cblSources:compare',
+      { comicvine_issue_ids: ['4000-1', '4000-2'] },
+      { params: { limit: 25 } },
+    )
+  })
+
+  it('reads owned Reading List candidates through the canonical AIP-132 collection', async () => {
+    const response = {
+      list_id: 9,
+      list_name: 'My Reading List',
+      input_entry_count: 2,
+      input_confirmed_total: 1,
+      input_missing_count: 1,
+      input_conflict_count: 0,
+      input_ids: ['4000-1'],
+      entries: [],
+      candidates_total: 1,
+      candidates: [],
+    }
+    client.get.mockResolvedValue(response)
+
+    await expect(cblSourcesApi.readingListCandidates(9, 25)).resolves.toEqual(response)
+    expect(client.get).toHaveBeenCalledWith('/v2/readingLists/9/cblCandidates', {
+      params: { limit: 25 },
+    })
+  })
+})
