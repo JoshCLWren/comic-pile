@@ -86,16 +86,17 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     assert_eq!(
         status,
-        StatusCode::CREATED,
+        StatusCode::OK,
         "register body: {}",
         String::from_utf8_lossy(&bytes)
     );
     let body: Value = serde_json::from_slice(&bytes).unwrap();
-    (
-        body["access_token"].as_str().unwrap().to_owned(),
-        csrf,
-        body["user"]["id"].as_i64().unwrap() as i32,
-    )
+    let token = body["access_token"].as_str().unwrap().to_owned();
+    // Resolve the user id from the canonical current-user endpoint.
+    let (me_status, me_body) = authed_get(&state, &token, "/api/v2/auth/me").await;
+    assert_eq!(me_status, StatusCode::OK, "{me_body}");
+    let user_id = me_body["id"].as_i64().unwrap() as i32;
+    (token, csrf, user_id)
 }
 
 async fn authed_get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
