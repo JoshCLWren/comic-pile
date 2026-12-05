@@ -64,10 +64,15 @@ function backDestination(state: JsonRecord | null): CblBackDestination {
 /**
  * Show one shared CBL source list with its ordered source occurrences.
  *
- * The panel is read-only shared-catalog evidence: it never adopts a source and
- * never reports reader-owned state. Every occurrence keeps its original
+ * The panel never adopts a whole source. Every occurrence keeps its original
  * position and its exact Comic Vine issue and volume identities so a reader can
- * tell same-titled volumes apart.
+ * tell same-titled volumes apart, and each row gets exactly one treatment:
+ *
+ * - a position the reader already owns resolves to a canonical issue id through
+ *   the read-only adoption preview and renders the shared covered issue card;
+ * - a source-only occurrence with a Comic Vine identity gets the reused
+ *   provider-only Add to ComicPile flow, never a fabricated owned action;
+ * - an occurrence with no resolvable identity stays a plain reference.
  *
  * @param props - The source list to show.
  * @returns The source detail panel.
@@ -93,6 +98,55 @@ export function CblSourceDetailPanel({
     },
     selectPage: (page) => page.entries,
   })
+
+  const queryClient = useQueryClient()
+  // Ownership evidence comes from the same read-only adoption preview the CBL
+  // browser caches for this source, so a deep link shares one request with the
+  // page instead of asking per row. It never mutates list membership or state.
+  const previewQuery = useQuery({
+    queryKey: queryKeys.cblSources.preview(listId),
+    queryFn: () => cblSourcesApi.preview(listId),
+    enabled: Number.isInteger(listId) && listId > 0,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+  })
+
+  const ownedIssueByPosition = useMemo(() => {
+    const byPosition = new Map<number, number>()
+    for (const entry of previewQuery.data?.entries ?? []) {
+      // Only a preview row resolved to an existing owned Issue may claim a
+      // shared card; missing, ambiguous and excluded rows stay source-only.
+      if (entry.adoption_class !== 'existing') continue
+      const issueId = ownedIssueIdOf(entry.resolved_issue_id)
+      if (issueId != null) byPosition.set(entry.cbl_position, issueId)
+    }
+    return byPosition
+  }, [previewQuery.data])
+
+  const pages = detailQuery.data?.pages ?? []
+  const detail = pages[0] ?? null
+  const entries = useMemo(() => pages.flatMap((page) => page.entries), [pages])
+  const visibleOwnedIssueIds = useMemo(
+    () =>
+      entries.flatMap((entry) => {
+        const issueId = ownedIssueByPosition.get(entry.position)
+        return issueId != null ? [issueId] : []
+      }),
+    [entries, ownedIssueByPosition],
+  )
+  // One bounded batch for every resolved row on the visible pages; a source-only
+  // row contributes no id and therefore no request.
+  const ownedCards = useIssueCards(visibleOwnedIssueIds, { enabled: previewQuery.isSuccess })
+  const ownedCardsByIssue = useMemo(() => indexIssueCards(ownedCards.data), [ownedCards.data])
+
+  const [addTarget, setAddTarget] = useState<CBLSourceEntryDetail | null>(null)
+
+  const handleAdded = () => {
+    setAddTarget(null)
+    // The imported issue now resolves this position, so every preview surface
+    // swaps its Add affordance for the shared card.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+  }
 
   if (detailQuery.isPending) {
     return (
@@ -125,10 +179,7 @@ export function CblSourceDetailPanel({
     )
   }
 
-  const pages = detailQuery.data?.pages ?? []
-  const detail = pages[0] ?? null
   const title = displayCblSourceTitle(detail?.name, detail?.source_path ?? '') ?? 'CBL source'
-  const entries = pages.flatMap((page) => page.entries)
   const shown = entries.length
 
   return (
@@ -169,28 +220,75 @@ export function CblSourceDetailPanel({
         </Link>
       </div>
 
-      <ol className="max-h-96 space-y-1 overflow-y-auto text-xs text-[var(--theme-text-muted)]">
-        {entries.map((entry) => (
-          <li
-            key={`${entry.position}-${entry.comicvine_issue_id}`}
-            className="flex flex-wrap items-baseline gap-2"
+      {previewQuery.isError && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
+          data-testid="cbl-source-actions-unavailable"
+        >
+          <span>
+            Issue actions are unavailable for this source right now, so its entries are shown as
+            references only.
+          </span>
+          <button
+            type="button"
+            onClick={() => void previewQuery.refetch()}
+            className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
           >
-            <span className="w-8 shrink-0 text-right font-mono text-[var(--theme-text-dim)]">
-              {entry.position}
-            </span>
-            <span className="font-semibold text-[var(--theme-text-primary)]">
-              {entry.series_name} #{entry.issue_number}
-            </span>
-            <span className="font-mono text-[var(--theme-text-dim)]">
-              {entry.comicvine_issue_id}
-            </span>
-            {entry.comicvine_volume_id && (
-              <span className="font-mono text-[var(--theme-text-dim)]">
-                vol {entry.comicvine_volume_id}
+            Retry
+          </button>
+        </div>
+      )}
+
+      <ol className="max-h-96 space-y-1 overflow-y-auto text-xs text-[var(--theme-text-muted)]">
+        {entries.map((entry) => {
+          const ownedIssueId = ownedIssueByPosition.get(entry.position) ?? null
+          const ownedCard =
+            ownedIssueId != null ? ownedCardsByIssue.get(ownedIssueId) ?? null : null
+          const providerOnlyId = entry.comicvine_issue_id?.trim() || null
+          const isSourceOnly = ownedIssueId == null && providerOnlyId != null
+          return (
+            <li
+              key={`${entry.position}-${entry.comicvine_issue_id}`}
+              data-testid={`cbl-source-entry-${entry.position}`}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="w-8 shrink-0 text-right font-mono text-[var(--theme-text-dim)]">
+                {entry.position}
               </span>
-            )}
-          </li>
-        ))}
+              <span className="font-semibold text-[var(--theme-text-primary)]">
+                {entry.series_name} #{entry.issue_number}
+              </span>
+              <span className="font-mono text-[var(--theme-text-dim)]">
+                {entry.comicvine_issue_id}
+              </span>
+              {entry.comicvine_volume_id && (
+                <span className="font-mono text-[var(--theme-text-dim)]">
+                  vol {entry.comicvine_volume_id}
+                </span>
+              )}
+              {ownedIssueId != null && (
+                <div data-testid={`cbl-source-owned-${entry.position}`}>
+                  <CompactIssueCardTrigger
+                    issueId={ownedIssueId}
+                    threadTitle={entry.series_name}
+                    issueNumber={entry.issue_number}
+                    card={ownedCard}
+                    hideTitle
+                  />
+                </div>
+              )}
+              {isSourceOnly && previewQuery.isSuccess && (
+                <ComicIssueMappingAction
+                  issueId={null}
+                  isOwned={false}
+                  threadTitle={entry.series_name}
+                  issueNumber={entry.issue_number}
+                  onAddToLibrary={() => setAddTarget(entry)}
+                />
+              )}
+            </li>
+          )
+        })}
       </ol>
 
       {shown < (detail?.entries_total ?? 0) && (
@@ -202,6 +300,20 @@ export function CblSourceDetailPanel({
         >
           Show more positions ({shown} of {detail?.entries_total ?? 0})
         </button>
+      )}
+
+      {/* Mounted only while a source-only row asks to import: the default view
+          carries no dialog machinery and no toast dependency. */}
+      {addTarget != null && (
+        <AddToComicPileDialog
+          isOpen
+          seriesName={addTarget.series_name}
+          issueNumber={addTarget.issue_number}
+          comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
+          imageUrl={null}
+          onClose={() => setAddTarget(null)}
+          onAdded={handleAdded}
+        />
       )}
     </section>
   )
