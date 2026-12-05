@@ -212,58 +212,6 @@ fn order_expression(sort: &str, blocked: &str) -> String {
     }
 }
 
-/// Queue-membership predicate shared by the list rows, their displayed
-/// positions and the authoritative totals.
-///
-/// The Queue collection only contains active rows that actually hold a queue
-/// slot (`queue_position >= 1`). Completed/excluded collections keep their
-/// existing membership: their rows are deliberately written with position 0
-/// and their totals are replaced with `WHERE FALSE` below.
-fn queue_membership_clause(status: &str) -> &'static str {
-    if status == "active" {
-        "AND t.queue_position >= 1"
-    } else {
-        ""
-    }
-}
-
-/// Assemble the page statement from its validated fragments.
-///
-/// Kept pure so the membership/ordering contract can be regression-tested
-/// without a database connection. `#3604` requires the rendered rows, the
-/// display ranks and both totals to derive from the same queue predicate.
-fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str) -> String {
-    let search = "($4 = '' OR t.title ILIKE '%' || $4 || '%')";
-    let status_clause = format!("t.status = '{status}'");
-    let active_where = if status == "active" {
-        format!("{status_clause} AND t.queue_position >= 1")
-    } else {
-        "FALSE".to_string()
-    };
-    let filtered_where = if queue_membership_clause(status).is_empty() {
-        format!("{status_clause} AND {search}")
-    } else {
-        format!("{status_clause} AND t.queue_position >= 1 AND {search}")
-    };
-    THREADS_SQL_PREFIX
-        .replace("{status}", status)
-        .replace(
-            "{cover}",
-            &crate::issue_cover::cover_sql("ei.metadata_json"),
-        )
-        .replace("{order}", order)
-        .replace("{cursor}", cursor_sql)
-        .replace("{blocked}", blocked)
-        .replace("{queue_membership}", queue_membership_clause(status))
-        .replace("{page_predicate}", "")
-        .replace("{active_count_where}", &active_where)
-        .replace("{filtered_count_where}", &filtered_where)
-        .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
-        .replace("{created_timestamp}", &iso_timestamp("p.created_at"))
-        .replace("{tag_created_timestamp}", &iso_timestamp("tg.created_at"))
-        .replace("{tag_updated_timestamp}", &iso_timestamp("tg.updated_at"))
-}
-
 /// Canonical 1-based display position for one thread as an SQL scalar expression.
 ///
 /// This is the same dense `row_number()` ranking the Queue list uses over the
@@ -1392,7 +1340,7 @@ async fn query_page(
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked);
+    let sql = list_filters::build_threads_sql(status, &order, &cursor_sql, &blocked);
 
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
@@ -1631,6 +1579,7 @@ pub(crate) fn list_completed_threads_documentation() {}
 
 #[cfg(test)]
 mod tests {
+    use super::list_filters::build_threads_sql;
     use super::*;
     use serde_json::json;
 
