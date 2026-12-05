@@ -1,38 +1,38 @@
-utc: 2026-12-05T13:39:01Z
-uptime: 785.65s load: 10.12 4.07 1.65
-processes: 193
+utc: 2026-12-05T13:39:18Z
+uptime: 802.39s load: 9.17 4.27 1.77
+processes: 183
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        2629         346          64       13415       13352
-Swap:           3071          24        3047
+Mem:           15982        1530         932          78       13941       14451
+Swap:           3071          26        3045
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   78G   67G  54% /
-/dev/root       145G   78G   67G  54% /
+/dev/root       145G   79G   67G  55% /
+/dev/root       145G   79G   67G  55% /
 --- top rss (KiB, name only)
-1310056 rust-lld
-1084976 rust-lld
-1009928 rust-lld
-333868 rustc
-308992 opencode.exe
-172908 cargo
-169236 rustc
-168676 Runner.Worker
-168272 rustc
-151900 rustc
-102468 provjobd4223245
-87896 opencode
-81752 Runner.Listener
-50072 dockerd
-43268 ExtHandler
+307060 opencode.exe
+168616 Runner.Worker
+165572 cargo
+103072 provjobd4223245
+87544 opencode
+81688 Runner.Listener
+43140 ExtHandler
+40348 dockerd
+35828 php-fpm8.5
+32832 comicpile_roll_
+32132 postgres
+31516 opencode-pty
+26476 postgres
+25820 postgres
+24780 containerd
 --- top cpu (name only)
-58.9 rustc
-29.8 rust-lld
-27.1 rust-lld
-24.7 rust-lld
-17.6 rustc
-13.1 rustc
- 9.8 rustc
- 1.8 opencode.exe
+ 1.7 opencode.exe
+ 1.5 postgres
+ 1.4 provjobd4223245
+ 0.9 cargo
+ 0.8 comicpile_roll_
+ 0.7 Runner.Worker
+ 0.6 kworker/u16:4+flush-259:0
+ 0.2 hv_kvp_daemon
 --- kernel oom/kill
 --- shutdown/session signals
