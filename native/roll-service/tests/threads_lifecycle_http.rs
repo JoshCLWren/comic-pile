@@ -12,6 +12,7 @@ use axum::{
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use form_urlencoded;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -2879,12 +2880,22 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .map(|t| t["id"].as_i64().unwrap())
         .collect();
     assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
+    // Percent-encode the token for safe URI inclusion
+    fn percent_encode(s: &str) -> String {
+        form_urlencoded::Serializer::new(String::new())
+            .append_pair("", s)
+            .finish()
+            .strip_prefix('=')
+            .unwrap_or(s)
+            .to_string()
+    }
     let token = first["next_page_token"].as_str().unwrap().to_string();
+    let encoded_token = percent_encode(&token);
 
     let (status, second) = call(
         &ctx,
         "GET",
-        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1&page_token={token}"),
+        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1&page_token={encoded_token}"),
         None,
     )
     .await;
