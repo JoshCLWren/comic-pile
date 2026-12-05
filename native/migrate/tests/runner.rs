@@ -10,6 +10,9 @@ use comicpile_migrate::{
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
+#[path = "support/schema_fixture.rs"]
+mod schema_fixture_support;
+
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// Migration versions at or below `through`, adopted from Alembic-managed DBs.
@@ -919,30 +922,13 @@ fn normalized_migrated_schema(db: &Scratch) -> String {
     normalize_schema_dump(&pg_dump_schema(&db.url))
 }
 
-fn read_expected_fixture() -> String {
-    let path = fixture_path();
-    let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "read schema fixture {}: {error}\n\
-             Regenerate with UPDATE_SCHEMA_FIXTURE=1 MIGRATE_TEST_DATABASE_URL=... \
-             cargo test -p comicpile-migrate --test runner schema_fixture -- --nocapture",
-            path.display()
-        )
-    });
-    strip_named_not_null_constraints(&raw)
-}
-
 fn assert_schema_matches_fixture(actual: &str) {
     let path = fixture_path();
     if std::env::var_os("UPDATE_SCHEMA_FIXTURE").is_some() {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(&path, actual).unwrap();
-        eprintln!("updated schema fixture at {}", path.display());
+        schema_fixture_support::write_split(actual);
         return;
     }
-    let expected = read_expected_fixture();
+    let expected = schema_fixture_support::expected();
     if actual == expected {
         return;
     }
@@ -980,7 +966,7 @@ fn first_diff_context(expected: &str, actual: &str) -> String {
 }
 
 fn assert_schema_dump_rejects_mutation(mutated_dump: &str) {
-    let expected = read_expected_fixture();
+    let expected = schema_fixture_support::expected();
     let actual = normalize_schema_dump(mutated_dump);
     assert_ne!(
         actual, expected,

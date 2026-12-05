@@ -20,6 +20,14 @@
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
+// These declarations live beside their consumer so the crate root stays at its
+// file-size ratchet cap. The global mapping module is re-exported from lib.rs
+// under its historical path for sibling modules and integration tests.
+#[path = "comicvine_v2_parsing.rs"]
+mod comicvine_v2_parsing;
+#[path = "comicvine_global_mappings.rs"]
+pub mod global_mappings;
+
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
@@ -438,7 +446,7 @@ fn path_int(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
 
 /// Python `isinstance(value, int)`: JSON integers and booleans (a Python
 /// `bool` is an `int`); never floats or numeric strings.
-fn python_int(value: Option<&Value>) -> Option<i32> {
+pub(crate) fn python_int(value: Option<&Value>) -> Option<i32> {
     match value? {
         Value::Number(n) => n.as_i64().and_then(|n| i32::try_from(n).ok()),
         Value::Bool(flag) => Some(i32::from(*flag)),
@@ -472,7 +480,7 @@ fn coerce_provider_i64(value: Option<&Value>) -> Option<i64> {
 
 /// [`coerce_provider_i64`] for the `i32` wire fields (`start_year`,
 /// `issue_count`); values outside `i32` are dropped.
-fn coerce_provider_int(value: Option<&Value>) -> Option<i32> {
+pub(crate) fn coerce_provider_int(value: Option<&Value>) -> Option<i32> {
     coerce_provider_i64(value).and_then(|n| i32::try_from(n).ok())
 }
 
@@ -531,7 +539,7 @@ fn publisher_name(value: Option<&Value>) -> Option<String> {
 }
 
 /// One search row (Python `search_comicvine_series` loop body).
-fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
+pub(crate) fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
     let object = value.as_object()?;
     let id = python_int(object.get("id"))?;
     let name = python_str(object.get("name"))?;
@@ -551,7 +559,7 @@ fn search_result(value: &Value) -> Option<ComicVineSeriesResult> {
 
 /// A volume resolved from a pasted URL (Python `_resolve_comicvine_volume`):
 /// the result must be an object with a non-blank name.
-fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResult> {
+pub(crate) fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResult> {
     let object = result.as_object()?;
     let name = python_str(object.get("name")).filter(|name| !name.trim().is_empty())?;
     Some(ComicVineSeriesResult {
@@ -567,7 +575,7 @@ fn resolved_volume(result: &Value, volume_id: i32) -> Option<ComicVineSeriesResu
 
 /// An issue resolved from a pasted URL (Python `_resolve_comicvine_issue`):
 /// the result must be an object.
-fn resolved_issue(result: &Value, issue_id: i32) -> Option<ComicVineResolvedIssue> {
+pub(crate) fn resolved_issue(result: &Value, issue_id: i32) -> Option<ComicVineResolvedIssue> {
     let object = result.as_object()?;
     let volume = object.get("volume").and_then(Value::as_object);
     Some(ComicVineResolvedIssue {
@@ -584,7 +592,7 @@ fn resolved_issue(result: &Value, issue_id: i32) -> Option<ComicVineResolvedIssu
 }
 
 /// One roster row (Python `get_comicvine_series_issues` loop body).
-fn issue_candidate(value: &Value) -> Option<ComicVineIssueCandidate> {
+pub(crate) fn issue_candidate(value: &Value) -> Option<ComicVineIssueCandidate> {
     let object = value.as_object()?;
     Some(ComicVineIssueCandidate {
         comicvine_issue_id: python_int(object.get("id"))?,
@@ -661,13 +669,13 @@ pub(crate) fn parse_comicvine_url(raw: &str) -> Option<ParsedResource> {
 }
 
 /// Python `looks_like_url`.
-fn looks_like_url(raw: &str) -> bool {
+pub(crate) fn looks_like_url(raw: &str) -> bool {
     let value = raw.trim();
     !value.is_empty() && (value.contains("://") || value.to_ascii_lowercase().starts_with("http"))
 }
 
 /// Percent-encode a provider search query (form encoding: space is `+`).
-fn encode_query(value: &str) -> String {
+pub(crate) fn encode_query(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
@@ -702,9 +710,9 @@ const MAX_ROSTER_PAGES: usize = 100;
 
 /// One validated roster page (Python `VolumeIssuePage`).
 #[derive(Debug)]
-struct RosterPage {
-    rows: Vec<Value>,
-    total: Option<usize>,
+pub(crate) struct RosterPage {
+    pub(crate) rows: Vec<Value>,
+    pub(crate) total: Option<usize>,
 }
 
 /// Python `volume.get("id") not in (None, volume_id)` with Python equality
@@ -723,7 +731,7 @@ fn belongs_to_volume(id: &Value, volume_id: i32) -> bool {
 /// (#4635551195); non-object rows are dropped; a row whose `volume.id`
 /// differs from the requested volume means the provider ignored the filter,
 /// so the whole roster is refused.
-fn roster_page(payload: &Value, volume_id: i32) -> Result<RosterPage, ProviderFailure> {
+pub(crate) fn roster_page(payload: &Value, volume_id: i32) -> Result<RosterPage, ProviderFailure> {
     let results = payload
         .get("results")
         .and_then(Value::as_array)
@@ -1100,6 +1108,7 @@ async fn upsert_issue_identity(
 /// re-confirmed (`confidence 1.0`, no rejection reason).
 async fn link_with_source(
     tx: &Transaction<'_>,
+    user_id: i32,
     issue_id: i32,
     comicvine_issue_id: i32,
     evidence_source: &str,
@@ -1133,6 +1142,15 @@ async fn link_with_source(
     )
     .await
     .map_err(db::query_error)?;
+    global_mappings::register_issue(
+        tx,
+        user_id,
+        issue_id,
+        &external_id,
+        identity_id,
+        evidence_source,
+    )
+    .await?;
     Ok((identity_id, external_id))
 }
 
@@ -1143,11 +1161,12 @@ async fn link_with_source(
 /// exactly the identity this response confirms.
 async fn link_confirmed(
     tx: &Transaction<'_>,
+    user_id: i32,
     issue_id: i32,
     comicvine_issue_id: i32,
 ) -> Result<String, ApiError> {
     let (_identity_id, external_id) =
-        link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
+        link_with_source(tx, user_id, issue_id, comicvine_issue_id, "user_confirmed").await?;
     Ok(external_id)
 }
 
@@ -1342,7 +1361,7 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
@@ -1425,7 +1444,7 @@ pub async fn replace_identity(
     )
     .await
     .map_err(db::query_error)?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected = link_confirmed(&tx, user.id(), issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
@@ -1499,9 +1518,10 @@ pub async fn apply_correction(
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     owned_issue(&tx, user.id(), issue_id).await?;
-    let provider_value = tx
+    let identity_row = tx
         .query_opt(
-            "SELECT json_typeof(e.metadata_json) = 'object', (e.metadata_json -> $2)::text \
+            "SELECT e.id, e.external_id, \
+                    json_typeof(e.metadata_json) = 'object', (e.metadata_json -> $2)::text \
              FROM external_identities e \
              JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
              WHERE m.issue_id = $1 AND m.status = 'confirmed' \
@@ -1509,9 +1529,11 @@ pub async fn apply_correction(
             &[&issue_id, &request.field_name],
         )
         .await
-        .map_err(db::query_error)?
-        .filter(|row| row.get::<_, Option<bool>>(0) == Some(true))
-        .and_then(|row| row.get::<_, Option<String>>(1))
+        .map_err(db::query_error)?;
+    let provider_value = identity_row
+        .as_ref()
+        .filter(|row| row.get::<_, Option<bool>>(2) == Some(true))
+        .and_then(|row| row.get::<_, Option<String>>(3))
         .and_then(|text| crate::python_text::python_str_of_json(&text))
         .filter(|value| !value.is_empty());
     tx.execute(
@@ -1529,6 +1551,35 @@ pub async fn apply_correction(
     )
     .await
     .map_err(db::query_error)?;
+    // A trusted (owner-1) correction changes the global mapping and the shared
+    // provider metadata; an ordinary reader's correction stays personal and
+    // cannot overwrite either. See #6201 authority separation.
+    if user.id() == 1 {
+        if let Some(identity) = identity_row {
+            let identity_id: i32 = identity.get(0);
+            let external_id: String = identity.get(1);
+            let canonical =
+                global_mappings::canonical_key(global_mappings::Scope::Issue, &external_id);
+            tx.execute(
+                "UPDATE public.comicvine_global_mappings \
+                 SET authority = 'trusted_correction', status = 'confirmed', \
+                     provenance_json = provenance_json || jsonb_build_object('trusted_correction', $2::text), \
+                     updated_at = now() \
+                 WHERE scope = 'issue' AND canonical_key = $1",
+                &[&canonical, &request.field_name],
+            )
+            .await
+            .map_err(db::query_error)?;
+            global_mappings::apply_trusted_global_correction(
+                &tx,
+                identity_id,
+                &request.field_name,
+                &request.canonical_value,
+                user.id(),
+            )
+            .await?;
+        }
+    }
     let response = corrections_list(&tx, user.id(), issue_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
@@ -1848,8 +1899,14 @@ pub async fn import_issue(
         .map_err(db::query_error)?;
     let issue_id: i32 = issue_row.get(0);
     // Hydration for the exact imported issue runs after the commit below.
-    let (external_identity_id, expected) =
-        link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+    let (external_identity_id, expected) = link_with_source(
+        &tx,
+        user.id(),
+        issue_id,
+        request.comicvine_issue_id,
+        "user_confirmed",
+    )
+    .await?;
     let mut response = ImportIssueResponse {
         thread_id,
         issue_id,
@@ -2255,6 +2312,8 @@ pub async fn import_series(
     )
     .await
     .map_err(db::query_error)?;
+    global_mappings::register_series(&tx, user_id, volume_id, series_identity_id, &series_name)
+        .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
@@ -3004,234 +3063,3 @@ pub fn series_import_status_v2_documentation() {}
 // ---------------------------------------------------------------------------
 // Focused unit tests (no database or provider required).
 // ---------------------------------------------------------------------------
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn parses_only_canonical_issue_and_volume_urls() {
-        for (raw, expected) in [
-            (
-                "https://comicvine.gamespot.com/foo/4000-1154070/",
-                Some(ParsedResource::Issue(1154070)),
-            ),
-            (
-                "comicvine.gamespot.com/batman/4050-148476?x=1",
-                Some(ParsedResource::Volume(148476)),
-            ),
-            (
-                "http://www.comicvine.gamespot.com/issue/4000-42/",
-                Some(ParsedResource::Issue(42)),
-            ),
-            (
-                "HTTPS://User@ComicVine.GameSpot.com:443/x/4050-7#frag",
-                Some(ParsedResource::Volume(7)),
-            ),
-            ("https://example.com/4000-42/", None),
-            ("https://comicvine.gamespot.com/5000-42/", None),
-            ("https://comicvine.gamespot.com/x/4000-/", None),
-            ("https://comicvine.gamespot.com/x/4000-4a/", None),
-            ("ftp://comicvine.gamespot.com/x/4000-42/", None),
-            ("https://comicvine.gamespot.com", None),
-            ("not a url", None),
-            ("   ", None),
-        ] {
-            assert_eq!(parse_comicvine_url(raw), expected, "{raw}");
-        }
-    }
-
-    #[test]
-    fn looks_like_url_only_for_url_shaped_input() {
-        assert!(looks_like_url("https://example.com"));
-        assert!(looks_like_url("HTTP://example"));
-        assert!(looks_like_url("httpfoo"));
-        assert!(!looks_like_url("Batman 2026"));
-        assert!(!looks_like_url("  "));
-    }
-
-    #[test]
-    fn roster_deadline_applies_only_to_roster_backed_reads() {
-        assert!(needs_roster_deadline("/api/v2/comicvine/resolve"));
-        assert!(needs_roster_deadline("/api/v2/comicvine/series/42/issues"));
-        assert!(!needs_roster_deadline("/api/v2/comicvine/series//issues"));
-        assert!(!needs_roster_deadline(
-            "/api/v2/comicvine/series/42/import-status"
-        ));
-        assert!(!needs_roster_deadline("/api/v2/comicvine/search/series"));
-        assert!(!needs_roster_deadline("/api/v1/comicvine/series/42/issues"));
-    }
-
-    /// Golden values derived line by line from Python `_coerce_provider_int`
-    /// and `isinstance(value, int)`.
-    #[test]
-    fn provider_ints_follow_the_python_rules() {
-        for (value, coerced, strict) in [
-            (json!(42), Some(42), Some(42)),
-            (json!(42.0), Some(42), None),
-            (json!(42.5), None, None),
-            (json!("1999"), Some(1999), None),
-            (json!(" 7 "), Some(7), None),
-            (json!("-5"), None, None),
-            (json!("+5"), None, None),
-            (json!("n/a"), None, None),
-            (json!(""), None, None),
-            (json!(true), None, Some(1)),
-            (json!(null), None, None),
-        ] {
-            assert_eq!(coerce_provider_int(Some(&value)), coerced, "coerce {value}");
-            assert_eq!(python_int(Some(&value)), strict, "isinstance {value}");
-        }
-        assert_eq!(coerce_provider_int(None), None);
-    }
-
-    /// Python `str(issue_number) if issue_number is not None else None`
-    /// (#4635845117): `null` is `None`, never the text `"null"`.
-    #[test]
-    fn issue_numbers_use_python_str_semantics() {
-        for (value, expected) in [
-            (json!(null), None),
-            (json!(""), Some("")),
-            (json!("12"), Some("12")),
-            (json!(12), Some("12")),
-            (json!(1.5), Some("1.5")),
-            (json!(true), Some("True")),
-        ] {
-            let row = json!({"id": 1, "issue_number": value});
-            assert_eq!(
-                issue_candidate(&row).unwrap().issue_number.as_deref(),
-                expected,
-                "candidate {value}"
-            );
-            let issue = json!({"issue_number": value});
-            assert_eq!(
-                resolved_issue(&issue, 1).unwrap().issue_number.as_deref(),
-                expected,
-                "resolved {value}"
-            );
-        }
-        assert_eq!(
-            issue_candidate(&json!({"id": 1})).unwrap().issue_number,
-            None
-        );
-    }
-
-    #[test]
-    fn search_rows_match_the_python_loop() {
-        let row = search_result(&json!({
-            "id": 7,
-            "name": "Batman",
-            "publisher": {"name": "DC"},
-            "start_year": "2011",
-            "count_of_issues": 52,
-            "site_detail_url": "",
-            "image": {"medium_url": "", "small_url": "small.jpg"}
-        }))
-        .expect("series result");
-        assert_eq!(
-            row,
-            ComicVineSeriesResult {
-                comicvine_volume_id: 7,
-                name: "Batman".into(),
-                publisher: Some("DC".into()),
-                start_year: Some(2011),
-                issue_count: Some(52),
-                site_detail_url: Some(String::new()),
-                image_url: Some("small.jpg".into()),
-            }
-        );
-        // A string id, a missing name or a non-object row is skipped.
-        assert_eq!(search_result(&json!({"id": "7", "name": "Batman"})), None);
-        assert_eq!(search_result(&json!({"id": 7})), None);
-        assert_eq!(search_result(&json!("row")), None);
-        assert_eq!(
-            search_result(&json!({"id": 7, "name": "", "publisher": "Image"}))
-                .map(|row| (row.name, row.publisher)),
-            Some((String::new(), Some("Image".into())))
-        );
-    }
-
-    #[test]
-    fn resolved_volumes_need_an_object_with_a_name() {
-        let volume = resolved_volume(
-            &json!({"name": "Saga", "image": {"medium_url": "", "super_url": "super.jpg"},
-                    "site_detail_url": "", "start_year": "2012"}),
-            9,
-        )
-        .expect("volume");
-        assert_eq!(volume.comicvine_volume_id, 9);
-        assert_eq!(volume.image_url.as_deref(), Some("super.jpg"));
-        assert_eq!(volume.site_detail_url, None);
-        assert_eq!(volume.start_year, Some(2012));
-        assert_eq!(resolved_volume(&json!({"name": "  "}), 9), None);
-        assert_eq!(resolved_volume(&json!({"name": 5}), 9), None);
-        assert_eq!(resolved_volume(&json!([]), 9), None);
-        assert_eq!(resolved_issue(&json!("issue"), 9), None);
-    }
-
-    #[test]
-    fn roster_candidates_keep_empty_strings_like_python() {
-        let candidate = issue_candidate(&json!({
-            "id": 99,
-            "issue_number": 12,
-            "name": "",
-            "cover_date": "",
-            "store_date": null,
-            "image": {"small_url": "", "thumb_url": "thumb.jpg"},
-            "site_detail_url": ""
-        }))
-        .expect("issue candidate");
-        assert_eq!(
-            candidate,
-            ComicVineIssueCandidate {
-                comicvine_issue_id: 99,
-                issue_number: Some("12".into()),
-                name: Some(String::new()),
-                cover_date: Some(String::new()),
-                store_date: None,
-                image_url: Some("thumb.jpg".into()),
-                site_detail_url: Some(String::new()),
-            }
-        );
-        assert_eq!(issue_candidate(&json!({"id": "99"})), None);
-    }
-
-    #[test]
-    fn roster_pages_are_validated_like_python() {
-        assert!(matches!(
-            roster_page(&json!({"number_of_total_results": 5}), 9),
-            Err(ProviderFailure::InvalidResponse)
-        ));
-        assert!(matches!(
-            roster_page(&json!({"results": {}}), 9),
-            Err(ProviderFailure::InvalidResponse)
-        ));
-        assert!(matches!(
-            roster_page(&json!({"results": [{"id": 1, "volume": {"id": 10}}]}), 9),
-            Err(ProviderFailure::InvalidResponse)
-        ));
-        assert!(matches!(
-            roster_page(&json!({"results": [{"id": 1, "volume": {"id": "9"}}]}), 9),
-            Err(ProviderFailure::InvalidResponse)
-        ));
-        let page = roster_page(
-            &json!({"number_of_total_results": 3, "results": [
-                {"id": 1, "volume": {"id": 9}}, {"id": 2, "volume": {"id": null}},
-                {"id": 3, "volume": {"id": 9.0}}, {"id": 4}, "junk"]}),
-            9,
-        )
-        .expect("valid page");
-        assert_eq!(page.rows.len(), 4);
-        assert_eq!(page.total, Some(3));
-        let page = roster_page(&json!({"number_of_total_results": "3", "results": []}), 9)
-            .expect("valid page");
-        assert_eq!(page.total, None, "only an int total is kept");
-    }
-
-    #[test]
-    fn search_queries_are_form_encoded() {
-        assert_eq!(encode_query(" saga the&x=1 "), "+saga+the%26x%3D1+");
-        assert_eq!(encode_query("ü"), "%C3%BC");
-    }
-}
