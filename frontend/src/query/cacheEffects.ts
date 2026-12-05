@@ -1250,7 +1250,13 @@ export async function invalidateAfterTagMutation(
       queryKey: queryKeys.roll.bootstrap(),
       exact: true,
     }),
+  ])
+}
+
+export async function invalidateAfterRollTagFilterUpdate(client: QueryClient): Promise<void> {
+  await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
