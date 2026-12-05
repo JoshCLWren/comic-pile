@@ -21,8 +21,8 @@
 //! v2 import-status read.
 
 // These declarations live beside their consumer so the crate root stays at its
-// file-size ratchet cap. The global mapping module is re-exported from lib.rs
-// under its historical path for sibling modules and integration tests.
+// file-size ratchet cap. Sibling modules and integration tests reach the global
+// mapping authority through `comicvine_v2::global_mappings`.
 #[path = "comicvine_v2_parsing.rs"]
 mod comicvine_v2_parsing;
 #[path = "comicvine_global_mappings.rs"]
