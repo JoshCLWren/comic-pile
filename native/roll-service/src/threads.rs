@@ -154,14 +154,10 @@ pub struct ThreadDetailResponse {
 pub struct ThreadListQuery {
     pub search: Option<String>,
     pub sort: Option<String>,
-    /// Documented alias of `sort` (#5971).
-    pub order_by: Option<String>,
-    /// Standard collection selector: active (default), completed, stale or
-    /// excluded. `filter` is accepted as the parent-contract alias (#5971).
-    pub collection: Option<String>,
-    pub filter: Option<String>,
-    /// Stale horizon in days. Ignored by the other collections.
-    pub days: Option<i64>,
+    pub order_by: Option<String>, // alias of sort (#5971)
+    pub collection: Option<String>, // active|completed|stale|excluded (#5971)
+    pub filter: Option<String>,     // alias of collection
+    pub days: Option<i64>,          // stale horizon
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
@@ -331,18 +327,14 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
-    if let Some(days) = query.days {
-        if !(1..=3650).contains(&days) {
-            return Err(unprocessable("days must be between 1 and 3650"));
-        }
+    if query.days.is_some_and(|days| !(1..=3650).contains(&days)) {
+        return Err(unprocessable("days must be between 1 and 3650"));
     }
-    let collection =
-        list_filters::parse_collection(query.collection.as_deref(), query.filter.as_deref())?;
+    let collection = list_filters::parse_collection(query.collection.as_deref(), query.filter.as_deref())?;
     if collection != list_filters::ThreadCollection::Active {
         return list_filters::list_collection(&state, &claims, collection, &query).await;
     }
-    let sort =
-        list_filters::resolve_sort(query.sort.as_deref(), query.order_by.as_deref(), "position")?;
+    let sort = list_filters::resolve_sort(query.sort.as_deref(), query.order_by.as_deref(), "position")?;
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
@@ -1494,29 +1486,20 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     get,
     path = "/api/v2/threads",
     tag = "threads",
-    description = "List the authenticated reader's threads with documented filtered \
-                   collections. `collection` (or its `filter` alias) selects `active` \
-                   (the default Queue rank), `completed`, `stale` or `excluded`. \
-                   `completed` and `excluded` reuse the bounded `page_size`/`page_token` \
-                   contract, while `stale` uses a stable `(last_activity_at, id)` keyset \
-                   cursor, the `days` horizon and the canonical eligibility projection. \
-                   `excluded` enumerates the authoritative queue-exclusion state \
-                   (`status = 'excluded'`), which is narrower than a plain non-active \
-                   filter because completed threads can never be excluded. `order_by` is \
-                   the documented alias of the legacy `sort` parameter.",
+    description = "List thread collections. `collection`/`filter` selects active|completed|stale|excluded; `order_by` aliases `sort`. completed/excluded reuse bounded page_size/page_token; stale uses stable (last_activity_at,id) keyset cursor, `days` horizon, and canonical eligibility projection. excluded means authoritative queue-exclusion state (status=excluded), not plain non-active.",
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
-        ("order_by" = Option<String>, Query, description = "Documented alias of sort: position, title, or created"),
-        ("collection" = Option<String>, Query, description = "active (default), completed, stale, or excluded; `filter` is accepted as an alias"),
+        ("order_by" = Option<String>, Query, description = "Alias of sort"),
+        ("collection" = Option<String>, Query, description = "active, completed, stale, or excluded"),
         ("filter" = Option<String>, Query, description = "Alias of collection"),
-        ("days" = Option<i64>, Query, description = "Stale horizon in days, 1-3650 (default 30); only for collection=stale"),
-        ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50; 200 for stale)"),
+        ("days" = Option<i64>, Query, description = "Stale horizon days (1-3650, default 30)"),
+        ("page_size" = Option<i64>, Query, description = "1-200 rows per page"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
     responses(
-        (status = 200, description = "Owner-scoped thread collection page. The stale collection orders by last activity with a stable (last_activity_at, id) keyset cursor and the canonical Option E eligibility projection; excluded uses queue-exclusion semantics rather than a plain status filter.", body = ThreadListResponse),
-        (status = 400, description = "Invalid collection, sort, order_by, days, or page token"),
+        (status = 200, description = "Owner-scoped thread collection page", body = ThreadListResponse),
+        (status = 400, description = "Invalid collection, sort, days, or page token"),
         (status = 401, description = "Not authenticated"),
         (status = 422, description = "Invalid bounds, empty search, or retired collection_id")
     ),
