@@ -2554,14 +2554,19 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     assert!(!threads.contains_key(&foreign.to_string()));
     assert!(!threads.contains_key("999999"));
     assert_eq!(threads.len(), 2, "{text}");
-    let keys: Vec<String> = threads.keys().cloned().collect();
-    assert_eq!(keys, vec![b.to_string(), a.to_string()], "{text}");
+    // Verify response preserves request order: b (first unique owned) then a.
+    // serde_json::Map is a BTreeMap so keys() is sorted; check raw text order.
+    let b_key = format!("\"{b}\"");
+    let a_key = format!("\"{a}\"");
+    let b_pos = text.find(&b_key).expect("b key in response");
+    let a_pos = text.find(&a_key).expect("a key in response");
+    assert!(b_pos < a_pos, "response order should be b then a: {text}");
     assert_eq!(body["threads"][a.to_string()]["is_blocked"], true, "{text}");
     assert_eq!(
         body["threads"][a.to_string()]["blocking_reasons"],
         json!([
-            "Reading constraint cycle: waiting on Series A #1",
-            "Reading constraint cycle: waiting on Series A #2"
+            "Reading constraint cycle: waiting on Alpha #1",
+            "Reading constraint cycle: waiting on Alpha #2"
         ]),
         "{text}"
     );
