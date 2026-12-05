@@ -1392,14 +1392,4 @@ mod tests {
         let generated = thread_ordering_openapi().to_pretty_json().unwrap();
         assert_eq!(expected.trim_end(), generated.trim_end());
     }
-
-    #[test]
-    fn tmp_regenerate_contract_file() {
-        let generated = thread_ordering_openapi().to_pretty_json().unwrap();
-        std::fs::write(
-            "/home/runner/work/comic-pile/comic-pile/native/contracts/thread-ordering-v1.openapi.json",
-            generated.trim_end(),
-        )
-        .unwrap();
-    }
 }
