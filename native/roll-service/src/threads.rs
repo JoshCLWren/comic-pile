@@ -48,6 +48,8 @@ pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
 const MAX_PAGE_SIZE: i64 = 200;
+/// Upper bound for the stale-collection horizon (~100 years).
+const MAX_STALE_DAYS: i64 = 36_500;
 
 /// One tag visible to the reader.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -410,8 +412,10 @@ pub async fn list_threads(
         }
         "stale" => {
             let days = query.days.unwrap_or(30);
-            if days < 1 {
-                return Err(unprocessable("days must be at least 1"));
+            // Bound the horizon so the value cast to int4 for make_interval
+            // can never wrap (AGENTS.md: bound request-supplied ranges).
+            if !(1..=MAX_STALE_DAYS).contains(&days) {
+                return Err(unprocessable("days must be between 1 and 36500"));
             }
             let cursor = query
                 .page_token

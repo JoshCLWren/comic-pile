@@ -514,11 +514,19 @@ mod tests {
         // overloaded with the advisory custom method.
         let collection = &doc["paths"]["/api/v2/threads"];
         assert!(collection["get"].is_object());
-        assert!(collection["get"]["parameters"]
+        let query_params: Vec<&str> = collection["get"]["parameters"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|p| p["name"] == "search" && p["in"] == "query"));
+            .filter(|p| p["in"] == "query")
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
+        for param in ["search", "sort", "order_by", "collection", "days", "browse", "page_size", "page_token"] {
+            assert!(
+                query_params.contains(&param),
+                "missing query parameter {param} on GET /api/v2/threads"
+            );
+        }
         assert_eq!(
             collection["post"]["operationId"],
             "create_thread_v2_documentation"
