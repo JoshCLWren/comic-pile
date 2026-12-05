@@ -6,14 +6,14 @@
 //!
 //! * `POST /api/v2/threads/{thread_id}:reactivate` with `{issues_to_add}`
 //!
-//! It is **not** a status `PATCH`. The legacy
-//! `POST /api/v1/threads/reactivate` URL was retired in #5934 and now returns
-//! the native JSON 404. The thread id comes from the resource path; the only
-//! body field is the bounded number of new unread issues. Validation, the
-//! per-reader queue advisory lock, the set-based issue insert and the wire
-//! response live in `thread_lifecycle`, so the retired v1 URL and this one
-//! shared identical behavior while both existed. Every statement is scoped to
-//! the authenticated reader; a foreign or missing thread is a 404.
+//! It is **not** a status `PATCH` and not a new alias of the retained v1
+//! `POST /api/v1/threads/reactivate` operation (#5934 retires that URL). The
+//! thread id comes from the resource path; the only body field is the bounded
+//! number of new unread issues. Validation, the per-reader queue advisory lock,
+//! the set-based issue insert and the wire response are shared with the v1
+//! handler through `thread_lifecycle`, so both URLs stay behaviourally
+//! identical. Every statement is scoped to the authenticated reader; a foreign
+//! or missing thread is a 404.
 //!
 //! axum/matchit cannot express a `{thread_id}:{action}` segment, so
 //! [`post_thread_v2_action`] is mounted on `/api/v2/threads/{thread_id}` and

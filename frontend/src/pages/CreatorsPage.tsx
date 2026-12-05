@@ -52,7 +52,6 @@ export default function CreatorsPage() {
 
   const {
     selectedKeys,
-    selectionParam,
     selectionCount,
     canCompare,
     toggle: toggleSelection,
@@ -176,7 +175,6 @@ export default function CreatorsPage() {
                         onToggle={() => toggleSelection(item.canonical_creator_key)}
                         selectionCount={selectionCount}
                         maxSelection={MAX_COMPARISON_SELECTION}
-                        detailReturnKeys={selectionParam || undefined}
                       />
                     ))}
                   </ul>

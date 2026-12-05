@@ -53,7 +53,7 @@
     {
       "id": "no-sql-in-loops",
       "severity": "high",
-      "rule": "No SQL inside loops over rows, issues, threads, or users; prevent N+1 fetches and per-item round trips. Prefer set-based joins/CTEs, = ANY($1) / unnest batched statements, bounded batch requests, indexed filters, and predictable pagination. See the Backend judgment rules in AGENTS.md."
+      "rule": "No SQL inside loops over rows, issues, threads, or users; prevent N+1 fetches and per-item round trips. Prefer set-based joins/CTEs, = ANY($1) / unnest batched statements, bounded batch requests, indexed filters, and predictable pagination. See AGENTS.md Database query efficiency rule."
     },
     {
       "id": "manual-qa-contract-current",

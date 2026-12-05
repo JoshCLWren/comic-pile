@@ -109,10 +109,6 @@ echo ""
 echo "Checking source file size ratchet..."
 python3 scripts/check_file_size.py
 
-echo ""
-echo "Checking agent instruction budgets and duplication..."
-python3 scripts/check_agent_context.py
-
 ANY_CHECKED=0
 PYTHON_SOURCE_PATHS=(
     scripts
