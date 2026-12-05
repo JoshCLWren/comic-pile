@@ -9,7 +9,7 @@ import type {
 } from '../services/api-tags'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterTagMutation } from '../query/tagCacheEffects'
+import { invalidateAfterTagMutation } from '../query/cacheEffects'
 
 /**
  * Usable tags visible to the caller, optionally filtered by name (issue #3032).

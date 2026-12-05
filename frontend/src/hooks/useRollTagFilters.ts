@@ -3,7 +3,7 @@ import { rollApi } from '../services/api-roll'
 import type { UpdateRollTagFiltersPayload } from '../types/rollBootstrap'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateAfterRollTagFilterUpdate } from '../query/tagCacheEffects'
+import { invalidateAfterRollTagFilterUpdate } from '../query/cacheEffects'
 
 /**
  * The reader's persistent Roll include/exclude tag constraint (#5962).

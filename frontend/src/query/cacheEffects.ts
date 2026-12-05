@@ -20,7 +20,9 @@ import { notifyReadingPlansChanged } from './crossTabDataSync'
  * 
  * ALL cache writes, invalidations, and optimistic updates must use these helpers.
  * Direct calls to `setQueryData`, `invalidateQueries`, or `removeQueries` outside
- * of this module are prohibited in production code.
+ * of the centralized query modules are prohibited in production code. Tag
+ * invalidation lives in `tagCacheEffects.ts` to keep this module within its
+ * size ratchet and is re-exported here.
  * 
  * Intentional exceptions:
  * - `useRollBootstrap.ts` reconciliation events: The real-time reconciliation system
@@ -28,6 +30,11 @@ import { notifyReadingPlansChanged } from './crossTabDataSync'
  *   when external events occur. This is explicitly documented and justified by the
  *   real-time nature of the reconciliation system.
  */
+
+export {
+  invalidateAfterRollTagFilterUpdate,
+  invalidateAfterTagMutation,
+} from './tagCacheEffects'
 
 /** Remove session-owned data and cancel queries before another account can read it.
  * QueryClient.clear destroys active queries (including pending retryers) and
