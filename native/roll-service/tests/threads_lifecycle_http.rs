@@ -2880,6 +2880,13 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .collect();
     assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
     let token = first["next_page_token"].as_str().unwrap().to_string();
+    eprintln!("STALE TOKEN: {}", token);
+    eprintln!("TOKEN LEN: {}", token.len());
+    for (i, c) in token.chars().enumerate() {
+        if !c.is_ascii_alphanumeric() && c != '-' && c != '_' {
+            eprintln!("TOKEN CHAR {}: '{}' (U+{:04X})", i, c, c as u32);
+        }
+    }
 
     let (status, second) = call(
         &ctx,
