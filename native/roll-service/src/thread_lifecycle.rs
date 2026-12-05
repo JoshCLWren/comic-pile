@@ -3166,13 +3166,16 @@ mod tests {
     }
 
     #[test]
-    fn deprecated_format_field_is_accepted_and_ignored_everywhere() {
+    fn deprecated_format_field_is_accepted_and_ignored_in_bodies() {
+        // The retired `format` key stays tolerated in request bodies so stale
+        // clients keep working, but it is no longer part of the typed contract:
+        // `Thread.format` is not in the DTOs or the published OpenAPI schema.
         let created = parse_create(Some(json!({
             "title": "Saga",
             "format": "Comic",
             "issues_remaining": 1
         })))
-        .expect("create tolerates the deprecated field");
+        .expect("create tolerates the retired field");
         assert_eq!(created.title, "Saga");
         parse_create(Some(json!({"title": "Saga", "issues_remaining": 1})))
             .expect("create without format is valid");
@@ -3183,16 +3186,35 @@ mod tests {
         assert!(check.is_clean());
 
         let mut check = Check::default();
-        parse_patch(
+        let (input, _) = parse_patch(
+            &mut check,
+            Some(json!({"title": "renamed", "format": "x"})),
+        )
+        .expect("patch tolerates the retired field in the body");
+        assert!(check.is_clean());
+        assert_eq!(input.title.as_deref(), Some("renamed"));
+    }
+
+    #[test]
+    fn deprecated_format_field_is_rejected_by_mask_and_precondition() {
+        let mut check = Check::default();
+        let _ = parse_patch(
             &mut check,
             Some(json!({"title": "renamed", "format": "x", "update_mask": ["title", "format"]})),
-        )
-        .expect("patch tolerates format in body and mask");
-        assert!(check.is_clean());
+        );
+        assert!(!check.is_clean());
+        assert!(check_errors(&check)
+            .iter()
+            .any(|error| error["field"] == "body.update_mask"
+                && error["message"] == "Unsupported field mask: format"));
 
         let mut check = Check::default();
         parse_precondition(&mut check, &json!({"format": "Comic"}));
-        assert!(check.is_clean());
+        assert!(!check.is_clean());
+        assert!(check_errors(&check)
+            .iter()
+            .any(|error| error["field"] == "body.expected.format"
+                && error["message"] == "Extra inputs are not permitted"));
     }
 
     #[test]
