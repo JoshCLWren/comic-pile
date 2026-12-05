@@ -188,7 +188,9 @@ SELECT 'series'::character varying(10) AS scope,
        lower(btrim(t.title)) || '|v=' ||
            lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) ||
            '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher', '')) AS alias_key,
-       e.external_id, t.user_id, m.status
+       e.external_id, t.user_id, m.status,
+       (lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) <> ''
+        AND lower(COALESCE(e.metadata_json ->> 'publisher', '')) <> '') AS has_edition
 FROM public.thread_external_series_mappings m
 JOIN public.external_identities e ON e.id = m.external_identity_id
 JOIN public.threads t ON t.id = m.thread_id
@@ -199,7 +201,9 @@ SELECT 'issue'::character varying(10),
            lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) ||
            '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher', '')) ||
            '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))),
-       e.external_id, t.user_id, m.status
+       e.external_id, t.user_id, m.status,
+       (lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) <> ''
+        AND lower(COALESCE(e.metadata_json ->> 'publisher', '')) <> '')
 FROM public.issue_external_identity_mappings m
 JOIN public.external_identities e ON e.id = m.external_identity_id
 JOIN public.issues i ON i.id = m.issue_id
@@ -212,6 +216,7 @@ SELECT scope, alias_key,
        count(DISTINCT CASE WHEN status = 'confirmed' THEN external_id END) AS confirmed_ids,
        min(CASE WHEN user_id = 1 AND status = 'confirmed' THEN external_id END) AS user1_choice,
        min(CASE WHEN status = 'confirmed' THEN external_id END) AS any_choice,
+       bool_or(has_edition) AS has_edition,
        jsonb_agg(jsonb_build_object('user_id', user_id, 'external_id', external_id, 'status', status)
                  ORDER BY user_id, external_id, status) AS evidence
 FROM comicvine_mapping_evidence
@@ -273,6 +278,7 @@ FROM (
     FROM comicvine_mapping_decisions d
 ) resolved
 WHERE chosen IS NOT NULL
+  AND resolved.has_edition
   AND EXISTS (SELECT 1 FROM public.comicvine_global_mappings g
               WHERE g.scope = resolved.scope AND g.canonical_key =
                     (CASE WHEN resolved.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || resolved.chosen)
