@@ -39,6 +39,9 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+mod stale_collection;
+use stale_collection::{decode_stale_cursor, list_stale_page};
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);

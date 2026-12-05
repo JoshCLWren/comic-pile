@@ -6,9 +6,9 @@
 //! `last_activity_at ASC NULLS FIRST, id` so the page is stable while readers
 //! page through it.
 
-use super::{bad_request, ListName, PageRow, Param, ReadingProjection};
+use super::{bad_request, ListName, PageRow, Param, ReadingProjection, ThreadListResponse};
 use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState, ThreadListResponse,
+    auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState,
 };
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -17,7 +17,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct StaleCursor {
+pub(super) struct StaleCursor {
     sort: String,
     search: String,
     days: i64,
@@ -44,7 +44,7 @@ fn encode_stale_cursor(cursor: &StaleCursor) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
 }
 
-fn decode_stale_cursor(
+pub(super) fn decode_stale_cursor(
     token: &str,
     sort: &str,
     search: &str,
@@ -93,7 +93,7 @@ fn decode_stale_cursor(
     }
     if cursor_sort != sort || cursor_search != search || cursor_days != days {
         return Err(bad_request(
-            "Queue page token does not match current search, sort or browse filter",
+            "Queue page token does not match current search, sort or days",
         ));
     }
     Ok(StaleCursor {
@@ -104,7 +104,7 @@ fn decode_stale_cursor(
     })
 }
 
-async fn list_stale_page(
+pub(super) async fn list_stale_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     search: &str,
@@ -162,7 +162,7 @@ async fn list_stale_page(
                 } else {
                     (
                         format!(
-                            "AND (t.last_activity_at IS NULL OR t.last_activity_at > (${p1}::text)::timestamptz OR (t.last_activity_at = (${p1}::text)::timestamptz AND t.id > ${p2}::int))"
+                            "AND (t.last_activity_at > (${p1}::text)::timestamptz OR (t.last_activity_at = (${p1}::text)::timestamptz AND t.id > ${p2}::int))"
                         ),
                         vec![Param::Text(last_activity), Param::Int(id)],
                     )
