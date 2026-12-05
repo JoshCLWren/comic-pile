@@ -551,7 +551,11 @@ export default function CustomCBLBuilder({
     issueSearchInput.current?.focus()
   }
   const focusSearchResult = (event: KeyboardEvent<HTMLElement>, fromInput = false) => {
-    const buttons = Array.from(issueSearchResults.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+    // Only the primary Add buttons form the arrow-key roving order; each row's
+    // shared card trigger is a separate control reached with Tab, not Arrow.
+    const buttons = Array.from(
+      issueSearchResults.current?.querySelectorAll<HTMLButtonElement>('button[data-search-result]:not(:disabled)') ?? [],
+    )
     if (event.key === 'Escape' && !fromInput) {
       event.preventDefault()
       issueSearchInput.current?.focus()
@@ -850,7 +854,7 @@ export default function CustomCBLBuilder({
                     const canonicalIssueId = Number.isInteger(candidate.issue_id) && candidate.issue_id > 0 ? candidate.issue_id : null
                     return (
                       <div key={candidate.issue_id} className="flex items-center gap-2">
-                        <button onKeyDown={(event) => focusSearchResult(event)} type="button" onClick={() => addIssue(candidate)} disabled={disabled || isPending} aria-label={`${candidate.series_name} #${candidate.issue_number} Series ID ${candidate.thread_id} Add`} className="flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left text-sm text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50">
+                        <button data-search-result onKeyDown={(event) => focusSearchResult(event)} type="button" onClick={() => addIssue(candidate)} disabled={disabled || isPending} aria-label={`${candidate.series_name} #${candidate.issue_number} Series ID ${candidate.thread_id} Add`} className="flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left text-sm text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50">
                           <ComicIssueCover
                             coverImageUrl={candidate.cover_image_url ?? searchResultCardsById.get(candidate.issue_id)?.cover_image_url ?? null}
                             issueId={candidate.issue_id}
