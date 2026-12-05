@@ -521,7 +521,16 @@ mod tests {
             .filter(|p| p["in"] == "query")
             .map(|p| p["name"].as_str().unwrap())
             .collect();
-        for param in ["search", "sort", "order_by", "collection", "days", "browse", "page_size", "page_token"] {
+        for param in [
+            "search",
+            "sort",
+            "order_by",
+            "collection",
+            "days",
+            "browse",
+            "page_size",
+            "page_token",
+        ] {
             assert!(
                 query_params.contains(&param),
                 "missing query parameter {param} on GET /api/v2/threads"

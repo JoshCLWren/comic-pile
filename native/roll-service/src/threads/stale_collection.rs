@@ -7,9 +7,7 @@
 //! page through it.
 
 use super::{bad_request, ListName, PageRow, Param, ReadingProjection, ThreadListResponse};
-use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState,
-};
+use crate::{auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState};
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::Deserialize;
