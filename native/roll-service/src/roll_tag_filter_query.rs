@@ -179,13 +179,20 @@ pub(crate) async fn filter_frontiers_with_reason(
     user_id: i32,
     candidates: &[EligibleFrontier],
     inputs: &crate::reading_constraints::OptionInputs,
-) -> Result<(Vec<EligibleFrontier>, crate::reading_constraints::PoolReason), ApiError> {
+) -> Result<
+    (
+        Vec<EligibleFrontier>,
+        crate::reading_constraints::PoolReason,
+    ),
+    ApiError,
+> {
     let filtered = filter_frontiers(conn, user_id, candidates).await?;
-    let pool_reason = if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
-        crate::reading_constraints::PoolReason::AllFiltered
-    } else {
-        crate::reading_constraints::pool_reason(inputs, candidates)
-    };
+    let pool_reason =
+        if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
+            crate::reading_constraints::PoolReason::AllFiltered
+        } else {
+            crate::reading_constraints::pool_reason(inputs, candidates)
+        };
     Ok((filtered.frontiers, pool_reason))
 }
 

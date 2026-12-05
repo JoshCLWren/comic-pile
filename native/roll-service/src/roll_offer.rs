@@ -342,13 +342,11 @@ pub async fn offer(
     }
 
     let filter_conn = db::checkout(&state).await?;
-    let filtered = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(
-        &filter_conn,
-        user.id(),
-        &candidates,
-    )
-    .await?;
+    let fq = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers;
+    let filtered = fq(&filter_conn, user.id(), &candidates).await?;
     drop(filter_conn);
+    let only_filters =
+        filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty();
 
     let mut pending = crate::dice_api::Pending::new(db::checkout(&state).await?);
     let tx = pending
@@ -439,10 +437,7 @@ pub async fn offer(
     let pool = offer_frontiers(&filtered.frontiers, &excluded, die);
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
-        return Err(empty_pool(
-            !candidates.is_empty(),
-            filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty(),
-        ));
+        return Err(empty_pool(!candidates.is_empty(), only_filters));
     }
     let index = rand::rng().random_range(0..pool.len());
     let selected = pool[index];
@@ -750,15 +745,10 @@ mod tests {
 
     #[test]
     fn exhaustion_distinguishes_snooze_none_and_filter() {
-        assert!(empty_pool(true, false)
-            .detail()
-            .starts_with("No other eligible comics remain."));
-        assert!(empty_pool(false, false)
-            .detail()
-            .starts_with("No eligible comics to roll."));
-        assert!(empty_pool(true, true)
-            .detail()
-            .starts_with("No eligible comics match your Roll tag filters."));
+        let msg = |c, f| empty_pool(c, f).detail().to_owned();
+        assert!(msg(true, false).starts_with("No other eligible comics remain."));
+        assert!(msg(false, false).starts_with("No eligible comics to roll."));
+        assert!(msg(true, true).starts_with("No eligible comics match your Roll tag filters."));
     }
 
     #[test]
