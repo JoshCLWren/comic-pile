@@ -1549,15 +1549,20 @@ fn normalize_volume_title(value: &str) -> (String, Option<String>) {
         .map(|r| r.replace(value, ""))
         .map(|text| text.to_string())
         .unwrap_or_else(|| value.to_string());
-    (
-        stripped
-            .case_fold()
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" "),
-        launch,
-    )
+    let normalized = stripped
+        .case_fold()
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    // Adoption-created series titles carry a "CBL:" prefix (issue_identity.rs).
+    // Strip it so identity checks compare the underlying series name.
+    let normalized = normalized
+        .strip_prefix("cbl:")
+        .map(str::trim_start)
+        .unwrap_or(normalized.as_str())
+        .to_string();
+    (normalized, launch)
 }
 
 fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
