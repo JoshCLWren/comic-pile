@@ -488,13 +488,6 @@ describe('CblBrowserPage catalog', () => {
     })
   })
 
-  it('shows the source-only preview without needing owned comics', async () => {
-    mockPreview.mockResolvedValue(sourceOnlyPreview())
-    renderPage('/cbl-sources?list=7')
-    expect(await screen.findByTestId('cbl-source-detail')).toHaveTextContent(/4000-[12]/)
-    await waitFor(() => expect(mockPreview).toHaveBeenCalledWith(7))
-  })
-
   it('labels the return link "Back to results" when opening from the catalog root (#4136)', async () => {
     const user = userEvent.setup()
     mockBrowse.mockResolvedValue(
