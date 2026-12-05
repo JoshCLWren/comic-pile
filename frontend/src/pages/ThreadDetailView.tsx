@@ -350,6 +350,11 @@ export default function ThreadDetailView() {
   }
 
   function handleToggleIssueSelection(issueId: number) {
+    // A changed selection starts (or restarts) a bulk operation, so a notice
+    // from the previous operation is stale. Clear it here rather than leaving
+    // an old "Tagged ..." result on screen while the next add/remove runs or
+    // fails (#3709).
+    setBulkNotice(null)
     setSelectedIssueIds((previous) => {
       const next = new Set(previous)
       if (next.has(issueId)) {

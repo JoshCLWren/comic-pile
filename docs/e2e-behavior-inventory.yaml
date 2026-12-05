@@ -114,6 +114,13 @@ behaviors:
     status: covered
     specs: ["issue-4654-issue-preview-cancel-recovery.spec.ts"]
 
+  - id: THREAD-003
+    area: thread
+    behavior: "Bulk tagging clears a successful selection, keeps a failed selection available for retry, and does not resurrect a completed selection after navigation"
+    priority: P1
+    status: covered
+    specs: ["issue-3709-bulk-tag-selection.spec.ts"]
+
   # ---- Dependency behavior (P0) ----
   - id: DEP-001
     area: dep
