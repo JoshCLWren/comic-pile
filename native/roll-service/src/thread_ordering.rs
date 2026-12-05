@@ -446,15 +446,10 @@ pub async fn explain_eligibility_v2(
     body: axum::body::Bytes,
 ) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
     let requested = parse_batch_thread_ids(&body)?;
-
-    // IDs outside i32 range cannot name a stored thread; treat as per-thread
-    // not-found results (but we cannot key them as i32). Reject as validation.
     let mut requested_i32: Vec<i32> = Vec::with_capacity(requested.len());
     for id in &requested {
         requested_i32.push(i32::try_from(*id).map_err(|_| validation_failed())?);
     }
-
-    // Batch ownership check: only owned threads get canonical explanations.
     let owned: HashSet<i32> = {
         let connection = db::checkout(&state).await?;
         let rows = connection
