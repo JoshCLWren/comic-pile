@@ -514,29 +514,7 @@ mod tests {
         // overloaded with the advisory custom method.
         let collection = &doc["paths"]["/api/v2/threads"];
         assert!(collection["get"].is_object());
-        assert!(collection["get"]["parameters"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|p| p["name"] == "search" && p["in"] == "query"));
-        assert_eq!(
-            collection["post"]["operationId"],
-            "create_thread_v2_documentation"
-        );
-        assert_eq!(
-            collection["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ThreadCreateRequest"
-        );
-    }
-
-    /// #5971: the extended collection read publishes its documented filter and
-    /// pagination parameters on the same AIP-132 operation as `search`/`sort`.
-    #[test]
-    fn thread_collection_read_publishes_filtered_read_parameters() {
-        let doc = document();
-        let parameters = doc["paths"]["/api/v2/threads"]["get"]["parameters"]
-            .as_array()
-            .expect("GET /api/v2/threads query parameters");
+        let parameters = collection["get"]["parameters"].as_array().unwrap();
         for name in [
             "search",
             "sort",
@@ -553,6 +531,14 @@ mod tests {
                 "missing documented query parameter {name}: {parameters:?}"
             );
         }
+        assert_eq!(
+            collection["post"]["operationId"],
+            "create_thread_v2_documentation"
+        );
+        assert_eq!(
+            collection["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadCreateRequest"
+        );
     }
 
     /// #5716: the canonical preview is an AIP-136 stateless collection custom

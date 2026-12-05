@@ -508,13 +508,11 @@ describe('core route request budgets', () => {
   it('Queue cold-loads each bounded batch once and reuses the cache on warm remount', async () => {
     // SAFETY: the queue fixture supplies every field the Queue hooks read, and
     // the excluded collection is a separate empty valid list page.
-    const list = vi
-      .spyOn(threadsApi, 'list')
-      .mockImplementation(async (params) =>
-        params?.collection === 'excluded'
-          ? ({ threads: [], next_page_token: null, active_count: 0 } as never)
-          : ({ threads: queueThreads, next_page_token: null, active_count: 2 } as never),
-      )
+    const list = vi.spyOn(threadsApi, 'list').mockImplementation(async (params) =>
+      params?.collection === 'excluded'
+        ? ({ threads: [], next_page_token: null, active_count: 0 } as never)
+        : ({ threads: queueThreads, next_page_token: null, active_count: 2 } as never),
+    )
     // SAFETY: the boundary fixture supplies a state for each requested id.
     const batchBoundaries = vi.spyOn(readingBoundariesApi, 'batch').mockResolvedValue({
       threads: { 1: { state: 'unavailable' }, 2: { state: 'unavailable' } },
@@ -537,11 +535,7 @@ describe('core route request budgets', () => {
       undefined,
     )
     expect(list).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: 'excluded',
-        page_size: 50,
-        sort: 'created',
-      }),
+      expect.objectContaining({ collection: 'excluded', page_size: 50, sort: 'created' }),
     )
     expect(batchBoundaries).toHaveBeenCalledTimes(1)
     expect(batchBlocking).toHaveBeenCalledTimes(1)
