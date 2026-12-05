@@ -799,14 +799,14 @@ async fn list_stale_page(
         .replace("{tag_updated_timestamp}", &iso_timestamp("tg.updated_at"))
         // filtered_count must reflect the stale collection (not all active queue rows).
         .replace(
-            "'filtered_count', (SELECT count(*)::int FROM threads t\n                       JOIN me ON t.user_id = me.user_id\n                       WHERE t.status = 'active' AND t.queue_position >= 1\n                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%'))",
+            "    'filtered_count', (SELECT count(*)::int FROM threads t\n                       JOIN me ON t.user_id = me.user_id\n                       WHERE t.status = 'active' AND t.queue_position >= 1\n                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')),",
             &format!(
-                "'filtered_count', (SELECT count(*)::int FROM threads t
+                "    'filtered_count', (SELECT count(*)::int FROM threads t
                        JOIN me ON t.user_id = me.user_id
                        WHERE t.status = 'active' AND t.queue_position >= 1
                          AND t.id = ANY($7::int[])
                          AND (t.last_activity_at < NOW() - make_interval(days => {days_i32}::int) OR t.last_activity_at IS NULL)
-                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%'))"
+                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')),"
             ),
         );
 
