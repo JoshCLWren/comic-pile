@@ -2884,7 +2884,7 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
     // Attach authoritative exclusion provenance (queue exclusion semantics).
     let group_id: i32 = pool
         .query_one(
-            "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) VALUES ($1, 'manual', 1, 'Manual') RETURNING id",
+            "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) VALUES ($1, 'reading_list', 1, 'Manual') RETURNING id",
             &[&ctx.user_id],
         )
         .await
