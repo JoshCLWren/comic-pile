@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
@@ -124,9 +125,11 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
 
   function renderIdentity(issueId = 1) {
     return renderWithToast(
-      <QueryClientProvider client={queryClient}>
-        <ComicIdentity issueId={issueId} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <ComicIdentity issueId={issueId} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     )
   }
 
@@ -438,10 +441,10 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
     await user.click(screen.getByRole('button', { name: 'Show other comics rated by Top Rated' }))
 
     await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:800', { limit: 1 }))
-    await waitFor(() => expect(screen.getByText('Other Series B')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Other Series B/)).toBeInTheDocument())
     expect(screen.queryByText('Current Series')).not.toBeInTheDocument() // current issue excluded
     expect(screen.getByLabelText('Rated 4.5 out of 5')).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: 'Open details' })[0]).toHaveAttribute('href', '/thread/10/issues/2')
+    expect(screen.getAllByRole('link', { name: 'Open details' })[0]).toHaveAttribute('href', '/thread/10?issue=2#issue-2')
     expect(getCards).toHaveBeenCalled()
   })
 
