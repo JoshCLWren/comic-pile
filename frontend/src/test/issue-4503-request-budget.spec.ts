@@ -47,7 +47,7 @@ test.describe('Issue #4503 route request budgets', () => {
     const inboxCalls = () => calls.filter((call) => call.path.startsWith('/api/v2/identity-inbox'))
 
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { name: 'Read Queue' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
     await page.waitForTimeout(300)
     expect(inboxCalls()).toEqual([])
 
