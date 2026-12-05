@@ -515,7 +515,7 @@ mod tests {
         let collection = &doc["paths"]["/api/v2/threads"];
         assert!(collection["get"].is_object());
         let parameters = collection["get"]["parameters"].as_array().unwrap();
-        for name in [
+        assert!([
             "search",
             "sort",
             "order_by",
@@ -523,14 +523,9 @@ mod tests {
             "days",
             "page_size",
             "page_token",
-        ] {
-            assert!(
-                parameters
-                    .iter()
-                    .any(|parameter| parameter["name"] == name && parameter["in"] == "query"),
-                "missing documented query parameter {name}: {parameters:?}"
-            );
-        }
+        ]
+        .iter()
+        .all(|name| parameters.iter().any(|p| p["name"] == *name && p["in"] == "query")));
         assert_eq!(
             collection["post"]["operationId"],
             "create_thread_v2_documentation"
