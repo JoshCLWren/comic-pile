@@ -1,12 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-//! DB-backed HTTP regressions for the canonical v2 CBL source catalog (#5712).
-//!
-//! These exercise the mounted router against the canonical disposable
-//! PostgreSQL schema and prove: one List collection serves folder browse and
-//! search; ordering is allowlisted; page tokens are opaque and bound to the
-//! request; Get and occurrences keep provenance and exact-identity semantics;
-//! and reader-owned lists never leak into the shared catalog.
-
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},

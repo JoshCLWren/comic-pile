@@ -1,12 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-//! DB-backed HTTP regressions for the canonical v2 CBL source catalog (#5712).
-//!
-//! These exercise the mounted router against the canonical disposable
-//! PostgreSQL schema and prove: one List collection serves folder browse and
-//! search; ordering is allowlisted; page tokens are opaque and bound to the
-//! request; Get and occurrences keep provenance and exact-identity semantics;
-//! and reader-owned lists never leak into the shared catalog.
-
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
@@ -102,7 +93,51 @@ async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Valu
     .await
 }
 
-const CSRF: &str = "synthetic-cbl-csrf";
+async fn seed_catalog(state: &Arc<AppState>) {
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (1, '{MIRROR_REPOSITORY}', 'rev-1', NOW(), NOW(), NOW());
+
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (1, 1, '{MIRROR_SOURCE_PATH}', 'Mister Miracle 1989', 5, 'h-mm', 'rev-1', TRUE, NOW(), NOW()),
+          (2, 1, 'DC/JLI/JLI.cbl', 'JLI', 10, 'h-jli', 'rev-1', TRUE, NOW(), NOW()),
+          (3, 1, 'Special/Percent%List.cbl', 'Percent%List', 1, 'h-pct', 'rev-1', TRUE, NOW(), NOW()),
+          (4, 1, 'DC/Archived/Dead.cbl', 'Archived', 1, 'h-dead', 'rev-1', FALSE, NOW(), NOW()),
+          -- Root-level lists are the direct children the folder browse page
+          -- selects; two of them make the one-item page continue to page two.
+          (5, 1, 'Root One.cbl', 'Root One', 1, 'h-root-1', 'rev-1', TRUE, NOW(), NOW()),
+          (6, 1, 'Root Two.cbl', 'Root Two', 1, 'h-root-2', 'rev-1', TRUE, NOW(), NOW());
+
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (1, 'comicvine', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW()),
+          (2, 'comicvine', 'series', '4050-9', '{{}}'::json, NOW(), NOW()),
+          (3, 'other-provider', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW());
+
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (1, 1, 0, 'Mister Miracle', '1', 1989, 1989, 1, 2, NOW()),
+          (2, 1, 1, 'Mister Miracle', '2', 1989, 1989, 1, 2, NOW()),
+          (3, 2, 0, 'Justice League', '1', 1987, NULL, NULL, NULL, NOW());
+
+        -- A reader-owned list must never appear in the shared catalog.
+        INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
+        VALUES (101, (SELECT id FROM users ORDER BY id DESC LIMIT 1),
+                'PRIVATE READER LIST SHOULD NOT LEAK', 'loose', NOW(), NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+}
+
 
 async fn post_json(
     state: &Arc<AppState>,
