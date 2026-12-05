@@ -455,7 +455,8 @@ pub async fn register_series(
         return Ok(());
     };
     let metadata: Value = row.get(0);
-    let (Some(volume_year), Some(publisher)) = (edition_year(&metadata), edition_publisher(&metadata))
+    let (Some(volume_year), Some(publisher)) =
+        (edition_year(&metadata), edition_publisher(&metadata))
     else {
         return Ok(());
     };

@@ -161,6 +161,71 @@ async fn a_competing_runtime_confirmation_is_retained_as_a_conflict() {
 }
 
 #[tokio::test]
+async fn series_alias_uses_comicvine_start_year_and_nested_publisher() {
+    let (state, _guard) = state().await;
+    let mut conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES (100, 'comicvine', 'series', '9', \
+                     '{\"name\":\"Saga\",\"start_year\":2012,\"publisher\":{\"name\":\"Image\"}}'::json, now(), now()); \
+             INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (10, 1, 'Saga', 1, 1, 'active', now(), false, false); \
+             INSERT INTO thread_external_series_mappings \
+                (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) \
+             VALUES (30, 10, 100, 'confirmed', 'owner', now(), now());",
+        )
+        .await
+        .unwrap();
+    let tx = conn.transaction().await.unwrap();
+    register_series(&tx, 1, 9, 100, "Saga").await.unwrap();
+    let alias = alias_key(Scope::Series, "Saga", Some("2012"), Some("Image"), None);
+    let resolved = resolve_by_alias(&tx, Scope::Series, &alias)
+        .await
+        .unwrap()
+        .expect("real provider metadata shape must mint the alias");
+    assert_eq!(resolved.external_identity_id, 100);
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn issue_alias_falls_back_to_the_confirmed_series_metadata() {
+    let (state, _guard) = state().await;
+    let mut conn = db::checkout(&state).await.unwrap();
+    conn.batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (1, 'owner', now()); \
+             INSERT INTO external_identities \
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES (100, 'comicvine', 'series', '9', \
+                     '{\"name\":\"Saga\",\"start_year\":2012,\"publisher\":{\"name\":\"Image\"}}'::json, now(), now()), \
+                    (101, 'comicvine', 'issue', '2001', '{}'::json, now(), now()); \
+             INSERT INTO threads \
+                (id, user_id, title, issues_remaining, queue_position, status, created_at, is_test, is_blocked) \
+             VALUES (10, 1, 'Saga', 1, 1, 'active', now(), false, false); \
+             INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+             VALUES (20, 10, '1', 1, 'unread', now()); \
+             INSERT INTO thread_external_series_mappings \
+                (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) \
+             VALUES (30, 10, 100, 'confirmed', 'owner', now(), now());",
+        )
+        .await
+        .unwrap();
+    let tx = conn.transaction().await.unwrap();
+    register_issue(&tx, 1, 20, "2001", 101, "owner")
+        .await
+        .unwrap();
+    let alias = alias_key(Scope::Issue, "Saga", Some("2012"), Some("Image"), Some("1"));
+    let resolved = resolve_by_alias(&tx, Scope::Issue, &alias)
+        .await
+        .unwrap()
+        .expect("series edition coordinates must cover a bare issue payload");
+    assert_eq!(resolved.external_identity_id, 101);
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
 async fn global_series_mapping_does_not_expose_another_readers_import_status() {
     let (state, _guard) = state().await;
     let mut conn = db::checkout(&state).await.unwrap();
