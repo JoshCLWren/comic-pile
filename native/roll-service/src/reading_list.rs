@@ -693,17 +693,15 @@ pub(crate) async fn ensure_list_unlinked(
     user_id: i32,
     list_id: i32,
 ) -> Result<(), ApiError> {
+    crate::global_cbl::participation::reject_adopted_participation_list(tx, user_id, list_id).await?;
     let raw_source_path = format!("custom-cbl:{list_id}");
-    let linked_plan = tx
-        .query_opt(
+    let linked_plan = tx.query_opt(
             "SELECT p.id, p.name FROM reading_plan_sources s
          JOIN continuity_plans p ON p.id=s.plan_id
          WHERE p.user_id=$1 AND (s.custom_cbl_list_id=$2 OR s.raw_source_path=$3)
          ORDER BY p.id LIMIT 1",
             &[&user_id, &list_id, &raw_source_path],
-        )
-        .await
-        .map_err(db::query_error)?;
+        ).await.map_err(db::query_error)?;
     if let Some(row) = linked_plan {
         let plan_id: i32 = row.get(0);
         let plan_name: String = row.get(1);
@@ -837,6 +835,7 @@ pub async fn update_reading_list(
         .await
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
+    crate::global_cbl::participation::reject_adopted_participation_list(&tx, user.id(), list_id).await?;
     let current_mode: String = row.get(2);
     let current_updated_at: String = row.get(4);
     if let Some(expected) = request.expected_updated_at.as_deref() {
