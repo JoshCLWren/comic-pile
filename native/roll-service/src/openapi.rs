@@ -34,8 +34,7 @@ use utoipa::OpenApi;
         crate::auth::dto::forgot_password_documentation,
         crate::auth::dto::reset_password_documentation,
         crate::catalog_commit::commit_documentation,
-        // #5716: stateless AIP-136 preview, deliberately separate from the
-        // durable commit operation registered above.
+        // #5716: stateless AIP-136 preview, separate from the durable commit above.
         crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,
         // #5715: canonical AIP-136 projection preview and AIP-122 thread
         // reading-order collection. The retained v1 aliases stay in the
@@ -440,7 +439,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // retired `/api/v1` aliases were unmounted. Publish them here so the
         // generated frontend client stays aligned with the live ingress.
         .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
-        // #5710: canonical v2 reading-order-group collection CRUD; v1 paths retired.
+        // #5710: canonical v2 reading-order-group collection CRUD; the retired
+        // v1 paths are no longer part of the deployed contract.
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
     // The aggregate artifact is the deployed v2 runtime contract. The
     // completed-threads v1 operation has its own same-path contract and must
