@@ -14,6 +14,7 @@
 
 pub mod api;
 pub mod domain;
+pub(crate) mod participation;
 
 use crate::{db, ApiError};
 use serde::{Deserialize, Serialize};
@@ -65,10 +66,13 @@ pub struct GlobalCblSummary {
 pub struct GlobalCblReconciliation {
     pub definition_key: String,
     pub global_sequence: String,
-    pub authoritative_legacy_sequence: String,
-    pub sequences_match: bool,
+    /// Immutable authored sequence captured at migration time.
+    pub migration_sequence: String,
+    pub sequence_changed: bool,
     pub conflict_count: i32,
     pub revision: i32,
+    /// Authored entries that no adopter can yet resolve to an owned issue.
+    pub unresolved_adopter_entries: i32,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]

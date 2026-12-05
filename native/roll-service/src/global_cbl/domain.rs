@@ -1,7 +1,7 @@
 //! Global CBL domain operations: discover, adopt, unadopt and trusted edits.
 
 use super::{
-    definition_from, definition_row, entries_for, lock_reader, validate_entries,
+    definition_from, definition_row, entries_for, lock_reader, participation, validate_entries,
     GlobalCblDefinition, GlobalCblDefinitionEdit, GlobalCblReconciliation, GlobalCblSummary,
 };
 use crate::{db, ApiError, AppState};
