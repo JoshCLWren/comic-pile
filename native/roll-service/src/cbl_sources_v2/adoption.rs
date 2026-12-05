@@ -86,23 +86,19 @@ pub async fn dispatch_source_action(
         "planAdoption" => {
             let request: CblAdoptionPlanRequest = serde_json::from_slice(&body)
                 .map_err(|e| ApiError::BadRequest(format!("Invalid JSON: {e}")))?;
-            plan_adoption(state, user, source_id, Json(request))
-                .await
-                .map(|v| v.into_response())
-                .map_err(ApiError::from)
-        }
-        "previewReadingGraph" => preview_reading_graph(state, user, source_id, body)
-            .await
-            .map(|v| v.into_response())
-            .map_err(|e| match e {
-                PreviewError::Api(err) => err,
-                other => {
-                    // Preserve the exact JSON body by converting via IntoResponse + reconstructing.
-                    // Fallback: internal error (should not happen for this route).
-                    let _ = other;
-                    ApiError::Internal("preview error".into())
+            match plan_adoption(state, user, source_id, Json(request)).await {
+                Ok(v) => Ok(v.into_response()),
+                Err(err) => {
+                    // Preserve IdentityError's JSON body (including validation 422 shape)
+                    return Ok(err.into_response());
                 }
-            }),
+            }
+        }
+        "previewReadingGraph" => match preview_reading_graph(state, user, source_id, body).await {
+            Ok(v) => Ok(v.into_response()),
+            Err(PreviewError::Api(err)) => Err(err),
+            Err(PreviewError::Json(status, body)) => Ok((status, Json(body)).into_response()),
+        },
         _ => Err(ApiError::NotFound("CBL source action not found".into())),
     }
 }
