@@ -10,13 +10,13 @@ use crate::*;
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         .route("/api/v2/cblSources", get(cbl_sources_v2::list_cbl_sources))
+        // AIP-136 custom methods (`{source_id}:planAdoption`,
+        // `{source_id}:previewReadingGraph`) share this segment, so they
+        // dispatch from the POST method rather than a competing
+        // `{source_action}` parameter that axum 0.8 rejects as a duplicate
+        // route pattern.
         .route(
             "/api/v2/cblSources/{source_id}",
-            // AIP-136 custom methods (`{source_id}:planAdoption`,
-            // `{source_id}:previewReadingGraph`) share this segment, so they
-            // dispatch from the POST method rather than a competing
-            // `{source_action}` parameter that axum 0.8 rejects as a duplicate
-            // route pattern.
             get(cbl_sources_v2::get_cbl_source)
                 .post(cbl_sources_v2::adoption::dispatch_source_action),
         )
