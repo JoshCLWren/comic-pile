@@ -110,7 +110,7 @@ pub async fn get_ambient_scenes(
     State(state): State<Arc<AppState>>,
     claims: AuthenticatedUser,
 ) -> Result<Json<AmbientScenesResponse>, ApiError> {
-    let user_id = claims.0.user_id();
+    let user_id = claims.id();
     let mut client = db::checkout(&state).await?;
 
     let cover_expr = issue_cover::cover_sql("ei.metadata_json");
