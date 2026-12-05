@@ -424,3 +424,11 @@
    Compiling miniz_oxide v0.9.1
    Compiling axum v0.8.9
    Compiling utoipa v6.0.0
+   Compiling jsonwebtoken v12.0.0
+   Compiling validator v0.21.0
+   Compiling bcrypt v0.19.3
+   Compiling deadpool-postgres v0.14.2
+   Compiling uuid v1.29.3
+   Compiling quick-xml v0.42.0
+   Compiling unicode-casefold v0.2.0
+   Compiling html-escape v0.3.1
