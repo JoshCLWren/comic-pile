@@ -45,9 +45,9 @@ export interface TasteSignalResponse {
  */
 export function createTasteApi(client: HttpClient) {
   return {
-    getDiscoveries: () => client.get<TasteDiscoveryListResponse>('/v1/taste/discoveries'),
+    getDiscoveries: () => client.get<TasteDiscoveryListResponse>('/v2/users/me/tasteDiscoveries'),
     dismiss: (signalId: number) =>
-      client.post<{ dismissed: boolean }>(`/v1/taste/discoveries/${signalId}/dismiss`),
+      client.post<{ dismissed: boolean }>(`/v2/users/me/tasteDiscoveries/${signalId}:dismiss`),
     submitVerdict: (signalType: string, externalKey: string, verdict: TasteVerdict) =>
       client.put<TasteSignalResponse>(
         `/v1/users/me/taste-signals/${encodeURIComponent(signalType)}/${encodeURIComponent(externalKey)}/verdict`,

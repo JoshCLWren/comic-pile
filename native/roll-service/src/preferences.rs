@@ -68,6 +68,7 @@ pub struct UserPreferencesPatchRequest {}
 /// Canonical representation of one persisted Taste Bank signal.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct TasteSignalResponse {
+    pub id: i32,
     pub user_id: i32,
     pub signal_type: String,
     pub external_key: String,
@@ -161,7 +162,7 @@ fn iso_timestamp(column: &str) -> String {
 
 fn taste_signal_columns() -> String {
     format!(
-        "user_id, signal_type, external_key, display_name, affinity_estimate, \
+        "id, user_id, signal_type, external_key, display_name, affinity_estimate, \
          confidence, evidence_count, distinct_thread_count, user_verdict, \
          {}, {}, {}, {}",
         iso_timestamp("verdict_at"),
@@ -173,19 +174,20 @@ fn taste_signal_columns() -> String {
 
 fn taste_signal_from_row(row: &Row) -> TasteSignalResponse {
     TasteSignalResponse {
-        user_id: row.get(0),
-        signal_type: row.get(1),
-        external_key: row.get(2),
-        display_name: row.get(3),
-        affinity_estimate: row.get(4),
-        confidence: row.get(5),
-        evidence_count: row.get(6),
-        distinct_thread_count: row.get(7),
-        user_verdict: row.get(8),
-        verdict_at: row.get(9),
-        first_observed_at: row.get(10),
-        last_observed_at: row.get(11),
-        last_prompted_at: row.get(12),
+        id: row.get(0),
+        user_id: row.get(1),
+        signal_type: row.get(2),
+        external_key: row.get(3),
+        display_name: row.get(4),
+        affinity_estimate: row.get(5),
+        confidence: row.get(6),
+        evidence_count: row.get(7),
+        distinct_thread_count: row.get(8),
+        user_verdict: row.get(9),
+        verdict_at: row.get(10),
+        first_observed_at: row.get(11),
+        last_observed_at: row.get(12),
+        last_prompted_at: row.get(13),
     }
 }
 
