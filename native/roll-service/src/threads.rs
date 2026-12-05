@@ -1499,6 +1499,16 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     get,
     path = "/api/v2/threads",
     tag = "threads",
+    description = "List the authenticated reader's threads with documented filtered \
+                   collections. `collection` (or its `filter` alias) selects `active` \
+                   (the default Queue rank), `completed`, `stale` or `excluded`. \
+                   `completed` and `excluded` reuse the bounded `page_size`/`page_token` \
+                   contract, while `stale` uses a stable `(last_activity_at, id)` keyset \
+                   cursor, the `days` horizon and the canonical eligibility projection. \
+                   `excluded` enumerates the authoritative queue-exclusion state \
+                   (`status = 'excluded'`), which is narrower than a plain non-active \
+                   filter because completed threads can never be excluded. `order_by` is \
+                   the documented alias of the legacy `sort` parameter.",
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
