@@ -8,6 +8,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
+import { createThread, queueThreadTitle, waitForQueueReady } from './helpers'
 import { BREAKPOINTS } from '../utils/responsive'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), '..', 'docs', 'evidence', 'night-shift-6033', 'screenshots')
@@ -49,7 +50,7 @@ test.beforeAll(async () => {
   await mkdir(OUTPUT_DIRECTORY, { recursive: true })
 })
 
-test('Queue renders a cover-first gallery and compact next-issue hero at every viewport', async ({
+test('Queue renders a cover-first gallery without repeating the first series', async ({
   authenticatedWithThreadsPage,
 }) => {
   const page = authenticatedWithThreadsPage
@@ -58,9 +59,13 @@ test('Queue renders a cover-first gallery and compact next-issue hero at every v
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('queue-thread-list')).toBeVisible()
-    await expect(page.getByTestId('queue-next-hero')).toBeVisible()
     await expect(page.getByTestId('series-detail-hero')).toHaveCount(0)
     await expect(page.getByTestId('queue-thread-item')).toHaveCount(3)
+    // Each fixture series is a single gallery card; position #1 is not also
+    // rendered by a separate hero above the gallery.
+    await expect(queueThreadTitle(page, 'Test Thread 1')).toHaveCount(1)
+    await expect(queueThreadTitle(page, 'Test Thread 2')).toHaveCount(1)
+    await expect(queueThreadTitle(page, 'Test Thread 3')).toHaveCount(1)
     // The gallery row is the tablet-and-up presentation; below md the queue is
     // the unchanged single-column list (#6033).
     if (viewport.width >= BREAKPOINTS.md) {
@@ -90,6 +95,29 @@ test('Queue renders a cover-first gallery and compact next-issue hero at every v
 
     await page.screenshot({
       path: join(OUTPUT_DIRECTORY, `queue-${viewport.name}.png`),
+      fullPage: true,
+      animations: 'disabled',
+      caret: 'hide',
+    })
+  }
+})
+
+test('Queue renders a single-series queue exactly once at desktop and mobile sizes', async ({
+  authenticatedPage,
+}) => {
+  const page = authenticatedPage
+  await createThread(page, { title: 'Only Series', issues_remaining: 5, total_issues: 5 })
+
+  for (const viewport of [VIEWPORTS[0], VIEWPORTS[3]] as const) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    await page.goto('/queue', { waitUntil: 'domcontentloaded' })
+    await waitForQueueReady(page)
+    await expect(page.getByTestId('queue-thread-item')).toHaveCount(1)
+    await expect(queueThreadTitle(page, 'Only Series')).toHaveCount(1)
+    await settle(page)
+    await noHorizontalOverflow(page)
+    await page.screenshot({
+      path: join(OUTPUT_DIRECTORY, `queue-single-series-${viewport.name}.png`),
       fullPage: true,
       animations: 'disabled',
       caret: 'hide',

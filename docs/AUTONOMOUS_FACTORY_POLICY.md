@@ -345,8 +345,14 @@ Workers may merge a PR without asking again only after all of these gates are sa
 - focused validation appropriate to the change has passed or exact-head CI provides that configured boundary;
 - the PR truthfully completes its declared scope and does not hide required issue work behind avoidable follow-ups;
 - merging will not violate ownership, migration, deployment, security, or data-safety constraints;
-- the merge method is allowed by repository settings;
+- the merge method is allowed by repository settings; ComicPile uses
+  descriptive squash-only delivery, with merge commits and rebase merges
+  disabled and squash messages defaulting to the PR title and body;
 - the worker supplies the exact expected head SHA to prevent merging a moved branch.
+
+Do not silently fall back to a default merge message or a different merge
+method. Factory routes pass an explicit descriptive subject and body; manual
+and native auto-merge routes inherit the repository squash settings.
 
 Do not enable auto-merge. Perform the merge only after the gates are currently true. If any gate becomes false or cannot be verified, do not merge and return to repair or selection.
 

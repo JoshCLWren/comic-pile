@@ -3,13 +3,22 @@
  *
  * Uses deterministic API fixtures (no production data, no writes) so the same
  * measurement can run in CI. The assertions target measured rectangles: the
- * projected 3D object's camera frame is checked through the die button stage,
- * and the page must not scroll or hide controls at normal populated sizes.
+ * projected 3D object's painted bounds and rotation envelope (not just its
+ * transparent canvas) are compared with the 75–90% stage target, and the page
+ * must not scroll or hide controls at normal populated sizes.
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-
-const DICE = [2, 4, 6, 8, 10, 12, 20] as const
+import { rollPoolThreadByTitle } from './helpers'
+import { openRollCandidates } from './rollCandidates'
+import { DICE, VIEWPORTS, openRollPage, selectDie } from './rollStageFixtures'
+import {
+  expectProjectedEnvelope,
+  expectSilhouetteOnly,
+  projectionSamples,
+  silhouetteSamples,
+  summarizeEnvelope,
+} from './rollStageGeometry'
 
 interface Geometry {
   stage: { width: number; height: number }
@@ -30,124 +39,6 @@ interface Geometry {
   }
   viewport: { width: number; height: number; scrollHeight: number; scrollWidth: number }
   nav: { top: number; height: number; visible: boolean }
-}
-
-const thread = (id: number) => ({
-  id,
-  title: `Stage Comic ${id}`,
-  issues_remaining: 2,
-  queue_position: id,
-  issue_id: id * 10,
-  issue_number: '1',
-  next_issue_id: id * 10,
-  next_issue_number: '1',
-  total_issues: 2,
-  reading_progress: null,
-  tags: [],
-  route_labels: [],
-  overflow_routes_count: 0,
-})
-
-async function installFixtures(page: Page, selectedDie: { value: number }) {
-  await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
-  await page.context().route('**/api/**', async (route) => {
-    const url = new URL(route.request().url())
-    const path = url.pathname
-    if (path.endsWith('/v2/auth/me')) {
-      return route.fulfill({ json: { id: 1, username: 'reader', email: 'reader@example.test', preferences: {} } })
-    }
-    if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
-    if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
-    if (path.endsWith('/roll/die-state')) {
-      return route.fulfill({ json: {
-        die: selectedDie.value,
-        default_die: 6,
-        ladder: [...DICE],
-        last_roll: null,
-      } })
-    }
-    if (path.endsWith('/roll/eligible-issue-ids')) {
-      return route.fulfill({ json: {
-        die: selectedDie.value,
-        thread_ids: Array.from({ length: selectedDie.value }, (_, index) => index + 1),
-        issue_ids: Array.from({ length: selectedDie.value }, (_, index) => (index + 1) * 10),
-        pool_reason: 'ready',
-      } })
-    }
-    if (path.endsWith('/issues/cards')) {
-      // SAFETY: this fixture route only receives the Roll card batch body,
-      // which is a plain object with an `issue_ids` array by contract.
-      const body = route.request().postDataJSON() as { issue_ids: number[] }
-      return route.fulfill({ json: { items: (body.issue_ids ?? []).map((issueId) => ({
-        issue_id: issueId,
-        thread_id: issueId / 10,
-        thread_title: `Stage Comic ${issueId / 10}`,
-        issue_number: '1',
-        status: 'unread',
-        mapping_state: 'unmapped',
-        has_confirmed_identity: false,
-        cover_image_url: null,
-      })) } })
-    }
-    if (path.endsWith('/roll/bootstrap')) {
-      return route.fulfill({ json: {
-        session_id: 1,
-        user_id: 1,
-        current_die: selectedDie.value,
-        manual_die: null,
-        pending_thread_id: null,
-        last_rolled_result: null,
-        session_mode: {
-          active_bandwidth: 'balanced',
-          predicted_bandwidth: 'balanced',
-          bandwidth_confidence: 0.6,
-          bandwidth_source: 'default',
-          bandwidth_version: null,
-          active_intent: 'momentum',
-          predicted_intent: 'momentum',
-          intent_confidence: 0.6,
-          intent_source: 'default',
-          intent_version: null,
-          session_mode_correction_guidance: null,
-        },
-        active_thread: null,
-        bandwidth: null,
-        pool_reason: 'ready',
-        last_read: null,
-        snoozed_threads: [],
-        snoozed_count: 0,
-        rollable: Array.from({ length: 20 }, (_, index) => ({
-          thread: thread(index + 1),
-          issue: { id: (index + 1) * 10, number: '1' },
-          routes: [],
-          overflow_routes_count: 0,
-        })),
-      } })
-    }
-    if (path.endsWith('/reading-graph')) {
-      return route.fulfill({ json: {
-        status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [],
-        affected_lists: [], affected_threads: [], unresolved_reference_count: 0,
-      } })
-    }
-    if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
-    if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
-    if (path.endsWith('/reader-context')) return route.fulfill({ json: null })
-    if (path.endsWith('/reading-orders')) return route.fulfill({ json: { reading_orders: [] } })
-    if (path.includes('/connected')) return route.fulfill({ json: { connected_threads: [] } })
-    return route.fulfill({ json: [] })
-  })
-}
-
-async function selectDie(page: Page, die: number, selectedDie: { value: number }) {
-  if ((await page.viewportSize()?.width ?? 0) >= 768) {
-    await page.locator('#die-selector').getByRole('button', { name: `d${die}`, exact: true }).click()
-  } else {
-    await page.getByRole('button', { name: /^current die d\d+$/i }).click()
-    await page.getByRole('dialog', { name: 'Select Die' }).getByRole('button', { name: `d${die}`, exact: true }).click()
-  }
-  selectedDie.value = die
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${die})`)
 }
 
 async function measure(page: Page): Promise<Geometry> {
@@ -206,27 +97,11 @@ async function measure(page: Page): Promise<Geometry> {
   })
 }
 
-// Representative CSS viewports from #6027, plus the tablet and desktop states
-// that must keep their existing layout.
-const viewports = [
-  { name: 'desktop-1440x900', width: 1440, height: 900 },
-  { name: 'desktop-1024x768', width: 1024, height: 768 },
-  { name: 'tablet-768x1024', width: 768, height: 1024 },
-  { name: 'iphone-430x932', width: 430, height: 932 },
-  { name: 'pixel-393x852', width: 393, height: 852 },
-  { name: 'mobile-390x844', width: 390, height: 844 },
-  { name: 'iphone-se-375x667', width: 375, height: 667 },
-  { name: 'narrow-320x568', width: 320, height: 568 },
-]
-
-for (const viewport of viewports) {
+for (const viewport of VIEWPORTS) {
   for (const die of DICE) {
     test(`stage geometry d${die} at ${viewport.name}`, async ({ page }) => {
       const selectedDie = { value: 6 }
-      await installFixtures(page, selectedDie)
-      await page.setViewportSize({ width: viewport.width, height: viewport.height })
-      await page.goto('/', { waitUntil: 'domcontentloaded' })
-      await expect(page.getByTestId('roll-stage')).toBeVisible()
+      await openRollPage(page, viewport, selectedDie)
       await selectDie(page, die, selectedDie)
 
       await expect(
@@ -281,12 +156,101 @@ for (const viewport of viewports) {
   }
 }
 
+// A6: the projected solid — including the corners that swing out while the die
+// rotates — must occupy 75–90% of the limiting usable stage dimension. The die
+// canvas is the renderer viewport, so sampling its painted bounds (instead of
+// trusting a transparent, oversized canvas) is the measurement that matters.
+for (const viewport of VIEWPORTS.filter((entry) =>
+  ['desktop-1440x900', 'mobile-390x844', 'narrow-320x568'].includes(entry.name),
+)) {
+  for (const die of DICE) {
+    test(`projected rotation envelope d${die} at ${viewport.name}`, async ({ page }, testInfo) => {
+      testInfo.setTimeout(120_000)
+      const selectedDie = { value: 6 }
+      await openRollPage(page, viewport, selectedDie)
+      await selectDie(page, die, selectedDie)
+      await expect(
+        page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
+      ).toBeVisible()
+      // Idle mode dwells on a face for 950ms then rotates to the next over
+      // 850ms, so a 2.2s+ sample always covers a full face-to-face transition
+      // and reaches the corner-on maximum of the rotation envelope.
+      const samples = await projectionSamples(page, { frames: 55, intervalMs: 40 })
+      const summary = summarizeEnvelope(samples)
+      const description = JSON.stringify({
+        viewport: viewport.name,
+        die,
+        canvas: summary.frame,
+        envelope: Number(summary.envelope.toFixed(3)),
+        faceMin: Number(summary.faceMin.toFixed(3)),
+        target: [0.75, 0.9],
+        deviation: Number((summary.envelope < 0.75
+          ? summary.envelope - 0.75
+          : summary.envelope > 0.9
+            ? summary.envelope - 0.9
+            : 0).toFixed(3)),
+        clipped: summary.clipped,
+        edgeMargin: Number(summary.edgeMargin.toFixed(1)),
+      })
+      testInfo.annotations.push({ type: 'projected-envelope', description })
+      await testInfo.attach('projected-envelope.json', {
+        body: Buffer.from(JSON.stringify({ ...JSON.parse(description), samples: summary.samples }, null, 2)),
+        contentType: 'application/json',
+      })
+      expectProjectedEnvelope(summary)
+    })
+  }
+}
+
+test('hero stage keeps only a silhouette shadow on a transparent surround', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await openRollPage(page, { width: 1440, height: 900 }, selectedDie)
+  await selectDie(page, 6, selectedDie)
+
+  const styles = await page.evaluate(() => {
+    const surface = (selector: string) => {
+      const element = document.querySelector(selector)
+      if (!element) return null
+      const computed = getComputedStyle(element)
+      return {
+        background: computed.backgroundColor,
+        boxShadow: computed.boxShadow,
+        filter: computed.filter,
+        opacity: computed.opacity,
+        borderRadius: computed.borderRadius,
+      }
+    }
+    return {
+      stage: surface('[data-testid="roll-stage"]'),
+      hero: surface('.roll-die-hero'),
+      button: surface('#main-die-3d'),
+      canvas: surface('.roll-dice-canvas'),
+    }
+  })
+
+  // The retired shared `dice-state-*` treatment painted an opaque rectangular
+  // halo and dimmed the hero at rest. Only the canvas may carry a shadow, and
+  // it must be a silhouette-following drop shadow.
+  for (const layer of [styles.stage, styles.hero, styles.button]) {
+    expect(layer?.background).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+  }
+  expect(styles.button?.boxShadow).toBe('none')
+  expect(styles.button?.filter).toBe('none')
+  expect(styles.button?.opacity).toBe('1')
+  expect(styles.button?.borderRadius).toBe('50%')
+  expect(styles.canvas?.filter).toContain('drop-shadow')
+
+  expectSilhouetteOnly(await silhouetteSamples(page))
+
+  // Warm denomination switch: the replacement solid keeps the transparent
+  // surround instead of inheriting a rectangular layer.
+  await selectDie(page, 20, selectedDie)
+  expectSilhouetteOnly(await silhouetteSamples(page))
+})
+
 test('in-place dynamic viewport resize keeps the cockpit inside the shell', async ({ page }) => {
   const selectedDie = { value: 6 }
-  await installFixtures(page, selectedDie)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await openRollPage(page, { width: 390, height: 844 }, selectedDie)
 
   // Browser chrome/orientation changes resize the dynamic viewport without a
   // remount; the shell and the measured die stage must both settle (#6027).
@@ -300,15 +264,18 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
   ]
   for (const size of resizes) {
     await page.setViewportSize({ width: size.width, height: size.height })
-    // Wait for the ResizeObserver-driven stage measurement, not a fixed delay.
-    await page.evaluate(
-      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    )
-    const geometry = await measure(page)
-    expect(geometry.viewport.scrollWidth).toBeLessThanOrEqual(size.width + 1)
+    // Dynamic viewport units (dvh) and the ResizeObserver-driven stage
+    // measurement settle on the browser's next layout pass. Poll the actual
+    // scroller instead of assuming a fixed frame count.
+    await expect.poll(async () => page.evaluate(() => {
+      return document.getElementById('root')?.scrollWidth ?? 0
+    })).toBeLessThanOrEqual(size.width + 1)
     if (size.height >= 568) {
-      expect(geometry.viewport.scrollHeight).toBeLessThanOrEqual(size.height + 1)
+      await expect.poll(async () => page.evaluate(() => {
+        return document.getElementById('root')?.scrollHeight ?? 0
+      })).toBeLessThanOrEqual(size.height + 1)
     }
+    const geometry = await measure(page)
     if (size.width < 768) {
       expect(geometry.detail.rollRootBottom).toBeLessThanOrEqual(geometry.nav.top + 1)
     }
@@ -317,11 +284,7 @@ test('in-place dynamic viewport resize keeps the cockpit inside the shell', asyn
 
 test('phone header keeps one control row with Reset Dice in the overflow menu', async ({ page }) => {
   const selectedDie = { value: 6 }
-  await installFixtures(page, selectedDie)
-
-  await page.setViewportSize({ width: 320, height: 568 })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByTestId('roll-stage')).toBeVisible()
+  await openRollPage(page, { width: 320, height: 568 }, selectedDie)
 
   // Phones keep one row: the tertiary die reset collapses into the shared
   // accessible overflow menu (#6027) instead of wrapping onto its own line.
@@ -345,16 +308,51 @@ test('phone header keeps one control row with Reset Dice in the overflow menu', 
   await expect(page.getByTestId('roll-header-overflow')).toBeHidden()
 })
 
+test('candidate picker exposes exact face buttons through the shared helper', async ({ page }) => {
+  const selectedDie = { value: 6 }
+  await openRollPage(page, { width: 390, height: 844 }, selectedDie)
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+
+  // The retired inline board buttons now live in the picker; the shared helper
+  // opens it and scopes the exact face locator (#6045 P0 migration).
+  await openRollCandidates(page)
+  const face = rollPoolThreadByTitle(page, 'Stage Comic 1')
+  await expect(face).toBeVisible()
+  await face.click()
+
+  // Browsing a candidate never rolls; it hands off to the shared action sheet.
+  await expect(page.getByTestId('roll-candidate-actions-modal')).toBeVisible()
+})
+
 test('before/after evidence: hero die and compact controls at desktop and mobile', async ({ page }, testInfo) => {
   const selectedDie = { value: 6 }
-  await installFixtures(page, selectedDie)
-  for (const viewport of viewports.filter((entry) => ['desktop-1440x900', 'mobile-390x844'].includes(entry.name))) {
+  await openRollPage(page, { width: 1440, height: 900 }, selectedDie)
+  for (const viewport of VIEWPORTS.filter((entry) => ['desktop-1440x900', 'mobile-390x844'].includes(entry.name))) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     await expect(
       page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
     ).toBeVisible()
+    // Before: the settled d6 hero with the compact control row.
+    await page.screenshot({ path: testInfo.outputPath(`iss6045-before-${viewport.name}.png`) })
+    await testInfo.attach(`iss6045-before-${viewport.name}.png`, {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
+    // After: switch denomination; the projected solid must keep the same
+    // silhouette framing (this is the regression this PR repairs).
+    await selectDie(page, 20, selectedDie)
+    await expect(
+      page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
+    ).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`iss6045-after-${viewport.name}.png`) })
+    await testInfo.attach(`iss6045-after-${viewport.name}.png`, {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
+    // Restore the d6 fixture for the next viewport load.
+    selectedDie.value = 6
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
   }
 })

@@ -26,6 +26,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [Agent engineering rules](../AGENTS.md): mandatory repository conventions for coding agents.
 - [Manual QA behavior inventory](manual-qa/README.md): agent-friendly workflows and expected outcomes for manual product QA.
 - [Comic-faced dice browser evidence](evidence/README-6044.md): issue #6044 Chromium WebGL fixture matrix and screenshots for the production dice renderer.
+- [Roll motion browser evidence](evidence/README-6046.md): issue #6046 Chromium idle/roll/settle matrix, exact winner contract, warm denomination switch and screenshots.
 - [Reading Lists Night Shift browser evidence](evidence/issue-6034/README.md): issue #6034 canonical Reading List and CBL adoption cover matrix, deterministic fixtures, and screenshots.
 - [Autonomous factory policy](./AUTONOMOUS_FACTORY_POLICY.md): canonical autonomous delivery lifecycle and merge policy.
 - [Issue execution protocol](ISSUE_EXECUTION_PROTOCOL.md): issue ownership, implementation, validation, and closure procedure.
@@ -65,6 +66,9 @@ The inventory generator remains available for audits through the Documentation w
 ## Documentation maintenance
 
 `node scripts/check_doc_code_paths.mjs` fails the required CI Summary when current docs cite a code path in backticks that no longer exists (offline, no network). Mark intentionally historical material with `<!-- docs-path-check: ignore -->` on the line or `<!-- docs-path-check: historical -->` in the file; `docs/issue-plans/` and changelogs are exempt. `scripts/check_markdown_docs.py` is the repository-side guard for local Markdown links, their heading/anchor fragments, undocumented root-level Markdown sprawl, and affirmative present-tense claims that the retired FastAPI/SQLAlchemy/Alembic stack is current. Negations, historical/superseded notices, explicit `docs-path-check: ignore` lines and fenced examples are exempt, so preserved provenance remains valid. `scripts/generate_markdown_inventory.py` provides the exhaustive file-by-file audit when needed, while CI keeps its output artifact-only so documentation validation cannot create a repository-wide coordination bottleneck.
+
+`scripts/check_agent_context.py` keeps agent-facing text honest: it enforces byte and line budgets for `AGENTS.md`, scoped instructions, skills and prompts; rejects a skill whose front-matter name does not match its directory; rejects long instruction sentences duplicated in another agent file or copied from `.greptile/config.json`; and rejects edits to frozen changelog provenance when given `--base`. `python3 scripts/agent_check.py` selects the push gates for the files a change touches. Both run in the required CI Summary.
+
 
 Do not commit `docs/MARKDOWN_INVENTORY.md`; generate the inventory locally or download the Documentation workflow artifact when an audit requires it. <!-- docs-path-check: ignore -->
 

@@ -4,6 +4,7 @@
  */
 import { test, expect } from './fixtures'
 import { createThread, gotoRollPage, rollPoolThreadByTitle } from './helpers'
+import { openRollCandidates } from './rollCandidates'
 import { RETIRED_PENDING_HANDOFF } from './pendingOffer'
 
 test.describe('P0 #5525 Roll manual selection', () => {
@@ -28,7 +29,7 @@ test.describe('P0 #5525 Roll manual selection', () => {
       }
     })
 
-    await page.getByTestId('roll-candidates-trigger').click()
+    await openRollCandidates(page)
     await rollPoolThreadByTitle(page, title).click()
     const actionSheet = page.getByTestId('roll-candidate-actions-modal')
     await actionSheet.getByRole('button', { name: 'Read in the reader' }).click()

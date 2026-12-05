@@ -161,7 +161,6 @@ export function ComicIssueIdentity({
   threadTitle,
   issueNumber,
   issueNumberAlias,
-  providerIssueNumber,
   status,
   rating,
   variant = 'standard',
@@ -172,7 +171,6 @@ export function ComicIssueIdentity({
   threadTitle: string
   issueNumber: string
   issueNumberAlias?: string | null
-  providerIssueNumber?: string | null
   status: 'read' | 'unread'
   rating: number | null
   variant?: ComicIssueCardVariant
@@ -184,9 +182,7 @@ export function ComicIssueIdentity({
   const titleClass = variant === 'featured' ? 'text-xl' : 'text-sm'
   const Title = heading ? 'h2' : 'p'
   const alias = issueNumberAlias?.trim()
-  const providerNumber = providerIssueNumber?.trim()
   const showAlias = alias && alias.toLowerCase() !== issueNumber.trim().toLowerCase()
-  const showProvider = providerNumber && providerNumber.toLowerCase() !== issueNumber.trim().toLowerCase() && (!showAlias || providerNumber.toLowerCase() !== alias!.toLowerCase())
   return (
     <div className="min-w-0">
       <Title data-testid={headingTestId} className={`break-words ${heading ? 'font-black' : 'font-bold'} leading-snug text-[var(--theme-text-primary)] ${titleClass}`}>
@@ -201,11 +197,6 @@ export function ComicIssueIdentity({
           </>
         )}
       </Title>
-      {showProvider && (
-        <p className="mt-0.5 text-[11px] text-[var(--theme-text-dim)]" data-testid="comic-issue-provider-number">
-          Provider #{providerNumber}
-        </p>
-      )}
       {showStatus && <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
         {status === 'read' ? (
           <>
@@ -459,7 +450,6 @@ export function ComicIssueCard({
               threadTitle={resolvedTitle}
               issueNumber={resolvedNumber}
               issueNumberAlias={resolvedAlias}
-              providerIssueNumber={resolvedProviderNumber}
               status={resolvedStatus}
               rating={resolvedRating}
               variant={variant}
@@ -468,7 +458,6 @@ export function ComicIssueCard({
             {card?.has_confirmed_identity && card.comicvine_issue_id && (
               <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="comic-issue-provider-identity">
                 ComicVine #{card.comicvine_issue_id}
-                {card.provider_issue_number ? ` · provider issue #${card.provider_issue_number}` : ''}
               </p>
             )}
             {children}
@@ -596,7 +585,6 @@ export function ComicIssueCard({
           <p className="text-xs text-[var(--theme-text-dim)]">Direct read only — no die or queue change.</p>
         </div>
       )}
-
       {showMapping && (
         <div className="mt-2 flex flex-wrap items-start gap-1" data-testid="comic-issue-mapping">
           <ComicIssueMappingAction
@@ -609,6 +597,7 @@ export function ComicIssueCard({
             fetchEnabled={card != null}
             isOwned={isOwned}
             compact={variant === 'compact'}
+            coverMissing={card != null ? card.has_confirmed_identity && !card.cover_image_url : undefined}
             onAddToLibrary={onAddToLibrary}
             onMapped={() => invalidateIssueCards(queryClient)}
           />

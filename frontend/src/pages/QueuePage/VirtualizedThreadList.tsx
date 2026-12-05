@@ -60,12 +60,6 @@ interface VirtualizedThreadListProps<T> {
    * window-owned scroller and bounded row windowing.
    */
   columns?: number
-  /**
-   * Optional cover-led header rendered inside the measured wrapper above the
-   * list, so the window scroller and scroll-margin measurement stay ownership
-   * of this component.
-   */
-  header?: ReactNode
 }
 
 /**
@@ -99,7 +93,6 @@ export default function VirtualizedThreadList<T>({
   hasNextPage,
   useVirtualizer,
   columns = 1,
-  header,
 }: VirtualizedThreadListProps<T>) {
   const listRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -230,7 +223,6 @@ export default function VirtualizedThreadList<T>({
   if (threads.length === 0) {
     return (
       <div>
-        {header}
         <div
           ref={listRef}
           data-testid="queue-thread-list"
@@ -249,7 +241,6 @@ export default function VirtualizedThreadList<T>({
 
   return (
     <div>
-      {header}
       <div
         ref={listRef}
         data-testid="queue-thread-list"

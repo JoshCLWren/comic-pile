@@ -1,9 +1,9 @@
-// Run with the local fixture backend's canonical Reading List execution enabled.
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
 import { createThread, getAuthToken } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
+const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
 
 async function getCsrf(page: Page, token: string | null): Promise<string> {
   const response = await page.request.get('/api/v2/auth/csrf', {
@@ -247,9 +247,9 @@ test.describe('CBL replacement review', () => {
         resolution_status: 'resolved_exact',
       },
     ]
-    await page.route('**/api/v1/issue-identity/cbl-sources*', (route) =>
+    await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: [
+        json: catalogPage([
           {
             id: 9001,
             name: 'Replace Review Source',
@@ -259,7 +259,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'review-hash',
             revision_sha: 'review-revision',
           },
-        ],
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
@@ -361,9 +361,9 @@ test.describe('CBL replacement review', () => {
     )
     expect(firstListId).not.toBe(secondListId)
 
-    await page.route('**/api/v1/issue-identity/cbl-sources*', (route) =>
+    await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: [
+        json: catalogPage([
           {
             id: 9101,
             name: 'Same Name Source',
@@ -373,7 +373,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'same-name-hash',
             revision_sha: 'same-name-revision',
           },
-        ],
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9101/adoption-preview', (route) =>
@@ -461,9 +461,9 @@ test.describe('CBL replacement review', () => {
       [firstIssueId, secondIssueId],
     )
 
-    await page.route('**/api/v1/issue-identity/cbl-sources*', (route) =>
+    await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: [
+        json: catalogPage([
           {
             id: 9201,
             name: 'Stale Source',
@@ -473,7 +473,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'stale-hash',
             revision_sha: 'stale-revision',
           },
-        ],
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9201/adoption-preview', (route) =>
@@ -592,9 +592,9 @@ test.describe('CBL replacement review', () => {
       'loose',
     )
 
-    await page.route('**/api/v1/issue-identity/cbl-sources*', (route) =>
+    await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: [
+        json: catalogPage([
           {
             id: 9301,
             name: 'Rated Source',
@@ -604,7 +604,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'rated-hash',
             revision_sha: 'rated-revision',
           },
-        ],
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9301/adoption-preview', (route) =>
@@ -683,9 +683,9 @@ test.describe('CBL replacement review', () => {
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    await page.route('**/api/v1/issue-identity/cbl-sources*', (route) =>
+    await page.route('**/api/v2/cblSources*', (route) =>
       route.fulfill({
-        json: [
+        json: catalogPage([
           {
             id: 9401,
             name: 'Overlap Source',
@@ -695,7 +695,7 @@ test.describe('CBL replacement review', () => {
             content_hash: 'overlap-hash',
             revision_sha: 'overlap-revision',
           },
-        ],
+        ]),
       }),
     )
     await page.route('**/api/v1/issue-identity/cbl/9401/adoption-preview', (route) =>

@@ -8,18 +8,30 @@
  */
 import { render, screen, waitFor, fireEvent, renderHook, act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IssueIdentityResponse } from '../services/api-comicvine'
+import type { IssueIdentityResponse, MetadataRefreshResponse } from '../services/api-comicvine'
+import { comicVineApi } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
+import { issueCardsApi } from '../services/issueCardsApi'
+import { queueApi } from '../services/api-queue'
+import { rollApi } from '../services/api-roll'
 
-const { searchSeriesSpy, getIssueIdentitySpy, confirmIdentitySpy, replaceIdentitySpy, removeIdentitySpy } =
+const {
+  searchSeriesSpy,
+  getIssueIdentitySpy,
+  confirmIdentitySpy,
+  replaceIdentitySpy,
+  removeIdentitySpy,
+  refreshMetadataSpy,
+} =
   vi.hoisted(() => ({
     searchSeriesSpy: vi.fn(),
     getIssueIdentitySpy: vi.fn(),
     confirmIdentitySpy: vi.fn(),
     replaceIdentitySpy: vi.fn(),
     removeIdentitySpy: vi.fn(),
+    refreshMetadataSpy: vi.fn(),
   }))
 
 vi.mock('../services/api-comicvine', () => ({
@@ -31,7 +43,7 @@ vi.mock('../services/api-comicvine', () => ({
     confirmIdentity: confirmIdentitySpy,
     replaceIdentity: replaceIdentitySpy,
     removeIdentity: removeIdentitySpy,
-    refreshMetadata: vi.fn(),
+    refreshMetadata: refreshMetadataSpy,
     applyCorrection: vi.fn(),
     listCorrections: vi.fn().mockResolvedValue([]),
     revertCorrection: vi.fn(),
@@ -88,6 +100,15 @@ beforeEach(() => {
   getIssueIdentitySpy.mockResolvedValue(UNMAPPED)
   confirmIdentitySpy.mockResolvedValue(MAPPED)
   removeIdentitySpy.mockResolvedValue(UNMAPPED)
+  const mockedRefresh = vi.mocked(comicVineApi.refreshMetadata)
+  mockedRefresh.mockReset()
+  mockedRefresh.mockResolvedValue({
+    issue_id: 77,
+    refreshed: true,
+    comicvine_issue_id: '36956',
+    outcome: 'complete',
+    retry_after_seconds: null,
+  })
 })
 
 describe('ComicIssueMappingAction', () => {
@@ -133,6 +154,112 @@ describe('ComicIssueMappingAction', () => {
     expect(screen.getByTestId('comic-mapping-change')).toHaveTextContent('Change mapping')
     expect(screen.getByTestId('comic-mapping-remove')).toBeTruthy()
     expect(getIssueIdentitySpy).not.toHaveBeenCalled()
+  })
+
+  it('repairs a mapped issue with a missing cover through its exact confirmed ID', async () => {
+    const onMapped = vi.fn().mockResolvedValue(undefined)
+    const patchIssueSpy = vi.spyOn(issueCardsApi, 'patchIssue')
+    const moveQueueSpy = vi.spyOn(queueApi, 'moveToPosition')
+    const setDieSpy = vi.spyOn(rollApi, 'setDie')
+    render(
+      <ComicIssueMappingAction
+        issueId={77}
+        threadTitle="Hellboy in Hell"
+        issueNumber="1"
+        initialIdentity={MAPPED}
+        coverMissing
+        onMapped={onMapped}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('comic-mapping-refresh-cover'))
+
+    await waitFor(() => expect(refreshMetadataSpy).toHaveBeenCalledWith(77))
+    expect(await screen.findByText('ComicVine details refreshed.')).toBeInTheDocument()
+    // The repair is standalone: it never removes, remaps, or opens the dialog.
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(replaceIdentitySpy).not.toHaveBeenCalled()
+    expect(removeIdentitySpy).not.toHaveBeenCalled()
+    // Nor does it write read/rating, reorder the queue, or change the die.
+    expect(patchIssueSpy).not.toHaveBeenCalled()
+    expect(moveQueueSpy).not.toHaveBeenCalled()
+    expect(setDieSpy).not.toHaveBeenCalled()
+    expect(screen.queryByText('Find ComicVine Match')).not.toBeInTheDocument()
+    expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
+    // Re-reading the shared card projection is what makes the persisted cover
+    // appear on every surface and after reload.
+    await waitFor(() =>
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: queryKeys.issueCards.all,
+      }),
+    )
+    // The confirmed mapping state is untouched.
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(screen.getByTestId('comic-mapping-change')).toBeInTheDocument()
+    patchIssueSpy.mockRestore()
+    moveQueueSpy.mockRestore()
+    setDieSpy.mockRestore()
+  })
+
+  it('keeps the confirmed identity and offers a truthful Retry when cover refresh fails', async () => {
+    vi.mocked(comicVineApi.refreshMetadata).mockRejectedValue(new Error('provider down'))
+    render(
+      <ComicIssueMappingAction
+        issueId={77}
+        threadTitle="Hellboy in Hell"
+        issueNumber="1"
+        initialIdentity={MAPPED}
+        coverMissing
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('comic-mapping-refresh-cover'))
+
+    expect(await screen.findByTestId('creator-status-failed')).toHaveTextContent(
+      'Could not refresh this comic. Your mapping is safe — try again.',
+    )
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(removeIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(replaceIdentitySpy).not.toHaveBeenCalled()
+
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValue(
+      // SAFETY: this response is the generated MetadataRefreshResponse contract
+      {
+        issue_id: 77,
+        refreshed: true,
+        comicvine_issue_id: '36956',
+        outcome: 'complete',
+        retry_after_seconds: null,
+      } as MetadataRefreshResponse,
+    )
+    fireEvent.click(screen.getByTestId('creator-metadata-retry'))
+    await waitFor(() => expect(refreshMetadataSpy).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('ComicVine details refreshed.')).toBeInTheDocument()
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+  })
+
+  it('does not offer cover repair when the cover is present or its state is unknown', () => {
+    const { rerender } = render(
+      <ComicIssueMappingAction
+        issueId={77}
+        threadTitle="Hellboy in Hell"
+        issueNumber="1"
+        initialIdentity={MAPPED}
+      />,
+    )
+    expect(screen.queryByTestId('comic-mapping-refresh-cover')).not.toBeInTheDocument()
+
+    rerender(
+      <ComicIssueMappingAction
+        issueId={77}
+        threadTitle="Hellboy in Hell"
+        issueNumber="1"
+        initialIdentity={MAPPED}
+        coverMissing={false}
+      />,
+    )
+    expect(screen.queryByTestId('comic-mapping-refresh-cover')).not.toBeInTheDocument()
   })
 
   it('shows Review mapping for ambiguous candidates without auto-confirming', () => {

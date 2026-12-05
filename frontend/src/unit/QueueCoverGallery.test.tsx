@@ -1,8 +1,6 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import QueueNextHero from '../pages/QueuePage/QueueNextHero'
+import { QueueList } from '../pages/QueuePage/QueueList'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
   type UseWindowVirtualizerOptions,
@@ -13,17 +11,6 @@ import { cast } from '../utils/cast'
 interface MockThread {
   id: number
   title: string
-}
-
-function testWrapper({ children }: { children: React.ReactNode }) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  return (
-    <QueryClientProvider client={client}>
-      <MemoryRouter>{children}</MemoryRouter>
-    </QueryClientProvider>
-  )
 }
 
 function mockThreads(count: number): MockThread[] {
@@ -47,19 +34,50 @@ function virtualizer(rows: number): (options: UseWindowVirtualizerOptions) => Qu
   })
 }
 
-function thread(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
-  return cast<ThreadListItem>({
-    id: 7,
-    title: 'Descender',
-    format: 'Comic',
-    issues_remaining: 4,
-    total_issues: 12,
-    next_unread_issue_number: '9',
-    queue_position: 1,
-    status: 'active',
-    series_cover_image_url: 'https://comicvine.gamespot.com/a/uploads/scale_medium/descender.jpg',
-    ...overrides,
-  })
+function queueThreads(
+  ...entries: Array<Pick<ThreadListItem, 'id' | 'title'> & { queue_position?: number }>
+): ThreadListItem[] {
+  return entries.map((entry, index) =>
+    cast<ThreadListItem>({
+      format: 'Comic',
+      issues_remaining: 2,
+      status: 'active',
+      ...entry,
+      queue_position: entry.queue_position ?? index + 1,
+    }),
+  )
+}
+
+function renderQueue({
+  activeThreads,
+  filteredThreads = activeThreads,
+  isSearching = false,
+}: {
+  activeThreads: ThreadListItem[]
+  filteredThreads?: ThreadListItem[]
+  isSearching?: boolean
+}) {
+  const renderedIds: number[] = []
+  render(
+    <QueueList
+      activeThreads={activeThreads}
+      filteredThreads={filteredThreads}
+      reorderError={null}
+      renderItem={(thread, index) => {
+        renderedIds.push(thread.id)
+        return (
+          <div data-testid={`queue-thread-item-${thread.id}`} data-index={index}>
+            {thread.title}
+          </div>
+        )
+      }}
+      isSearching={isSearching}
+      sentinelRef={{ current: null }}
+      hasNextPage={false}
+      useVirtualizer={virtualizer(filteredThreads.length)}
+    />,
+  )
+  return renderedIds
 }
 
 describe('Queue cover-first gallery', () => {
@@ -116,50 +134,90 @@ describe('Queue cover-first gallery', () => {
 
     expect(rendered).toEqual([0, 1, 2])
   })
+})
 
-  it('shows the real next issue, position and reading actions in the hero', () => {
-    render(<QueueNextHero thread={thread()} activeCount={8} />, { wrapper: testWrapper })
-
-    expect(screen.getByTestId('queue-next-hero')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Descender' })).toBeInTheDocument()
-    expect(screen.getByText('Next issue #9')).toBeInTheDocument()
-    expect(screen.getByText('4 issues remaining')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to Roll' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'View series' })).toHaveAttribute('href', '/thread/7')
-  })
-
-  it('does not fabricate a cover or next issue for an unmapped series', () => {
-    render(
-      <QueueNextHero
-        thread={thread({ series_cover_image_url: null, next_unread_issue_number: null })}
-        activeCount={1}
-      />,
-      { wrapper: testWrapper },
+describe('Queue active gallery rendering', () => {
+  it('renders every position-sorted series exactly once, including position #1', () => {
+    const threads = queueThreads(
+      { id: 1, title: 'First Series', queue_position: 1 },
+      { id: 2, title: 'Second Series', queue_position: 2 },
+      { id: 3, title: 'Third Series', queue_position: 3 },
     )
 
-    expect(screen.getByTestId('queue-next-hero-cover-placeholder')).toBeInTheDocument()
-    expect(screen.queryByText(/Next issue/)).not.toBeInTheDocument()
+    const renderedIds = renderQueue({ activeThreads: threads })
+
+    expect(renderedIds).toEqual([1, 2, 3])
+    expect(screen.getAllByTestId(/^queue-thread-item-/)).toHaveLength(3)
+    expect(screen.getByText('First Series')).toBeVisible()
+    expect(screen.getAllByText('First Series')).toHaveLength(1)
+    expect(screen.getAllByText('Second Series')).toHaveLength(1)
+    expect(screen.getAllByText('Third Series')).toHaveLength(1)
+    expect(screen.getByTestId('queue-thread-item-1')).toHaveAttribute('data-index', '0')
   })
 
-  it('renders nothing when the queue has no active series', () => {
-    const { container } = render(<QueueNextHero thread={null} activeCount={0} />, {
-      wrapper: testWrapper,
+  it('renders a single-series queue exactly once', () => {
+    const renderedIds = renderQueue({
+      activeThreads: queueThreads({ id: 7, title: 'Only Series', queue_position: 1 }),
     })
-    expect(container).toBeEmptyDOMElement()
+
+    expect(renderedIds).toEqual([7])
+    expect(screen.getAllByTestId(/^queue-thread-item-/)).toHaveLength(1)
+    expect(screen.getAllByText('Only Series')).toHaveLength(1)
   })
 
-  it('reads a single remaining issue and falls back to position one', () => {
-    render(
-      <QueueNextHero thread={thread({ issues_remaining: 1, queue_position: undefined })} activeCount={1} />,
-      { wrapper: testWrapper },
+  it('renders the actual sorted result set without adding position #1', () => {
+    const threads = queueThreads(
+      { id: 1, title: 'Alpha', queue_position: 1 },
+      { id: 2, title: 'Beta', queue_position: 2 },
+      { id: 3, title: 'Gamma', queue_position: 3 },
     )
-    expect(screen.getByText('1 issue remaining')).toBeInTheDocument()
-    expect(screen.getByText('Position 1')).toBeInTheDocument()
+
+    const renderedIds = renderQueue({
+      activeThreads: threads,
+      // Title sort order differs from saved queue order; the gallery must use
+      // the exact result set it is handed instead of resurrecting queue #1.
+      filteredThreads: [threads[2], threads[1], threads[0]],
+    })
+
+    expect(renderedIds).toEqual([3, 2, 1])
+    expect(screen.getAllByTestId(/^queue-thread-item-/)).toHaveLength(3)
+    expect(screen.getAllByText('Alpha')).toHaveLength(1)
+    expect(screen.getAllByText('Beta')).toHaveLength(1)
+    expect(screen.getAllByText('Gamma')).toHaveLength(1)
   })
 
-  it('renders plain anchors when the hero is outside a router', () => {
-    render(<QueueNextHero thread={thread()} activeCount={3} />)
-    expect(screen.getByRole('link', { name: 'Go to Roll' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'View series' })).toHaveAttribute('href', '/thread/7')
+  it('keeps search results scoped to the filtered matches', () => {
+    const threads = queueThreads(
+      { id: 1, title: 'Alpha', queue_position: 1 },
+      { id: 2, title: 'Beta', queue_position: 2 },
+      { id: 3, title: 'Gamma', queue_position: 3 },
+    )
+
+    const renderedIds = renderQueue({
+      activeThreads: threads,
+      filteredThreads: [threads[1]],
+      isSearching: true,
+    })
+
+    expect(renderedIds).toEqual([2])
+    expect(screen.getAllByTestId(/^queue-thread-item-/)).toHaveLength(1)
+    expect(screen.getByText('Beta')).toBeVisible()
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gamma')).not.toBeInTheDocument()
+  })
+
+  it('keeps same-title threads distinct by id instead of deduplicating by title', () => {
+    const renderedIds = renderQueue({
+      activeThreads: queueThreads(
+        { id: 42, title: 'Same Title', queue_position: 1 },
+        { id: 43, title: 'Same Title', queue_position: 2 },
+      ),
+    })
+
+    expect(renderedIds).toEqual([42, 43])
+    expect(screen.getAllByTestId(/^queue-thread-item-/)).toHaveLength(2)
+    expect(screen.getAllByText('Same Title')).toHaveLength(2)
+    expect(screen.getByTestId('queue-thread-item-42')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-thread-item-43')).toBeInTheDocument()
   })
 })

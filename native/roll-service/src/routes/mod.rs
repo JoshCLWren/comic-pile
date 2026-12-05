@@ -14,6 +14,7 @@ mod bug_reports;
 mod catalog_commit;
 mod catalog_series_mapping_preview;
 mod cbl_catalog;
+mod cbl_sources_v2;
 mod comicvine_issue;
 mod comicvine_v2;
 mod continuity_plans;
@@ -83,6 +84,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = catalog_commit::mount(router);
     let router = catalog_series_mapping_preview::mount(router);
     let router = cbl_catalog::mount(router);
+    let router = cbl_sources_v2::mount(router);
     let router = comicvine_issue::mount(router);
     let router = comicvine_v2::mount(router);
     let router = continuity_plans::mount(router);
@@ -158,6 +160,7 @@ where
     let router = catalog_commit::ingress(router, native_dispatch.clone());
     let router = catalog_series_mapping_preview::ingress(router, native_dispatch.clone());
     let router = cbl_catalog::ingress(router, native_dispatch.clone());
+    let router = cbl_sources_v2::ingress(router, native_dispatch.clone());
     let router = comicvine_issue::ingress(router, native_dispatch.clone());
     let router = comicvine_v2::ingress(router, native_dispatch.clone());
     let router = continuity_plans::ingress(router, native_dispatch.clone());

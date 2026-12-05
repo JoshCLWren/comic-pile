@@ -20,7 +20,10 @@
 use axum::http::StatusCode;
 
 use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState,
+    auth::VerifiedAccessClaims,
+    db, option_inputs, reading_eligibility,
+    threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    ApiError, AppState,
 };
 use axum::{
     extract::{Query, State},
@@ -112,6 +115,10 @@ pub struct ThreadListItem {
     /// cover. Null when the series has no confirmed issue cover.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub series_cover_image_url: Option<String>,
+    /// Issue-level unmapped/missing-cover counts and bounded direct-access
+    /// rows for the maintenance browse filters (#6204).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<ThreadMaintenanceSummary>,
 }
 
 /// Paginated reader threads collection.
@@ -154,6 +161,8 @@ pub struct ThreadListQuery {
     pub sort: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
+    /// Issue-level maintenance filter: `all`, `unmapped`, or `missing_cover`.
+    pub browse: Option<String>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
     pub collection_id: Option<String>,
 }
@@ -162,6 +171,7 @@ pub struct ThreadListQuery {
 struct QueueCursor {
     sort: String,
     search: String,
+    browse: QueueBrowseFilter,
     values: Vec<String>,
 }
 
@@ -202,47 +212,6 @@ fn order_expression(sort: &str, blocked: &str) -> String {
     }
 }
 
-/// Queue-membership predicate shared by the list rows, their displayed
-/// positions and the authoritative totals.
-///
-/// The Queue collection only contains active rows that actually hold a queue
-/// slot (`queue_position >= 1`). Completed/excluded collections keep their
-/// existing membership: their rows are deliberately written with position 0
-/// and their totals are replaced with `WHERE FALSE` below.
-fn queue_membership_clause(status: &str) -> &'static str {
-    if status == "active" {
-        "AND t.queue_position >= 1"
-    } else {
-        ""
-    }
-}
-
-/// Assemble the page statement from its validated fragments.
-///
-/// Kept pure so the membership/ordering contract can be regression-tested
-/// without a database connection. `#3604` requires the rendered rows, the
-/// display ranks and both totals to derive from the same queue predicate.
-fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str) -> String {
-    THREADS_SQL_PREFIX
-        .replace("t.status = 'active'", &format!("t.status = '{status}'"))
-        .replace(
-            &format!("WHERE t.status = '{status}' AND t.queue_position >= 1"),
-            if status == "active" {
-                "WHERE t.status = 'active' AND t.queue_position >= 1"
-            } else {
-                "WHERE FALSE"
-            },
-        )
-        .replace("{order}", order)
-        .replace("{cursor}", cursor_sql)
-        .replace("{blocked}", blocked)
-        .replace("{queue_membership}", queue_membership_clause(status))
-        .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
-        .replace("{created_timestamp}", &iso_timestamp("p.created_at"))
-        .replace("{tag_created_timestamp}", &iso_timestamp("tg.created_at"))
-        .replace("{tag_updated_timestamp}", &iso_timestamp("tg.updated_at"))
-}
-
 /// Canonical 1-based display position for one thread as an SQL scalar expression.
 ///
 /// This is the same dense `row_number()` ranking the Queue list uses over the
@@ -277,6 +246,7 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
     let mut payload = BTreeMap::new();
     payload.insert("sort", Value::String(cursor.sort.clone()));
     payload.insert("search", Value::String(cursor.search.clone()));
+    payload.insert("browse", Value::String(cursor.browse.as_str().to_string()));
     payload.insert(
         "values",
         Value::Array(
@@ -291,7 +261,12 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
 }
 
-fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, ApiError> {
+fn decode_cursor(
+    token: &str,
+    sort: &str,
+    search: &str,
+    browse: QueueBrowseFilter,
+) -> Result<QueueCursor, ApiError> {
     let invalid = || bad_request("Invalid Queue page token");
     let padded = token.trim_end_matches('=');
     let raw = URL_SAFE_NO_PAD.decode(padded).map_err(|e| {
@@ -319,6 +294,8 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
         .get("search")
         .and_then(Value::as_str)
         .ok_or_else(invalid)?;
+    let cursor_browse = QueueBrowseFilter::parse(object.get("browse").and_then(Value::as_str))
+        .map_err(|_| invalid())?;
     let raw_values = object
         .get("values")
         .and_then(Value::as_array)
@@ -340,14 +317,15 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
     {
         return Err(bad_request("Invalid Queue page token values"));
     }
-    if cursor_sort != sort || cursor_search != search {
+    if cursor_sort != sort || cursor_search != search || cursor_browse != browse {
         return Err(bad_request(
-            "Queue page token does not match current search or sort",
+            "Queue page token does not match current search, sort or browse filter",
         ));
     }
     Ok(QueueCursor {
         sort: cursor_sort.to_string(),
         search: cursor_search.to_string(),
+        browse: cursor_browse,
         values,
     })
 }
@@ -374,11 +352,12 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
+    let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
     let cursor = query
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, &search, browse))
         .transpose()?;
 
     // Grouping, availability and frontier require the evaluated graph before
@@ -398,6 +377,7 @@ pub async fn list_threads(
         page_size,
         cursor.as_ref(),
         "active",
+        browse,
     )
     .await?;
     let reasons = projection.reasons(&list_names);
@@ -410,6 +390,7 @@ pub async fn list_threads(
         Some(encode_cursor(&QueueCursor {
             sort: sort.to_string(),
             search,
+            browse,
             values: match sort {
                 "position" => vec![
                     if !projection.candidates.contains(&last.id) {
@@ -566,7 +547,7 @@ pub async fn list_completed_threads(
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
         &state,
@@ -578,6 +559,7 @@ pub async fn list_completed_threads(
         page_size,
         cursor.as_ref(),
         "completed",
+        QueueBrowseFilter::All,
     )
     .await?;
     validate_auth(&claims, &auth)?;
@@ -588,6 +570,7 @@ pub async fn list_completed_threads(
             encode_cursor(&QueueCursor {
                 sort: sort.to_string(),
                 search,
+                browse: QueueBrowseFilter::All,
                 values: vec![
                     last.created_at
                         .strip_suffix('Z')
@@ -635,7 +618,7 @@ pub(crate) async fn list_excluded_page(
     let search = normalize_search(raw_search);
     let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
         state,
@@ -647,6 +630,7 @@ pub(crate) async fn list_excluded_page(
         page_size,
         cursor.as_ref(),
         "excluded",
+        QueueBrowseFilter::All,
     )
     .await?;
     validate_auth(claims, &auth)?;
@@ -657,6 +641,7 @@ pub(crate) async fn list_excluded_page(
             encode_cursor(&QueueCursor {
                 sort: sort.to_string(),
                 search,
+                browse: QueueBrowseFilter::All,
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],
                     _ => vec![
@@ -793,6 +778,7 @@ struct PageRow {
     series_documents: Vec<Value>,
     health: Option<MappingHealthRow>,
     series_cover_image_url: Option<String>,
+    maintenance: Option<ThreadMaintenanceSummary>,
 }
 
 impl PageRow {
@@ -861,6 +847,7 @@ impl PageRow {
             series_metadata: series_metadata(&self.series_documents, &self.title),
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
+            maintenance: self.maintenance,
         })
     }
 }
@@ -1151,219 +1138,6 @@ struct PagePayload {
     rows: Vec<PageRow>,
 }
 
-const THREADS_SQL_PREFIX: &str = r#"
-WITH auth AS (
-    SELECT u.id AS user_id,
-           COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) AS password_epoch,
-           EXISTS(SELECT 1 FROM revoked_tokens r WHERE r.jti = $2) AS revoked
-    FROM users u
-    WHERE u.username = $1
-    LIMIT 1
-),
-me AS (
-    SELECT COALESCE($6::int, (SELECT user_id FROM auth WHERE NOT revoked AND password_epoch <= $3)) AS user_id
-),
-ranked AS (
-    SELECT t.id,
-           row_number() OVER (ORDER BY {blocked}, t.queue_position, t.id)::int AS display_position
-    FROM threads t
-    JOIN me ON t.user_id = me.user_id
-    WHERE t.status = 'active'
-      {queue_membership}
-),
-page AS (
-    SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
-           t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
-           t.manual_creator_credits,
-           r.display_position,
-           row_number() OVER (ORDER BY {order})::int AS page_ord,
-           CASE WHEN t.total_issues IS NOT NULL
-                THEN (SELECT count(*)::int FROM issues i
-                      WHERE i.thread_id = t.id AND i.status = 'unread')
-                ELSE t.issues_remaining END AS issues_remaining,
-           (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id) AS next_issue_number
-    FROM threads t
-    JOIN me ON t.user_id = me.user_id
-    JOIN ranked r ON r.id = t.id
-    WHERE t.status = 'active'
-      AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
-      {cursor}
-      {queue_membership}
-    ORDER BY page_ord
-    LIMIT $5
-),
-health AS (
-    SELECT p.id AS thread_id,
-           COALESCE(state.tracked_issue_count, 0)::int AS tracked_issue_count,
-           COALESCE(state.confirmed_issue_count, 0)::int AS confirmed_issue_count,
-           COALESCE(state.needs_mapping_count, 0)::int AS needs_mapping_count,
-           COALESCE(state.needs_review_count, 0)::int AS needs_review_count,
-           COALESCE(state.metadata_missing_count, 0)::int AS metadata_missing_count
-    FROM page p
-    LEFT JOIN (
-        SELECT thread_state.thread_id,
-               count(*)::int AS tracked_issue_count,
-               (count(*) FILTER (WHERE thread_state.confirmed_count > 0))::int
-                   AS confirmed_issue_count,
-               (count(*) FILTER (WHERE thread_state.confirmed_count = 0))::int
-                   AS needs_mapping_count,
-               (count(*) FILTER (WHERE thread_state.confirmed_count > 1))::int
-                   AS needs_review_count,
-               (count(*) FILTER (WHERE thread_state.metadata_missing_count > 0))::int
-                   AS metadata_missing_count
-        FROM (
-            SELECT i.id, i.thread_id,
-                   count(ei.id) AS confirmed_count,
-                   count(ei.id) FILTER (
-                       WHERE COALESCE(ei.metadata_json->>'issue_number', '') = ''
-                          OR COALESCE(ei.metadata_json->'volume'->>'name',
-                                      ei.metadata_json->>'volume_name', '') = ''
-                   ) AS metadata_missing_count
-            FROM issues i
-            LEFT JOIN issue_external_identity_mappings m
-                   ON m.issue_id = i.id AND m.status = 'confirmed'
-            LEFT JOIN external_identities ei
-                   ON ei.id = m.external_identity_id AND ei.provider = 'comicvine'
-            WHERE i.thread_id IN (SELECT id FROM page WHERE total_issues IS NOT NULL)
-            GROUP BY i.id, i.thread_id
-        ) thread_state
-        GROUP BY thread_state.thread_id
-    ) state ON state.thread_id = p.id
-    WHERE p.total_issues IS NOT NULL
-),
--- One representative cover per page thread, computed set-based in one
--- statement. Each issue first takes the same mapping the issue card uses
--- (confirmed only, then confidence, updated_at and mapping id), so issue
--- actions and Queue never disagree. The thread then takes the next unread
--- issue's cover, falling back to the first covered issue by position.
--- Only ComicVine confirmed mappings expose covers, matching issue_service.rs.
-issue_cover AS (
-    SELECT DISTINCT ON (i.id)
-           i.id AS issue_id, i.thread_id, i.position,
-           COALESCE(
-               NULLIF(BTRIM(ei.metadata_json->>'image_url'), ''),
-               NULLIF(BTRIM(ei.metadata_json->>'primary_image'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,original_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,super_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,screen_large_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,medium_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,screen_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,small_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,thumb_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,tiny_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{image,icon_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,original_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,super_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,screen_large_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,medium_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,screen_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,small_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,thumb_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,tiny_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image,icon_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,image_url}'), ''),
-               NULLIF(BTRIM(ei.metadata_json#>>'{raw_provider_payload,primary_image}'), ''),
-               NULLIF(BTRIM(ei.metadata_json->>'cover_image_url'), '')
-           ) AS cover_url
-    FROM page p
-    JOIN issues i ON i.thread_id = p.id
-    JOIN issue_external_identity_mappings m
-        ON m.issue_id = i.id AND m.status = 'confirmed'
-    JOIN external_identities ei
-        ON ei.id = m.external_identity_id
-       AND ei.entity_type = 'issue'
-       AND lower(ei.provider) IN ('comicvine', 'comic_vine')
-    ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
-),
-series_cover AS (
-    SELECT DISTINCT ON (ic.thread_id) ic.thread_id, ic.cover_url
-    FROM issue_cover ic
-    JOIN page p ON p.id = ic.thread_id
-    WHERE ic.cover_url IS NOT NULL
-    ORDER BY ic.thread_id,
-             COALESCE(ic.issue_id = p.next_unread_issue_id, false) DESC,
-             ic.position,
-             ic.issue_id
-)
-SELECT json_build_object(
-    'auth', (SELECT json_build_object(
-        'password_epoch', password_epoch,
-        'revoked', revoked
-    ) FROM auth),
-    'active_count', (SELECT count(*)::int FROM threads t
-                     JOIN me ON t.user_id = me.user_id
-                     WHERE t.status = 'active' AND t.queue_position >= 1),
-    'filtered_count', (SELECT count(*)::int FROM threads t
-                       JOIN me ON t.user_id = me.user_id
-                       WHERE t.status = 'active' AND t.queue_position >= 1
-                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')),
-    'list_names', COALESCE((
-        SELECT json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.id)
-        FROM custom_cbl_lists l
-        JOIN me ON l.user_id = me.user_id
-    ), '[]'::json),
-    'rows', COALESCE((
-        SELECT json_agg(json_build_object(
-            'id', p.id,
-            'title', p.title,
-            'issues_remaining', p.issues_remaining,
-            'queue_position', p.display_position,
-            'stored_position', p.queue_position,
-            'status', p.status,
-            'last_activity_at', {activity_timestamp},
-            'is_blocked', p.is_blocked,
-            'total_issues', p.total_issues,
-            'next_issue_number', p.next_issue_number,
-            'series_cover_image_url', cov.cover_url,
-            'notes', p.notes,
-            'created_at', {created_timestamp},
-            'manual_creator_credits', p.manual_creator_credits,
-            'tags', COALESCE((
-                SELECT json_agg(json_build_object(
-                    'id', tg.id,
-                    'name', tg.name,
-                    'normalized_name', tg.normalized_name,
-                    'scope', tg.scope,
-                    'owner_user_id', tg.owner_user_id,
-                    'color', tg.color,
-                    'created_at', {tag_created_timestamp},
-                    'updated_at', {tag_updated_timestamp}
-                ) ORDER BY tg.scope DESC, tg.normalized_name, ta.target_type)
-                FROM tag_assignments ta
-                JOIN tags tg ON tg.id = ta.tag_id
-                WHERE ta.target_type = 'Thread' AND ta.target_id = p.id
-                  AND (tg.scope = 'global'
-                       OR tg.owner_user_id = (SELECT user_id FROM me))
-            ), '[]'::json),
-            'series_documents', COALESCE((
-                SELECT json_agg(ei.metadata_json ORDER BY m.confidence DESC NULLS LAST, ei.id)
-                FROM thread_external_series_mappings m
-                JOIN external_identities ei ON ei.id = m.external_identity_id
-                WHERE m.thread_id = p.id AND m.status = 'confirmed'
-            ), '[]'::json),
-            'health', (SELECT json_build_object(
-                'tracked_issue_count', h.tracked_issue_count,
-                'confirmed_issue_count', h.confirmed_issue_count,
-                'needs_mapping_count', h.needs_mapping_count,
-                'needs_review_count', h.needs_review_count,
-                'metadata_missing_count', h.metadata_missing_count
-            ) FROM health h WHERE h.thread_id = p.id)
-        ) ORDER BY p.page_ord)
-        FROM page p
-        LEFT JOIN series_cover cov ON cov.thread_id = p.id
-    ), '[]'::json)
-)::text
-"#;
-
-fn iso_timestamp(column: &str) -> String {
-    format!(
-        "CASE WHEN {column} IS NULL THEN NULL \
-         WHEN date_trunc('second', {column}) = {column} \
-         THEN to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
-         ELSE to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END"
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 async fn query_page(
     state: &AppState,
@@ -1375,13 +1149,14 @@ async fn query_page(
     page_size: i64,
     cursor: Option<&QueueCursor>,
     status: &str,
+    browse: QueueBrowseFilter,
 ) -> Result<(Option<AuthRow>, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     // The completed and excluded collections pass no projection and an empty
     // candidate list; their ordering never uses the blocked grouping.
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked);
+    let sql = build_threads_sql(status, &order, &cursor_sql, &blocked, browse);
 
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
@@ -1510,6 +1285,8 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         ThreadTag,
         ComicVineMappingHealth,
         QueueSeriesMetadata,
+        crate::threads_maintenance::ThreadMaintenanceSummary,
+        crate::threads_maintenance::ThreadMaintenanceIssue,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
@@ -1543,6 +1320,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -1550,7 +1328,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
         (status = 400, description = "Invalid sort or page token"),
         (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds or retired collection_id")
+        (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -1673,16 +1451,26 @@ mod tests {
         let cursor = QueueCursor {
             sort: "position".to_string(),
             search: "saga".to_string(),
+            browse: QueueBrowseFilter::Unmapped,
             values: vec!["0".into(), "4".into(), "7".into()],
         };
         let token = encode_cursor(&cursor);
         assert_eq!(
-            decode_cursor(&token, "position", "saga").expect("valid cursor"),
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped)
+                .expect("valid cursor"),
             cursor
         );
         assert_eq!(
-            decode_cursor(&token, "title", "saga").unwrap_err().detail(),
-            "Queue page token does not match current search or sort"
+            decode_cursor(&token, "title", "saga", QueueBrowseFilter::Unmapped)
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort or browse filter"
+        );
+        assert_eq!(
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All)
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort or browse filter"
         );
     }
 
@@ -1691,11 +1479,13 @@ mod tests {
         let token =
             URL_SAFE_NO_PAD.encode(br#"{"search":"","sort":"position","values":["2","1","2"]}"#);
         assert_eq!(
-            decode_cursor(&token, "position", "").unwrap_err().detail(),
+            decode_cursor(&token, "position", "", QueueBrowseFilter::All)
+                .unwrap_err()
+                .detail(),
             "Invalid Queue page token values"
         );
         assert_eq!(
-            decode_cursor("not-base64", "position", "")
+            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All)
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token"
@@ -1825,7 +1615,7 @@ mod tests {
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
-        let sql = build_threads_sql("active", &order, "", &blocked);
+        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All);
 
         let ranked = cte_body(&sql, "ranked");
         let page = cte_body(&sql, "page");
@@ -1863,7 +1653,7 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql = build_threads_sql(status, &order, "", &blocked);
+            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All);
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(
@@ -1909,6 +1699,7 @@ mod tests {
             Some(&QueueCursor {
                 sort: "position".to_string(),
                 search: String::new(),
+                browse: QueueBrowseFilter::All,
                 values: vec!["0".into(), "4".into(), "7".into()],
             }),
         );
@@ -1926,6 +1717,7 @@ mod tests {
             Some(&QueueCursor {
                 sort: "title".to_string(),
                 search: String::new(),
+                browse: QueueBrowseFilter::All,
                 values: vec!["Saga".into(), "7".into()],
             }),
         );
@@ -1936,6 +1728,7 @@ mod tests {
             Some(&QueueCursor {
                 sort: "created".to_string(),
                 search: String::new(),
+                browse: QueueBrowseFilter::All,
                 values: vec!["2026-01-01T00:00:00+00:00".into(), "7".into()],
             }),
         );
