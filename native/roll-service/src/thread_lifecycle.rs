@@ -2306,22 +2306,25 @@ pub(crate) async fn list_stale_threads_v2_page(
 
     let next_page_token = if items.len() > page_size as usize {
         items.truncate(page_size as usize);
-        let last = items.last().unwrap();
-        let has_activity = last.last_activity_at.is_some();
-        let ts = last
-            .last_activity_at
-            .as_deref()
-            .map(|v| {
-                v.strip_suffix('Z')
-                    .map(|s| format!("{s}+00:00"))
-                    .unwrap_or_else(|| v.to_string())
-            })
-            .unwrap_or_default();
-        let cursor = serde_json::json!({"sort":"stale","search":search,"values":[if has_activity {"1"} else {"0"}, ts.as_str(), &last.id.to_string()]});
-        Some(
-            base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .encode(serde_json::to_vec(&cursor).unwrap()),
-        )
+        if let Some(last) = items.last() {
+            let has_activity = last.last_activity_at.is_some();
+            let ts = last
+                .last_activity_at
+                .as_deref()
+                .map(|v| {
+                    v.strip_suffix('Z')
+                        .map(|s| format!("{s}+00:00"))
+                        .unwrap_or_else(|| v.to_string())
+                })
+                .unwrap_or_default();
+            let cursor = serde_json::json!({"sort":"stale","search":search,"values":[if has_activity {"1"} else {"0"}, ts.as_str(), &last.id.to_string()]});
+            Some(
+                base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .encode(serde_json::to_vec(&cursor).unwrap_or_default()),
+            )
+        } else {
+            None
+        }
     } else {
         None
     };
