@@ -273,7 +273,7 @@ async function installRollRoutes(page: Page): Promise<void> {
 }
 
 /** Count state-mutating POSTs (roll, read, rate) — analytics never write. */
-function trackStateMutations(page: Page): { count: () => number } {
+function trackStateMutations(page: Page) {
   let mutations = 0
   page.on('request', (request) => {
     if (request.method() !== 'POST') return
