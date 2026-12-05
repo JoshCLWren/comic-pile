@@ -2884,7 +2884,7 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
     // Attach authoritative exclusion provenance (queue exclusion semantics).
     let group_id: i32 = pool
         .query_one(
-            "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) VALUES ($1, 'manual', 1, 'Manual') RETURNING id",
+            "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) VALUES ($1, 'reading_list', 1, 'Reading List') RETURNING id",
             &[&ctx.user_id],
         )
         .await
@@ -2935,7 +2935,7 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
     assert_eq!(body["threads"][0]["queue_exclusion_group"]["id"], group_id);
     assert_eq!(
         body["threads"][0]["queue_exclusion_group"]["source_name"],
-        "Manual"
+        "Reading List"
     );
     assert_eq!(body["threads"][0]["is_blocked"], false);
 
@@ -2955,4 +2955,21 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
         .map(|t| t["id"].as_i64().unwrap())
         .collect();
     assert_eq!(ids, vec![active as i64]);
+}
+
+#[tokio::test]
+async fn v2_threads_list_rejects_invalid_collection_parameters() {
+    let ctx = setup("v2colbad").await;
+    for (query, expected) in [
+        ("collection=bogus", StatusCode::BAD_REQUEST),
+        ("order_by=bogus", StatusCode::BAD_REQUEST),
+        (
+            "days=36501&collection=stale",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        ("page_size=0", StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?{query}"), None).await;
+        assert_eq!(status, expected, "{query}: {body:?}");
+    }
 }
