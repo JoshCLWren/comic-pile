@@ -432,3 +432,38 @@
    Compiling quick-xml v0.42.0
    Compiling unicode-casefold v0.2.0
    Compiling html-escape v0.3.1
+   Compiling tokio-native-tls v0.3.1
+   Compiling lettre v0.11.24
+   Compiling postgres-native-tls v0.5.3
+   Compiling comicpile-roll-service v0.1.0 (/home/runner/work/comic-pile/comic-pile/native/roll-service)
+error[E0599]: no variant, associated function, or constant named `not_found` found for enum `ApiError` in the current scope
+   --> native/roll-service/src/preferences.rs:324:43
+    |
+324 |     let row = row.ok_or_else(|| ApiError::not_found("Taste signal not found"))?;
+    |                                           ^^^^^^^^^ variant, associated function, or constant not found in `ApiError`
+    |
+   ::: native/roll-service/src/lib.rs:298:1
+    |
+298 | pub enum ApiError {
+    | ----------------- variant, associated function, or constant `not_found` not found for this enum
+    |
+note: if you're trying to build a new `ApiError` consider using one of the following associated functions:
+      ApiError::database_unavailable
+      ApiError::with_status
+      ApiError::structured
+   --> native/roll-service/src/lib.rs:348:5
+    |
+348 |     pub fn database_unavailable() -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+353 |     pub fn with_status(status: StatusCode, detail: impl Into<String>) -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+364 |     pub fn structured(status: StatusCode, detail: serde_json::Value) -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: there is a variant with a similar name
+    |
+324 -     let row = row.ok_or_else(|| ApiError::not_found("Taste signal not found"))?;
+324 +     let row = row.ok_or_else(|| ApiError::NotFound("Taste signal not found"))?;
+    |
+
