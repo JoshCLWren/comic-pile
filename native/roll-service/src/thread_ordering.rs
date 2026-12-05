@@ -1294,11 +1294,8 @@ mod tests {
             "/api/v1/threads/{thread_id}/connected",
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
-            "/api/v1/threads/{thread_id}/reading-orders",
-            "/api/v2/threads/{thread_id}/eligibility", "/api/v2/threads:explainEligibility",
-        ] {
-            assert!(document["paths"].get(path).is_some(), "{path}");
-        }
+            "/api/v1/threads/{thread_id}/reading-orders", "/api/v2/threads/{thread_id}/eligibility", "/api/v2/threads:explainEligibility",
+        ] { assert!(document["paths"].get(path).is_some(), "{path}"); }
         let expected = include_str!("../../contracts/thread-ordering-v1.openapi.json");
         let generated = thread_ordering_openapi().to_pretty_json().unwrap();
         assert_eq!(expected.trim_end(), generated.trim_end());

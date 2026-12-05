@@ -7,7 +7,7 @@ use axum::Json;
 
 use crate::auth::AuthenticatedUser;
 use crate::db;
-use crate::thread_ordering::{blocking_details, parse_batch_thread_ids, parse_int_text, require_owned_thread, validation_failed, BatchBlockingExplanationResponse, BlockingExplanation, OrderedExplanations};
+use crate::thread_ordering::{blocking_details, parse_batch_thread_ids, parse_int_text, require_owned_thread, validation_failed, BatchBlockingExplanationRequest, BatchBlockingExplanationResponse, BlockingExplanation, OrderedExplanations};
 use crate::{ApiError, AppState};
 
 fn not_found_explanation() -> BlockingExplanation {
@@ -50,3 +50,19 @@ pub async fn explain_eligibility_v2(
     }
     Ok(Json(BatchBlockingExplanationResponse { threads: OrderedExplanations(out) }))
 }
+
+#[utoipa::path(get, path = "/api/v2/threads/{thread_id}/eligibility", tag = "dependencies", operation_id = "thread_eligibility",
+    description = "Return the canonical blocked state and blocking reasons for an owned thread. Unknown or foreign threads are indistinguishable 404s.",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    responses((status = 200, description = "Blocked status and reasons", body = BlockingExplanation), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found"), (status = 422, description = "Request validation failed"), (status = 503, description = "Database temporarily unavailable")),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn thread_eligibility_v2_documentation() {}
+
+#[utoipa::path(post, path = "/api/v2/threads:explainEligibility", tag = "dependencies", operation_id = "threads_explain_eligibility",
+    description = "Return ordered blocking explanations for up to five hundred thread ids. Deduplicates ids, preserves request order, and returns per-thread ownership failures as not-found results.",
+    request_body = BatchBlockingExplanationRequest,
+    responses((status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse), (status = 401, description = "Not authenticated"), (status = 422, description = "Request validation failed"), (status = 503, description = "Database temporarily unavailable")),
+    security(("HTTPBearer" = [])))]
+#[allow(dead_code)]
+pub fn explain_eligibility_v2_documentation() {}
