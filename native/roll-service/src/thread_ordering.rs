@@ -419,18 +419,7 @@ pub async fn get_threads_blocking_info(
 // V2 eligibility / explainEligibility (#5976)
 // ---------------------------------------------------------------------------
 
-fn not_found_explanation() -> BlockingExplanation {
-    BlockingExplanation {
-        is_blocked: false,
-        blocking_reasons: vec!["Thread not found".to_string()],
-        blocking_dependencies: vec![],
-    }
-}
-
 /// `GET /api/v2/threads/{thread_id}/eligibility` (#5976).
-///
-/// Returns the canonical blocked state and blocking reasons for an owned thread.
-/// Unknown or foreign threads are indistinguishable 404s.
 pub async fn get_thread_eligibility_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -451,10 +440,6 @@ pub async fn get_thread_eligibility_v2(
 }
 
 /// `POST /api/v2/threads:explainEligibility` (#5976).
-///
-/// Returns ordered blocking explanations for up to five hundred thread ids.
-/// Deduplicates requested ids, preserves request order, and returns per-thread
-/// ownership failures as not-found results instead of failing the whole batch.
 pub async fn explain_eligibility_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -502,9 +487,17 @@ pub async fn explain_eligibility_v2(
             detail_map
                 .get(&id)
                 .cloned()
-                .unwrap_or_else(not_found_explanation)
+                .unwrap_or_else(|| BlockingExplanation {
+                    is_blocked: false,
+                    blocking_reasons: vec!["Thread not found".to_string()],
+                    blocking_dependencies: vec![],
+                })
         } else {
-            not_found_explanation()
+            BlockingExplanation {
+                is_blocked: false,
+                blocking_reasons: vec!["Thread not found".to_string()],
+                blocking_dependencies: vec![],
+            }
         };
         out.push((id, explanation));
     }
