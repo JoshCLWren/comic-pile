@@ -445,6 +445,103 @@ pub async fn get_threads_blocking_info(
 }
 
 // ---------------------------------------------------------------------------
+// V2 eligibility / explainEligibility (#5976)
+// ---------------------------------------------------------------------------
+
+fn not_found_explanation() -> BlockingExplanation {
+    BlockingExplanation {
+        is_blocked: false,
+        blocking_reasons: vec!["Thread not found".to_string()],
+        blocking_dependencies: vec![],
+    }
+}
+
+/// `GET /api/v2/threads/{thread_id}/eligibility` (#5976).
+///
+/// Returns the canonical blocked state and blocking reasons for an owned thread.
+/// Unknown or foreign threads are indistinguishable 404s.
+pub async fn get_thread_eligibility_v2(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    thread_id: Result<Path<String>, PathRejection>,
+) -> Result<Json<BlockingExplanation>, ApiError> {
+    let Path(raw_id) = thread_id.map_err(|_| validation_failed())?;
+    let thread_id = parse_int_text(&raw_id).ok_or_else(validation_failed)?;
+    let state = state.as_ref();
+    {
+        let connection = db::checkout(state).await?;
+        require_owned_thread(&**connection, user, thread_id).await?;
+    }
+    let mut details = blocking_details(state, user, &[thread_id]).await?;
+    let (_, explanation) = details
+        .pop()
+        .ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
+    Ok(Json(explanation))
+}
+
+/// `POST /api/v2/threads:explainEligibility` (#5976).
+///
+/// Returns ordered blocking explanations for up to five hundred thread ids.
+/// Deduplicates requested ids, preserves request order, and returns per-thread
+/// ownership failures as not-found results instead of failing the whole batch.
+pub async fn explain_eligibility_v2(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    body: axum::body::Bytes,
+) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
+    let requested = parse_batch_thread_ids(&body)?;
+
+    // IDs outside i32 range cannot name a stored thread; treat as per-thread
+    // not-found results (but we cannot key them as i32). Reject as validation.
+    let mut requested_i32: Vec<i32> = Vec::with_capacity(requested.len());
+    for id in &requested {
+        requested_i32.push(i32::try_from(*id).map_err(|_| validation_failed())?);
+    }
+
+    // Batch ownership check: only owned threads get canonical explanations.
+    let owned: HashSet<i32> = {
+        let connection = db::checkout(&state).await?;
+        let rows = connection
+            .query(
+                "SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2",
+                &[&requested_i32, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        rows.into_iter().map(|row| row.get::<_, i32>(0)).collect()
+    };
+
+    let owned_ids: Vec<i32> = requested_i32
+        .iter()
+        .copied()
+        .filter(|id| owned.contains(id))
+        .collect();
+    let detail_map: HashMap<i32, BlockingExplanation> = if owned_ids.is_empty() {
+        HashMap::new()
+    } else {
+        blocking_details(&state, user, &owned_ids)
+            .await?
+            .into_iter()
+            .collect()
+    };
+
+    let mut out = Vec::with_capacity(requested_i32.len());
+    for id in requested_i32 {
+        let explanation = if owned.contains(&id) {
+            detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation)
+        } else {
+            not_found_explanation()
+        };
+        out.push((id, explanation));
+    }
+
+    Ok(Json(BatchBlockingExplanationResponse {
+        threads: OrderedExplanations(out),
+    }))
+}
+
+
+// ---------------------------------------------------------------------------
 // Dependency order check / validate order
 // ---------------------------------------------------------------------------
 
