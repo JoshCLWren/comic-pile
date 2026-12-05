@@ -1128,12 +1128,13 @@ export default function CblBrowserPage() {
                                 entry.adoption_class === 'ambiguous_unresolved' ||
                                 entry.collection_exclusion_reason === 'collection_identity_requires_review'
                               // The shared card mounts only for a canonical
-                              // owned issue id; a non-integer or non-positive
-                              // resolution keeps this row on the source-only
-                              // path with no fabricated card (issue #5905).
+                              // owned issue id; a null, non-integer or
+                              // non-positive resolution keeps this row on the
+                              // source-only path with no fabricated card
+                              // (issue #5905).
                               const resolvedIssueId = entry.resolved_issue_id
                               const ownedIssueId =
-                                typeof resolvedIssueId === 'number' &&
+                                resolvedIssueId != null &&
                                 Number.isInteger(resolvedIssueId) &&
                                 resolvedIssueId > 0
                                   ? resolvedIssueId
