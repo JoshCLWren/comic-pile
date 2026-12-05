@@ -423,8 +423,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = NativeSurfaceApi::openapi()
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())
-        // #5932: merge the typed `ThreadResponse` (array-of-objects
-        // `manual_creator_credits`) before `ThreadsApi`'s raw-`Value` emission.
+        // #5932: merge typed ThreadResponse before ThreadsApi' raw Value emission.
         .merge_from(crate::threads_v2::ThreadsV2Api::openapi())
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::issue_service::IssueApi::openapi())
@@ -446,9 +445,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5710: canonical v2 reading-order-group collection CRUD; the retired
         // v1 paths are no longer part of the deployed contract.
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
-    // The aggregate artifact is the deployed v2 runtime contract. The
-    // completed-threads v1 operation has its own same-path contract and must
-    // not expand the v2 inventory.
+    // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
         .paths
         .paths
