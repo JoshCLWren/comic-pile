@@ -99,7 +99,6 @@ export function CblSourceDetailPanel({
     selectPage: (page) => page.entries,
   })
 
-  const queryClient = useQueryClient()
   // Ownership evidence comes from the same read-only adoption preview the CBL
   // browser caches for this source, so a deep link shares one request with the
   // page instead of asking per row. It never mutates list membership or state.
@@ -143,9 +142,11 @@ export function CblSourceDetailPanel({
 
   const handleAdded = () => {
     setAddTarget(null)
-    // The imported issue now resolves this position, so every preview surface
-    // swaps its Add affordance for the shared card.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+    // The imported issue now resolves this position to a real owned Issue, so
+    // refetching the preview swaps this row's Add affordance for the shared
+    // card. `refetch` is a query read, not a direct cache mutation; the same
+    // key also refreshes the CBL browser's preview of this source.
+    void previewQuery.refetch()
   }
 
   if (detailQuery.isPending) {
