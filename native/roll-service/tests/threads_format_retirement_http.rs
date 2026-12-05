@@ -282,7 +282,6 @@ async fn retired_format_is_ignored_in_bodies_but_rejected_by_mask_and_preconditi
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
 }
-<<<<<<< HEAD
 
 #[tokio::test]
 async fn create_merges_duplicate_submit_without_retired_format() {
@@ -314,5 +313,3 @@ async fn create_merges_duplicate_submit_without_retired_format() {
         .get(0);
     assert_eq!(count, 1);
 }
-=======
->>>>>>> origin/main
