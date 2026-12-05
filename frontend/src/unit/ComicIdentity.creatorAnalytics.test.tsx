@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
@@ -7,6 +8,9 @@ import { ToastContextSpy } from './toastTestHarness'
 import { comicVineApi } from '../services/api-comicvine'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import { creatorsApi } from '../services/creatorsApi'
+import { creatorsApi as creatorsDetailApi } from '../services/api-creators'
+import { creatorTeamChemistryApi } from '../services/creatorTeamChemistryApi'
+import { issueCardsApi } from '../services/issueCardsApi'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
 
@@ -28,11 +32,23 @@ vi.mock('../services/api-comicvine', async () => {
 vi.mock('../services/creatorsApi', () => ({
   creatorsApi: { getSummaries: vi.fn() },
 }))
+vi.mock('../services/api-creators', () => ({
+  creatorsApi: { getDetail: vi.fn(), getList: vi.fn(), getSeriesIssues: vi.fn() },
+}))
+vi.mock('../services/creatorTeamChemistryApi', () => ({
+  creatorTeamChemistryApi: { getChemistry: vi.fn() },
+}))
+vi.mock('../services/issueCardsApi', () => ({
+  issueCardsApi: { getCards: vi.fn().mockResolvedValue({ items: [] }) },
+}))
 vi.mock('../services/api-reading-orders', () => ({
   readingOrdersApi: { list: vi.fn().mockResolvedValue({ reading_orders: [] }) },
 }))
 const getIntelligence = vi.mocked(comicVineApi.getIssueIntelligence)
 const getSummaries = vi.mocked(creatorsApi.getSummaries)
+const getDetail = vi.mocked(creatorsDetailApi.getDetail)
+const getChemistry = vi.mocked(creatorTeamChemistryApi.getChemistry)
+const getCards = vi.mocked(issueCardsApi.getCards)
 
 function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): ComicVineIssueIntelligence {
   return {
@@ -99,6 +115,10 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
   beforeEach(() => {
     getIntelligence.mockReset()
     getSummaries.mockReset()
+    getDetail.mockReset()
+    getChemistry.mockReset()
+    getCards.mockReset()
+    getCards.mockResolvedValue({ items: [] })
     queryClient.clear()
   })
 
