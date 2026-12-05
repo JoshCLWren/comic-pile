@@ -185,12 +185,18 @@ ON CONFLICT (scope, canonical_key) DO UPDATE SET authority = CASE
 
 CREATE TEMP TABLE comicvine_mapping_evidence ON COMMIT DROP AS
 SELECT 'series'::character varying(10) AS scope,
-       lower(btrim(t.title)) || '|v=' ||
-           lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) ||
-           '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher', '')) AS alias_key,
+       lower(btrim(COALESCE(NULLIF(e.metadata_json ->> 'name', ''), t.title))) || '|v=' ||
+           lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year',
+                          e.metadata_json ->> 'start_year',
+                          e.metadata_json -> 'volume' ->> 'start_year', '')) ||
+           '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher',
+                                   e.metadata_json -> 'publisher' ->> 'name', '')) AS alias_key,
        e.external_id, t.user_id, m.status,
-       (lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) <> ''
-        AND lower(COALESCE(e.metadata_json ->> 'publisher', '')) <> '') AS has_edition
+       (lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year',
+                       e.metadata_json ->> 'start_year',
+                       e.metadata_json -> 'volume' ->> 'start_year', '')) <> ''
+        AND lower(COALESCE(e.metadata_json ->> 'publisher',
+                           e.metadata_json -> 'publisher' ->> 'name', '')) <> '') AS has_edition
 FROM public.thread_external_series_mappings m
 JOIN public.external_identities e ON e.id = m.external_identity_id
 JOIN public.threads t ON t.id = m.thread_id
@@ -198,16 +204,39 @@ WHERE e.provider = 'comicvine' AND e.entity_type = 'series'
 UNION ALL
 SELECT 'issue'::character varying(10),
        lower(btrim(t.title)) || '|v=' ||
-           lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) ||
-           '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher', '')) ||
+           lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year',
+                          e.metadata_json ->> 'start_year',
+                          e.metadata_json -> 'volume' ->> 'start_year',
+                          sm.metadata_json ->> 'volume_year', sm.metadata_json ->> 'year',
+                          sm.metadata_json ->> 'start_year',
+                          sm.metadata_json -> 'volume' ->> 'start_year', '')) ||
+           '|p=' || lower(COALESCE(e.metadata_json ->> 'publisher',
+                                   e.metadata_json -> 'publisher' ->> 'name',
+                                   sm.metadata_json ->> 'publisher',
+                                   sm.metadata_json -> 'publisher' ->> 'name', '')) ||
            '|i=' || lower(btrim(COALESCE(i.issue_number, '1'))),
        e.external_id, t.user_id, m.status,
-       (lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year', '')) <> ''
-        AND lower(COALESCE(e.metadata_json ->> 'publisher', '')) <> '')
+       (lower(COALESCE(e.metadata_json ->> 'volume_year', e.metadata_json ->> 'year',
+                       e.metadata_json ->> 'start_year',
+                       e.metadata_json -> 'volume' ->> 'start_year',
+                       sm.metadata_json ->> 'volume_year', sm.metadata_json ->> 'year',
+                       sm.metadata_json ->> 'start_year',
+                       sm.metadata_json -> 'volume' ->> 'start_year', '')) <> ''
+        AND lower(COALESCE(e.metadata_json ->> 'publisher',
+                           e.metadata_json -> 'publisher' ->> 'name',
+                           sm.metadata_json ->> 'publisher',
+                           sm.metadata_json -> 'publisher' ->> 'name', '')) <> '')
 FROM public.issue_external_identity_mappings m
 JOIN public.external_identities e ON e.id = m.external_identity_id
 JOIN public.issues i ON i.id = m.issue_id
 JOIN public.threads t ON t.id = i.thread_id
+LEFT JOIN LATERAL (
+    SELECT se.metadata_json
+    FROM public.thread_external_series_mappings sm2
+    JOIN public.external_identities se ON se.id = sm2.external_identity_id
+    WHERE sm2.thread_id = i.thread_id AND sm2.status = 'confirmed'
+    ORDER BY sm2.id LIMIT 1
+) sm ON true
 WHERE e.provider = 'comicvine' AND e.entity_type = 'issue';
 
 CREATE TEMP TABLE comicvine_mapping_decisions ON COMMIT DROP AS
