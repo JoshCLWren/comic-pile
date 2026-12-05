@@ -19,7 +19,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use unicode_casefold::UnicodeCaseFold;
+
 use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
