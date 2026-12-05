@@ -446,6 +446,7 @@ test('retired identity-inbox v2 routes are dropped from source fragments and reg
   }
 });
 
+
 test('generated native contract has no retired identity-inbox operations', {skip: nativeContractSkip}, () => {
   const native = JSON.parse(readFileSync(
     path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json'), 'utf8',
