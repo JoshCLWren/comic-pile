@@ -3,7 +3,7 @@
 //! ComicVine mapping layer (#6201). Requires `RUST_ROLL_TEST_DATABASE_URL`.
 
 use comicpile_roll_service::{
-    comicvine_global_mappings::{
+    comicvine_v2::global_mappings::{
         alias_key, register_issue, register_series, resolve_by_alias, Scope,
     },
     db, test_support, AppState,

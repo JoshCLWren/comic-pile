@@ -3,7 +3,7 @@
 //! backfill (#6201). Requires `RUST_ROLL_TEST_DATABASE_URL`.
 
 use comicpile_roll_service::{
-    comicvine_global_mappings::{alias_key, resolve_by_alias, Scope},
+    comicvine_v2::global_mappings::{alias_key, resolve_by_alias, Scope},
     db, test_support, AppState,
 };
 

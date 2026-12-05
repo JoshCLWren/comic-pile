@@ -16,7 +16,6 @@ pub mod comicvine_matching;
 pub mod comicvine_provider;
 pub mod comicvine_resolution;
 pub mod comicvine_v2;
-pub use comicvine_v2::global_mappings as comicvine_global_mappings;
 pub mod config;
 pub mod continuity_plans;
 pub mod continuity_plans_project_preview;
