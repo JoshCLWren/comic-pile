@@ -8,7 +8,7 @@
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
-import { openRollPage } from './rollStageFixtures'
+import { installFixtures, openRollPage } from './rollStageFixtures'
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -106,8 +106,8 @@ async function installOwnerFixtures(
 for (const viewport of VIEWPORTS) {
   test(`active include/exclude chips stay visible and clear is explicit (${viewport.name})`, async ({ page }) => {
     const patches: Patch[] = []
-    await openRollPage(page, viewport, { value: 6 }, { rollableCount: 3 })
     await installOwnerFixtures(page, patches, ACTIVE)
+    await openRollPage(page, viewport, { value: 6 }, { rollableCount: 3 })
 
     const bar = page.getByTestId('roll-tag-filters')
     await expect(bar).toBeVisible()
@@ -127,8 +127,8 @@ for (const viewport of VIEWPORTS) {
 
   test(`ANY/ALL and exclusion are saved from the owned tag catalog (${viewport.name})`, async ({ page }) => {
     const patches: Patch[] = []
-    await openRollPage(page, viewport, { value: 6 }, { rollableCount: 3 })
     await installOwnerFixtures(page, patches, NEUTRAL)
+    await openRollPage(page, viewport, { value: 6 }, { rollableCount: 3 })
 
     await page.getByRole('button', { name: 'Filter by tag' }).click()
     const editor = page.getByTestId('roll-tag-filters-editor')
@@ -148,18 +148,21 @@ for (const viewport of VIEWPORTS) {
 
   test(`a filter-only empty pool is truthful and remains clearable (${viewport.name})`, async ({ page }) => {
     const patches: Patch[] = []
-    await openRollPage(page, viewport, { value: 6 }, {
+    await installOwnerFixtures(page, patches, ACTIVE)
+    await installFixtures(page, { value: 6 }, {
       rollableCount: 0,
       eligibleCount: 0,
       poolReason: 'all_filtered',
     })
-    await installOwnerFixtures(page, patches, ACTIVE)
+    await page.setViewportSize(viewport)
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     const empty = page.getByTestId('roll-pool-all-filtered')
     await expect(empty).toBeVisible()
     await expect(empty).toContainText('No series match your Roll filters')
-    // A filtered pool never silently falls back to the die or to a hidden face.
-    await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (0)')
+    // A filtered pool never silently falls back to the die or a hidden face.
+    await expect(page.getByRole('heading', { name: 'Roll', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('roll-stage')).toHaveCount(0)
 
     await empty.getByRole('button', { name: 'Clear filters' }).click()
     await expect.poll(() => patches.length).toBe(1)
