@@ -2088,9 +2088,24 @@ mod tests {
             "Batman (2011-2016)",
             "Batman (2011)"
         ));
+        // Adoption-created series carry a "CBL:" prefix (issue #6259).
+        assert!(volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Cosmic Odyssey"
+        ));
+        assert!(volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Cosmic Odyssey (1988)"
+        ));
+        assert!(volume_identity_matches("CBL: Mister Miracle", "Mister Miracle"));
+        assert!(volume_identity_matches("cbl:cosmic odyssey", "Cosmic Odyssey"));
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
         assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
         assert!(!volume_identity_matches("", "Batman"));
+        assert!(!volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Batman"
+        ));
 
         let local = vec![
             serde_json::json!({"issue_id":1, "issue_number":"1", "thread_id":7, "thread_title":"Batman",
