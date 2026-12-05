@@ -8,10 +8,12 @@
 #[path = "roll_tag_filter_query.rs"]
 pub mod roll_tag_filter_query;
 
+use self::roll_tag_filter_query::{
+    load_selection, require_visible_tags, response_for, validate_request,
+};
 pub use self::roll_tag_filter_query::{RollTagFiltersResponse, UpdateRollTagFiltersRequest};
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{extract::State, Json};
-use self::roll_tag_filter_query::{load_selection, require_visible_tags, response_for, validate_request};
 use std::sync::Arc;
 
 /// GET /api/v2/roll/tagFilters

@@ -327,11 +327,12 @@ fn select_eligible(
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
     let die = dice_state::projected_die(die_after);
     let pool = offer_frontiers(&filtered.frontiers, snoozed, die);
-    let pool_reason = if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
-        crate::reading_constraints::PoolReason::AllFiltered
-    } else {
-        crate::reading_constraints::pool_reason(validated.inputs(), candidates)
-    };
+    let pool_reason =
+        if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
+            crate::reading_constraints::PoolReason::AllFiltered
+        } else {
+            crate::reading_constraints::pool_reason(validated.inputs(), candidates)
+        };
     Ok(RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
@@ -362,16 +363,34 @@ pub async fn eligible_issue_ids(
 ) -> Result<Json<RollEligibleIssueIdsResponse>, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
-    let user_id = payload.auth.as_ref().and_then(|a| a.user_id).ok_or_else(invalid_projection)?;
+    let user_id = payload
+        .auth
+        .as_ref()
+        .and_then(|a| a.user_id)
+        .ok_or_else(invalid_projection)?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
     let validated = option_inputs::validated_contained(inputs)?;
     let candidates = validated.eligible_frontiers().map_err(|e| {
-        tracing::debug!(error_kind = crate::error_kind(&e), "preserved underlying error before mapping");
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let filtered = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(&conn, user_id, &candidates).await?;
-    Ok(Json(select_eligible(payload.die_after, &snoozed, filtered, &candidates, &validated)?))
+    let filtered = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(
+        &conn,
+        user_id,
+        &candidates,
+    )
+    .await?;
+    Ok(Json(select_eligible(
+        payload.die_after,
+        &snoozed,
+        filtered,
+        &candidates,
+        &validated,
+    )?))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.
