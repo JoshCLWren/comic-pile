@@ -124,8 +124,7 @@ export default function RollPage() {
   // blocker from one bounded Queue page and boundary batch, only while blocked.
   const poolReason = scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason
   const blockedPoolRecovery = useBlockedPoolRecovery(poolReason === 'all_blocked')
-  // Persistent Roll tag constraint (#5962). Clearing from the empty state uses
-  // the same replacement mutation and cache effects as the visible filter bar.
+  // Persistent Roll tag constraint (#5962) shares the filter bar's mutation.
   const {
     mutate: updateRollTagFilters,
     isPending: rollTagFiltersPending,

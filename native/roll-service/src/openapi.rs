@@ -442,10 +442,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         // #5710: canonical v2 reading-order-group collection CRUD; the retired
         // v1 paths are no longer part of the deployed contract.
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
-        // #5718: canonical AIP-133 Create for bug reports. The retained v1
-        // same-path contract is published only in same_path_openapi().
+        // #5718: v2 bug-report Create; v1 same-path lives in same_path_openapi().
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
-        // #5962: canonical v2 Roll tag-filter operations.
         .merge_from(crate::roll_tag_filters::RollTagFiltersApi::openapi());
     // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi

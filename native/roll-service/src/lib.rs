@@ -97,6 +97,9 @@ pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod taste_discoveries;
+/// Test scaffolding for unit and integration tests; not `#[cfg(test)]` because
+/// integration tests link the library without that cfg.
+pub mod test_support;
 pub mod thread_issues;
 pub mod thread_lifecycle;
 pub mod thread_ordering;
@@ -106,11 +109,6 @@ pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
-
-/// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
-/// integration tests link the library without that cfg). Nothing runs unless a
-/// test calls it.
-pub mod test_support;
 
 use axum::{
     extract::{Request, State},
@@ -294,9 +292,8 @@ pub async fn serve(
 /// most specific variant; `Detail` is the explicit escape hatch for statuses
 /// without a dedicated variant. The detail is owned so per-request validation
 /// and lookup messages never leak memory through `'static` borrows. Static
-/// messages still allocate on the error path, which is bounded by request
-/// volume and always freed when the response is sent; it is cheaper than
-/// leaking every dynamic message for the life of the process.
+/// messages still allocate on a bounded error path and are freed with the
+/// response, cheaper than leaking dynamic messages for the process lifetime.
 #[derive(Debug)]
 pub enum ApiError {
     /// 503 with `Retry-After: 30` and the `database_unavailable` envelope.
