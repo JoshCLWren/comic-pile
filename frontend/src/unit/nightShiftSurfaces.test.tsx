@@ -144,7 +144,8 @@ describe('Night Shift shared surfaces (#5980)', () => {
     expect(tray.className).not.toContain('bg-[var(--theme-bg-page)]')
     for (const link of within(tray).getAllByRole('link')) {
       expect(link.className).toContain('text-[var(--theme-text-primary)]')
-      expect(link.className).toContain('hover:bg-[var(--theme-bg-panel)]')
+      expect(link.className).toContain('hover:bg-[var(--theme-bg-hover)]')
+      expect(link.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
     }
   })
 
