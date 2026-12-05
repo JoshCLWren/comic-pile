@@ -29,7 +29,7 @@ import {
   browsePage,
   searchPage,
   preview,
-  entry,
+  sourceOnlyPreview,
   searchFor,
 } from './CblBrowserPage.fixture'
 import { issueCardsApi } from '../services/issueCardsApi'
@@ -502,28 +502,7 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
-    mockPreview.mockResolvedValue(preview({
-      entries: [
-        {
-          ...entry({}),
-          resolved_issue_id: null,
-          canonical_issue_id: null,
-          adoption_class: 'missing_importable',
-          adoption_decision: 'would_create_missing',
-          resolution_status: 'no_owned_issue_for_comicvine_id',
-        },
-        entry({
-          cbl_position: 2,
-          cbl_entry_id: 102,
-          issue_number: '2',
-          adoption_class: 'missing_importable',
-          adoption_decision: 'would_create_missing',
-          resolved_issue_id: null,
-          canonical_issue_id: null,
-          resolution_status: 'no_owned_issue_for_comicvine_id',
-        }),
-      ],
-    }))
+    mockPreview.mockResolvedValue(sourceOnlyPreview())
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')

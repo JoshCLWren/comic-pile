@@ -160,6 +160,24 @@ export function browsePage(overrides: Partial<CBLCatalogBrowsePage> = {}): CBLCa
   }
 }
 
+/** A preview where neither source position resolves to an owned comic. */
+export function sourceOnlyPreview(): CBLAdoptionPreview {
+  const sourceOnly = (overrides: Partial<CBLAdoptionPreviewEntry>) => entry({
+    adoption_class: 'missing_importable',
+    adoption_decision: 'would_create_missing',
+    resolved_issue_id: null,
+    canonical_issue_id: null,
+    resolution_status: 'no_owned_issue_for_comicvine_id',
+    ...overrides,
+  })
+  return preview({
+    entries: [
+      sourceOnly({}),
+      sourceOnly({ cbl_position: 2, cbl_entry_id: 102, issue_number: '2' }),
+    ],
+  })
+}
+
 /** A search-scope page containing the shared source fixture. */
 export function searchPage(term = 'ultimate', items = [source]): CBLCatalogBrowsePage {
   return browsePage({
