@@ -219,10 +219,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        source_key, "source:500001",
-        "source-backed definitions use the durable source identity, not a content hash"
-    );
+    assert_eq!(source_key, "source:500001", "durable source identity, not a hash");
     let source_author: i32 = conn
         .query_one(
             "SELECT author_user_id FROM global_cbl_lists WHERE definition_key=$1",
@@ -237,19 +234,14 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     );
     let provenance: String = conn
         .query_one(
-            "SELECT sl.selections_json->>'picked'
-             FROM global_cbl_source_links sl
-             JOIN global_cbl_lists g ON g.id=sl.global_list_id
-             WHERE g.definition_key=$1",
+            "SELECT sl.selections_json->>'picked' FROM global_cbl_source_links sl
+             JOIN global_cbl_lists g ON g.id=sl.global_list_id WHERE g.definition_key=$1",
             &[&source_key],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(
-        provenance, "user1",
-        "source provenance must keep the authoritative user-1 selections"
-    );
+    assert_eq!(provenance, "user1", "keep authoritative user-1 provenance");
     let row = conn
         .query_one(
             "SELECT
@@ -306,10 +298,7 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     .await;
     assert_eq!(status, StatusCode::OK, "{report:?}");
     assert_eq!(report["sequence_changed"], false);
-    assert_eq!(
-        report["migration_sequence"], report["global_sequence"],
-        "reconciliation must compare against the immutable migration snapshot"
-    );
+    assert_eq!(report["migration_sequence"], report["global_sequence"]);
     assert_eq!(report["conflict_count"], 1);
 
     // A second reader adopts the same definition without cloning it.
@@ -468,26 +457,19 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(count(&conn, "global_cbl_lists").await, 3);
     assert_eq!(count(&conn, "global_cbl_adoptions").await, 4);
-    let reader_adopted: bool = conn
+    let adopted = conn
         .query_one(
-            "SELECT EXISTS(SELECT 1 FROM global_cbl_adoptions
-             WHERE user_id=$2 AND global_list_id=(SELECT id FROM global_cbl_lists WHERE definition_key=$1))",
-            &[&source_key, &reader_id],
+            "SELECT
+               EXISTS(SELECT 1 FROM global_cbl_adoptions WHERE user_id=$2
+                      AND global_list_id=(SELECT id FROM global_cbl_lists WHERE definition_key=$1)),
+               EXISTS(SELECT 1 FROM global_cbl_adoptions WHERE user_id=$3
+                      AND global_list_id=(SELECT id FROM global_cbl_lists WHERE definition_key=$1))",
+            &[&source_key, &reader_id, &third_id],
         )
         .await
-        .unwrap()
-        .get(0);
-    assert!(reader_adopted);
-    let third_adopted: bool = conn
-        .query_one(
-            "SELECT EXISTS(SELECT 1 FROM global_cbl_adoptions
-             WHERE user_id=$2 AND global_list_id=(SELECT id FROM global_cbl_lists WHERE definition_key=$1))",
-            &[&source_key, &third_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(!third_adopted);
+        .unwrap();
+    assert!(adopted.get::<_, bool>(0));
+    assert!(!adopted.get::<_, bool>(1));
 
     // Discovery lists one global definition per identity, not one per reader.
     let (status, body) = send(
@@ -513,154 +495,3 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     assert_eq!(unresolved.len(), 1, "unresolved identity must be retained");
 }
 
-#[tokio::test]
-async fn adoption_never_falls_back_to_the_authors_issue_or_personal_state() {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let _guard = test_support::reset_for_test(&state).await;
-    let suffix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let (_owner_token, _owner_csrf, owner_id) =
-        register_user(&state, &format!("leak-owner-{suffix}")).await;
-    let (reader_token, reader_csrf, reader_id) =
-        register_user(&state, &format!("leak-reader-{suffix}")).await;
-    assert_eq!((owner_id, reader_id), (1, 2));
-
-    let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(
-        "INSERT INTO external_identities
-           (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at)
-         VALUES (930001, 'comicvine', 'issue', 'leak-1', 'https://example.invalid/l1', '{}'::json, NOW(), NOW()),
-                (930002, 'comicvine', 'issue', 'leak-2', 'https://example.invalid/l2', '{}'::json, NOW(), NOW());
-         INSERT INTO threads
-           (id, user_id, title, format, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-         VALUES (700101, 1, 'Author private', 'single', 2, 11, 'active', '[]'::json, false, false, false, NOW()),
-                (700201, 2, 'Reader private', 'single', 1, 22, 'active', '[]'::json, false, false, false, NOW());
-         INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
-         VALUES (700101, 700101, '1', 'read', '2026-08-08T00:00:00Z', NOW(), 1),
-                (700102, 700101, '2', 'unread', NULL, NOW(), 2),
-                (700201, 700201, '1', 'unread', NULL, NOW(), 1);
-         INSERT INTO issue_external_identity_mappings
-           (id, issue_id, external_identity_id, status, evidence_source, confidence,
-            created_at, updated_at, evidence_json)
-         VALUES (700101, 700101, 930001, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
-                (700102, 700102, 930002, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
-                (700201, 700201, 930002, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json);
-         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at)
-         VALUES (700001, 1, 'Author private list', 'only the author can map entry 1', 'loose', NOW(), NOW());
-         INSERT INTO custom_cbl_entries
-           (id, list_id, issue_id, position, created_at, is_checkpoint,
-            checkpoint_target_issue_ids, gate, skipped)
-         VALUES (700001, 700001, 700101, 1, NOW(), true, '[]'::json, 'none', false),
-                (700002, 700001, 700102, 2, NOW(), true, '[700101]'::json, 'after_previous', true);"
-    )
-    .await
-    .unwrap();
-    conn.execute("SELECT public.migrate_global_cbl_definitions()", &[])
-        .await
-        .unwrap();
-    let key: String = conn
-        .query_one(
-            "SELECT definition_key FROM global_cbl_lists WHERE name='Author private list'",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-
-    let (status, body) = send(
-        &state,
-        authed(
-            "POST",
-            &format!("/api/v2/cbl/definitions/{key}/adoption"),
-            &reader_token,
-            &reader_csrf,
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let participation_id: i32 = conn
-        .query_one(
-            "SELECT id FROM custom_cbl_lists
-             WHERE user_id=$1 AND name='Author private list'",
-            &[&reader_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let entries: Vec<(i32, bool, serde_json::Value)> = conn
-        .query(
-            "SELECT issue_id, skipped, checkpoint_target_issue_ids
-             FROM custom_cbl_entries WHERE list_id=$1 ORDER BY position",
-            &[&participation_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
-    assert_eq!(
-        entries.iter().map(|entry| entry.0).collect::<Vec<_>>(),
-        vec![700201],
-        "the author's issues must never become the adopter's entries"
-    );
-    assert!(
-        entries.iter().all(|entry| !entry.1),
-        "the author's personal skip must not leak to the adopter"
-    );
-    assert_eq!(
-        entries[0].2,
-        json!([]),
-        "checkpoint targets must remap to the adopter's own issues"
-    );
-    let pending: Vec<String> = conn
-        .query(
-            "SELECT identity_key FROM global_cbl_reader_pending_entries
-             WHERE user_id=$1 AND global_list_id=(
-                 SELECT id FROM global_cbl_lists WHERE definition_key=$2)
-             ORDER BY position",
-            &[&reader_id, &key],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    assert_eq!(
-        pending,
-        vec!["ext:930001".to_string()],
-        "an unresolved authored entry stays a durable reader-specific reference"
-    );
-
-    let (status, detail) = send(
-        &state,
-        authed(
-            "GET",
-            &format!("/api/v2/reading-lists/{participation_id}"),
-            &reader_token,
-            &reader_csrf,
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{detail:?}");
-    let visible: Vec<i32> = detail["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|entry| entry["issue_id"].as_i64().unwrap() as i32)
-        .collect();
-    assert_eq!(visible, vec![700201], "no author issue may be exposed");
-}

@@ -257,8 +257,7 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
 
     // A personal hold is reader state: a shared edit must preserve it.
     conn.execute(
-        "UPDATE custom_cbl_entries SET skipped=true
-         WHERE list_id=$1 AND position=1",
+        "UPDATE custom_cbl_entries SET skipped=true WHERE list_id=$1 AND position=1",
         &[&participation_id],
     )
     .await
@@ -294,30 +293,20 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
         )
         .await
         .unwrap();
-    let propagated = (
-        row.get::<_, String>(0),
-        row.get::<_, bool>(1),
-        row.get::<_, String>(2),
-        row.get::<_, bool>(3),
-    );
-    assert_eq!(propagated.0, "Shared Saga v2");
-    assert!(propagated.1, "authored checkpoint must propagate");
-    assert_eq!(propagated.2, "none");
+    assert_eq!(row.get::<_, String>(0), "Shared Saga v2");
+    assert!(row.get::<_, bool>(1), "authored checkpoint must propagate");
+    assert_eq!(row.get::<_, String>(2), "none");
     assert!(
-        propagated.3,
-        "a shared edit must not overwrite a reader's personal hold"
+        row.get::<_, bool>(3),
+        "shared edits must not overwrite a personal hold"
     );
     let row = conn
-        .query_one(
-            "SELECT status, read_at::text FROM issues WHERE id=600201",
-            &[],
-        )
+        .query_one("SELECT status, read_at::text FROM issues WHERE id=600201", &[])
         .await
         .unwrap();
-    let read_state = (row.get::<_, String>(0), row.get::<_, Option<String>>(1));
-    assert_eq!(read_state.0, "read");
+    assert_eq!(row.get::<_, String>(0), "read");
     assert!(
-        read_state.1.is_some(),
+        row.get::<_, Option<String>>(1).is_some(),
         "personal progress must survive shared edits"
     );
 
