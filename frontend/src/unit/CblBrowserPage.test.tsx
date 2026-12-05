@@ -501,6 +501,13 @@ describe('CblBrowserPage catalog', () => {
     expect(await screen.findByRole('link', { name: 'Back to results' })).toBeInTheDocument()
   })
 
+  it('shows the source-only preview without needing owned comics', async () => {
+    mockPreview.mockResolvedValue(sourceOnlyPreview())
+    renderPage('/cbl-sources?list=7')
+    expect(await screen.findByTestId('cbl-source-detail')).toHaveTextContent(/4000-[12]/)
+    await waitFor(() => expect(mockPreview).toHaveBeenCalledWith(7))
+  })
+
   it('shows an empty state for an empty folder', async () => {
     mockBrowse.mockResolvedValue(
       browsePage({
