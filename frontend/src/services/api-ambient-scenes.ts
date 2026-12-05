@@ -1,4 +1,4 @@
-import { get } from './http'
+import { defaultHttpClient } from './httpClient'
 
 export type AmbientSceneIssue = {
   issue_id: number
@@ -24,5 +24,7 @@ export type AmbientScenesResponse = {
 }
 
 export function fetchAmbientScenes(): Promise<AmbientScenesResponse> {
-  return get<AmbientScenesResponse>('/api/v2/creators/ambient-scenes')
+  return defaultHttpClient()
+    .get<AmbientScenesResponse>('/api/v2/creators/ambient-scenes')
+    .then((response) => response.data)
 }

@@ -135,11 +135,12 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
 
     // Two rated, covered issues credited to same headline creator.
     for (n, rating) in [("1", 5.0_f64), ("2", 4.0_f64)] {
+        let position: i32 = n.parse::<i32>().unwrap() - 1;
         let issue_id: i64 = conn
             .query_one(
                 "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-                 VALUES ($1::int4, $2, 'read', NOW(), 0) RETURNING id::bigint",
-                &[&thread_id_i32, &n],
+                 VALUES ($1::int4, $2, 'read', NOW(), $3::int4) RETURNING id::bigint",
+                &[&thread_id_i32, &n, &position],
             )
             .await
             .unwrap()
@@ -165,9 +166,9 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
             .unwrap()
             .get(0);
         conn.execute(
-            "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence_score)
-             VALUES ($1::int4, $2::int4, 'confirmed', 1.0)",
-            &[&issue_id, &ext_id],
+            "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
+             VALUES ($1::int4, $2::int4, 'confirmed', 1.0, '{}'::json, NOW(), NOW())",
+            &[&(issue_id as i32), &(ext_id as i32)],
         )
         .await
         .unwrap();
@@ -193,9 +194,9 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
         .unwrap()
         .get(0);
     conn.execute(
-        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence_score)
-         VALUES ($1::int4, $2::int4, 'confirmed', 1.0)",
-        &[&unread_issue_id, &ext_unread],
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
+         VALUES ($1::int4, $2::int4, 'confirmed', 1.0, '{}'::json, NOW(), NOW())",
+        &[&(unread_issue_id as i32), &(ext_unread as i32)],
     )
     .await
     .unwrap();
