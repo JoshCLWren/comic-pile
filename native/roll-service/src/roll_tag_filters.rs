@@ -2,16 +2,18 @@
 //!
 //! The constraint is a candidate filter on the canonical Reading List pool, not
 //! a second eligibility evaluator. These handlers only read and replace the one
-//! owner-scoped setting; [`crate::roll_tag_filter_query`] applies it to the
+//! owner-scoped setting; [`roll_tag_filter_query`] applies it to the
 //! already-evaluated frontiers, and the Roll consumers apply the die bound and
 //! browser snoozes afterward.
-pub use crate::roll_tag_filter_query::{RollTagFiltersResponse, UpdateRollTagFiltersRequest};
-use crate::{
-    auth::AuthenticatedUser,
-    db,
-    roll_tag_filter_query::{load_selection, require_visible_tags, response_for, validate_request},
-    ApiError, AppState,
+#[path = "roll_tag_filter_query.rs"]
+pub mod roll_tag_filter_query;
+
+pub(crate) use self::roll_tag_filter_query::{filter_frontiers, filter_frontiers_with_reason};
+use self::roll_tag_filter_query::{
+    load_selection, require_visible_tags, response_for, validate_request,
 };
+pub use self::roll_tag_filter_query::{RollTagFiltersResponse, UpdateRollTagFiltersRequest};
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{extract::State, Json};
 use std::sync::Arc;
 

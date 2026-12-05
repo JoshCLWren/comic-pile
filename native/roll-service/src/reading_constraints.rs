@@ -611,41 +611,16 @@ pub enum PoolReason {
     AllCompleted,
     /// Unread issues exist, but none is in the active queue or all are excluded.
     AllOutOfPool,
-    /// The reader's active Roll tag constraint removed every eligible frontier.
-    AllFiltered,
-}
-
-/// Classify an empty Roll pool after the reader's optional tag constraint.
-///
-/// `candidates` is the unfiltered Reading List frontier set; `filtered` is the
-/// same set after the persistent Roll tag constraint. A non-empty frontier set
-/// reduced to nothing by an active constraint is [`PoolReason::AllFiltered`],
-/// never a false "completed" or "blocked" explanation. The other reasons keep
-/// coming from [`pool_reason`] so Queue and Roll do not disagree.
-pub fn filtered_pool_reason(
-    inputs: &OptionInputs,
-    candidates: &[EligibleFrontier],
-    filtered: &[EligibleFrontier],
-    filters_active: bool,
-) -> PoolReason {
-    if filters_active && !candidates.is_empty() && filtered.is_empty() {
-        return PoolReason::AllFiltered;
-    }
-    pool_reason(inputs, candidates)
+    AllFiltered, // active Roll tag constraint removed every eligible frontier (#5962)
 }
 
 /// Classify an empty Roll pool without materializing any diagnostic rows.
+#[rustfmt::skip]
 pub fn pool_reason(inputs: &OptionInputs, candidates: &[EligibleFrontier]) -> PoolReason {
-    if !candidates.is_empty() {
-        return PoolReason::Ready;
-    }
-    if inputs.core.threads.is_empty() {
-        return PoolReason::NoSeries;
-    }
+    if !candidates.is_empty() { return PoolReason::Ready; }
+    if inputs.core.threads.is_empty() { return PoolReason::NoSeries; }
     let snapshot = Snapshot::from_inputs(inputs, &BTreeMap::new());
-    let Ok(edges) = constraint_edges(&snapshot) else {
-        return PoolReason::AllBlocked;
-    };
+    let Ok(edges) = constraint_edges(&snapshot) else { return PoolReason::AllBlocked; };
     let excluded = &inputs.excluded_issue_ids;
     let incomplete: HashSet<i32> = inputs
         .core
