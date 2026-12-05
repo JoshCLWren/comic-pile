@@ -4,6 +4,7 @@ import Modal from './Modal'
 import CblComparisonList from './CblComparisonList'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { useIssueCards } from '../hooks/useIssueCards'
+import { canonicalIssueId } from '../utils/canonicalIssueId'
 import {
   useCblComicvineIssueOccurrences,
   useCblIssueIdentity,
@@ -133,9 +134,9 @@ export function CblComicFinder({
   const identityQuery = useCblIssueIdentity(issueId, open)
   // The finder already owns one canonical issue ID. Fetch its card only once
   // the modal opens, never during a collapsed list or provider-only search.
-  const canonicalIssueId = Number.isInteger(issueId) && issueId > 0 ? issueId : null
-  const ownedCards = useIssueCards(canonicalIssueId != null ? [canonicalIssueId] : [], { enabled: open && canonicalIssueId != null })
-  const ownedCard = canonicalIssueId != null ? (ownedCards.data?.find((item) => item.issue_id === canonicalIssueId) ?? null) : null
+  const ownedIssueId = canonicalIssueId(issueId)
+  const ownedCards = useIssueCards(ownedIssueId != null ? [ownedIssueId] : [], { enabled: open && ownedIssueId != null })
+  const ownedCard = ownedIssueId != null ? (ownedCards.data?.find((item) => item.issue_id === ownedIssueId) ?? null) : null
   const confirmedIds = (identityQuery.data?.confirmed_mappings ?? []).map(
     (mapping) => mapping.comicvine_id,
   )
@@ -254,10 +255,10 @@ export function CblComicFinder({
         size="large"
       >
         <div className="space-y-3">
-          {canonicalIssueId != null && ownedCard && (
+          {ownedIssueId != null && ownedCard && (
             <div data-testid={`${testIdPrefix}-owned-issue-actions`}>
               <CompactIssueCardTrigger
-                issueId={canonicalIssueId!}
+                issueId={ownedIssueId}
                 card={ownedCard}
                 threadTitle={ownedCard.thread_title}
                 issueNumber={ownedCard.issue_number}

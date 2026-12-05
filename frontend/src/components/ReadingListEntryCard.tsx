@@ -2,6 +2,7 @@ import type { Ref } from 'react'
 import type { CustomCBLEntry, ReadingListGate, ReadingListMode } from '../services/api-custom-cbl'
 import { ComicIssueReadingCard } from './ComicIssueReadingCard'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
+import { canonicalIssueId } from '../utils/canonicalIssueId'
 
 const GATE_ORDER: ReadingListGate[] = ['none', 'after_previous', 'hold']
 

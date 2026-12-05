@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
+import { canonicalIssueIds } from '../utils/canonicalIssueId'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
@@ -424,9 +425,7 @@ export default function CustomCBLBuilder({
   const currentPage = Math.min(entryPage, pageCount - 1)
   const visibleEntries = matchedEntries.slice(currentPage * ENTRY_PAGE_SIZE, (currentPage + 1) * ENTRY_PAGE_SIZE)
   const issueCards = useIssueCards(
-    visibleEntries
-      .map(({ entry }) => entry.issue_id)
-      .filter((id): id is number => Number.isInteger(id) && id > 0),
+    canonicalIssueIds(visibleEntries.map(({ entry }) => entry.issue_id)),
     { enabled: open },
   )
   const cardsByIssue = indexIssueCards(issueCards.data)
@@ -512,9 +511,7 @@ export default function CustomCBLBuilder({
   // Search results have exact owned issue ids. Batch their covers independently
   // of the saved-entry page so no result triggers a per-row fetch.
   const searchResultCards = useIssueCards(
-    searchResults
-      .map((candidate) => candidate.issue_id)
-      .filter((id): id is number => Number.isInteger(id) && id > 0),
+    canonicalIssueIds(searchResults.map((candidate) => candidate.issue_id)),
     { enabled: open },
   )
   const searchResultCardsById = indexIssueCards(searchResultCards.data)
