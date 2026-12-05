@@ -611,8 +611,7 @@ pub enum PoolReason {
     AllCompleted,
     /// Unread issues exist, but none is in the active queue or all are excluded.
     AllOutOfPool,
-    /// The reader's active Roll tag constraint removed every eligible frontier.
-    AllFiltered,
+    AllFiltered, // active Roll tag constraint removed every eligible frontier (#5962)
 }
 
 /// Classify an empty Roll pool without materializing any diagnostic rows.

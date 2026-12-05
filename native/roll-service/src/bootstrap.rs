@@ -988,13 +988,8 @@ pub async fn bootstrap_v2(
     // The die is no longer serialized; it still bounds the offer pool. It is
     // event-derived only, the same die the offer and die-state read.
     let current_die = crate::dice_state::owner_die(&conn, user).await?;
-    let (frontiers, pool_reason) = crate::roll_tag_filters::filter_frontiers_with_reason(
-        &conn,
-        user.id(),
-        &candidates,
-        validated.inputs(),
-    )
-    .await?;
+    use crate::roll_tag_filters::filter_frontiers_with_reason as ffwr;
+    let (frontiers, pool_reason) = ffwr(&conn, user.id(), &candidates, validated.inputs()).await?;
     let excluded = crate::roll_pool::browser_snoozes(&headers);
     let eligible = crate::roll_pool::offer_frontiers(&frontiers, &excluded, current_die);
     let ids: Vec<i32> = eligible.iter().map(|item| item.issue_id).collect();
