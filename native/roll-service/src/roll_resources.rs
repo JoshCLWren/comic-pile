@@ -56,12 +56,7 @@ use std::{
 /// bookkeeping are outside this counter.
 pub static DIE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
-/// Handler-level count of the folded eligible-identifier read.
-///
-/// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts the folded snapshot
-/// query, not every statement the server may execute for the connection. A
-/// reader with an active Roll tag constraint also issues one bounded
-/// effective-tag read after that snapshot.
+/// Handler-level count of the folded eligible-identifier read (snapshot, plus one tag read when a filter is active).
 pub static ELIGIBLE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 /// The most recent Roll recorded for this reader.
@@ -109,8 +104,7 @@ pub struct RollEligibleIssueIdsResponse {
     /// `GET /api/v2/roll/bootstrap` reports it. `ready` means at least one
     /// frontier is eligible; the other variants name why an empty pool has
     /// no in-play faces (`no_series`, `all_blocked`, `all_completed`,
-    /// `all_out_of_pool`, `all_filtered`). It never carries a list or
-    /// whole-library report.
+    /// `all_out_of_pool`, `all_filtered`). Never a list or whole-library report.
     pub pool_reason: crate::reading_constraints::PoolReason,
 }
 
@@ -333,18 +327,11 @@ fn select_eligible(
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
     let die = dice_state::projected_die(die_after);
     let pool = offer_frontiers(&filtered.frontiers, snoozed, die);
-    // A single reason, derived from the same validated inputs, keeps the
-    // empty pool state truthful without re-materializing whole-library
-    // diagnostics and without adding database work. It intentionally uses
-    // `candidates` before the die bound and browser snoozes, so a pool that
-    // is empty only because every face was snoozed still reports `ready`
-    // and the frontend's snoozed copy owns the explanation.
-    let pool_reason = crate::reading_constraints::filtered_pool_reason(
-        validated.inputs(),
-        candidates,
-        &filtered.frontiers,
-        filtered.filters_active,
-    );
+    let pool_reason = if filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty() {
+        crate::reading_constraints::PoolReason::AllFiltered
+    } else {
+        crate::reading_constraints::pool_reason(validated.inputs(), candidates)
+    };
     Ok(RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
@@ -375,30 +362,16 @@ pub async fn eligible_issue_ids(
 ) -> Result<Json<RollEligibleIssueIdsResponse>, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
-    let user_id = payload
-        .auth
-        .as_ref()
-        .and_then(|auth| auth.user_id)
-        .ok_or_else(invalid_projection)?;
+    let user_id = payload.auth.as_ref().and_then(|a| a.user_id).ok_or_else(invalid_projection)?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
     let validated = option_inputs::validated_contained(inputs)?;
     let candidates = validated.eligible_frontiers().map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
+        tracing::debug!(error_kind = crate::error_kind(&e), "preserved underlying error before mapping");
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let filtered =
-        crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(&conn, user_id, &candidates).await?;
-    Ok(Json(select_eligible(
-        payload.die_after,
-        &snoozed,
-        filtered,
-        &candidates,
-        &validated,
-    )?))
+    let filtered = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(&conn, user_id, &candidates).await?;
+    Ok(Json(select_eligible(payload.die_after, &snoozed, filtered, &candidates, &validated)?))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.

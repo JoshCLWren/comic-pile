@@ -615,25 +615,6 @@ pub enum PoolReason {
     AllFiltered,
 }
 
-/// Classify an empty Roll pool after the reader's optional tag constraint.
-///
-/// `candidates` is the unfiltered Reading List frontier set; `filtered` is the
-/// same set after the persistent Roll tag constraint. A non-empty frontier set
-/// reduced to nothing by an active constraint is [`PoolReason::AllFiltered`],
-/// never a false "completed" or "blocked" explanation. The other reasons keep
-/// coming from [`pool_reason`] so Queue and Roll do not disagree.
-pub fn filtered_pool_reason(
-    inputs: &OptionInputs,
-    candidates: &[EligibleFrontier],
-    filtered: &[EligibleFrontier],
-    filters_active: bool,
-) -> PoolReason {
-    if filters_active && !candidates.is_empty() && filtered.is_empty() {
-        return PoolReason::AllFiltered;
-    }
-    pool_reason(inputs, candidates)
-}
-
 /// Classify an empty Roll pool without materializing any diagnostic rows.
 pub fn pool_reason(inputs: &OptionInputs, candidates: &[EligibleFrontier]) -> PoolReason {
     if !candidates.is_empty() {
