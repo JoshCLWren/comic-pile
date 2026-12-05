@@ -1783,12 +1783,15 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy name)"),
+        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days for collection=stale (default 30)"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
     responses(
-        (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
-        (status = 400, description = "Invalid sort or page token"),
+        (status = 200, description = "Owner-scoped threads page for the requested collection", body = ThreadListResponse),
+        (status = 400, description = "Invalid sort, collection, or page token"),
         (status = 401, description = "Not authenticated"),
         (status = 422, description = "Invalid bounds or retired collection_id")
     ),

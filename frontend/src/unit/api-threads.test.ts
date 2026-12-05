@@ -4,6 +4,28 @@ import { describe, expect, it } from 'vitest'
 import { createThreadsApi } from '../services/api-threads'
 import { createHttpClientStub } from './httpClientStub'
 
+describe('threadsApi.list', () => {
+  it('passes v2 collection filters and order_by alias through (#5971)', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ threads: [], next_page_token: null, active_count: 0, filtered_count: 0 })
+
+    const api = createThreadsApi(client)
+    await api.list({ collection: 'stale', order_by: 'created', days: 14, search: 'Saga', page_size: 25 }, 'tok')
+
+    expect(client.get).toHaveBeenCalledTimes(1)
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: {
+        collection: 'stale',
+        order_by: 'created',
+        days: 14,
+        search: 'Saga',
+        page_size: 25,
+        page_token: 'tok',
+      },
+    })
+  })
+})
+
 describe('threadsApi.get', () => {
   it('reads thread detail from the canonical v2 thread resource (#5970)', async () => {
     const client = createHttpClientStub()

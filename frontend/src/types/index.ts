@@ -140,8 +140,14 @@ export interface AuthTokens {
 export interface ThreadQueryParams {
   search?: string;
   sort?: 'position' | 'title' | 'created';
+  /** Alias of `sort` accepted by the v2 threads collection. */
+  order_by?: 'position' | 'title' | 'created';
   page_size?: number;
   page_token?: string;
+  /** Filtered collection read for GET /api/v2/threads. */
+  collection?: 'active' | 'completed' | 'excluded' | 'stale';
+  /** Stale horizon in days (used with collection=stale). */
+  days?: number;
 }
 
 export interface ManualCreatorCredit {
