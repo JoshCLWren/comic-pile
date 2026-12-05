@@ -40,7 +40,7 @@ vi.mock('../services/creatorTeamChemistryApi', () => ({
   creatorTeamChemistryApi: { getChemistry: vi.fn() },
 }))
 vi.mock('../services/issueCardsApi', () => ({
-  issueCardsApi: { getCards: vi.fn().mockResolvedValue({ items: [] }) },
+  issueCardsApi: { fetchCards: vi.fn().mockResolvedValue([]) },
 }))
 vi.mock('../services/api-reading-orders', () => ({
   readingOrdersApi: { list: vi.fn().mockResolvedValue({ reading_orders: [] }) },
@@ -49,7 +49,7 @@ const getIntelligence = vi.mocked(comicVineApi.getIssueIntelligence)
 const getSummaries = vi.mocked(creatorsApi.getSummaries)
 const getDetail = vi.mocked(creatorsDetailApi.getDetail)
 const getChemistry = vi.mocked(creatorTeamChemistryApi.getChemistry)
-const getCards = vi.mocked(issueCardsApi.getCards)
+const getCards = vi.mocked(issueCardsApi.fetchCards)
 
 function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): ComicVineIssueIntelligence {
   return {
@@ -119,7 +119,7 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
     getDetail.mockReset()
     getChemistry.mockReset()
     getCards.mockReset()
-    getCards.mockResolvedValue({ items: [] })
+    getCards.mockResolvedValue([])
     queryClient.clear()
   })
 
@@ -427,12 +427,10 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
         lowest_rated_issues: [],
       },
     } as never)
-    getCards.mockResolvedValue({
-      items: [
-        { issue_id: 2, thread_id: 10, thread_title: 'Other Series A', issue_number: '2', status: 'read', rating: 4.5, cover_image_url: 'https://example.test/c2.jpg' },
-        { issue_id: 3, thread_id: 11, thread_title: 'Other Series B', issue_number: '7', status: 'read', rating: 4.0, cover_image_url: 'https://example.test/c3.jpg' },
-      ],
-    } as never)
+    getCards.mockResolvedValue([
+      { issue_id: 2, thread_id: 10, thread_title: 'Other Series A', issue_number: '2', status: 'read', rating: 4.5, cover_image_url: 'https://example.test/c2.jpg' },
+      { issue_id: 3, thread_id: 11, thread_title: 'Other Series B', issue_number: '7', status: 'read', rating: 4.0, cover_image_url: 'https://example.test/c3.jpg' },
+    ] as never)
 
     renderIdentity(1)
     await screen.findByText('Top Rated')

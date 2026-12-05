@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { creatorsApi } from '../../../services/api-creators'
+import { creatorsApi, type CreatorIssueInsight } from '../../../services/api-creators'
 import { canonicalCreatorKey } from '../../../hooks/useCreatorSummaries'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import { useCreatorTeamChemistry } from '../../../hooks/useCreatorTeamChemistry'
@@ -41,9 +41,9 @@ function CreatorExamples({
   })
 
   const examples = useMemo(() => {
-    const highest = data?.insights?.highest_rated_issues ?? []
+    const highest: CreatorIssueInsight[] = data?.insights?.highest_rated_issues ?? []
     const seen = new Set<number>()
-    const out: typeof highest = []
+    const out: CreatorIssueInsight[] = []
     for (const issue of highest) {
       if (currentIssueId != null && issue.issue_id === currentIssueId) continue
       if (seen.has(issue.issue_id)) continue
