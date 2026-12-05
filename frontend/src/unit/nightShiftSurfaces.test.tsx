@@ -147,6 +147,10 @@ describe('Night Shift shared surfaces (#5980)', () => {
       expect(link.className).toContain('hover:bg-[var(--theme-bg-hover)]')
       expect(link.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
     }
+    const signOut = within(tray).getByRole('button', { name: 'Sign out' })
+    expect(signOut.className).toContain('action-quiet')
+    const feedback = within(tray).getByRole('button', { name: 'Send feedback' })
+    expect(feedback.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
   })
 
   it('does not react to obsolete saved appearance values', async () => {
