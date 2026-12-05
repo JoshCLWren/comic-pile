@@ -615,17 +615,12 @@ pub enum PoolReason {
 }
 
 /// Classify an empty Roll pool without materializing any diagnostic rows.
+#[rustfmt::skip]
 pub fn pool_reason(inputs: &OptionInputs, candidates: &[EligibleFrontier]) -> PoolReason {
-    if !candidates.is_empty() {
-        return PoolReason::Ready;
-    }
-    if inputs.core.threads.is_empty() {
-        return PoolReason::NoSeries;
-    }
+    if !candidates.is_empty() { return PoolReason::Ready; }
+    if inputs.core.threads.is_empty() { return PoolReason::NoSeries; }
     let snapshot = Snapshot::from_inputs(inputs, &BTreeMap::new());
-    let Ok(edges) = constraint_edges(&snapshot) else {
-        return PoolReason::AllBlocked;
-    };
+    let Ok(edges) = constraint_edges(&snapshot) else { return PoolReason::AllBlocked; };
     let excluded = &inputs.excluded_issue_ids;
     let incomplete: HashSet<i32> = inputs
         .core
