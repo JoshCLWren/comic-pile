@@ -415,7 +415,7 @@ fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
     if items.is_empty() || items.len() > MAX_BATCH_THREAD_IDS {
         return Err(validation_failed());
     }
-    let mut seen = BTreeSet::new();
+    let mut seen = std::collections::HashSet::new();
     let mut ids = Vec::with_capacity(items.len());
     for item in items {
         let id = coerce_json_int(item).ok_or_else(validation_failed)?;
