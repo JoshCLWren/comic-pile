@@ -15,7 +15,9 @@ async fn v2_preview_volume_identity_mismatch_is_unavailable() {
     let _guard = crate::test_support::reset_for_test(&state).await;
     let volume = "571602";
     {
-        let connection = state.pool.get().await.expect("connection");
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("connection");
         seed_v2_preview_thread(&connection, 9102, 571102, "V2 Series", 5711200, 3).await;
     }
     crate::test_support::install_test_volume_roster(
@@ -50,7 +52,9 @@ async fn v2_preview_maps_adoption_created_series_title() {
     let _guard = crate::test_support::reset_for_test(&state).await;
     let volume = "571605";
     {
-        let connection = state.pool.get().await.expect("connection");
+        let connection = crate::db::checkout(&state)
+            .await
+            .expect("connection");
         seed_v2_preview_thread(
             &connection,
             9105,
