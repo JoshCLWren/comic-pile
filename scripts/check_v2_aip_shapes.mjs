@@ -15,7 +15,9 @@
  * - AIP-131-135: standard Get/List/Create/PATCH/Delete methods, including PATCH
  *   (with `update_mask`) rather than PUT for partial resource updates.
  * - AIP-136: rare custom methods spelled `POST /api/v2/{resource}:verbNoun`
- *   with a lowerCamelCase verb; the method is the final path segment.
+ *   with a lowerCamelCase verb; the method is the final path segment. A bare
+ *   verb suffix (`:restore`, `:confirm`) is an action-shaped route and needs an
+ *   owner-approved baseline entry, just like an action-shaped subpath.
  * - AIP-185: one explicit major version in the path (`/api/v2`).
  *
  * Existing noncompliance is not repaired here. It is recorded in
@@ -89,6 +91,7 @@ const REASON_TRAILING_SLASH = 'trailing-slash';
 const REASON_EMPTY_PATH = 'empty-resource-path';
 const REASON_SEGMENT = 'non-lowercamelcase-segment';
 const REASON_ACTION = 'action-shaped-subpath';
+const REASON_ACTION_CUSTOM = 'action-shaped-custom-method';
 const REASON_CUSTOM_NOT_FINAL = 'custom-method-not-final';
 const REASON_CUSTOM_MALFORMED = 'custom-method-malformed';
 const REASON_CUSTOM_VERB_CASE = 'custom-method-not-lowercamelcase';
@@ -160,6 +163,13 @@ export function classifyV2Path(method, apiPath) {
       }
       if (!LOWER_CAMEL_CASE.test(parts[1])) {
         reasons.push(REASON_CUSTOM_VERB_CASE);
+      }
+      // A custom method must name an action on a resource (`:verbNoun`), not
+      // restate a bare action verb (`:restore`) or a sub-resource (`:status`).
+      // The latter are action-shaped routes and require a reviewed baseline
+      // entry with the issue that retires them.
+      if (ACTION_VERBS.has(parts[1].toLowerCase()) || !/[A-Z]/.test(parts[1])) {
+        reasons.push(REASON_ACTION_CUSTOM);
       }
       if (!CUSTOM_METHOD_METHODS.has(verb)) {
         reasons.push(REASON_CUSTOM_METHOD_VERB);
