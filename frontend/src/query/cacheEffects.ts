@@ -214,9 +214,7 @@ export async function applyUpdatedThreadCache(
       queryKey: queryKeys.roll.bootstrap(),
       exact: true,
     }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
@@ -350,9 +348,7 @@ export async function invalidateAfterResumeRecovery(client: QueryClient): Promis
       queryKey: queryKeys.roll.bootstrap(),
       exact: true,
     }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
@@ -420,9 +416,7 @@ export async function invalidateAfterQueueMovement(client: QueryClient): Promise
       queryKey: queryKeys.roll.dieState(),
       exact: true,
     }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
@@ -505,9 +499,7 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
       queryKey: queryKeys.roll.bootstrap(),
       exact: true,
     }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
@@ -538,9 +530,7 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
       queryKey: queryKeys.roll.bootstrap(),
       exact: true,
     }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
@@ -1191,9 +1181,7 @@ export async function invalidateAfterRollDieModeUpdate(
     }),
     // The scoped pool is bounded by the current die, so a die command can
     // change it without changing the snooze list.
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),

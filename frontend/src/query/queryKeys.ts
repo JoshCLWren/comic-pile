@@ -164,13 +164,11 @@ export const queryKeys = {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
-    /** Persistent reader-owned include/exclude tag constraint (#5962). */
     tagFilters: () => ['roll', 'tag-filters'] as const,
     blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**
-     * Cache-only timestamp of the latest committed die write (offer, snooze,
-     * die command, reset, unsnooze). A pool projection fetched before it
-     * describes the pre-write pool and must not be shown as current (#6029).
+     * Cache-only timestamp of the latest die write (offer, snooze, die command,
+     * reset, unsnooze); an earlier pool projection is stale and not current (#6029).
      */
     committedWriteAt: () => ['roll', 'committed-write-at'] as const,
     /**

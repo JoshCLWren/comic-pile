@@ -988,10 +988,8 @@ pub async fn bootstrap_v2(
     // The die is no longer serialized; it still bounds the offer pool. It is
     // event-derived only, the same die the offer and die-state read.
     let current_die = crate::dice_state::owner_die(&conn, user).await?;
-    // The persistent reader-owned tag constraint is a candidate constraint on
-    // the Reading List frontier, never a second eligibility evaluator. It is
-    // applied before the die bound and browser snoozes so no unavailable face
-    // is silently backfilled.
+    // The persistent tag constraint narrows the Reading List frontier before the
+    // die bound and browser snoozes, so no unavailable face is backfilled.
     let filtered =
         crate::roll_tag_filter_query::filter_frontiers(&conn, user.id(), &candidates).await?;
     // Match the offer: remove the browser's temporary snoozes before bounding
@@ -1001,10 +999,7 @@ pub async fn bootstrap_v2(
     // A single reason, derived from the same validated inputs, keeps the empty
     // pool state truthful without re-materializing whole-library diagnostics.
     let pool_reason = crate::roll_tag_filter_pool::filtered_pool_reason(
-        validated.inputs(),
-        &candidates,
-        &filtered.frontiers,
-        filtered.filters_active,
+        validated.inputs(), &candidates, &filtered.frontiers, filtered.filters_active,
     );
     let ids: Vec<i32> = eligible.iter().map(|item| item.issue_id).collect();
 
