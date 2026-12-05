@@ -54,12 +54,12 @@ pub async fn post_cbl_source_v2_action(
     };
     match segment.split_once(':') {
         Some((raw_id, "planAdoption")) => {
-            plan_adoption(State(state), user, Path(raw_id.to_string()), body)
+            plan_adoption(State(state), user, Ok(Path(raw_id.to_string())), body)
                 .await
                 .into_response()
         }
         Some((raw_id, "previewReadingGraph")) => {
-            preview_reading_graph(State(state), user, Path(raw_id.to_string()), body)
+            preview_reading_graph(State(state), user, Ok(Path(raw_id.to_string())), body)
                 .await
                 .into_response()
         }
