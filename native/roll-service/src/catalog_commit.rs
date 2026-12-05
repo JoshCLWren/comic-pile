@@ -1537,15 +1537,19 @@ async fn build_queue_bootstrap_plan_db(
 }
 
 fn normalize_volume_title(value: &str) -> (String, Option<String>) {
+    let without_run_suffix = regex::Regex::new(r"(?i)\s*\(run\s+\d+\)\s*$")
+        .ok()
+        .map(|regex| regex.replace(value, "").to_string())
+        .unwrap_or_else(|| value.to_string());
     let suffix = regex::Regex::new(r"\s*\((\d{4})(?:-\d{4})?\)\s*$").ok();
     let launch = suffix
         .as_ref()
-        .and_then(|regex| regex.captures(value))
+        .and_then(|regex| regex.captures(&without_run_suffix))
         .and_then(|caps| caps.get(1).map(|m| m.as_str().to_string()));
     let n = suffix
         .as_ref()
-        .map(|r| r.replace(value, "").to_string())
-        .unwrap_or_else(|| value.to_string())
+        .map(|r| r.replace(&without_run_suffix, "").to_string())
+        .unwrap_or(without_run_suffix)
         .case_fold()
         .collect::<String>()
         .split_whitespace()
