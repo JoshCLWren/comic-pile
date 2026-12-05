@@ -176,32 +176,38 @@ pub async fn ensure_for_identity(
     Ok(row_mapping(&row))
 }
 
-/// Link an edition-aware local reference to the canonical identity. Competing
-/// confirmations are recorded as conflicts instead of silently remapping.
+/// Link an edition-aware local reference to the canonical identity. The insert
+/// is atomic: an existing alias is updated only when it already points at the
+/// same canonical key. Returns `false` when a competing confirmation already
+/// owns the alias, so the caller can retain the evidence as an explicit
+/// conflict instead of silently remapping it.
 pub async fn ensure_alias(
     tx: &Transaction<'_>,
     scope: Scope,
     alias: &str,
     canonical: &GlobalMapping,
     provenance: Value,
-) -> Result<(), ApiError> {
-    tx.execute(
-        "INSERT INTO public.comicvine_canonical_aliases \
-            (scope, alias_key, canonical_key, provenance_json) \
-         VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (scope, alias_key) DO UPDATE \
-         SET provenance_json = public.comicvine_canonical_aliases.provenance_json || EXCLUDED.provenance_json, \
-             updated_at = now()",
-        &[
-            &scope.as_str(),
-            &alias,
-            &canonical.canonical_key,
-            &provenance,
-        ],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
+) -> Result<bool, ApiError> {
+    let linked = tx
+        .query_opt(
+            "INSERT INTO public.comicvine_canonical_aliases \
+                (scope, alias_key, canonical_key, provenance_json) \
+             VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (scope, alias_key) DO UPDATE \
+             SET provenance_json = public.comicvine_canonical_aliases.provenance_json || EXCLUDED.provenance_json, \
+                 updated_at = now() \
+             WHERE public.comicvine_canonical_aliases.canonical_key = EXCLUDED.canonical_key \
+             RETURNING canonical_key",
+            &[
+                &scope.as_str(),
+                &alias,
+                &canonical.canonical_key,
+                &provenance,
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(linked.is_some())
 }
 
 /// The global identity row for a provider id, created on first use. Provider
@@ -359,20 +365,17 @@ pub async fn register_issue(
             Some(publisher),
             number.as_deref(),
         );
-        if let Some(existing) = resolve_by_alias(tx, Scope::Issue, &alias).await? {
-            if existing.external_identity_id != identity_id {
-                return record_conflict(
-                    tx,
-                    Scope::Issue,
-                    &alias,
-                    "runtime_conflicting_confirmation",
-                    external_id,
-                    user_id,
-                )
-                .await;
-            }
+        if !ensure_alias(tx, Scope::Issue, &alias, &canonical, provenance).await? {
+            return record_conflict(
+                tx,
+                Scope::Issue,
+                &alias,
+                "runtime_conflicting_confirmation",
+                external_id,
+                user_id,
+            )
+            .await;
         }
-        ensure_alias(tx, Scope::Issue, &alias, &canonical, provenance).await?;
     }
     Ok(())
 }
@@ -434,18 +437,16 @@ pub async fn register_series(
         Some(publisher),
         None,
     );
-    if let Some(existing) = resolve_by_alias(tx, Scope::Series, &alias).await? {
-        if existing.external_identity_id != identity_id {
-            return record_conflict(
-                tx,
-                Scope::Series,
-                &alias,
-                "runtime_conflicting_confirmation",
-                &external_id,
-                user_id,
-            )
-            .await;
-        }
+    if !ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await? {
+        return record_conflict(
+            tx,
+            Scope::Series,
+            &alias,
+            "runtime_conflicting_confirmation",
+            &external_id,
+            user_id,
+        )
+        .await;
     }
-    ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await
+    Ok(())
 }
