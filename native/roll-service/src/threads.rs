@@ -472,6 +472,45 @@ pub async fn list_threads(
     }
 }
 
+fn make_next_page_token(
+    sort: &str,
+    search: &str,
+    rows: &mut Vec<PageRow>,
+    page_size: i64,
+    projection: Option<&ReadingProjection>,
+) -> Option<String> {
+    if rows.len() <= page_size as usize {
+        return None;
+    }
+    rows.truncate(page_size as usize);
+    rows.last().map(|last| {
+        let values = match sort {
+            "position" => vec![
+                if projection.is_some_and(|p| !p.candidates.contains(&last.id)) {
+                    "1".into()
+                } else {
+                    "0".into()
+                },
+                last.stored_position.to_string(),
+                last.id.to_string(),
+            ],
+            "title" => vec![last.title.clone(), last.id.to_string()],
+            _ => vec![
+                last.created_at
+                    .strip_suffix('Z')
+                    .map(|v| format!("{v}+00:00"))
+                    .unwrap_or_else(|| last.created_at.clone()),
+                last.id.to_string(),
+            ],
+        };
+        encode_cursor(&QueueCursor {
+            sort: sort.to_string(),
+            search: search.to_string(),
+            values,
+        })
+    })
+}
+
 async fn list_active_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -507,36 +546,8 @@ async fn list_active_page(
     let reasons = projection.reasons(&list_names);
 
     let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        #[allow(clippy::expect_used)]
-        let last = rows.last().expect("non-empty page");
-        Some(encode_cursor(&QueueCursor {
-            sort: sort.to_string(),
-            search: search.to_string(),
-            values: match sort {
-                "position" => vec![
-                    if !projection.candidates.contains(&last.id) {
-                        "1".into()
-                    } else {
-                        "0".into()
-                    },
-                    last.stored_position.to_string(),
-                    last.id.to_string(),
-                ],
-                "title" => vec![last.title.clone(), last.id.to_string()],
-                _ => vec![
-                    last.created_at
-                        .strip_suffix('Z')
-                        .map(|value| format!("{value}+00:00"))
-                        .unwrap_or_else(|| last.created_at.clone()),
-                    last.id.to_string(),
-                ],
-            },
-        }))
-    } else {
-        None
-    };
+    let next_page_token =
+        make_next_page_token(sort, search, &mut rows, page_size, Some(&projection));
 
     let threads: Vec<ThreadListItem> = rows
         .into_iter()
@@ -582,27 +593,7 @@ async fn list_completed_page(
     .await?;
     validate_auth(claims, &auth)?;
     let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search: search.to_string(),
-                values: match sort {
-                    "title" => vec![last.title.clone(), last.id.to_string()],
-                    _ => vec![
-                        last.created_at
-                            .strip_suffix('Z')
-                            .map(|value| format!("{value}+00:00"))
-                            .unwrap_or_else(|| last.created_at.clone()),
-                        last.id.to_string(),
-                    ],
-                },
-            })
-        })
-    } else {
-        None
-    };
+    let next_page_token = make_next_page_token(sort, search, &mut rows, page_size, None);
     let threads = rows
         .into_iter()
         .map(|row| row.into_item(None, None))
@@ -722,7 +713,15 @@ pub async fn list_completed_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    list_completed_page(&state, &claims, &search, requested_sort, page_size, query.page_token.as_deref()).await
+    list_completed_page(
+        &state,
+        &claims,
+        &search,
+        requested_sort,
+        page_size,
+        query.page_token.as_deref(),
+    )
+    .await
 }
 
 /// Read one validated page of the authenticated reader's excluded threads.
@@ -764,27 +763,7 @@ pub(crate) async fn list_excluded_page(
     .await?;
     validate_auth(claims, &auth)?;
     let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search,
-                values: match sort {
-                    "title" => vec![last.title.clone(), last.id.to_string()],
-                    _ => vec![
-                        last.created_at
-                            .strip_suffix('Z')
-                            .map(|value| format!("{value}+00:00"))
-                            .unwrap_or_else(|| last.created_at.clone()),
-                        last.id.to_string(),
-                    ],
-                },
-            })
-        })
-    } else {
-        None
-    };
+    let next_page_token = make_next_page_token(sort, &search, &mut rows, page_size, None);
     let mut threads = rows
         .into_iter()
         .map(|mut row| {
