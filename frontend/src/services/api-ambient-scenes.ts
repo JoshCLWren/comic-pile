@@ -24,7 +24,5 @@ export type AmbientScenesResponse = {
 }
 
 export function fetchAmbientScenes(): Promise<AmbientScenesResponse> {
-  return defaultHttpClient()
-    .get<AmbientScenesResponse>('/api/v2/creators/ambient-scenes')
-    .then((response) => response.data)
+  return defaultHttpClient().get<AmbientScenesResponse>('/api/v2/creators/ambient-scenes')
 }

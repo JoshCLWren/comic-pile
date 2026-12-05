@@ -335,9 +335,21 @@ pub async fn get_ambient_scenes(
     let mut mixed_issues: Vec<AmbientSceneIssue> = Vec::new();
     let mut mixed_seen: HashSet<i64> = HashSet::new();
     // Prefer variety across series: pick round-robin by thread.
+    // Avoid repeating issues already used by creator scenes when possible.
+    let mixed_refs: Vec<&RatedIssue> = if mixed_pool
+        .iter()
+        .any(|issue| !used_issue_ids.contains(&issue.issue_id))
+    {
+        mixed_pool
+            .iter()
+            .filter(|issue| !used_issue_ids.contains(&issue.issue_id))
+            .collect()
+    } else {
+        mixed_pool.iter().collect()
+    };
     let mut by_thread: HashMap<i64, Vec<&RatedIssue>> = HashMap::new();
-    for issue in &mixed_pool {
-        by_thread.entry(issue.thread_id).or_default().push(issue);
+    for issue in &mixed_refs {
+        by_thread.entry(issue.thread_id).or_default().push(*issue);
     }
     let mut thread_ids: Vec<i64> = by_thread.keys().copied().collect();
     thread_ids.sort();
