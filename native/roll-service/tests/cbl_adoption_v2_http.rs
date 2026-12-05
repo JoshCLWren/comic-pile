@@ -106,6 +106,17 @@ async fn seed(state: &Arc<AppState>) {
           (id, list_id, "position", series_name, issue_number, volume_year, publication_year,
            external_issue_identity_id, external_series_identity_id, created_at)
         VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, 400, 401, NOW());
+        INSERT INTO threads
+          (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES (940, (SELECT id FROM users ORDER BY id DESC LIMIT 1), 'Beta', 1, 90, 'active', 1, 'in_progress', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (9401, 940, '1', 1, 'unread', NOW());
+        INSERT INTO thread_external_series_mappings
+          (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (940, 401, 'confirmed', 'test', NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings
+          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+        VALUES (9401, 400, 'confirmed', 'test', '{}'::json, NOW(), NOW());
     "#).await.unwrap();
 }
 
@@ -158,12 +169,12 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
     // read-only: no lists/sessions/exclusions created
     let conn = state.pool.get().await.unwrap();
     let lists: i64 = conn
-        .query_one("SELECT count(*) FROM reading_lists", &[])
+        .query_one("SELECT count(*) FROM custom_cbl_lists", &[])
         .await
         .unwrap()
         .get(0);
     let sessions: i64 = conn
-        .query_one("SELECT count(*) FROM reading_sessions", &[])
+        .query_one("SELECT count(*) FROM sessions", &[])
         .await
         .unwrap()
         .get(0);
@@ -206,12 +217,12 @@ async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
 
     let conn = state.pool.get().await.unwrap();
     let lists: i64 = conn
-        .query_one("SELECT count(*) FROM reading_lists", &[])
+        .query_one("SELECT count(*) FROM custom_cbl_lists", &[])
         .await
         .unwrap()
         .get(0);
     let sessions: i64 = conn
-        .query_one("SELECT count(*) FROM reading_sessions", &[])
+        .query_one("SELECT count(*) FROM sessions", &[])
         .await
         .unwrap()
         .get(0);
