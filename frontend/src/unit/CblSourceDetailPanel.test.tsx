@@ -16,6 +16,23 @@ vi.mock('../services/api-cbl-sources', () => ({
   },
 }))
 
+vi.mock('../components/AddToComicPileDialog', () => ({
+  default: (props: {
+    isOpen: boolean
+    seriesName: string | null
+    issueNumber: string | null
+    comicvineIssueId: string
+  }) =>
+    props.isOpen ? (
+      <div
+        data-testid="add-dialog"
+        data-series={props.seriesName ?? ''}
+        data-issue={props.issueNumber ?? ''}
+        data-cv={props.comicvineIssueId}
+      />
+    ) : null,
+}))
+
 const PAGE_SIZE = 200
 const TOTAL_POSITIONS = 2210
 
@@ -194,6 +211,23 @@ describe('CblSourceDetailPanel', () => {
     expect(detail).not.toHaveTextContent('revision')
     expect(detail).not.toHaveTextContent('vol ')
     expect(detail).not.toHaveTextContent('Show more positions')
+  })
+
+  it('offers an independent add flow for source-only refs without mounting a shared card', async () => {
+    const user = userEvent.setup()
+    mocks.detail.mockResolvedValue(pageAt(0))
+    renderPanel()
+
+    const detail = await screen.findByTestId('cbl-source-detail')
+    expect(detail.querySelector('[data-testid*="issue-card"]')).toBeNull()
+    const addButtons = screen.getAllByRole('button', { name: 'Add to ComicPile' })
+    expect(addButtons.length).toBeGreaterThan(0)
+
+    await user.click(addButtons[0])
+    const dialog = await screen.findByTestId('add-dialog')
+    expect(dialog).toHaveAttribute('data-series', 'Ultimate Spider-Man')
+    expect(dialog).toHaveAttribute('data-issue', '1')
+    expect(dialog).toHaveAttribute('data-cv', '4000-1')
   })
 
   it('falls back to Reading Plans when router state is absent', async () => {
