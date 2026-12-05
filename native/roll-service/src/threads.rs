@@ -887,7 +887,7 @@ pub(crate) struct ListName {
 }
 
 #[derive(Debug, Deserialize)]
-struct MappingHealthRow {
+pub(crate) struct MappingHealthRow {
     tracked_issue_count: i32,
     confirmed_issue_count: i32,
     needs_mapping_count: i32,

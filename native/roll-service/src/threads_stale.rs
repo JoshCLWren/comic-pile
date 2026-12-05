@@ -22,7 +22,7 @@ use crate::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct StaleCursor {
+pub(crate) struct StaleCursor {
     sort: String,
     search: String,
     days: i64,
