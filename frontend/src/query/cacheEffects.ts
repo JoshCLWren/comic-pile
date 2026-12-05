@@ -1433,6 +1433,11 @@ export async function applyIssueCardMutation(
   ])
 }
 
+/** Refresh read-only CBL adoption previews after a source-row import. */
+export async function invalidateCblSourcePreviews(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+}
+
 /** Refresh every surface whose eligibility changed after an owner repair. */
 export async function invalidateAfterReadingGraphRepair(
   client: QueryClient,
