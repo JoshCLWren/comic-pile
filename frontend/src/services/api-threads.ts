@@ -1,5 +1,6 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { setThreadCurrentIssue } from './api-issues'
+import type { ThreadQueryParams } from '../types/threads'
 import type {
   BulkQueueExclusionRequest,
   BulkQueueExclusionResponse,
@@ -12,7 +13,6 @@ import type {
   ThreadCreatePayload,
   ThreadListResponse,
   ThreadPatchPayload,
-  ThreadQueryParams,
 } from '../types'
 
 /**
