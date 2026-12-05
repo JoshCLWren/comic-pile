@@ -501,7 +501,25 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
-    mockPreview.mockResolvedValue(preview())
+    mockPreview.mockResolvedValue(
+      preview({
+        entries: [],
+        summary: {
+          reused_existing_count: 0,
+          missing_would_create_count: 0,
+          excluded_count: 0,
+          unresolved_count: 0,
+          awaiting_opt_in_count: 0,
+          final_adopted_count: 0,
+          final_adopted_order: [],
+          reused_existing_positions: [],
+          missing_would_create_positions: [],
+          excluded_positions: [],
+          unresolved_positions: [],
+          awaiting_opt_in_positions: [],
+        },
+      }),
+    )
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')
