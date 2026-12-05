@@ -157,24 +157,22 @@ pub async fn get_ambient_scenes(
         let cover_image_url: Option<String> = row.get(4);
         let rating: Option<f64> = row.get(5);
         let credits_raw: Option<String> = row.get(6);
-        let Some(cover_image_url) = cover_image_url else { continue; };
 
-        let issue = RatedIssue {
-            issue_id,
-            issue_number: issue_number.clone(),
-            thread_id,
-            thread_title: thread_title.clone(),
-            rating: rating.unwrap_or(0.0),
-            cover_image_url: cover_image_url.clone(),
-        };
-
-        if seen_mixed.insert(issue_id) {
-            mixed_pool.push(issue.clone());
+        if let Some(cover) = cover_image_url.as_ref() {
+            if seen_mixed.insert(issue_id) {
+                mixed_pool.push(RatedIssue {
+                    issue_id,
+                    issue_number: issue_number.clone(),
+                    thread_id,
+                    thread_title: thread_title.clone(),
+                    rating: rating.unwrap_or(0.0),
+                    cover_image_url: cover.clone(),
+                });
+            }
         }
 
         let Some(rating_val) = rating else { continue; };
         // Parse creator credits JSON if present.
-        let mut saw_any_credit = false;
         if let Some(raw) = credits_raw.as_deref() {
             if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(raw) {
                 if let Some(arr) = parsed.as_array() {
@@ -186,9 +184,7 @@ pub async fn get_ambient_scenes(
                             .and_then(|v| v.as_array())
                             .map(|a| a.iter().filter_map(|r| r.as_str().map(|s| s.trim().to_ascii_lowercase())).collect())
                             .unwrap_or_default();
-                        let has_headline = roles.iter().any(|r| is_headline(r));
-                        if !has_headline { continue; }
-                        saw_any_credit = true;
+                        if !roles.iter().any(|r| is_headline(r)) { continue; }
                         let external_id = credit.get("creator_id").and_then(|v| v.as_i64());
                         let key = creator_key_from(name, external_id);
                         let entry = creators.entry(key.clone()).or_insert_with(|| CreatorAgg {
@@ -199,22 +195,26 @@ pub async fn get_ambient_scenes(
                             display_issues: Vec::new(),
                             has_incomplete_metadata: false,
                         });
-                        // Count each canonical issue once for the creator average.
+                        // Count each canonical rated issue once for the creator average (even without cover).
                         if entry.rated_issue_ids.insert(issue_id) {
                             entry.rating_sum += rating_val;
                         }
-                        // Display candidates are rated issues with covers.
-                        if !entry.display_issues.iter().any(|d| d.issue_id == issue_id) {
-                            entry.display_issues.push(RatedIssue { rating: rating_val, ..issue.clone() });
+                        // Display candidates are rated issues with covers only.
+                        if let Some(cover) = cover_image_url.as_ref() {
+                            if !entry.display_issues.iter().any(|d| d.issue_id == issue_id) {
+                                entry.display_issues.push(RatedIssue {
+                                    issue_id,
+                                    issue_number: issue_number.clone(),
+                                    thread_id,
+                                    thread_title: thread_title.clone(),
+                                    rating: rating_val,
+                                    cover_image_url: cover.clone(),
+                                });
+                            }
                         }
                     }
                 }
             }
-        }
-        if !saw_any_credit {
-            // No headline credit metadata; cannot attribute to a creator scene.
-            // (mixed pool already has it)
-            let _ = saw_any_credit;
         }
     }
 

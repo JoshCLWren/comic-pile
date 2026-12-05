@@ -74,6 +74,19 @@
     {
       "bucket": "operations",
       "method": "GET",
+      "path": "/api/v2/creators/ambient-scenes",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/creators/ambient\\-scenes$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 6267,
+      "consumers": [
+        "frontend/src/services/api-ambient-scenes.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
       "path": "/api/v2/creators/team-chemistry",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/creators/team\\-chemistry$",
