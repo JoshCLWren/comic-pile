@@ -161,9 +161,9 @@ function previewFor(
       final_adopted_count: entries.length,
       final_adopted_order: entries.map((entry) => entry.cbl_position),
       reused_existing_positions: owned.map((entry) => entry.cbl_position),
-      missing_would_create_positions: entries
-        .filter((entry) => entry.adoption_class !== 'existing')
-        .map((entry) => entry.cbl_position),
+      missing_would_create_positions: entries.flatMap((entry) =>
+        entry.adoption_class === 'existing' ? [] : [entry.cbl_position],
+      ),
       excluded_positions: [],
       unresolved_positions: [],
       awaiting_opt_in_positions: [],
