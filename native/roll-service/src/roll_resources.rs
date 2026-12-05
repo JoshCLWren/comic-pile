@@ -349,6 +349,7 @@ pub async fn die_state(
 }
 
 /// Read the ordered eligible issue identifiers for the current die.
+#[rustfmt::skip]
 pub async fn eligible_issue_ids(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -356,34 +357,15 @@ pub async fn eligible_issue_ids(
 ) -> Result<Json<RollEligibleIssueIdsResponse>, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
-    let user_id = payload
-        .auth
-        .as_ref()
-        .and_then(|a| a.user_id)
-        .ok_or_else(invalid_projection)?;
-    let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
-    let validated = option_inputs::validated_contained(inputs)?;
+    let user_id = payload.auth.as_ref().and_then(|a| a.user_id).ok_or_else(invalid_projection)?;
+    let validated = option_inputs::validated_contained(option_inputs::assemble_snapshot(payload.snapshot)?)?;
     let candidates = validated.eligible_frontiers().map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
+        tracing::debug!(error_kind = crate::error_kind(&e), "preserved underlying error before mapping");
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let (frontiers, pool_reason) = crate::roll_tag_filters::filter_frontiers_with_reason(
-        &conn,
-        user_id,
-        &candidates,
-        validated.inputs(),
-    )
-    .await?;
-    Ok(Json(select_eligible(
-        payload.die_after,
-        &snoozed,
-        &frontiers,
-        pool_reason,
-    )?))
+    let (frontiers, pool_reason) = crate::roll_tag_filters::filter_frontiers_with_reason(&conn, user_id, &candidates, validated.inputs()).await?;
+    Ok(Json(select_eligible(payload.die_after, &snoozed, &frontiers, pool_reason)?))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.
