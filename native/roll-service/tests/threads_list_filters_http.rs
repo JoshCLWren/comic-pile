@@ -300,6 +300,13 @@ async fn v2_list_stale_uses_canonical_eligibility_and_a_stable_cursor() {
         set_last_activity(&ctx, thread, days).await;
     }
     let pool = ctx.state.pool.get().await.unwrap();
+    // The prerequisite series is freshly read, so only its dependent is stale.
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() WHERE id = $1",
+        &[&prerequisite],
+    )
+    .await
+    .unwrap();
     pool.execute(
         "INSERT INTO dependencies
             (source_issue_id, target_issue_id, origin, classification, provenance, created_at)
@@ -379,8 +386,11 @@ async fn v2_list_search_pagination_and_counts_cover_filtered_collections() {
         seed_thread(&ctx, title, "completed", 0, 0).await;
     }
 
-    let (status, first) =
-        call(&ctx, "/api/v2/threads?collection=completed&search=alpha&page_size=1").await;
+    let (status, first) = call(
+        &ctx,
+        "/api/v2/threads?collection=completed&search=alpha&sort=title&page_size=1",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{first:?}");
     assert_eq!(first["filtered_count"], 2);
     assert_eq!(first["threads"].as_array().unwrap().len(), 1);
@@ -391,14 +401,16 @@ async fn v2_list_search_pagination_and_counts_cover_filtered_collections() {
 
     let (status, second) = call(
         &ctx,
-        &format!("/api/v2/threads?collection=completed&search=alpha&page_size=1&page_token={token}"),
+        &format!(
+            "/api/v2/threads?collection=completed&search=alpha&sort=title&page_size=1&page_token={token}"
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{second:?}");
     assert_eq!(second["next_page_token"], Value::Null);
-    let mut titles = titles(&first);
-    titles.extend(titles_of(&second));
-    assert_eq!(titles, vec!["Alpha One", "Alpha Two"]);
+    let mut ordered = titles(&first);
+    ordered.extend(titles(&second));
+    assert_eq!(ordered, vec!["Alpha One", "Alpha Two"]);
 
     // The same bounded page contract applies to the excluded collection.
     let (status, body) =
@@ -409,13 +421,4 @@ async fn v2_list_search_pagination_and_counts_cover_filtered_collections() {
 
     let (status, body) = call(&ctx, "/api/v2/threads?collection=completed&search=").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
-}
-
-fn titles_of(body: &Value) -> Vec<&str> {
-    body["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|thread| thread["title"].as_str().unwrap())
-        .collect()
 }
