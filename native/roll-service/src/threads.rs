@@ -36,6 +36,8 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+mod list_filters;
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
@@ -152,6 +154,14 @@ pub struct ThreadDetailResponse {
 pub struct ThreadListQuery {
     pub search: Option<String>,
     pub sort: Option<String>,
+    /// Documented alias of `sort` (#5971).
+    pub order_by: Option<String>,
+    /// Standard collection selector: active (default), completed, stale or
+    /// excluded. `filter` is accepted as the parent-contract alias (#5971).
+    pub collection: Option<String>,
+    pub filter: Option<String>,
+    /// Stale horizon in days. Ignored by the other collections.
+    pub days: Option<i64>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
