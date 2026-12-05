@@ -60,7 +60,7 @@
       ]
     },
     {
-      "bucket": "v2_operations",
+      "bucket": "operations",
       "method": "PATCH",
       "path": "/api/v2/users/me/tasteSignals/{signal_id}",
       "dest": "/api/native_api.rs",

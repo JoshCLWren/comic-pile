@@ -30,7 +30,7 @@
       "exclude_from_inventory": true
     },
     {
-      "bucket": "v2_operations",
+      "bucket": "operations",
       "method": "GET",
       "path": "/api/v2/users/me/tasteDiscoveries",
       "dest": "/api/native_api.rs",
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "bucket": "v2_operations",
+      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/users/me/tasteDiscoveries/{id}:dismiss",
       "dest": "/api/native_api.rs",
