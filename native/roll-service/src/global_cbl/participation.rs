@@ -112,123 +112,66 @@ pub(crate) async fn propagate_authored_entries(
     tx: &deadpool_postgres::Transaction<'_>,
     global_list_id: i64,
 ) -> Result<(), ApiError> {
+    // Rewrite each adopter's participation rows in one set-based statement.
+    // Delete-then-insert avoids intermediate unique swaps (two authored entries
+    // can exchange the reader's issues), while `skipped` is carried across by
+    // position so a personal hold survives every shared edit.
     tx.execute(
-        "DELETE FROM custom_cbl_entries e
-         USING global_cbl_adoptions a
-         WHERE e.list_id=a.legacy_list_id AND a.global_list_id=$1
-           AND NOT EXISTS (
-               SELECT 1
-               FROM global_cbl_entries ge
-               JOIN issues i ON (
-                       (ge.canonical_identity_id IS NULL AND i.id=ge.legacy_issue_id)
-                    OR (ge.canonical_identity_id IS NOT NULL AND EXISTS (
-                           SELECT 1 FROM issue_external_identity_mappings m
-                           WHERE m.issue_id=i.id
-                             AND m.external_identity_id=ge.canonical_identity_id
-                             AND m.status='confirmed'))
-                   )
-               JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
-               WHERE ge.global_list_id=$1 AND ge.position=e.position
-           )",
-        &[&global_list_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "UPDATE custom_cbl_entries e
-         SET issue_id=resolved.issue_id,
-             is_checkpoint=ge.is_checkpoint,
-             checkpoint_target_issue_ids=COALESCE(targets.issue_ids, '[]'::json),
-             gate=ge.gate
-         FROM global_cbl_adoptions a, global_cbl_entries ge
-         JOIN LATERAL (
-             SELECT i.id AS issue_id
-             FROM issues i
-             JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
-             WHERE (ge.canonical_identity_id IS NOT NULL AND EXISTS (
-                        SELECT 1 FROM issue_external_identity_mappings m
-                        WHERE m.issue_id=i.id
-                          AND m.external_identity_id=ge.canonical_identity_id
-                          AND m.status='confirmed'))
-                OR (ge.canonical_identity_id IS NULL AND i.id=ge.legacy_issue_id)
-             ORDER BY i.id LIMIT 1
-         ) resolved ON true
-         LEFT JOIN LATERAL (
-             SELECT json_agg(target_issue.issue_id ORDER BY target_key.ord)::json AS issue_ids
-             FROM jsonb_array_elements_text(ge.checkpoint_target_keys)
-                  WITH ORDINALITY AS target_key(identity, ord)
-             JOIN global_cbl_entries target
-               ON target.global_list_id=ge.global_list_id
-              AND target.identity_key=target_key.identity
+        "WITH resolved AS (
+             SELECT a.legacy_list_id AS list_id, ge.position, resolved.issue_id,
+                    ge.is_checkpoint,
+                    COALESCE(targets.issue_ids, '[]'::json) AS checkpoint_target_issue_ids,
+                    ge.gate
+             FROM global_cbl_entries ge
+             JOIN global_cbl_adoptions a ON a.global_list_id=ge.global_list_id
              JOIN LATERAL (
                  SELECT i.id AS issue_id
                  FROM issues i
                  JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
-                 WHERE (target.canonical_identity_id IS NOT NULL AND EXISTS (
+                 WHERE (ge.canonical_identity_id IS NOT NULL AND EXISTS (
                             SELECT 1 FROM issue_external_identity_mappings m
                             WHERE m.issue_id=i.id
-                              AND m.external_identity_id=target.canonical_identity_id
+                              AND m.external_identity_id=ge.canonical_identity_id
                               AND m.status='confirmed'))
-                    OR (target.canonical_identity_id IS NULL AND i.id=target.legacy_issue_id)
+                     OR (ge.canonical_identity_id IS NULL AND i.id=ge.legacy_issue_id)
                  ORDER BY i.id LIMIT 1
-             ) target_issue ON true
-         ) targets ON true
-         WHERE e.list_id=a.legacy_list_id
-           AND a.global_list_id=$1
-           AND ge.global_list_id=$1
-           AND ge.position=e.position",
-        &[&global_list_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "INSERT INTO custom_cbl_entries
-            (list_id, issue_id, position, created_at, is_checkpoint,
-             checkpoint_target_issue_ids, gate, skipped)
-         SELECT a.legacy_list_id, resolved.issue_id, ge.position, NOW(),
-                ge.is_checkpoint, COALESCE(targets.issue_ids, '[]'::json),
-                ge.gate, false
-         FROM global_cbl_entries ge
-         JOIN global_cbl_adoptions a ON a.global_list_id=ge.global_list_id
-         JOIN LATERAL (
-             SELECT i.id AS issue_id
-             FROM issues i
-             JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
-             WHERE (ge.canonical_identity_id IS NOT NULL AND EXISTS (
-                        SELECT 1 FROM issue_external_identity_mappings m
-                        WHERE m.issue_id=i.id
-                          AND m.external_identity_id=ge.canonical_identity_id
-                          AND m.status='confirmed'))
-                OR (ge.canonical_identity_id IS NULL AND i.id=ge.legacy_issue_id)
-             ORDER BY i.id LIMIT 1
-         ) resolved ON true
-         LEFT JOIN LATERAL (
-             SELECT json_agg(target_issue.issue_id ORDER BY target_key.ord)::json AS issue_ids
-             FROM jsonb_array_elements_text(ge.checkpoint_target_keys)
-                  WITH ORDINALITY AS target_key(identity, ord)
-             JOIN global_cbl_entries target
-               ON target.global_list_id=ge.global_list_id
-              AND target.identity_key=target_key.identity
-             JOIN LATERAL (
-                 SELECT i.id AS issue_id
-                 FROM issues i
-                 JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
-                 WHERE (target.canonical_identity_id IS NOT NULL AND EXISTS (
-                            SELECT 1 FROM issue_external_identity_mappings m
-                            WHERE m.issue_id=i.id
-                              AND m.external_identity_id=target.canonical_identity_id
-                              AND m.status='confirmed'))
-                    OR (target.canonical_identity_id IS NULL AND i.id=target.legacy_issue_id)
-                 ORDER BY i.id LIMIT 1
-             ) target_issue ON true
-         ) targets ON true
-         WHERE ge.global_list_id=$1
-           AND a.legacy_list_id IS NOT NULL
-           AND NOT EXISTS (
-               SELECT 1 FROM custom_cbl_entries existing
-               WHERE existing.list_id=a.legacy_list_id
-                 AND existing.position=ge.position
-           )",
+             ) resolved ON true
+             LEFT JOIN LATERAL (
+                 SELECT json_agg(target_issue.issue_id ORDER BY target_key.ord)::json AS issue_ids
+                 FROM jsonb_array_elements_text(ge.checkpoint_target_keys)
+                      WITH ORDINALITY AS target_key(identity, ord)
+                 JOIN global_cbl_entries target
+                   ON target.global_list_id=ge.global_list_id
+                  AND target.identity_key=target_key.identity
+                 JOIN LATERAL (
+                     SELECT i.id AS issue_id
+                     FROM issues i
+                     JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
+                     WHERE (target.canonical_identity_id IS NOT NULL AND EXISTS (
+                                SELECT 1 FROM issue_external_identity_mappings m
+                                WHERE m.issue_id=i.id
+                                  AND m.external_identity_id=target.canonical_identity_id
+                                  AND m.status='confirmed'))
+                         OR (target.canonical_identity_id IS NULL AND i.id=target.legacy_issue_id)
+                     ORDER BY i.id LIMIT 1
+                 ) target_issue ON true
+             ) targets ON true
+             WHERE ge.global_list_id=$1 AND a.legacy_list_id IS NOT NULL
+         ), removed AS (
+             DELETE FROM custom_cbl_entries e
+             USING global_cbl_adoptions a
+             WHERE e.list_id=a.legacy_list_id AND a.global_list_id=$1
+             RETURNING e.list_id, e.position, e.skipped
+         )
+         INSERT INTO custom_cbl_entries
+             (list_id, issue_id, position, created_at, is_checkpoint,
+              checkpoint_target_issue_ids, gate, skipped)
+         SELECT resolved.list_id, resolved.issue_id, resolved.position, NOW(),
+                resolved.is_checkpoint, resolved.checkpoint_target_issue_ids,
+                resolved.gate, COALESCE(removed.skipped, false)
+         FROM resolved
+         LEFT JOIN removed
+           ON removed.list_id=resolved.list_id AND removed.position=resolved.position",
         &[&global_list_id],
     )
     .await
