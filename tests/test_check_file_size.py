@@ -134,6 +134,7 @@ class FileSizeRatchetTest(unittest.TestCase):
             "native/contracts/schema.ts",
             "native/migrate/migrations/V1__init.sql",
             "tests/fixtures/schema.sql",
+            "native/roll-service/tests/fixtures/schema/public_schema.sql",
             "frontend/node_modules/pkg/index.js",
             "vendor/lib.py",
             "frontend/dist/app.js",

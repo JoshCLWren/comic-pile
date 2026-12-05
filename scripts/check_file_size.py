@@ -30,6 +30,9 @@ EXCLUDED_PREFIXES = (
     "tests/fixtures/",
     f"{BASELINE_DIR}/",
 )
+# Generated fixture trees are not hand-maintained source: migration fixtures grow
+# with every migration, so exclude any nested `tests/fixtures/` directory too.
+EXCLUDED_DIR_SEGMENTS = ("tests/fixtures/",)
 EXCLUDED_PARTS = frozenset(
     {"node_modules", "vendor", "dist", "target", "build", ".venv", "__pycache__", ".git"}
 )
@@ -46,6 +49,8 @@ def is_counted(path: str) -> bool:
     if not path.endswith(SUFFIXES) or path.endswith(".openapi.json"):
         return False
     if path.startswith(EXCLUDED_PREFIXES) or path.rsplit("/", 1)[-1] in EXCLUDED_NAMES:
+        return False
+    if any(f"/{segment}" in path for segment in EXCLUDED_DIR_SEGMENTS):
         return False
     return not EXCLUDED_PARTS.intersection(path.split("/"))
 
