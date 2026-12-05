@@ -2474,7 +2474,11 @@ async fn v2_eligibility_returns_canonical_blocked_state_for_owned_thread() {
 
     let (status, body) = send(
         &state,
-        get(&format!("/api/v2/threads/{blocked}/eligibility"), &token, &csrf),
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
+            &token,
+            &csrf,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -2505,7 +2509,11 @@ async fn v2_eligibility_returns_canonical_blocked_state_for_owned_thread() {
 
     let (status, _) = send(
         &state,
-        get(&format!("/api/v2/threads/{blocked}/eligibility"), &token2, &csrf2),
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
+            &token2,
+            &csrf2,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
