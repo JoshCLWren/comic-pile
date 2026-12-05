@@ -415,4 +415,44 @@ test.describe('issue #5998: Roll creator analytics', () => {
     // The primary rating action remains reachable below the analytics.
     await expect(page.locator('#rating-input')).toBeVisible()
   })
+
+  test('the manual direct-read entry point shows the same creator analytics', async ({
+    authenticatedPage,
+  }) => {
+    const page = authenticatedPage
+    await page.setViewportSize(DESKTOP_VIEWPORT)
+
+    const title = 'Direct Read Creators'
+    await createThread(page, {
+      title,
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+
+    let detailRequests = 0
+    page.on('request', (request) => {
+      if (request.method() === 'GET' && request.url().includes(CREATOR_DETAIL_PATH)) {
+        detailRequests += 1
+      }
+    })
+
+    await installRollRoutes(page)
+    await installCreatorRoutes(page)
+    await gotoQueue(page)
+
+    const row = page.locator(SELECTORS.threadList.threadItem).filter({ hasText: title })
+    await row.getByRole('button', { name: 'Read & Rate', exact: true }).click()
+    const panel = page.getByTestId('direct-read-issue-panel')
+    await expect(panel).toBeVisible()
+
+    // The same creator context appears on the manual exact-issue surface.
+    const writerRow = panel.locator('[data-testid="creator-row"]', { hasText: 'Top Rated' })
+    await expect(writerRow).toContainText('writer')
+    await expect(writerRow.getByLabel(/Average rating 4\.5 out of 5 from 4 ratings/)).toBeVisible()
+
+    expect(detailRequests).toBe(0)
+    await panel.getByRole('button', { name: 'Show other comics rated by Top Rated' }).click()
+    await expect(panel.getByText('Other Saga A #3')).toBeVisible()
+    expect(detailRequests).toBe(1)
+  })
 })
