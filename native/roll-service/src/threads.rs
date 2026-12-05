@@ -327,6 +327,9 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
+    if query.days.is_some_and(|days| !(1..=3650).contains(&days)) {
+        return Err(unprocessable("days must be between 1 and 3650"));
+    }
     let collection =
         list_filters::parse_collection(query.collection.as_deref(), query.filter.as_deref())?;
     if collection != list_filters::ThreadCollection::Active {

@@ -98,6 +98,9 @@ pub(super) async fn list_collection(
     collection: ThreadCollection,
     query: &ThreadListQuery,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
+    if query.days.is_some_and(|days| !(1..=3650).contains(&days)) {
+        return Err(unprocessable("days must be between 1 and 3650"));
+    }
     match collection {
         ThreadCollection::Active => unreachable!("active is handled by list_threads"),
         ThreadCollection::Completed => {
