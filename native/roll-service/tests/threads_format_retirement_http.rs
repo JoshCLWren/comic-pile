@@ -282,3 +282,34 @@ async fn retired_format_is_ignored_in_bodies_but_rejected_by_mask_and_preconditi
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
 }
+
+#[tokio::test]
+async fn create_merges_duplicate_submit_without_retired_format() {
+    let ctx = setup("lcdupe").await;
+    let payload = json!({"title": "Double Click", "issues_remaining": 3});
+    let (first_status, first) = call(&ctx, "POST", "/api/v2/threads", Some(payload.clone())).await;
+    let (second_status, second) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({"title": "double click", "issues_remaining": 3})),
+    )
+    .await;
+    assert_eq!(first_status, StatusCode::CREATED);
+    assert_eq!(second_status, StatusCode::CREATED);
+    assert_eq!(first["id"], second["id"]);
+    let count: i64 = ctx
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 1);
+}
