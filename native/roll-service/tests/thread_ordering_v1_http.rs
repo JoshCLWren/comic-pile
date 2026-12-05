@@ -2554,14 +2554,16 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     assert!(!threads.contains_key(&foreign.to_string()));
     assert!(!threads.contains_key("999999"));
     assert_eq!(threads.len(), 2, "{text}");
-    let keys: Vec<String> = threads.keys().cloned().collect();
-    assert_eq!(keys, vec![b.to_string(), a.to_string()], "{text}");
+    let threads_section = text[text.find("\"threads\":{").unwrap()..].to_string();
+    let pos_b = threads_section.find(&format!("\"{}\"", b)).unwrap();
+    let pos_a = threads_section.find(&format!("\"{}\"", a)).unwrap();
+    assert!(pos_b < pos_a, "{text}");
     assert_eq!(body["threads"][a.to_string()]["is_blocked"], true, "{text}");
     assert_eq!(
         body["threads"][a.to_string()]["blocking_reasons"],
         json!([
-            "Reading constraint cycle: waiting on Series A #1",
-            "Reading constraint cycle: waiting on Series A #2"
+            "Reading constraint cycle: waiting on Alpha #1",
+            "Reading constraint cycle: waiting on Alpha #2"
         ]),
         "{text}"
     );
