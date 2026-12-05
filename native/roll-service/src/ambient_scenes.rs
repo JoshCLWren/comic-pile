@@ -13,6 +13,13 @@ use std::{
 };
 use utoipa::ToSchema;
 
+/// OpenAPI documentation stub (route registered in `creators_v2`).
+#[utoipa::path(get, path = "/api/v2/creators/ambient-scenes", tag = "creators",
+    responses((status = 200, description = "Ambient cover scenes", body = AmbientScenesResponse),
+        (status = 401, description = "Not authenticated")),
+    security(("HTTPBearer" = [])))]
+pub fn ambient_scenes_documentation() {}
+
 const MAX_SCENES: usize = 4;
 const COVERS_PER_SCENE: usize = 6;
 const MIN_RELIABLE_RATED: i64 = 5;

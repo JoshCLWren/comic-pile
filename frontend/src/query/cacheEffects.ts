@@ -545,6 +545,7 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
     invalidateIssueCards(client),
+    client.invalidateQueries({ queryKey: queryKeys.creators.ambientScenes() }),
   ])
 }
 
