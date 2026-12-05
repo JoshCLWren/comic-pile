@@ -56,6 +56,8 @@ import {
   useRollSilentRefreshAt,
 } from './useRollCommittedPool'
 import { ThreadPool } from './components/ThreadPool'
+import { RollTagFiltersBar } from './components/RollTagFiltersBar'
+import { useUpdateRollTagFilters } from '../../hooks/useRollTagFilters'
 import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
@@ -122,6 +124,15 @@ export default function RollPage() {
   // blocker from one bounded Queue page and boundary batch, only while blocked.
   const poolReason = scopedEligibleIssueIds?.pool_reason ?? bootstrap?.pool_reason
   const blockedPoolRecovery = useBlockedPoolRecovery(poolReason === 'all_blocked')
+  // Persistent Roll tag constraint (#5962). Clearing from the empty state uses
+  // the same replacement mutation and cache effects as the visible filter bar.
+  const {
+    mutate: updateRollTagFilters,
+    isPending: rollTagFiltersPending,
+  } = useUpdateRollTagFilters()
+  const clearRollTagFilters = useCallback(() => {
+    updateRollTagFilters({ include_mode: 'any', include_tag_ids: [], exclude_tag_ids: [] })
+  }, [updateRollTagFilters])
 
   // Issue-card surface migration (#4719): enrich the visible eligible batch
   // from one bounded scoped read. Cards are authoritative for the fields they
@@ -683,6 +694,8 @@ export default function RollPage() {
               />
             )}
 
+            {!rateWorkspaceOpen && <RollTagFiltersBar />}
+
             {!manualReadOpen && <ThreadPool
               pool={pool}
               dieSize={dieSize}
@@ -696,6 +709,8 @@ export default function RollPage() {
               // same four-way variants `ThreadPool` already renders.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
+              onClearTagFilters={poolReason === 'all_filtered' ? clearRollTagFilters : undefined}
+              tagFiltersPending={rollTagFiltersPending}
 
               snoozedThreads={snoozedThreads}
               snoozedCount={bootstrap?.snoozed_count ?? snoozedThreads.length}

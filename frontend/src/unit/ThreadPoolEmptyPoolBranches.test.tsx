@@ -58,6 +58,17 @@ describe('ThreadPool empty-pool branch coverage', () => {
     expect(navigate).toHaveBeenCalledWith('/queue')
   })
 
+  it('clears the persistent tag filters from the all-filtered branch (#5962)', () => {
+    navigate.mockClear()
+    const onClearTagFilters = vi.fn()
+    mount({ pool: [], emptyPoolReason: 'all_filtered', onClearTagFilters })
+    expect(screen.getByText('No series match your Roll filters')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(onClearTagFilters).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
+    expect(navigate).toHaveBeenCalledWith('/queue')
+  })
+
   it('opens create and navigates to the queue from the zero-choice branch', () => {
     navigate.mockClear()
     mount({

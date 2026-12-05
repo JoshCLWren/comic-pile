@@ -151,10 +151,7 @@ export const queryKeys = {
     list: ({ pageSize, filters }: { pageSize: number; filters?: ActivityFilters }) =>
       ['activity', 'pages', { pageSize, filters: normalizeActivityFilters(filters) }] as const,
   },
-  /**
-   * Reader-owned aggregates derived from the same activity stream as History
-   * (#5694). Invalidated with activity after every read/unread/undo write.
-   */
+  /** Reader-owned aggregates from the same activity stream as History (#5694). */
   readerStats: {
     all: ['readerStats'] as const,
     range: ({ days, timezone }: { days: number; timezone: string }) =>
@@ -164,6 +161,8 @@ export const queryKeys = {
     all: ['roll'] as const,
     bootstrap: () => ['roll', 'bootstrap'] as const,
     dieState: () => ['roll', 'die-state'] as const,
+    /** Persistent reader-owned include/exclude tag constraint (#5962). */
+    tagFilters: () => ['roll', 'tag-filters'] as const,
     blockedPoolThreads: () => ['roll', 'blocked-pool-threads'] as const,
     /**
      * Cache-only timestamp of the latest committed die write (offer, snooze,
