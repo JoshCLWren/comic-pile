@@ -343,8 +343,12 @@ pub async fn register_issue(
         // volume/run year and publisher, two distinct editions of the same
         // title would collapse onto one canonical identity.
         let (Some(volume_year), Some(publisher)) = (
-            volume_year.as_deref().filter(|value| !value.trim().is_empty()),
-            publisher.as_deref().filter(|value| !value.trim().is_empty()),
+            volume_year
+                .as_deref()
+                .filter(|value| !value.trim().is_empty()),
+            publisher
+                .as_deref()
+                .filter(|value| !value.trim().is_empty()),
         ) else {
             return Ok(());
         };

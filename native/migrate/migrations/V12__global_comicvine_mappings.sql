@@ -252,6 +252,7 @@ FROM (
     FROM comicvine_mapping_decisions d
 ) resolved
 WHERE chosen IS NOT NULL
+  AND resolved.has_edition
   AND EXISTS (SELECT 1 FROM public.comicvine_global_mappings g
               WHERE g.scope = resolved.scope AND g.canonical_key =
                     (CASE WHEN resolved.scope = 'series' THEN 'comicvine:series:' ELSE 'comicvine:issue:' END) || resolved.chosen)

@@ -56,7 +56,7 @@ async fn two_readers_reuse_one_canonical_identity_without_library_leakage() {
         tx.commit().await.unwrap();
     }
     let tx = conn.transaction().await.unwrap();
-    let alias = alias_key(Scope::Issue, "Batman", None, None, Some("1"));
+    let alias = alias_key(Scope::Issue, "Batman", Some("2011"), Some("DC"), Some("1"));
     let resolved = resolve_by_alias(&tx, Scope::Issue, &alias)
         .await
         .unwrap()
