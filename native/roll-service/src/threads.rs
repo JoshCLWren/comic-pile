@@ -1464,7 +1464,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         ("sort" = Option<String>, Query, description = "position, title, or created"),
         ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
         ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
-        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; default 30)"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days, 1-36500 (collection=stale only; default 30)"),
         ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
