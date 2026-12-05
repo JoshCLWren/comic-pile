@@ -6,7 +6,6 @@
 //! stays in [`super::PreferencesApi`].
 
 use super::*;
-use utoipa::OpenApi;
 
 /// Partial update of one owned Taste Bank signal.
 #[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
@@ -116,6 +115,7 @@ impl utoipa::Modify for TasteSignalsV2SecurityAddon {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::StatusCode;
 
     fn update(verdict: Option<&str>, mask: Option<Vec<&str>>) -> TasteSignalPatchRequest {
         TasteSignalPatchRequest {
