@@ -830,7 +830,15 @@ async fn list_stale_page(
     let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
-    let mut available_ids: Vec<i32> = projection.candidates.iter().copied().collect();
+    // Stale collection uses the canonical Option E eligibility projection:
+    // threads with no blockers (blockers.is_empty()), not just queued eligible threads.
+    let evaluated = reading_eligibility::evaluate(&validated)?;
+    let canonical_available: Vec<i32> = evaluated
+        .iter()
+        .filter(|(_, state)| state.blockers.is_empty())
+        .map(|(id, _)| *id)
+        .collect();
+    let mut available_ids = canonical_available;
     available_ids.sort_unstable();
 
     let order_sql = match sort {
