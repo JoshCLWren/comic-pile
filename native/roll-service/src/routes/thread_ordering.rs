@@ -35,6 +35,14 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads/{thread_id}/readingOrders",
             get(thread_ordering::get_thread_reading_orders_v2),
         )
+        .route(
+            "/api/v2/threads/{thread_id}/eligibility",
+            get(thread_ordering::get_thread_eligibility_v2),
+        )
+        .route(
+            "/api/v2/threads:explainEligibility",
+            post(thread_ordering::explain_eligibility_v2),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -62,5 +70,13 @@ where
         .route(
             "/api/v2/threads/{thread_id}/readingOrders",
             get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/threads/{thread_id}/eligibility",
+            get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/threads:explainEligibility",
+            post(native_dispatch.clone()),
         )
 }
