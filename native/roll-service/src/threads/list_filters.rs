@@ -224,7 +224,7 @@ fn stale_cursor_clause(cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
 }
 
 /// Reuse the shared page projection with the stale membership predicate.
-fn stale_sql(cursor_sql: &str, blocked: &str) -> String {
+pub(super) fn stale_sql(cursor_sql: &str, blocked: &str) -> String {
     let stale = "t.id = ANY($7::int[]) \
                  AND (t.last_activity_at < NOW() - make_interval(days => $8::int) \
                       OR t.last_activity_at IS NULL)";
