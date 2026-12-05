@@ -248,7 +248,7 @@ fn describe_origin(
 }
 
 /// Live blockers from the evaluated reading graph.
-async fn blocking_details(
+pub(crate) async fn blocking_details(
     state: &AppState,
     user: AuthenticatedUser,
     thread_ids: &[i32],
@@ -388,7 +388,7 @@ pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
 }
 
 /// Parse and validate the batch body: 1..=500 integers, de-duplicated in order.
-fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
+pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
     let value: Value = serde_json::from_slice(body).map_err(|_| validation_failed())?;
     let items = value
         .get("thread_ids")
@@ -449,18 +449,15 @@ fn not_found_explanation() -> BlockingExplanation { BlockingExplanation { is_blo
 pub async fn get_thread_eligibility_v2(State(state): State<Arc<AppState>>, user: AuthenticatedUser, thread_id: Result<Path<String>, PathRejection>) -> Result<Json<BlockingExplanation>, ApiError> {
     let Path(raw_id) = thread_id.map_err(|_| validation_failed())?;
     let thread_id = parse_int_text(&raw_id).ok_or_else(validation_failed)?;
-    let state = state.as_ref();
-    { let connection = db::checkout(state).await?; require_owned_thread(&**connection, user, thread_id).await?; }
-    let (_, explanation) = blocking_details(state, user, &[thread_id]).await?.pop().ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
-    Ok(Json(explanation))
+    { let c = db::checkout(state.as_ref()).await?; require_owned_thread(&**c, user, thread_id).await?; }
+    Ok(Json(blocking_details(state.as_ref(), user, &[thread_id]).await?.pop().ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?.1))
 }
 pub async fn explain_eligibility_v2(State(state): State<Arc<AppState>>, user: AuthenticatedUser, body: axum::body::Bytes) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
-    let requested = parse_batch_thread_ids(&body)?;
-    let requested_i32: Vec<i32> = requested.iter().map(|id| i32::try_from(*id).map_err(|_| validation_failed())).collect::<Result<_, _>>()?;
-    let owned: HashSet<i32> = { let connection = db::checkout(&state).await?; connection.query("SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2", &[&requested_i32, &user.id()]).await.map_err(db::query_error)?.into_iter().map(|row| row.get::<_, i32>(0)).collect() };
-    let owned_ids: Vec<i32> = requested_i32.iter().copied().filter(|id| owned.contains(id)).collect();
+    let requested: Vec<i32> = parse_batch_thread_ids(&body)?.iter().map(|id| i32::try_from(*id).map_err(|_| validation_failed())).collect::<Result<_, _>>()?;
+    let owned: HashSet<i32> = { let c = db::checkout(&state).await?; c.query("SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2", &[&requested, &user.id()]).await.map_err(db::query_error)?.into_iter().map(|r| r.get::<_, i32>(0)).collect() };
+    let owned_ids: Vec<i32> = requested.iter().copied().filter(|id| owned.contains(id)).collect();
     let detail_map: HashMap<i32, BlockingExplanation> = if owned_ids.is_empty() { HashMap::new() } else { blocking_details(&state, user, &owned_ids).await?.into_iter().collect() };
-    Ok(Json(BatchBlockingExplanationResponse { threads: OrderedExplanations(requested_i32.into_iter().map(|id| (id, if owned.contains(&id) { detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation) } else { not_found_explanation() })).collect()) }))
+    Ok(Json(BatchBlockingExplanationResponse { threads: OrderedExplanations(requested.into_iter().map(|id| (id, if owned.contains(&id) { detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation) } else { not_found_explanation() })).collect()) }))
 }
 
 // ---------------------------------------------------------------------------
