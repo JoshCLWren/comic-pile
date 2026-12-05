@@ -544,8 +544,10 @@ export default function CblBrowserPage() {
         if (!expandedGroups[group.id]) continue
         for (const entry of group.entries) {
           const resolvedId = entry.resolved_issue_id
-          if (entry.adoption_class === 'existing' && typeof resolvedId === 'number' && Number.isInteger(resolvedId) && resolvedId > 0) {
-            ids.push(resolvedId)
+          // SAFETY: Number.isInteger narrows resolvedId to an integer number before the cast.
+          if (entry.adoption_class === 'existing' && Number.isInteger(resolvedId) && (resolvedId as number) > 0) {
+            // SAFETY: Number.isInteger narrowed resolvedId to a positive integer in the guard above.
+            ids.push(resolvedId as number)
           }
         }
       }
@@ -1148,18 +1150,22 @@ export default function CblBrowserPage() {
                                         {resolutionReason}
                                       </span>
                                     )}
-                                    {entry.adoption_class === 'existing' && Number.isInteger(entry.resolved_issue_id) && (entry.resolved_issue_id as number) > 0 && (
-                                      <div className="mt-1">
-                                        <CompactIssueCardTrigger
-                                          issueId={entry.resolved_issue_id as number}
-                                          threadTitle={entry.series_name}
-                                          issueNumber={entry.issue_number}
-                                          status={entry.read_status === 'read' ? 'read' : 'unread'}
-                                          card={ownedCardsByIssue.get(entry.resolved_issue_id as number) ?? null}
-                                          hideTitle
-                                        />
-                                      </div>
-                                    )}
+                                    {(() => {
+                                      const resolvedId = entry.resolved_issue_id
+                                      if (entry.adoption_class !== 'existing' || typeof resolvedId !== 'number' || !Number.isInteger(resolvedId) || resolvedId <= 0) return null
+                                      return (
+                                        <div className="mt-1">
+                                          <CompactIssueCardTrigger
+                                            issueId={resolvedId}
+                                            threadTitle={entry.series_name}
+                                            issueNumber={entry.issue_number}
+                                            status={entry.read_status === 'read' ? 'read' : 'unread'}
+                                            card={ownedCardsByIssue.get(resolvedId) ?? null}
+                                            hideTitle
+                                          />
+                                        </div>
+                                      )
+                                    })()}
                                   </span>
                                   {!canReviewExclusion && (
                                     <label className="flex shrink-0 items-center gap-2 text-xs font-bold text-[var(--theme-text-primary)]">
