@@ -6,6 +6,27 @@ use crate::reading_constraints::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// Thread ids the evaluated Option E graph does not hold behind an authentic
+/// blocker.
+///
+/// Staleness is not an automatic offer: a thread with no next unread issue is
+/// still a stale candidate. Only the graph's real blockers (prerequisites,
+/// holds, strict order, exclusions, cycles) remove a thread. The stored
+/// `threads.is_blocked` flag carries no authority here (#5525 A16/A17), and
+/// neither does the roll-offer `eligible` rule, which additionally requires an
+/// available next unread issue.
+pub fn blocker_free_thread_ids(
+    validated: &ValidatedReadingInputs,
+) -> Result<Vec<i32>, crate::ApiError> {
+    let mut ids: Vec<i32> = evaluate(validated)?
+        .into_iter()
+        .filter(|(_, state)| state.blockers.is_empty())
+        .map(|(thread_id, _)| thread_id)
+        .collect();
+    ids.sort_unstable();
+    Ok(ids)
+}
+
 /// Evaluate the complete reading constraint graph and produce thread eligibility.
 /// Mirrors Python's reading_list_evaluator.evaluate().
 pub fn evaluate(
