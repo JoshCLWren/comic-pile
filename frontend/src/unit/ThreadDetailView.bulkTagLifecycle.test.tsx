@@ -126,7 +126,9 @@ beforeEach(() => {
   locationState.search = undefined
   locationState.key = 'initial'
   navigateSpy.mockReset()
+  // SAFETY: the hook mock returns only the fields the component under test reads
   vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: the stubbed thread supplies only the fields this view reads
   vi.mocked(threadsApi.get).mockReset().mockResolvedValue(threadRecord() as never)
   vi.mocked(threadsApi.update).mockReset()
   vi.mocked(readingBoundariesApi.batch).mockReset().mockResolvedValue({
@@ -231,6 +233,7 @@ it('retains a failed selection and error across a focus-refetch re-render, then 
 
   // A genuine window-focus refetch re-renders the page with a visibly renamed
   // thread record; the failed selection and error must survive it.
+  // SAFETY: the restubbed thread supplies only the fields this view reads
   vi.mocked(threadsApi.get).mockResolvedValue(threadRecord('Saga renamed') as never)
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
   fireEvent.focus(window)
