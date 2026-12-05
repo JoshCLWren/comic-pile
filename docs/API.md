@@ -93,9 +93,13 @@ return the native JSON 404. Their canonical replacements are:
 `GET /api/v2/threads` supports `collection=active|completed|excluded|stale`
 (default `active`). `order_by` is an alias of `sort`; `page_size`/`page_token`
 use the existing bounded page contract. For `collection=stale`, `days` sets the
-stale horizon (default 30) and results use a stable keyset cursor with the
-canonical Option E eligibility projection (stored `is_blocked` is not
-authoritative).
+stale horizon (default 30, range 1-36500) and results use a stable keyset cursor
+with the canonical Option E eligibility projection (stored `is_blocked` is not
+authoritative). The stale collection orders by `last_activity_at` ascending
+(oldest activity first, never-active threads first) and its keyset cursor
+pages that ordering; `title` ordering and cursor pages are also supported. The
+`completed` and `excluded` collections order by `created_at` descending (or
+`title`), and `position` is read as `created` off the active queue.
 
 `collection=excluded` is not a plain status filter: it enumerates excluded
 threads through the authoritative queue-exclusion resource semantics and
