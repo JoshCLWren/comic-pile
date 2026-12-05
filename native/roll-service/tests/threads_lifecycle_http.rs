@@ -2811,9 +2811,13 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .await
         .unwrap();
     }
+    // The on-queue rows carry recent activity: a NULL horizon is itself a stale
+    // candidate under the authoritative blocker-free rule, so only the two
+    // backdated series may count as stale at days=30.
     pool.execute(
-        "UPDATE threads SET last_activity_at = NOW() - interval '1 day' WHERE id = $1",
-        &[&fresh],
+        "UPDATE threads SET last_activity_at = NOW() - interval '1 day'
+         WHERE id = ANY($1::int[])",
+        &[&vec![active, fresh]],
     )
     .await
     .unwrap();
