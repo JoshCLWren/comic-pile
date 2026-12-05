@@ -506,6 +506,14 @@ pub async fn dismiss_taste_discovery(
     user: AuthenticatedUser,
     Path(signal_id): Path<i32>,
 ) -> Result<Json<TasteDismissResponse>, ApiError> {
+    dismiss_taste_discovery_inner(state, user, signal_id).await
+}
+
+async fn dismiss_taste_discovery_inner(
+    state: Arc<AppState>,
+    user: AuthenticatedUser,
+    signal_id: i32,
+) -> Result<Json<TasteDismissResponse>, ApiError> {
     let mut connection = db::checkout(&state).await?;
     let tx = connection
         .build_transaction()
@@ -523,6 +531,24 @@ pub async fn dismiss_taste_discovery(
     }
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(TasteDismissResponse { dismissed: true }))
+}
+
+/// `GET /api/v2/users/me/tasteDiscoveries` — ranked prompt-eligible discoveries (v2).
+pub async fn list_taste_discoveries_v2(
+    State(state): State<Arc<AppState>>,
+    raw_query: RawQuery,
+    claims: VerifiedAccessClaims,
+) -> Result<Json<TasteDiscoveryListResponse>, ApiError> {
+    list_taste_discoveries(State(state), raw_query, claims).await
+}
+
+/// `POST /api/v2/users/me/tasteDiscoveries/{id}:dismiss` — suppress without a verdict (v2).
+pub async fn dismiss_taste_discovery_v2(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(id): Path<i32>,
+) -> Result<Json<TasteDismissResponse>, ApiError> {
+    dismiss_taste_discovery_inner(state, user, id).await
 }
 
 /// Documentation-only operation for the mounted discovery listing.
