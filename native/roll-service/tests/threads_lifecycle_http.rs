@@ -2919,3 +2919,72 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert!(ids.contains(&(active as i64)));
     assert!(!ids.contains(&(completed as i64)));
 }
+
+/// The filtered reads validate their own parameters, and a stale cursor is
+/// bound to the filter that minted it.
+#[tokio::test]
+async fn queue_list_collection_reads_reject_invalid_filters_and_foreign_cursors() {
+    let ctx = setup("lcqueuefilterbad").await;
+    let stale = seed_thread(&ctx, ctx.user_id, "Stale Saga", "active", 1, 1).await;
+    // A second queue member so the default active page has a continuation.
+    seed_thread(&ctx, ctx.user_id, "Fresh Saga", "active", 2, 1).await;
+    let pool = ctx.state.pool.get().await.unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '60 days' WHERE id = $1",
+        &[&stale],
+    )
+    .await
+    .unwrap();
+    drop(pool);
+
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=bogus", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+    assert_eq!(body["detail"], "collection must be one of: active, completed, excluded, stale");
+
+    for query in [
+        "collection=stale&days=0",
+        "collection=stale&days=-3",
+        "collection=stale&page_size=0",
+        "collection=stale&page_size=201",
+    ] {
+        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?{query}"), None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}: {body:?}");
+    }
+
+    // A cursor minted for one horizon cannot be replayed against another.
+    let (status, first) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=30&page_size=1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    let token = first["next_page_token"].as_str().unwrap().to_string();
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=stale&days=90&page_size=1&page_token={token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+    assert_eq!(
+        body["detail"],
+        "Queue page token does not match current search, sort or browse filter"
+    );
+
+    // An active-queue cursor is not a stale cursor.
+    let (status, active) = call(&ctx, "GET", "/api/v2/threads?page_size=1", None).await;
+    assert_eq!(status, StatusCode::OK, "{active:?}");
+    let active_token = active["next_page_token"].as_str().unwrap().to_string();
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=stale&days=30&page_token={active_token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+    assert_eq!(body["detail"], "Invalid Queue page token");
+}
