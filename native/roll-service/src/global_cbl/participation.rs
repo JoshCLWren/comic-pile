@@ -79,13 +79,13 @@ pub(crate) async fn fill_participation_entries(
     tx.execute(
         "INSERT INTO global_cbl_reader_pending_entries
             (user_id, global_list_id, position, identity_key, created_at)
-         SELECT $3, ge.global_list_id, ge.position, ge.identity_key, NOW()
+         SELECT $2, ge.global_list_id, ge.position, ge.identity_key, NOW()
          FROM global_cbl_entries ge
          WHERE ge.global_list_id=$1
            AND NOT EXISTS (
                SELECT 1
                FROM issues i
-               JOIN threads t ON t.id=i.thread_id AND t.user_id=$3
+               JOIN threads t ON t.id=i.thread_id AND t.user_id=$2
                WHERE (ge.canonical_identity_id IS NOT NULL AND EXISTS (
                           SELECT 1 FROM issue_external_identity_mappings m
                           WHERE m.issue_id=i.id
@@ -95,7 +95,7 @@ pub(crate) async fn fill_participation_entries(
            )
          ON CONFLICT (user_id, global_list_id, position)
          DO UPDATE SET identity_key=EXCLUDED.identity_key, created_at=EXCLUDED.created_at",
-        &[&global_list_id, &legacy_list_id, &reader_id],
+        &[&global_list_id, &reader_id],
     )
     .await
     .map_err(db::query_error)?;

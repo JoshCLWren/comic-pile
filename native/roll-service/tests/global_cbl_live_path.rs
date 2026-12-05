@@ -304,11 +304,9 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
         .query_one("SELECT status, read_at::text FROM issues WHERE id=600201", &[])
         .await
         .unwrap();
-    assert_eq!(row.get::<_, String>(0), "read");
-    assert!(
-        row.get::<_, Option<String>>(1).is_some(),
-        "personal progress must survive shared edits"
-    );
+    let read_state = (row.get::<_, String>(0), row.get::<_, Option<String>>(1));
+    assert_eq!(read_state.0, "read");
+    assert!(read_state.1.is_some(), "personal progress must survive edits");
 
     // Removing this adoption deletes only this reader's participation list.
     let (status, _) = send(
