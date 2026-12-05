@@ -2803,6 +2803,13 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
 
     let pool = ctx.state.pool.get().await.unwrap();
+    // Set last_activity_at for active thread to recent so it doesn't match stale criteria
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '1 day' WHERE id = $1",
+        &[&active],
+    )
+    .await
+    .unwrap();
     for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
         pool.execute(
             "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
