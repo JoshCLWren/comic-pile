@@ -375,11 +375,12 @@ async fn query_stale_page(
 
     let connection = db::checkout(state).await?;
     PAGE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
-    let row = match db::query_one_optional(state, connection, &sql, &bindings).await {
+    let _ = state;
+    let row = match connection.query_opt(&sql, &bindings).await {
         Ok(row) => row,
         Err(error) => {
-            eprintln!("STALE SQL ERROR: {error:?}\nSQL: {sql}");
-            return Err(error);
+            eprintln!("STALE RAW SQL ERROR: {error}");
+            return Err(ApiError::Internal("Internal Server Error".to_string()));
         }
     }
     .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
