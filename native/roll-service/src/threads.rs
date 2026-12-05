@@ -829,7 +829,6 @@ async fn list_stale_page(
 ) -> Result<Json<ThreadListResponse>, ApiError> {
     let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
-    let projection = ReadingProjection::build(&validated)?;
     // Stale collection uses the canonical Option E eligibility projection:
     // threads with no blockers (blockers.is_empty()), not just queued eligible threads.
     let evaluated = reading_eligibility::evaluate(&validated)?;
@@ -840,6 +839,8 @@ async fn list_stale_page(
         .collect();
     let mut available_ids = canonical_available;
     available_ids.sort_unstable();
+    // Build projection with canonical candidates for correct is_blocked/reasons in response.
+    let projection = ReadingProjection::build_stale(&validated)?;
 
     let order_sql = match sort {
         "title" => "t.title, t.id",
@@ -1444,6 +1445,61 @@ impl ReadingProjection {
             .iter()
             .filter(|(thread_id, state)| state.eligible && queued.contains(thread_id))
             .map(|(thread_id, _)| *thread_id)
+            .collect();
+        let mut unread_counts = HashMap::new();
+        let mut issue_numbers = HashMap::new();
+        let mut issue_threads = HashMap::new();
+        let mut thread_titles = HashMap::new();
+        for thread in &inputs.core.threads {
+            thread_titles.insert(thread.id, thread.title.clone());
+        }
+        for issue in &inputs.core.issues {
+            issue_numbers.insert(issue.id, issue.issue_number.clone());
+            issue_threads.insert(issue.id, issue.thread_id);
+            if issue.status != "read" && !inputs.excluded_issue_ids.contains(&issue.id) {
+                *unread_counts.entry(issue.thread_id).or_insert(0) += 1;
+            }
+        }
+        let mut frontiers = HashMap::new();
+        let mut gates = HashMap::new();
+        for (thread_id, state) in &evaluated {
+            frontiers.insert(*thread_id, state.next_issue_id);
+            gates.insert(
+                *thread_id,
+                crate::reading_blocker_projection::describe_blocker_gates(state.blockers.clone())
+                    .into_iter()
+                    .map(|gate| BlockerGate {
+                        kind: gate.blocker.kind,
+                        origin: gate.blocker.origin.unwrap_or_default(),
+                        list_id: gate.blocker.list_id,
+                        issue_ids: gate.described_issue_ids,
+                    })
+                    .collect(),
+            );
+        }
+        Ok(Self {
+            candidates,
+            unread_counts,
+            frontiers,
+            issue_numbers,
+            issue_threads,
+            thread_titles,
+            gates,
+        })
+    }
+
+    /// Build a projection for the stale collection using canonical Option E eligibility.
+    /// Candidates are threads with no blockers (blockers.is_empty()), not just queued eligible threads.
+    fn build_stale(
+        validated: &crate::reading_constraints::ValidatedReadingInputs,
+    ) -> Result<Self, ApiError> {
+        let inputs = validated.inputs();
+        let evaluated = reading_eligibility::evaluate(validated)?;
+        // Canonical Option E: threads with no blockers are available, regardless of queue position.
+        let candidates: HashSet<i32> = evaluated
+            .iter()
+            .filter(|(_, state)| state.blockers.is_empty())
+            .map(|(id, _)| *id)
             .collect();
         let mut unread_counts = HashMap::new();
         let mut issue_numbers = HashMap::new();
