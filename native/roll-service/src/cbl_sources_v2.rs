@@ -159,7 +159,7 @@ pub async fn list_cbl_sources(
         }
     };
 
-    let (items, total, catalog_total) = query_source_page(
+    let (items, total, catalog_total) = loaders::query_source_page(
         &conn,
         &filter,
         &order_by,
@@ -181,7 +181,7 @@ pub async fn list_cbl_sources(
     // Re-read the clamped page: an out-of-range token must return the last real
     // page, never an empty slice with a contradictory page indicator.
     let items = if effective_page != requested_page {
-        query_source_page(
+        loaders::query_source_page(
             &conn,
             &filter,
             &order_by,
