@@ -478,32 +478,31 @@ fn make_next_page_token(
         return None;
     }
     rows.truncate(page_size as usize);
-    rows.last().map(|last| {
-        let values = match sort {
-            "position" => vec![
-                if projection.is_some_and(|p| !p.candidates.contains(&last.id)) {
-                    "1".into()
-                } else {
-                    "0".into()
-                },
-                last.stored_position.to_string(),
-                last.id.to_string(),
-            ],
-            "title" => vec![last.title.clone(), last.id.to_string()],
-            _ => vec![
-                last.created_at
-                    .strip_suffix('Z')
-                    .map(|v| format!("{v}+00:00"))
-                    .unwrap_or_else(|| last.created_at.clone()),
-                last.id.to_string(),
-            ],
-        };
-        encode_cursor(&QueueCursor {
-            sort: sort.to_string(),
-            search: search.to_string(),
-            values,
-        })
-    })
+    let last = rows.last()?;
+    let values = match sort {
+        "position" => vec![
+            if projection.is_some_and(|p| !p.candidates.contains(&last.id)) {
+                "1".into()
+            } else {
+                "0".into()
+            },
+            last.stored_position.to_string(),
+            last.id.to_string(),
+        ],
+        "title" => vec![last.title.clone(), last.id.to_string()],
+        _ => vec![
+            last.created_at
+                .strip_suffix('Z')
+                .map(|v| format!("{v}+00:00"))
+                .unwrap_or_else(|| last.created_at.clone()),
+            last.id.to_string(),
+        ],
+    };
+    Some(encode_cursor(&QueueCursor {
+        sort: sort.to_string(),
+        search: search.to_string(),
+        values,
+    }))
 }
 
 async fn list_active_page(
