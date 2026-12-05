@@ -165,10 +165,10 @@ pub struct ThreadListQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct QueueCursor {
-    sort: String,
-    search: String,
-    values: Vec<String>,
+pub(crate) struct QueueCursor {
+    pub(crate) sort: String,
+    pub(crate) search: String,
+    pub(crate) values: Vec<String>,
 }
 
 fn bad_request(detail: &str) -> ApiError {
@@ -179,7 +179,7 @@ fn unprocessable(detail: &str) -> ApiError {
     ApiError::Unprocessable(detail.to_string())
 }
 
-fn normalize_search(search: Option<&str>) -> String {
+pub(crate) fn normalize_search(search: Option<&str>) -> String {
     search
         .map(|value| value.trim().case_fold().collect::<String>())
         .unwrap_or_default()
@@ -284,7 +284,7 @@ pub(crate) fn eligible_candidate_ids(
     Ok(ids)
 }
 
-fn encode_cursor(cursor: &QueueCursor) -> String {
+pub(crate) fn encode_cursor(cursor: &QueueCursor) -> String {
     let mut payload = BTreeMap::new();
     payload.insert("sort", Value::String(cursor.sort.clone()));
     payload.insert("search", Value::String(cursor.search.clone()));
@@ -302,7 +302,7 @@ fn encode_cursor(cursor: &QueueCursor) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
 }
 
-fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, ApiError> {
+pub(crate) fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, ApiError> {
     let invalid = || bad_request("Invalid Queue page token");
     let padded = token.trim_end_matches('=');
     let raw = URL_SAFE_NO_PAD.decode(padded).map_err(|e| {
@@ -773,7 +773,7 @@ pub(crate) async fn list_excluded_page(
 }
 
 /// Attach bulk exclusion provenance to excluded thread list items in one query.
-async fn attach_queue_exclusion_groups(
+pub(crate) async fn attach_queue_exclusion_groups(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     threads: &mut [ThreadListItem],
@@ -822,7 +822,10 @@ async fn attach_queue_exclusion_groups(
     Ok(())
 }
 
-fn validate_auth(claims: &VerifiedAccessClaims, auth: &Option<AuthRow>) -> Result<(), ApiError> {
+pub(crate) fn validate_auth(
+    claims: &VerifiedAccessClaims,
+    auth: &Option<AuthRow>,
+) -> Result<(), ApiError> {
     let auth = auth
         .as_ref()
         .ok_or_else(|| ApiError::Unauthorized("User not found".to_string()))?;
@@ -838,13 +841,13 @@ fn validate_auth(claims: &VerifiedAccessClaims, auth: &Option<AuthRow>) -> Resul
 }
 
 #[derive(Debug, Deserialize)]
-struct AuthRow {
+pub(crate) struct AuthRow {
     password_epoch: i64,
     revoked: bool,
 }
 
 #[derive(Debug, Deserialize)]
-struct ListName {
+pub(crate) struct ListName {
     id: i32,
     name: String,
 }
@@ -859,19 +862,19 @@ struct MappingHealthRow {
 }
 
 #[derive(Debug, Deserialize)]
-struct PageRow {
-    id: i32,
-    title: String,
+pub(crate) struct PageRow {
+    pub(crate) id: i32,
+    pub(crate) title: String,
     issues_remaining: i32,
-    queue_position: i32,
-    stored_position: i32,
+    pub(crate) queue_position: i32,
+    pub(crate) stored_position: i32,
     status: String,
     last_activity_at: Option<String>,
     is_blocked: bool,
     total_issues: Option<i32>,
     next_issue_number: Option<String>,
     notes: Option<String>,
-    created_at: String,
+    pub(crate) created_at: String,
     manual_creator_credits: Value,
     tags: Vec<ThreadTag>,
     series_documents: Vec<Value>,
@@ -880,7 +883,7 @@ struct PageRow {
 }
 
 impl PageRow {
-    fn into_item(
+    pub(crate) fn into_item(
         self,
         projection: Option<&ReadingProjection>,
         reasons: Option<&HashMap<i32, Vec<String>>>,
@@ -1077,8 +1080,8 @@ struct BlockerGate {
 }
 
 /// Evaluated reading-order projection for the active queue rows.
-struct ReadingProjection {
-    candidates: HashSet<i32>,
+pub(crate) struct ReadingProjection {
+    pub(crate) candidates: HashSet<i32>,
     unread_counts: HashMap<i32, i32>,
     frontiers: HashMap<i32, Option<i32>>,
     issue_numbers: HashMap<i32, String>,
@@ -1088,7 +1091,7 @@ struct ReadingProjection {
 }
 
 impl ReadingProjection {
-    fn build(
+    pub(crate) fn build(
         validated: &crate::reading_constraints::ValidatedReadingInputs,
     ) -> Result<Self, ApiError> {
         let inputs = validated.inputs();
@@ -1147,7 +1150,7 @@ impl ReadingProjection {
         })
     }
 
-    fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
+    pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
         let list_names: HashMap<i32, &str> = list_names
             .iter()
             .map(|list| (list.id, list.name.as_str()))
@@ -1425,7 +1428,7 @@ fn iso_timestamp(column: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn query_page(
+pub(crate) async fn query_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     preauthenticated: Option<i32>,
