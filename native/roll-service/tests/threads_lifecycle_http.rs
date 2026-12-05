@@ -2801,6 +2801,11 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     let stale_older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 3, 1).await;
     let fresh = seed_thread(&ctx, ctx.user_id, "Fresh Active", "active", 4, 1).await;
     let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
+    // The Option E eligibility projection only offers threads with an unread
+    // issue, so the stale candidates need at least one unread issue each.
+    track(&ctx, stale_old, &["unread"]).await;
+    track(&ctx, stale_older, &["unread"]).await;
+    track(&ctx, fresh, &["unread"]).await;
 
     let pool = ctx.state.pool.get().await.unwrap();
     for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
@@ -2911,6 +2916,9 @@ async fn queue_stale_collection_cursor_does_not_repeat_null_activity_rows() {
     let null_activity = seed_thread(&ctx, ctx.user_id, "Never Active Stale", "active", 1, 1).await;
     let older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 2, 1).await;
     let newer = seed_thread(&ctx, ctx.user_id, "Newer Stale", "active", 3, 1).await;
+    track(&ctx, null_activity, &["unread"]).await;
+    track(&ctx, older, &["unread"]).await;
+    track(&ctx, newer, &["unread"]).await;
 
     let pool = ctx.state.pool.get().await.unwrap();
     pool.execute(
