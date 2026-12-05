@@ -76,16 +76,16 @@ pub async fn dispatch_source_action(
     use axum::response::IntoResponse;
     let raw = match source_action {
         Ok(Path(v)) => v,
-        Err(_) => return Err(ApiError::bad_request("Invalid source action path")),
+        Err(_) => return Err(ApiError::BadRequest("Invalid source action path".into())),
     };
     let (id_part, action) = raw
         .rsplit_once(':')
-        .ok_or_else(|| ApiError::not_found("CBL source action not found"))?;
+        .ok_or_else(|| ApiError::NotFound("CBL source action not found".into()))?;
     let source_id: Result<Path<String>, PathRejection> = Ok(Path(id_part.to_string()));
     match action {
         "planAdoption" => {
             let request: CblAdoptionPlanRequest = serde_json::from_slice(&body)
-                .map_err(|e| ApiError::bad_request(format!("Invalid JSON: {e}")))?;
+                .map_err(|e| ApiError::BadRequest(format!("Invalid JSON: {e}")))?;
             plan_adoption(state, user, source_id, Json(request))
                 .await
                 .map(|v| v.into_response())
@@ -95,7 +95,7 @@ pub async fn dispatch_source_action(
             .await
             .map(|v| v.into_response())
             .map_err(ApiError::from),
-        _ => Err(ApiError::not_found("CBL source action not found")),
+        _ => Err(ApiError::NotFound("CBL source action not found".into())),
     }
 }
 
