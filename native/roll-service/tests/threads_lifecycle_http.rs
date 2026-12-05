@@ -2892,15 +2892,13 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     eprintln!("CONSTRUCTED PATH: {}", path);
     // Debug: try parsing as Uri
     use http::Uri;
-    match path.parse::<Uri>() {
-        Ok(uri) => eprintln!("PARSED URI OK: {}", uri),
-        Err(e) => eprintln!("PARSED URI ERROR: {:?}", e),
-    }
+    let uri: Uri = path.parse().unwrap();
+    eprintln!("PARSED URI OK: {}", uri);
 
     let (status, second) = call(
         &ctx,
         "GET",
-        &path,
+        &uri.to_string(),
         None,
     )
     .await;
