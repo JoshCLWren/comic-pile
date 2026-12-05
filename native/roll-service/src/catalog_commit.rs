@@ -1551,7 +1551,8 @@ fn normalize_volume_title(value: &str) -> (String, Option<String>) {
         .unwrap_or_else(|| value.to_string());
     let n = stripped.case_fold().collect::<String>();
     let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
-    (n.strip_prefix("cbl:").map_or(n.as_str(), str::trim_start).to_owned(), launch)
+    let n = n.strip_prefix("cbl:").map_or(n.as_str(), str::trim_start);
+    (n.to_owned(), launch)
 }
 
 fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
