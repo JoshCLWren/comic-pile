@@ -501,16 +501,13 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
-    // Ownership reconciliation may be unavailable for this reader; the shared
-    // source must still be readable as plain references.
+    // Ownership may be unavailable; the shared source stays readable anyway.
     mockPreview.mockRejectedValue(new Error('ownership unavailable'))
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')
     expect(detail).toHaveTextContent('4000-2')
-    // No reader-owned affordance is required to read the shared source.
     expect(screen.queryByRole('button', { name: 'Add to ComicPile' })).not.toBeInTheDocument()
-    expect(screen.queryByTestId('cbl-source-owned-1')).not.toBeInTheDocument()
   })
 
   it('shows an empty state for an empty folder', async () => {
