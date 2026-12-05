@@ -11,11 +11,17 @@
 //! page size and limit before it can affect an offset.
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
+pub mod compare;
 mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
 #[cfg(test)]
 mod tests;
+
+pub use compare::{
+    compare_cbl_sources, compare_cbl_sources_documentation, get_reading_list_cbl_candidates,
+    get_reading_list_cbl_candidates_documentation,
+};
 
 use axum::{
     extract::{Path, Query, State},
