@@ -782,7 +782,7 @@ fn stale_cursor_clause(cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
         return (String::new(), Vec::new());
     };
     // values: [has_activity("0"|"1"), activity_ts, id]
-    let has_activity = cursor.values.get(0).map(|v| v == "1").unwrap_or(false);
+    let has_activity = cursor.values.first().map(|v| v == "1").unwrap_or(false);
     let ts = cursor.values.get(1).cloned().unwrap_or_default();
     let id: i32 = cursor
         .values
