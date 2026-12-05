@@ -3,6 +3,7 @@ import { threadIssueRoutePath } from '../utils/threadRoutes'
 import type { BlockingDependency } from '../types'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import type { IssueCard } from '../services/issueCardsApi'
+import { canonicalIssueId } from '../utils/canonicalIssueId'
 
 interface Props {
   isBlocked: boolean
@@ -22,23 +23,25 @@ export function EligibilityExplanation({ isBlocked, reasons = [], dependencies =
       <p className="font-semibold">{isBlocked ? 'Waiting' : emptyLabel}</p>
       {(dependencies.length > 0 || remainingReasons.length > 0) && (
         <ul className="mt-1 space-y-1" aria-label="Reading requirements">
-          {dependencies.map((dependency, index) => (
+          {dependencies.map((dependency, index) => {
+            const ownedIssueId = canonicalIssueId(dependency.issue_id)
+            return (
             <li key={`${dependency.issue_id ?? dependency.thread_id}-${index}`} className="break-words">
               <Link aria-label={`Open ${dependency.thread_title}${dependency.issue_id ? ` issue #${dependency.issue_number}` : ''}`} to={threadIssueRoutePath(dependency.thread_id, dependency.issue_id)} className="text-[var(--theme-continuity-accent)] underline hover:text-[var(--theme-text-primary)]">
                 {dependency.label}
               </Link>
-              {dependency.issue_id != null && Number.isInteger(dependency.issue_id) && dependency.issue_id > 0 && (
+              {ownedIssueId != null && (
                 <CompactIssueCardTrigger
-                  // SAFETY: the guard above confirms issue_id is a positive integer.
-                  issueId={dependency.issue_id as number}
-                  card={cardsByIssue?.get(dependency.issue_id)}
+                  issueId={ownedIssueId}
+                  card={cardsByIssue?.get(ownedIssueId)}
                   threadTitle={dependency.thread_title}
                   issueNumber={dependency.issue_number ?? ''}
                   hideTitle
                 />
               )}
             </li>
-          ))}
+            )
+          })}
           {remainingReasons.map((reason, index) => <li key={index} className="break-words">{reason}</li>)}
         </ul>
       )}

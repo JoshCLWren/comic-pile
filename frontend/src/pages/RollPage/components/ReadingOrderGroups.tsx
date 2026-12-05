@@ -31,8 +31,11 @@ export function ReadingOrderGroups({ threadId, className }: ReadingOrderGroupsPr
 
   const recovery = bootstrap?.roll_recovery
   const handleReadNow = async (prerequisite: RollRecoveryPrerequisite) => {
-    if (prerequisite.node_type !== 'issue') return
-    await switchIssue(prerequisite.node_id)
+    const issueId = prerequisite.node_type === 'issue'
+      ? canonicalIssueId(prerequisite.node_id)
+      : null
+    if (issueId == null) return
+    await switchIssue(issueId)
   }
 
   const recoveryCard = recovery ? (

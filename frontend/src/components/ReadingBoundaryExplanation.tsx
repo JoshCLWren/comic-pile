@@ -5,6 +5,7 @@ import type { BoundaryEditorTarget, BoundaryIssue, ReadingBoundaryExplanation as
 import { readingBoundaryEditorHref } from '../utils/boundaryEditorRoutes'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import type { IssueCard } from '../services/issueCardsApi'
+import { canonicalIssueId } from '../utils/canonicalIssueId'
 
 function EditorLink({ editor }: { editor?: BoundaryEditorTarget | null }) {
   const href = editor ? readingBoundaryEditorHref(editor) : null
@@ -22,10 +23,10 @@ function IssueLabel({ issue }: { issue: BoundaryIssue }) {
 
 /** An owned issue gets a covered shared action that fetches only when opened. */
 function BoundaryIssueActions({ issue, card }: { issue: BoundaryIssue; card?: IssueCard | null }) {
-  const canonicalIssueId = Number.isInteger(issue.issue_id) && issue.issue_id > 0 ? issue.issue_id : null
-  if (canonicalIssueId == null) return null
+  const ownedIssueId = canonicalIssueId(issue.issue_id)
+  if (ownedIssueId == null) return null
   return <CompactIssueCardTrigger
-    issueId={canonicalIssueId}
+    issueId={ownedIssueId}
     card={card}
     threadTitle={issue.thread_title}
     issueNumber={issue.issue_number}

@@ -8,6 +8,7 @@ import { useReadingPlanRecoveryPreview, useRelinkReadingPlan } from '../hooks/us
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import type { IssueCard } from '../services/issueCardsApi'
+import { canonicalIssueId } from '../utils/canonicalIssueId'
 
 function StepNames({ steps, cardsByIssue }: { steps: RecoveryStep[]; cardsByIssue: Map<number, IssueCard> }) {
   return (
@@ -95,7 +96,7 @@ function CandidateChanges({
  * for display only and never turned into an inferred owned issue (issue #5904).
  */
 function canonicalRecoveryIssueId(id: number | null | undefined): number | null {
-  return id != null && Number.isInteger(id) && id > 0 ? id : null
+  return canonicalIssueId(id)
 }
 
 /**

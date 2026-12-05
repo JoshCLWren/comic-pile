@@ -3,6 +3,7 @@ import Modal from '../../../components/Modal'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
 import type { ConnectedThreadInfo } from '../../../types'
+import { canonicalIssueId } from '../../../utils/canonicalIssueId'
 
 interface ReadingRouteExplanationProps {
   isOpen: boolean
@@ -21,8 +22,7 @@ export function ReadingRouteExplanation({
   connectedThreads,
   onClose,
 }: ReadingRouteExplanationProps) {
-  // SAFETY: Number.isInteger narrows issueId to an integer number before the cast.
-  const canonicalIssueId = Number.isInteger(issueId) && (issueId as number) > 0 ? (issueId as number) : null
+  const ownedIssueId = canonicalIssueId(issueId)
   const routeIssueLabel = issueLabel.trim()
   const labelMatch = /^(?<title>.+) #(?<number>[^#]+)$/.exec(routeIssueLabel)
   const routeTitle = labelMatch?.groups?.title ?? routeIssueLabel
@@ -61,10 +61,10 @@ export function ReadingRouteExplanation({
         Roll already selected this issue. The context below describes recorded reading-order and dependency relationships without running a second verification request.
       </p>
 
-      {canonicalIssueId != null && (
+      {ownedIssueId != null && (
         <div className="mt-3">
           <CompactIssueCardTrigger
-            issueId={canonicalIssueId}
+            issueId={ownedIssueId}
             threadTitle={routeTitle}
             issueNumber={routeNumber}
             hideTitle
