@@ -44,8 +44,7 @@ removes the rating-readout glow.
 - **Additional after-only surfaces:** Creators, Identity Inbox and Glossary
   (support) at `1440×900` and `390×844`, public login, a forced Queue load
   failure, and the shared sidebar/login states. These are after-only because
-  the pre-A2 baseline agent did not capture them; the palette is unchanged
-  there.
+  the baseline capture did not include them; the palette is unchanged there.
 
 The `/rate` route redirects to Roll, so the Roll captures cover its rendered
 destination. Search is the Queue search control, captured with the Queue
@@ -54,23 +53,23 @@ tray are the remaining user chrome.
 
 ## Measured computed values
 
-| Measurement | Before (pre-A2) | After (A2) |
+| Measurement | Before (`b401d843a`) | After (this change) |
 | --- | --- | --- |
 | Page / bootstrap shell | `rgb(20, 23, 29)` | `rgb(20, 23, 29)` (unchanged) |
 | Navigation surface | `rgb(27, 31, 39)` | `rgb(27, 31, 39)` (unchanged) |
 | Panel / dialog surface | `rgb(34, 40, 50)` | `rgb(34, 40, 50)` (unchanged) |
-| Queue Shuffle fill | `rgba(178, 153, 153, 0.1)` danger tint | `rgba(0, 0, 0, 0)` transparent |
-| Queue Shuffle text / border | danger `rgb(241, 153, 153)` / danger tint | `rgb(178, 189, 203)` / `rgb(54, 62, 76)` |
-| Queue Shuffle text contrast on page | — | **9.43:1** |
-| Shuffle confirmation fill | solid `rgb(241, 153, 153)` danger | transparent, comic-emphasised text `rgb(156, 219, 233)` |
-| Shuffle confirmation text contrast on dialog | — | **9.68:1** |
+| Queue Shuffle fill | `rgba(0, 0, 0, 0)` transparent (`#6135`) | unchanged |
+| Queue Shuffle text / border | `rgb(178, 189, 203)` / `rgb(54, 62, 76)` (`#6135`) | unchanged |
+| Queue Shuffle text contrast on page | **9.43:1** | **9.43:1** |
+| Shuffle confirmation fill | transparent, comic-emphasised text `rgb(156, 219, 233)` (`#6135`) | unchanged |
+| Shuffle confirmation text contrast on dialog | **9.68:1** | **9.68:1** |
 | Destructive dialog Cancel at rest | panel hover token / local dialect | transparent `.action-quiet` |
 | Destructive dialog Cancel hover | — | `rgb(43, 51, 64)` (`--theme-bg-hover`) |
 | Modal close keyboard focus ring | no visible ring | `rgb(156, 219, 233)` 2px (`--theme-focus-ring`) |
-| Mobile More tray row rest / hover | resting panel fill | transparent, `rgb(43, 51, 64)` on hover |
-| Rating readout text shadow | 30px accent glow | `none` |
-| Roll halo behind die | 288–320px radial element with `blur(100px)`/`blur(120px)` | none (`halo: false`) |
-| Page heading text shadow | 20px accent glow | `none` |
+| Mobile More tray row rest / hover | transparent, `rgb(43, 51, 64)` on hover (`#6135`) | unchanged |
+| Rating readout text shadow | 30px accent glow (`styles.css` source) | `none` |
+| Roll halo behind die | none (`halo: false`, removed in `#6135`) | none |
+| Page heading text shadow | none (removed in `#6135`) | none |
 
 The full rendered measurement set is in
 `after/computed-styles.json` and `after/shared-primitives/computed-styles.json`;
@@ -115,5 +114,8 @@ checked-in copies live under `before/authenticated/` and
 
 Deployment and authenticated production verification are outside this child;
 the parent #6040 retains that acceptance. Identity Inbox fixture content was
-empty, so only its shell was verified. No owner reading, rating or queue data
-was touched.
+empty, so only its shell was verified; its item-level quiet actions are covered
+by the unit contract, not a screenshot. The rating-readout glow removal is
+verified as a computed CSS rule and a source guard; no Roll rating-view
+screenshot was captured, so rendered rating-view contrast is not claimed. No
+owner reading, rating or queue data was touched.
