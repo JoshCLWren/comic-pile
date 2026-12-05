@@ -220,3 +220,41 @@ describe('threadsApi.reactivate', () => {
     expect(client.post).toHaveBeenCalledWith('/v2/threads/3:reactivate', { issues_to_add: 2 })
   })
 })
+
+describe('threadsApi collection plumbing (#5971)', () => {
+  it('lists completed threads via v2 collection filter', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ threads: [], next_page_token: null, active_count: 0 })
+    const api = createThreadsApi(client)
+
+    await api.listCompleted('Saga', 'title', 'tok', 25)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: { collection: 'completed', search: 'Saga', sort: 'title', page_size: 25, page_token: 'tok' },
+    })
+  })
+
+  it('lists excluded threads via v2 collection filter', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ threads: [], next_page_token: null, active_count: 0 })
+    const api = createThreadsApi(client)
+
+    await api.listExcluded(undefined, 'created', null, 50)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: { collection: 'excluded', sort: 'created', page_size: 50 },
+    })
+  })
+
+  it('passes collection/order_by/days through list params', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ threads: [], next_page_token: null, active_count: 0 })
+    const api = createThreadsApi(client)
+
+    await api.list({ collection: 'stale', order_by: 'created', days: 45, page_size: 10 })
+
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: { collection: 'stale', order_by: 'created', days: 45, page_size: 10 },
+    })
+  })
+})
