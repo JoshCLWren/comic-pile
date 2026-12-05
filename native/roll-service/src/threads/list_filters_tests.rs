@@ -4,9 +4,8 @@
 //! the published OpenAPI contract of the standard filtered thread list read.
 
 use super::list_filters::{parse_collection, resolve_sort, stale_sql, ThreadCollection};
-use super::{blocked_order_expr, ThreadsApi};
+use super::blocked_order_expr;
 use serde_json::Value;
-use utoipa::OpenApi;
 
 fn document() -> Value {
     serde_json::to_value(crate::openapi::canonical_openapi()).expect("canonical OpenAPI document")
@@ -91,6 +90,9 @@ fn stale_collection_keeps_its_own_order_and_membership() {
 /// collections, the `order_by` alias of `sort`, and the stale horizon.
 #[test]
 fn thread_list_documents_filtered_reads() {
+    use super::ThreadsApi;
+    use utoipa::OpenApi;
+
     let doc = document();
     let parameters = doc["paths"]["/api/v2/threads"]["get"]["parameters"]
         .as_array()
