@@ -74,6 +74,46 @@ pub fn alias_key(
     key
 }
 
+/// Read a provider text field that may be a string, a number, or a nested
+/// `{ "name": ... }` object (`publisher` is an object in ComicVine payloads).
+fn metadata_text(metadata: &Value, keys: &[&str]) -> Option<String> {
+    for key in keys {
+        let Some(value) = metadata.get(*key) else {
+            continue;
+        };
+        let text = match value {
+            Value::String(text) => text.clone(),
+            Value::Number(number) => number.to_string(),
+            Value::Object(_) => value
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            _ => continue,
+        };
+        if !text.trim().is_empty() {
+            return Some(text);
+        }
+    }
+    None
+}
+
+/// Volume/run year from whichever shape the provider metadata carries:
+/// explicit `volume_year`, ComicVine's `start_year`, or `volume.start_year`
+/// on an issue payload.
+fn edition_year(metadata: &Value) -> Option<String> {
+    metadata_text(metadata, &["volume_year", "year", "start_year"]).or_else(|| {
+        metadata
+            .get("volume")
+            .and_then(|volume| metadata_text(volume, &["start_year", "year"]))
+    })
+}
+
+/// Publisher name, accepting both the string form and `{ "name": ... }`.
+fn edition_publisher(metadata: &Value) -> Option<String> {
+    metadata_text(metadata, &["publisher"])
+}
+
 fn row_mapping(row: &tokio_postgres::Row) -> GlobalMapping {
     GlobalMapping {
         canonical_key: row.get(0),
@@ -321,10 +361,7 @@ pub async fn register_issue(
     .await?;
     let row = tx
         .query_opt(
-            "SELECT t.title, i.issue_number, \
-                    COALESCE(ei.metadata_json ->> 'volume_year', ei.metadata_json ->> 'year', \
-                             sm.metadata_json ->> 'volume_year', sm.metadata_json ->> 'year'), \
-                    COALESCE(ei.metadata_json ->> 'publisher', sm.metadata_json ->> 'publisher') \
+            "SELECT t.title, i.issue_number, ei.metadata_json, sm.metadata_json \
              FROM issues i \
              JOIN threads t ON t.id = i.thread_id \
              JOIN external_identities ei ON ei.id = $2 \
@@ -343,26 +380,26 @@ pub async fn register_issue(
     if let Some(row) = row {
         let title: String = row.get(0);
         let number: Option<String> = row.get(1);
-        let volume_year: Option<String> = row.get(2);
-        let publisher: Option<String> = row.get(3);
+        let issue_metadata: Value = row.get(2);
+        let series_metadata: Option<Value> = row.get(3);
+        let year = edition_year(&issue_metadata)
+            .or_else(|| series_metadata.as_ref().and_then(edition_year));
+        let publisher = edition_publisher(&issue_metadata)
+            .or_else(|| series_metadata.as_ref().and_then(edition_publisher));
         // Never mint an alias from a title or issue number alone: without a
         // volume/run year and publisher, two distinct editions of the same
         // title would collapse onto one canonical identity.
-        let (Some(volume_year), Some(publisher)) = (
-            volume_year
-                .as_deref()
-                .filter(|value| !value.trim().is_empty()),
-            publisher
-                .as_deref()
-                .filter(|value| !value.trim().is_empty()),
-        ) else {
+        let (Some(volume_year), Some(publisher)) = (year, publisher) else {
             return Ok(());
         };
+        if volume_year.trim().is_empty() || publisher.trim().is_empty() {
+            return Ok(());
+        }
         let alias = alias_key(
             Scope::Issue,
             &title,
-            Some(volume_year),
-            Some(publisher),
+            Some(&volume_year),
+            Some(&publisher),
             number.as_deref(),
         );
         if !ensure_alias(tx, Scope::Issue, &alias, &canonical, provenance).await? {
@@ -418,12 +455,8 @@ pub async fn register_series(
         return Ok(());
     };
     let metadata: Value = row.get(0);
-    let volume_year = metadata
-        .get("volume_year")
-        .and_then(Value::as_str)
-        .or_else(|| metadata.get("year").and_then(Value::as_str));
-    let publisher = metadata.get("publisher").and_then(Value::as_str);
-    let (Some(volume_year), Some(publisher)) = (volume_year, publisher) else {
+    let (Some(volume_year), Some(publisher)) = (edition_year(&metadata), edition_publisher(&metadata))
+    else {
         return Ok(());
     };
     if volume_year.trim().is_empty() || publisher.trim().is_empty() {
@@ -433,8 +466,8 @@ pub async fn register_series(
     let alias = alias_key(
         Scope::Series,
         series_name,
-        Some(volume_year),
-        Some(publisher),
+        Some(&volume_year),
+        Some(&publisher),
         None,
     );
     if !ensure_alias(tx, Scope::Series, &alias, &canonical, provenance).await? {
