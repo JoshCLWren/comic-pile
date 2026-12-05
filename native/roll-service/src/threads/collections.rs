@@ -81,7 +81,7 @@ fn make_next_page_token(
 }
 
 /// Read one page of the authenticated reader's active threads.
-async fn list_active_page(
+pub(super) async fn list_active_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     search: &str,
