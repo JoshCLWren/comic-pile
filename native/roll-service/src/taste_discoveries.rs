@@ -1,36 +1,10 @@
-//! Native same-path browser-called taste discovery surface (#4853).
-//!
-//! Migrates the browser-called family in `app/api/taste.py` to the native
-//! Rust router at the identical HTTP method and path:
-//!
-//! * `GET /api/v1/taste/discoveries`
-//! * `POST /api/v1/taste/discoveries/{signal_id}/dismiss`
-//!
-//! Wire parity with Python:
-//!
-//! * `GET .../discoveries` returns the ranked, prompt-eligible signals for the
-//!   authenticated reader. It applies the canonical prompt-eligibility gates
-//!   (evidence, confidence, absolute affinity, diversity), the 14-day prompting
-//!   cooldown, the dismissal-suppression window, and the creator-role dedup.
-//!   Surfacing records `last_prompted_at` for exactly the returned signals so
-//!   the cooldown applies on the next call.
-//! * `POST .../dismiss` returns `{"dismissed": true}`. It writes only
-//!   `prompt_suppressed_until = NOW() + interval '14 days'` and `updated_at =
-//!   NOW()`; it never sets `user_verdict` or `verdict_at`. Missing or foreign
-//!   signals return 404 with the Python detail text
-//!   `Taste discovery {signal_id} not found`.
-//!
-//! Every operation is scoped to the authenticated owner and issues a bounded
-//! constant number of statements: one read for the listing plus one bounded
-//! `UPDATE ... WHERE id = ANY($1)` only when a discovery was surfaced, and one
-//! owner-scoped `UPDATE ... RETURNING` for a dismissal. There is no per-row
-//! fan-out.
-//!
-//! Python handlers remain mounted; deployed ingress in `vercel.json` shadows
-//! them after this cutover.
+//! Reader-owned Taste Bank discovery. Refresh inferred evidence from effective
+//! ratings and confirmed metadata before applying the existing prompt gates.
+//! Both API versions share the same listing and suppression behavior.
 
 #![forbid(unsafe_code)]
 
+mod inference;
 pub(crate) mod v2;
 
 use crate::{
@@ -253,6 +227,7 @@ struct RankedSignal {
     evidence_count: i32,
     distinct_thread_count: i32,
     score: f64,
+    affinity: f64,
 }
 
 /// Single owner-scoped suppression write. The 14-day window mirrors
@@ -393,6 +368,7 @@ fn ranked_signals(rows: Vec<SignalRow>, now: DateTime<Utc>) -> Vec<RankedSignal>
         .into_iter()
         .map(|signal| RankedSignal {
             score: score_signal(&signal),
+            affinity: signal.affinity.unwrap_or(0.0),
             id: signal.id,
             signal_type: signal.signal_type,
             external_key: signal.external_key,
@@ -415,6 +391,7 @@ fn ranked_signals(rows: Vec<SignalRow>, now: DateTime<Utc>) -> Vec<RankedSignal>
 
 /// Concise human-readable prompt copy for one eligible signal.
 fn build_discovery_prompt(signal: &RankedSignal) -> String {
+    let direction = if signal.affinity < 0.0 { "below" } else { "above" };
     if signal.signal_type == "creator" {
         let subject = if signal.external_key.contains(":writer:") {
             format!("comics written by {}", signal.display_name)
@@ -424,13 +401,13 @@ fn build_discovery_prompt(signal: &RankedSignal) -> String {
             format!("comics involving {}", signal.display_name)
         };
         return format!(
-            "You've rated {subject} well above your usual baseline across {} reads. \
+            "You've rated {subject} well {direction} your usual baseline across {} reads. \
              Is {} generally a draw for you?",
             signal.evidence_count, signal.display_name
         );
     }
     format!(
-        "You've rated {} issues well above your usual baseline across {} reads. \
+        "You've rated {} issues well {direction} your usual baseline across {} reads. \
          Do you generally enjoy {}?",
         signal.display_name, signal.evidence_count, signal.display_name
     )
@@ -445,9 +422,17 @@ pub async fn list_taste_discoveries(
     let limit = parse_limit(extract_last_limit(raw_query.0.as_deref()))?;
     let user = auth::authenticate_claims(&state, &claims).await?;
 
+    let mut connection = db::checkout(&state).await?;
+    let tx = connection.transaction().await.map_err(db::query_error)?;
+    // Serialize refresh, selection and cooldown for this reader.
+    tx.query_one("SELECT pg_advisory_xact_lock(6273, $1)", &[&user.id()])
+        .await
+        .map_err(db::query_error)?;
     let now = Utc::now();
-    let connection = db::checkout(&state).await?;
-    let rows = connection
+    tx.execute(inference::REFRESH_SQL, &[&user.id()])
+        .await
+        .map_err(db::query_error)?;
+    let rows = tx
         .query(DISCOVERY_LIST_SQL, &[&user.id()])
         .await
         .map_err(db::query_error)?;
@@ -476,11 +461,12 @@ pub async fn list_taste_discoveries(
 
     if !selected.is_empty() {
         let ids: Vec<i32> = selected.iter().map(|signal| signal.id).collect();
-        connection
-            .execute(MARK_PROMPTED_SQL, &[&ids])
+        tx.execute(MARK_PROMPTED_SQL, &[&ids])
             .await
             .map_err(db::query_error)?;
     }
+
+    tx.commit().await.map_err(db::query_error)?;
 
     let discoveries = selected
         .iter()
@@ -703,6 +689,7 @@ mod tests {
             evidence_count: 5,
             distinct_thread_count: 3,
             score: 1.0,
+            affinity: 0.8,
         };
         assert_eq!(
             build_discovery_prompt(&ranked),
@@ -720,6 +707,7 @@ mod tests {
             evidence_count: 5,
             distinct_thread_count: 3,
             score: 1.0,
+            affinity: 0.8,
         };
         assert!(build_discovery_prompt(&ranked).contains("art by Jim Lee"));
     }
@@ -734,6 +722,7 @@ mod tests {
             evidence_count: 6,
             distinct_thread_count: 3,
             score: 1.0,
+            affinity: 0.8,
         };
         assert_eq!(
             build_discovery_prompt(&ranked),
