@@ -379,7 +379,7 @@ async fn query_stale_page(
     let row = match connection.query_opt(&sql, &bindings).await {
         Ok(row) => row,
         Err(error) => {
-            eprintln!("STALE RAW SQL ERROR: {error}\nSQL: {sql}");
+            eprintln!("STALE RAW SQL ERROR: {error:?}\nSQL: {sql}");
             return Err(ApiError::Internal("Internal Server Error".to_string()));
         }
     }
