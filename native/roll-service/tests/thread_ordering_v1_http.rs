@@ -209,6 +209,8 @@ async fn every_operation_requires_authentication() {
         ("GET", "/api/v1/threads/1/connected"),
         ("GET", "/api/v1/threads/1/dependency-order-check"),
         ("GET", "/api/v2/threads/1/readingOrders"),
+        ("GET", "/api/v2/threads/1/eligibility"),
+        ("POST", "/api/v2/threads:explainEligibility"),
     ] {
         let (status, body) = send(
             &state,
@@ -2454,4 +2456,132 @@ async fn bootstrap_active_thread_exposes_authored_alias_and_confirmed_provider_n
     assert_eq!(active["issue_number"].as_str(), Some("3"));
     assert_eq!(active["issue_number_alias"].as_str(), Some("100"));
     assert_eq!(active["provider_issue_number"].as_str(), Some("101"));
+}
+
+#[tokio::test]
+async fn v2_eligibility_returns_canonical_blocked_state_for_owned_thread() {
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-elig").await;
+    let (token2, csrf2, user2) = register_extra_user(&state, "tord-v2-elig2").await;
+    let conn = state.pool.get().await.unwrap();
+    let blocked = thread(&conn, user_id, "Blocked Series").await;
+    let blocker = thread(&conn, user_id, "Blocker Series").await;
+    let blocked_issue = issue(&conn, blocked, "5", 1, "unread").await;
+    let blocker_issue = issue(&conn, blocker, "12", 1, "unread").await;
+    frontier(&conn, blocked, blocked_issue).await;
+    frontier(&conn, blocker, blocker_issue).await;
+    dependency(&conn, blocker_issue, blocked_issue, None).await;
+    let foreign = thread(&conn, user2, "Foreign Series").await;
+
+    let (status, body) = send(
+        &state,
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        body,
+        json!({
+            "is_blocked": true,
+            "blocking_reasons": ["Reader prerequisite: waiting on Blocker Series #12"],
+            "blocking_dependencies": [{
+                "thread_id": blocker,
+                "thread_title": "Blocker Series",
+                "issue_number": "12",
+                "label": "Reader prerequisite: waiting on Blocker Series #12",
+                "issue_id": blocker_issue
+            }]
+        })
+    );
+
+    for id in [999_999, foreign] {
+        let (status, body) = send(
+            &state,
+            get(&format!("/api/v2/threads/{id}/eligibility"), &token, &csrf),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+        assert_eq!(body["detail"], format!("Thread {id} not found"));
+    }
+
+    let (status, _) = send(
+        &state,
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
+            &token2,
+            &csrf2,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-batch").await;
+    let (_token2, _csrf2, user2) = register_extra_user(&state, "tord-v2-batch2").await;
+    let conn = state.pool.get().await.unwrap();
+    let a = thread(&conn, user_id, "Alpha").await;
+    let b = thread(&conn, user_id, "Beta").await;
+    let healthy = thread(&conn, user_id, "Healthy").await;
+    let a1 = issue(&conn, a, "1", 1, "unread").await;
+    let a2 = issue(&conn, a, "2", 2, "unread").await;
+    let b1 = issue(&conn, b, "1", 1, "unread").await;
+    let h1 = issue(&conn, healthy, "1", 1, "unread").await;
+    frontier(&conn, a, a1).await;
+    frontier(&conn, b, b1).await;
+    frontier(&conn, healthy, h1).await;
+    dependency(&conn, a2, b1, None).await;
+    dependency(&conn, b1, a1, None).await;
+    let foreign = thread(&conn, user2, "Foreign").await;
+
+    let path = "/api/v2/threads:explainEligibility";
+    let request = json!({"thread_ids": [b, a, b, foreign, 999_999]});
+    let response = router(state.clone())
+        .oneshot(post(path, &token, &csrf, Some(request.clone())))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    let body: Value = serde_json::from_str(&text).unwrap();
+    let threads = body["threads"].as_object().unwrap();
+    assert!(threads.contains_key(&b.to_string()));
+    assert!(threads.contains_key(&a.to_string()));
+    assert!(!threads.contains_key(&foreign.to_string()));
+    assert!(!threads.contains_key("999999"));
+    assert_eq!(threads.len(), 2, "{text}");
+    let keys: Vec<String> = threads.keys().cloned().collect();
+    assert_eq!(keys, vec![b.to_string(), a.to_string()], "{text}");
+    assert_eq!(body["threads"][a.to_string()]["is_blocked"], true, "{text}");
+    assert_eq!(
+        body["threads"][a.to_string()]["blocking_reasons"],
+        json!([
+            "Reading constraint cycle: waiting on Series A #1",
+            "Reading constraint cycle: waiting on Series A #2"
+        ]),
+        "{text}"
+    );
+    assert_eq!(body["threads"][b.to_string()]["is_blocked"], true, "{text}");
+
+    let (status, body) = send(
+        &state,
+        post(path, &token, &csrf, Some(json!({"thread_ids": [healthy]}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["threads"][healthy.to_string()]["is_blocked"], false);
+
+    for payload in [
+        json!({"thread_ids": []}),
+        json!({}),
+        json!({"thread_ids": ["x"]}),
+        json!({"thread_ids": (1..=501).collect::<Vec<i32>>()}),
+    ] {
+        let (status, body) = send(&state, post(path, &token, &csrf, Some(payload))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+    }
 }
