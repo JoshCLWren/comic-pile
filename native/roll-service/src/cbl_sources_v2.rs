@@ -18,11 +18,6 @@ pub mod openapi;
 #[cfg(test)]
 mod tests;
 
-pub use compare::{
-    compare_cbl_sources, compare_cbl_sources_documentation, get_reading_list_cbl_candidates,
-    get_reading_list_cbl_candidates_documentation,
-};
-
 use axum::{
     extract::{Path, Query, State},
     Json,

@@ -6,8 +6,8 @@
         crate::cbl_sources_v2::list_cbl_sources_documentation,
         crate::cbl_sources_v2::get_cbl_source_documentation,
         crate::cbl_sources_v2::list_cbl_occurrences_documentation,
-        crate::cbl_sources_v2::compare_cbl_sources_documentation,
-        crate::cbl_sources_v2::get_reading_list_cbl_candidates_documentation,
+        crate::cbl_sources_v2::compare::compare_cbl_sources_documentation,
+        crate::cbl_sources_v2::compare::get_reading_list_cbl_candidates_documentation,
     ),
     components(schemas(
         crate::cbl_sources_v2::ListCblSourcesResponse,
