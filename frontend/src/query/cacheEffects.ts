@@ -1241,44 +1241,20 @@ export async function invalidateRollBootstrap(client: QueryClient): Promise<void
  * TanStack Query refetches invalidated active queries — callers must not also
  * call `refetch()` for a key this helper already refreshes.
  */
-export async function invalidateAfterTagMutation(
-  client: QueryClient,
-): Promise<void> {
+/** Refresh Roll reads after the persistent tag constraint changes (#5962). */
+export async function invalidateAfterRollTagFilterUpdate(client: QueryClient): Promise<void> {
   await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.tags.all }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
     client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
-    // A tag assignment can change the effective result of an active persistent
-    // Roll constraint, so the canonical pool reads must refresh too.
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }
 
-/**
- * Refresh every Roll read after the reader changes the persistent tag
- * constraint (#5962). The constraint narrows the canonical eligible pool, so
- * bootstrap, the scoped eligible ids and the visible card batch can all change
- * without any die, snooze or Queue write.
- */
-export async function invalidateAfterRollTagFilterUpdate(
-  client: QueryClient,
-): Promise<void> {
+export async function invalidateAfterTagMutation(client: QueryClient): Promise<void> {
   await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
-    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.tags.all }),
+    invalidateAfterRollTagFilterUpdate(client),
   ])
 }
 

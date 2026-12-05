@@ -991,12 +991,7 @@ pub async fn bootstrap_v2(
     let filtered = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers(&conn, user.id(), &candidates).await?;
     let excluded = crate::roll_pool::browser_snoozes(&headers);
     let eligible = crate::roll_pool::offer_frontiers(&filtered.frontiers, &excluded, current_die);
-    let pool_reason = crate::reading_constraints::filtered_pool_reason(
-        validated.inputs(),
-        &candidates,
-        &filtered.frontiers,
-        filtered.filters_active,
-    );
+    let pool_reason = crate::reading_constraints::filtered_pool_reason(validated.inputs(), &candidates, &filtered.frontiers, filtered.filters_active);
     let ids: Vec<i32> = eligible.iter().map(|item| item.issue_id).collect();
 
     let snoozed = browser_snooze_ids(&excluded);
