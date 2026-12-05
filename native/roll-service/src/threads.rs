@@ -1343,7 +1343,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     tag = "threads",
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
-        ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("sort" = Option<String>, Query, description = "position, title, or created; orders active, completed and excluded (collection=stale always reads oldest activity first)"),
         ("order_by" = Option<String>, Query, description = "Alias of sort (legacy name)"),
         ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days for collection=stale (default 30)"),
