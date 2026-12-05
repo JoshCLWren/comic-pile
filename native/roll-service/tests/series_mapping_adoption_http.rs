@@ -50,11 +50,9 @@ fn unique_suffix() -> u128 {
 }
 
 async fn setup(thread_title: &str) -> Ctx {
-    let state = Arc::new(
-        test_support::test_state(1)
-            .await
-            .expect("disposable PostgreSQL required"),
-    );
+    let state = test_support::test_state(1)
+        .await
+        .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("adoption-map-{}-{}", std::process::id(), unique_suffix());
     let (token, csrf, user_id) = register_user(&state, &username).await;
@@ -153,7 +151,7 @@ async fn seed_adoption_series(state: &Arc<AppState>, user_id: i32, title: &str) 
 
 /// The provider volume and its issue roster, the shape `catalog_volume_roster`
 /// returns to the plan builder.
-fn volume_fixture(external_id: &str, name: &str, first_provider_id: i64) -> Value {
+fn volume_fixture(external_id: &str, name: &str) -> Value {
     json!({
         "id": external_id,
         "name": name,
@@ -244,7 +242,7 @@ async fn adoption_titled_series_maps_to_its_real_comicvine_volume() {
     let volume = "4050-6259-cosmic-odyssey";
     test_support::install_test_volume_roster(
         volume,
-        volume_fixture(volume, VOLUME_NAME, 501_000),
+        volume_fixture(volume, VOLUME_NAME),
         roster_fixture(volume, 501_000),
     );
 
@@ -260,7 +258,11 @@ async fn adoption_titled_series_maps_to_its_real_comicvine_volume() {
         body["preview_token"].is_string(),
         "an available scope must issue a token: {body}"
     );
-    assert_eq!(body["counts"]["safe_exact_match"], json!(ISSUE_COUNT), "{body}");
+    assert_eq!(
+        body["counts"]["safe_exact_match"],
+        json!(ISSUE_COUNT),
+        "{body}"
+    );
     assert_eq!(body["rows"].as_array().map(Vec::len), Some(4), "{body}");
     assert!(
         body["rows"]
@@ -283,7 +285,7 @@ async fn repeated_adoption_title_maps_to_its_real_comicvine_volume() {
     let volume = "4050-6259-cosmic-odyssey-run-2";
     test_support::install_test_volume_roster(
         volume,
-        volume_fixture(volume, VOLUME_NAME, 502_000),
+        volume_fixture(volume, VOLUME_NAME),
         roster_fixture(volume, 502_000),
     );
 
@@ -307,7 +309,7 @@ async fn unrelated_volume_is_still_refused_for_an_adoption_titled_series() {
     let volume = "4050-6259-unrelated";
     test_support::install_test_volume_roster(
         volume,
-        volume_fixture(volume, "An Unrelated Comic", 503_000),
+        volume_fixture(volume, "An Unrelated Comic"),
         roster_fixture(volume, 503_000),
     );
 
@@ -330,10 +332,7 @@ async fn adoption_thread_id(ctx: &Ctx) -> i32 {
         .get()
         .await
         .unwrap()
-        .query_one(
-            "SELECT id FROM threads WHERE user_id = $1",
-            &[&ctx.user_id],
-        )
+        .query_one("SELECT id FROM threads WHERE user_id = $1", &[&ctx.user_id])
         .await
         .unwrap()
         .get(0)
@@ -358,11 +357,7 @@ async fn assert_no_mapping_writes(ctx: &Ctx) {
             "commit receipts",
         ),
     ] {
-        let count: i64 = connection
-            .query_one(sql, &[])
-            .await
-            .unwrap()
-            .get(0);
+        let count: i64 = connection.query_one(sql, &[]).await.unwrap().get(0);
         assert_eq!(count, 0, "{label} must stay empty after a preview");
     }
 }
