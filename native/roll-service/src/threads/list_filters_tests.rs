@@ -90,9 +90,6 @@ fn stale_collection_keeps_its_own_order_and_membership() {
 /// collections, the `order_by` alias of `sort`, and the stale horizon.
 #[test]
 fn thread_list_documents_filtered_reads() {
-    use super::ThreadsApi;
-    use utoipa::OpenApi;
-
     let doc = document();
     let parameters = doc["paths"]["/api/v2/threads"]["get"]["parameters"]
         .as_array()
