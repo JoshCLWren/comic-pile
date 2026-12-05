@@ -36,4 +36,17 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/{thread_id}",
             delete(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+        // #5713: comparison and Reading List candidate discovery are v2-only.
+        // The POST tombstone is required because the still-owned
+        // GET /api/v1/issue-identity/cbl-sources/{list_id} would otherwise
+        // answer 405 for the retired method. The GET tombstone keeps the
+        // candidate path an explicit 404 on both routers.
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
 }

@@ -18,6 +18,16 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblOccurrences",
             get(cbl_sources_v2::list_cbl_occurrences),
         )
+        // #5713: AIP-136 stateless bulk ranking on the same collection.
+        .route(
+            "/api/v2/cblSources:compare",
+            post(cbl_sources_v2::compare_cbl_sources),
+        )
+        // #5713: AIP-132 bounded candidate collection for an owned list.
+        .route(
+            "/api/v2/readingLists/{list_id}/cblCandidates",
+            get(cbl_sources_v2::get_reading_list_cbl_candidates),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -32,4 +42,12 @@ where
             get(native_dispatch.clone()),
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
+        .route(
+            "/api/v2/cblSources:compare",
+            post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/readingLists/{list_id}/cblCandidates",
+            get(native_dispatch.clone()),
+        )
 }

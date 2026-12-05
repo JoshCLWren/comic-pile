@@ -243,7 +243,18 @@ fn app() -> Router {
         // ingress to the Rust JSON 404 as well as the inner router.
         .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
-        .route("/api/v1/threads/{thread_id}", delete(native_not_found));
+        .route("/api/v1/threads/{thread_id}", delete(native_not_found))
+        // #5713: comparison and Reading List candidate discovery are v2-only.
+        // The POST pin prevents the still-owned cbl-sources detail route from
+        // answering 405; both paths must terminate in the Rust JSON 404.
+        .route(
+            "/api/v1/issue-identity/cbl-sources/compare",
+            post(native_not_found),
+        )
+        .route(
+            "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
+            get(native_not_found),
+        );
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)
         .layer(axum::middleware::from_fn(
