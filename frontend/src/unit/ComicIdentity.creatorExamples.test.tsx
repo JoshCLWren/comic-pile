@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { comicVineApi } from '../services/api-comicvine'
@@ -260,7 +260,9 @@ describe('ComicIdentity on-demand creator examples and collaboration (issue #599
     expect(await screen.findByText('No qualifying shared rating history for this pairing yet.')).toBeInTheDocument()
     expect(screen.queryByText('Writer One + Artist Two')).not.toBeInTheDocument()
     // The primary workflow stays usable while collaboration has no sample.
-    expect(screen.getByText('1 rated')).toBeInTheDocument()
+    const writerRow = screen.getAllByTestId('creator-row').find((row) => row.textContent?.includes('Writer One'))
+    expect(writerRow).toBeTruthy()
+    expect(within(writerRow!).getByText('1 rated')).toBeInTheDocument()
   })
 
   it('keeps creator names usable when the example expansion request fails', async () => {
@@ -278,7 +280,8 @@ describe('ComicIdentity on-demand creator examples and collaboration (issue #599
     await user.click(screen.getByRole('button', { name: 'Show other comics rated by Top Rated' }))
 
     await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:800', { limit: 1 }))
-    expect(await screen.findByText('Could not load examples.')).toBeInTheDocument()
+    // TanStack retries the failed example fetch before surfacing the error state.
+    expect(await screen.findByText('Could not load examples.', {}, { timeout: 15000 })).toBeInTheDocument()
     // Summary metrics and the primary workflow remain intact.
     expect(screen.getByLabelText(/Average rating 4\.5 out of 5 from 4 ratings/)).toBeInTheDocument()
   })
