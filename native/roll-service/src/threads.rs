@@ -1152,7 +1152,7 @@ ranked AS (
     FROM threads t
     JOIN me ON t.user_id = me.user_id
     WHERE t.status = '{status}'
-      {queue_membership}
+      {ranked_membership}
 ),
 page AS (
     SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
@@ -1167,11 +1167,11 @@ page AS (
            (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id) AS next_issue_number
     FROM threads t
     JOIN me ON t.user_id = me.user_id
-    JOIN ranked r ON r.id = t.id
+    LEFT JOIN ranked r ON r.id = t.id
     WHERE t.status = '{status}'
       AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
       {cursor}
-      {queue_membership}
+      {page_membership}
       {page_predicate}
     ORDER BY page_ord
     LIMIT $5
@@ -1266,7 +1266,7 @@ SELECT json_build_object(
             'id', p.id,
             'title', p.title,
             'issues_remaining', p.issues_remaining,
-            'queue_position', p.display_position,
+            'queue_position', {queue_position_expr},
             'stored_position', p.queue_position,
             'status', p.status,
             'last_activity_at', {activity_timestamp},
