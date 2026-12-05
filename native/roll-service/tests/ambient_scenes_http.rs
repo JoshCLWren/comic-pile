@@ -147,16 +147,16 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
         conn.execute(
             "INSERT INTO events (user_id, type, issue_id, rating, timestamp)
              VALUES ($1, 'rate', $2::int4, $3, NOW())",
-            &[&user_id, &issue_id, &rating],
+            &[&user_id, &(issue_id as i32), &rating],
         )
         .await
         .unwrap();
 
         let ext_id: i64 = conn
             .query_one(
-                "INSERT INTO external_identities (provider, provider_series_external_id, provider_issue_external_id, provider_series_title, provider_issue_number, metadata_json)
-                 VALUES ('comicvine', '100', $1, 'Saga', $2, $3::jsonb) RETURNING id::bigint",
-                &[&format!("cv-{n}"), &n, &json!({
+                "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+                 VALUES ('comicvine', 'issue', $1, ($2::text)::json, NOW(), NOW()) RETURNING id::bigint",
+                &[&format!("cv-{n}"), &json!({
                     "primary_image": format!("https://comicvine.gamespot.com/a/uploads/original/0/1/{n}.jpg"),
                     "creator_credits": [{"creator_name": "Brian K Vaughan", "creator_id": 77, "roles": ["writer"]}]
                 }).to_string()],
@@ -166,7 +166,7 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
             .get(0);
         conn.execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence_score)
-             VALUES ($1, $2, 'confirmed', 1.0)",
+             VALUES ($1::int4, $2::int4, 'confirmed', 1.0)",
             &[&issue_id, &ext_id],
         )
         .await
@@ -185,8 +185,8 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
         .get(0);
     let ext_unread: i64 = conn
         .query_one(
-            "INSERT INTO external_identities (provider, provider_series_external_id, provider_issue_external_id, provider_series_title, provider_issue_number, metadata_json)
-             VALUES ('comicvine', '100', 'cv-3', 'Saga', '3', $1::jsonb) RETURNING id::bigint",
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES ('comicvine', 'issue', 'cv-3', ($1::text)::json, NOW(), NOW()) RETURNING id::bigint",
             &[&json!({"primary_image": "https://comicvine.gamespot.com/a/uploads/original/0/1/3.jpg"}).to_string()],
         )
         .await
@@ -194,7 +194,7 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence_score)
-         VALUES ($1, $2, 'confirmed', 1.0)",
+         VALUES ($1::int4, $2::int4, 'confirmed', 1.0)",
         &[&unread_issue_id, &ext_unread],
     )
     .await
