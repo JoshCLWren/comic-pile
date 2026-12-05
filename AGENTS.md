@@ -1,58 +1,144 @@
 # AGENTS.md
 
-Guidelines for AI agents working in this codebase.
+Guidelines for AI agents. Mechanical rules live in executable checks; run them
+instead of reading about them. Keep this file to dispatch rules and judgment
+calls that no check can make.
 
-## Rust-cutover backlog freeze (owner direction, 2026-11-15)
+## Operating rules
 
-Agents and autonomous factories may work existing issues, PRs and approved objectives, but must **not create GitHub issues or sub-issues or split work into new tickets** without an explicit interactive owner instruction. Record out-of-scope discoveries in the existing issue/PR handoff instead. See [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md) for the canonical scope and deployment-recovery exception. A failing main CI check is not a new issue.
+- **High ownership.** If you find a bug, fix it. Never label a failure
+  "pre-existing" and move on. Add a regression test.
+- **Never skip, disable, or weaken tests.** Fix the test or the code. Never
+  bypass hooks (`--no-verify`) or suppress lints.
+- **PR feedback is done only when pushed.** Edit → verify → commit → push.
+- **Do not create GitHub issues, sub-issues, or split work into new tickets**
+  without an explicit interactive owner instruction. Record out-of-scope
+  discoveries in the existing issue/PR handoff. A failing `main` check is not a
+  new issue.
+- **Do not use CI as a local debugger.** Reproduce and fix locally first.
+- Open PRs ready for review; draft only when the user asks.
 
-**Factory workers:** before working an assigned issue or PR, read `docs/ISSUE_EXECUTION_PROTOCOL.md`, `docs/AUTONOMOUS_FACTORY_POLICY.md`, `docs/CHATGPT_FACTORY_PROMPT.md` and `docs/FACTORY_GITHUB_VISIBILITY.md`, and follow the product-first factory policy they define.
+## Read before you start
 
-## Engineering objective completion
+| Work | Read |
+| --- | --- |
+| Any issue or PR | `docs/ISSUE_EXECUTION_PROTOCOL.md` |
+| Factory / autonomous delivery | [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md), [docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md), `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
+| Frontend visual change | `docs/FRONTEND_VISUAL_GRAMMAR.md` (mandatory) |
+| Rust review rules | `.greptile/config.json` |
+| Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
 
-For Comic Pile local factory delivery in Codex, use
-[the Codex Crouton adapter](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/crouton-factory-codex/SKILL.md).
-Carry authorized work through CI repair, actual independent review (including
-the live-model OpenCode ACP lane), gated merge, deployment and
-real acceptance. Start eligible local reviewers instead of waiting for scheduled
-pickup and record actual identity and exact-head evidence. Read only ACP
-checkpoints/model-selection metadata and final reports/verdicts, never full logs
-or transcripts. See [the executable review path](https://github.com/JoshCLWren/rotisserie/blob/main/factory/docs/LOCAL_FACTORY_REVIEW.md).
-Existing authorization, leases, independent review and exact-head CI gates remain;
-remote factory WIP/backpressure limits do not block locals.
+Factory code, tests and skills live in Rotisserie. This repository keeps only
+`.rotisserie/config.toml`, installed workflows and `.github/` state; never add
+factory scripts here. Local sessions get them from Rotisserie's overlay.
 
-Follow [`docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md`](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md) for original user intent, reviewable PR boundaries, rollout decisions, deployment proof, and continuation handoffs. The owner's requested behavior, not a self-authored partial issue or PR, defines completion. Keep all existing security, ownership, CI, review, and deployment gates.
+## Verify before push
 
+`python3 scripts/agent_check.py` selects and runs the gates for the files you
+changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
-## Historical context: Roll bootstrap consolidation
+- Python: `ruff check .` and `ty check --error-on-warning` with **no path
+  arguments**, then `bash scripts/lint.sh`.
+- Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
+- Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
+- Tests: run only the files or cases covering the change. Do not run bare
+  `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
+- Re-run after every later edit; a green run is stale as soon as sources change.
 
-The 2026-10-29 language-only cutover instructions are retained as history, not
-active work. The old public `GET /api/v1/roll/bootstrap` and
-`GET /api/roll/bootstrap` operations are retired. The current interim contract is
-`GET /api/v2/roll/bootstrap`, implemented in native Rust and consumed by the
-normal Roll and protected-recovery clients. There is no Python bootstrap handler,
-read model, enrichment hop or parity oracle.
+Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
 
-The current owner contract in #4335 retires Bootstrap entirely after every real
-consumer moves to scoped resources. #4350 owns caller migration and #4299 owns
-server deletion; both remain open. Preserve the current UI behavior while those
-issues are worked, and do not reintroduce v1 callers or interpret this historical
-exception as permission to add another aggregate endpoint.
+## Code contracts
 
-## MANDATORY: API version is not an implementation language (Rust cutover #4335)
+These are enforced by the listed check; read the failure message instead of
+duplicating the rule here.
 
-The `v1`, `v2`, etc. segments in public HTTP paths refer **only to API contract versions**, not Python, Rust, a new server, or a migration phase. Both Python and Rust can implement any API version. Never describe an operation as "Python v1" or "Rust v2" without explicitly distinguishing the exact path from its **observed/current** runtime.
+| Contract | Check |
+| --- | --- |
+| Source files ≤ 500 lines (ratchet; caps are bot-owned) | `python3 scripts/check_file_size.py` |
+| Every native route module has a DB-backed HTTP test | `node scripts/check_native_route_db_tests.mjs` |
+| Route PRs edit only `docs/api/route-fragments/*.json` | `python3 scripts/check_route_fragment_guard.py` |
+| Generated API artifacts are never committed | `node scripts/generate_api_artifacts.mjs` (gitignored) |
+| Docs links, anchors, stale runtime claims, root sprawl | `python3 scripts/check_markdown_docs.py`, `node scripts/check_doc_code_paths.mjs` |
+| No ad-hoc overlays; dialogs/menus use approved primitives | `frontend/src/unit/OverlayConformance.test.tsx` |
+| Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
+| Agent-instruction size and duplication | `python3 scripts/check_agent_context.py` |
 
-**A Rust cutover replaces the implementation behind the same HTTP method, URL and aliases.** First trace the live frontend/background/recovery callers to that precise path, its existing handler, its generated OpenAPI operation and its actual PostgreSQL statements and transaction behavior. Keep the client's URL and wire contract unchanged; never redirect `/api/v1/...` to `/api/v2/...` as a shortcut to reach Rust. Changing API versions is a separate, deliberate API change, not a language replacement.
+Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
+`docs/api/route-fragments/vercel-rewrites.json`, and the generated block below)
+are bot-owned and regenerated post-merge. Do not hand-edit them.
 
-Before changing an operation, trace the exact HTTP method and path, its current
-ingress destination and observed runtime, generated contract, real callers, and
-PostgreSQL/transaction behavior. Keep the URL and wire contract unchanged unless
-a separate API-version decision explicitly changes them. Verify same-path
-behavior with focused tests and, for a deployed runtime change, a successful
-real authenticated production request. Do not infer runtime from a URL version
-or claim migration from an unused parallel endpoint. Coordinate with active
-factory claims and do not bundle unrelated API refactors.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
+publish after merge from the release ledger; a publication delay never blocks an
+implementation PR.
+
+## API version is not implementation language
+
+`v1` / `v2` in a path is a contract version, not a runtime. Before changing an
+operation, trace its exact method and path, current ingress, generated contract,
+real callers, and SQL/transaction behavior. A Rust cutover keeps the same URL and
+wire contract. Never redirect `/api/v1/...` to `/api/v2/...` as a shortcut.
+Verify same-path behavior with focused tests and, for a deployed change, a real
+authenticated production request.
+
+## Backend judgment rules
+
+Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
+`native/roll-service`. Do not recreate `app/`, `comic_pile/` or `alembic/`.
+
+- Handlers validate, authorize and delegate; domain modules own rules and
+  transactions; SQL stays behind shared helpers in `native/roll-service/src/db.rs`.
+- Read PostgreSQL `int4` as `i32` (or `::bigint` in SQL); never `row.get::<i64>`
+  on an `int4` column.
+- Bound request-supplied counts and ranges; use checked arithmetic before
+  allocating, looping or inserting.
+- Take the per-reader queue advisory lock before thread/issue row locks.
+- No SQL in loops over rows. Prefer set-based joins/CTEs and `= ANY($1)`.
+- Ownership failures return `404`, not another account's resource existence.
+- New or changed writers need a concurrent DB test against sibling writers.
+- Durable reading history is `ReadingSession`, never `Session`; see
+  [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
+
+Do not require numeric per-route SQL budgets or `pg_stat_statements` proof; that
+program is canceled. Profile a demonstrated slow query and add a focused test.
+
+## Frontend judgment rules
+
+- Server state uses TanStack Query. `frontend/src/query/` is the canonical source
+  of truth for keys, the shared client and cache effects; follow those files
+  rather than inventing local fetch hooks.
+- Any layout, styling, dialog, sticky-chrome, icon or theme change must satisfy
+  `docs/FRONTEND_VISUAL_GRAMMAR.md`.
+- Adding an `App.tsx` route requires classification in `src/seo/routeSeo.ts`,
+  `public/robots.txt`, and the SEO tests.
+
+## Commands
+
+```bash
+make dev                 # native API :8010 + Vite :5173
+make migrate             # Rust refinery runner
+make docker-test-up      # PostgreSQL test topology (:5437; app :8000)
+cargo test -p comicpile-roll-service <filter>
+cd frontend && pnpm exec vitest run <file>
+cd frontend && pnpm exec playwright test <spec> --project=chromium
+```
+
+Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
+is the required target; Firefox/WebKit are optional diagnostics. The regression
+lane is governed by the `e2e-chromium-regression` skill and
+`docs/e2e-behavior-inventory.yaml`.
+
+DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
+production or a shared database. Migrations are append-only files under
+`native/migrate/migrations/`.
+
+## Git and factory
+
+Branch from `main`; imperative, component-scoped commit messages. Apply the
+factory label state machine in `docs/AUTONOMOUS_FACTORY_POLICY.md` automatically
+and leave exactly one next-action owner label. Never wait for the user to request
+routine label corrections.
+
+## Deployed route summary
 
 <!-- route-burndown:begin (generated by scripts/generate_route_burndown.mjs, issue #4739) -->
 
@@ -63,9 +149,9 @@ factory claims and do not bundle unrelated API refactors.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 183 (183 native-rust + 0 python-fastapi).
+- Live v2 operations: 184 (184 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
-- Full Python-handler surface: 15 operations (v1 15 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
+- Full Python-handler surface: 12 operations (v1 12 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
 - Full-surface inventory (v2 + v1 + unversioned + catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
 - Full caller lists and ingress destinations: see `docs/api/v2-route-inventory.json` (authoritative).
@@ -101,6 +187,7 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5710 (5): `GET /api/v2/readingOrderGroups -> native-rust`; `POST /api/v2/readingOrderGroups -> native-rust`; `DELETE /api/v2/readingOrderGroups/{group_id} -> native-rust`; `GET /api/v2/readingOrderGroups/{group_id} -> native-rust`; `PATCH /api/v2/readingOrderGroups/{group_id} -> native-rust`
 - #5715 (2): `POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection -> native-rust`; `GET /api/v2/threads/{thread_id}/readingOrders -> native-rust`
 - #5716 (1): `POST /api/v2/seriesMappings:preview -> native-rust`
+- #5718 (1): `POST /api/v2/bugReports -> native-rust`
 - #5932 (1): `POST /api/v2/threads/{thread_id}:reactivate -> native-rust`
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
 - #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
@@ -108,556 +195,3 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5978 (2): `GET /api/v2/threads/{thread_id}/dependencies -> native-rust`; `GET /api/v2/threads/{thread_id}/issueDependencies -> native-rust`
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
 <!-- route-burndown:end -->
-
-### Route registration is per family (no shared registry)
-
-Routes are registered in `native/roll-service/src/routes/<family>.rs`: `mount` adds the inner-router routes and `ingress` adds the matching Vercel ingress allowlist routes (each dispatched to `native_dispatch`). Adding or changing a route edits only that family's file (plus the handler module and the route fragment). `native/roll-service/src/routes/mod.rs` gains a line only for a brand-new family; `lib.rs` keeps just the layers/fallbacks, and `api/native_api.rs` keeps only health/metrics/demo, the retired-alias 404 pins and the custom-method wildcard. Do not re-grow a central chain. The census, guards and inventories read these files through `scripts/route_sources.mjs`. The v1 retirement allowlist is derived in memory by `scripts/generate_live_route_census.mjs` and is never committed: a new v1 route or first-party v1 call fails CI unless `docs/api/v1-route-dispositions.json` names a specific owner issue.
-
-### Route generation ownership (bot-owned)
-
-Route PRs must touch only `docs/api/route-fragments/*.json` source fragments (excluding `docs/api/route-fragments/vercel-rewrites.json`). Never hand-edit `vercel.json`, `docs/api/v2-route-inventory.json`, the `<!-- route-burndown -->` section above, or `docs/api/route-fragments/vercel-rewrites.json`. Those files are bot-owned and regenerated post-merge by `.github/workflows/regenerate-routes.yml` (runs `node scripts/generate_route_burndown.mjs` then `node scripts/generate_vercel_routes.mjs`, then the burndown generator again so burndown enrichment is preserved; both `--check` gates must pass). `vercel.json` stays on `main` for Vercel deploy (do not gitignore it); the previous `main` truth remains valid until the bot lands.
-
-### Generated API artifacts (never committed)
-
-`native/contracts/v2-runtime.openapi.json`, `native/contracts/same-path-runtime.openapi.json`, `native/contracts/threads-v2.openapi.json` and everything under `frontend/src/generated/` (`openapi.json`, `openapi.ts`, `frontend/src/generated/nativeV2Client.ts`) are gitignored build outputs. Parallel PRs must not share generated files (owner rule), so never `git add -f` them and never hand-edit them. `node scripts/generate_api_artifacts.mjs` produces them (Rust examples, then the Node schema/types/client generators); the frontend `pre*` pnpm hooks run it automatically. CI's `rust-ingress` job generates them (a failing generator fails the build), uploads them with the resolved ingress, and the frontend typecheck, tests, UI audit and Docker image consume that artifact; production deploy generates them before `vercel deploy`. A Rust DTO/route PR therefore changes only Rust source and fragments.
-
-## Source file size limit (500 lines, ratcheting)
-
-Source files (`.rs .ts .tsx .js .mjs .py .sql .css`) must stay at or under 500 lines. `scripts/check_file_size.py` enforces it in CI (`File Size Ratchet`, part of CI Summary) and in `scripts/lint.sh` (pre-commit and pre-push).
-
-- A new file over 500 lines fails. Split it by responsibility instead.
-- Files that already exceeded 500 lines have a record in `.file-size-baseline/<path with / replaced by __>.txt` (two lines: the path, then the cap). A baselined file may never grow past its cap, except for growth already present on the PR's base branch (`FILE_SIZE_BASE_REF`, default `origin/main`), which the PR had to merge; any growth beyond that still fails.
-- Shrinking a baselined file never fails the check; a stale-high cap only prints a note. Do not edit records in feature PRs: caps are bot-owned and lowered (records deleted at 500 lines or fewer) post-merge by running `python3 scripts/check_file_size.py --lower`. Never raise a cap; never add a record for a new file. Parallel PRs therefore never share a file.
-- Excluded: `frontend/src/generated/`, `native/contracts/`, `native/migrate/migrations/` (append-only history), `tests/fixtures/`, `*.openapi.json`, lockfiles, vendor, dist, build output.
-
-## MANDATORY: Frontend Visual Policy
-
-**Any task that changes frontend code, UI behavior, layout, styling, or visual treatment MUST read `docs/FRONTEND_VISUAL_GRAMMAR.md` before making changes.**
-
-That document is the canonical visual/UI policy for Comic Pile. Do not infer frontend visual rules solely from nearby code, Tailwind usage, `docs/REACT_ARCHITECTURE.md`, or other architecture documentation.
-
-Before editing frontend files, agents must be able to identify the relevant visual-grammar rule they are following. If the task would introduce a new visual convention or conflicts with the grammar's incremental-migration policy, do not make the change merely because nearby code already contains similar drift.
-
-`frontend/AGENTS.md` may provide additional scoped guidance, but it is supplemental. **The root instruction above applies to every factory and agent working from the repository root.**
-
-## Agent Ownership Policy
-
-All AI agents working in this codebase are **high-ownership agents**.
-
-**Key Principle**: If you find a bug (pre-existing or new), it is your responsibility to fix it. You are not a lazy AI that ignores problems and pushes them to human reviewers.
-
-**Never dismiss failures as "pre-existing."** Fix them. Every time. No exceptions.
-
-## CORE PRINCIPLE: NEVER SKIP TESTS
-
-**⚠️ TESTS MUST NEVER BE SKIPPED - EVER.**
-
-If a test is failing:
-- ✅ FIX THE TEST
-- ✅ FIX THE CODE THAT BREAKS THE TEST
-- ✅ INVESTIGATE ROOT CAUSE
-- ❌ **NEVER SKIP THE TEST**
-
-**This applies to:** All automated tests (unit, integration, E2E), all developers (human and AI), all situations (no exceptions).
-
-**Requirements:**
-- **Never use `--no-verify` or bypass hooks** to avoid fixing issues
-- **Never say "this is pre-existing" and walk away** - fix it anyway
-- **Fix all test failures** before committing, even if the failure appears to be pre-existing
-- **Write regression tests** for bugs you find and fix
-- **Update documentation** when you find gaps or outdated information
-
-
-## MANDATORY: Full-repo ruff and ty before every Python push
-
-CI jobs `python-lint` and `python-typecheck` run exactly:
-
-```bash
-ruff check .
-ty check --error-on-warning
-```
-
-**Path-filtered ruff or ty is not a valid CI substitute.** Those two commands, with no path arguments, are the required lint/type pair. `bash scripts/lint.sh` runs additional repository static checks and frontend ESLint, but it does **not** invoke Ruff or ty; run the pair explicitly as well.
-
-**Forbidden as a push gate:**
-- `ruff check` or `ty check` limited to a file list
-- A lint run from before the last Python edit
-- `--no-verify` or any hook bypass
-- Any lint, type, test or build failure left for CI to discover
-
-**Required:**
-1. Before the first Python commit of a session, run `bash scripts/install-git-hooks.sh` so Cursor's remapped `core.hooksPath` can still chain to `.git/hooks/pre-commit`.
-2. After the last Python edit, run `ruff check .` and `ty check --error-on-warning` against the whole repo, plus `bash scripts/lint.sh` for the other repository checks.
-   After the last Rust edit, run `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh` (format check, Clippy with `-D warnings`, and `cargo check`). The pre-commit hook formats staged Rust files and the pre-push hook checks Rust, but a remapped `core.hooksPath` can skip both.
-3. Re-run after every later edit. A green run is invalid the moment sources change.
-4. Fix every Ruff, ty, lint, test, and build finding locally. Do not use CI to discover them.
-
-## CORE PRINCIPLE: PR FEEDBACK TASKS ARE NOT DONE UNTIL PUSHED
-
-**⚠️ When asked to apply PR feedback, the job is: edit → verify → commit → push. All four steps. Every time.**
-
-If you edit files and run tests but stop before pushing, you have **not completed the task**. The user asked you to apply feedback to a PR — leaving changes local is not applying them.
-
-**Requirements:**
-- Edit the files with the requested changes
-- Verify all tests pass (Python + frontend)
-- Commit with a descriptive message
-- **Push to the remote branch immediately** — do not wait for the user to ask
-
-
-## MANDATORY: Targeted local tests; full suites run in CI
-
-Run only targeted tests locally: select the test files or cases covering the changed behavior,
-including focused regression tests for bugs and focused Chromium tests for browser behavior.
-Leave full backend/frontend suites to CI. There is no Python application code to test;
-repository tooling tests under `tests/` are run per affected file. The pre-push hook runs lint,
-Rust format and Clippy, frontend unit tests, and the UI audit only. Python coverage thresholds are retired; frontend and
-Rust gates remain authoritative. Do not run bare `pytest`, `pnpm test`, `cargo test --workspace`,
-or `pnpm run test:coverage` locally unless Josh explicitly requests a full local run. A CI failure calls for targeted local reproduction and repair, not a
-full local suite rerun.
-
-This rule overrides full-local-suite requirements elsewhere in repository guidance and skills.
-It does not waive whole-repo Ruff/ty, frontend lint/typecheck/build, test fixes, or CI gates.
-Never skip, disable, or weaken tests; run the relevant tests locally and require full CI to pass.
-
-## CRITICAL: NEVER USE CI AS A LOCAL DEBUGGER
-
-CI is not a debugging tool. Run focused local validation appropriate to the change before pushing whenever the execution environment provides a checkout and required dependencies.
-
-For autonomous factory work, [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md) is canonical for validation and browser gates. When browser validation is required, Chromium is the maintained required Playwright target. Firefox and WebKit are optional diagnostics for browser-specific investigations and must not delay ordinary issue closure or merges.
-
-Before pushing Python changes from a normal local checkout:
-1. Run `ruff check .` with no path arguments. Path-filtered ruff is not a valid CI substitute.
-2. Run `ty check --error-on-warning` with no path arguments. CI treats ty **warnings as failures**.
-3. Run `bash scripts/lint.sh` for the additional repository static checks and frontend lint.
-4. Run the focused Python tooling tests that cover the change (`pytest tests/<affected>.py`) and any relevant contract checks.
-5. Fix every lint, type, test, and build failure before pushing.
-
-Before pushing frontend changes from a normal local checkout:
-1. Run `cd frontend && pnpm run lint && pnpm run typecheck`.
-2. Run `cd frontend && pnpm run build`.
-3. Run targeted Vitest files/cases: `cd frontend && pnpm exec vitest run <changed-behavior-test-files>`. Full frontend tests and coverage run in CI.
-4. Run focused Chromium Playwright coverage when the change affects browser behavior.
-5. Fix every failure caused or exposed by the change before pushing.
-
-**If E2E tests need the Vite development backend:** run `make dev` (native API on
-`:8010`, Vite on `:5173`) and set `BASE_URL=http://localhost:5173` for Playwright.
-The Docker test topology serves the same-origin app on `:8000`; use
-`BASE_URL=http://localhost:8000` with that topology. Playwright otherwise defaults
-to `:9000`.
-
-Never skip meaningful tests or use CI as a substitute for debugging a locally reproducible failure. Factory workers that cannot execute a local check in their runtime must state that limitation truthfully and rely only on the validation boundary permitted by the canonical factory policy.
-
-## Project Overview
-
-Comic Pile is a dice-driven comic reading tracker built with:
-- **Backend**: native Rust (`native/roll-service`, axum, `tokio-postgres`), deployed through `api/native_api.rs`; no Python application code remains
-- **Frontend**: React 19, Vite, Tailwind CSS
-- **Database**: PostgreSQL, migrated by the Rust refinery runner (`native/migrate`); Alembic is retired
-- **Package managers**: `cargo`, `pnpm` (frontend), `uv` (Python tooling scripts and repository checks only)
-
-## Database query efficiency (owner rule, November 15, 2026)
-
-Write efficient PostgreSQL queries by construction. No SQL inside loops over rows, issues, threads, or users; prevent N+1 fetches and per-item round trips. Prefer set-based joins/CTEs, bounded batch requests, indexed filters, predictable pagination, and one coherent transaction where required. Do not materialize whole libraries or introduce screen-level request waterfalls. Preserve ownership checks, authorization, idempotency, locking, and correct snapshot semantics rather than chasing an arbitrary number of statements. If a real slow query or performance regression is demonstrated, profile the actual workload and fix it with a focused test.
-
-**The blanket per-route SQL-budget program is canceled by the owner.** Never require numeric statement ceilings, a `sql_budget` entry, `pg_stat_statements` proof for every endpoint, small/large fixture quotas, or SQL-budget coverage tickets as a prerequisite for a Rust migration. Do not revive, split, or recreate #4737, #4988, or #5146–#5151 without explicit owner direction. Existing focused regressions for known query failures remain valuable; do not strip legitimate performance safeguards outside this discontinued program.
-
-## Database access (native runtime)
-
-**Application database access is asynchronous Rust.** The service uses `deadpool-postgres`
-with `tokio-postgres`; shared pool and SQL helpers live in
-`native/roll-service/src/db.rs`. The retired Python API's asyncpg/SQLAlchemy rules no longer
-apply to any shipped code path.
-
-- Do not add synchronous database drivers or blocking pool calls to handlers.
-- Keep queries set-based and bounded; see the Database query efficiency rule above.
-- Python dependencies remain only for repository tooling and
-  `scripts/ops/refresh_torque_qa_mirror.py`; that script may use asyncpg/SQLAlchemy but is never
-  part of the deployed runtime.
-
-**Historical note:** the former `app/`, `comic_pile/`, and `alembic/` trees were deleted with the
-Rust cutover. Do not recreate them or reintroduce Python application modules.
-
-## Build/Lint/Test Commands
-
-### Linting
-```bash
-make lint                    # repository static checks + frontend ESLint (scripts/lint.sh)
-ruff check .                 # Python tooling style; CI runs the whole repo
-ty check --error-on-warning  # Required Python tooling type check; warnings fail CI
-cd frontend && pnpm run lint  # Frontend ESLint
-cargo check --workspace      # Rust API and migration runner
-```
-
-### Testing
-```bash
-cargo test -p comicpile-roll-service <module-or-filter> # Focused Rust tests
-uv run python -m pytest tests/test_markdown_docs.py -v # Repository tooling test file
-cd frontend && pnpm exec vitest run src/unit/<file>.test.ts  # Single frontend file
-cd frontend && pnpm run typecheck                # Frontend TypeScript check
-```
-
-### E2E Tests (Playwright)
-**⚠️ MUST build frontend first:**
-```bash
-cd frontend && pnpm run build
-BASE_URL=http://localhost:5173 pnpm exec playwright test <spec> --project=chromium
-# Full suite only when explicitly requested:
-cd .. && BASE_URL=http://localhost:5173 make verify-e2e
-```
-
-**Why build first?** `make verify-e2e` runs the frontend build before Playwright.
-The Docker/nginx and rendered-audit paths serve `static/react`, so tests fail with
-404s if that build is absent. When `BASE_URL` points at Vite on `:5173`, the dev
-server serves source assets instead; the build step still runs but is not the
-served bundle.
-
-**Inventory-driven Chromium regression lane** (`make verify-e2e-regression`, `pnpm test:e2e:regression`, scheduled `e2e-chromium-regression` workflow): before running, fixing, or triaging it, load the `e2e-chromium-regression` skill (`.agents/skills/e2e-chromium-regression/SKILL.md`) — it documents the mandatory `TEST_ENVIRONMENT=true` backend contract, scope rules (P0 must stay green; P1/P2 evidence attaches to an existing issue/PR, and a new issue requires explicit owner authorization), and the verified failure-class triage table.
-
-## Python tooling style
-
-Python remains in use for repository checks, operational utilities and factory
-tooling. It is not application code. Apply these rules to maintained Python
-tooling under `scripts/`, `tests/`, `.github/scripts/` and similar directories.
-
-### Imports
-Order: standard library, third-party, local. Ruff auto-sorts with `ruff check --fix`.
-
-### Type Annotations
-- **Required** on all public functions with precise types
-- **Never use `Any`** - ruff ANN401 rule enforced
-- Use `|` union syntax, not `Union[]` or `Optional[]`
-- **Never leave a redundant `cast()`.** `ty check --error-on-warning` fails CI on `redundant-cast`. After `isinstance(x, T)`, use `x` directly. Do not write `cast(object, x)` when `x` is already `object`. Narrow with `isinstance` instead of stacking casts.
-
-### Naming Conventions
-- **Functions/variables**: `snake_case`
-- **Classes**: `PascalCase`
-- **Constants**: `SCREAMING_SNAKE_CASE`
-- **Private**: prefix with `_`
-
-### Docstrings
-Google convention, required for modules and public functions. Include Args/Returns sections.
-
-### Formatting
-- **Line length**: 100 characters
-- **Indentation**: 4 spaces
-- **Trailing commas**: Yes, for multi-line structures
-
-### Linter Ignores - PROHIBITED
-The pre-commit hook blocks these comments:
-- `# type: ignore`
-- `# noqa`
-- `# ruff: ignore`
-- `# pylint: ignore`
-
-Fix the underlying issue instead of suppressing warnings. The retired SQLAlchemy
-session and MissingGreenlet rules do not apply to the native Rust runtime.
-
-## API Patterns
-
-### Layering Rule (Native Rust)
-Handlers validate and delegate; domain modules decide; persistence stays behind shared DB helpers.
-
-- **Handlers** live in `native/roll-service/src/lib.rs` and per-resource modules (`roll_offer.rs`, `continuity_plans.rs`, ...). They parse and validate the request, apply auth and ownership checks, call domain logic, and map outcomes to HTTP statuses. Handlers must not open ad-hoc connections or hand-roll repeated SQL plumbing.
-- **Domain modules** own business rules and transaction boundaries for their resource family.
-- **Persistence** uses the bounded pool and SQL helpers in `native/roll-service/src/db.rs`; request/response DTOs derive `serde`/`utoipa` and stay aligned with the generated contract.
-
-New backend code follows this layout without exceptions. Every native route module requires a DB-backed HTTP test; the `native-route-db-test-guard` CI job enforces that with `node scripts/check_native_route_db_tests.mjs`. The former Python router/service/repository layout and its conformance baseline were retired with the Python API.
-
-### Domain Nouns With Multiple Meanings (House Standard)
-
-A domain noun that also names something else must be qualified at every boundary. Never expose a
-domain concept to application code under a bare, ambiguous name when a second meaning exists in the
-same codebase.
-
-- The durable reading-history model is the Rust `ReadingSession` resource (`native/roll-service/src/reading_session.rs`), backed by the `sessions` table. It is never `Session`, `sessions`, or `SessionModel` in code. <!-- docs-path-check: ignore -->
-- Auth state has its own precise names: access token, refresh token, `password_changed_at` (credential epoch), `revoked_tokens`, and `password_reset_tokens`. There is no auth-session persistence model, and none may be added just to make naming symmetrical.
-- Auth modules (`native/roll-service/src/auth/`) must not import or call reading-history persistence. Revoke credentials with auth state; reading history is not a credential. <!-- docs-path-check: ignore -->
-- Storage/API edges keep the established wire names: the `sessions` table, the `session_id` path parameter in v2 reading-session URLs, and the `SessionDetails`/`SessionSnapshotsResponse` client types. Retrofitted v1 names such as `/api/session/`, `SessionListItem`, or singular `SessionDetail` are retired and must not be presented as current contracts. Ambiguity is resolved in code, not on the wire.
-- A password reset must preserve populated reading history; the Rust auth module operates only on auth state.
-
-See [`docs/READING_SESSION_NAMING.md`](docs/READING_SESSION_NAMING.md) for the full convention, the
-retained-ambiguity inventory, and the rationale from the #2996 password-reset incident.
-
-### Request and Response DTOs
-All API input/output uses Rust structs that derive `Serialize`, `Deserialize` and the
-applicable `utoipa::ToSchema` in the resource module:
-```rust
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct ThreadCreate {
-    pub title: String,
-    pub format: String,
-    pub issues_remaining: i32,
-    pub notes: Option<String>,
-}
-```
-Validate bounded fields explicitly (length, range, checked arithmetic) before use; there is no
-Pydantic-style declarative validator layer.
-
-### Database Rows
-Table columns are read through `tokio-postgres` in `native/roll-service/src/db.rs` and the
-resource modules. Read PostgreSQL `int4` columns as `i32` (or cast `::bigint` in SQL); never
-`row.get::<i64>` on an `int4` column.
-
-### Error Handling
-Map domain failures to explicit HTTP statuses inside the handler and return a JSON `detail`
-body. Ownership failures return `404` rather than confirming another account's resource exists.
-```rust
-if thread.user_id != current_user.id {
-    return Err(ApiError::not_found(format!("Thread {thread_id} not found")));
-}
-```
-
- ## Testing Patterns
-
-### Browser UI Tests
-
-**Use TypeScript Playwright tests** (in `frontend/src/test/`) for browser automation. Python Playwright tests are NOT supported due to event loop conflicts.
-
-**Running E2E Tests Locally:**
-
-```bash
-make setup
-make dev
-cd frontend && pnpm run build
-BASE_URL=http://localhost:5173 pnpm exec playwright test <spec> --project=chromium
-```
-
-For the Docker same-origin test topology, run `make docker-test-up`, then from
-`frontend/` use `BASE_URL=http://localhost:8000 pnpm exec playwright test <spec> --project=chromium`.
-
-**Common Commands (from `frontend/`):** `pnpm exec playwright test --project=chromium` (all), `pnpm exec playwright test roll.spec.ts` (single file), `pnpm exec playwright test --ui` (interactive), `pnpm exec playwright test --headed` (browser visible), `pnpm exec playwright test --debug` (debug mode).
-
-### API Tests
-
-Rust API tests live in `native/roll-service/` and use async PostgreSQL test
-databases. DB-backed HTTP tests require `RUST_ROLL_TEST_DATABASE_URL` and fail
-with setup instructions when it is unset; never point them at production or a
-shared database. Run a focused module/filter, for example:
-
-```bash
-cargo test -p comicpile-roll-service roll_offer
-```
-
-Python tests under `tests/` cover repository tooling and contracts only. They do
-not provide API auth/database fixtures for a Python application.
-
-### Docker Test Environment
-
-File: `docker-compose.test.yml` - PostgreSQL 16 on port 5437.
-
-```bash
-make docker-test-up     # Start test environment
-make docker-test-health # Check health
-make docker-test-logs   # View logs
-make docker-test-down   # Stop test environment
-```
-
-Port conflicts: Dev (5435), Test (5437), CI (5432).
-
-## Frontend Code Style
-
-- Functional components with hooks
-- **Server state is managed with TanStack React Query (`@tanstack/react-query`)** — never hand-rolled `useState`/`useEffect` fetch hooks. `useQuery` for reads, `useMutation` for writes.
-- React Router for navigation
-
-**Query directory layout (`frontend/src/query/`):**
-
-- `queryKeys.ts` — all query-key builders live here. Use hierarchical per-domain namespaces
-  (`queue`, `session`, `roll`, `thread`, `dependencies`, `analytics`) with `all`/`list`/`detail`/`page`
-  shapes and `as const`. Normalize filter params (e.g. trimmed/nullable search) so keys stay
-  canonical. Never inline raw key arrays inside components or hooks.
-- `queryClient.ts` — the single shared `QueryClient` with app defaults (`staleTime` 30s, `gcTime`
-  5min, `refetchOnWindowFocus: false`, no retry on 401/403-auth, mutations `retry: false`).
-- `cacheEffects.ts` — **all** cache writes, invalidation, and optimistic-update helpers live here
-  (e.g. `invalidateAfterQueueMutation`, `applyEditedThreadToQueuePages`,
-  `optimisticallyUpdateThreadCache`). Keep these centralized rather than scattering
-  `setQueryData`/`invalidateQueries` calls through components.
-
-**Query keys naming:** build every key through `queryKeys.*` from `queryKeys.ts`. Prefer stable keys
-with normalized params; put pagination cursors in `pageParam`, not in the key.
-
-**Reads (`useQuery`):** wrap a service call from `frontend/src/services/api.ts`; gate with `enabled`; keys from
-`queryKeys.*`. Return `{ data, isPending, isError, refetch }`.
-
-**Writes (`useMutation`):** `mutationFn` calls the API service; `onSuccess` performs cache effects
-(usually an invalidation/update helper from `cacheEffects.ts`). Return `{ mutate, isPending,
-isError }`. The mutation is the single source of truth for the write; do not call `refetch()`
-manually after an invalidation helper that already triggers refetch.
-
-**Optimistic updates:** when a mutation should feel instant, call
-`optimisticallyUpdateThreadCache(client, id, update)` (or the matching `cacheEffects.ts` helper)
-in `onMutate`, keep the returned rollback function, and call it in `onError` to restore the prior
-cache. Always pair optimistic writes with a rollback path.
-
-```tsx
-import { useQuery, useMutation } from '@tanstack/react-query'
-import { threadsApi } from '../services/api'
-import type { Thread } from '../types'
-import { queryClient } from '../query/queryClient'
-import { queryKeys } from '../query/queryKeys'
-import {
-  invalidateAfterQueueMutation,
-  optimisticallyUpdateThreadCache,
-} from '../query/cacheEffects'
-
-export function useThread(id?: number | null) {
-  return useQuery({
-    queryKey: id ? queryKeys.thread.detail(id) : [],
-    queryFn: () => threadsApi.get(id!),
-    enabled: !!id,
-  })
-}
-
-export function useRenameThread() {
-  return useMutation({
-    mutationFn: ({ id, title }: { id: number; title: string }) =>
-      threadsApi.update(id, { title }),
-    onMutate: async ({ id, title }) => {
-      const rollback = optimisticallyUpdateThreadCache(
-        queryClient,
-        id,
-        (thread: Thread) => ({ ...thread, title }),
-      )
-      return { rollback }
-    },
-    onError: (_err, _vars, ctx) => ctx?.rollback?.(),
-    onSuccess: async () => {
-      await invalidateAfterQueueMutation(queryClient)
-    },
-  })
-}
-
-export default function ExamplePage() {
-  const { id } = useParams()
-  const { data, isPending, isError } = useThread(Number(id))
-  const rename = useRenameThread()
-
-  if (isPending) return <div>Loading...</div>
-  if (isError) return <div>Error loading thread</div>
-
-  return (
-    <div>
-      {data?.title}
-      <button onClick={() => rename.mutate({ id: Number(id), title: 'New' })}>Rename</button>
-    </div>
-  )
-}
-```
-
-**Single place for conventions:** this section is the canonical reference for frontend server-state
-conventions. Any query-key, cache-effect, or optimistic-update pattern must match what is implemented
-in `frontend/src/query/` (see `queryKeys.ts`, `queryClient.ts`, `cacheEffects.ts`) and the
-`frontend/src/hooks/` wrappers.
-
-## Database Migrations
-
-```bash
-# Create migration: append native/migrate/migrations/V<n>__description.sql (append-only; never edit an applied migration)
-make migrate  # Run migrations (or: cargo run --locked -p comicpile-migrate -- up)
-```
-
-## Greptile Review Rules
-
-The following rules in `.greptile/config.json` are enforced by Greptile during PR review. These rules cite concrete failure classes from recurring defects:
-
-### High Severity Rules
-
-1. **rust-write-lock-order**: Rust write paths take the per-reader queue advisory lock BEFORE any thread/issue row lock (SELECT ... FOR UPDATE); every new/changed writer needs a concurrent DB test against sibling writers (#5398/#5419 deadlocks).
-
-2. **bounded-input-before-allocation**: Request-supplied counts/ranges must be bounded and use checked arithmetic before allocating, looping or inserting; prefer set-based SQL (generate_series/unnest) (#5398 12GB alloc, #5420 overflow bypass).
-
-3. **python-parity-wire-contract**: Rust replacements of frozen Python routes must match production wire behavior — validation 422 body `{"detail":"Validation failed"}`, always-emitted `[]` / `null` instead of omitted fields, Python round()/int parsing semantics; require golden tests measured from Python (#5428, #5451, #5439, #5411).
-
-4. **postgres-integer-width**: int4 columns read as i32 or cast ::bigint in SQL; never row.get::<i64> on int4 (#5351 panic).
-
-5. **no-test-weakening**: Flag removed/loosened assertions, added timeouts/retries/sleeps, or new skip guards; flaky tests are deleted and redesigned deterministically (owner rule).
-
-6. **bot-owned-route-outputs**: PRs must not change vercel.json, docs/api/v2-route-inventory.json, docs/api/route-fragments/vercel-rewrites.json or the AGENTS.md route-burndown marker block.
-
-### Medium Severity Rules
-
-7. **tests-no-network**: Tests must not call real external services (GitHub, ComicVine); use injectable fakes (#5339).
-
-### No-SQL-in-loops Reference
-
-8. **no-sql-in-loops**: No SQL inside loops over rows, issues, threads, or users; prevent N+1 fetches and per-item round trips. Prefer set-based joins/CTEs, = ANY($1) / unnest batched statements, bounded batch requests, indexed filters, and predictable pagination. See AGENTS.md Database query efficiency rule.
-
-## Git Workflow
-
-- Branch from `main`: `git checkout -b phase/X-description`
-- Commit messages: imperative, component-scoped (e.g., "Add thread creation API endpoint")
-- Run the required lint/typecheck/build gates and targeted tests before committing; leave full test suites and aggregate coverage to CI
-- Open PRs as **ready for review by default**. Do **not** open draft PRs unless the user explicitly asks for a draft.
-- **Do not add or repair changelog Markdown for implementation PRs.** Release notes are published after merge by the dedicated release writer to the database-backed release ledger. `docs/changelog.md` and `docs/changelog.d/` are frozen historical provenance only; release-note publication delays do not block implementation merges.
-- **Local factory sessions**: before the first commit of any issue-driven session, load the [local-factory-session](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/local-factory-session/SKILL.md) skill. It covers hook installation and the inert-`core.hooksPath` caveat, exporting `OPENCODE_MODEL` and verifying the `Model:` commit trailer, atomic label reconciliation, review-fleet pickup state (`factory:review` + `factory:unowned`), and the diagnostic-only stale-PR decay guard.
-
-## Factory runtime (Rotisserie)
-
-The factory code, its tests and its docs live in
-[Rotisserie](https://github.com/JoshCLWren/rotisserie/tree/main/factory). Comic Pile keeps
-only its adopter configuration (`.rotisserie/config.toml`), the installed workflows, and its
-factory state files under `.github/`. Change factory behavior in Rotisserie, then reinstall the
-workflows here with [factory/install/install.py](https://github.com/JoshCLWren/rotisserie/blob/main/factory/install/install.py); never re-add factory scripts or tests to this
-repository.
-
-Local factory sessions get the factory scripts, prompts and skills by running Rotisserie's
-overlay once per checkout. The copies stay untracked:
-
-```bash
-bash /path/to/rotisserie/factory/install/overlay.sh .
-```
-
-## GitHub Issue Workflow
-
-GitHub Issues are the backlog and status source of truth. The former Markdown
-kanban is archived and must not be used to determine current status.
-
-Before choosing work, inspect the open issue queue with GitHub and apply the
-selection priority in [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md).
-This adopter checkout does not provide `make next-task` or `make start-task`
-targets; do not invent or depend on them.
-
-For a complete copy-paste execution prompt, read the maintained local
-[prompts/agent-next-task.md](prompts/agent-next-task.md).
-
-**Local factory sessions**: load the [local-factory-next-task](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/local-factory-next-task) skill
-([local-factory-next-task](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/local-factory-next-task/SKILL.md)) for the full startup flow — private
-worktree and port-slot claiming, session bootstrap, lease inspection before
-claiming, atomic full label-set replacement with `factory:local`, and the handoff
-into the [local-factory-session](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/local-factory-session) skill.
-Where that upstream skill mentions adopter `make` wrappers, use the equivalent
-GitHub CLI/API operation instead; the wrappers are not present here.
-
-Agents with the `github-issue-kanban` skill should follow that skill. Other
-agents must read `docs/ISSUE_EXECUTION_PROTOCOL.md`, update the selected
-issue's `ralph-status:*` label before editing, and add a verification comment
-before closing the issue.
-
-### Factory labels are mandatory agent work
-
-All local agents and scheduled factories must apply the canonical issue and PR label state
-machine in [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md) automatically. Label reconciliation is part of
-claiming, implementation, review, CI, handoff, blocking, readiness, merge, and closure—not a task
-for Josh.
-
-Before ending a turn involving an issue or PR:
-
-- ensure the issue and PR each have the truthful factory workflow state;
-- ensure exactly one next-action owner (`factory:unowned`, `factory:local`, or a
-  registered numeric `factory:<worker>` label) is present where factory work is
-  involved;
-- remove stale or mutually exclusive state and owner labels;
-- release expired ownership while preserving `factory:review` or `factory:changes-requested` when
-  that remains the truthful next action;
-- when `gh pr edit` fails on Projects Classic GraphQL metadata, use REST to delete every stale
-  workflow and owner label before adding the complete target factory label set.
-
-Never wait for the user to request these routine label corrections.
-
-## Native route test coverage
-
-Every native route module must have a DB-backed HTTP test. CI runs
-`node scripts/check_native_route_db_tests.mjs` in the `native-route-db-test-guard` job and fails
-when a route module has no corresponding test. Add the test with the route; do not add the route
-first and leave coverage for later.

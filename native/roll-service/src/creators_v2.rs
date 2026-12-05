@@ -15,6 +15,8 @@
 
 #![forbid(unsafe_code)]
 
+mod creators_v2_identity;
+
 use crate::{
     auth::VerifiedAccessClaims,
     db::{checkout, query_error},
@@ -811,82 +813,6 @@ const MANUAL_CREDIT_VALID: &str = r#"jsonb_typeof(c) = 'object'
     AND jsonb_typeof(c->'name') = 'string'
     AND btrim(c->>'name', E' \t\r\n') <> ''"#;
 
-/// Library-wide coverage computed as set-based totals in PostgreSQL so scoped
-/// requests never materialize every issue, credit and rating.
-async fn load_coverage(
-    connection: &deadpool_postgres::Object,
-    user_id: i32,
-) -> Result<CreatorSummaryCoverage, ApiError> {
-    let sql = format!(
-        "WITH owned AS (
-             SELECT i.id, i.status, t.manual_creator_credits::jsonb AS manual
-             FROM issues i JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL),
-         rated AS (
-             SELECT DISTINCT ev.issue_id
-             FROM events ev JOIN owned o ON o.id = ev.issue_id
-             WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
-                   AND ev.context->>'undone_by_snapshot_id' IS NULL),
-         cv AS (
-             SELECT DISTINCT m.issue_id
-             FROM issue_external_identity_mappings m
-             JOIN owned o ON o.id = m.issue_id
-             JOIN external_identities e ON e.id = m.external_identity_id,
-             LATERAL jsonb_array_elements(
-                 CASE WHEN jsonb_typeof(e.metadata_json::jsonb->'creator_credits') = 'array'
-                      THEN e.metadata_json::jsonb->'creator_credits' ELSE '[]'::jsonb END) c
-             WHERE m.status = 'confirmed' AND e.provider = 'comicvine' AND {CV_CREDIT_VALID}),
-         classified AS (
-             SELECT o.status,
-                    (r.issue_id IS NOT NULL) AS rated,
-                    (cv.issue_id IS NOT NULL OR EXISTS (
-                        SELECT 1 FROM jsonb_array_elements(
-                            CASE WHEN jsonb_typeof(o.manual) = 'array'
-                                 THEN o.manual ELSE '[]'::jsonb END) c
-                        WHERE {MANUAL_CREDIT_VALID})) AS has_meta
-             FROM owned o
-             LEFT JOIN rated r ON r.issue_id = o.id
-             LEFT JOIN cv ON cv.issue_id = o.id)
-         SELECT count(*) FILTER (WHERE rated),
-                count(*) FILTER (WHERE rated AND has_meta),
-                count(*) FILTER (WHERE status = 'read' AND NOT rated),
-                count(*) FILTER (WHERE status = 'read' AND NOT rated AND has_meta),
-                count(*) FILTER (WHERE status = 'unread'),
-                count(*) FILTER (WHERE status = 'unread' AND has_meta)
-         FROM classified"
-    );
-    let row = connection
-        .query_one(sql.as_str(), &[&user_id])
-        .await
-        .map_err(query_error)?;
-    let (rated_total, rated_with, read_total, read_with, unread_total, unread_with): (
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-    ) = (
-        row.get(0),
-        row.get(1),
-        row.get(2),
-        row.get(3),
-        row.get(4),
-        row.get(5),
-    );
-    Ok(CreatorSummaryCoverage {
-        rated_issues_total: rated_total,
-        rated_issues_with_creator_metadata: rated_with,
-        ratings_complete: rated_with >= rated_total,
-        read_unrated_issues_total: read_total,
-        read_unrated_issues_with_creator_metadata: read_with,
-        read_unrated_complete: read_with >= read_total,
-        unread_issues_total: unread_total,
-        unread_issues_with_creator_metadata: unread_with,
-        upcoming_complete: unread_with >= unread_total,
-    })
-}
-
 /// Thread ids that may carry credits for `creator_ids`: threads with a
 /// confirmed ComicVine credit for one of them (filtered in SQL) plus threads
 /// whose manual credits resolve to one of them.
@@ -953,7 +879,7 @@ async fn load_library(
         match &scope {
             LibraryScope::Full => (None, None),
             LibraryScope::Creators(ids) => {
-                let coverage = load_coverage(&connection, user_id).await?;
+                let coverage = creators_v2_identity::load_coverage(&connection, user_id).await?;
                 (
                     Some(candidate_threads(&connection, user_id, ids).await?),
                     Some(coverage),
@@ -995,7 +921,7 @@ async fn load_library(
         })
         .collect();
     issues.sort_by_key(|issue| issue.id);
-    let issue_index: HashMap<i64, usize> = issues
+    let mut issue_index: HashMap<i64, usize> = issues
         .iter()
         .enumerate()
         .map(|(index, issue)| (issue.id, index))
@@ -1097,6 +1023,21 @@ async fn load_library(
             rating_timestamps.insert(issue_id, timestamp);
         }
     }
+
+    // #6241: two unmerged threads can hold the same confirmed ComicVine issue.
+    // Fold those copies onto one canonical issue before auditing or projecting
+    // credits and ratings, so a single comic never counts twice for a creator.
+    let dedupe =
+        creators_v2_identity::load_dedupe(&connection, user_id, issue_filter.as_deref()).await?;
+    creators_v2_identity::apply(
+        &dedupe,
+        &mut issues,
+        &mut issue_index,
+        &mut credits,
+        &mut ratings,
+        &mut rating_timestamps,
+        &mut metadata_issues,
+    );
 
     // Read-without-rating audit causes (issue #3175), matching Python's
     // `classify_issue_ids` contract so metric drilldowns can expose
@@ -1224,8 +1165,9 @@ async fn load_library(
                      WHERE t.user_id = $1 AND i.status = 'read'
                            AND i.merged_into_issue_id IS NULL
                            AND m.status = 'confirmed'
+                           AND NOT (i.id = ANY($3::bigint[]))
                            AND m.external_identity_id = ANY($2::bigint[])",
-                    &[&user_id, &shared_identities],
+                    &[&user_id, &shared_identities, &dedupe.suppressed],
                 )
                 .await
                 .map_err(query_error)?

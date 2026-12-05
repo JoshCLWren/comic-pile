@@ -593,46 +593,42 @@ describe('shared comic mapping integration', () => {
 })
 
 describe('dual issue numbering (#4652)', () => {
-  it('renders authored, alternate and provider numbers distinctly', () => {
+  it('renders authored and alternate numbers distinctly without provider-number display (#4652, #6193)', () => {
     render(
       <ComicIssueIdentity
         threadTitle="Saga"
         issueNumber="3"
         issueNumberAlias="100"
-        providerIssueNumber="101"
         status="unread"
         rating={null}
       />,
     )
     expect(screen.getByTestId('comic-issue-alias-number')).toHaveTextContent('(100)')
-    expect(screen.getByTestId('comic-issue-provider-number')).toHaveTextContent('Provider #101')
+    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Provider #/)).not.toBeInTheDocument()
   })
 
-  it('hides alias and provider numbers that duplicate the authored number or are blank', () => {
+  it('hides alias numbers that duplicate the authored number or are blank (#4652)', () => {
     const { rerender } = render(
       <ComicIssueIdentity
         threadTitle="Saga"
         issueNumber="3"
         issueNumberAlias=" 3 "
-        providerIssueNumber="3"
         status="unread"
         rating={null}
       />,
     )
     expect(screen.queryByTestId('comic-issue-alias-number')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     rerender(
       <ComicIssueIdentity
         threadTitle="Saga"
         issueNumber="3"
         issueNumberAlias="   "
-        providerIssueNumber="  "
         status="unread"
         rating={null}
       />,
     )
     expect(screen.queryByTestId('comic-issue-alias-number')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
   })
 
   it('shows the exact ComicVine identity without a provider-issue label for a confirmed mapping (#6193)', () => {

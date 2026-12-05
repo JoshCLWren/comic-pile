@@ -28,25 +28,18 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
                 .delete(thread_lifecycle::delete_thread_v2)
                 .post(threads_v2::post_thread_v2_action),
         )
+        // #5934: the legacy exclude/restore/reactivate writers are retired.
+        // Their v2 replacements are `POST /api/v2/queue-exclusions`,
+        // `POST /api/v2/queue-exclusions/restore` and
+        // `POST /api/v2/threads/{thread_id}:reactivate`; the v1 paths now fall
+        // through to the native JSON 404.
         .route(
             "/api/v1/threads/excluded/threads",
             get(thread_lifecycle::list_excluded_threads),
         )
         .route(
-            "/api/v1/threads/reactivate",
-            post(thread_lifecycle::reactivate_thread),
-        )
-        .route(
             "/api/v1/threads/stale",
             get(thread_lifecycle::list_stale_threads),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/exclude",
-            post(thread_lifecycle::exclude_thread),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/restore",
-            post(thread_lifecycle::restore_thread),
         )
         .route(
             "/api/v1/threads/{thread_id}/set-pending",
@@ -95,16 +88,7 @@ where
             "/api/v1/threads/excluded/threads",
             get(native_dispatch.clone()),
         )
-        .route("/api/v1/threads/reactivate", post(native_dispatch.clone()))
         .route("/api/v1/threads/stale", get(native_dispatch.clone()))
-        .route(
-            "/api/v1/threads/{thread_id}/exclude",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/restore",
-            post(native_dispatch.clone()),
-        )
         .route(
             "/api/v1/threads/{thread_id}/set-pending",
             post(native_dispatch.clone()),
