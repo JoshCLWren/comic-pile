@@ -2971,14 +2971,6 @@ mod tests {
         let _ = parse_patch(
             &mut check,
             Some(json!({"title": "renamed", "format": "x", "update_mask": ["title", "format"]})),
-<<<<<<< HEAD
-        );
-        assert!(!check.is_clean());
-        assert!(check_errors(&check)
-            .iter()
-            .any(|error| error["field"] == "body.update_mask"
-                && error["message"] == "Unsupported field mask: format"));
-=======
         )
         .expect("patch parses before the mask check is reported");
         assert!(!check.is_clean());
@@ -2986,23 +2978,14 @@ mod tests {
         assert_eq!(errors[0]["field"], "body.update_mask");
         assert_eq!(errors[0]["type"], "value_error");
         assert_eq!(errors[0]["message"], "Unsupported field mask: format");
->>>>>>> origin/main
 
         // A retired field in the stale-client precondition is extra_forbidden.
         let mut check = Check::default();
         parse_precondition(&mut check, &json!({"format": "Comic"}));
-<<<<<<< HEAD
-        assert!(!check.is_clean());
-        assert!(check_errors(&check)
-            .iter()
-            .any(|error| error["field"] == "body.expected.format"
-                && error["message"] == "Extra inputs are not permitted"));
-=======
         let errors = check.errors_snapshot();
         assert_eq!(errors[0]["field"], "body.expected.format");
         assert_eq!(errors[0]["type"], "extra_forbidden");
         assert_eq!(errors[0]["message"], "Extra inputs are not permitted");
->>>>>>> origin/main
     }
 
     #[test]
