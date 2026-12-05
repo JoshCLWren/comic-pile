@@ -6,6 +6,7 @@ import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
+import { invalidateCblSourcePreviews } from '../query/cacheEffects'
 import {
   cblSourcesApi,
   type CBLSourceEntryDetail,
@@ -117,7 +118,7 @@ export function CblSourceDetailPanel({
     return byPosition
   }, [previewQuery.data])
 
-  const pages = detailQuery.data?.pages ?? []
+  const pages = useMemo(() => detailQuery.data?.pages ?? [], [detailQuery.data?.pages])
   const detail = pages[0] ?? null
   const entries = useMemo(() => pages.flatMap((page) => page.entries), [pages])
   const visibleOwnedIssueIds = useMemo(
@@ -139,7 +140,7 @@ export function CblSourceDetailPanel({
     setAddTarget(null)
     // The imported issue now resolves this position, so every preview surface
     // swaps its Add affordance for the shared card.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+    void invalidateCblSourcePreviews(queryClient)
   }
 
   if (detailQuery.isPending) {

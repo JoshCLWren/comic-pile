@@ -1370,6 +1370,11 @@ export async function invalidateIssueCards(client: QueryClient): Promise<void> {
   await client.invalidateQueries({ queryKey: queryKeys.issueCards.all })
 }
 
+/** Refresh CBL source adoption previews after an import resolves source positions. */
+export async function invalidateCblSourcePreviews(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+}
+
 /** Replace one card in every cached issue-card list that already holds it. */
 function replaceCachedCard(client: QueryClient, updated: IssueCard): void {
   for (const [key, value] of client.getQueriesData<IssueCard[]>({ queryKey: queryKeys.issueCards.all })) {
