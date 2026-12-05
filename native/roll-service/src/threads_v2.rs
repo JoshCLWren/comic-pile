@@ -84,7 +84,7 @@ pub async fn get_thread_connections_v2(
     user: AuthenticatedUser,
     thread_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ThreadConnectedResponse>, ApiError> {
-    crate::thread_ordering::get_thread_connected_threads(state, user, thread_id).await
+    crate::thread_ordering::get_thread_connected_threads(State(state), user, thread_id).await
 }
 
 /// `POST /api/v2/threads/{thread_id}:reactivate`.
