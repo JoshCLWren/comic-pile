@@ -384,4 +384,4 @@ behaviors:
     behavior: "Night Shift is the sole visual identity across surfaces with no appearance selector or stored theme effect"
     priority: P2
     status: covered
-    specs: ["night-shift-visual-identity.spec.ts"]
+    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts"]
