@@ -64,8 +64,8 @@ pub fn alias_key(
     let mut key = format!(
         "{}|v={}|p={}",
         title.trim().to_lowercase(),
-        volume_year.unwrap_or("").trim(),
-        publisher.unwrap_or("").trim().to_lowercase().as_str()
+        volume_year.unwrap_or("").trim().to_lowercase(),
+        publisher.unwrap_or("").trim().to_lowercase()
     );
     if scope == Scope::Issue {
         key.push_str("|i=");
@@ -316,16 +316,21 @@ pub async fn register_issue(
     let row = tx
         .query_opt(
             "SELECT t.title, i.issue_number, \
-                    (SELECT e.metadata_json ->> 'volume_year' \
-                       FROM thread_external_series_mappings sm \
-                       JOIN external_identities e ON e.id = sm.external_identity_id \
-                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1), \
-                    (SELECT e.metadata_json ->> 'publisher' \
-                       FROM thread_external_series_mappings sm \
-                       JOIN external_identities e ON e.id = sm.external_identity_id \
-                      WHERE sm.thread_id = i.thread_id AND sm.status = 'confirmed' LIMIT 1) \
-             FROM issues i JOIN threads t ON t.id = i.thread_id WHERE i.id = $1",
-            &[&issue_id],
+                    COALESCE(ei.metadata_json ->> 'volume_year', ei.metadata_json ->> 'year', \
+                             sm.metadata_json ->> 'volume_year', sm.metadata_json ->> 'year'), \
+                    COALESCE(ei.metadata_json ->> 'publisher', sm.metadata_json ->> 'publisher') \
+             FROM issues i \
+             JOIN threads t ON t.id = i.thread_id \
+             JOIN external_identities ei ON ei.id = $2 \
+             LEFT JOIN LATERAL ( \
+                 SELECT se.metadata_json \
+                 FROM thread_external_series_mappings sm2 \
+                 JOIN external_identities se ON se.id = sm2.external_identity_id \
+                 WHERE sm2.thread_id = i.thread_id AND sm2.status = 'confirmed' \
+                 ORDER BY sm2.id LIMIT 1 \
+             ) sm ON true \
+             WHERE i.id = $1",
+            &[&issue_id, &identity_id],
         )
         .await
         .map_err(db::query_error)?;
@@ -334,11 +339,20 @@ pub async fn register_issue(
         let number: Option<String> = row.get(1);
         let volume_year: Option<String> = row.get(2);
         let publisher: Option<String> = row.get(3);
+        // Never mint an alias from a title or issue number alone: without a
+        // volume/run year and publisher, two distinct editions of the same
+        // title would collapse onto one canonical identity.
+        let (Some(volume_year), Some(publisher)) = (
+            volume_year.as_deref().filter(|value| !value.trim().is_empty()),
+            publisher.as_deref().filter(|value| !value.trim().is_empty()),
+        ) else {
+            return Ok(());
+        };
         let alias = alias_key(
             Scope::Issue,
             &title,
-            volume_year.as_deref(),
-            publisher.as_deref(),
+            Some(volume_year),
+            Some(publisher),
             number.as_deref(),
         );
         if let Some(existing) = resolve_by_alias(tx, Scope::Issue, &alias).await? {
