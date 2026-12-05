@@ -1208,10 +1208,15 @@ mod tests {
             .await
             .expect("adoption-created series preview must load");
         assert_eq!(preview.scope.status, "available");
-        assert_eq!(preview.scope.series_label.as_deref(), Some("Cosmic Odyssey"));
+        assert_eq!(
+            preview.scope.series_label.as_deref(),
+            Some("Cosmic Odyssey")
+        );
         assert_eq!(preview.counts.safe_exact_match, 4);
         assert_eq!(preview.rows.len(), 4);
-        let token = preview.preview_token.expect("available adoption preview token");
+        let token = preview
+            .preview_token
+            .expect("available adoption preview token");
         assert_no_preview_writes(&state).await;
 
         let approved: Vec<String> = preview

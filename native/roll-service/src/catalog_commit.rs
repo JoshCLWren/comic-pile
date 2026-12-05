@@ -2101,40 +2101,6 @@ mod tests {
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
         assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
         assert!(!volume_identity_matches("", "Batman"));
-    }
-
-    /// #6259: a CBL-adopted series title is a display label ("CBL: " plus a
-    /// year/run suffix), not different series identity evidence. The correct
-    /// provider volume must pass the Queue bootstrap gate, while a genuinely
-    /// different title or conflicting launch year still fails.
-    #[test]
-    fn adoption_created_series_titles_match_their_source_volume() {
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey (1988)"
-        ));
-        assert!(volume_identity_matches(
-            "cbl: cosmic odyssey (1988) (run 2)",
-            "Cosmic Odyssey (1988)"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (run 3)",
-            "Cosmic Odyssey"
-        ));
-        assert!(!volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey (1971)"
-        ));
-        assert!(!volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Mister Miracle (1971)"
-        ));
-        assert!(!volume_identity_matches("CBL: (1988)", "Cosmic Odyssey"));
-    }
 
         let local = vec![
             serde_json::json!({"issue_id":1, "issue_number":"1", "thread_id":7, "thread_title":"Batman",
@@ -2169,6 +2135,39 @@ mod tests {
         assert_eq!(counts["excluded_special"], 1);
         assert_eq!(counts["unresolved"], 2);
         assert_eq!(derive_scope_key(&plan, 1).as_deref(), Some("exact:1:1"));
+    }
+
+    /// #6259: a CBL-adopted series title is a display label ("CBL: " plus a
+    /// year/run suffix), not different series identity evidence. The correct
+    /// provider volume must pass the Queue bootstrap gate, while a genuinely
+    /// different title or conflicting launch year still fails.
+    #[test]
+    fn adoption_created_series_titles_match_their_source_volume() {
+        assert!(volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Cosmic Odyssey"
+        ));
+        assert!(volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Cosmic Odyssey (1988)"
+        ));
+        assert!(volume_identity_matches(
+            "cbl: cosmic odyssey (1988) (run 2)",
+            "Cosmic Odyssey (1988)"
+        ));
+        assert!(volume_identity_matches(
+            "CBL: Cosmic Odyssey (run 3)",
+            "Cosmic Odyssey"
+        ));
+        assert!(!volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Cosmic Odyssey (1971)"
+        ));
+        assert!(!volume_identity_matches(
+            "CBL: Cosmic Odyssey (1988)",
+            "Mister Miracle (1971)"
+        ));
+        assert!(!volume_identity_matches("CBL: (1988)", "Cosmic Odyssey"));
     }
 
     #[test]

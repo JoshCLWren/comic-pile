@@ -329,6 +329,48 @@ describe('QueueMapSeriesDialog', () => {
     )
   })
 
+  it('strips CBL adoption decorations from the initial volume search (#6259)', async () => {
+    render(
+      <QueueMapSeriesDialog
+        isOpen
+        threadId={7}
+        threadTitle="CBL: Cosmic Odyssey (1988) (run 2)"
+        onClose={vi.fn()}
+        onMapped={vi.fn()}
+      />,
+      { wrapper: createWrapper() },
+    )
+
+    await screen.findByTestId('queue-map-series-result')
+    expect(mockedSearchSeries).toHaveBeenCalledWith('Cosmic Odyssey', 20, 0)
+    expect(screen.getByTestId('queue-map-series-search-input')).toHaveValue('Cosmic Odyssey')
+  })
+
+  it('names the title difference when a volume genuinely mismatches (#6259)', async () => {
+    mockedPreview.mockResolvedValue(previewResponse([], { scope: {
+      status: 'unavailable',
+      scope_key: null,
+      origin_issue_id: 1,
+      series_label: 'An Unrelated Comic',
+      basis: 'queue_thread_bootstrap_volume_identity_mismatch',
+    } }))
+    render(
+      <QueueMapSeriesDialog
+        isOpen
+        threadId={7}
+        threadTitle="CBL: Cosmic Odyssey (1988)"
+        onClose={vi.fn()}
+        onMapped={vi.fn()}
+      />,
+      { wrapper: createWrapper() },
+    )
+
+    await userEvent.click(await screen.findByTestId('queue-map-series-result'))
+    const explanation = await screen.findByText(/This ComicVine volume does not match this series/)
+    expect(explanation).toHaveTextContent('The series is titled "CBL: Cosmic Odyssey (1988)"')
+    expect(explanation).toHaveTextContent('the selected volume is "Saga"')
+  })
+
   it('bootstraps a completely unmapped thread with every owned issue selectable', async () => {
     const user = userEvent.setup()
     const ownedRows = [1, 2, 3, 4, 5].map((number) =>
