@@ -45,8 +45,14 @@ const viewports = [
   { name: 'narrow-phone-320x568', width: 320, height: 568 },
 ]
 
+const publicRoutes = [
+  { name: 'landing', path: '/' },
+  { name: 'login', path: '/login.html' },
+  { name: 'forgot-password', path: '/forgot-password.html' },
+]
+
 const browser = await chromium.launch()
-const evidence = { label, baseUrl, bootstrap: {}, login: {}, viewports }
+const evidence = { label, baseUrl, bootstrap: {}, login: {}, public: {}, viewports }
 try {
   for (const viewport of viewports) {
     const { name, width, height } = viewport
@@ -71,24 +77,32 @@ try {
     await bootstrapPage.screenshot({ path: join(outputDirectory, `bootstrap-${name}.png`) })
     await bootstrapPage.close()
 
-    const loginPage = await browser.newPage({ viewport: { width, height } })
-    await loginPage.goto(`${baseUrl}/login.html`, { waitUntil: 'domcontentloaded' })
-    await loginPage.locator('main').waitFor({ state: 'visible' })
-    await loginPage.evaluate(async () => {
-      await document.fonts.ready
-      await new Promise((resolve) => requestAnimationFrame(() => resolve()))
-    })
-    evidence.login[name] = await loginPage.evaluate((names) => {
-      const styles = getComputedStyle(document.documentElement)
-      return Object.fromEntries(
-        names.map((token) => [token, styles.getPropertyValue(token).trim().toLowerCase()]),
-      )
-    }, tokenNames)
-    await loginPage.screenshot({
-      path: join(outputDirectory, `login-${name}.png`),
-      fullPage: true,
-    })
-    await loginPage.close()
+    for (const route of publicRoutes) {
+      const publicPage = await browser.newPage({ viewport: { width, height } })
+      await publicPage.goto(`${baseUrl}${route.path}`, { waitUntil: 'domcontentloaded' })
+      await publicPage.locator('main').waitFor({ state: 'visible' })
+      await publicPage.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise((resolve) => requestAnimationFrame(() => resolve()))
+      })
+      evidence.public[`${route.name}-${name}`] = await publicPage.evaluate((names) => {
+        const styles = getComputedStyle(document.documentElement)
+        return {
+          bodyBackground: getComputedStyle(document.body).backgroundColor,
+          tokens: Object.fromEntries(
+            names.map((token) => [token, styles.getPropertyValue(token).trim().toLowerCase()]),
+          ),
+        }
+      }, tokenNames)
+      if (route.name === 'login') {
+        evidence.login[name] = evidence.public[`${route.name}-${name}`].tokens
+      }
+      await publicPage.screenshot({
+        path: join(outputDirectory, `${route.name}-${name}.png`),
+        fullPage: true,
+      })
+      await publicPage.close()
+    }
   }
 } finally {
   await browser.close()
