@@ -94,8 +94,9 @@ async fn seed(state: &Arc<AppState>) {
           (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
         VALUES (40, 1, 'DC/Test/Test.cbl', 'Test List', 1, 'h-test', 'rev-test', TRUE, NOW(), NOW());
         INSERT INTO cbl_source_entries
-          (id, source_list_id, position, series_name, issue_number, volume_year, publication_year, comicvine_issue_id, comicvine_volume_id, raw_entry_json, created_at, updated_at)
-        VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, '4000-2001', '4050-2000', '{}'::json, NOW(), NOW());
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, NULL, NULL, NOW());
     "#).await.unwrap();
 }
 
