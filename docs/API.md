@@ -66,8 +66,8 @@ response schemas, bounds, and status codes come from the generated contracts.
 | --- | --- |
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
-| Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
-| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; retained excluded-list, stale and set-pending lifecycle reads/writes remain under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
+| Queue | `GET /api/v2/threads` (active Queue by default; also `collection=completed`, `stale` or `excluded`, with `order_by` as the documented alias of `sort`, `days` for the stale horizon, and bounded `page_size`/`page_token`); `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
+| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; filtered list reads use the v2 thread collection; the retained v1 excluded/stale reads and `set-pending` write remain under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `GET /api/v2/roll/bootstrap`; `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
@@ -89,9 +89,34 @@ return the native JSON 404. Their canonical replacements are:
 - Reactivate: `POST /api/v2/threads/{thread_id}:reactivate {issues_to_add}`.
 
 The retained v1 Thread operations are only the excluded-list read, the stale
-read and `POST /api/v1/threads/{thread_id}/set-pending`.
+read and `POST /api/v1/threads/{thread_id}/set-pending`; the excluded and stale
+reads have canonical v2 equivalents on `GET /api/v2/threads?collection=...`
+(#5971) and remain only until #5972 retires them.
 
 An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704.
+
+### Thread collection filtered reads (#5971)
+
+`GET /api/v2/threads` is the standard AIP-132 collection read for every Thread
+collection. `collection` (or its `filter` alias) selects `active` (the default
+Queue rank), `completed`, `stale`, or `excluded`; `order_by` is the documented
+alias of the legacy `sort` parameter.
+
+- `completed` and `excluded` reuse the same bounded `page_size`/`page_token`
+  contract, search, sort and accurate `filtered_count` as the active Queue.
+  `position` has no meaning off the active queue and is read as `created`.
+- `stale` uses a stable `(last_activity_at, id)` keyset cursor and the `days`
+  horizon (default 30). Its membership is the canonical eligibility projection:
+  only threads the evaluator reports with no blocker are listed, and the stored
+  `threads.is_blocked` flag is never consulted. Threads without a next unread
+  issue are still stale candidates.
+- `excluded` enumerates the authoritative queue-exclusion state
+  (`status = 'excluded'`, position 0 and the bulk `queue_exclusion_group` when
+  present). That is narrower than a plain `status != 'active'` filter, which
+  would also include completed threads; completed threads can never be excluded.
+
+The retained v1 excluded and stale reads remain registered until #5972 retires
+them after authenticated production proof.
 
 ### Retired or absent surfaces
 

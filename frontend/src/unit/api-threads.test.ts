@@ -106,6 +106,69 @@ describe('threadsApi.checkExcludedStatus', () => {
   })
 })
 
+describe('threadsApi filtered collections (#5971)', () => {
+  it('forwards collection, order_by, days, and page tokens to the v2 list', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({ threads: [], next_page_token: null, active_count: 0 })
+
+    const api = createThreadsApi(client)
+    await api.list(
+      { collection: 'stale', days: 30, order_by: 'title', page_size: 10 },
+      'cursor',
+    )
+
+    expect(client.get).toHaveBeenCalledTimes(1)
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: {
+        collection: 'stale',
+        days: 30,
+        order_by: 'title',
+        page_size: 10,
+        page_token: 'cursor',
+      },
+    })
+  })
+
+  it('reads completed and excluded collections from the canonical v2 list', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValue({ threads: [], next_page_token: null, active_count: 0 })
+
+    const api = createThreadsApi(client)
+    await api.listCompleted('saga', 'title', 'next', 25)
+    await api.listExcluded(undefined, 'created', null, 50)
+
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/threads', {
+      params: {
+        collection: 'completed',
+        search: 'saga',
+        sort: 'title',
+        page_size: 25,
+        page_token: 'next',
+      },
+    })
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/threads', {
+      params: { collection: 'excluded', sort: 'created', page_size: 50 },
+    })
+  })
+
+  it('projects the stale collection from the v2 list', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce({
+      threads: [{ id: 3 }],
+      next_page_token: null,
+      active_count: 0,
+    })
+
+    const api = createThreadsApi(client)
+    const result = await api.listStale(14)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: { collection: 'stale', days: 14 },
+    })
+    expect(result).toEqual([{ id: 3 }])
+  })
+})
+
 describe('retired v1 Thread custom actions (#5707)', () => {
   it('ships no server-authoritative current-issue or one-shot migration call', () => {
     const threadsSource = readFileSync(resolve(__dirname, '../services/api-threads.ts'), 'utf-8')
