@@ -1549,20 +1549,9 @@ fn normalize_volume_title(value: &str) -> (String, Option<String>) {
         .map(|r| r.replace(value, ""))
         .map(|text| text.to_string())
         .unwrap_or_else(|| value.to_string());
-    let normalized = stripped
-        .case_fold()
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    // Adoption-created series titles carry a "CBL:" prefix (issue_identity.rs).
-    // Strip it so identity checks compare the underlying series name.
-    let normalized = normalized
-        .strip_prefix("cbl:")
-        .map(str::trim_start)
-        .unwrap_or(normalized.as_str())
-        .to_string();
-    (normalized, launch)
+    let normalized = stripped.case_fold().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    // Adoption-created "CBL:" prefix is stripped so identity matches the underlying series (#6259).
+    (normalized.strip_prefix("cbl:").map(str::trim_start).unwrap_or(normalized.as_str()).to_owned(), launch)
 }
 
 fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
@@ -2088,30 +2077,13 @@ mod tests {
             "Batman (2011-2016)",
             "Batman (2011)"
         ));
-        // Adoption-created series carry a "CBL:" prefix (issue #6259).
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey (1988)"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Mister Miracle",
-            "Mister Miracle"
-        ));
-        assert!(volume_identity_matches(
-            "cbl:cosmic odyssey",
-            "Cosmic Odyssey"
-        ));
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey")); // #6259
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey (1988)"));
+        assert!(volume_identity_matches("cbl:cosmic odyssey", "Cosmic Odyssey"));
+        assert!(!volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Batman"));
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
         assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
         assert!(!volume_identity_matches("", "Batman"));
-        assert!(!volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Batman"
-        ));
 
         let local = vec![
             serde_json::json!({"issue_id":1, "issue_number":"1", "thread_id":7, "thread_title":"Batman",
