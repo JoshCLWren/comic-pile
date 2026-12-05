@@ -15,7 +15,12 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
-async fn setup() -> (Arc<AppState>, String, String, tokio::sync::MutexGuard<'static, ()>) {
+async fn setup() -> (
+    Arc<AppState>,
+    String,
+    String,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
