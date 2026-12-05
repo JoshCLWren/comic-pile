@@ -1056,10 +1056,7 @@ fn parse_precondition(check: &mut Check, value: &Value) -> PatchPrecondition {
         return precondition;
     };
     for key in object.keys() {
-        if !matches!(
-            key.as_str(),
-            "title" | "notes" | "manual_creator_credits"
-        ) {
+        if !matches!(key.as_str(), "title" | "notes" | "manual_creator_credits") {
             check.push(
                 &["body", "expected", key],
                 "extra_forbidden",
@@ -3186,11 +3183,8 @@ mod tests {
         assert!(check.is_clean());
 
         let mut check = Check::default();
-        let (input, _) = parse_patch(
-            &mut check,
-            Some(json!({"title": "renamed", "format": "x"})),
-        )
-        .expect("patch tolerates the retired field in the body");
+        let (input, _) = parse_patch(&mut check, Some(json!({"title": "renamed", "format": "x"})))
+            .expect("patch tolerates the retired field in the body");
         assert!(check.is_clean());
         assert_eq!(input.title.as_deref(), Some("renamed"));
     }
