@@ -79,27 +79,27 @@ it('calls thread endpoints with expected paths', async () => {
   expect(get).toHaveBeenCalledWith('/v2/threads/9')
 })
 
-it('calls the finished-series endpoint with expected paths', async () => {
+it('calls the finished-series read through the v2 collection filter (#5971)', async () => {
   await threadsApi.listCompleted()
   await threadsApi.listCompleted('saga', 'created', 'page-2', 25)
 
-  expect(get).toHaveBeenCalledWith('/v1/threads/completed/threads', {
-    params: undefined,
+  expect(get).toHaveBeenCalledWith('/v2/threads', {
+    params: { collection: 'completed' },
   })
-  expect(get).toHaveBeenCalledWith('/v1/threads/completed/threads', {
-    params: { search: 'saga', sort: 'created', page_size: 25, page_token: 'page-2' },
+  expect(get).toHaveBeenCalledWith('/v2/threads', {
+    params: { collection: 'completed', search: 'saga', sort: 'created', page_size: 25, page_token: 'page-2' },
   })
 })
 
-it('calls the excluded-library endpoint with expected paths', async () => {
+it('calls the excluded-library read through the v2 collection filter (#5971)', async () => {
   await threadsApi.listExcluded()
   await threadsApi.listExcluded('saga', 'created', 'page-2', 25)
 
-  expect(get).toHaveBeenCalledWith('/v1/threads/excluded/threads', {
-    params: undefined,
+  expect(get).toHaveBeenCalledWith('/v2/threads', {
+    params: { collection: 'excluded' },
   })
-  expect(get).toHaveBeenCalledWith('/v1/threads/excluded/threads', {
-    params: { search: 'saga', sort: 'created', page_size: 25, page_token: 'page-2' },
+  expect(get).toHaveBeenCalledWith('/v2/threads', {
+    params: { collection: 'excluded', search: 'saga', sort: 'created', page_size: 25, page_token: 'page-2' },
   })
 })
 
