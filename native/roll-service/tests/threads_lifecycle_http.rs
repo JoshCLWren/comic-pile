@@ -2922,6 +2922,73 @@ async fn v2_threads_list_rejects_invalid_collection_filters_and_order_by_conflic
 }
 
 #[tokio::test]
+async fn v2_threads_completed_collection_keeps_search_sort_and_bounded_pagination() {
+    let ctx = setup("v2completed").await;
+    let alpha = seed_thread(&ctx, ctx.user_id, "Alpha Run", "completed", 0, 0).await;
+    let bravo = seed_thread(&ctx, ctx.user_id, "Bravo Saga", "completed", 0, 0).await;
+    // An active row with a matching title must never leak into the collection.
+    let _active = seed_thread(&ctx, ctx.user_id, "Alpha Saga", "active", 1, 2).await;
+
+    // Search narrows inside the requested collection only.
+    let (status, searched) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=completed&search=alpha&page_size=10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{searched:?}");
+    let ids: Vec<i64> = searched["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![alpha as i64], "{searched:?}");
+
+    // The bounded page contract is unchanged: no queue counts off the active
+    // queue, and the cursor stays opaque and sort/search bound.
+    let (status, first) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=completed&order_by=created&page_size=1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    assert_eq!(
+        keys(&first),
+        vec!["active_count", "next_page_token", "threads"]
+    );
+    assert_eq!(first["active_count"], 0);
+    assert_eq!(first["threads"][0]["id"], bravo);
+    let token = first["next_page_token"].as_str().unwrap().to_string();
+
+    let (status, second) = call(
+        &ctx,
+        "GET",
+        &format!(
+            "/api/v2/threads?collection=completed&sort=created&page_size=1&page_token={token}"
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second:?}");
+    assert_eq!(second["threads"][0]["id"], alpha);
+    assert!(second["next_page_token"].is_null());
+
+    // A token minted for one sort is rejected when the caller switches sort.
+    let (status, mismatch) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=completed&sort=title&page_token={token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{mismatch:?}");
+}
+
+#[tokio::test]
 async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_by_alias() {
     let ctx = setup("v2collections").await;
     let active = seed_thread(&ctx, ctx.user_id, "Active", "active", 1, 2).await;
