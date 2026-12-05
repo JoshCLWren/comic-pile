@@ -2903,3 +2903,85 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert!(ids.contains(&(active as i64)));
     assert!(!ids.contains(&(completed as i64)));
 }
+
+#[tokio::test]
+async fn queue_stale_collection_cursor_does_not_repeat_null_activity_rows() {
+    let ctx = setup("lcstalenulls").await;
+
+    let null_activity = seed_thread(&ctx, ctx.user_id, "Never Active Stale", "active", 1, 1).await;
+    let older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 2, 1).await;
+    let newer = seed_thread(&ctx, ctx.user_id, "Newer Stale", "active", 3, 1).await;
+
+    let pool = ctx.state.pool.get().await.unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NULL WHERE id = $1",
+        &[&null_activity],
+    )
+    .await
+    .unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '100 days' WHERE id = $1",
+        &[&older],
+    )
+    .await
+    .unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '50 days' WHERE id = $1",
+        &[&newer],
+    )
+    .await
+    .unwrap();
+    drop(pool);
+
+    let (status, first) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=30&order_by=created&page_size=2",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    let first_ids: Vec<i64> = first["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(first_ids, vec![null_activity as i64, older as i64]);
+    let token = first["next_page_token"].as_str().unwrap().to_string();
+
+    let (status, second) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=2&page_token={token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second:?}");
+    let second_ids: Vec<i64> = second["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    // The NULL-activity row sorts before every dated row; a cursor taken on a
+    // dated row must not re-emit it on the following page.
+    assert_eq!(second_ids, vec![newer as i64]);
+    assert_eq!(second["next_page_token"], Value::Null);
+}
+
+#[tokio::test]
+async fn queue_stale_collection_rejects_out_of_range_days() {
+    let ctx = setup("lcstaledays").await;
+
+    for bad in ["0", "-5", "36501"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection=stale&days={bad}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+    }
+}
