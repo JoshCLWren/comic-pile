@@ -149,7 +149,7 @@ routine label corrections.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 184 (184 native-rust + 0 python-fastapi).
+- Live v2 operations: 187 (187 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Full Python-handler surface: 12 operations (v1 12 + unversioned 0); v1 active 0 live Python / 0 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -185,6 +185,7 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5706 (2): `GET /api/v2/threads/{thread_id}/creatorCredits -> native-rust`; `GET /api/v2/threads/{thread_id}/issues -> native-rust`
 - #5708 (5): `GET /api/v2/readingSessions -> native-rust`; `POST /api/v2/readingSessions -> native-rust`; `GET /api/v2/readingSessions/{session_id} -> native-rust`; `GET /api/v2/readingSessions/{session_id}/details -> native-rust`; `GET /api/v2/readingSessions/{session_id}/snapshots -> native-rust`
 - #5710 (5): `GET /api/v2/readingOrderGroups -> native-rust`; `POST /api/v2/readingOrderGroups -> native-rust`; `DELETE /api/v2/readingOrderGroups/{group_id} -> native-rust`; `GET /api/v2/readingOrderGroups/{group_id} -> native-rust`; `PATCH /api/v2/readingOrderGroups/{group_id} -> native-rust`
+- #5712 (3): `GET /api/v2/cblOccurrences -> native-rust`; `GET /api/v2/cblSources -> native-rust`; `GET /api/v2/cblSources/{source_id} -> native-rust`
 - #5715 (2): `POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection -> native-rust`; `GET /api/v2/threads/{thread_id}/readingOrders -> native-rust`
 - #5716 (1): `POST /api/v2/seriesMappings:preview -> native-rust`
 - #5718 (1): `POST /api/v2/bugReports -> native-rust`
