@@ -67,7 +67,6 @@ beforeEach(() => {
   duplicateMocks.detect.mockResolvedValue({ groups: [] })
 })
 
-
 describe('Night Shift duplicate reconciliation presentation (#6037)', () => {
   it('labels canonical and candidate records with real read marker facts', async () => {
     duplicateMocks.detect.mockResolvedValue({ groups: [duplicateGroup()] })
