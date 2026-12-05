@@ -119,7 +119,12 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status:
     conn.query_one("INSERT INTO issues (thread_id, issue_number, status, created_at, position) VALUES ($1, $2, $3, NOW(), $4) RETURNING id", &[&thread_id, &number, &status, &position]).await.unwrap().get(0)
 }
 async fn frontier(conn: &Conn, thread_id: i32, issue_id: i32) {
-    conn.execute("INSERT INTO thread_next_issue (thread_id, issue_id, next_unread_id) VALUES ($1, $2, $2) ON CONFLICT (thread_id) DO UPDATE SET issue_id = EXCLUDED.issue_id, next_unread_id = EXCLUDED.next_unread_id", &[&thread_id, &issue_id]).await.unwrap();
+    conn.execute(
+        "UPDATE threads SET next_unread_issue_id = $2 WHERE id = $1",
+        &[&thread_id, &issue_id],
+    )
+    .await
+    .unwrap();
 }
 async fn dependency(conn: &Conn, source: i32, target: i32, position: Option<i32>) {
     conn.execute(
