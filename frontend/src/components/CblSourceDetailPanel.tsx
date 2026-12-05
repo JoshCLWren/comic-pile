@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
