@@ -1310,6 +1310,7 @@ mod tests {
             "/api/v1/threads/{thread_id}:getBlockingInfo",
             "/api/v1/threads:getBlockingInfo",
             "/api/v1/threads/{thread_id}/connected",
+            "/api/v2/threads/{thread_id}/connections",
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
             "/api/v1/threads/{thread_id}/reading-orders",

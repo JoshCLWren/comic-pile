@@ -496,6 +496,15 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
         "{body:?}"
     );
 
+    // Canonical v2 connections path returns the same owned contract.
+    let (status_v2, body_v2) = send(
+        &state,
+        get(&format!("/api/v2/threads/{a}/connections"), &token, &csrf),
+    )
+    .await;
+    assert_eq!(status_v2, StatusCode::OK, "{body_v2:?}");
+    assert_eq!(body_v2, body);
+
     // A satisfied prerequisite (read source) drops out of blocked_by.
     conn.execute("UPDATE issues SET status = 'read' WHERE id = $1", &[&c1])
         .await
