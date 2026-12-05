@@ -543,8 +543,9 @@ export default function CblBrowserPage() {
       for (const group of seriesGroups) {
         if (!expandedGroups[group.id]) continue
         for (const entry of group.entries) {
-          if (entry.adoption_class === 'existing' && Number.isInteger(entry.resolved_issue_id) && (entry.resolved_issue_id as number) > 0) {
-            ids.push(entry.resolved_issue_id as number)
+          const resolvedId = entry.resolved_issue_id
+          if (entry.adoption_class === 'existing' && typeof resolvedId === 'number' && Number.isInteger(resolvedId) && resolvedId > 0) {
+            ids.push(resolvedId)
           }
         }
       }
