@@ -385,7 +385,7 @@ fn resolve_sort(sort: Option<&str>, order_by: Option<&str>) -> Result<String, Ap
 
 fn normalize_collection(collection: Option<&str>) -> Result<&str, ApiError> {
     match collection.unwrap_or("active") {
-        "active" | "completed" | "excluded" | "stale" => Ok(collection.unwrap_or("active")),
+        c @ ("active" | "completed" | "excluded" | "stale") => Ok(c),
         _ => Err(bad_request(
             "collection must be one of: active, completed, excluded, stale",
         )),
@@ -439,12 +439,9 @@ pub async fn list_threads(
             )
             .await
         }
+        // Excluded uses authoritative queue exclusion semantics (status='excluded' rows
+        // plus queue_exclusion_group provenance), not a plain active-queue filter.
         "excluded" => {
-            // Excluded collection is enumerated through authoritative queue
-            // exclusion resource semantics (status='excluded' rows plus their
-            // queue_exclusion_group provenance). This is not a plain active-queue
-            // filter: excluded rows are not queue members, do not participate in
-            // active ordering/blocking, and may carry bulk-exclusion provenance.
             list_excluded_page(
                 &state,
                 &claims,
