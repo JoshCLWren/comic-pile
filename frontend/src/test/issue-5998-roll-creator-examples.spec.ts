@@ -354,7 +354,7 @@ test.describe('issue #5998: Roll creator analytics', () => {
     expect(detailRequests).toBe(1)
 
     const exampleRow = page.locator('li', { hasText: 'Other Saga A #3' }).first()
-    await expect(exampleRow.getByLabelText('Rated 5 out of 5')).toBeVisible()
+    await expect(exampleRow.getByLabel('Rated 5 out of 5')).toBeVisible()
     await expect(exampleRow.getByRole('link', { name: 'Open details' })).toHaveAttribute(
       'href',
       '/thread/9001?issue=5001#issue-5001',
