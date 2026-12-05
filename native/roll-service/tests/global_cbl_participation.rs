@@ -310,7 +310,11 @@ async fn source_revision_updates_the_same_global_definition() {
         )
         .await
         .unwrap();
-    assert_eq!(row.get::<_, i32>(0), 1, "revision must not fork the identity");
+    assert_eq!(
+        row.get::<_, i32>(0),
+        1,
+        "revision must not fork the identity"
+    );
     assert_eq!(row.get::<_, i32>(1), 2);
     assert_eq!(row.get::<_, String>(2), "rev-2");
     assert_eq!(row.get::<_, String>(3), "hash-2");

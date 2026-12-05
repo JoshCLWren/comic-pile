@@ -219,7 +219,10 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(source_key, "source:500001", "durable source identity, not a hash");
+    assert_eq!(
+        source_key, "source:500001",
+        "durable source identity, not a hash"
+    );
     let source_author: i32 = conn
         .query_one(
             "SELECT author_user_id FROM global_cbl_lists WHERE definition_key=$1",
@@ -494,4 +497,3 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         .collect();
     assert_eq!(unresolved.len(), 1, "unresolved identity must be retained");
 }
-
