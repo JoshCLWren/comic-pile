@@ -30,7 +30,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import { test } from './fixtures'
-import { createThread, getFirstIssueId, gotoRollPage } from './helpers'
+import { createThread, getFirstIssueId, gotoQueue, gotoRollPage, SELECTORS } from './helpers'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 const PHONE_VIEWPORT = { width: 390, height: 844 }
