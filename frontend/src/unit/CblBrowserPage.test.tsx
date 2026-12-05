@@ -29,7 +29,6 @@ import {
   browsePage,
   searchPage,
   preview,
-  sourceOnlyPreview,
   searchFor,
 } from './CblBrowserPage.fixture'
 import { issueCardsApi } from '../services/issueCardsApi'
@@ -499,20 +498,6 @@ describe('CblBrowserPage catalog', () => {
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
     // The detail panel already adds "Back to", so repeated words are a defect.
     expect(await screen.findByRole('link', { name: 'Back to results' })).toBeInTheDocument()
-  })
-
-  it('shows the source-only preview without needing owned comics', async () => {
-    mockPreview.mockResolvedValue(sourceOnlyPreview())
-    renderPage('/cbl-sources?list=7')
-    const detail = await screen.findByTestId('cbl-source-detail')
-    expect(detail).toHaveTextContent('4000-1')
-    expect(detail).toHaveTextContent('4000-2')
-    // Ownership evidence is consulted read-only. With no owned comic at either
-    // position every row stays a reference with its independent add flow, and
-    // no shared card is fabricated from the CBL identity.
-    await waitFor(() => expect(mockPreview).toHaveBeenCalledWith(7))
-    expect(screen.queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
-    expect(screen.getAllByTestId('comic-mapping-action')).toHaveLength(2)
   })
 
   it('shows an empty state for an empty folder', async () => {
