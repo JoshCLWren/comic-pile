@@ -138,8 +138,13 @@ export interface AuthTokens {
 }
 
 export interface ThreadQueryParams {
-  search?: string; sort?: 'position' | 'title' | 'created'; order_by?: 'position' | 'title' | 'created';
-  page_size?: number; page_token?: string; collection?: 'active' | 'completed' | 'excluded' | 'stale'; days?: number;
+  search?: string;
+  sort?: 'position' | 'title' | 'created';
+  order_by?: 'position' | 'title' | 'created';
+  page_size?: number;
+  page_token?: string;
+  collection?: 'active' | 'completed' | 'excluded' | 'stale';
+  days?: number;
 }
 
 export interface ManualCreatorCredit {
