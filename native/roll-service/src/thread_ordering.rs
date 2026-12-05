@@ -1431,6 +1431,8 @@ mod tests {
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
             "/api/v1/threads/{thread_id}/reading-orders",
+            "/api/v2/threads/{thread_id}/eligibility",
+            "/api/v2/threads:explainEligibility",
         ] {
             assert!(document["paths"].get(path).is_some(), "{path}");
         }
