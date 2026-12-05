@@ -10,7 +10,6 @@ use axum::{
 };
 mod volume_identity;
 
-use volume_identity::volume_identity_matches;
 use hmac::{digest::KeyInit, Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,6 +20,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use unicode_casefold::UnicodeCaseFold;
+use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -1539,42 +1539,6 @@ async fn build_queue_bootstrap_plan_db(
     }))
 }
 
-fn normalize_volume_title(value: &str) -> (String, Option<String>) {
-    let without_run_suffix = regex::Regex::new(r"(?i)\s*\(run\s+\d+\)\s*$")
-        .ok()
-        .map(|regex| regex.replace(value, "").to_string())
-        .unwrap_or_else(|| value.to_string());
-    let suffix = regex::Regex::new(r"\s*\((\d{4})(?:-\d{4})?\)\s*$").ok();
-    let launch = suffix
-        .as_ref()
-        .and_then(|regex| regex.captures(&without_run_suffix))
-        .and_then(|caps| caps.get(1).map(|m| m.as_str().to_string()));
-    let n = suffix
-        .as_ref()
-        .map(|r| r.replace(&without_run_suffix, "").to_string())
-        .unwrap_or(without_run_suffix)
-        .case_fold()
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    (
-        n.strip_prefix("cbl:")
-            .map(|r| r.trim_start().to_owned())
-            .unwrap_or(n),
-        launch,
-    )
-}
-
-fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
-    let (thread, thread_year) = normalize_volume_title(thread_title);
-    let (volume, volume_year) = normalize_volume_title(volume_title);
-    if thread.is_empty() || volume.is_empty() || thread != volume {
-        return false;
-    }
-    !matches!((thread_year, volume_year), (Some(a), Some(b)) if a != b)
-}
-
 fn classify_queue_bootstrap_rows(
     local_rows: &[Value],
     roster: &[Value],
@@ -2082,34 +2046,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[rustfmt::skip]
-    fn queue_bootstrap_requires_volume_identity_and_unique_roster_numbers() {
-        assert!(volume_identity_matches("Batman", "Batman (1940)"));
-        assert!(volume_identity_matches("STRASSE", "Straße"));
-        assert!(volume_identity_matches("Batman (2011-2016)", "Batman (2011)"));
-        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey")); // #6259
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988) (run 2)",
-            "Cosmic Odyssey"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (run 3)",
-            "Cosmic Odyssey"
-        ));
-        assert!(volume_identity_matches("cbl: Mister Miracle", "Mister Miracle"));
-        assert!(!volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Batman"));
-        assert!(!volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988) (run 2)",
-            "Batman"
-        ));
-        assert!(!volume_identity_matches(
-            "CBL: Batman (2011) (run 2)",
-            "Batman (1940)"
-        ));
-        assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
-        assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
-        assert!(!volume_identity_matches("", "Batman"));
-
+    fn queue_bootstrap_requires_unique_roster_numbers() {
         let local = vec![
             serde_json::json!({"issue_id":1, "issue_number":"1", "thread_id":7, "thread_title":"Batman",
                 "current_mapping_status":null, "provider":null, "external_id":null}),

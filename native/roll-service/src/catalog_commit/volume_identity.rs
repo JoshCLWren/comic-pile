@@ -13,8 +13,7 @@ use unicode_casefold::UnicodeCaseFold;
 /// One trailing decoration: a parenthesized launch year, a launch-year range, or
 /// a "run" disambiguator. The `year` group only participates for the launch
 /// year, so a range still reports its first year the way the previous gate did.
-const VOLUME_TITLE_DECORATION: &str =
-    r"(?i)\s*\((?:(?<year>\d{4})(?:-\d{4})?|run\s+\d+)\)\s*$";
+const VOLUME_TITLE_DECORATION: &str = r"(?i)\s*\((?:(?<year>\d{4})(?:-\d{4})?|run\s+\d+)\)\s*$";
 
 /// Torn-down title plus the launch year the title declared, if any.
 ///
@@ -122,14 +121,20 @@ mod tests {
             "CBL: Cosmic Odyssey (1988) (run 2)",
             "Cosmic Odyssey"
         ));
-        assert!(volume_identity_matches("cbl: Mister Miracle", "Mister Miracle"));
+        assert!(volume_identity_matches(
+            "cbl: Mister Miracle",
+            "Mister Miracle"
+        ));
     }
 
     #[test]
     fn identity_still_rejects_different_names_and_years() {
         assert!(volume_identity_matches("Batman", "Batman (1940)"));
         assert!(volume_identity_matches("STRASSE", "Straße"));
-        assert!(volume_identity_matches("Batman (2011-2016)", "Batman (2011)"));
+        assert!(volume_identity_matches(
+            "Batman (2011-2016)",
+            "Batman (2011)"
+        ));
         assert!(!volume_identity_matches(
             "CBL: Cosmic Odyssey (1988)",
             "Batman"
