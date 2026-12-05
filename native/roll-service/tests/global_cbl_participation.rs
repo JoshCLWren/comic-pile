@@ -81,14 +81,29 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
 }
 
 fn authed(method: &str, uri: &str, token: &str, csrf: &str) -> Request<Body> {
-    Request::builder()
+    authed_json(method, uri, token, csrf, None)
+}
+
+fn authed_json(
+    method: &str,
+    uri: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> Request<Body> {
+    let mut builder = Request::builder()
         .method(method)
         .uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("x-csrf-token", csrf)
-        .header(header::COOKIE, format!("csrf_token={csrf}"))
-        .body(Body::empty())
-        .unwrap()
+        .header(header::COOKIE, format!("csrf_token={csrf}"));
+    match body {
+        Some(value) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(value.to_string()))
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
+    }
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
