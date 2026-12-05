@@ -32,7 +32,7 @@ use crate::{
     db,
     dice_state::{self, LATEST_DIE_CTE},
     option_inputs,
-    roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
+    roll_pool::MAX_TEMPORARY_SNOOZES,
     ApiError, AppState,
 };
 use axum::{
@@ -407,7 +407,7 @@ pub fn eligible_issue_ids_documentation() {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{db, router, test_support};
+    use crate::{db, roll_pool::offer_frontiers, router, test_support};
     use axum::{
         body::{to_bytes, Body},
         http::{Request, StatusCode},

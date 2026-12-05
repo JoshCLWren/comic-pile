@@ -989,7 +989,7 @@ pub async fn bootstrap_v2(
     // frontier before that bound and browser snoozes, so no unavailable face is
     // backfilled and the helper derives the truthful empty-pool reason.
     let (eligible, excluded, pool_reason) =
-        crate::roll_tag_filter_pool::bootstrap_pool(&conn, user, validated, &candidates, &headers)
+        crate::roll_tag_filter_pool::bootstrap_pool(&conn, user, &validated, &candidates, &headers)
             .await?;
     let ids: Vec<i32> = eligible.iter().map(|item| item.issue_id).collect();
 
