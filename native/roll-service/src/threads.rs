@@ -777,7 +777,6 @@ pub async fn list_completed_threads(
     }))
 }
 
-
 /// Read one validated page of the authenticated reader's excluded threads.
 ///
 /// Mirrors `thread_service.list_excluded_threads`: `position` has no meaning
