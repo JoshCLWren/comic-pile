@@ -4,6 +4,7 @@
 //! lists, so no private list can leak through either response.
 
 use super::filter::{encode_cursor, order_by_sql, SourceFilter, SourcePageCursor};
+use crate::cbl_catalog::CBLCatalogListItem;
 use crate::{cbl_catalog, db, issue_identity, ApiError};
 use issue_identity::DbExec;
 use issue_identity::{
@@ -235,7 +236,7 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
 /// Set-based page query: one count statement and one bounded page statement,
 /// no per-row lookups. The `FILTER` clause yields the full match total and the
 /// whole active catalog total in the same round trip.
-async fn query_source_page(
+pub(crate) async fn query_source_page(
     conn: &deadpool_postgres::Object,
     filter: &SourceFilter,
     order_by: &str,
