@@ -1147,14 +1147,16 @@ export default function CblBrowserPage() {
                                         {resolutionReason}
                                       </span>
                                     )}
-                                    {entry.adoption_class === 'existing' && entry.resolved_issue_id != null && (
+                                    {entry.adoption_class === 'existing'
+                                      && Number.isInteger(entry.resolved_issue_id)
+                                      && (entry.resolved_issue_id as number) > 0 && (
                                       <div className="mt-1">
                                         <CompactIssueCardTrigger
-                                          issueId={entry.resolved_issue_id}
+                                          issueId={entry.resolved_issue_id as number}
                                           threadTitle={entry.series_name}
                                           issueNumber={entry.issue_number}
                                           status={entry.read_status === 'read' ? 'read' : 'unread'}
-                                          card={ownedCardsByIssue.get(entry.resolved_issue_id) ?? null}
+                                          card={ownedCardsByIssue.get(entry.resolved_issue_id as number) ?? null}
                                           hideTitle
                                         />
                                       </div>
