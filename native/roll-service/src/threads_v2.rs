@@ -171,7 +171,7 @@ pub fn reactivate_thread_documentation() {}
 )]
 pub fn thread_connections_documentation() {}
 
-/// Domain OpenAPI surface for canonical v2 Thread custom methods.
+/// Domain OpenAPI surface for canonical v2 Thread operations.
 ///
 /// `canonical_openapi` merges this document before `ThreadsApi` so the typed
 /// `ThreadResponse` it references is the first registration of that component
@@ -181,9 +181,9 @@ pub fn thread_connections_documentation() {}
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(
-        title = "ComicPile native v2 Thread custom methods",
+        title = "ComicPile native v2 Thread operations",
         version = "2.0.0",
-        description = "Generated contract for AIP-136 custom methods on v2 Thread resources."
+        description = "Generated contract for canonical v2 Thread operations, including AIP-136 custom methods and the related-thread collection read."
     ),
     paths(reactivate_thread_documentation, thread_connections_documentation),
     components(schemas(
