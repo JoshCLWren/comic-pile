@@ -198,6 +198,35 @@ describe('ReadingOrderGroups', () => {
     expect(mockedFetchAndPublishRollBootstrap).toHaveBeenCalledTimes(1)
   })
 
+  it('never switches to a placeholder prerequisite id', async () => {
+    const user = userEvent.setup()
+    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
+    mockedUseRollBootstrap.mockReturnValue({
+      data: {
+        ...bootstrapWithRecovery,
+        roll_recovery: {
+          ...recovery,
+          readable_prerequisites: [{
+            node_type: 'issue' as const,
+            node_id: 0,
+            label: 'Placeholder #0',
+          }],
+        },
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      failureCount: 0,
+      isRetrying: false,
+      refetch: vi.fn(),
+    })
+
+    renderGroups(17)
+    await user.click(screen.getByRole('button', { name: /Placeholder #0.*Read now/i }))
+
+    expect(mockedSwitchPrerequisite).not.toHaveBeenCalled()
+  })
+
   it('reports a successful switch separately when refreshing guidance fails', async () => {
     const user = userEvent.setup()
     mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })

@@ -70,6 +70,20 @@ describe('ManualPickerSearch', () => {
     expect(onChange).toHaveBeenCalledWith('11')
   })
 
+  it('marks every option as a manual series choice distinct from a random roll', async () => {
+    render(<Harness />)
+
+    const input = screen.getByRole('combobox')
+    expect(input).toHaveAttribute(
+      'aria-description',
+      'Manual series choice. Opens the direct read flow without a random roll or pending die.',
+    )
+    await userEvent.click(input)
+    for (const option of screen.getAllByTestId('manual-picker-option')) {
+      expect(option).toHaveAttribute('data-choice-kind', 'manual-series')
+    }
+  })
+
   it('filters on the visible series identity and reports a no-match state', async () => {
     const user = userEvent.setup()
     render(<Harness />)

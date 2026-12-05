@@ -196,6 +196,32 @@ describe('CblSourceDetailPanel', () => {
     expect(detail).not.toHaveTextContent('Show more positions')
   })
 
+  it('labels a source-only position instead of fabricating an owned identity', async () => {
+    mocks.detail.mockResolvedValue({
+      ...pageAt(0),
+      entries_total: 2,
+      entries: [
+        entryAt(1),
+        {
+          position: 2,
+          series_name: 'Unmatched Series',
+          issue_number: '9',
+          volume_year: null,
+          publication_year: null,
+          comicvine_issue_id: null,
+          comicvine_volume_id: null,
+        },
+      ],
+    })
+    renderPanel()
+
+    await screen.findByTestId('cbl-source-detail')
+    expect(screen.queryByTestId('cbl-source-entry-source-only')).toBeInTheDocument()
+    expect(screen.getByTestId('cbl-source-entry-source-only')).toHaveTextContent(
+      'Source-only position · no Comic Vine ID',
+    )
+  })
+
   it('falls back to Reading Plans when router state is absent', async () => {
     mocks.detail.mockResolvedValue(pageAt(0))
     renderPanel()
