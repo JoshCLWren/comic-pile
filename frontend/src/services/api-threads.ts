@@ -33,8 +33,14 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    listCompleted: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'completed' };
+    listCompleted: async (
+      search?: string,
+      sort?: 'position' | 'title' | 'created',
+      pageToken?: string | null,
+      pageSize?: number,
+    ): Promise<ThreadListResponse> => {
+      // Named owner contract: the v2 thread list query parameters.
+      const queryParams: ThreadQueryParams = { collection: 'completed' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
@@ -45,8 +51,14 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    listExcluded: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'excluded' };
+    listExcluded: async (
+      search?: string,
+      sort?: 'position' | 'title' | 'created',
+      pageToken?: string | null,
+      pageSize?: number,
+    ): Promise<ThreadListResponse> => {
+      // Named owner contract: the v2 thread list query parameters.
+      const queryParams: ThreadQueryParams = { collection: 'excluded' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
