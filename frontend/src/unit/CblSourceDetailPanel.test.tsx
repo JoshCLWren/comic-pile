@@ -83,9 +83,14 @@ function pageAt(offset: number): CBLSourceListDetail {
   }
 }
 
+/** One page of exact occurrences addressed by their own numeric Comic Vine ids. */
+function pageWithEntries(entries: CBLSourceEntryDetail[]): CBLSourceListDetail {
+  return { ...pageAt(0), entries_total: entries.length, entries }
+}
+
 /** Two exact occurrences: position 1 resolves to an owned Issue, position 2 does not. */
 function twoEntryPage(): CBLSourceListDetail {
-  const entries: CBLSourceEntryDetail[] = [
+  return pageWithEntries([
     {
       position: 1,
       series_name: 'Ultimate Spider-Man',
@@ -104,8 +109,7 @@ function twoEntryPage(): CBLSourceListDetail {
       comicvine_issue_id: '400002',
       comicvine_volume_id: '40501',
     },
-  ]
-  return { ...pageAt(0), entries_total: entries.length, entries }
+  ])
 }
 
 function previewEntry(
@@ -415,7 +419,19 @@ describe('CblSourceDetailPanel', () => {
 
   it('imports a source-only occurrence and swaps its add affordance for the shared card (#5905)', async () => {
     const user = userEvent.setup()
-    mocks.detail.mockResolvedValue(twoEntryPage())
+    mocks.detail.mockResolvedValue(
+      pageWithEntries([
+        {
+          position: 2,
+          series_name: 'Ultimate Spider-Man',
+          issue_number: '2',
+          volume_year: 2000,
+          publication_year: 2000,
+          comicvine_issue_id: '400002',
+          comicvine_volume_id: '40501',
+        },
+      ]),
+    )
     mocks.preview
       .mockResolvedValueOnce(previewFor([previewEntry({ cbl_position: 2 })]))
       .mockResolvedValue(previewFor([ownedPosition(2, 77)]))
