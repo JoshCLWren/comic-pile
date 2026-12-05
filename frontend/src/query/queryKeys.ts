@@ -464,6 +464,7 @@ export const queryKeys = {
   },
   creators: {
     all: ['creators'] as const,
+    ambientScenes: () => ['creators', 'ambient-scenes'] as const,
     /**
      * Canonical bounded personal creator discovery key (issue #2774). The
      * pagination cursor lives in `pageParam`, not the key, so every page of

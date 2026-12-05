@@ -68,7 +68,6 @@ struct CreatorAgg {
     rating_sum: f64,
     /// Issues that also have covers, eligible for display.
     display_issues: Vec<RatedIssue>,
-    has_incomplete_metadata: bool,
 }
 
 fn is_headline(role: &str) -> bool {
@@ -86,24 +85,6 @@ fn creator_key_from(name: &str, external_id: Option<i64>) -> String {
     } else {
         format!("name:{}", normalize_name(name))
     }
-}
-
-fn push_scene_issue(
-    out: &mut Vec<AmbientSceneIssue>,
-    seen_issue_ids: &mut HashSet<i64>,
-    issue: &RatedIssue,
-) {
-    if !seen_issue_ids.insert(issue.issue_id) {
-        return;
-    }
-    out.push(AmbientSceneIssue {
-        issue_id: issue.issue_id,
-        issue_number: issue.issue_number.clone(),
-        thread_id: issue.thread_id,
-        thread_title: issue.thread_title.clone(),
-        effective_rating: Some(issue.rating),
-        cover_image_url: issue.cover_image_url.clone(),
-    });
 }
 
 pub async fn get_ambient_scenes(
@@ -214,7 +195,6 @@ pub async fn get_ambient_scenes(
                             rated_issue_ids: HashSet::new(),
                             rating_sum: 0.0,
                             display_issues: Vec::new(),
-                            has_incomplete_metadata: false,
                         });
                         // Count each canonical rated issue once for the creator average (even without cover).
                         if entry.rated_issue_ids.insert(issue_id) {
