@@ -35,6 +35,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads/{thread_id}/readingOrders",
             get(thread_ordering::get_thread_reading_orders_v2),
         )
+        // #5977: canonical AIP-122 spelling of the related-thread read.
+        .route(
+            "/api/v2/threads/{thread_id}/connections",
+            get(thread_ordering::get_thread_connections_v2),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -61,6 +66,11 @@ where
         // #5715: canonical v2 spelling of the same owner-scoped read.
         .route(
             "/api/v2/threads/{thread_id}/readingOrders",
+            get(native_dispatch.clone()),
+        )
+        // #5977: canonical AIP-122 spelling of the related-thread read.
+        .route(
+            "/api/v2/threads/{thread_id}/connections",
             get(native_dispatch.clone()),
         )
 }

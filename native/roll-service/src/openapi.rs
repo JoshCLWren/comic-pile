@@ -42,6 +42,8 @@ use utoipa::OpenApi;
         // same-path contract only and must not be published here.
         crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
         crate::thread_ordering::thread_reading_orders_v2_documentation,
+        // #5977: canonical AIP-122 related-thread collection read.
+        crate::thread_ordering::thread_connections_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
@@ -294,6 +296,9 @@ use utoipa::OpenApi;
         crate::thread_ordering::ThreadReadingOrdersResponse,
         crate::thread_ordering::ReadingOrderResponse,
         crate::thread_ordering::ReadingOrderItemResponse,
+        // #5977: the related-thread read keeps the frozen connection DTOs.
+        crate::thread_ordering::ThreadConnectedResponse,
+        crate::thread_ordering::ConnectedThreadInfo,
         crate::continuity_plans::ReleaseSourceCreate,
         crate::continuity_plans::ReleaseSourceUpdate,
         crate::continuity_plans::ReleaseSourceResponse,
