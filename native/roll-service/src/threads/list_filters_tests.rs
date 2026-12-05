@@ -4,7 +4,7 @@
 //! the published OpenAPI contract of the standard filtered thread list read.
 
 use super::list_filters::{parse_collection, resolve_sort, stale_sql, ThreadCollection};
-use super::{blocked_order_expr, order_expression, ThreadsApi};
+use super::{blocked_order_expr, ThreadsApi};
 use serde_json::Value;
 use utoipa::OpenApi;
 
