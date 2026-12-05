@@ -24,7 +24,7 @@ use crate::{
 use axum::{
     body::Bytes,
     extract::{rejection::PathRejection, Path, State},
-    response::{IntoResponse, Response, Json},
+    response::{IntoResponse, Json, Response},
 };
 use std::sync::Arc;
 
