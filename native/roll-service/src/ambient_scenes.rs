@@ -128,7 +128,7 @@ pub async fn get_ambient_scenes(
          LEFT JOIN LATERAL (
            SELECT ev.rating::float8 AS rating
            FROM events ev
-           WHERE ev.user_id = $1 AND ev.type = 'rate' AND ev.issue_id = i.id
+           WHERE ev.type = 'rate' AND ev.issue_id = i.id
                  AND ev.rating IS NOT NULL
                  AND ev.context->>'undone_by_snapshot_id' IS NULL
            ORDER BY ev.timestamp DESC, ev.id DESC
