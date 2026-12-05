@@ -645,6 +645,10 @@ mod tests {
             ("GET", "/api/v2/cblSources?filter=all&page_size=1"),
             ("GET", "/api/v2/cblSources/26"),
             ("GET", "/api/v2/cblOccurrences?filter=4000-1"),
+            // #5714: canonical v2 CBL adoption/graph preview calculations.
+            ("GET", "/api/v2/cblSources/26/adoptionPreview"),
+            ("POST", "/api/v2/cblSources/26:planAdoption"),
+            ("POST", "/api/v2/cblSources/26:previewReadingGraph"),
         ];
         for (method, uri) in cases {
             let mut router = app();

@@ -3,6 +3,9 @@
   "owned_path_patterns": [
     "^/api/v2/cblSources$",
     "^/api/v2/cblSources/[^/]+$",
+    "^/api/v2/cblSources/[^/]+/adoptionPreview$",
+    "^/api/v2/cblSources/[^/]+:planAdoption$",
+    "^/api/v2/cblSources/[^/]+:previewReadingGraph$",
     "^/api/v2/cblOccurrences$"
   ],
   "defaults": {
@@ -51,6 +54,45 @@
       "owning_issue": 5712,
       "consumers": [
         "frontend/src/services/api-cbl-sources.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/cblSources/{source_id}/adoptionPreview",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cblSources/[^/]+/adoptionPreview$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5714,
+      "consumers": [
+        "frontend/src/services/api-cbl-sources.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/cblSources/{source_id}:planAdoption",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cblSources/[^/]+:planAdoption$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5714,
+      "consumers": [
+        "frontend/src/services/api-cbl-sources.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/cblSources/{source_id}:previewReadingGraph",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/cblSources/[^/]+:previewReadingGraph$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5714,
+      "consumers": [
+        "frontend/src/services/api-reading-graph.ts"
       ]
     }
   ]
