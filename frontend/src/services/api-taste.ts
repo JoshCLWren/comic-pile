@@ -22,6 +22,7 @@ export interface TasteDiscoveryListResponse {
 
 /** Canonical state of one taste signal after a verdict response. */
 export interface TasteSignalResponse {
+  id: number
   user_id: number
   signal_type: string
   external_key: string
@@ -48,10 +49,10 @@ export function createTasteApi(client: HttpClient) {
     getDiscoveries: () => client.get<TasteDiscoveryListResponse>('/v2/users/me/tasteDiscoveries'),
     dismiss: (signalId: number) =>
       client.post<{ dismissed: boolean }>(`/v2/users/me/tasteDiscoveries/${signalId}:dismiss`),
-    submitVerdict: (signalType: string, externalKey: string, verdict: TasteVerdict) =>
-      client.put<TasteSignalResponse>(
-        `/v1/users/me/taste-signals/${encodeURIComponent(signalType)}/${encodeURIComponent(externalKey)}/verdict`,
-        { verdict },
+    submitVerdict: (signalId: number, verdict: TasteVerdict) =>
+      client.patch<TasteSignalResponse>(
+        `/v2/users/me/tasteSignals/${signalId}`,
+        { user_verdict: verdict, update_mask: ['user_verdict'] },
       ),
   }
 }
