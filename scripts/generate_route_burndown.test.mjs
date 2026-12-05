@@ -445,7 +445,7 @@ test('retired identity-inbox v2 routes are dropped from source fragments and reg
     assert.ok(!(regenerated.full_surface?.[bucket] ?? []).some(retired), bucket + ' still lists an inbox route');
   }
 });
-// Keep the next test adjacent without adding a blank source line.test('generated native contract has no retired identity-inbox operations', {skip: nativeContractSkip}, () => {
+test('generated native contract has no retired identity-inbox operations', {skip: nativeContractSkip}, () => {
   const native = JSON.parse(readFileSync(
     path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json'), 'utf8',
   ));
