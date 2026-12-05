@@ -1147,9 +1147,7 @@ export default function CblBrowserPage() {
                                         {resolutionReason}
                                       </span>
                                     )}
-                                    {entry.adoption_class === 'existing'
-                                      && Number.isInteger(entry.resolved_issue_id)
-                                      && (entry.resolved_issue_id as number) > 0 && (
+                                    {entry.adoption_class === 'existing' && Number.isInteger(entry.resolved_issue_id) && (entry.resolved_issue_id as number) > 0 && (
                                       <div className="mt-1">
                                         <CompactIssueCardTrigger
                                           issueId={entry.resolved_issue_id as number}
