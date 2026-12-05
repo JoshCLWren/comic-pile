@@ -3,12 +3,13 @@
 //! Ownership-free: only shared catalog tables are read, never reader-owned
 //! lists, so no private list can leak through either response.
 
-use crate::{issue_identity, ApiError};
+use crate::{cbl_catalog, db, issue_identity, ApiError};
 use issue_identity::DbExec;
 use issue_identity::{
     public_cbl_repository, public_cbl_source_path, public_cbl_source_ref, CblComicvineOccurrence,
     CblComicvineOccurrencePage, CblSourceEntryDetail, CblSourceListDetail,
 };
+use super::filter::{encode_cursor, order_by_sql, SourceFilter, SourcePageCursor};
 
 /// Load one active shared source list and one bounded page of its ordered
 /// occurrences. Shared by the retained v1 path and the canonical v2 Get (#5712).
@@ -229,4 +230,134 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
         occurrences_limit: limit as i32,
         occurrences,
     })
+}
+
+/// Set-based page query: one count statement and one bounded page statement,
+/// no per-row lookups. The `FILTER` clause yields the full match total and the
+/// whole active catalog total in the same round trip.
+async fn query_source_page(
+    conn: &deadpool_postgres::Object,
+    filter: &SourceFilter,
+    order_by: &str,
+    page_size: i64,
+    offset: i64,
+) -> Result<(Vec<CBLCatalogListItem>, i64, i64), ApiError> {
+    match filter {
+        SourceFilter::All => {
+            let count_row = conn
+                .query_one(
+                    "SELECT COUNT(*)::bigint, COUNT(*)::bigint
+                     FROM cbl_source_lists l
+                     WHERE l.active IS TRUE",
+                    &[],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let total: i64 = count_row.get(0);
+            let catalog_total: i64 = count_row.get(1);
+            let sql = format!(
+                "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
+                        l.declared_issue_count, l.content_hash, l.revision_sha
+                 FROM cbl_source_lists l
+                 JOIN cbl_sources s ON s.id = l.source_id
+                 WHERE l.active IS TRUE
+                 ORDER BY {}
+                 LIMIT $1::bigint OFFSET $2::bigint",
+                order_by_sql(order_by)
+            );
+            let rows = conn
+                .query(&sql, &[&page_size, &offset])
+                .await
+                .map_err(db::query_error)?;
+            Ok((
+                rows.iter().map(cbl_catalog::map_item).collect(),
+                total,
+                catalog_total,
+            ))
+        }
+        SourceFilter::Search(term) => {
+            let pattern = format!("%{}%", cbl_catalog::escape_like(term));
+            let count_row = conn
+                .query_one(
+                    "SELECT COUNT(*) FILTER (
+                                WHERE l.name ILIKE $1 ESCAPE '\\'
+                                   OR l.source_path ILIKE $1 ESCAPE '\\'
+                            )::bigint AS total,
+                            COUNT(*)::bigint AS catalog_total
+                     FROM cbl_source_lists l
+                     WHERE l.active IS TRUE",
+                    &[&pattern],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let total: i64 = count_row.get(0);
+            let catalog_total: i64 = count_row.get(1);
+            let sql = format!(
+                "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
+                        l.declared_issue_count, l.content_hash, l.revision_sha
+                 FROM cbl_source_lists l
+                 JOIN cbl_sources s ON s.id = l.source_id
+                 WHERE l.active IS TRUE
+                   AND (l.name ILIKE $1 ESCAPE '\\' OR l.source_path ILIKE $1 ESCAPE '\\')
+                 ORDER BY {}
+                 LIMIT $2::bigint OFFSET $3::bigint",
+                order_by_sql(order_by)
+            );
+            let rows = conn
+                .query(&sql, &[&pattern, &page_size, &offset])
+                .await
+                .map_err(db::query_error)?;
+            Ok((
+                rows.iter().map(cbl_catalog::map_item).collect(),
+                total,
+                catalog_total,
+            ))
+        }
+        SourceFilter::Folder(folder) => {
+            let (folder_like, prefix_len): (Option<String>, i32) = if folder.is_empty() {
+                (None, 0)
+            } else {
+                (
+                    Some(format!("{}/%", cbl_catalog::escape_like(folder))),
+                    folder.chars().count() as i32 + 1,
+                )
+            };
+            let count_row = conn
+                .query_one(
+                    "SELECT COUNT(*) FILTER (
+                                WHERE ($1::text IS NULL OR l.source_path LIKE $1 ESCAPE '\\')
+                                  AND strpos(substr(l.source_path, $2::int + 1), '/') = 0
+                            )::bigint AS total,
+                            COUNT(*)::bigint AS catalog_total
+                     FROM cbl_source_lists l
+                     WHERE l.active IS TRUE",
+                    &[&folder_like, &prefix_len],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let total: i64 = count_row.get(0);
+            let catalog_total: i64 = count_row.get(1);
+            let sql = format!(
+                "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
+                        l.declared_issue_count, l.content_hash, l.revision_sha
+                 FROM cbl_source_lists l
+                 JOIN cbl_sources s ON s.id = l.source_id
+                 WHERE l.active IS TRUE
+                   AND ($1::text IS NULL OR l.source_path LIKE $1 ESCAPE '\\')
+                   AND strpos(substr(l.source_path, $2::int + 1), '/') = 0
+                 ORDER BY {}
+                 LIMIT $3::bigint OFFSET $4::bigint",
+                order_by_sql(order_by)
+            );
+            let rows = conn
+                .query(&sql, &[&folder_like, &prefix_len, &page_size, &offset])
+                .await
+                .map_err(db::query_error)?;
+            Ok((
+                rows.iter().map(cbl_catalog::map_item).collect(),
+                total,
+                catalog_total,
+            ))
+        }
+    }
 }
