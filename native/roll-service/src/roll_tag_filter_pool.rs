@@ -109,3 +109,21 @@ pub(crate) fn select_eligible(
         pool_reason,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::empty_pool;
+
+    #[test]
+    fn exhaustion_is_distinct_from_having_no_eligible_comics_or_filtered_matches() {
+        assert!(empty_pool(true, false)
+            .detail()
+            .starts_with("No other eligible comics remain."));
+        assert!(empty_pool(false, false)
+            .detail()
+            .starts_with("No eligible comics to roll."));
+        assert!(empty_pool(true, true)
+            .detail()
+            .starts_with("No eligible comics match your Roll tag filters."));
+    }
+}
