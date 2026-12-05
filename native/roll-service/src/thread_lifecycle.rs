@@ -201,16 +201,6 @@ pub struct ThreadPatchPrecondition {
     pub notes: Option<Option<String>>,
     /// Manual creator credits observed by the client.
     pub manual_creator_credits: Option<Vec<Value>>,
-<<<<<<< HEAD
-}
-
-/// Body of `POST /api/v1/threads/reactivate`.
-#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
-pub struct ReactivateRequest {
-    pub thread_id: i32,
-    pub issues_to_add: i32,
-=======
->>>>>>> origin/main
 }
 
 /// Optional body of `POST /api/v1/threads/{thread_id}/set-pending`.
@@ -2945,26 +2935,16 @@ mod tests {
     }
 
     #[test]
-<<<<<<< HEAD
     fn deprecated_format_field_is_accepted_and_ignored_in_bodies() {
         // The retired `format` key stays tolerated in request bodies so stale
         // clients keep working, but it is no longer part of the typed contract:
         // `Thread.format` is not in the DTOs or the published OpenAPI schema.
-=======
-    fn retired_format_field_is_rejected_by_mask_and_precondition() {
-        // An unmodelled body key stays ignored (Pydantic `extra="ignore"`
-        // parity), so a stale client that still posts `format` keeps working.
->>>>>>> origin/main
         let created = parse_create(Some(json!({
             "title": "Saga",
             "format": "Comic",
             "issues_remaining": 1
         })))
-<<<<<<< HEAD
         .expect("create tolerates the retired field");
-=======
-        .expect("create ignores an unmodelled body field");
->>>>>>> origin/main
         assert_eq!(created.title, "Saga");
         parse_create(Some(json!({"title": "Saga", "issues_remaining": 1})))
             .expect("create without format is valid");
