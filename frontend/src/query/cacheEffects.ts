@@ -1251,11 +1251,7 @@ export async function invalidateAfterTagMutation(
       exact: true,
     }),
     client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
-    // A tag assignment can change the effective result of an active persistent
-    // Roll constraint, so the canonical pool reads must refresh too.
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }
@@ -1266,18 +1262,11 @@ export async function invalidateAfterTagMutation(
  * bootstrap, the scoped eligible ids and the visible card batch can all change
  * without any die, snooze or Queue write.
  */
-export async function invalidateAfterRollTagFilterUpdate(
-  client: QueryClient,
-): Promise<void> {
+export async function invalidateAfterRollTagFilterUpdate(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
   ])
 }
