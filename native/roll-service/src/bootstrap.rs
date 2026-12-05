@@ -1000,7 +1000,7 @@ pub async fn bootstrap_v2(
     let eligible = crate::roll_pool::offer_frontiers(&filtered.frontiers, &excluded, current_die);
     // A single reason, derived from the same validated inputs, keeps the empty
     // pool state truthful without re-materializing whole-library diagnostics.
-    let pool_reason = crate::reading_constraints::filtered_pool_reason(
+    let pool_reason = crate::roll_tag_filter_pool::filtered_pool_reason(
         validated.inputs(),
         &candidates,
         &filtered.frontiers,

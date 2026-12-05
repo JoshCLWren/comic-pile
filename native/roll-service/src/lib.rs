@@ -81,6 +81,7 @@ pub mod roll_pool;
 pub mod roll_reset;
 pub mod roll_resources;
 pub mod roll_switch_prerequisite;
+pub mod roll_tag_filter_pool;
 pub mod roll_tag_filter_query;
 pub mod roll_tag_filters;
 pub mod roll_v1_openapi;

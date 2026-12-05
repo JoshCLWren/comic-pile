@@ -79,17 +79,6 @@ fn validate_key(key: &str) -> Result<(), ApiError> {
     }
 }
 
-fn empty_pool(has_candidates: bool, only_filters: bool) -> ApiError {
-    ApiError::BadRequest(if only_filters {
-        "No eligible comics match your Roll tag filters. Clear or change the filters in Roll."
-            .to_string()
-    } else if has_candidates {
-        "No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow.".to_string()
-    } else {
-        "No eligible comics to roll. Add comics or resolve reading constraints.".to_string()
-    })
-}
-
 /// Cookie IDs are exclusion hints only. Intersecting with the live Reading List
 /// frontier keeps them from granting or removing anything else, and clearing
 /// the cookie restores the thread without touching die history.
@@ -351,11 +340,7 @@ pub async fn offer(
     // The persistent reader-owned tag constraint narrows the already-evaluated
     // Reading List frontiers. It never creates a second evaluator, changes the
     // die, or affects an already-pending offer's display metadata.
-    let filter_conn = db::checkout(&state).await?;
-    let filtered =
-        crate::roll_tag_filter_query::filter_frontiers(&filter_conn, user.id(), &candidates)
-            .await?;
-    drop(filter_conn);
+    let filtered = crate::roll_tag_filter_pool::narrow(&state, user.id(), &candidates).await?;
     let filters_active = filtered.filters_active;
     let filtered_candidates = filtered.frontiers;
 
@@ -448,7 +433,7 @@ pub async fn offer(
     let pool = offer_frontiers(&filtered_candidates, &excluded, die);
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
-        return Err(empty_pool(
+        return Err(crate::roll_tag_filter_pool::empty_pool(
             !candidates.is_empty(),
             filters_active && !candidates.is_empty() && filtered_candidates.is_empty(),
         ));
@@ -755,19 +740,6 @@ mod tests {
 
     fn ids(pool: &[crate::reading_constraints::EligibleFrontier]) -> Vec<i32> {
         pool.iter().map(|candidate| candidate.thread_id).collect()
-    }
-
-    #[test]
-    fn exhaustion_is_distinct_from_having_no_eligible_comics_or_filtered_matches() {
-        assert!(empty_pool(true, false)
-            .detail()
-            .starts_with("No other eligible comics remain."));
-        assert!(empty_pool(false, false)
-            .detail()
-            .starts_with("No eligible comics to roll."));
-        assert!(empty_pool(true, true)
-            .detail()
-            .starts_with("No eligible comics match your Roll tag filters."));
     }
 
     #[test]

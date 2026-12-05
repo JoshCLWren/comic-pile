@@ -59,9 +59,7 @@ pub static DIE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 /// Handler-level count of the folded eligible-identifier read.
 ///
 /// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts the folded snapshot
-/// query, not every statement the server may execute for the connection. A
-/// reader with an active Roll tag constraint also issues one bounded
-/// effective-tag read after that snapshot.
+/// plus one bounded tag read when a constraint is active, not every statement.
 pub static ELIGIBLE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 /// The most recent Roll recorded for this reader.
