@@ -61,7 +61,9 @@ describe('quiet shared dialogs (#6043)', () => {
         isPending={false}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
-      />,
+      >
+        <p>This cannot be undone.</p>
+      </ConfirmDialog>,
     )
 
     const close = screen.getByRole('button', { name: 'Close modal' })
