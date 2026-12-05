@@ -126,10 +126,10 @@ async fn frontier(conn: &Conn, thread_id: i32, issue_id: i32) {
     .await
     .unwrap();
 }
-async fn dependency(conn: &Conn, source: i32, target: i32, position: Option<i32>) {
+async fn dependency(conn: &Conn, source: i32, target: i32, _position: Option<i32>) {
     conn.execute(
-        "INSERT INTO dependencies (source_issue_id, target_issue_id, position) VALUES ($1, $2, $3)",
-        &[&source, &target, &position],
+        "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin) VALUES (NOW(), $1, $2, 'reader')",
+        &[&source, &target],
     )
     .await
     .unwrap();
