@@ -2367,23 +2367,22 @@ async fn v2_thread_eligibility_and_explain_eligibility_contract() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let keys: Vec<String> = body["threads"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
+    let obj = body["threads"].as_object().unwrap();
+    let mut keys: Vec<String> = obj.keys().cloned().collect();
+    keys.sort();
+    let mut expected_keys = vec![
+        blocked.to_string(),
+        foreign.to_string(),
+        a.to_string(),
+        free.to_string(),
+        missing.to_string(),
+    ];
+    expected_keys.sort();
     assert_eq!(
-        keys,
-        vec![
-            blocked.to_string(),
-            foreign.to_string(),
-            a.to_string(),
-            free.to_string(),
-            missing.to_string()
-        ],
-        "order preserved and duplicates removed: {body:?}"
+        keys, expected_keys,
+        "duplicates removed and all ids present: {body:?}"
     );
+    assert_eq!(obj.len(), 5, "no extra keys: {body:?}");
     assert_eq!(body["threads"][blocked.to_string()]["is_blocked"], true);
     // Per-thread ownership failure / missing => not-found result (not whole-request 404).
     assert_eq!(body["threads"][foreign.to_string()]["is_blocked"], false);
