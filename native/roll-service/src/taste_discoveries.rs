@@ -31,6 +31,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) mod v2;
+
 use crate::{
     auth::{self, AuthenticatedUser, VerifiedAccessClaims},
     db, ApiError, AppState,
@@ -43,7 +45,6 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashSet, sync::Arc};
-use tokio_postgres::IsolationLevel;
 use utoipa::IntoParams;
 
 /// Upper bound on discoveries returned at once; Roll shows one at a time.
@@ -506,49 +507,7 @@ pub async fn dismiss_taste_discovery(
     user: AuthenticatedUser,
     Path(signal_id): Path<i32>,
 ) -> Result<Json<TasteDismissResponse>, ApiError> {
-    dismiss_taste_discovery_inner(state, user, signal_id).await
-}
-
-async fn dismiss_taste_discovery_inner(
-    state: Arc<AppState>,
-    user: AuthenticatedUser,
-    signal_id: i32,
-) -> Result<Json<TasteDismissResponse>, ApiError> {
-    let mut connection = db::checkout(&state).await?;
-    let tx = connection
-        .build_transaction()
-        .isolation_level(IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
-    let updated = tx
-        .query_opt(DISMISS_SQL, &[&signal_id, &user.id()])
-        .await
-        .map_err(db::query_error)?;
-    if updated.is_none() {
-        tx.rollback().await.map_err(db::query_error)?;
-        return Err(not_found(signal_id));
-    }
-    tx.commit().await.map_err(db::query_error)?;
-    Ok(Json(TasteDismissResponse { dismissed: true }))
-}
-
-/// `GET /api/v2/users/me/tasteDiscoveries` — ranked prompt-eligible discoveries (v2).
-pub async fn list_taste_discoveries_v2(
-    State(state): State<Arc<AppState>>,
-    raw_query: RawQuery,
-    claims: VerifiedAccessClaims,
-) -> Result<Json<TasteDiscoveryListResponse>, ApiError> {
-    list_taste_discoveries(State(state), raw_query, claims).await
-}
-
-/// `POST /api/v2/users/me/tasteDiscoveries/{id}:dismiss` — suppress without a verdict (v2).
-pub async fn dismiss_taste_discovery_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(id): Path<i32>,
-) -> Result<Json<TasteDismissResponse>, ApiError> {
-    dismiss_taste_discovery_inner(state, user, id).await
+    v2::dismiss_owned(state, user, signal_id).await
 }
 
 /// Documentation-only operation for the mounted discovery listing (v1).
@@ -587,44 +546,6 @@ pub fn list_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn dismiss_documentation() {}
-
-/// Documentation-only operation for the mounted discovery listing (v2).
-#[utoipa::path(
-    get,
-    path = "/api/v2/users/me/tasteDiscoveries",
-    tag = "taste",
-    operation_id = "taste_discoveries_list_v2",
-    description = "Return ranked prompt-eligible taste discoveries for the authenticated reader (v2).",
-    params(TasteDiscoveryQuery),
-    responses(
-        (status = 200, description = "Ranked discoveries", body = TasteDiscoveryListResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "limit is outside the allowed range"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_v2_documentation() {}
-
-/// Documentation-only operation for the mounted dismiss (v2).
-#[utoipa::path(
-    post,
-    path = "/api/v2/users/me/tasteDiscoveries/{id}:dismiss",
-    tag = "taste",
-    operation_id = "taste_discoveries_dismiss_v2",
-    description = "Dismiss one owner-scoped taste discovery without recording a verdict (v2).",
-    params(("id" = i32, Path, description = "Owned taste signal identifier")),
-    responses(
-        (status = 200, description = "Dismissed", body = TasteDismissResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Taste discovery not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn dismiss_v2_documentation() {}
 
 #[cfg(test)]
 mod tests {

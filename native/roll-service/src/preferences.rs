@@ -19,6 +19,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) mod taste_signals_v2;
+
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Path, State},
@@ -94,13 +96,6 @@ pub struct TasteSignalListResponse {
 #[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct TasteVerdictRequest {
     pub verdict: String,
-}
-
-/// Partial update of one owned Taste Bank signal.
-#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
-pub struct TasteSignalPatchRequest {
-    pub user_verdict: Option<String>,
-    pub update_mask: Option<Vec<String>>,
 }
 
 fn unprocessable(detail: &str) -> ApiError {
@@ -287,42 +282,6 @@ pub async fn set_taste_signal_verdict(
         )
         .await
         .map_err(db::query_error)?;
-    TASTE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
-    Ok(Json(taste_signal_from_row(&row)))
-}
-
-/// `PATCH /api/v2/users/me/tasteSignals/{signal_id}` — set user verdict (v2).
-pub async fn patch_taste_signal_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(signal_id): Path<i32>,
-    Json(request): Json<TasteSignalPatchRequest>,
-) -> Result<Json<TasteSignalResponse>, ApiError> {
-    // Determine if user_verdict is in update_mask (if provided)
-    let apply_verdict = match &request.update_mask {
-        Some(mask) => mask.iter().any(|f| f == "user_verdict"),
-        None => request.user_verdict.is_some(),
-    };
-    if !apply_verdict {
-        return Err(unprocessable("update_mask must include user_verdict"));
-    }
-    let verdict = request.user_verdict.as_deref().ok_or_else(|| {
-        unprocessable("user_verdict is required when updating verdict")
-    })?;
-    validate_verdict(verdict)?;
-    let connection = db::checkout(&state).await?;
-    let sql = format!(
-        "UPDATE taste_signals SET user_verdict = $1, verdict_at = NOW(), updated_at = NOW() \
-         WHERE id = $2 AND user_id = $3 \
-         RETURNING {}",
-        taste_signal_columns()
-    );
-    let row = connection
-        .query_opt(&sql, &[&verdict, &signal_id, &user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let row = row
-        .ok_or_else(|| ApiError::NotFound("Taste signal not found".to_string()))?;
     TASTE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     Ok(Json(taste_signal_from_row(&row)))
 }

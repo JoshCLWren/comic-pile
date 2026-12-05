@@ -15,6 +15,29 @@ pub struct TasteSignalPatchRequest {
     pub update_mask: Option<Vec<String>>,
 }
 
+/// Return the verdict named by the request, enforcing the AIP-135 update mask.
+///
+/// A supplied mask must contain `user_verdict` and no other field; omitting the
+/// mask is allowed only when `user_verdict` is present. Validation precedes any
+/// database work.
+fn verdict_to_apply(request: &TasteSignalPatchRequest) -> Result<&str, ApiError> {
+    let verdict = request
+        .user_verdict
+        .as_deref()
+        .ok_or_else(|| unprocessable("user_verdict is required"))?;
+    if let Some(mask) = request.update_mask.as_deref() {
+        if !mask.iter().any(|field| field == "user_verdict") {
+            return Err(unprocessable("update_mask must include user_verdict"));
+        }
+        if let Some(unknown) = mask.iter().find(|field| *field != "user_verdict") {
+            return Err(unprocessable(&format!(
+                "unsupported update_mask field {unknown}"
+            )));
+        }
+    }
+    Ok(verdict)
+}
+
 /// `PATCH /api/v2/users/me/tasteSignals/{signal_id}` — set user verdict (v2).
 pub async fn patch_taste_signal_v2(
     State(state): State<Arc<AppState>>,
@@ -22,19 +45,7 @@ pub async fn patch_taste_signal_v2(
     Path(signal_id): Path<i32>,
     Json(request): Json<TasteSignalPatchRequest>,
 ) -> Result<Json<TasteSignalResponse>, ApiError> {
-    let verdict = request
-        .user_verdict
-        .as_deref()
-        .ok_or_else(|| unprocessable("user_verdict is required"))?;
-    match request.update_mask.as_deref() {
-        None => {}
-        Some(mask) if mask.iter().any(|field| field == "user_verdict") => {
-            if let Some(unknown) = mask.iter().find(|field| *field != "user_verdict") {
-                return Err(unprocessable(&format!("unsupported update_mask field {unknown}")));
-            }
-        }
-        Some(_) => return Err(unprocessable("update_mask must include user_verdict")),
-    }
+    let verdict = verdict_to_apply(&request)?;
     validate_verdict(verdict)?;
 
     let connection = db::checkout(&state).await?;
@@ -121,24 +132,23 @@ mod tests {
             update(Some("confirmed"), Some(vec!["other_field"])),
             update(Some("confirmed"), Some(vec!["user_verdict", "other_field"])),
         ] {
-            let mask = request.update_mask.clone();
-            let verdict = request.user_verdict.clone();
-            let verdict = verdict.as_deref();
-            let allowed = match mask.as_deref() {
-                None => true,
-                Some(fields) => {
-                    fields.contains(&"user_verdict".to_string())
-                        && fields.iter().all(|field| field == "user_verdict")
-                }
-            };
-            assert!(
-                !allowed || verdict.is_none(),
-                "request would have been rejected"
-            );
+            assert!(verdict_to_apply(&request).is_err(), "{request:?}");
         }
-        assert!(validate_verdict("confirmed").is_ok());
-        assert!(validate_verdict("sometimes").is_ok());
-        assert!(validate_verdict("rejected").is_ok());
+        assert_eq!(
+            verdict_to_apply(&update(Some("confirmed"), None)).expect("mask omitted"),
+            "confirmed"
+        );
+        assert_eq!(
+            verdict_to_apply(&update(
+                Some("rejected"),
+                Some(vec!["user_verdict"]),
+            ))
+            .expect("documented mask"),
+            "rejected"
+        );
+        for verdict in ["confirmed", "sometimes", "rejected"] {
+            assert!(validate_verdict(verdict).is_ok());
+        }
         assert!(validate_verdict("love-it").is_err());
     }
 

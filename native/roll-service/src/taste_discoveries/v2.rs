@@ -10,6 +10,7 @@
 
 use super::*;
 use axum::extract::{rejection::PathRejection, Path};
+use tokio_postgres::IsolationLevel;
 use utoipa::OpenApi;
 
 /// `GET /api/v2/users/me/tasteDiscoveries` — ranked prompt-eligible discoveries.
