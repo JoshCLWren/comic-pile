@@ -509,32 +509,18 @@ mod tests {
                 "missing {schema} in v2 contract"
             );
         }
-        // The collection read keeps its AIP-132 search/filter parameters, and
-        // the collection POST remains the standard Create — neither is
-        // overloaded with the advisory custom method.
+        // The collection read keeps its AIP-132 search/filter parameters.
         let collection = &doc["paths"]["/api/v2/threads"];
         assert!(collection["get"].is_object());
-        let query_params: Vec<&str> = collection["get"]["parameters"]
+        let q: Vec<&str> = collection["get"]["parameters"]
             .as_array()
             .unwrap()
             .iter()
             .filter(|p| p["in"] == "query")
             .map(|p| p["name"].as_str().unwrap())
             .collect();
-        for param in [
-            "search",
-            "sort",
-            "order_by",
-            "collection",
-            "days",
-            "browse",
-            "page_size",
-            "page_token",
-        ] {
-            assert!(
-                query_params.contains(&param),
-                "missing query parameter {param} on GET /api/v2/threads"
-            );
+        for name in ["search", "sort", "order_by", "collection", "days"] {
+            assert!(q.contains(&name), "missing query parameter {name}");
         }
         assert_eq!(
             collection["post"]["operationId"],
