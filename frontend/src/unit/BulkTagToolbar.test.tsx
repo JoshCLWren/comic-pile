@@ -58,10 +58,14 @@ beforeEach(() => {
   vi.mocked(tagsApi.bulkUnassign).mockReset()
 })
 
-function renderToolbar(onClearSelection: () => void) {
+function renderToolbar(onClearSelection: () => void, onDone?: (summary: string) => void) {
   return render(
     <MemoryRouter>
-      <BulkTagToolbar selectedIds={[1, 2]} onClearSelection={onClearSelection} />
+      <BulkTagToolbar
+        selectedIds={[1, 2]}
+        onClearSelection={onClearSelection}
+        onDone={onDone}
+      />
     </MemoryRouter>,
   )
 }
@@ -75,7 +79,7 @@ describe('BulkTagToolbar selection lifecycle (issue #3709)', () => {
       .mockRejectedValueOnce({ response: { data: { detail: 'Tag is managed by an admin' } } })
       .mockResolvedValueOnce(bulkSuccess)
 
-    renderToolbar(onClearSelection)
+    renderToolbar(onClearSelection, onDone)
     await user.click(await screen.findByRole('button', { name: /Private 1/ }))
     await user.click(screen.getByRole('button', { name: 'Add tag to 2' }))
 
