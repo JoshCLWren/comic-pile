@@ -10,6 +10,7 @@ import { queryKeys } from '../query/queryKeys'
 import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
 import AddToComicPileDialog from './AddToComicPileDialog'
+import { ToastProvider } from '../contexts/ToastProvider'
 
 /** One bounded page of source occurrences. */
 const PAGE_SIZE = 200
@@ -197,15 +198,19 @@ export function CblSourceDetailPanel({
         </button>
       )}
 
-      <AddToComicPileDialog
-        isOpen={addEntry != null}
-        seriesName={addEntry?.series_name ?? null}
-        issueNumber={addEntry?.issue_number ?? null}
-        comicvineIssueId={addEntry?.comicvine_issue_id ?? ''}
-        imageUrl={null}
-        onClose={() => setAddEntry(null)}
-        onAdded={() => setAddEntry(null)}
-      />
+      {addEntry != null && (
+        <ToastProvider>
+          <AddToComicPileDialog
+            isOpen
+            seriesName={addEntry.series_name}
+            issueNumber={addEntry.issue_number}
+            comicvineIssueId={addEntry.comicvine_issue_id ?? ''}
+            imageUrl={null}
+            onClose={() => setAddEntry(null)}
+            onAdded={() => setAddEntry(null)}
+          />
+        </ToastProvider>
+      )}
     </section>
   )
 }
