@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useReaderStats } from '../hooks/useReaderStats'
+import AmbientCoverGallery from '../components/AmbientCoverGallery'
 import type { ReaderStats } from '../services/api-reader-stats'
 
 /** Bounded range choices; the server rejects anything outside 1–3660 days. */
@@ -207,6 +208,8 @@ export default function ReaderStatsPage() {
           ))}
         </div>
       </header>
+
+      <AmbientCoverGallery variant="strip" maxImages={6} />
 
       {isPending ? (
         <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
