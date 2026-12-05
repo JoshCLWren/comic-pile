@@ -107,11 +107,7 @@ test.describe('Auth Outage Recovery', () => {
       source: 'manual',
       suggested: false,
     })
-<<<<<<< HEAD
-    mockApi.get('/api/v1/taste/discoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
-=======
     mockApi.get('/api/v2/users/me/tasteDiscoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
->>>>>>> origin/main
   }
 
   test('reproduces incident: authenticated visit -> auth/me failure -> degraded state -> recovery -> original route', async ({
