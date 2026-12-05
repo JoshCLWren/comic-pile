@@ -20,7 +20,10 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::{bad_request, PageRow, Param, ThreadListResponse};
 use crate::{
-    auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState,
+    auth::VerifiedAccessClaims,
+    db, option_inputs,
+    thread_lifecycle::blocker_free_thread_ids,
+    ApiError, AppState,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,14 +127,8 @@ pub(crate) async fn list_stale_page(
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
     // The evaluated Option E graph is the stale authority; the stored
     // `is_blocked` flag never decides stale membership (#5525 A16/A17).
-    let blocker_free: HashSet<i32> = reading_eligibility::blocker_free_thread_ids(&validated)?
-        .into_iter()
-        .collect();
-    let available_ids: Vec<i32> = {
-        let mut ids: Vec<i32> = blocker_free.iter().copied().collect();
-        ids.sort_unstable();
-        ids
-    };
+    let available_ids = blocker_free_thread_ids(&validated)?;
+    let blocker_free: HashSet<i32> = available_ids.iter().copied().collect();
 
     let order_sql = match sort {
         "title" => "t.title, t.id",

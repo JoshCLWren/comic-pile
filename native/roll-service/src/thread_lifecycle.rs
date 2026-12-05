@@ -421,18 +421,24 @@ fn canonical_block_reason(validated: &ValidatedReadingInputs, thread_id: i32) ->
         .unwrap_or_default()
 }
 
-/// Threads the canonical evaluator does not hold behind an authentic blocker.
+/// Thread ids the canonical evaluator does not hold behind an authentic blocker.
 ///
 /// Staleness is not an automatic offer: threads without a next unread issue are
 /// still stale candidates. Only the graph's real blockers (prerequisites,
 /// holds, strict order, exclusions, cycles) remove them, replacing the stored
-/// `is_blocked` flag.
-fn canonical_available_ids(validated: &ValidatedReadingInputs) -> Result<HashSet<i32>, ApiError> {
-    Ok(
-        crate::reading_eligibility::blocker_free_thread_ids(validated)?
-            .into_iter()
-            .collect(),
-    )
+/// `is_blocked` flag. Both stale reads — the v1 list and the v2
+/// `collection=stale` filtered read (#5971) — resolve their candidate pool
+/// through this one authority.
+pub(crate) fn blocker_free_thread_ids(
+    validated: &ValidatedReadingInputs,
+) -> Result<Vec<i32>, ApiError> {
+    let mut ids: Vec<i32> = crate::reading_eligibility::evaluate(validated)?
+        .into_iter()
+        .filter(|(_, state)| state.blockers.is_empty())
+        .map(|(thread_id, _)| thread_id)
+        .collect();
+    ids.sort_unstable();
+    Ok(ids)
 }
 
 /// Load `ThreadResponse` projections for owned threads, in `ids` order.
@@ -2107,7 +2113,7 @@ pub async fn list_stale_threads(
     // `is_blocked` never decides which threads are stale candidates. Load it
     // before taking the write connection (the loader owns its own checkout).
     let canonical = canonical_eligibility_inputs(&state, user).await?;
-    let available_ids: HashSet<i32> = canonical_available_ids(&canonical)?;
+    let available_ids: HashSet<i32> = blocker_free_thread_ids(&canonical)?.into_iter().collect();
     let available_list: Vec<i32> = available_ids.iter().copied().collect();
     let views = with_tx!(&state, tx, db::tx_error, {
         // Temporary snoozes are browser-owned and the legacy session snooze
