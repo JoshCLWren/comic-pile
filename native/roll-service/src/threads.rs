@@ -987,9 +987,8 @@ impl PageRow {
             maintenance: self.maintenance,
         })
     }
-}
 
-/// Project one stale-collection row onto the v2 list item.
+    /// Project one stale-collection row onto the v2 list item.
     ///
     /// The stale authority lists exactly the threads the evaluated Option E
     /// graph holds no authentic blocker for, so `is_blocked` is derived from
