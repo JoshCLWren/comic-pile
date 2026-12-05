@@ -475,8 +475,7 @@ pub async fn get_reading_list_cbl_candidates(
     State(state): State<Arc<AppState>>,
     Path(list_id): Path<i32>,
     Query(query): Query<ReadingListCblCandidatesQuery>,
-) -> Result<Json<issue_identity::CblReadingListCandidatesResponse>, issue_identity::IdentityError>
-{
+) -> Result<Json<issue_identity::CblReadingListCandidatesResponse>, issue_identity::IdentityError> {
     let limit = issue_identity::parse_comparison_limit(query.limit.as_deref())?;
     let conn = db::checkout(&state).await?;
     Ok(Json(

@@ -622,7 +622,9 @@ pub async fn compare_cbl_sources(
         }));
     }
     let pool = checkout(&state).await?;
-    Ok(Json(compute_source_comparison(&pool, &input_ids, limit).await?))
+    Ok(Json(
+        compute_source_comparison(&pool, &input_ids, limit).await?,
+    ))
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
