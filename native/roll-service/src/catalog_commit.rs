@@ -2085,24 +2085,12 @@ mod tests {
         assert!(volume_identity_matches("STRASSE", "Straße"));
         assert!(volume_identity_matches("Batman (2011-2016)", "Batman (2011)"));
         assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey")); // #6259
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988) (run 2)",
-            "Cosmic Odyssey"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (run 3)",
-            "Cosmic Odyssey"
-        ));
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988) (run 2)", "Cosmic Odyssey"));
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (run 3)", "Cosmic Odyssey"));
         assert!(volume_identity_matches("cbl: Mister Miracle", "Mister Miracle"));
         assert!(!volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Batman"));
-        assert!(!volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988) (run 2)",
-            "Batman"
-        ));
-        assert!(!volume_identity_matches(
-            "CBL: Batman (2011) (run 2)",
-            "Batman (1940)"
-        ));
+        assert!(!volume_identity_matches("CBL: Cosmic Odyssey (1988) (run 2)", "Batman"));
+        assert!(!volume_identity_matches("CBL: Batman (2011) (run 2)", "Batman (1940)"));
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
         assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
         assert!(!volume_identity_matches("", "Batman"));
