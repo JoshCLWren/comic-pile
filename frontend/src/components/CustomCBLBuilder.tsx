@@ -551,7 +551,12 @@ export default function CustomCBLBuilder({
     issueSearchInput.current?.focus()
   }
   const focusSearchResult = (event: KeyboardEvent<HTMLElement>, fromInput = false) => {
-    const buttons = Array.from(issueSearchResults.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+    // The shared issue card trigger (#5905) is an ancillary action on the same
+    // result row: it stays reachable by Tab, but it must not become a second
+    // arrow stop per search result or Enter would land on "View issue".
+    const buttons = Array.from(
+      issueSearchResults.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [],
+    ).filter((button) => button.closest('[data-testid^="issue-card-trigger-"]') == null)
     if (event.key === 'Escape' && !fromInput) {
       event.preventDefault()
       issueSearchInput.current?.focus()
