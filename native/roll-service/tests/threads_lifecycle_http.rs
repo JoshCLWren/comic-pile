@@ -2896,7 +2896,13 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert_eq!(second["next_page_token"], Value::Null);
 
     // active default unchanged
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active One", None).await;
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?search=Active%20One",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let ids: Vec<i64> = body["threads"]
         .as_array()
