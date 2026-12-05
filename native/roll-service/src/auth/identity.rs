@@ -111,6 +111,9 @@ me AS (
 /// The authentication facts one folded statement must resolve.
 #[derive(Clone, Debug, Deserialize)]
 pub struct FoldedAuthRow {
+    /// The owned user id resolved by the folded statement, when selected.
+    #[serde(default)]
+    pub user_id: Option<i32>,
     /// The stored credential epoch, in whole seconds since the epoch.
     pub password_epoch: i64,
     /// Whether the presented token id has been revoked.
@@ -297,6 +300,7 @@ mod tests {
     fn folded_auth_rows_follow_the_same_rules_as_the_two_statement_path() {
         let claims = VerifiedAccessClaims::for_test("reader", "test-jti", 100);
         let live = FoldedAuthRow {
+            user_id: Some(7),
             password_epoch: 100,
             revoked: false,
         };
@@ -306,6 +310,7 @@ mod tests {
             validate_folded_auth(
                 &claims,
                 Some(&FoldedAuthRow {
+                    user_id: Some(7),
                     password_epoch: 100,
                     revoked: true,
                 })
@@ -318,6 +323,7 @@ mod tests {
             validate_folded_auth(
                 &claims,
                 Some(&FoldedAuthRow {
+                    user_id: Some(7),
                     password_epoch: 101,
                     revoked: false,
                 })

@@ -20,6 +20,29 @@ export type RollPoolReason =
   | 'all_blocked'
   | 'all_completed'
   | 'all_out_of_pool'
+  | 'all_filtered'
+
+/** Whether one include tag or every include tag must match a candidate. */
+export type RollTagIncludeMode = 'any' | 'all'
+
+/**
+ * The reader's persistent Roll include/exclude tag constraint (#5962).
+ * `active: false` is the neutral state: no include requirement and no
+ * exclusion, so every canonical Reading List frontier stays a candidate.
+ */
+export interface RollTagFilters {
+  include_mode: RollTagIncludeMode
+  include_tags: Tag[]
+  exclude_tags: Tag[]
+  active: boolean
+}
+
+/** Full replacement payload for the reader-owned Roll tag constraint. */
+export interface UpdateRollTagFiltersPayload {
+  include_mode: RollTagIncludeMode
+  include_tag_ids: number[]
+  exclude_tag_ids: number[]
+}
 
 /** Lightweight thread summary returned by the Roll bootstrap endpoint. */
 export interface RollBootstrapThread {

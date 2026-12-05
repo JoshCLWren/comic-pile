@@ -592,12 +592,9 @@ pub struct FrontierBlockers {
     pub unsatisfied: Vec<ConstraintEdge>,
 }
 
-/// Why the Roll pool has no in-play faces.
-///
-/// Derived from the already-loaded Reading List inputs and the eligible frontier
-/// set. This is a single reason, never a list or a whole-library report, and it
-/// adds no database work: it exists so a genuinely non-empty library does not
-/// render the false "reading queue is empty" state (#4441).
+/// Why the Roll pool has no in-play faces, derived from the already-loaded
+/// Reading List inputs and eligible frontiers. A single reason, never a list or
+/// whole-library report (#4441).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PoolReason {
@@ -611,6 +608,8 @@ pub enum PoolReason {
     AllCompleted,
     /// Unread issues exist, but none is in the active queue or all are excluded.
     AllOutOfPool,
+    /// The reader's active Roll tag constraint removed every eligible frontier.
+    AllFiltered,
 }
 
 /// Classify an empty Roll pool without materializing any diagnostic rows.
