@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { cast } from '../utils/cast'
 import { setThreadCurrentIssue } from './api-issues'
 import type {
   BulkQueueExclusionRequest,
@@ -33,8 +34,8 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    listCompleted: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'completed' };
+    listCompleted: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
+      const queryParams: ThreadQueryParams = { collection: 'completed' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
@@ -42,8 +43,8 @@ export function createThreadsApi(client: HttpClient) {
 
       return client.get<ThreadListResponse>('/v2/threads', { params: queryParams })
     },
-    listExcluded: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'excluded' };
+    listExcluded: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
+      const queryParams: ThreadQueryParams = { collection: 'excluded' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
@@ -140,7 +141,7 @@ export function createThreadsApi(client: HttpClient) {
       })
       // SAFETY: the stale collection projects Thread rows; callers only read
       // fields shared with the detail contract.
-      return response.threads as unknown as Thread[]
+      return cast<Thread[]>(response.threads)
     },
     setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
       setThreadCurrentIssue(client, id, issueNumber),
