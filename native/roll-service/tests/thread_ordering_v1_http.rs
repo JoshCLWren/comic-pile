@@ -5,15 +5,13 @@
 //! Exercises auth, ownership scoping, ordering and error mapping through the
 //! mounted router against the canonical disposable PostgreSQL schema. Requires
 //! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
-
 mod incident_fixtures;
-use incident_fixtures as fixture;
-
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use incident_fixtures as fixture;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{
@@ -21,16 +19,13 @@ use std::sync::{
     Arc,
 };
 use tower::ServiceExt;
-
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
-
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos()
 }
-
 async fn setup_user(
     prefix: &str,
 ) -> (
@@ -55,7 +50,6 @@ async fn setup_user(
     let (token, csrf, user_id) = register_user(&state, &username).await;
     (state, token, csrf, user_id, guard)
 }
-
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
     let response = router(state.clone())
         .oneshot(
@@ -107,12 +101,10 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
         .get(0);
     (token, csrf, user_id)
 }
-
 async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     register_user(state, &username).await
 }
-
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
@@ -496,7 +488,6 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
         "{body:?}"
     );
 
-    // Canonical v2 connections path returns the same owned contract.
     let (status_v2, body_v2) = send(
         &state,
         get(&format!("/api/v2/threads/{a}/connections"), &token, &csrf),
@@ -504,7 +495,6 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
     .await;
     assert_eq!(status_v2, StatusCode::OK, "{body_v2:?}");
     assert_eq!(body_v2, body);
-
     // A satisfied prerequisite (read source) drops out of blocked_by.
     conn.execute("UPDATE issues SET status = 'read' WHERE id = $1", &[&c1])
         .await

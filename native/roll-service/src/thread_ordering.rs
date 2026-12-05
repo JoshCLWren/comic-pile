@@ -30,9 +30,7 @@
 //! * Path and body validation uses the house Rust convention
 //!   (`{"detail": "Validation failed"}` 422), matching every other native v1
 //!   cutover; FastAPI's list-shaped validation body is not reproduced.
-
 #![forbid(unsafe_code)]
-
 use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection, reading_eligibility,
     thread_issues, ApiError, AppState,
@@ -46,9 +44,7 @@ use serde::{ser::SerializeMap, Serialize, Serializer};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
-
 const MAX_BATCH_THREAD_IDS: usize = 500;
-
 /// One blocking issue (Python `BlockingDependency`).
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct BlockingDependency {
@@ -58,7 +54,6 @@ pub struct BlockingDependency {
     pub label: String,
     pub issue_id: Option<i32>,
 }
-
 /// Blocked status plus reader-language reasons (Python `BlockingExplanation`).
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct BlockingExplanation {
@@ -66,12 +61,10 @@ pub struct BlockingExplanation {
     pub blocking_reasons: Vec<String>,
     pub blocking_dependencies: Vec<BlockingDependency>,
 }
-
 /// Ordered `thread_id -> explanation` object (Python `dict[int, ...]`).
 #[derive(Debug, Clone, utoipa::ToSchema)]
 #[schema(value_type = HashMap<String, BlockingExplanation>)]
 pub struct OrderedExplanations(pub Vec<(i32, BlockingExplanation)>);
-
 impl Serialize for OrderedExplanations {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(self.0.len()))?;
@@ -81,20 +74,17 @@ impl Serialize for OrderedExplanations {
         map.end()
     }
 }
-
 /// Python `BatchBlockingExplanationResponse`.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct BatchBlockingExplanationResponse {
     pub threads: OrderedExplanations,
 }
-
 /// Python `BatchBlockingExplanationRequest` (documentation schema).
 #[derive(Debug, Clone, serde::Deserialize, utoipa::ToSchema)]
 pub struct BatchBlockingExplanationRequest {
     #[schema(min_items = 1, max_items = 500)]
     pub thread_ids: Vec<i32>,
 }
-
 /// Python `ConnectedThreadInfo`.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ConnectedThreadInfo {
@@ -1027,7 +1017,6 @@ pub fn thread_reading_orders_v2_documentation() {}
 // ---------------------------------------------------------------------------
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
-
 /// Documentation-only operation for the single-thread blocking explanation.
 #[utoipa::path(
     post,
@@ -1046,7 +1035,6 @@ pub fn thread_reading_orders_v2_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn get_blocking_info_documentation() {}
-
 /// Documentation-only operation for the batch blocking explanation.
 #[utoipa::path(
     post,
@@ -1065,7 +1053,6 @@ pub fn get_blocking_info_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn get_threads_blocking_info_documentation() {}
-
 /// Documentation-only operation for connected threads.
 #[utoipa::path(
     get,
@@ -1084,7 +1071,6 @@ pub fn get_threads_blocking_info_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn connected_documentation() {}
-
 /// Documentation-only operation for the canonical v2 related-threads connections read.
 #[utoipa::path(
     get,
@@ -1103,7 +1089,6 @@ pub fn connected_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn connections_v2_documentation() {}
-
 /// Documentation-only operation for the dependency order check.
 #[utoipa::path(
     get,
@@ -1122,7 +1107,6 @@ pub fn connections_v2_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn dependency_order_check_documentation() {}
-
 /// Documentation-only operation for issue order validation.
 #[utoipa::path(
     get,
@@ -1141,7 +1125,6 @@ pub fn dependency_order_check_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn validate_order_documentation() {}
-
 /// Documentation-only operation for reading orders containing a thread.
 #[utoipa::path(
     get,
@@ -1159,7 +1142,6 @@ pub fn validate_order_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn thread_reading_orders_documentation() {}
-
 /// OpenAPI document for the native same-path thread ordering surface.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -1196,7 +1178,6 @@ pub fn thread_reading_orders_documentation() {}
     modifiers(&ThreadOrderingSecurityAddon)
 )]
 pub struct ThreadOrderingApi;
-
 struct ThreadOrderingSecurityAddon;
 impl utoipa::Modify for ThreadOrderingSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
@@ -1212,13 +1193,11 @@ impl utoipa::Modify for ThreadOrderingSecurityAddon {
         }
     }
 }
-
 /// Emit the same-path native thread ordering contract.
 pub fn thread_ordering_openapi() -> utoipa::openapi::OpenApi {
     use utoipa::OpenApi;
     ThreadOrderingApi::openapi()
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1309,7 +1288,8 @@ mod tests {
         for path in [
             "/api/v1/threads/{thread_id}:getBlockingInfo",
             "/api/v1/threads:getBlockingInfo",
-            "/api/v1/threads/{thread_id}/connected", "/api/v2/threads/{thread_id}/connections",
+            "/api/v1/threads/{thread_id}/connected",
+            "/api/v2/threads/{thread_id}/connections",
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
             "/api/v1/threads/{thread_id}/reading-orders",

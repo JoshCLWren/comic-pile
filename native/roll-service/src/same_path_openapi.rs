@@ -44,7 +44,6 @@ use utoipa::OpenApi;
     crate::issue_duplicate_reconciliation::documentation,
 ))]
 struct SamePathApi;
-
 /// Preserve shared DTOs while giving each mounted alias its own operation ID.
 fn alias_item(
     mut item: utoipa::openapi::path::PathItem,
@@ -203,7 +202,8 @@ mod tests {
             ("/api/v1/threads/{thread_id}:getBlockingInfo", "post"),
             ("/api/v1/threads:getBlockingInfo", "post"),
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
-            ("/api/v1/threads/{thread_id}/connected", "get"), ("/api/v2/threads/{thread_id}/connections", "get"),
+            ("/api/v1/threads/{thread_id}/connected", "get"),
+            ("/api/v2/threads/{thread_id}/connections", "get"),
         ] {
             assert!(
                 paths[path][method]["responses"]["200"].is_object(),
