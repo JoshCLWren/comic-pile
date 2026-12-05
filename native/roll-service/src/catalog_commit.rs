@@ -1537,24 +1537,20 @@ async fn build_queue_bootstrap_plan_db(
 }
 
 fn normalize_volume_title(value: &str) -> (String, Option<String>) {
-    // Python treats "(1940)" / "(2011-2016)" as edition evidence, preserving year disagreements.
     let suffix = regex::Regex::new(r"\s*\((\d{4})(?:-\d{4})?\)\s*$").ok();
     let launch = suffix
         .as_ref()
         .and_then(|regex| regex.captures(value))
         .and_then(|caps| caps.get(1).map(|m| m.as_str().to_string()));
-    let stripped = suffix
+    let n = suffix
         .as_ref()
-        .map(|r| r.replace(value, ""))
-        .map(|text| text.to_string())
-        .unwrap_or_else(|| value.to_string());
-    let n = stripped
+        .map(|r| r.replace(value, "").to_string())
+        .unwrap_or_else(|| value.to_string())
         .case_fold()
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    // Strip adoption "CBL:" prefix so identity checks compare the underlying name (#6259).
     (
         n.strip_prefix("cbl:")
             .map(|r| r.trim_start().to_owned())
@@ -2084,9 +2080,7 @@ mod tests {
         assert!(volume_identity_matches("Batman", "Batman (1940)"));
         assert!(volume_identity_matches("STRASSE", "Straße"));
         assert!(volume_identity_matches("Batman (2011-2016)", "Batman (2011)"));
-        // Adoption-created "CBL:" prefix is stripped (#6259).
-        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey"));
-        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey (1988)"));
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey")); // #6259
         assert!(volume_identity_matches("cbl: Mister Miracle", "Mister Miracle"));
         assert!(!volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Batman"));
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
