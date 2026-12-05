@@ -189,11 +189,11 @@ export function RollRecoveryCard({
             const rowClass =
               'flex w-full flex-col gap-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-3'
 
-            const canonicalIssueId = canonicalPrerequisiteIssueId(
+            const ownedIssueId = canonicalPrerequisiteIssueId(
               prerequisite.node_type,
               prerequisite.node_id,
             )
-            const splitLabel = canonicalIssueId != null ? splitPrerequisiteLabel(prerequisite.label) : null
+            const splitLabel = ownedIssueId != null ? splitPrerequisiteLabel(prerequisite.label) : null
             return (
               <div key={`${prerequisite.node_type}-${prerequisite.node_id}`} className="space-y-1">
                 {isClickable ? (
@@ -212,13 +212,13 @@ export function RollRecoveryCard({
                     {content}
                   </div>
                 )}
-                {canonicalIssueId != null && (
+                {ownedIssueId != null && (
                   <div className="pl-4" data-testid="roll-recovery-issue-actions">
                     <CompactIssueCardTrigger
-                      issueId={canonicalIssueId}
+                      issueId={ownedIssueId}
                       threadTitle={splitLabel?.title ?? prerequisite.label}
                       issueNumber={splitLabel?.number ?? '?'}
-                      card={cardsByIssue.get(canonicalIssueId) ?? null}
+                      card={cardsByIssue.get(ownedIssueId) ?? null}
                       hideTitle
                       actionLabel="Read directly"
                     />

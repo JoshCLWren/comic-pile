@@ -19,17 +19,17 @@ function StepNames({ steps, cardsByIssue }: { steps: RecoveryStep[]; cardsByIssu
         const match = /^(?<title>.+) #(?<number>[^#]+)$/.exec(step.label)
         const title = match?.groups?.title ?? step.label
         const number = match?.groups?.number ?? '?'
-        const canonicalIssueId = canonicalRecoveryIssueId(step.issue_id)
+        const ownedIssueId = canonicalRecoveryIssueId(step.issue_id)
         return (
           <li key={step.issue_id} className="flex flex-wrap items-center gap-2">
             <span className="min-w-0">{step.label} <span className="text-xs">(issue ID {step.issue_id})</span></span>
-            {canonicalIssueId != null && (
+            {ownedIssueId != null && (
               <span data-testid="plan-recovery-issue-actions">
                 <CompactIssueCardTrigger
-                  issueId={canonicalIssueId}
+                  issueId={ownedIssueId}
                   threadTitle={title}
                   issueNumber={number}
-                  card={cardsByIssue.get(canonicalIssueId) ?? null}
+                  card={cardsByIssue.get(ownedIssueId) ?? null}
                   hideTitle
                 />
               </span>
@@ -129,8 +129,8 @@ export function ReadingPlanRecovery({
       if (!previewForCards) return []
       const ids = new Set<number>()
       const addStep = (step: RecoveryStep) => {
-        const canonicalIssueId = canonicalRecoveryIssueId(step.issue_id)
-        if (canonicalIssueId != null) ids.add(canonicalIssueId)
+        const ownedIssueId = canonicalRecoveryIssueId(step.issue_id)
+        if (ownedIssueId != null) ids.add(ownedIssueId)
       }
       if (showSavedRefs) {
         for (const step of previewForCards.retained_steps) addStep(step)
