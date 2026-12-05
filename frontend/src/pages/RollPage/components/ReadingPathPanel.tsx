@@ -7,6 +7,7 @@ import {
 import { readingContextType } from '../readingContextTypography'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
+import { canonicalIssueId, canonicalIssueIds } from '../../../utils/canonicalIssueId'
 import type { IssueCard } from '../../../services/issueCardsApi'
 
 interface ReadingPathPanelProps {
@@ -70,9 +71,9 @@ export function ReadingPathPanel({
   onOpenThread,
 }: ReadingPathPanelProps) {
   const seriesName = context.series.series_name
-  const cards = useIssueCards(context.local_chain.edges.flatMap((edge) => [
+  const cards = useIssueCards(canonicalIssueIds(context.local_chain.edges.flatMap((edge) => [
     edge.source_issue_id, edge.target_issue_id,
-  ]).filter((id) => Number.isInteger(id) && id > 0))
+  ])))
   const cardsByIssue = indexIssueCards(cards.data)
   const currentIssue = useMemo(
     () => context.local_chain.issues.find((issue) => issue.relation === 'current') ?? null,
@@ -153,7 +154,7 @@ export function ReadingPathPanel({
                     >
                       {step.status === 'read' ? '✓' : '○'}
                     </span>
-                    {Number.isInteger(step.issueId) && step.issueId > 0 && step.issueId !== context.issue_id && cardsByIssue.has(step.issueId) ? (
+                    {canonicalIssueId(step.issueId) != null && step.issueId !== context.issue_id && cardsByIssue.has(step.issueId) ? (
                       <CompactIssueCardTrigger
                         issueId={step.issueId}
                         card={cardsByIssue.get(step.issueId)}
@@ -281,7 +282,7 @@ function EdgeRow({
       <div className="mt-1 h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: accent }}></div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {Number.isInteger(edge.source_issue_id) && edge.source_issue_id > 0 && edge.source_issue_id !== activeIssueId && cardsByIssue.has(edge.source_issue_id) ? (
+          {canonicalIssueId(edge.source_issue_id) != null && edge.source_issue_id !== activeIssueId && cardsByIssue.has(edge.source_issue_id) ? (
             <CompactIssueCardTrigger
               issueId={edge.source_issue_id}
               card={cardsByIssue.get(edge.source_issue_id)}
@@ -292,7 +293,7 @@ function EdgeRow({
             <EdgeEndpoint label={edge.source_label} threadId={edge.source_thread_id} onOpen={onOpen} />
           )}
           <span className="text-[var(--theme-text-muted)]" aria-hidden="true">{arrow}</span>
-          {Number.isInteger(edge.target_issue_id) && edge.target_issue_id > 0 && edge.target_issue_id !== activeIssueId && cardsByIssue.has(edge.target_issue_id) ? (
+          {canonicalIssueId(edge.target_issue_id) != null && edge.target_issue_id !== activeIssueId && cardsByIssue.has(edge.target_issue_id) ? (
             <CompactIssueCardTrigger
               issueId={edge.target_issue_id}
               card={cardsByIssue.get(edge.target_issue_id)}

@@ -10,6 +10,7 @@ import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../..
 import { ReadingBoundaryExplanation } from '../../../components/ReadingBoundaryExplanation'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
+import { canonicalIssueId, canonicalIssueIds } from '../../../utils/canonicalIssueId'
 
 interface OptionalReadingCardsProps {
   activeRatingThread: RatingThread | null
@@ -201,7 +202,7 @@ function ReadingContextContent({
   const hasSeriesContent =
     readerContext?.series != null && readerContext.series.identity_source !== 'unavailable'
   const localIssues = readerContext?.local_chain.issues ?? []
-  const cards = useIssueCards(localIssues.map((issue) => issue.issue_id).filter((id) => Number.isInteger(id) && id > 0))
+  const cards = useIssueCards(canonicalIssueIds(localIssues.map((issue) => issue.issue_id)))
   const cardsByIssue = indexIssueCards(cards.data)
   const hasLocalIssues = localIssues.some((issue) => issue.relation !== 'current')
   const crossovers = readerContext?.crossovers ?? []
@@ -244,7 +245,7 @@ function ReadingContextContent({
                 key={issue.issue_id}
                 className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]"
               >
-                {Number.isInteger(issue.issue_id) && issue.issue_id > 0 ? (
+                {canonicalIssueId(issue.issue_id) != null ? (
                 <CompactIssueCardTrigger
                   issueId={issue.issue_id}
                   card={cardsByIssue.get(issue.issue_id)}

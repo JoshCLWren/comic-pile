@@ -12,7 +12,7 @@ import { hasReadingContextContent } from '../readingContextContent'
 import { ReadingContextStatusCard } from './ReadingContextStatusCard'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
-
+import { canonicalIssueId, canonicalIssueIds } from '../../../utils/canonicalIssueId'
 interface ReadingContextPillarProps {
   activeRatingThread: RatingThread | null
   readingOrders: ReadingOrder[]
@@ -116,7 +116,7 @@ export function ReadingContextPillar({
     () => readerContext?.local_chain.issues.filter(i => i.relation === 'next' || i.relation === 'future') ?? [],
     [readerContext],
   )
-  const cards = useIssueCards((readerContext?.local_chain.issues ?? []).map((issue) => issue.issue_id).filter((id) => Number.isInteger(id) && id > 0))
+  const cards = useIssueCards(canonicalIssueIds((readerContext?.local_chain.issues ?? []).map((issue) => issue.issue_id)))
   const cardsByIssue = indexIssueCards(cards.data)
   const dependencyEdges = useMemo(() => readerContext?.local_chain.edges.filter(e => e.kind === 'dependency') ?? [], [readerContext])
   const continuityEdges = useMemo(() => readerContext?.local_chain.edges.filter(e => e.kind === 'continuity') ?? [], [readerContext])
@@ -280,7 +280,7 @@ export function ReadingContextPillar({
                     </div>
                   </button>
 
-                  {Number.isInteger(issue.issue_id) && issue.issue_id > 0 && (
+                  {canonicalIssueId(issue.issue_id) != null && (
                   <CompactIssueCardTrigger
                     issueId={issue.issue_id}
                     card={cardsByIssue.get(issue.issue_id)}

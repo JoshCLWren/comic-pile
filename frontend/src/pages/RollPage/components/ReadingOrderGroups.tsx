@@ -4,6 +4,7 @@ import { useRollBootstrap } from '../../../hooks/useRollBootstrap'
 import { useRollPrerequisiteSwitch } from '../../../hooks/useRollPrerequisiteSwitch'
 import type { RollRecoveryPrerequisite } from '../../../types/rollBootstrap'
 import { getApiErrorDetail } from '../../../utils/apiError'
+import { canonicalIssueId } from '../../../utils/canonicalIssueId'
 import { readingContextType } from '../readingContextTypography'
 import { RollRecoveryCard } from './RollRecoveryCard'
 

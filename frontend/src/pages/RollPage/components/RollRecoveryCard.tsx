@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { RollRecoveryInfo, RollRecoveryPrerequisite } from '../../../types/rollBootstrap'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
+import { canonicalIssueId } from '../../../utils/canonicalIssueId'
 
 interface RollRecoveryCardProps {
   recovery?: RollRecoveryInfo | null
@@ -32,7 +33,7 @@ function splitPrerequisiteLabel(label: string) {
  * display hint, never an owned issue identity (issue #5904).
  */
 function canonicalPrerequisiteIssueId(nodeType: string, nodeId: number): number | null {
-  return nodeType === 'issue' && Number.isInteger(nodeId) && nodeId > 0 ? nodeId : null
+  return nodeType === 'issue' ? canonicalIssueId(nodeId) : null
 }
 
 /** Explain a blocked pending roll without replacing the original selection. */
