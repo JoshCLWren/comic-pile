@@ -53,54 +53,6 @@ pub async fn get_definition(
     Ok(definition_from(row, entries))
 }
 
-/// Materialize the reader's personal participation list for one global
-/// definition. The list is owned by the reader so the canonical Reading List
-/// execution path keeps working unchanged; its authored shape (sequence, gates,
-/// checkpoints, mode) comes from the single shared definition, while the
-/// entries resolve to the reader's own issues. Read markers, ratings and queue
-/// state are never written here.
-async fn fill_participation_entries(
-    tx: &deadpool_postgres::Transaction<'_>,
-    global_list_id: i64,
-    legacy_list_id: i32,
-    reader_id: i32,
-) -> Result<(), ApiError> {
-    tx.execute(
-        "DELETE FROM custom_cbl_entries WHERE list_id=$1",
-        &[&legacy_list_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    // One set-based statement for the whole authored sequence: no per-entry
-    // round trip. Canonical identities resolve to the reader's own issue;
-    // unresolved entries keep their durable legacy reference as evidence.
-    tx.execute(
-        "INSERT INTO custom_cbl_entries
-            (list_id, issue_id, position, created_at, is_checkpoint,
-             checkpoint_target_issue_ids, gate, skipped)
-         SELECT $2, chosen.issue_id, ge.position, NOW(), ge.is_checkpoint,
-                ge.checkpoint_target_issue_ids::text::json, ge.gate, ge.skipped
-         FROM global_cbl_entries ge
-         LEFT JOIN LATERAL (
-             SELECT i.id AS issue_id
-             FROM issue_external_identity_mappings m
-             JOIN issues i ON i.id=m.issue_id
-             JOIN threads t ON t.id=i.thread_id AND t.user_id=$3
-             WHERE m.external_identity_id=ge.canonical_identity_id
-               AND m.status='confirmed'
-             ORDER BY m.id LIMIT 1
-         ) mapped ON true
-         JOIN LATERAL (
-             SELECT COALESCE(mapped.issue_id, ge.legacy_issue_id) AS issue_id
-         ) chosen ON true
-         WHERE ge.global_list_id=$1 AND chosen.issue_id IS NOT NULL",
-        &[&global_list_id, &legacy_list_id, &reader_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
-
 /// Adopt a shared definition for one reader. This creates only the personal
 /// adoption and participation records: it must not touch read markers, ratings,
 /// queue or graph rows, and it never changes another reader or the definition.
@@ -116,10 +68,22 @@ pub async fn adopt_definition(
         .start()
         .await
         .map_err(db::query_error)?;
+    // Definition-level lock before the reader lock. Edits take the same order,
+    // so adoption cannot race a concurrent shared edit.
+    let locked = tx
+        .query_opt(
+            "SELECT id FROM global_cbl_lists WHERE definition_key=$1 FOR UPDATE",
+            &[&definition_key],
+        )
+        .await
+        .map_err(db::query_error)?
+        .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
+    let global_id: i64 = locked.get(0);
     lock_reader(&tx, user_id).await?;
     let row = definition_row(&tx, definition_key, user_id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
+    debug_assert_eq!(row.0, global_id);
     let already: bool = tx
         .query_one(
             "SELECT EXISTS(SELECT 1 FROM global_cbl_adoptions
@@ -153,7 +117,7 @@ pub async fn adopt_definition(
         )
         .await
         .map_err(db::query_error)?;
-        fill_participation_entries(&tx, row.0, list_id, user_id).await?;
+        participation::fill_participation_entries(&tx, row.0, list_id, user_id).await?;
     }
     let entries = entries_for(&tx, row.0).await?;
     tx.commit().await.map_err(db::query_error)?;
@@ -176,9 +140,24 @@ pub async fn remove_adoption(
         .start()
         .await
         .map_err(db::query_error)?;
+    tx.query_opt(
+        "SELECT id FROM global_cbl_lists WHERE definition_key=$1 FOR UPDATE",
+        &[&definition_key],
+    )
+    .await
+    .map_err(db::query_error)?;
     lock_reader(&tx, user_id).await?;
     // Remove only this reader's participation list and adoption. Read markers,
     // ratings and queue rows on those issues are deliberately left untouched.
+    tx.execute(
+        "DELETE FROM global_cbl_reader_pending_entries p
+         USING global_cbl_adoptions a, global_cbl_lists g
+         WHERE p.user_id=a.user_id AND p.global_list_id=a.global_list_id
+           AND a.global_list_id=g.id AND a.user_id=$1 AND g.definition_key=$2",
+        &[&user_id, &definition_key],
+    )
+    .await
+    .map_err(db::query_error)?;
     tx.execute(
         "DELETE FROM custom_cbl_entries e
          USING global_cbl_adoptions a, global_cbl_lists g
@@ -227,6 +206,16 @@ pub async fn edit_definition(
         .start()
         .await
         .map_err(db::query_error)?;
+    // Definition-level lock first, then the editor's reader lock: adoption and
+    // edits take the same order, so a concurrent adoption or edit cannot split
+    // the authored shape from its participation copies.
+    tx.query_opt(
+        "SELECT id FROM global_cbl_lists WHERE definition_key=$1 FOR UPDATE",
+        &[&definition_key],
+    )
+    .await
+    .map_err(db::query_error)?
+    .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
     lock_reader(&tx, user_id).await?;
     let row = definition_row(&tx, definition_key, user_id)
         .await?
@@ -249,6 +238,23 @@ pub async fn edit_definition(
             "Definition revision is {}; expected {}",
             row.5, request.expected_revision
         )));
+    }
+    // Serialize with every adopter in deterministic user-id order. Readers are
+    // read after the definition row is locked, so the set cannot change under
+    // us: a concurrent adoption blocks on the same definition row.
+    let affected: Vec<i32> = tx
+        .query(
+            "SELECT user_id FROM global_cbl_adoptions
+             WHERE global_list_id=$1 ORDER BY user_id",
+            &[&row.0],
+        )
+        .await
+        .map_err(db::query_error)?
+        .iter()
+        .map(|reader| reader.get(0))
+        .collect();
+    for reader_id in &affected {
+        lock_reader(&tx, *reader_id).await?;
     }
     if let Some(name) = request.name.as_deref() {
         if name.trim().is_empty() || name.chars().count() > 200 {
@@ -293,7 +299,7 @@ pub async fn edit_definition(
         .map_err(db::query_error)?;
         // Set-based write: one bounded statement for the whole authored
         // sequence, never one INSERT per entry.
-        let canonical_ids = entries
+        let (canonical_ids, legacy_ids): (Vec<Option<i32>>, Vec<Option<i32>>) = entries
             .iter()
             .map(|entry| {
                 let (prefix, key) = entry.identity_key.split_once(':').unwrap_or(("", ""));
@@ -301,12 +307,14 @@ pub async fn edit_definition(
                     ApiError::BadRequest(format!("Invalid identity_key: {error}"))
                 })?;
                 Ok(if prefix == "issue" {
-                    None
+                    (None, Some(numeric))
                 } else {
-                    Some(numeric)
+                    (Some(numeric), None)
                 })
             })
-            .collect::<Result<Vec<Option<i32>>, ApiError>>()?;
+            .collect::<Result<Vec<(Option<i32>, Option<i32>)>, ApiError>>()?
+            .into_iter()
+            .unzip();
         let positions: Vec<i32> = entries.iter().map(|entry| entry.position).collect();
         let identity_keys: Vec<String> = entries
             .iter()
@@ -323,17 +331,25 @@ pub async fn edit_definition(
         tx.execute(
             "INSERT INTO global_cbl_entries
                 (global_list_id, position, identity_key, canonical_identity_id,
-                 series_name, issue_number, is_checkpoint, checkpoint_target_keys, gate)
-             SELECT $1, p.position, p.identity_key, p.canonical_id,
-                    'Global CBL', p.identity_key, p.is_checkpoint, p.targets, p.gate
+                 legacy_issue_id, series_name, issue_number, is_checkpoint,
+                 checkpoint_target_issue_ids, checkpoint_target_keys, gate, skipped)
+             SELECT $1, p.position, p.identity_key, p.canonical_id, p.legacy_id,
+                    COALESCE(t.title, 'Unknown series'),
+                    COALESCE(i.issue_number, p.identity_key),
+                    p.is_checkpoint, '[]'::jsonb, p.targets, p.gate, false
              FROM unnest(
-                 $2::int[], $3::text[], $4::int[], $5::bool[], $6::jsonb[], $7::text[]
-             ) AS p(position, identity_key, canonical_id, is_checkpoint, targets, gate)",
+                 $2::int[], $3::text[], $4::int[], $5::int[], $6::bool[],
+                 $7::jsonb[], $8::text[]
+             ) AS p(position, identity_key, canonical_id, legacy_id, is_checkpoint,
+                    targets, gate)
+             LEFT JOIN issues i ON i.id=p.legacy_id
+             LEFT JOIN threads t ON t.id=i.thread_id",
             &[
                 &row.0,
                 &positions,
                 &identity_keys,
                 &canonical_ids,
+                &legacy_ids,
                 &checkpoints,
                 &checkpoint_targets,
                 &gates,
@@ -342,10 +358,9 @@ pub async fn edit_definition(
         .await
         .map_err(db::query_error)?;
     }
-    // Shared edits propagate to every reader's participation list in two
-    // set-based statements. Only authored fields move; personal read history,
-    // ratings and queue state are untouched. The revision fence above and the
-    // reader advisory locks serialize concurrent edits and adoptions.
+    // Shared edits propagate to every reader's participation list. Only
+    // authored fields move; personal columns (for example `skipped`) and read
+    // history, ratings and queue state are untouched.
     tx.execute(
         "UPDATE custom_cbl_lists l
          SET name=g.name, description=g.description, mode=g.mode, updated_at=NOW()
@@ -355,41 +370,7 @@ pub async fn edit_definition(
     )
     .await
     .map_err(db::query_error)?;
-    tx.execute(
-        "DELETE FROM custom_cbl_entries e
-         USING global_cbl_adoptions a
-         WHERE e.list_id=a.legacy_list_id AND a.global_list_id=$1",
-        &[&row.0],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "INSERT INTO custom_cbl_entries
-            (list_id, issue_id, position, created_at, is_checkpoint,
-             checkpoint_target_issue_ids, gate, skipped)
-         SELECT a.legacy_list_id, chosen.issue_id, ge.position, NOW(),
-                ge.is_checkpoint, ge.checkpoint_target_issue_ids::text::json,
-                ge.gate, ge.skipped
-         FROM global_cbl_entries ge
-         JOIN global_cbl_adoptions a ON a.global_list_id=ge.global_list_id
-         LEFT JOIN LATERAL (
-             SELECT i.id AS issue_id
-             FROM issue_external_identity_mappings m
-             JOIN issues i ON i.id=m.issue_id
-             JOIN threads t ON t.id=i.thread_id AND t.user_id=a.user_id
-             WHERE m.external_identity_id=ge.canonical_identity_id
-               AND m.status='confirmed'
-             ORDER BY m.id LIMIT 1
-         ) mapped ON true
-         JOIN LATERAL (
-             SELECT COALESCE(mapped.issue_id, ge.legacy_issue_id) AS issue_id
-         ) chosen ON true
-         WHERE ge.global_list_id=$1 AND a.legacy_list_id IS NOT NULL
-           AND chosen.issue_id IS NOT NULL",
-        &[&row.0],
-    )
-    .await
-    .map_err(db::query_error)?;
+    participation::propagate_authored_entries(&tx, row.0).await?;
     let revision = row.5 + 1;
     tx.execute(
         "UPDATE global_cbl_lists SET revision=$2, updated_at=NOW() WHERE id=$1",
