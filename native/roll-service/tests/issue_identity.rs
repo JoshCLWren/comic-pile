@@ -2842,7 +2842,6 @@ async fn v2_cbl_reading_graph_preview_is_repeatable_read_only_and_owner_scoped()
     let (state, token, csrf, _guard) = setup().await;
     let user_id = me_id(&state, &token).await;
     seed_overlap_scenario(&state, user_id).await;
-    let (other_token, _) = create_test_user(&state, "other-v2-graph").await;
     let uri = "/api/v2/cblSources/40:previewReadingGraph";
 
     let (status, body) = post_json(
