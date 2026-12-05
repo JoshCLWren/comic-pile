@@ -599,7 +599,9 @@ async fn list_simple_page(
         .collect::<Result<Vec<_>, ApiError>>()?;
     if status == "excluded" {
         crate::thread_exclusion_provenance::attach_queue_exclusion_groups(
-            state, claims, &mut threads,
+            state,
+            claims,
+            &mut threads,
         )
         .await?;
     }
