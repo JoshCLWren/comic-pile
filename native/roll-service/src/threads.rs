@@ -363,6 +363,28 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
 }
 
 /// Read one page of the authenticated reader's active threads.
+fn resolve_sort(sort: Option<&str>, order_by: Option<&str>) -> Result<String, ApiError> {
+    let chosen = match (sort, order_by) {
+        (Some(s), Some(o)) if s != o => {
+            return Err(bad_request("sort and order_by must match when both are provided"));
+        }
+        (Some(s), _) => s,
+        (None, Some(o)) => o,
+        (None, None) => "position",
+    };
+    if !matches!(chosen, "position" | "title" | "created") {
+        return Err(bad_request("sort must be one of: position, title, created"));
+    }
+    Ok(chosen.to_string())
+}
+
+fn normalize_collection(collection: Option<&str>) -> Result<&str, ApiError> {
+    match collection.unwrap_or("active") {
+        "active" | "completed" | "excluded" | "stale" => Ok(collection.unwrap_or("active")),
+        _ => Err(bad_request("collection must be one of: active, completed, excluded, stale")),
+    }
+}
+
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -371,10 +393,8 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
-    let sort = query.sort.as_deref().unwrap_or("position");
-    if !matches!(sort, "position" | "title" | "created") {
-        return Err(bad_request("sort must be one of: position, title, created"));
-    }
+    let collection = normalize_collection(query.collection.as_deref())?;
+    let sort = resolve_sort(query.sort.as_deref(), query.order_by.as_deref())?;
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
@@ -384,26 +404,53 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    let cursor = query
-        .page_token
-        .as_deref()
+    let days = query.days.unwrap_or(30);
+    if !(0..=36500).contains(&days) {
+        return Err(unprocessable("days must be between 0 and 36500"));
+    }
+
+    match collection {
+        "active" => list_active_page(&state, &claims, &search, &sort, page_size, query.page_token.as_deref()).await,
+        "completed" => list_completed_page(&state, &claims, &search, &sort, page_size, query.page_token.as_deref()).await,
+        "excluded" => {
+            // Excluded collection is enumerated through authoritative queue
+            // exclusion resource semantics (status='excluded' rows plus their
+            // queue_exclusion_group provenance). This is not a plain active-queue
+            // filter: excluded rows are not queue members, do not participate in
+            // active ordering/blocking, and may carry bulk-exclusion provenance.
+            list_excluded_page(&state, &claims, raw_search, &sort, page_size, query.page_token.as_deref()).await
+        }
+        "stale" => list_stale_page(&state, &claims, &search, page_size, query.page_token.as_deref(), days).await,
+        _ => Err(bad_request("collection must be one of: active, completed, excluded, stale")),
+    }
+}
+
+async fn list_active_page(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    search: &str,
+    sort: &str,
+    page_size: i64,
+    page_token: Option<&str>,
+) -> Result<Json<ThreadListResponse>, ApiError> {
+    let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .map(|token| decode_cursor(token, sort, search))
         .transpose()?;
 
     // Grouping, availability and frontier require the evaluated graph before
     // the page can be ordered or sliced.
-    let user = crate::auth::authenticate_claims(&state, &claims).await?;
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let user = crate::auth::authenticate_claims(state, claims).await?;
+    let validated = option_inputs::load_option_inputs_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
     let preauthenticated = Some(user.id());
 
     let (_auth, active_count, filtered_count, list_names, rows) = query_page(
-        &state,
-        &claims,
+        state,
+        claims,
         preauthenticated,
         Some(&projection),
-        search.as_str(),
+        search,
         sort,
         page_size,
         cursor.as_ref(),
@@ -419,7 +466,7 @@ pub async fn list_threads(
         let last = rows.last().expect("non-empty page");
         Some(encode_cursor(&QueueCursor {
             sort: sort.to_string(),
-            search,
+            search: search.to_string(),
             values: match sort {
                 "position" => vec![
                     if !projection.candidates.contains(&last.id) {
@@ -431,9 +478,6 @@ pub async fn list_threads(
                     last.id.to_string(),
                 ],
                 "title" => vec![last.title.clone(), last.id.to_string()],
-                // Python's cursor values use ``datetime.isoformat()`` while the
-                // response schema serializes ``Z``; keep the opaque token
-                // byte-compatible with the oracle that issued earlier cursors.
                 _ => vec![
                     last.created_at
                         .strip_suffix('Z')
@@ -457,6 +501,66 @@ pub async fn list_threads(
         next_page_token,
         active_count,
         filtered_count: Some(filtered_count),
+    }))
+}
+
+async fn list_completed_page(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    search: &str,
+    requested_sort: &str,
+    page_size: i64,
+    page_token: Option<&str>,
+) -> Result<Json<ThreadListResponse>, ApiError> {
+    let sort = if requested_sort == "position" { "created" } else { requested_sort };
+    let cursor = page_token
+        .filter(|token| !token.is_empty())
+        .map(|token| decode_cursor(token, sort, search))
+        .transpose()?;
+    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+        state,
+        claims,
+        None,
+        None,
+        search,
+        sort,
+        page_size,
+        cursor.as_ref(),
+        "completed",
+    )
+    .await?;
+    validate_auth(claims, &auth)?;
+    let mut rows = rows;
+    let next_page_token = if rows.len() > page_size as usize {
+        rows.truncate(page_size as usize);
+        rows.last().map(|last| {
+            encode_cursor(&QueueCursor {
+                sort: sort.to_string(),
+                search: search.to_string(),
+                values: match sort {
+                    "title" => vec![last.title.clone(), last.id.to_string()],
+                    _ => vec![
+                        last.created_at
+                            .strip_suffix('Z')
+                            .map(|value| format!("{value}+00:00"))
+                            .unwrap_or_else(|| last.created_at.clone()),
+                        last.id.to_string(),
+                    ],
+                },
+            })
+        })
+    } else {
+        None
+    };
+    let threads = rows
+        .into_iter()
+        .map(|row| row.into_item(None, None))
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    Ok(Json(ThreadListResponse {
+        threads,
+        next_page_token,
+        active_count: 0,
+        filtered_count: None,
     }))
 }
 
