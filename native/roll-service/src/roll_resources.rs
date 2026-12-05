@@ -107,8 +107,7 @@ pub struct RollEligibleIssueIdsResponse {
     /// `GET /api/v2/roll/bootstrap` reports it. `ready` means at least one
     /// frontier is eligible; the other variants name why an empty pool has
     /// no in-play faces (`no_series`, `all_blocked`, `all_completed`,
-    /// `all_out_of_pool`, `all_filtered`). It never carries a list or
-    /// whole-library report.
+    /// `all_out_of_pool`, `all_filtered`), never a list or whole-library report.
     pub pool_reason: crate::reading_constraints::PoolReason,
 }
 
@@ -154,6 +153,7 @@ struct EligiblePayload {
     auth: Option<FoldedAuthRow>,
     snapshot: option_inputs::SnapshotRows,
     die_after: Option<i32>,
+    user_id: Option<i32>,
 }
 
 fn invalid_projection() -> ApiError {
@@ -194,12 +194,12 @@ const DIE_SELECT: &str = r#"SELECT jsonb_build_object(
 /// The eligible-identifier projection of the one owner-scoped statement.
 const ELIGIBLE_SELECT: &str = r#"SELECT jsonb_build_object(
     'auth', (SELECT jsonb_build_object(
-        'user_id', user_id,
         'password_epoch', password_epoch,
         'revoked', revoked
     ) FROM auth),
     'snapshot', (SELECT value FROM snapshot),
-    'die_after', (SELECT die_after FROM die_state)
+    'die_after', (SELECT die_after FROM die_state),
+    'user_id', user_id
 )::text"#;
 
 /// One statement: the folded authentication, the current die and the last roll.
@@ -316,32 +316,29 @@ fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
     Ok(snoozed)
 }
 
-/// Select the committed die's eligible identifiers.
-///
-/// Browser snoozes are excluded before the committed die limit, exactly as
+/// Select the committed die's eligible identifiers. Browser snoozes are
+/// excluded before the committed die limit, exactly as
 /// [`crate::roll_pool::offer_frontiers`] does for `POST /api/v2/roll/offer`.
 /// An unacted-on offer remains in the pool when eligible and in range: the
 /// die step and exclusion a later Roll Again records are not previewed here.
 fn select_eligible(
     die_after: Option<i32>,
     snoozed: &HashSet<i32>,
-    filtered: crate::roll_tag_filter_query::FilteredFrontiers,
-    candidates: &[crate::reading_constraints::EligibleFrontier],
-    validated: &crate::reading_constraints::ValidatedReadingInputs,
+    scoped: crate::roll_tag_filter_pool::ScopedFrontiers,
 ) -> Result<RollEligibleIssueIdsResponse, ApiError> {
     let die = dice_state::projected_die(die_after);
-    let pool = offer_frontiers(&filtered.frontiers, snoozed, die);
+    let pool = offer_frontiers(&scoped.filtered.frontiers, snoozed, die);
     // A single reason, derived from the same validated inputs, keeps the
     // empty pool state truthful without re-materializing whole-library
     // diagnostics and without adding database work. It intentionally uses
-    // `candidates` before the die bound and browser snoozes, so a pool that
-    // is empty only because every face was snoozed still reports `ready`
+    // the unfiltered candidates before the die bound and browser snoozes, so
+    // a pool empty only because every face was snoozed still reports `ready`
     // and the frontend's snoozed copy owns the explanation.
-    let pool_reason = crate::reading_constraints::filtered_pool_reason(
-        validated.inputs(),
-        candidates,
-        &filtered.frontiers,
-        filtered.filters_active,
+    let pool_reason = crate::roll_tag_filter_pool::filtered_pool_reason(
+        scoped.validated.inputs(),
+        &scoped.candidates,
+        &scoped.filtered.frontiers,
+        scoped.filtered.filters_active,
     );
     Ok(RollEligibleIssueIdsResponse {
         die,
@@ -373,30 +370,10 @@ pub async fn eligible_issue_ids(
 ) -> Result<Json<RollEligibleIssueIdsResponse>, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     let payload = load_eligible_payload(&state, &claims).await?;
-    let user_id = payload
-        .auth
-        .as_ref()
-        .and_then(|auth| auth.user_id)
-        .ok_or_else(invalid_projection)?;
+    let user_id = payload.user_id.ok_or_else(invalid_projection)?;
     let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
-    let validated = option_inputs::validated_contained(inputs)?;
-    let candidates = validated.eligible_frontiers().map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        ApiError::Internal("Invalid reading constraints".to_string())
-    })?;
-    let conn = db::checkout(&state).await?;
-    let filtered =
-        crate::roll_tag_filter_query::filter_frontiers(&conn, user_id, &candidates).await?;
-    Ok(Json(select_eligible(
-        payload.die_after,
-        &snoozed,
-        filtered,
-        &candidates,
-        &validated,
-    )?))
+    let scoped = crate::roll_tag_filter_pool::scope(&state, user_id, inputs).await?;
+    Ok(Json(select_eligible(payload.die_after, &snoozed, scoped)?))
 }
 
 /// Documentation-only operation for the mounted v2 Roll die-state read.
