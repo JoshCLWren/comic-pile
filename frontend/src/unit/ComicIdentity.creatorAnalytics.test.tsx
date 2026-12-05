@@ -25,7 +25,6 @@ function renderWithToast(ui: ReactElement) {
   return render(ui, { wrapper: ToastWrapper })
 }
 
-
 vi.mock('../services/api-comicvine', async () => {
   const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
   return { ...actual, comicVineApi: { getIssueIntelligence: vi.fn(), importIssue: vi.fn() } }
@@ -395,6 +394,7 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
     getSummaries.mockResolvedValue(summariesResponse({
       'creator:800': { display_name: 'Top Rated', average_rating: 4.5, ratings_count: 4, upcoming_count: 0 },
     }))
+    // SAFETY: mocked API returns partial creator detail shape; as never satisfies the mock return type
     getDetail.mockResolvedValue({
       summary: { canonical_creator_key: 'creator:800', display_name: 'Top Rated', normalized_roles: ['writer'], average_rating: 4.5, ratings_count: 4, read_unrated_count: 0, upcoming_count: 0 },
       coverage: { rated_issues_total: 4, rated_issues_with_creator_metadata: 4, ratings_complete: true, read_unrated_issues_total: 0, read_unrated_issues_with_creator_metadata: 0, read_unrated_complete: true, unread_issues_total: 0, unread_issues_with_creator_metadata: 0, upcoming_complete: true },
@@ -427,6 +427,7 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
         lowest_rated_issues: [],
       },
     } as never)
+    // SAFETY: mocked API returns partial issue card shape; as never satisfies the mock return type
     getCards.mockResolvedValue([
       { issue_id: 2, thread_id: 10, thread_title: 'Other Series A', issue_number: '2', status: 'read', rating: 4.5, cover_image_url: 'https://example.test/c2.jpg' },
       { issue_id: 3, thread_id: 11, thread_title: 'Other Series B', issue_number: '7', status: 'read', rating: 4.0, cover_image_url: 'https://example.test/c3.jpg' },
@@ -458,6 +459,7 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
       'creator:900': { display_name: 'Writer One', average_rating: 4.0, ratings_count: 3, upcoming_count: 0 },
       'creator:901': { display_name: 'Artist Two', average_rating: 3.5, ratings_count: 2, upcoming_count: 0 },
     }))
+    // SAFETY: mocked API returns partial team chemistry shape; as never satisfies the mock return type
     getChemistry.mockResolvedValue({
       pairs: [
         {
