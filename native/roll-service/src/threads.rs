@@ -152,10 +152,16 @@ pub struct ThreadDetailResponse {
 pub struct ThreadListQuery {
     pub search: Option<String>,
     pub sort: Option<String>,
+    /// Documented alias of `sort` (legacy name).
+    pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
     pub collection_id: Option<String>,
+    /// Filtered collection read: `active` (default), `completed`, `excluded`, or `stale`.
+    pub collection: Option<String>,
+    /// Stale horizon in days for `collection=stale` (default 30).
+    pub days: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
