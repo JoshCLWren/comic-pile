@@ -9,12 +9,14 @@ interface TagFilterQueryFixture {
   isError: boolean
 }
 
+interface TagFilterMocks {
+  mutateAsync: ReturnType<typeof vi.fn>
+  filters: TagFilterQueryFixture
+  tags: Tag[]
+}
+
 const mocks = vi.hoisted(
-  (): {
-    mutateAsync: ReturnType<typeof vi.fn>
-    filters: TagFilterQueryFixture
-    tags: Tag[]
-  } => ({
+  (): TagFilterMocks => ({
     mutateAsync: vi.fn(),
     filters: { isError: false },
     tags: [],
