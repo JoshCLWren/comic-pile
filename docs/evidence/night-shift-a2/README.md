@@ -35,11 +35,10 @@ actions.
 - **Shared primitives:** the Delete Series dialog with its Cancel action at rest
   and on hover, the Modal close control with a keyboard focus ring, and the
   mobile More tray rows at `390×844`.
-- **Additional after-only surfaces:** Creators, Identity Inbox and Glossary
+- **Additional audited surfaces:** Creators, Identity Inbox and Glossary
   (support) at `1440×900` and `390×844`, public login, a forced Queue load
-  failure, and the shared sidebar/login states. These are after-only because
-  the pre-A2 baseline agent did not capture them; the palette is unchanged
-  there.
+  failure, and the shared sidebar/login states are captured in both `before/`
+  and `after/`.
 
 The `/rate` route redirects to Roll, so the Roll captures cover its rendered
 destination. Search is the Queue search control, captured with the Queue
@@ -48,23 +47,28 @@ tray are the remaining user chrome.
 
 ## Measured computed values
 
-| Measurement | Before (pre-A2) | After (A2) |
+| Measurement | Before (pre-A2 main) | After (A2) |
 | --- | --- | --- |
 | Page / bootstrap shell | `rgb(20, 23, 29)` | `rgb(20, 23, 29)` (unchanged) |
 | Navigation surface | `rgb(27, 31, 39)` | `rgb(27, 31, 39)` (unchanged) |
 | Panel / dialog surface | `rgb(34, 40, 50)` | `rgb(34, 40, 50)` (unchanged) |
-| Queue Shuffle fill | `rgba(178, 153, 153, 0.1)` danger tint | `rgba(0, 0, 0, 0)` transparent |
-| Queue Shuffle text / border | danger `rgb(241, 153, 153)` / danger tint | `rgb(178, 189, 203)` / `rgb(54, 62, 76)` |
-| Queue Shuffle text contrast on page | — | **9.43:1** |
-| Shuffle confirmation fill | solid `rgb(241, 153, 153)` danger | transparent, comic-emphasised text `rgb(156, 219, 233)` |
-| Shuffle confirmation text contrast on dialog | — | **9.68:1** |
-| Destructive dialog Cancel at rest | panel hover token / local dialect | transparent `.action-quiet` |
-| Destructive dialog Cancel hover | — | `rgb(43, 51, 64)` (`--theme-bg-hover`) |
+| Queue Shuffle fill | `rgba(0, 0, 0, 0)` (quiet action) | `rgba(0, 0, 0, 0)` (unchanged) |
+| Queue Shuffle text / border | `rgb(178, 189, 203)` / `rgb(54, 62, 76)` | unchanged |
+| Queue Shuffle text contrast on page | **9.43:1** | **9.43:1** |
+| Shuffle confirmation fill | transparent `action-quiet-emphasis` | unchanged |
+| Shuffle confirmation text contrast on dialog | **9.68:1** | **9.68:1** |
+| Destructive dialog Cancel at rest | transparent, local border/muted utilities | transparent `.action-quiet` |
+| Destructive dialog Cancel hover | no fill (text color only) | `rgb(43, 51, 64)` (`--theme-bg-hover`) |
 | Modal close keyboard focus ring | no visible ring | `rgb(156, 219, 233)` 2px (`--theme-focus-ring`) |
-| Mobile More tray row rest / hover | resting panel fill | transparent, `rgb(43, 51, 64)` on hover |
+| Mobile More tray row rest / hover | transparent / `rgb(34, 40, 50)` panel token | transparent / `rgb(43, 51, 64)` hover token |
 | Rating readout text shadow | 30px accent glow | `none` |
-| Roll halo behind die | 288–320px radial element with `blur(100px)`/`blur(120px)` | none (`halo: false`) |
-| Page heading text shadow | 20px accent glow | `none` |
+| Roll halo behind die | none on pre-A2 main | none (`halo: false`) |
+| Page heading text shadow | none on pre-A2 main | none |
+
+The pre-A2 `main` baseline already contained the #6135 quiet-action foundation
+(including the Shuffle control and confirmation) plus the earlier Roll-halo and
+heading-shadow removals. This change verifies those remain quiet and updates the
+remaining shared cancel, hover, focus and rating-readout treatments.
 
 The full rendered measurement set is in
 `after/computed-styles.json` and `after/shared-primitives/computed-styles.json`;
