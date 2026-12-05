@@ -28,8 +28,8 @@ pub async fn dismiss_taste_discovery_v2(
     user: AuthenticatedUser,
     custom_method: Result<Path<String>, PathRejection>,
 ) -> Result<Json<TasteDismissResponse>, ApiError> {
-    let Path(segment) = custom_method
-        .map_err(|_| ApiError::BadRequest("Validation failed".to_string()))?;
+    let Path(segment) =
+        custom_method.map_err(|_| ApiError::BadRequest("Validation failed".to_string()))?;
     let signal_id = dismiss_target(&segment)?;
     dismiss_owned(state, user, signal_id).await
 }
@@ -148,8 +148,17 @@ mod tests {
     #[test]
     fn dismiss_target_accepts_only_the_documented_suffix() {
         assert_eq!(dismiss_target("41:dismiss").expect("owned id"), 41);
-        for segment in ["41", "41:archive", "x:dismiss", "41:dismiss/extra", ":dismiss"] {
-            assert!(dismiss_target(segment).is_err(), "{segment} must be rejected");
+        for segment in [
+            "41",
+            "41:archive",
+            "x:dismiss",
+            "41:dismiss/extra",
+            ":dismiss",
+        ] {
+            assert!(
+                dismiss_target(segment).is_err(),
+                "{segment} must be rejected"
+            );
         }
     }
 

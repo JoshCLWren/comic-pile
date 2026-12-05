@@ -139,11 +139,8 @@ mod tests {
             "confirmed"
         );
         assert_eq!(
-            verdict_to_apply(&update(
-                Some("rejected"),
-                Some(vec!["user_verdict"]),
-            ))
-            .expect("documented mask"),
+            verdict_to_apply(&update(Some("rejected"), Some(vec!["user_verdict"]),))
+                .expect("documented mask"),
             "rejected"
         );
         for verdict in ["confirmed", "sometimes", "rejected"] {
@@ -189,7 +186,10 @@ mod tests {
         )
         .await
         .expect("duplicate verdict update");
-        assert_eq!(second.verdict_at, first.verdict_at, "duplicate PATCH is idempotent");
+        assert_eq!(
+            second.verdict_at, first.verdict_at,
+            "duplicate PATCH is idempotent"
+        );
 
         let foreign = patch_taste_signal_v2(
             State(state.clone()),
