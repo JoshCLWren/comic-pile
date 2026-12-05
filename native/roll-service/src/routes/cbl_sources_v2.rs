@@ -19,12 +19,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(cbl_sources_v2::adoption::get_adoption_preview),
         )
         .route(
-            "/api/v2/cblSources/{source_id}:planAdoption",
-            post(cbl_sources_v2::adoption::plan_adoption),
-        )
-        .route(
-            "/api/v2/cblSources/{source_id}:previewReadingGraph",
-            post(cbl_sources_v2::adoption::preview_reading_graph),
+            "/api/v2/cblSources/{source_action}",
+            post(cbl_sources_v2::adoption::dispatch_source_action),
         )
         .route(
             "/api/v2/cblOccurrences",
@@ -48,11 +44,7 @@ where
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/cblSources/{source_id}:planAdoption",
-            post(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/cblSources/{source_id}:previewReadingGraph",
+            "/api/v2/cblSources/{source_action}",
             post(native_dispatch.clone()),
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
