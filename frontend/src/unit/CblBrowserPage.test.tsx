@@ -29,6 +29,7 @@ import {
   browsePage,
   searchPage,
   preview,
+  entry,
   searchFor,
 } from './CblBrowserPage.fixture'
 import { issueCardsApi } from '../services/issueCardsApi'

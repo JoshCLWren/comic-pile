@@ -252,6 +252,10 @@ beforeEach(() => {
   localStorage.clear()
   mockGraphPreview.mockResolvedValue(withoutOverlap())
   mockBrowse.mockResolvedValue(browsePage())
+  // The source detail panel reads ownership evidence before deciding between
+  // the shared card and an independent add flow; default to a valid preview so
+  // every test exercises that real contract instead of an undefined payload.
+  mockPreview.mockResolvedValue(preview())
   mockGetOwnedList.mockReset()
 })
 
