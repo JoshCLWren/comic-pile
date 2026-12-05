@@ -70,6 +70,7 @@ import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
+import AmbientCoverGallery from '../../components/AmbientCoverGallery'
 
 /**
  * Route entry for the Roll page. The component composes the focused retained
@@ -681,6 +682,16 @@ export default function RollPage() {
                 onRespond={tasteDiscoveries.respond}
                 onDismiss={tasteDiscoveries.dismiss}
               />
+            )}
+
+            {!rateWorkspaceOpen && !state.selectedThreadId && !state.isRolling && (
+              <div className="px-4 md:px-6 pb-2">
+                <AmbientCoverGallery
+                  variant="strip"
+                  maxImages={6}
+                  suspendAutoAdvance={state.isRolling || rateWorkspaceOpen || !!state.selectedThreadId}
+                />
+              </div>
             )}
 
             {!manualReadOpen && <ThreadPool
