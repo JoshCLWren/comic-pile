@@ -2902,13 +2902,7 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert_eq!(second["next_page_token"], Value::Null);
 
     // active default unchanged
-    let (status, body) = call(
-        &ctx,
-        "GET",
-        "/api/v2/threads?search=Active%20One",
-        None,
-    )
-    .await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active%20One", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let ids: Vec<i64> = body["threads"]
         .as_array()
@@ -2939,7 +2933,10 @@ async fn queue_list_collection_reads_reject_invalid_filters_and_foreign_cursors(
 
     let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=bogus", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
-    assert_eq!(body["detail"], "collection must be one of: active, completed, excluded, stale");
+    assert_eq!(
+        body["detail"],
+        "collection must be one of: active, completed, excluded, stale"
+    );
 
     for query in [
         "collection=stale&days=0",
@@ -2948,7 +2945,11 @@ async fn queue_list_collection_reads_reject_invalid_filters_and_foreign_cursors(
         "collection=stale&page_size=201",
     ] {
         let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?{query}"), None).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}: {body:?}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{query}: {body:?}"
+        );
     }
 
     // A cursor minted for one horizon cannot be replayed against another.
