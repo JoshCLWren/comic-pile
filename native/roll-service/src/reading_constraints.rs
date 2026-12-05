@@ -595,9 +595,8 @@ pub struct FrontierBlockers {
 /// Why the Roll pool has no in-play faces.
 ///
 /// Derived from the already-loaded Reading List inputs and the eligible frontier
-/// set. This is a single reason, never a list or a whole-library report, and it
-/// adds no database work: it exists so a genuinely non-empty library does not
-/// render the false "reading queue is empty" state (#4441).
+/// set. This is a single reason, never a list or a whole-library report; it adds
+/// no database work, and it never renders a whole-library state (#4441).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PoolReason {
