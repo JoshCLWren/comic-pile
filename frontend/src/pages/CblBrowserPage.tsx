@@ -1152,15 +1152,18 @@ export default function CblBrowserPage() {
                                     )}
                                     {(() => {
                                       const resolvedId = entry.resolved_issue_id
-                                      if (entry.adoption_class !== 'existing' || typeof resolvedId !== 'number' || !Number.isInteger(resolvedId) || resolvedId <= 0) return null
+                                      // SAFETY: Number.isInteger narrows resolvedId to an integer number before the cast.
+                                      if (entry.adoption_class !== 'existing' || !Number.isInteger(resolvedId) || (resolvedId as number) <= 0) return null
+                                      // SAFETY: Number.isInteger narrowed resolvedId to a positive integer in the guard above.
+                                      const issueId = resolvedId as number
                                       return (
                                         <div className="mt-1">
                                           <CompactIssueCardTrigger
-                                            issueId={resolvedId}
+                                            issueId={issueId}
                                             threadTitle={entry.series_name}
                                             issueNumber={entry.issue_number}
                                             status={entry.read_status === 'read' ? 'read' : 'unread'}
-                                            card={ownedCardsByIssue.get(resolvedId) ?? null}
+                                            card={ownedCardsByIssue.get(issueId) ?? null}
                                             hideTitle
                                           />
                                         </div>
