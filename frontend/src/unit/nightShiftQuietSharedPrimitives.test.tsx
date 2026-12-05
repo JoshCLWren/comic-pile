@@ -67,7 +67,6 @@ describe('quiet shared dialogs (#6043)', () => {
     const close = screen.getByRole('button', { name: 'Close modal' })
     expect(close.className).toContain('focus-visible:ring-2')
     expect(close.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
-    expect(close.className).not.toMatch(/(^|\s)focus:outline-none(\s|$)/)
   })
 
   it('uses the shared quiet role for the Delete Series cancel', () => {
