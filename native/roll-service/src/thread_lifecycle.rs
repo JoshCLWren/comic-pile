@@ -276,13 +276,6 @@ fn json_response(status: StatusCode, body: impl Serialize) -> Response {
     (status, Json(body)).into_response()
 }
 
-/// Deprecated request field. `Thread.format` is retired, but clients that have
-/// not yet been redeployed still send it. It is accepted and ignored on create,
-/// update, patch and duplicate-check bodies (never stored, never returned) so the
-/// frontend and backend can deploy in either order. Rejecting it outright is a
-/// later follow-up once no client sends it.
-const IGNORED_DEPRECATED_THREAD_FIELD: &str = "format";
-
 /// Mirror `app.models.thread.normalize_notes_value`.
 fn normalize_notes_value(notes: Option<&str>) -> Option<String> {
     notes.and_then(|text| {
@@ -1039,10 +1032,6 @@ fn parse_update_mask(check: &mut Check, value: Option<&Value>) -> Option<Vec<Str
             Vec::new()
         }
     };
-    let names: Vec<String> = names
-        .into_iter()
-        .filter(|name| name != IGNORED_DEPRECATED_THREAD_FIELD)
-        .collect();
     for name in &names {
         if !THREAD_PATCH_FIELDS.contains(&name.as_str()) {
             check.push(
@@ -1069,7 +1058,7 @@ fn parse_precondition(check: &mut Check, value: &Value) -> PatchPrecondition {
     for key in object.keys() {
         if !matches!(
             key.as_str(),
-            "title" | "notes" | "manual_creator_credits" | IGNORED_DEPRECATED_THREAD_FIELD
+            "title" | "notes" | "manual_creator_credits"
         ) {
             check.push(
                 &["body", "expected", key],
