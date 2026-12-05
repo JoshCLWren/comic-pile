@@ -1,5 +1,11 @@
+import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import AddToComicPileDialog from './AddToComicPileDialog'
+import ComicIssueMappingAction from './ComicIssueMappingAction'
+import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
+import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import {
   cblSourcesApi,
   type CBLSourceEntryDetail,
@@ -11,6 +17,19 @@ import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
 
 /** One bounded page of source occurrences. */
 const PAGE_SIZE = 200
+
+/**
+ * Canonical owned issue id of a preview row, or null when the position does
+ * not resolve to a real Issue row.
+ *
+ * @param resolvedIssueId - `resolved_issue_id` reported by the adoption preview.
+ * @returns The positive integer id, or null for missing or placeholder ids.
+ */
+function ownedIssueIdOf(resolvedIssueId: number | null | undefined): number | null {
+  return resolvedIssueId != null && Number.isInteger(resolvedIssueId) && resolvedIssueId > 0
+    ? resolvedIssueId
+    : null
+}
 
 interface CblSourceDetailPanelProps {
   /** CBL source list ID taken from the `list` query parameter. */

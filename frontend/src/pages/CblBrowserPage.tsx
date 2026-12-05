@@ -1127,6 +1127,19 @@ export default function CblBrowserPage() {
                               const canReviewExclusion =
                                 entry.adoption_class === 'ambiguous_unresolved' ||
                                 entry.collection_exclusion_reason === 'collection_identity_requires_review'
+                              // The shared card mounts only for a preview row that
+                              // resolved to a real owned Issue: the `existing`
+                              // adoption class plus a positive integer id. Legacy
+                              // placeholder ids and unresolved rows stay plain
+                              // references, so the id is narrowed once here instead
+                              // of asserted at each use.
+                              const ownedIssueId =
+                                entry.adoption_class === 'existing' &&
+                                entry.resolved_issue_id != null &&
+                                Number.isInteger(entry.resolved_issue_id) &&
+                                entry.resolved_issue_id > 0
+                                  ? entry.resolved_issue_id
+                                  : null
                               return (
                                 <li
                                   key={entry.cbl_entry_id}
@@ -1147,14 +1160,14 @@ export default function CblBrowserPage() {
                                         {resolutionReason}
                                       </span>
                                     )}
-                                    {entry.adoption_class === 'existing' && Number.isInteger(entry.resolved_issue_id) && (entry.resolved_issue_id as number) > 0 && (
+                                    {ownedIssueId != null && (
                                       <div className="mt-1">
                                         <CompactIssueCardTrigger
-                                          issueId={entry.resolved_issue_id as number}
+                                          issueId={ownedIssueId}
                                           threadTitle={entry.series_name}
                                           issueNumber={entry.issue_number}
                                           status={entry.read_status === 'read' ? 'read' : 'unread'}
-                                          card={ownedCardsByIssue.get(entry.resolved_issue_id as number) ?? null}
+                                          card={ownedCardsByIssue.get(ownedIssueId) ?? null}
                                           hideTitle
                                         />
                                       </div>
