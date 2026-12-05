@@ -12,6 +12,7 @@
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
 mod filter;
+pub(crate) mod adoption;
 pub(crate) mod loaders;
 pub mod openapi;
 #[cfg(test)]
