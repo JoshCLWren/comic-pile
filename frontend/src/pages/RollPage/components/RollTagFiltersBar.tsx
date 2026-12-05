@@ -267,7 +267,7 @@ export function RollTagFiltersBar() {
                         onClick={() => toggle(tag, 'include')}
                         className={`min-h-9 rounded-lg px-2 text-[10px] font-black uppercase tracking-widest ${
                           included
-                            ? 'bg-[var(--theme-comic-accent)] text-[var(--theme-bg-base)]'
+                            ? 'bg-[var(--theme-comic-accent)] text-[var(--theme-primary-action-text)]'
                             : 'border border-[var(--theme-border)] text-[var(--theme-text-muted)]'
                         }`}
                       >
@@ -279,7 +279,7 @@ export function RollTagFiltersBar() {
                         onClick={() => toggle(tag, 'exclude')}
                         className={`min-h-9 rounded-lg px-2 text-[10px] font-black uppercase tracking-widest ${
                           excluded
-                            ? 'bg-[var(--theme-error)] text-[var(--theme-bg-base)]'
+                            ? 'bg-[var(--theme-error)] text-[var(--theme-primary-action-text)]'
                             : 'border border-[var(--theme-border)] text-[var(--theme-text-muted)]'
                         }`}
                       >
@@ -303,7 +303,7 @@ export function RollTagFiltersBar() {
               type="button"
               onClick={() => void save(draft)}
               disabled={update.isPending}
-              className="min-h-11 flex-1 rounded-xl bg-[var(--theme-comic-accent)] px-4 text-xs font-black uppercase tracking-widest text-[var(--theme-bg-base)] disabled:opacity-50"
+              className="min-h-11 flex-1 rounded-xl bg-[var(--theme-comic-accent)] px-4 text-xs font-black uppercase tracking-widest text-[var(--theme-primary-action-text)] disabled:opacity-50"
             >
               {update.isPending ? 'Saving…' : 'Apply filters'}
             </button>
