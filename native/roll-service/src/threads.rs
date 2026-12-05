@@ -469,27 +469,6 @@ pub async fn list_threads(
     }
 }
 
-fn cursor_vals(sort: &str, row: &PageRow, projection: Option<&ReadingProjection>) -> Vec<String> {
-    match sort {
-        "position" => vec![
-            if projection.is_some_and(|p| !p.candidates.contains(&row.id)) {
-                "1".into()
-            } else {
-                "0".into()
-            },
-            row.stored_position.to_string(),
-            row.id.to_string(),
-        ],
-        "title" => vec![row.title.clone(), row.id.to_string()],
-        _ => vec![
-            row.created_at
-                .strip_suffix('Z')
-                .map(|v| format!("{v}+00:00"))
-                .unwrap_or_else(|| row.created_at.clone()),
-            row.id.to_string(),
-        ],
-    }
-}
 fn make_next_page_token(
     sort: &str,
     search: &str,
@@ -497,18 +476,36 @@ fn make_next_page_token(
     page_size: i64,
     projection: Option<&ReadingProjection>,
 ) -> Option<String> {
-    if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search: search.to_string(),
-                values: cursor_vals(sort, last, projection),
-            })
-        })
-    } else {
-        None
+    if rows.len() <= page_size as usize {
+        return None;
     }
+    rows.truncate(page_size as usize);
+    rows.last().map(|last| {
+        let values = match sort {
+            "position" => vec![
+                if projection.is_some_and(|p| !p.candidates.contains(&last.id)) {
+                    "1".into()
+                } else {
+                    "0".into()
+                },
+                last.stored_position.to_string(),
+                last.id.to_string(),
+            ],
+            "title" => vec![last.title.clone(), last.id.to_string()],
+            _ => vec![
+                last.created_at
+                    .strip_suffix('Z')
+                    .map(|v| format!("{v}+00:00"))
+                    .unwrap_or_else(|| last.created_at.clone()),
+                last.id.to_string(),
+            ],
+        };
+        encode_cursor(&QueueCursor {
+            sort: sort.to_string(),
+            search: search.to_string(),
+            values,
+        })
+    })
 }
 async fn list_active_page(
     state: &AppState,
@@ -693,11 +690,6 @@ pub async fn list_completed_threads(
     if !matches!(requested_sort, "position" | "title" | "created") {
         return Err(bad_request("sort must be one of: position, title, created"));
     }
-    let sort = if requested_sort == "position" {
-        "created"
-    } else {
-        requested_sort
-    };
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
@@ -707,54 +699,15 @@ pub async fn list_completed_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    let cursor = query
-        .page_token
-        .as_deref()
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
-        .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    list_completed_page(
         &state,
         &claims,
-        None,
-        None,
         &search,
-        sort,
+        requested_sort,
         page_size,
-        cursor.as_ref(),
-        "completed",
+        query.page_token.as_deref(),
     )
-    .await?;
-    validate_auth(&claims, &auth)?;
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search,
-                values: vec![
-                    last.created_at
-                        .strip_suffix('Z')
-                        .map(|value| format!("{value}+00:00"))
-                        .unwrap_or_else(|| last.created_at.clone()),
-                    last.id.to_string(),
-                ],
-            })
-        })
-    } else {
-        None
-    };
-    let threads = rows
-        .into_iter()
-        .map(|row| row.into_item(None, None))
-        .collect::<Result<Vec<_>, ApiError>>()?;
-    Ok(Json(ThreadListResponse {
-        threads,
-        next_page_token,
-        active_count: 0,
-        filtered_count: None,
-    }))
+    .await
 }
 
 /// Read one validated page of the authenticated reader's excluded threads.
