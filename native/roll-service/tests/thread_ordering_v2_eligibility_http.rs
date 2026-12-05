@@ -234,8 +234,13 @@ async fn v2_thread_eligibility_and_explain_eligibility_contract() {
     let a_pos = text.find(&format!("\"{a}\":")).unwrap();
     let blocker_pos = text.find(&format!("\"{blocker}\":")).unwrap();
     let missing_pos = text.find(&format!("\"{missing}\":")).unwrap();
-    assert!(first < foreign_pos && foreign_pos < a_pos && a_pos < blocker_pos && blocker_pos < missing_pos,
-        "request order must be preserved: {text}");
+    assert!(
+        first < foreign_pos
+            && foreign_pos < a_pos
+            && a_pos < blocker_pos
+            && blocker_pos < missing_pos,
+        "request order must be preserved: {text}"
+    );
     assert_eq!(body["threads"][blocked.to_string()]["is_blocked"], true);
     for id in [foreign, missing] {
         assert_eq!(
