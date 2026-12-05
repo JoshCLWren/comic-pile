@@ -60,8 +60,6 @@ use utoipa::OpenApi;
         crate::session_list::get_reading_session_documentation,
         crate::roll_resources::die_state_documentation,
         crate::roll_resources::eligible_issue_ids_documentation,
-        crate::roll_tag_filters::get_tag_filters_documentation,
-        crate::roll_tag_filters::patch_tag_filters_documentation,
         crate::reading_boundary::reading_boundary_batch_documentation,
         crate::demo::read_demo_roll_documentation,
         crate::metrics::get_metrics_documentation,
@@ -203,8 +201,6 @@ use utoipa::OpenApi;
         crate::roll_resources::RollDieStateResponse,
         crate::roll_resources::RollLastRoll,
         crate::roll_resources::RollEligibleIssueIdsResponse,
-        crate::roll_tag_filters::RollTagFiltersResponse,
-        crate::roll_tag_filters::UpdateRollTagFiltersRequest,
         crate::reading_boundary::ReadingBoundaryBatchRequest,
         crate::demo::DemoRoll,
         crate::metrics::StartupMetricsResponse,
@@ -445,7 +441,8 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
         // #5710: canonical v2 reading-order-group collection CRUD; the retired
         // v1 paths are no longer part of the deployed contract.
-        .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
+        .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
+        .merge_from(crate::roll_tag_filters::RollTagFiltersApi::openapi());
     // The aggregate artifact is the deployed v2 runtime contract. The
     // completed-threads v1 operation has its own same-path contract and must
     // not expand the v2 inventory.

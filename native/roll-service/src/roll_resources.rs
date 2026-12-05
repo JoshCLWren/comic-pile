@@ -357,7 +357,7 @@ pub async fn eligible_issue_ids(
     let conn = db::checkout(&state).await?;
     let filtered =
         crate::roll_tag_filter_query::filter_frontiers(&conn, user_id, &candidates).await?;
-    Ok(Json(select_eligible(
+    Ok(Json(crate::roll_tag_filter_pool::select_eligible(
         payload.die_after,
         &snoozed,
         filtered,

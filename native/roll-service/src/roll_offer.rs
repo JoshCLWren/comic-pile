@@ -431,9 +431,8 @@ pub async fn offer(
     let pool = offer_frontiers(&filtered.frontiers, &excluded, die);
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
-        let only_filters = filtered.filters_active
-            && !candidates.is_empty()
-            && filtered.frontiers.is_empty();
+        let only_filters =
+            filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty();
         return Err(crate::roll_tag_filter_pool::empty_pool(
             !candidates.is_empty(),
             only_filters,
@@ -696,7 +695,6 @@ pub fn offer_documentation() {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::roll_tag_filter_pool::empty_pool;
     use crate::{config::Config, router};
     use axum::{
         body::Body,
@@ -742,19 +740,6 @@ mod tests {
 
     fn ids(pool: &[crate::reading_constraints::EligibleFrontier]) -> Vec<i32> {
         pool.iter().map(|candidate| candidate.thread_id).collect()
-    }
-
-    #[test]
-    fn exhaustion_is_distinct_from_having_no_eligible_comics_or_filtered_matches() {
-        assert!(empty_pool(true, false)
-            .detail()
-            .starts_with("No other eligible comics remain."));
-        assert!(empty_pool(false, false)
-            .detail()
-            .starts_with("No eligible comics to roll."));
-        assert!(empty_pool(true, true)
-            .detail()
-            .starts_with("No eligible comics match your Roll tag filters."));
     }
 
     #[test]

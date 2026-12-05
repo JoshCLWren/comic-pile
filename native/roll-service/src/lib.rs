@@ -81,6 +81,7 @@ pub mod roll_pool;
 pub mod roll_reset;
 pub mod roll_resources;
 pub mod roll_switch_prerequisite;
+pub mod roll_tag_filter_pool;
 pub mod roll_tag_filter_query;
 pub mod roll_tag_filters;
 pub mod roll_v1_openapi;
@@ -103,10 +104,8 @@ pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
-/// Test scaffolding shared by unit and integration tests.
-///
-/// Not `#[cfg(test)]` because integration tests link the library without that
-/// cfg. Nothing here runs unless a test calls it.
+/// Test scaffolding shared by unit and integration tests. Not `#[cfg(test)]`
+/// because integration tests link the library without that cfg.
 pub mod test_support;
 
 use axum::{

@@ -985,19 +985,12 @@ pub async fn bootstrap_v2(
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    // The die is no longer serialized; it still bounds the offer pool. It is
-    // event-derived only, the same die the offer and die-state read.
-    // The tag constraint narrows the canonical Reading List frontier before the
-    // die bound and browser snoozes, so no unavailable face is silently
-    // backfilled. The same helper derives the truthful empty-pool reason.
-    let (eligible, excluded, pool_reason) = crate::roll_tag_filter_pool::bootstrap_pool(
-        &conn,
-        user,
-        validated,
-        &candidates,
-        &headers,
-    )
-    .await?;
+    // The die bounds the offer pool; the tag constraint narrows the canonical
+    // frontier before that bound and browser snoozes, so no unavailable face is
+    // backfilled and the helper derives the truthful empty-pool reason.
+    let (eligible, excluded, pool_reason) =
+        crate::roll_tag_filter_pool::bootstrap_pool(&conn, user, validated, &candidates, &headers)
+            .await?;
     let ids: Vec<i32> = eligible.iter().map(|item| item.issue_id).collect();
 
     let snoozed = browser_snooze_ids(&excluded);

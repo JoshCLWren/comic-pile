@@ -8,9 +8,7 @@
 use crate::{
     db,
     option_inputs::OptionInputs,
-    reading_constraints::{
-        pool_reason, EligibleFrontier, PoolReason, ValidatedReadingInputs,
-    },
+    reading_constraints::{pool_reason, EligibleFrontier, PoolReason, ValidatedReadingInputs},
     roll_pool::offer_frontiers,
     roll_resources::RollEligibleIssueIdsResponse,
     roll_tag_filter_query::{filter_frontiers, FilteredFrontiers},

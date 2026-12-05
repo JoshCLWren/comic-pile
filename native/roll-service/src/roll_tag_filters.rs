@@ -92,3 +92,11 @@ pub fn get_tag_filters_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn patch_tag_filters_documentation() {}
+
+/// The two v2 Roll tag-filter operations, merged into the canonical contract.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(get_tag_filters_documentation, patch_tag_filters_documentation),
+    components(schemas(RollTagFiltersResponse, UpdateRollTagFiltersRequest))
+)]
+pub struct RollTagFiltersApi;
