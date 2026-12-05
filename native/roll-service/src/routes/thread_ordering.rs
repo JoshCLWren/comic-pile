@@ -25,6 +25,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             get(thread_ordering::get_thread_connected_threads),
         )
         .route(
+            "/api/v2/threads/{thread_id}/connections",
+            get(thread_ordering::get_thread_connected_threads),
+        )
+        .route(
             "/api/v1/threads/{thread_id}/dependency-order-check",
             get(thread_ordering::check_thread_dependency_order),
         )
@@ -49,6 +53,10 @@ where
         )
         .route(
             "/api/v1/threads/{thread_id}/connected",
+            get(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/threads/{thread_id}/connections",
             get(native_dispatch.clone()),
         )
         .route(

@@ -1085,6 +1085,25 @@ pub fn get_threads_blocking_info_documentation() {}
 #[allow(dead_code)]
 pub fn connected_documentation() {}
 
+/// Documentation-only operation for the canonical v2 related-threads connections read.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/connections",
+    tag = "dependencies",
+    operation_id = "thread_ordering_connections_v2",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    responses(
+        (status = 200, description = "Threads connected through dependencies", body = ThreadConnectedResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn connections_v2_documentation() {}
+
 /// Documentation-only operation for the dependency order check.
 #[utoipa::path(
     get,
