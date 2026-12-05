@@ -297,15 +297,19 @@ export function CblSourceDetailPanel({
         </button>
       )}
 
-      <AddToComicPileDialog
-        isOpen={addTarget != null}
-        seriesName={addTarget?.series_name ?? null}
-        issueNumber={addTarget?.issue_number ?? null}
-        comicvineIssueId={addTarget?.comicvine_issue_id ?? ''}
-        imageUrl={null}
-        onClose={() => setAddTarget(null)}
-        onAdded={handleAdded}
-      />
+      {/* Mounted only while a source-only row asks to import: the read-only
+          default view carries no dialog machinery and no toast dependency. */}
+      {addTarget != null && (
+        <AddToComicPileDialog
+          isOpen
+          seriesName={addTarget.series_name}
+          issueNumber={addTarget.issue_number}
+          comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
+          imageUrl={null}
+          onClose={() => setAddTarget(null)}
+          onAdded={handleAdded}
+        />
+      )}
     </section>
   )
 }
