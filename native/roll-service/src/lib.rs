@@ -107,7 +107,6 @@ pub mod undo_snapshots;
 /// Not `#[cfg(test)]` because integration tests link the library without that
 /// cfg. Nothing here runs unless a test calls it.
 pub mod test_support;
-
 use axum::{
     extract::{Request, State},
     http::StatusCode,

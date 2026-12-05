@@ -409,7 +409,6 @@ impl utoipa::Modify for NativeSecurityAddon {
         }
     }
 }
-
 /// Merge every native v2 domain document into one canonical contract.
 ///
 /// `NativeSurfaceApi` is the base so its info block is retained; the existing
