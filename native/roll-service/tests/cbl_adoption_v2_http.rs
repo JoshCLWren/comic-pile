@@ -15,7 +15,7 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
-async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>) {
+async fn setup() -> (Arc<AppState>, String, String, tokio::sync::MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
@@ -38,8 +38,9 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
         .body(Body::from(json!({"username": username, "email": format!("{username}@example.com"), "password": "correct-horse-battery"}).to_string())).unwrap()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let token = body["access_token"].as_str().unwrap().to_owned();
+    let csrf = format!("csrf-{suffix}");
     seed(&state).await;
-    (state, token, guard)
+    (state, token, csrf, guard)
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
@@ -69,6 +70,7 @@ async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Valu
 async fn post_json(
     state: &Arc<AppState>,
     token: &str,
+    csrf: &str,
     uri: &str,
     body: Value,
 ) -> (StatusCode, Value) {
@@ -78,6 +80,8 @@ async fn post_json(
             .method("POST")
             .uri(uri)
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header("x-csrf-token", csrf)
+            .header(header::COOKIE, format!("csrf_token={csrf}"))
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap(),
@@ -93,15 +97,21 @@ async fn seed(state: &Arc<AppState>) {
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
         VALUES (40, 1, 'DC/Test/Test.cbl', 'Test List', 1, 'h-test', 'rev-test', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (400, 'comicvine', 'issue', '4000-2001', '{}'::json, NOW(), NOW()),
+          (401, 'comicvine', 'series', '4050-2000', '{}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
-          (id, source_list_id, position, series_name, issue_number, volume_year, publication_year, comicvine_issue_id, comicvine_volume_id, raw_entry_json, created_at, updated_at)
-        VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, '4000-2001', '4050-2000', '{}'::json, NOW(), NOW());
+          (id, list_id, "position", series_name, issue_number, volume_year, publication_year,
+           external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, 400, 401, NOW());
     "#).await.unwrap();
 }
 
 #[tokio::test]
 async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
-    let (state, token, _guard) = setup().await;
+    let (state, token, csrf, _guard) = setup().await;
     let (status, preview) = get(&state, &token, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert_eq!(preview["source"]["source_list_id"], 40);
@@ -111,6 +121,7 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
     let (status, plan) = post_json(
         &state,
         &token,
+        &csrf,
         "/api/v2/cblSources/40:planAdoption",
         json!({"series_decisions": {}, "entry_decisions": {}}),
     )
@@ -168,10 +179,11 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
 
 #[tokio::test]
 async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
-    let (state, token, _guard) = setup().await;
+    let (state, token, csrf, _guard) = setup().await;
     let (status, body) = post_json(
         &state,
         &token,
+        &csrf,
         "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1]}),
     )
@@ -184,6 +196,7 @@ async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
     let (status, body2) = post_json(
         &state,
         &token,
+        &csrf,
         "/api/v2/cblSources/40:previewReadingGraph",
         json!({"included_positions": [1]}),
     )
