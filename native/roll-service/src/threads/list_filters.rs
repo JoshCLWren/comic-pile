@@ -23,8 +23,9 @@ use super::{
     attach_queue_exclusion_groups, bad_request, blocked_order_expr, decode_cursor, encode_cursor,
     iso_timestamp, normalize_search, query_page, unprocessable, validate_auth, PagePayload, Param,
     QueueCursor, ReadingProjection, ThreadListQuery, ThreadListResponse, DEFAULT_PAGE_SIZE,
-    MAX_PAGE_SIZE, PAGE_STATEMENTS_ISSUED, THREADS_SQL_PREFIX,
+    MAX_PAGE_SIZE, PAGE_STATEMENTS_ISSUED,
 };
+use super::sql::THREADS_SQL_PREFIX;
 use crate::{
     auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState,
 };
