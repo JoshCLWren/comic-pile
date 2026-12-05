@@ -233,16 +233,20 @@ fn queue_membership_clause(status: &str) -> &'static str {
 /// without a database connection. `#3604` requires the rendered rows, the
 /// display ranks and both totals to derive from the same queue predicate.
 fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str) -> String {
+    let search = "($4 = '' OR t.title ILIKE '%' || $4 || '%')";
+    let status_clause = format!("t.status = '{status}'");
+    let active_where = if status == "active" {
+        format!("{status_clause} AND t.queue_position >= 1")
+    } else {
+        "FALSE".to_string()
+    };
+    let filtered_where = if queue_membership_clause(status).is_empty() {
+        format!("{status_clause} AND {search}")
+    } else {
+        format!("{status_clause} AND t.queue_position >= 1 AND {search}")
+    };
     THREADS_SQL_PREFIX
-        .replace("t.status = 'active'", &format!("t.status = '{status}'"))
-        .replace(
-            &format!("WHERE t.status = '{status}' AND t.queue_position >= 1"),
-            if status == "active" {
-                "WHERE t.status = 'active' AND t.queue_position >= 1"
-            } else {
-                "WHERE FALSE"
-            },
-        )
+        .replace("{status}", status)
         .replace(
             "{cover}",
             &crate::issue_cover::cover_sql("ei.metadata_json"),
@@ -251,6 +255,9 @@ fn build_threads_sql(status: &str, order: &str, cursor_sql: &str, blocked: &str)
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
         .replace("{queue_membership}", queue_membership_clause(status))
+        .replace("{page_predicate}", "")
+        .replace("{active_count_where}", &active_where)
+        .replace("{filtered_count_where}", &filtered_where)
         .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
         .replace("{created_timestamp}", &iso_timestamp("p.created_at"))
         .replace("{tag_created_timestamp}", &iso_timestamp("tg.created_at"))
@@ -337,7 +344,8 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
         .get("values")
         .and_then(Value::as_array)
         .ok_or_else(invalid)?;
-    if !matches!(cursor_sort, "position" | "title" | "created") {
+    let stale = cursor_sort.starts_with("stale:");
+    if !matches!(cursor_sort, "position" | "title" | "created") && !stale {
         return Err(bad_request("Invalid Queue page token sort"));
     }
     let values: Option<Vec<String>> = raw_values
@@ -375,10 +383,23 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
-    let sort = query.sort.as_deref().unwrap_or("position");
-    if !matches!(sort, "position" | "title" | "created") {
-        return Err(bad_request("sort must be one of: position, title, created"));
+    if let Some(days) = query.days {
+        if !(1..=3650).contains(&days) {
+            return Err(unprocessable("days must be between 1 and 3650"));
+        }
     }
+    let collection = list_filters::parse_collection(
+        query.collection.as_deref(),
+        query.filter.as_deref(),
+    )?;
+    if collection != list_filters::ThreadCollection::Active {
+        return list_filters::list_collection(&state, &claims, collection, &query).await;
+    }
+    let sort = list_filters::resolve_sort(
+        query.sort.as_deref(),
+        query.order_by.as_deref(),
+        "position",
+    )?;
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
@@ -1182,7 +1203,7 @@ ranked AS (
            row_number() OVER (ORDER BY {blocked}, t.queue_position, t.id)::int AS display_position
     FROM threads t
     JOIN me ON t.user_id = me.user_id
-    WHERE t.status = 'active'
+    WHERE t.status = '{status}'
       {queue_membership}
 ),
 page AS (
@@ -1199,10 +1220,11 @@ page AS (
     FROM threads t
     JOIN me ON t.user_id = me.user_id
     JOIN ranked r ON r.id = t.id
-    WHERE t.status = 'active'
+    WHERE t.status = '{status}'
       AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
       {cursor}
       {queue_membership}
+      {page_predicate}
     ORDER BY page_ord
     LIMIT $5
 ),
@@ -1282,11 +1304,10 @@ SELECT json_build_object(
     ) FROM auth),
     'active_count', (SELECT count(*)::int FROM threads t
                      JOIN me ON t.user_id = me.user_id
-                     WHERE t.status = 'active' AND t.queue_position >= 1),
+                     WHERE {active_count_where}),
     'filtered_count', (SELECT count(*)::int FROM threads t
                        JOIN me ON t.user_id = me.user_id
-                       WHERE t.status = 'active' AND t.queue_position >= 1
-                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')),
+                       WHERE {filtered_count_where}),
     'list_names', COALESCE((
         SELECT json_agg(json_build_object('id', l.id, 'name', l.name) ORDER BY l.id)
         FROM custom_cbl_lists l
@@ -1533,14 +1554,18 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
-        ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
+        ("order_by" = Option<String>, Query, description = "Documented alias of sort: position, title, or created"),
+        ("collection" = Option<String>, Query, description = "active (default), completed, stale, or excluded; `filter` is accepted as an alias"),
+        ("filter" = Option<String>, Query, description = "Alias of collection"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days, 1-3650 (default 30); only for collection=stale"),
+        ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50; 200 for stale)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
     responses(
-        (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
-        (status = 400, description = "Invalid sort or page token"),
+        (status = 200, description = "Owner-scoped thread collection page. The stale collection orders by last activity with a stable (last_activity_at, id) keyset cursor and the canonical Option E eligibility projection; excluded uses queue-exclusion semantics rather than a plain status filter.", body = ThreadListResponse),
+        (status = 400, description = "Invalid collection, sort, order_by, days, or page token"),
         (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds or retired collection_id")
+        (status = 422, description = "Invalid bounds, empty search, or retired collection_id")
     ),
     security(("HTTPBearer" = []))
 )]
