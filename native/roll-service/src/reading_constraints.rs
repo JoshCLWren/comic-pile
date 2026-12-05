@@ -592,12 +592,9 @@ pub struct FrontierBlockers {
     pub unsatisfied: Vec<ConstraintEdge>,
 }
 
-/// Why the Roll pool has no in-play faces.
-///
-/// Derived from the already-loaded Reading List inputs and the eligible frontier
-/// set. This is a single reason, never a list or a whole-library report, and it
-/// adds no database work: it exists so a genuinely non-empty library does not
-/// render the false "reading queue is empty" state (#4441).
+/// Why the Roll pool has no in-play faces, derived from the already-loaded
+/// Reading List inputs and eligible frontiers. A single reason, never a list or
+/// whole-library report (#4441).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PoolReason {
@@ -613,25 +610,6 @@ pub enum PoolReason {
     AllOutOfPool,
     /// The reader's active Roll tag constraint removed every eligible frontier.
     AllFiltered,
-}
-
-/// Classify an empty Roll pool after the reader's optional tag constraint.
-///
-/// `candidates` is the unfiltered Reading List frontier set; `filtered` is the
-/// same set after the persistent Roll tag constraint. A non-empty frontier set
-/// reduced to nothing by an active constraint is [`PoolReason::AllFiltered`],
-/// never a false "completed" or "blocked" explanation. The other reasons keep
-/// coming from [`pool_reason`] so Queue and Roll do not disagree.
-pub fn filtered_pool_reason(
-    inputs: &OptionInputs,
-    candidates: &[EligibleFrontier],
-    filtered: &[EligibleFrontier],
-    filters_active: bool,
-) -> PoolReason {
-    if filters_active && !candidates.is_empty() && filtered.is_empty() {
-        return PoolReason::AllFiltered;
-    }
-    pool_reason(inputs, candidates)
 }
 
 /// Classify an empty Roll pool without materializing any diagnostic rows.
