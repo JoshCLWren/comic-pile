@@ -375,9 +375,15 @@ async fn query_stale_page(
 
     let connection = db::checkout(state).await?;
     PAGE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
-    let row = db::query_one_optional(state, connection, &sql, &bindings)
-        .await?
-        .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
+    let _ = state;
+    let row = match connection.query_opt(&sql, &bindings).await {
+        Ok(row) => row,
+        Err(error) => {
+            eprintln!("STALE RAW SQL ERROR: {error}\nSQL: {sql}");
+            return Err(ApiError::Internal("Internal Server Error".to_string()));
+        }
+    }
+    .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let payload: String = row.try_get(0).map_err(db::query_error)?;
     let payload: PagePayload = serde_json::from_str(&payload).map_err(|error| {
         tracing::debug!(
