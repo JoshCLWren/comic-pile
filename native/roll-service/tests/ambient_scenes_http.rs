@@ -86,7 +86,7 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     assert_eq!(
         status,
-        StatusCode::CREATED,
+        StatusCode::OK,
         "register body: {}",
         String::from_utf8_lossy(&bytes)
     );
