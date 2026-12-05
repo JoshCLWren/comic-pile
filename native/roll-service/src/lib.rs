@@ -139,10 +139,9 @@ pub struct AppState {
     /// (e.g. validation details are omitted in production).
     pub environment: config::Environment,
     /// Validate a checked-out socket with a read-only probe before a handler can
-    /// use it, replacing one that cannot carry a statement (#4732).
-    ///
-    /// Production always enables this. The regression suite disables it to prove
-    /// the first-statement failure it prevents; no environment variable can.
+    /// use it, replacing one that cannot carry a statement (#4732). Production
+    /// always enables it; the regression suite disables it to prove the
+    /// first-statement failure it prevents, and no environment variable can.
     pub connection_recovery: bool,
     /// Outbound HTTPS seam (GitHub issue creation, ComicVine). Production
     /// installs the real client; test builds/environments install a recording
