@@ -20,6 +20,7 @@ function readSource(relativePath: string): string {
   return readFileSync(resolve(process.cwd(), relativePath), 'utf8')
 }
 
+// SAFETY: the dialog fixtures only read these five ThreadListItem fields, so the literal satisfies the full type.
 const thread = {
   id: 1,
   title: 'Saga',
@@ -103,6 +104,7 @@ describe('quiet shared dialogs (#6043)', () => {
     expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('action-quiet')
     unmount()
 
+    // SAFETY: DeleteIssueDialog reads only the id and issue_number fields in this render, so the partial literal is safe.
     render(
       <DeleteIssueDialog
         issue={{ id: 1, issue_number: '1' } as Issue}
