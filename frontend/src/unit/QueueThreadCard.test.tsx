@@ -116,9 +116,7 @@ function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListIt
     comicvine_mapping: null,
     ...overrides,
   }
-}
-
-function renderCard(thread: ThreadListItem, overrides: Partial<Parameters<typeof QueueThreadCard>[0]> = {}) {
+}function renderCard(thread: ThreadListItem, overrides: Partial<Parameters<typeof QueueThreadCard>[0]> = {}) {
   const defaults = {
     thread,
     index: 0,
@@ -156,7 +154,6 @@ function renderCard(thread: ThreadListItem, overrides: Partial<Parameters<typeof
     ),
   }
 }
-
 describe('QueueThreadCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
