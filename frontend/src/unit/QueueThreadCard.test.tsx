@@ -98,7 +98,6 @@ vi.mock('../components/QueueMapSeriesDialog', () => ({
       </div>
     ) : null,
 }))
-
 function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
   return {
     id: 1,
@@ -117,7 +116,6 @@ function createMockThread(overrides: Partial<ThreadListItem> = {}): ThreadListIt
     ...overrides,
   }
 }
-
 function renderCard(thread: ThreadListItem, overrides: Partial<Parameters<typeof QueueThreadCard>[0]> = {}) {
   const defaults = {
     thread,
@@ -156,7 +154,6 @@ function renderCard(thread: ThreadListItem, overrides: Partial<Parameters<typeof
     ),
   }
 }
-
 describe('QueueThreadCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
