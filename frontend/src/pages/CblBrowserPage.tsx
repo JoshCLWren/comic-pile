@@ -1147,11 +1147,6 @@ export default function CblBrowserPage() {
                                         {resolutionReason}
                                       </span>
                                     )}
-                                    {/* The card mounts only for a preview row that
-                                        resolved to a real owned Issue: the `existing`
-                                        adoption class plus a positive integer id.
-                                        The `!= null` conjunct narrows the id so no
-                                        cast is needed at each use. */}
                                     {entry.adoption_class === 'existing' && entry.resolved_issue_id != null && Number.isInteger(entry.resolved_issue_id) && entry.resolved_issue_id > 0 && (
                                       <div className="mt-1">
                                         <CompactIssueCardTrigger
