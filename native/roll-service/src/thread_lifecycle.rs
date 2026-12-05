@@ -2384,7 +2384,7 @@ pub async fn list_excluded_threads(
         )
         .into());
     }
-    let response = crate::thread_collection::list_excluded_page(
+    let response = crate::threads::thread_collection::list_excluded_page(
         &state,
         &claims,
         search.as_deref(),

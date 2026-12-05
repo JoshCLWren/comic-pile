@@ -36,6 +36,9 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+#[path = "thread_collection.rs"]
+pub(crate) mod thread_collection;
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
@@ -422,7 +425,7 @@ pub async fn list_threads(
 
     match collection {
         "active" => {
-            crate::thread_collection::list_active_page(
+            thread_collection::list_active_page(
                 &state,
                 &claims,
                 &search,
@@ -433,7 +436,7 @@ pub async fn list_threads(
             .await
         }
         "completed" => {
-            crate::thread_collection::list_completed_page(
+            thread_collection::list_completed_page(
                 &state,
                 &claims,
                 &search,
@@ -444,7 +447,7 @@ pub async fn list_threads(
             .await
         }
         "excluded" => {
-            crate::thread_collection::list_excluded_page(
+            thread_collection::list_excluded_page(
                 &state,
                 &claims,
                 raw_search,
@@ -577,7 +580,7 @@ pub async fn list_completed_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    crate::thread_collection::list_completed_page(
+    thread_collection::list_completed_page(
         &state,
         &claims,
         &search,
