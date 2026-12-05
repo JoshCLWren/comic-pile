@@ -1,5 +1,5 @@
 /// Shared SQL template for the owner-scoped thread list page.
-pub(super) const THREADS_SQL_PREFIX: &str = r#"
+pub(crate) const THREADS_SQL_PREFIX: &str = r#"
 WITH auth AS (
     SELECT u.id AS user_id,
            COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) AS password_epoch,
