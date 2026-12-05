@@ -7,13 +7,18 @@
 use crate::{auth::AuthenticatedUser, db, issue_cover, ApiError, AppState};
 use axum::{extract::State, Json};
 use serde::Serialize;
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use utoipa::ToSchema;
 
 const MAX_SCENES: usize = 4;
 const COVERS_PER_SCENE: usize = 6;
 const MIN_RELIABLE_RATED: i64 = 5;
-const HEADLINE_ROLES: &[&str] = &["writer", "artist", "penciler", "inker", "colorist", "letterer"];
+const HEADLINE_ROLES: &[&str] = &[
+    "writer", "artist", "penciler", "inker", "colorist", "letterer",
+];
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AmbientSceneIssue {
@@ -171,20 +176,36 @@ pub async fn get_ambient_scenes(
             }
         }
 
-        let Some(rating_val) = rating else { continue; };
+        let Some(rating_val) = rating else {
+            continue;
+        };
         // Parse creator credits JSON if present.
         if let Some(raw) = credits_raw.as_deref() {
             if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(raw) {
                 if let Some(arr) = parsed.as_array() {
                     for credit in arr {
-                        let name = credit.get("creator_name").and_then(|v| v.as_str()).unwrap_or("").trim();
-                        if name.is_empty() { continue; }
+                        let name = credit
+                            .get("creator_name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim();
+                        if name.is_empty() {
+                            continue;
+                        }
                         let roles: Vec<String> = credit
                             .get("roles")
                             .and_then(|v| v.as_array())
-                            .map(|a| a.iter().filter_map(|r| r.as_str().map(|s| s.trim().to_ascii_lowercase())).collect())
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|r| {
+                                        r.as_str().map(|s| s.trim().to_ascii_lowercase())
+                                    })
+                                    .collect()
+                            })
                             .unwrap_or_default();
-                        if !roles.iter().any(|r| is_headline(r)) { continue; }
+                        if !roles.iter().any(|r| is_headline(r)) {
+                            continue;
+                        }
                         let external_id = credit.get("creator_id").and_then(|v| v.as_i64());
                         let key = creator_key_from(name, external_id);
                         let entry = creators.entry(key.clone()).or_insert_with(|| CreatorAgg {
@@ -228,14 +249,21 @@ pub async fn get_ambient_scenes(
     creator_list.sort_by(|a, b| {
         let a_rel = (a.rated_issue_ids.len() as i64) >= MIN_RELIABLE_RATED;
         let b_rel = (b.rated_issue_ids.len() as i64) >= MIN_RELIABLE_RATED;
-        b_rel.cmp(&a_rel)
+        b_rel
+            .cmp(&a_rel)
             .then_with(|| {
                 let a_avg = a.rating_sum / (a.rated_issue_ids.len() as f64);
                 let b_avg = b.rating_sum / (b.rated_issue_ids.len() as f64);
-                b_avg.partial_cmp(&a_avg).unwrap_or(std::cmp::Ordering::Equal)
+                b_avg
+                    .partial_cmp(&a_avg)
+                    .unwrap_or(std::cmp::Ordering::Equal)
             })
             .then_with(|| b.rated_issue_ids.len().cmp(&a.rated_issue_ids.len()))
-            .then_with(|| a.creator_name.to_ascii_lowercase().cmp(&b.creator_name.to_ascii_lowercase()))
+            .then_with(|| {
+                a.creator_name
+                    .to_ascii_lowercase()
+                    .cmp(&b.creator_name.to_ascii_lowercase())
+            })
     });
 
     let mut scenes: Vec<AmbientScene> = Vec::new();
@@ -246,18 +274,30 @@ pub async fn get_ambient_scenes(
             break;
         }
         creator.display_issues.sort_by(|a, b| {
-            b.rating.partial_cmp(&a.rating).unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.thread_title.to_ascii_lowercase().cmp(&b.thread_title.to_ascii_lowercase()))
+            b.rating
+                .partial_cmp(&a.rating)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    a.thread_title
+                        .to_ascii_lowercase()
+                        .cmp(&b.thread_title.to_ascii_lowercase())
+                })
                 .then_with(|| a.issue_number.cmp(&b.issue_number))
                 .then_with(|| a.issue_id.cmp(&b.issue_id))
         });
         let mut issues: Vec<AmbientSceneIssue> = Vec::new();
         let mut local_seen: HashSet<i64> = HashSet::new();
         for issue in &creator.display_issues {
-            if issues.len() >= COVERS_PER_SCENE { break; }
+            if issues.len() >= COVERS_PER_SCENE {
+                break;
+            }
             // avoid repeating same issue across scenes where possible
-            if used_issue_ids.contains(&issue.issue_id) { continue; }
-            if !local_seen.insert(issue.issue_id) { continue; }
+            if used_issue_ids.contains(&issue.issue_id) {
+                continue;
+            }
+            if !local_seen.insert(issue.issue_id) {
+                continue;
+            }
             issues.push(AmbientSceneIssue {
                 issue_id: issue.issue_id,
                 issue_number: issue.issue_number.clone(),
@@ -270,8 +310,12 @@ pub async fn get_ambient_scenes(
         // if dedupe across scenes left us empty, allow reuse within this scene only
         if issues.is_empty() {
             for issue in &creator.display_issues {
-                if issues.len() >= COVERS_PER_SCENE { break; }
-                if !local_seen.insert(issue.issue_id) { continue; }
+                if issues.len() >= COVERS_PER_SCENE {
+                    break;
+                }
+                if !local_seen.insert(issue.issue_id) {
+                    continue;
+                }
                 issues.push(AmbientSceneIssue {
                     issue_id: issue.issue_id,
                     issue_number: issue.issue_number.clone(),
@@ -282,8 +326,12 @@ pub async fn get_ambient_scenes(
                 });
             }
         }
-        if issues.is_empty() { continue; }
-        for i in &issues { used_issue_ids.insert(i.issue_id); }
+        if issues.is_empty() {
+            continue;
+        }
+        for i in &issues {
+            used_issue_ids.insert(i.issue_id);
+        }
 
         let rated_count = creator.rated_issue_ids.len() as i64;
         let avg = creator.rating_sum / (creator.rated_issue_ids.len() as f64);
@@ -332,13 +380,17 @@ pub async fn get_ambient_scenes(
             }
             if list.is_empty() {
                 thread_ids.retain(|x| *x != tid);
-                if thread_ids.is_empty() { break; }
+                if thread_ids.is_empty() {
+                    break;
+                }
                 idx %= thread_ids.len();
                 continue;
             }
         }
         idx += 1;
-        if idx > 10_000 { break; }
+        if idx > 10_000 {
+            break;
+        }
     }
 
     if !mixed_issues.is_empty() {

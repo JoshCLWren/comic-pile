@@ -1,6 +1,7 @@
 //! Native Roll service with authenticated GET bootstrap and owner-scoped PostgreSQL access.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod activity;
+pub mod ambient_scenes;
 pub mod auth;
 pub mod bootstrap;
 pub mod bug_reports;
@@ -21,7 +22,6 @@ pub mod continuity_plans;
 pub mod continuity_plans_project_preview;
 pub mod continuity_rules;
 pub mod creators;
-pub mod ambient_scenes;
 pub mod creators_v2;
 pub mod cron_auth;
 pub mod custom_cbl;
