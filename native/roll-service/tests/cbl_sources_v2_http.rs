@@ -462,13 +462,10 @@ async fn seed_single_owned_issue(
         VALUES ({thread_id}, {user_id}, 'Single Series', 1, 1, 'active', 1, 'not_started', NOW());
         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
         VALUES ({issue_id}, {thread_id}, '1', 0, 'unread', NOW());
-        INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-        VALUES ('comicvine', 'issue', '{external_id}', '{{}}'::json, NOW(), NOW())
-        ON CONFLICT DO NOTHING;
+        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES ({list_id}, 'comicvine', 'issue', '{external_id}', '{{}}'::json, NOW(), NOW());
         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT {issue_id}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
-        FROM external_identities ei
-        WHERE ei.provider = 'comicvine' AND ei.entity_type = 'issue' AND ei.external_id = '{external_id}';
+        VALUES ({issue_id}, {list_id}, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
         VALUES ({list_id}, {user_id}, 'Single List', NULL, 'loose', NOW(), NOW(), NOW());
         INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
