@@ -610,7 +610,7 @@ async fn owned_candidates_and_compare_return_no_matches_for_unknown_identities()
 async fn compare_bounds_a_large_source_set_to_the_requested_limit() {
     let (state, token, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(&format!(
+    conn.batch_execute(
         r#"
         INSERT INTO cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash,
@@ -623,8 +623,8 @@ async fn compare_bounds_a_large_source_set_to_the_requested_limit() {
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         SELECT 10000 + g, 1000 + g, 0, 'Mister Miracle', '1', 1989, 1989, 1, NULL, NOW()
         FROM generate_series(1, 120) AS g;
-        "#
-    ))
+        "#,
+    )
     .await
     .unwrap();
 
