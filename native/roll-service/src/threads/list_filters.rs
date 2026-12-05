@@ -467,8 +467,6 @@ fn assemble_threads_sql(
         .replace("{created_timestamp}", &iso_timestamp("p.created_at"))
         .replace("{tag_created_timestamp}", &iso_timestamp("tg.created_at"))
         .replace("{tag_updated_timestamp}", &iso_timestamp("tg.updated_at"))
-        // `{status}` appears twice (ranked + page); replace every occurrence.
-        .replace("{status}", status)
 }
 
 fn queue_membership_clause(status: &str) -> &'static str {

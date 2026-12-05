@@ -1806,7 +1806,13 @@ mod tests {
             "totals must count exactly the rows the list renders"
         );
         for placeholder in [
-            "{queue_membership}",
+            "{status}",
+            "{ranked_membership}",
+            "{page_membership}",
+            "{queue_position_expr}",
+            "{page_predicate}",
+            "{active_count_where}",
+            "{filtered_count_where}",
             "{order}",
             "{cursor}",
             "{blocked}",
