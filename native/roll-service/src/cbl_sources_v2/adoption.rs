@@ -88,6 +88,7 @@ pub async fn preview_reading_graph(
     ),
     security(("HTTPBearer" = []))
 )]
+#[allow(dead_code)]
 pub fn get_adoption_preview_documentation() {}
 
 #[utoipa::path(
@@ -104,6 +105,7 @@ pub fn get_adoption_preview_documentation() {}
     ),
     security(("HTTPBearer" = []))
 )]
+#[allow(dead_code)]
 pub fn plan_adoption_documentation() {}
 
 #[utoipa::path(
@@ -120,4 +122,5 @@ pub fn plan_adoption_documentation() {}
     ),
     security(("HTTPBearer" = []))
 )]
+#[allow(dead_code)]
 pub fn preview_reading_graph_documentation() {}
