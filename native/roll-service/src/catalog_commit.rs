@@ -2077,7 +2077,6 @@ async fn persist_commit_series_mapping_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn queue_bootstrap_requires_volume_identity_and_unique_roster_numbers() {
         assert!(volume_identity_matches("Batman", "Batman (1940)"));
@@ -2086,7 +2085,6 @@ mod tests {
             "Batman (2011-2016)",
             "Batman (2011)"
         ));
-        // Adoption-created series carry a "CBL:" prefix (issue #6259).
         assert!(volume_identity_matches(
             "CBL: Cosmic Odyssey (1988)",
             "Cosmic Odyssey"
@@ -2110,7 +2108,6 @@ mod tests {
             "CBL: Cosmic Odyssey (1988)",
             "Batman"
         ));
-
         let local = vec![
             serde_json::json!({"issue_id":1, "issue_number":"1", "thread_id":7, "thread_title":"Batman",
                 "current_mapping_status":null, "provider":null, "external_id":null}),
@@ -2145,7 +2142,6 @@ mod tests {
         assert_eq!(counts["unresolved"], 2);
         assert_eq!(derive_scope_key(&plan, 1).as_deref(), Some("exact:1:1"));
     }
-
     #[test]
     fn fresh_provider_roster_uses_roster_ids_not_comicpile_issue_ids() {
         let roster = vec![
@@ -2163,13 +2159,11 @@ mod tests {
         assert_eq!(rows[1]["classification"], "needs_review_ambiguous");
         assert_eq!(rows[2]["classification"], "unresolved");
         assert!(derive_scope_key(&rows, 12).is_none());
-
         let mut counts = empty_counts();
         let rows = classify_rows(&roster, "comicvine", "2", &mut counts);
         assert_eq!(rows[2]["classification"], "safe_exact_match");
         assert_eq!(derive_scope_key(&rows, 12).as_deref(), Some("exact:12:2"));
     }
-
     #[tokio::test]
     async fn persist_commit_writes_identity_mappings_and_receipt() {
         let state = crate::test_support::test_state(1)
@@ -2200,7 +2194,6 @@ mod tests {
             )
             .await
             .expect("seed catalog commit schema");
-
         let mut approved_rows = vec![serde_json::json!({
             "issue_id": 100,
             "issue_number": "1",
@@ -2232,7 +2225,6 @@ mod tests {
         )
         .await
         .expect("persist catalog commit");
-
         assert_eq!(response.confirmed_issue_ids, vec![100]);
         let mapping = connection
             .query_one(
@@ -2311,7 +2303,6 @@ mod tests {
             plan["provider_series"]["site_detail_url"],
             "https://comicvine.example/series-10"
         );
-
         let receipt = connection
             .query_one(
                 "SELECT endpoint, response_json
@@ -2324,7 +2315,6 @@ mod tests {
         assert_eq!(receipt.get::<_, String>(0), COMMIT_ENDPOINT);
         let response_json: Value = receipt.get(1);
         assert_eq!(response_json["idempotency_key"], "catalog-commit-test-key");
-
         // A second writer with an identical key reaches the receipt unique
         // constraint after provisional identity writes. Roll back and replay
         // the committed response instead of surfacing a spurious 409.
@@ -2345,7 +2335,6 @@ mod tests {
             serde_json::to_value(&response).expect("original response JSON"),
             serde_json::to_value(&replayed).expect("replayed response JSON"),
         );
-
         // Reusing the key with a different request must remain a 409, and
         // must not change the winning receipt.
         let mismatch = persist_commit_or_replay(
@@ -2378,7 +2367,6 @@ mod tests {
             serde_json::to_value(&stored_after).expect("stored response JSON"),
         );
     }
-
     #[tokio::test]
     async fn concurrent_partial_commit_fills_missing_identity_metadata() {
         let state = crate::test_support::test_state(2)
@@ -2480,7 +2468,6 @@ mod tests {
             .get(0);
         assert_eq!(series["publisher"]["name"], "Publisher");
     }
-
     #[test]
     fn canonical_json_matches_python_sort_keys_default_separators() {
         let v = serde_json::json!({"b": 1, "a": 2});
@@ -2491,7 +2478,6 @@ mod tests {
             r#"{"issue_numbers": ["\u00c9t\u00e9", "\ud83e\udd87"]}"#
         );
     }
-
     /// #5851: a preview token carries float timestamps. Without serde_json's
     /// `float_roundtrip`, parsing the token truncates the last decimal digit,
     /// so the commit re-signs a different payload and rejects a valid preview
@@ -2517,7 +2503,6 @@ mod tests {
             "a signed preview must survive the token's JSON round trip"
         );
     }
-
     #[test]
     fn metadata_merge_preserves_populated_and_fills_nested_references() {
         let old = serde_json::json!({"name":"Trusted","volume":{"id":10,"name":""},
@@ -2530,7 +2515,6 @@ mod tests {
         assert_eq!(merged["volume"]["name"], "Volume");
         assert_eq!(merged["credits"], serde_json::json!(["deep"]));
     }
-
     #[test]
     fn request_fingerprint_key_order() {
         let fp = request_fingerprint("tok", &["issue:1".to_string()]);
@@ -2538,7 +2522,6 @@ mod tests {
         let expected_material = r#"{"approved_row_ids":["issue:1"],"preview_token":"tok"}"#;
         assert_eq!(fp, sha256_hex(expected_material));
     }
-
     #[test]
     fn catalog_inline_hydration_budget_matches_request_deadline() {
         assert_eq!(
@@ -2551,7 +2534,6 @@ mod tests {
         );
         assert!(inline_hydration_budget(Duration::from_secs(9)).is_zero());
     }
-
     #[test]
     fn plan_digest_format() {
         let rows = vec![serde_json::json!({
@@ -2571,7 +2553,6 @@ mod tests {
         let expected_parts = "mode=confirmed_origin\nprovider=comicvine\nseries=123\norigin=1\nscope=exact:1:1\nbasis=exact_match_found\nissue:1|1|safe_exact_match||comicvine|99|5|False";
         assert_eq!(d, sha256_hex(expected_parts));
     }
-
     /// The commit path revalidates the Python-signed preview token, so the
     /// digest it recomputes must equal Python's `_plan_state_digest` for the
     /// same plan — including provider-inventory rows, whose `row_id` carries
@@ -2622,7 +2603,6 @@ mod tests {
             "17ea328f47d86dd188f55764fe21f460eaa88650656c7ab7657c7550bf3de0a3"
         );
     }
-
     /// #5170: the commit path must accept the 33-issue "New Teen Titans (1980)"
     /// bootstrap preview end to end. The preview token below was minted by the
     /// production Python implementation for this exact fixture (see the
@@ -2630,11 +2610,9 @@ mod tests {
     /// revalidates against a rebuilt plan, so any digest drift fails as
     /// `preview_stale`.
     const NTT_PREVIEW_TOKEN: &str = r#"{"payload": {"user_id": 1, "provider": "comicvine", "provider_series_external_id": "4321", "origin_issue_id": 1010, "scope_key": "exact:1010:1", "issue_numbers": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35"], "classification_digest": "17ea328f47d86dd188f55764fe21f460eaa88650656c7ab7657c7550bf3de0a3", "scope_mode": "queue_thread_bootstrap", "issued_at": 1700000000.0, "expires_at": 4100000000.0}, "signature": "55e0c0bfb4503be9038b790ee31a3e5111af3007dff3b012b6c2fb994afff620"}"#;
-
     /// Same fixture plus an owned "Annual 1" row (issue 1040) that classifies as
     /// `excluded_special`; minted by the production Python implementation.
     const NTT_WITH_ANNUAL_PREVIEW_TOKEN: &str = r#"{"payload": {"user_id": 1, "provider": "comicvine", "provider_series_external_id": "4321", "origin_issue_id": 1010, "scope_key": "exact:1010:1", "issue_numbers": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "Annual 1"], "classification_digest": "2f3ab052b3edd5cca76a9f3540ebd19c89fe2b72c6bb9bf43061e7b8e82279de", "scope_mode": "queue_thread_bootstrap", "issued_at": 1700000000.0, "expires_at": 4100000000.0}, "signature": "494886e582a5af26e0673ff4006a53b7da5170e6e0d7052bdc37ee1a06309869"}"#;
-
     fn teen_titans_series_info() -> Value {
         serde_json::json!({
             "id": "4321",
@@ -2646,7 +2624,6 @@ mod tests {
             "image": null,
         })
     }
-
     fn teen_titans_roster() -> Vec<Value> {
         let mut roster = Vec::new();
         for n in 1..=33_i32 {
@@ -2682,7 +2659,6 @@ mod tests {
         }
         roster
     }
-
     async fn seed_teen_titans(connection: &tokio_postgres::Client) {
         connection
             .batch_execute(
