@@ -808,43 +808,58 @@ async fn list_stale_page(
     let mut available_ids: Vec<i32> = projection.candidates.iter().copied().collect();
     available_ids.sort_unstable();
 
-    let (cursor_sql, cursor_params): (String, Vec<Param>) = match cursor {
+    let order_sql = match sort {
+        "title" => "t.title, t.id",
+        _ => "t.last_activity_at ASC NULLS FIRST, t.id",
+    };
+
+    let base_count = 6usize; // $1..$6 used
+    let mut params: Vec<Param> = vec![
+        Param::Text(claims.username().to_string()),
+        Param::Text(claims.jti().to_string()),
+        Param::BigInt(claims.expected_epoch()?),
+        Param::IntArray(available_ids),
+        Param::Int(days as i32),
+        Param::Text(search.to_string()),
+    ];
+    let (cursor_sql, cursor_params) = match cursor {
         None => (String::new(), Vec::new()),
-        Some(cursor) => match sort {
+        Some(c) => match sort {
             "title" => {
-                let title = cursor.values[0].clone();
-                let id: i32 = cursor.values[1].parse().unwrap_or(0);
+                let title = c.values[0].clone();
+                let id: i32 = c.values[1].parse().unwrap_or(0);
+                let p1 = base_count + 1;
+                let p2 = base_count + 2;
                 (
-                    "AND (t.title, t.id) > ($7::text, $8::int)".to_string(),
+                    format!("AND (t.title, t.id) > (${p1}::text, ${p2}::int)"),
                     vec![Param::Text(title), Param::Int(id)],
                 )
             }
             _ => {
-                // values: [null_marker("1" nulls-first bucket, "0" non-null), last_activity_at, id]
-                let is_null_bucket = cursor.values[0] == "1";
-                let last_activity = cursor.values[1].clone();
-                let id: i32 = cursor.values[2].parse().unwrap_or(0);
+                let is_null_bucket = c.values[0] == "1";
+                let last_activity = c.values[1].clone();
+                let id: i32 = c.values[2].parse().unwrap_or(0);
+                let p1 = base_count + 1;
+                let p2 = base_count + 2;
                 if is_null_bucket {
                     (
-                        "AND ((t.last_activity_at IS NULL AND t.id > $7::int) OR t.last_activity_at IS NOT NULL)".to_string(),
+                        format!(
+                            "AND ((t.last_activity_at IS NULL AND t.id > ${p1}::int) OR t.last_activity_at IS NOT NULL)"
+                        ),
                         vec![Param::Int(id)],
                     )
                 } else {
                     (
-                        "AND (t.last_activity_at IS NULL OR t.last_activity_at > ($7::text)::timestamptz OR (t.last_activity_at = ($7::text)::timestamptz AND t.id > $8::int))".to_string(),
+                        format!(
+                            "AND (t.last_activity_at IS NULL OR t.last_activity_at > (${p1}::text)::timestamptz OR (t.last_activity_at = (${p1}::text)::timestamptz AND t.id > ${p2}::int))"
+                        ),
                         vec![Param::Text(last_activity), Param::Int(id)],
                     )
                 }
             }
         },
     };
-
-    let order_sql = match sort {
-        "title" => "t.title, t.id",
-        _ => "t.last_activity_at ASC NULLS FIRST, t.id",
-    };
-
-    // Single statement: auth + filtered stale rows + count.
+    let limit_idx = base_count + cursor_params.len() + 1;
     let sql = format!(
         "WITH auth AS (
              SELECT u.id AS user_id
@@ -878,139 +893,6 @@ async fn list_stale_page(
              JOIN eligible e ON e.id = t.id
              WHERE TRUE
                {cursor_sql}
-             ORDER BY {order_sql}
-             LIMIT $9
-         )
-         SELECT json_build_object(
-             'auth_ok', EXISTS(SELECT 1 FROM auth),
-             'filtered_count', (SELECT count(*)::int FROM eligible),
-             'rows', COALESCE((
-                 SELECT json_agg(json_build_object(
-                     'id', p.id,
-                     'title', p.title,
-                     'issues_remaining', p.issues_remaining,
-                     'queue_position', p.queue_position,
-                     'stored_position', p.queue_position,
-                     'status', p.status,
-                     'last_activity_at', CASE WHEN p.last_activity_at IS NULL THEN NULL
-                        WHEN date_trunc('second', p.last_activity_at) = p.last_activity_at
-                        THEN to_char(p.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                        ELSE to_char(p.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END,
-                     'is_blocked', p.is_blocked,
-                     'total_issues', p.total_issues,
-                     'next_issue_number', p.next_issue_number,
-                     'series_cover_image_url', NULL,
-                     'notes', p.notes,
-                     'created_at', CASE WHEN date_trunc('second', p.created_at) = p.created_at
-                        THEN to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                        ELSE to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END,
-                     'manual_creator_credits', p.manual_creator_credits,
-                     'tags', '[]'::json,
-                     'series_documents', '[]'::json,
-                     'health', NULL,
-                     'maintenance', NULL
-                 ) ORDER BY p.page_ord)
-                 FROM page p
-             ), '[]'::json)
-         )::text"
-    );
-
-    let expected_epoch = claims.expected_epoch()?;
-    let mut params: Vec<Param> = vec![
-        Param::Text(claims.username().to_string()),
-        Param::Text(claims.jti().to_string()),
-        Param::BigInt(expected_epoch),
-        Param::IntArray(available_ids),
-        Param::Int(days as i32),
-        Param::Text(search.to_string()),
-        Param::Int(0), // placeholder for cursor param alignment (unused)
-        Param::Int(0),
-        Param::BigInt(page_size + 1),
-    ];
-    // replace cursor param positions: our SQL uses $7/$8 when cursor exists.
-    // Simpler: rebuild with dynamic param indices.
-    drop(params);
-    // Rebuild with dynamic indices.
-    let base_count = 6usize; // $1..$6 used
-    let mut dyn_params: Vec<Param> = vec![
-        Param::Text(claims.username().to_string()),
-        Param::Text(claims.jti().to_string()),
-        Param::BigInt(expected_epoch),
-        Param::IntArray({
-            let mut ids: Vec<i32> = projection.candidates.iter().copied().collect();
-            ids.sort_unstable();
-            ids
-        }),
-        Param::Int(days as i32),
-        Param::Text(search.to_string()),
-    ];
-    let (cursor_sql_dyn, cursor_params_dyn) = match cursor {
-        None => (String::new(), Vec::new()),
-        Some(c) => match sort {
-            "title" => {
-                let title = c.values[0].clone();
-                let id: i32 = c.values[1].parse().unwrap_or(0);
-                let p1 = base_count + 1;
-                let p2 = base_count + 2;
-                (
-                    format!("AND (t.title, t.id) > (${p1}::text, ${p2}::int)"),
-                    vec![Param::Text(title), Param::Int(id)],
-                )
-            }
-            _ => {
-                let is_null_bucket = c.values[0] == "1";
-                let last_activity = c.values[1].clone();
-                let id: i32 = c.values[2].parse().unwrap_or(0);
-                let p1 = base_count + 1;
-                let p2 = base_count + 2;
-                if is_null_bucket {
-                    (
-                        format!("AND ((t.last_activity_at IS NULL AND t.id > ${p1}::int) OR t.last_activity_at IS NOT NULL)"),
-                        vec![Param::Int(id)],
-                    )
-                } else {
-                    (
-                        format!("AND (t.last_activity_at IS NULL OR t.last_activity_at > (${p1}::text)::timestamptz OR (t.last_activity_at = (${p1}::text)::timestamptz AND t.id > ${p2}::int))"),
-                        vec![Param::Text(last_activity), Param::Int(id)],
-                    )
-                }
-            }
-        },
-    };
-    let limit_idx = base_count + cursor_params_dyn.len() + 1;
-    let sql = format!(
-        "WITH auth AS (
-             SELECT u.id AS user_id
-             FROM users u
-             WHERE u.username = $1
-               AND COALESCE(trunc(extract(epoch FROM u.password_changed_at))::bigint, 0) <= $3
-               AND NOT EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.jti = $2)
-         ),
-         me AS (SELECT user_id FROM auth),
-         eligible AS (
-             SELECT t.id
-             FROM threads t
-             JOIN me ON t.user_id = me.user_id
-             WHERE t.status = 'active'
-               AND t.id = ANY($4::int[])
-               AND (t.last_activity_at < NOW() - make_interval(days => $5::int)
-                    OR t.last_activity_at IS NULL)
-               AND ($6 = '' OR t.title ILIKE '%' || $6 || '%')
-         ),
-         page AS (
-             SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
-                    t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
-                    t.manual_creator_credits,
-                    row_number() OVER (ORDER BY {order_sql})::int AS page_ord,
-                    CASE WHEN t.total_issues IS NOT NULL
-                         THEN (SELECT count(*)::int FROM issues i
-                               WHERE i.thread_id = t.id AND i.status = 'unread')
-                         ELSE t.issues_remaining END AS issues_remaining,
-                    (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id) AS next_issue_number
-             FROM threads t
-             JOIN eligible e ON e.id = t.id
-             WHERE TRUE
-               {cursor_sql_dyn}
              ORDER BY {order_sql}
              LIMIT ${limit_idx}
          )
@@ -1047,11 +929,11 @@ async fn list_stale_page(
              ), '[]'::json)
          )::text"
     );
-    dyn_params.extend(cursor_params_dyn);
-    dyn_params.push(Param::BigInt(page_size + 1));
+    params.extend(cursor_params);
+    params.push(Param::BigInt(page_size + 1));
 
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
-        dyn_params.iter().map(Param::as_sql).collect();
+        params.iter().map(Param::as_sql).collect();
     let connection = db::checkout(state).await?;
     let row = connection
         .query_one(&sql, &bindings)
@@ -1078,7 +960,11 @@ async fn list_stale_page(
             let values = match sort {
                 "title" => vec![last.title.clone(), last.id.to_string()],
                 _ => vec![
-                    if last.last_activity_at.is_none() { "1".into() } else { "0".into() },
+                    if last.last_activity_at.is_none() {
+                        "1".into()
+                    } else {
+                        "0".into()
+                    },
                     last.last_activity_at
                         .clone()
                         .unwrap_or_default()
@@ -1099,9 +985,11 @@ async fn list_stale_page(
         None
     };
 
+    let list_names: Vec<ListName> = Vec::new();
+    let reasons = projection.reasons(&list_names);
     let threads = rows
         .into_iter()
-        .map(|row| row.into_item(Some(&projection), Some(&projection.reasons(&[]))))
+        .map(|row| row.into_item(Some(&projection), Some(&reasons)))
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     Ok(Json(ThreadListResponse {
@@ -1837,6 +1725,9 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
+        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; default 30)"),
         ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
