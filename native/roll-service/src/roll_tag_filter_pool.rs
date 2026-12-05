@@ -67,6 +67,17 @@ pub(crate) async fn scope(
     })
 }
 
+impl FilteredFrontiers {
+    /// Classify the empty pool against the unfiltered candidates.
+    pub(crate) fn pool_reason(
+        &self,
+        inputs: &OptionInputs,
+        candidates: &[EligibleFrontier],
+    ) -> PoolReason {
+        filtered_pool_reason(inputs, candidates, &self.frontiers, self.filters_active)
+    }
+}
+
 /// Classify an empty Roll pool after the reader's optional tag constraint.
 ///
 /// `candidates` is the unfiltered Reading List frontier set; `filtered` is the

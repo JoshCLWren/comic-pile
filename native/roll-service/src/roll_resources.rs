@@ -334,12 +334,9 @@ fn select_eligible(
     // the unfiltered candidates before the die bound and browser snoozes, so
     // a pool empty only because every face was snoozed still reports `ready`
     // and the frontend's snoozed copy owns the explanation.
-    let pool_reason = crate::roll_tag_filter_pool::filtered_pool_reason(
-        scoped.validated.inputs(),
-        &scoped.candidates,
-        &scoped.filtered.frontiers,
-        scoped.filtered.filters_active,
-    );
+    let pool_reason = scoped
+        .filtered
+        .pool_reason(scoped.validated.inputs(), &scoped.candidates);
     Ok(RollEligibleIssueIdsResponse {
         die,
         issue_ids: pool.iter().map(|item| item.issue_id).collect(),
