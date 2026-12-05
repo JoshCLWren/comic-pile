@@ -2889,6 +2889,13 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .append_pair("page_size", "1")
         .append_pair("page_token", &token);
     let path = url.path().to_string() + "?" + url.query().unwrap_or("");
+    eprintln!("CONSTRUCTED PATH: {}", path);
+    // Debug: try parsing as Uri
+    use http::Uri;
+    match path.parse::<Uri>() {
+        Ok(uri) => eprintln!("PARSED URI OK: {}", uri),
+        Err(e) => eprintln!("PARSED URI ERROR: {:?}", e),
+    }
 
     let (status, second) = call(
         &ctx,
