@@ -21,13 +21,13 @@ import { queryClient } from '../query/queryClient'
 
 const toast: ToastSpy = createToastSpy()
 
-function AnalyticsToastWrapper({ children }: { children: ReactNode }) {
-  return <ToastContextSpy value={toast}>{children}</ToastContextSpy>
-}
-
 /** Render any analytics tree with the recording toast context. */
 export function renderAnalyticsTree(ui: ReactElement) {
-  return render(ui, { wrapper: AnalyticsToastWrapper })
+  return render(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <ToastContextSpy value={toast}>{children}</ToastContextSpy>
+    ),
+  })
 }
 
 /** Render ComicIdentity with the router and query client every analytics spec needs. */
