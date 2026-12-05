@@ -1433,6 +1433,18 @@ export async function applyIssueCardMutation(
   ])
 }
 
+/**
+ * Refresh CBL source previews after a source-only occurrence was imported as an
+ * owned issue (#5905). The new thread/issue changes queue and thread state, and
+ * the preview must resolve the position so the row swaps Add for the card.
+ */
+export async function invalidateAfterCblSourceImport(client: QueryClient): Promise<void> {
+  await Promise.all([
+    invalidateAfterQueueMutation(client),
+    client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() }),
+  ])
+}
+
 /** Refresh every surface whose eligibility changed after an owner repair. */
 export async function invalidateAfterReadingGraphRepair(
   client: QueryClient,
