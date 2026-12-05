@@ -4,10 +4,16 @@
 
 Issue-scoped rendered evidence for the A2 quiet-chrome change. It follows the
 [`night-shift-a1`](../night-shift-a1/README.md) layout: `before/` is the merged
-pre-A2 state (`main` at `b401d843a`, which already contains the A1 palette and
-the `#6135` quiet-action foundation) and `after/` is this change. A2 does not
-alter the approved palette; it changes the treatment of shared surfaces and
-actions.
+state this continuation started from (`main` at `b401d843a`, which already
+contains the A1 palette and the `#6135` quiet-action foundation) and `after/` is
+this change. A2 does not alter the approved palette; it changes the treatment of
+shared surfaces and actions.
+
+The A1→A2 Shuffle danger tint, Roll halo and page-heading glow were removed in
+`#6135`, so they are already absent from the captured `before/` baseline and are
+not deltas of this continuation. This continuation adds shared focus rings,
+replaces local filled/hover secondary-action dialects with `.action-quiet`, and
+removes the rating-readout glow.
 
 ## File layout
 
