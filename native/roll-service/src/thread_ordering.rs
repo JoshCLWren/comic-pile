@@ -171,7 +171,7 @@ pub struct ThreadReadingOrdersResponse {
     pub reading_orders: Vec<ReadingOrderResponse>,
 }
 
-fn validation_failed() -> ApiError {
+pub(crate) fn validation_failed() -> ApiError {
     ApiError::Unprocessable("Validation failed".into())
 }
 
@@ -197,7 +197,7 @@ pub(crate) fn parse_int_text(raw: &str) -> Option<i32> {
     trimmed.parse().ok()
 }
 
-async fn require_owned_thread<C>(
+pub(crate) async fn require_owned_thread<C>(
     client: &C,
     user: AuthenticatedUser,
     thread_id: i32,
@@ -248,7 +248,7 @@ fn describe_origin(
 }
 
 /// Live blockers from the evaluated reading graph.
-async fn blocking_details(
+pub(crate) async fn blocking_details(
     state: &AppState,
     user: AuthenticatedUser,
     thread_ids: &[i32],
@@ -388,7 +388,7 @@ pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
 }
 
 /// Parse and validate the batch body: 1..=500 integers, de-duplicated in order.
-fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
+pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
     let value: Value = serde_json::from_slice(body).map_err(|_| validation_failed())?;
     let items = value
         .get("thread_ids")
@@ -442,51 +442,6 @@ pub async fn get_threads_blocking_info(
     Ok(Json(BatchBlockingExplanationResponse {
         threads: OrderedExplanations(details),
     }))
-}
-
-fn not_found_explanation() -> BlockingExplanation {
-    BlockingExplanation { is_blocked: false, blocking_reasons: vec!["Thread not found".to_string()], blocking_dependencies: vec![] }
-}
-
-/// `GET /api/v2/threads/{thread_id}/eligibility` (#5976).
-pub async fn get_thread_eligibility_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<BlockingExplanation>, ApiError> {
-    let Path(raw_id) = thread_id.map_err(|_| validation_failed())?;
-    let thread_id = parse_int_text(&raw_id).ok_or_else(validation_failed)?;
-    { let connection = db::checkout(state.as_ref()).await?; require_owned_thread(&**connection, user, thread_id).await?; }
-    let (_, explanation) = blocking_details(state.as_ref(), user, &[thread_id]).await?.pop().ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
-    Ok(Json(explanation))
-}
-
-/// `POST /api/v2/threads:explainEligibility` (#5976).
-pub async fn explain_eligibility_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: axum::body::Bytes,
-) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
-    let requested = parse_batch_thread_ids(&body)?;
-    let mut requested_i32: Vec<i32> = Vec::with_capacity(requested.len());
-    for id in &requested { requested_i32.push(i32::try_from(*id).map_err(|_| validation_failed())?); }
-    let owned: HashSet<i32> = {
-        let connection = db::checkout(&state).await?;
-        let rows = connection
-            .query("SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2", &[&requested_i32, &user.id()])
-            .await.map_err(db::query_error)?;
-        rows.into_iter().map(|row| row.get::<_, i32>(0)).collect()
-    };
-    let owned_ids: Vec<i32> = requested_i32.iter().copied().filter(|id| owned.contains(id)).collect();
-    let detail_map: HashMap<i32, BlockingExplanation> = if owned_ids.is_empty() { HashMap::new() } else {
-        blocking_details(&state, user, &owned_ids).await?.into_iter().collect()
-    };
-    let mut out = Vec::with_capacity(requested_i32.len());
-    for id in requested_i32 {
-        let explanation = if owned.contains(&id) { detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation) } else { not_found_explanation() };
-        out.push((id, explanation));
-    }
-    Ok(Json(BatchBlockingExplanationResponse { threads: OrderedExplanations(out) }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1186,21 +1141,6 @@ pub fn validate_order_documentation() {}
 #[allow(dead_code)]
 pub fn thread_reading_orders_documentation() {}
 
-#[utoipa::path(get, path = "/api/v2/threads/{thread_id}/eligibility", tag = "dependencies", operation_id = "thread_eligibility",
-    description = "Return the canonical blocked state and blocking reasons for an owned thread. Unknown or foreign threads are indistinguishable 404s.",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses((status = 200, description = "Blocked status and reasons", body = BlockingExplanation), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found"), (status = 422, description = "Request validation failed"), (status = 503, description = "Database temporarily unavailable")),
-    security(("HTTPBearer" = [])))]
-#[allow(dead_code)]
-pub fn thread_eligibility_v2_documentation() {}
-
-#[utoipa::path(post, path = "/api/v2/threads:explainEligibility", tag = "dependencies", operation_id = "threads_explain_eligibility",
-    description = "Return ordered blocking explanations for up to five hundred thread ids. Deduplicates ids, preserves request order, and returns per-thread ownership failures as not-found results.",
-    request_body = BatchBlockingExplanationRequest,
-    responses((status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse), (status = 401, description = "Not authenticated"), (status = 422, description = "Request validation failed"), (status = 503, description = "Database temporarily unavailable")),
-    security(("HTTPBearer" = [])))]
-#[allow(dead_code)]
-pub fn explain_eligibility_v2_documentation() {}
 
 /// OpenAPI document for the native same-path thread ordering surface.
 #[derive(utoipa::OpenApi)]
@@ -1217,8 +1157,7 @@ pub fn explain_eligibility_v2_documentation() {}
         dependency_order_check_documentation,
         validate_order_documentation,
         thread_reading_orders_documentation,
-        thread_eligibility_v2_documentation,
-        explain_eligibility_v2_documentation
+        crate::thread_eligibility::thread_eligibility_v2_documentation, crate::thread_eligibility::explain_eligibility_v2_documentation
     ),
     components(schemas(
         BlockingDependency,
@@ -1356,8 +1295,7 @@ mod tests {
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
             "/api/v1/threads/{thread_id}/reading-orders",
-            "/api/v2/threads/{thread_id}/eligibility",
-            "/api/v2/threads:explainEligibility",
+            "/api/v2/threads/{thread_id}/eligibility", "/api/v2/threads:explainEligibility",
         ] {
             assert!(document["paths"].get(path).is_some(), "{path}");
         }

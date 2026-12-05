@@ -38,11 +38,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5976: canonical v2 thread eligibility + batch explanation.
         .route(
             "/api/v2/threads/{thread_id}/eligibility",
-            get(thread_ordering::get_thread_eligibility_v2),
+            get(crate::thread_eligibility::get_thread_eligibility_v2),
         )
         .route(
             "/api/v2/threads:explainEligibility",
-            post(thread_ordering::explain_eligibility_v2),
+            post(crate::thread_eligibility::explain_eligibility_v2),
         )
 }
 
