@@ -217,9 +217,9 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
         .await
         .unwrap()
         .get(0);
-    assert!(
-        source_key.starts_with("source:500001:"),
-        "source identity must be source-linked: {source_key}"
+    assert_eq!(
+        source_key, "source:500001",
+        "source-backed definitions use the durable source identity, not a content hash"
     );
     let source_author: i32 = conn
         .query_one(
@@ -288,7 +288,11 @@ async fn global_cbl_definitions_are_shared_and_participation_is_personal() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{report:?}");
-    assert_eq!(report["sequences_match"], true);
+    assert_eq!(report["sequence_changed"], false);
+    assert_eq!(
+        report["migration_sequence"], report["global_sequence"],
+        "reconciliation must compare against the immutable migration snapshot"
+    );
     assert_eq!(report["conflict_count"], 1);
 
     // A second reader adopts the same definition without cloning it.

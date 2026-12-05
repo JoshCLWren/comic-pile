@@ -387,8 +387,10 @@ pub async fn edit_definition(
     Ok(definition_from(updated, entries))
 }
 
-/// Identity-level reconciliation of one definition against the authoritative
-/// user 1 legacy list and recorded conflicts.
+/// Identity-level reconciliation of one definition against the immutable
+/// pre-migration snapshot captured by V12. This is deliberately not compared
+/// with a mutable participation/legacy copy: edits propagate into those, so
+/// such a comparison would be tautological.
 pub async fn reconciliation(
     state: &Arc<AppState>,
     definition_key: &str,
@@ -396,44 +398,30 @@ pub async fn reconciliation(
     let conn = db::checkout(state).await?;
     let row = conn
         .query_opt(
-            "SELECT g.definition_key, g.revision,
-                    COALESCE(r.identity_sequence,''), COALESCE(expected.identity_sequence,''),
+            "SELECT r.definition_key, r.revision,
+                    COALESCE(r.identity_sequence, ''),
+                    COALESCE(r.migration_identity_sequence, ''),
+                    r.sequence_changed,
                     (SELECT count(*)::int FROM global_cbl_conflicts c
-                     WHERE c.definition_key=g.definition_key)
-             FROM global_cbl_lists g
-             LEFT JOIN global_cbl_reconciliation r ON r.definition_key=g.definition_key
-             LEFT JOIN LATERAL (
-                 SELECT string_agg(
-                            COALESCE('ext:' || ext.external_identity_id::text,
-                                     'issue:' || e.issue_id::text),
-                            '>' ORDER BY e.position) AS identity_sequence
-                 FROM global_cbl_adoptions a
-                 JOIN custom_cbl_entries e ON e.list_id=a.legacy_list_id
-                 LEFT JOIN LATERAL (
-                     SELECT ei.id AS external_identity_id
-                     FROM issue_external_identity_mappings m
-                     JOIN external_identities ei ON ei.id=m.external_identity_id
-                     WHERE m.issue_id=e.issue_id AND m.status='confirmed'
-                       AND ei.provider='comicvine' AND ei.entity_type='issue'
-                     ORDER BY m.id LIMIT 1
-                 ) ext ON true
-                 WHERE a.global_list_id=g.id
-                   AND a.user_id=(g.provenance_json->>'authoritative_user_id')::integer
-             ) expected ON true
-             WHERE g.definition_key=$1",
+                     WHERE c.definition_key=r.definition_key),
+                    (SELECT count(*)::int
+                     FROM global_cbl_reader_pending_entries p
+                     JOIN global_cbl_lists g ON g.id=p.global_list_id
+                     WHERE g.definition_key=r.definition_key)
+             FROM global_cbl_reconciliation r
+             WHERE r.definition_key=$1",
             &[&definition_key],
         )
         .await
         .map_err(db::query_error)?
         .ok_or_else(|| ApiError::NotFound(format!("CBL definition {definition_key} not found")))?;
-    let global_sequence: String = row.get(2);
-    let legacy_sequence: String = row.get(3);
     Ok(GlobalCblReconciliation {
         definition_key: row.get(0),
-        global_sequence: global_sequence.clone(),
-        authoritative_legacy_sequence: legacy_sequence.clone(),
-        sequences_match: global_sequence == legacy_sequence,
-        conflict_count: row.get(4),
         revision: row.get(1),
+        global_sequence: row.get(2),
+        migration_sequence: row.get(3),
+        sequence_changed: row.get(4),
+        conflict_count: row.get(5),
+        unresolved_adopter_entries: row.get(6),
     })
 }
