@@ -2,12 +2,24 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RollTagFiltersBar } from '../pages/RollPage/components/RollTagFiltersBar'
 import type { Tag } from '../services/api-tags'
+import type { RollTagFilters } from '../types/rollBootstrap'
 
-const mocks = vi.hoisted(() => ({
-  mutateAsync: vi.fn(),
-  filters: {} as Record<string, unknown>,
-  tags: [] as Tag[],
-}))
+interface TagFilterQueryFixture {
+  data?: RollTagFilters
+  isError: boolean
+}
+
+const mocks = vi.hoisted(
+  (): {
+    mutateAsync: ReturnType<typeof vi.fn>
+    filters: TagFilterQueryFixture
+    tags: Tag[]
+  } => ({
+    mutateAsync: vi.fn(),
+    filters: { isError: false },
+    tags: [],
+  }),
+)
 
 vi.mock('../hooks/useRollTagFilters', () => ({
   useRollTagFilters: () => mocks.filters,
