@@ -630,6 +630,30 @@ mod tests {
         );
     }
 
+    /// #5977: the canonical related-thread read is an AIP-122 nested
+    /// collection on the Thread resource. It publishes the frozen connection
+    /// DTOs in the v2 contract, while the retained v1 alias stays out.
+    #[test]
+    fn thread_connections_v2_is_in_v2_contract() {
+        let doc = document();
+        let connections = &doc["paths"]["/api/v2/threads/{thread_id}/connections"]["get"];
+        assert_eq!(connections["operationId"], "list_thread_connections");
+        assert_eq!(
+            connections["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadConnectedResponse"
+        );
+        for schema in ["ThreadConnectedResponse", "ConnectedThreadInfo"] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        assert!(
+            doc["paths"]["/api/v1/threads/{thread_id}/connected"].is_null(),
+            "the retained v1 alias must not be published in the canonical v2 contract"
+        );
+    }
+
     /// The issue read-state and reader-context operations moved from their
     /// `/api/v1/issues/{id}:action` URLs to v2 resources. Every method must stay
     /// in both the domain document and the aggregate runtime contract with its
