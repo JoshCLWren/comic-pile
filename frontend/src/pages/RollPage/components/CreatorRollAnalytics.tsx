@@ -179,7 +179,7 @@ export function CreatorRollAnalytics({ creators, summaries, coverage, currentIss
           <div
             key={`${creator.name}-${index}`}
             data-testid="creator-row"
-            className="flex flex-col gap-0.5 py-1 border-b border-[var(--theme-border)] last:border-none break-words min-w-0"
+            className="flex flex-col gap-0.5 py-1 border-b border-[var(--theme-border)] last:border-none flex-wrap break-words min-w-0"
           >
             <div className="flex items-baseline gap-x-1.5 min-w-0">
               {routeKey ? (
