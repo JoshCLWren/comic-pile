@@ -32,9 +32,10 @@ actions.
   viewports, from synthetic fixture users in a disposable local PostgreSQL
   database. `before/` and `after/` also include expanded/collapsed sidebar
   variants and the Shuffle Queue confirmation at `1440×900`.
-- **Shared primitives:** the Delete Series dialog with its Cancel action at rest
-  and on hover, the Modal close control with a keyboard focus ring, and the
-  mobile More tray rows at `390×844`.
+- **Shared primitives:** the Delete Series dialog with its Cancel action in the
+  observed hover state (rest transparency is asserted by the spec before the
+  hover), the Modal close control with a keyboard focus ring, and the mobile
+  More tray rows with the first row hovered at `390×844`.
 - **Additional audited surfaces:** Creators, Identity Inbox and Glossary
   (support) at `1440×900` and `390×844`, public login, a forced Queue load
   failure, and the shared sidebar/login states are captured in both `before/`
