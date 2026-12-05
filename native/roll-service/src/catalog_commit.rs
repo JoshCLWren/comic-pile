@@ -1548,18 +1548,19 @@ fn normalize_volume_title(value: &str) -> (String, Option<String>) {
         .map(|r| r.replace(value, ""))
         .map(|text| text.to_string())
         .unwrap_or_else(|| value.to_string());
-    let normalized = stripped
+    let n = stripped
         .case_fold()
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let normalized = if let Some(r) = normalized.strip_prefix("cbl:") {
-        r.trim_start().to_owned()
-    } else {
-        normalized
-    };
-    (normalized, launch)
+    // Strip adoption "CBL:" prefix so identity checks compare the underlying name (#6259).
+    (
+        n.strip_prefix("cbl:")
+            .map(|r| r.trim_start().to_owned())
+            .unwrap_or(n),
+        launch,
+    )
 }
 
 fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
