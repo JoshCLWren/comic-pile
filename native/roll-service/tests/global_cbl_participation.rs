@@ -472,6 +472,9 @@ async fn adopted_participation_list_cannot_be_mutated_via_reading_list_routes() 
         .await
         .unwrap()
         .get(0);
-    assert!(adoption_exists, "rejected mutations must not remove adoption");
+    assert!(
+        adoption_exists,
+        "rejected mutations must not remove adoption"
+    );
     let _ = (owner_token, owner_csrf);
 }
