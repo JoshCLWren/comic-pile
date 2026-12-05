@@ -2459,31 +2459,24 @@ async fn bootstrap_active_thread_exposes_authored_alias_and_confirmed_provider_n
 #[tokio::test]
 async fn v2_thread_eligibility_and_explain_eligibility_contract() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-elig").await;
-    let (_token2, _csrf2, user2) = register_extra_user(&state, "tord-v2-elig2").await;
+    let (_t2, _c2, user2) = register_extra_user(&state, "tord-v2-elig2").await;
     let conn = state.pool.get().await.unwrap();
     let (blocked, blocker, free) = (thread(&conn, user_id, "Blocked Series").await, thread(&conn, user_id, "Blocker Series").await, thread(&conn, user_id, "Free Series").await);
-    let (blocked_issue, blocker_issue) = (issue(&conn, blocked, "5", 1, "unread").await, issue(&conn, blocker, "12", 1, "unread").await);
-    frontier(&conn, blocked, blocked_issue).await; frontier(&conn, blocker, blocker_issue).await; frontier(&conn, free, issue(&conn, free, "1", 1, "unread").await).await;
-    dependency(&conn, blocker_issue, blocked_issue, None).await;
+    let (bi, bri) = (issue(&conn, blocked, "5", 1, "unread").await, issue(&conn, blocker, "12", 1, "unread").await);
+    frontier(&conn, blocked, bi).await; frontier(&conn, blocker, bri).await; frontier(&conn, free, issue(&conn, free, "1", 1, "unread").await).await;
+    dependency(&conn, bri, bi, None).await;
     let (a, b) = (thread(&conn, user_id, "Cycle A").await, thread(&conn, user_id, "Cycle B").await);
     let (a1, a2, b1) = (issue(&conn, a, "1", 1, "unread").await, issue(&conn, a, "2", 2, "unread").await, issue(&conn, b, "1", 1, "unread").await);
     frontier(&conn, a, a1).await; frontier(&conn, b, b1).await; dependency(&conn, a2, b1, None).await; dependency(&conn, b1, a1, None).await;
     let (foreign, missing) = (thread(&conn, user2, "Foreign Series").await, 9_999_999i32);
     let (status, body) = send(&state, get(&format!("/api/v2/threads/{blocked}/eligibility"), &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["is_blocked"], true);
-    assert_eq!(body["blocking_reasons"], json!(["Reader prerequisite: waiting on Blocker Series #12"]));
-    assert_eq!(body["blocking_dependencies"][0]["thread_id"], blocker);
+    assert_eq!((status, body["is_blocked"].as_bool(), body["blocking_reasons"].clone(), body["blocking_dependencies"][0]["thread_id"].as_i64()), (StatusCode::OK, Some(true), json!(["Reader prerequisite: waiting on Blocker Series #12"]), Some(blocker as i64)));
     let (status, body) = send(&state, get(&format!("/api/v2/threads/{free}/eligibility"), &token, &csrf)).await;
     assert_eq!((status, body), (StatusCode::OK, json!({"is_blocked": false, "blocking_reasons": [], "blocking_dependencies": []})));
-    for id in [foreign, missing] {
-        let (status, body) = send(&state, get(&format!("/api/v2/threads/{id}/eligibility"), &token, &csrf)).await;
-        assert_eq!((status, body["detail"].clone()), (StatusCode::NOT_FOUND, json!(format!("Thread {id} not found"))));
-    }
+    for id in [foreign, missing] { let (s, b) = send(&state, get(&format!("/api/v2/threads/{id}/eligibility"), &token, &csrf)).await; assert_eq!((s, b["detail"].clone()), (StatusCode::NOT_FOUND, json!(format!("Thread {id} not found")))); }
     let (status, body) = send(&state, post("/api/v2/threads:explainEligibility", &token, &csrf, Some(json!({"thread_ids": [blocked, foreign, a, free, blocked, missing]})))).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let keys: Vec<String> = body["threads"].as_object().unwrap().keys().cloned().collect();
-    assert_eq!(keys, vec![blocked.to_string(), foreign.to_string(), a.to_string(), free.to_string(), missing.to_string()]);
+    assert_eq!(body["threads"].as_object().unwrap().keys().cloned().collect::<Vec<_>>(), vec![blocked.to_string(), foreign.to_string(), a.to_string(), free.to_string(), missing.to_string()]);
     assert_eq!(body["threads"][foreign.to_string()]["blocking_reasons"], json!(["Thread not found"]));
     assert_eq!(body["threads"][missing.to_string()]["blocking_reasons"], json!(["Thread not found"]));
     assert!(body["threads"][a.to_string()]["blocking_reasons"].as_array().unwrap().iter().any(|r| r.as_str().unwrap_or("").contains("Reading constraint cycle")));
