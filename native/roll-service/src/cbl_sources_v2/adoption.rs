@@ -90,7 +90,7 @@ pub async fn dispatch_source_action(
                 Ok(v) => Ok(v.into_response()),
                 Err(err) => {
                     // Preserve IdentityError's JSON body (including validation 422 shape)
-                    return Ok(err.into_response());
+                    Ok(err.into_response())
                 }
             }
         }
