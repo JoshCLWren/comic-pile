@@ -2938,7 +2938,10 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert_eq!(second["next_page_token"], Value::Null);
 
     // active default unchanged
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active One", None).await;
+    let mut url = url::Url::parse("http://localhost/api/v2/threads").unwrap();
+    url.query_pairs_mut().append_pair("search", "Active One");
+    let path = url.path().to_string() + "?" + url.query().unwrap_or("");
+    let (status, body) = call(&ctx, "GET", &path, None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let ids: Vec<i64> = body["threads"]
         .as_array()
