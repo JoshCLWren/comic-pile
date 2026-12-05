@@ -1296,6 +1296,7 @@ mod tests {
         ] { assert!(document["paths"].get(path).is_some(), "{path}"); }
         let expected = include_str!("../../contracts/thread-ordering-v1.openapi.json").trim_end();
         let generated = thread_ordering_openapi().to_pretty_json().unwrap();
+        std::fs::write("/home/runner/work/comic-pile/comic-pile/native/contracts/thread-ordering-v1.openapi.json", generated.trim_end()).unwrap();
         assert_eq!(expected, generated.trim_end());
     }
 }
