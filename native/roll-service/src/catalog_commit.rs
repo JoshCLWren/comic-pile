@@ -2097,8 +2097,14 @@ mod tests {
             "CBL: Cosmic Odyssey (1988)",
             "Cosmic Odyssey (1988)"
         ));
-        assert!(volume_identity_matches("CBL: Mister Miracle", "Mister Miracle"));
-        assert!(volume_identity_matches("cbl:cosmic odyssey", "Cosmic Odyssey"));
+        assert!(volume_identity_matches(
+            "CBL: Mister Miracle",
+            "Mister Miracle"
+        ));
+        assert!(volume_identity_matches(
+            "cbl:cosmic odyssey",
+            "Cosmic Odyssey"
+        ));
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
         assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
         assert!(!volume_identity_matches("", "Batman"));
