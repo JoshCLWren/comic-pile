@@ -215,33 +215,27 @@ async fn v2_thread_eligibility_and_explain_eligibility_contract() {
         assert_eq!(s, StatusCode::NOT_FOUND);
         assert_eq!(body["detail"], format!("Thread {id} not found"));
     }
-    let (s, body) = send(
-        &state,
-        post(
+    let response = router(state.clone())
+        .oneshot(post(
             "/api/v2/threads:explainEligibility",
             &token,
             &csrf,
             Some(json!({"thread_ids":[blocked,foreign,a,blocker,blocked,missing]})),
-        ),
-    )
-    .await;
+        ))
+        .await
+        .unwrap();
+    let s = response.status();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    let body: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(s, StatusCode::OK, "{body:?}");
-    let keys: Vec<String> = body["threads"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
-    assert_eq!(
-        keys,
-        vec![
-            blocked.to_string(),
-            foreign.to_string(),
-            a.to_string(),
-            blocker.to_string(),
-            missing.to_string()
-        ]
-    );
+    let first = text.find(&format!("\"{blocked}\":")).unwrap();
+    let foreign_pos = text.find(&format!("\"{foreign}\":")).unwrap();
+    let a_pos = text.find(&format!("\"{a}\":")).unwrap();
+    let blocker_pos = text.find(&format!("\"{blocker}\":")).unwrap();
+    let missing_pos = text.find(&format!("\"{missing}\":")).unwrap();
+    assert!(first < foreign_pos && foreign_pos < a_pos && a_pos < blocker_pos && blocker_pos < missing_pos,
+        "request order must be preserved: {text}");
     assert_eq!(body["threads"][blocked.to_string()]["is_blocked"], true);
     for id in [foreign, missing] {
         assert_eq!(
