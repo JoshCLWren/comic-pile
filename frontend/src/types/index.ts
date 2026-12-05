@@ -144,7 +144,6 @@ export interface ThreadQueryParams {
   filter?: 'active' | 'completed' | 'stale' | 'excluded';
   days?: number; page_size?: number; page_token?: string;
 }
-
 export interface ManualCreatorCredit {
   name: string;
   roles: string[];
