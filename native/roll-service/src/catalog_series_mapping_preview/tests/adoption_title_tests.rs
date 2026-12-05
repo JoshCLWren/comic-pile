@@ -103,5 +103,31 @@ async fn v2_preview_maps_adoption_created_series_title() {
         vec![5711500, 5711501, 5711502, 5711503]
     );
     assert_eq!(committed.series_mapping.external_id, volume);
+
+    let connection = state.pool.get().await.expect("connection");
+    let series_link: bool = connection
+        .query_one(
+            "SELECT EXISTS (
+                 SELECT 1
+                 FROM thread_external_series_mappings m
+                 JOIN external_identities e ON e.id = m.external_identity_id
+                 WHERE m.thread_id = 571105 AND e.external_id = $1
+             )",
+            &[&volume],
+        )
+        .await
+        .expect("reload adoption series link")
+        .get(0);
+    assert!(series_link);
+    let confirmed: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM issue_external_identity_mappings
+             WHERE status = 'confirmed' AND issue_id BETWEEN 5711500 AND 5711503",
+            &[],
+        )
+        .await
+        .expect("reload adoption issue mappings")
+        .get(0);
+    assert_eq!(confirmed, 4);
     crate::test_support::clear_test_volume_roster(volume);
 }
