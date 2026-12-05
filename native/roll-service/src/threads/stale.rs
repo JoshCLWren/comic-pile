@@ -20,9 +20,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::{bad_request, PageRow, Param, ThreadListResponse};
 use crate::{
-    auth::VerifiedAccessClaims,
-    db, option_inputs,
-    thread_lifecycle::blocker_free_thread_ids,
+    auth::VerifiedAccessClaims, db, option_inputs, thread_lifecycle::blocker_free_thread_ids,
     ApiError, AppState,
 };
 

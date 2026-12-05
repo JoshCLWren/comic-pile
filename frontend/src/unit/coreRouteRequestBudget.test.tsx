@@ -94,9 +94,8 @@ const queueThreads = [1, 2].map((id) => ({
   last_activity_at: null,
 }))
 
-/** First-page response for the active queue read of `GET /v2/threads`. */
+/** `GET /v2/threads` responses: the active queue page and an empty collection. */
 const queuePage = { threads: queueThreads, next_page_token: null, active_count: 2 }
-/** Empty collection response for the completed and excluded filtered reads. */
 const emptyThreadsPage = { threads: [], next_page_token: null, active_count: 0 }
 
 /**
