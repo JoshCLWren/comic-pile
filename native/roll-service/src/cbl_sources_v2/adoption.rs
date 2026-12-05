@@ -26,7 +26,10 @@ use std::{collections::HashMap, sync::Arc};
 fn parse_source_id(source_id: Result<Path<String>, PathRejection>) -> Result<i32, IdentityError> {
     let source_id = parse_path_int(source_id)?;
     i32::try_from(source_id).map_err(|_| {
-        ApiError::NotFound(format!("CBL source list {source_id} not found or not active")).into()
+        ApiError::NotFound(format!(
+            "CBL source list {source_id} not found or not active"
+        ))
+        .into()
     })
 }
 
