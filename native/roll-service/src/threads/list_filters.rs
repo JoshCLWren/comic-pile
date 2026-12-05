@@ -19,14 +19,14 @@
 //! parent-contract spelling `filter` is accepted as an alias of `collection`.
 
 use super::{
-    attach_queue_exclusion_groups, bad_request, blocked_order_expr, cursor_clause, decode_cursor,
-    encode_cursor, normalize_search, query_page, unprocessable, validate_auth, PagePayload,
-    Param, QueueCursor, ReadingProjection, ThreadListQuery, ThreadListResponse,
-    DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PAGE_STATEMENTS_ISSUED, THREADS_SQL_PREFIX,
+    attach_queue_exclusion_groups, bad_request, blocked_order_expr, decode_cursor, encode_cursor,
+    normalize_search, query_page, unprocessable, validate_auth, PagePayload, Param, QueueCursor,
+    ReadingProjection, ThreadListQuery, ThreadListResponse, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE,
+    PAGE_STATEMENTS_ISSUED, THREADS_SQL_PREFIX,
 };
 use crate::{auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState};
 use axum::Json;
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::atomic::Ordering;
 
 /// Stale collection default, matching the retained v1 read.
 const STALE_DEFAULT_PAGE_SIZE: i64 = 200;
@@ -241,7 +241,6 @@ fn stale_sql(cursor_sql: &str, blocked: &str) -> String {
         .replace("{order}", order)
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
-        .replace("AND t.queue_position >= 1", "") // ranked uses its own membership below
         .replace("{queue_membership}", "AND t.queue_position >= 1")
         .replace("{page_predicate}", &page_predicate)
         .replace("{active_count_where}", &active_where)
@@ -451,10 +450,4 @@ fn queue_membership_clause(status: &str) -> &'static str {
     } else {
         ""
     }
-}
-
-// Keep the shared cursor helper reachable for the status page.
-#[allow(dead_code)]
-fn _share_cursor_helper(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
-    cursor_clause(sort, cursor)
 }
