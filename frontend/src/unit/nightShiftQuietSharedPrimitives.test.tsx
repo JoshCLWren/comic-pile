@@ -20,6 +20,7 @@ function readSource(relativePath: string): string {
   return readFileSync(resolve(process.cwd(), relativePath), 'utf8')
 }
 
+// SAFETY: the dialogs under test read only id/title/status; the remaining ThreadListItem fields are unused here.
 const thread = {
   id: 1,
   title: 'Saga',
@@ -103,6 +104,7 @@ describe('quiet shared dialogs (#6043)', () => {
     expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('action-quiet')
     unmount()
 
+    // SAFETY: DeleteIssueDialog reads only id and issue_number; the rest of Issue is unused here.
     render(
       <DeleteIssueDialog
         issue={{ id: 1, issue_number: '1' } as Issue}
