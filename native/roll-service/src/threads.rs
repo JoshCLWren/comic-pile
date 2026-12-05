@@ -989,6 +989,28 @@ impl PageRow {
     }
 }
 
+/// Project one stale-collection row onto the v2 list item.
+    ///
+    /// The stale authority lists exactly the threads the evaluated Option E
+    /// graph holds no authentic blocker for, so `is_blocked` is derived from
+    /// that evaluated set and never from the stored `threads.is_blocked` column
+    /// (#5525 A16/A17). Unread counts and the next-unread pointer keep the
+    /// stored-row expressions, matching the v1 stale read this collection
+    /// replaces on the same path.
+    pub(crate) fn into_stale_item(
+        self,
+        blocker_free: &HashSet<i32>,
+    ) -> Result<ThreadListItem, ApiError> {
+        let id = self.id;
+        let mut item = self.into_item(None, None)?;
+        item.is_blocked = !blocker_free.contains(&id);
+        if item.is_blocked {
+            item.blocking_reasons = vec!["Held by a reading constraint".to_string()];
+        }
+        Ok(item)
+    }
+}
+
 fn mapping_status(health: &MappingHealthRow, total_issues: Option<i32>) -> &'static str {
     if health.tracked_issue_count == 0 || total_issues.is_none() {
         "not_applicable"
@@ -1185,17 +1207,6 @@ impl ReadingProjection {
             thread_titles,
             gates,
         })
-    }
-
-    /// Sorted eligible candidate ids from the evaluated Option E projection.
-    ///
-    /// The stale collection restricts its horizon scan to exactly the threads
-    /// the canonical projection deems eligible; the stored `is_blocked` flag is
-    /// never a substitute.
-    pub(crate) fn candidate_ids(&self) -> Vec<i32> {
-        let mut ids: Vec<i32> = self.candidates.iter().copied().collect();
-        ids.sort_unstable();
-        ids
     }
 
     pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {

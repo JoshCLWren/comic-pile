@@ -3,19 +3,27 @@
 //! The stale collection reuses the documented bounded page contract, orders by
 //! `last_activity_at` (or title), and continues pages with its own stable
 //! keyset cursor that binds the search, sort and stale horizon, so a token
-//! minted for one filter can never be replayed against another. Eligibility is
-//! the canonical Option E eligible candidate projection evaluated from the
-//! bounded reading-order input snapshot; the stored `threads.is_blocked` column
-//! is never consulted.
+//! minted for one filter can never be replayed against another.
+//!
+//! Membership is the authoritative Option E stale authority
+//! ([`crate::reading_eligibility::blocker_free_thread_ids`]): a stale candidate
+//! is any active thread the evaluated reading graph holds no authentic blocker
+//! for, even one with no next unread issue. The stored `threads.is_blocked`
+//! column is never consulted, matching `GET /api/v1/threads/stale` on the same
+//! path (#5525 A16/A17).
 
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
-use super::{bad_request, ListName, PageRow, Param, ReadingProjection, ThreadListResponse};
-use crate::{auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState};
+use super::{bad_request, PageRow, Param, ThreadListResponse};
+use crate::{
+    auth::VerifiedAccessClaims,
+    db, option_inputs, reading_eligibility,
+    ApiError, AppState,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StaleCursor {
@@ -116,9 +124,16 @@ pub(crate) async fn list_stale_page(
 ) -> Result<Json<ThreadListResponse>, ApiError> {
     let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
-    let projection = ReadingProjection::build(&validated)?;
-    let available_ids = projection.candidate_ids();
-    eprintln!("DEBUG available_ids={available_ids:?} days={days} search={search:?}");
+    // The evaluated Option E graph is the stale authority; the stored
+    // `is_blocked` flag never decides stale membership (#5525 A16/A17).
+    let blocker_free: HashSet<i32> = reading_eligibility::blocker_free_thread_ids(&validated)?
+        .into_iter()
+        .collect();
+    let available_ids: Vec<i32> = {
+        let mut ids: Vec<i32> = blocker_free.iter().copied().collect();
+        ids.sort_unstable();
+        ids
+    };
 
     let order_sql = match sort {
         "title" => "t.title, t.id",
@@ -296,11 +311,12 @@ pub(crate) async fn list_stale_page(
         None
     };
 
-    let list_names: Vec<ListName> = Vec::new();
-    let reasons = projection.reasons(&list_names);
+    // `is_blocked` is derived from the evaluated blocker-free set, never from
+    // the stored column; every listed row is blocker-free by construction, so
+    // the stored unread counter and next-unread pointer are kept as read.
     let threads = rows
         .into_iter()
-        .map(|row| row.into_item(Some(&projection), Some(&reasons)))
+        .map(|row| row.into_stale_item(&blocker_free))
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     Ok(Json(ThreadListResponse {
