@@ -94,6 +94,11 @@ const queueThreads = [1, 2].map((id) => ({
   last_activity_at: null,
 }))
 
+/** First-page response for the active queue read of `GET /v2/threads`. */
+const queuePage = { threads: queueThreads, next_page_token: null, active_count: 2 }
+/** Empty collection response for the completed and excluded filtered reads. */
+const emptyThreadsPage = { threads: [], next_page_token: null, active_count: 0 }
+
 /**
  * Typed stand-ins for the sibling Roll mutations this probe does not exercise.
  *
@@ -150,28 +155,14 @@ function QueueBudgetProbe() {
   return null
 }
 
-/**
- * HTTP count by method + exact URL path, ignoring query params.
- *
- * `collection` restricts the count to one collection read of a shared path:
- * the active, completed and excluded thread reads all hit `GET /v2/threads`
- * (#5971), so the query parameter is what tells them apart. Omit it to count
- * the default (active) read.
- */
-function countRequests(
-  calls: RecordedCall[],
-  method: string,
-  url: string,
-  collection?: 'active' | 'completed' | 'excluded',
-): number {
-  return calls.filter(
-    (call) =>
-      call.method === method &&
-      call.url === url &&
-      (collection === undefined
-        ? call.params?.collection === undefined
-        : call.params?.collection === collection),
-  ).length
+/** HTTP count by method + exact URL path, ignoring query params. */
+function countRequests(calls: RecordedCall[], method: string, url: string): number {
+  return calls.filter((call) => call.method === method && call.url === url).length
+}
+
+/** Count one collection read of `GET /v2/threads`; the reads share the path (#5971). */
+function countThreads(calls: RecordedCall[], collection: string): number {
+  return calls.filter((c) => c.method === 'GET' && c.url === '/v2/threads' && (c.params?.collection ?? 'active') === collection).length
 }
 
 const budgetNavigate = vi.fn()
@@ -617,10 +608,7 @@ describe('core route request budgets', () => {
   it('Queue page reads pending-roll state from the Roll bootstrap and never calls sessions/current (#4343)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/threads') {
-        if (call.params?.collection === 'excluded') {
-          return { threads: [], next_page_token: null, active_count: 0 }
-        }
-        return { threads: queueThreads, next_page_token: null, active_count: 2 }
+        return call.params?.collection === 'excluded' ? emptyThreadsPage : queuePage
       }
       if (call.url === '/v2/reading-graph') return { status: 'ok' }
       if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
@@ -728,10 +716,7 @@ describe('core route request budgets', () => {
   it('Queue row native reroll replaces Python snooze with one bounded refresh (#4589)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
       if (call.url === '/v2/threads') {
-        if (call.params?.collection === 'excluded') {
-          return { threads: [], next_page_token: null, active_count: 0 }
-        }
-        return { threads: queueThreads, next_page_token: null, active_count: 2 }
+        return call.params?.collection === 'excluded' ? emptyThreadsPage : queuePage
       }
       if (call.url === '/v2/roll/offer') return { ...stubRollResponse }
       if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
@@ -742,7 +727,7 @@ describe('core route request budgets', () => {
 
     render(renderSharedProbe(<QueueSnoozeBudgetProbe />))
     await waitFor(() => expect(queueSnoozeHandle).not.toBeNull())
-    await waitFor(() => expect(countRequests(calls, 'GET', '/v2/threads')).toBe(1))
+    await waitFor(() => expect(countThreads(calls, 'active')).toBe(1))
     const coldLoads = calls.length
 
     await act(async () => {
@@ -763,8 +748,8 @@ describe('core route request budgets', () => {
     expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
     expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
     // One bounded queue-page refresh after the reset (cold + reconciled first page).
-    expect(countRequests(calls, 'GET', '/v2/threads')).toBe(2)
-    expect(countRequests(calls, 'GET', '/v2/threads', 'excluded')).toBe(2)
+    expect(countThreads(calls, 'active')).toBe(2)
+    expect(countThreads(calls, 'excluded')).toBe(2)
     // No other request classes entered the budget beyond the probed surface.
     expect(calls.length).toBeGreaterThan(coldLoads)
   })
