@@ -15,15 +15,14 @@ import type { Thread } from '../types'
 // SAFETY: each double stands in for one threadsApi method with that method's
 // own argument list and resolved value, so the module double matches the real
 // service surface these hooks consume.
-const mockListExcluded = vi.fn<typeof realThreadsApi.listExcluded>()
+const mockList = vi.fn<typeof realThreadsApi.list>()
 const mockRestore = vi.fn<RestoreThreadApi['restore']>()
 const mockRestoreGroup = vi.fn<RestoreThreadApi['restoreExclusionGroup']>()
 const mockExclude = vi.fn<typeof realThreadsApi.exclude>()
 
 vi.mock('../services/api-threads', () => ({
   threadsApi: {
-    listExcluded: (...args: Parameters<typeof realThreadsApi.listExcluded>) =>
-      mockListExcluded(...args),
+    list: (...args: Parameters<typeof realThreadsApi.list>) => mockList(...args),
     restore: (...args: Parameters<RestoreThreadApi['restore']>) => mockRestore(...args),
     restoreExclusionGroup: (...args: Parameters<RestoreThreadApi['restoreExclusionGroup']>) =>
       mockRestoreGroup(...args),
@@ -67,7 +66,7 @@ function createWrapper() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockListExcluded.mockResolvedValue({
+  mockList.mockResolvedValue({
     active_count: 1,
     threads: [makeThread()],
     next_page_token: null,
@@ -86,8 +85,12 @@ describe('useExcludedThreads', () => {
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
-    expect(mockListExcluded).toHaveBeenCalledTimes(1)
-    expect(mockListExcluded).toHaveBeenCalledWith(undefined, 'created', null, 50)
+    expect(mockList).toHaveBeenCalledTimes(1)
+    expect(mockList).toHaveBeenCalledWith({
+      collection: 'excluded',
+      sort: 'created',
+      page_size: 50,
+    })
     expect(result.current.threads.map((thread) => thread.id)).toEqual([7])
     expect(result.current.isError).toBe(false)
   })
@@ -96,11 +99,11 @@ describe('useExcludedThreads', () => {
     const wrapper = createWrapper()
     renderHook(() => useExcludedThreads(false), { wrapper })
 
-    expect(mockListExcluded).not.toHaveBeenCalled()
+    expect(mockList).not.toHaveBeenCalled()
   })
 
   it('reports an empty shelf rather than failing when nothing is excluded', async () => {
-    mockListExcluded.mockResolvedValue({
+    mockList.mockResolvedValue({
       active_count: 0,
       threads: [],
       next_page_token: null,
@@ -115,7 +118,7 @@ describe('useExcludedThreads', () => {
   })
 
   it('surfaces a failed library read instead of pretending it is empty', async () => {
-    mockListExcluded.mockRejectedValue(new Error('excluded library unavailable'))
+    mockList.mockRejectedValue(new Error('excluded library unavailable'))
     const wrapper = createWrapper()
     const { result } = renderHook(() => useExcludedThreads(true), { wrapper })
 

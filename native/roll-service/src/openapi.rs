@@ -513,12 +513,12 @@ mod tests {
         // the collection POST remains the standard Create — neither is
         // overloaded with the advisory custom method.
         let collection = &doc["paths"]["/api/v2/threads"];
-        assert!(collection["get"].is_object());
-        assert!(collection["get"]["parameters"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|p| p["name"] == "search" && p["in"] == "query"));
+        let parameters = collection["get"]["parameters"].as_array().unwrap();
+        for name in ["search", "order_by", "collection", "days"] {
+            assert!(parameters
+                .iter()
+                .any(|p| p["name"] == name && p["in"] == "query"));
+        }
         assert_eq!(
             collection["post"]["operationId"],
             "create_thread_v2_documentation"

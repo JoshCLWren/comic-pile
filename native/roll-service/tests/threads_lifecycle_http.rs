@@ -2875,6 +2875,53 @@ async fn v2_threads_list_supports_stale_collection_with_keyset_cursor_and_canoni
 }
 
 #[tokio::test]
+async fn v2_threads_list_rejects_invalid_collection_filters_and_order_by_conflicts() {
+    let ctx = setup("v2colbad").await;
+    let cases = [
+        (
+            "collection=bogus",
+            StatusCode::BAD_REQUEST,
+            "collection must be one of: active, completed, excluded, stale",
+        ),
+        (
+            "sort=title&order_by=created",
+            StatusCode::BAD_REQUEST,
+            "sort and order_by must match when both are provided",
+        ),
+        (
+            "collection=stale&days=-1",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days must be between 0 and 36500",
+        ),
+        (
+            "collection=stale&days=36501",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days must be between 0 and 36500",
+        ),
+        (
+            "page_size=0",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "page_size must be between 1 and 200",
+        ),
+        (
+            "page_size=201",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "page_size must be between 1 and 200",
+        ),
+        (
+            "search=",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "search must be at least 1 character",
+        ),
+    ];
+    for (query, expected, detail) in cases {
+        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?{query}"), None).await;
+        assert_eq!(status, expected, "{query}: {body:?}");
+        assert_eq!(body["detail"], detail, "{query}: {body:?}");
+    }
+}
+
+#[tokio::test]
 async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_by_alias() {
     let ctx = setup("v2collections").await;
     let active = seed_thread(&ctx, ctx.user_id, "Active", "active", 1, 2).await;

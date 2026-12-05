@@ -23,6 +23,15 @@ import type {
  */
 export function createThreadsApi(client: HttpClient) {
   return {
+    /**
+     * Read one bounded page of the reader's v2 thread collection.
+     *
+     * `collection` selects `active` (default), `completed`, `excluded`, or
+     * `stale`; `order_by` is the documented alias of `sort`, and `days` bounds
+     * the stale horizon. Every filter travels on the same validated query
+     * contract, so callers never invent a parallel endpoint for a collection
+     * view (#5971).
+     */
     list: async (params?: ThreadQueryParams, pageToken?: string | null): Promise<ThreadListResponse> => {
       const queryParams = { ...(params ?? {}) } satisfies ThreadQueryParams;
       if (pageToken) {

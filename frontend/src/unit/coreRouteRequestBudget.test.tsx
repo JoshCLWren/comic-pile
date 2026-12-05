@@ -506,18 +506,13 @@ describe('core route request budgets', () => {
   })
 
   it('Queue cold-loads each bounded batch once and reuses the cache on warm remount', async () => {
-    // SAFETY: the queue fixture supplies every field the Queue hooks read.
-    const list = vi.spyOn(threadsApi, 'list').mockResolvedValue({
-      threads: queueThreads,
-      next_page_token: null,
-      active_count: 2,
-    } as never)
-    // SAFETY: the excluded fixture is an empty valid list page.
-    const listExcluded = vi.spyOn(threadsApi, 'listExcluded').mockResolvedValue({
-      threads: [],
-      next_page_token: null,
-      active_count: 0,
-    } as never)
+    // SAFETY: the queue fixture supplies every field the Queue hooks read, and
+    // the excluded collection is a separate empty valid list page.
+    const list = vi.spyOn(threadsApi, 'list').mockImplementation(async (params) =>
+      params?.collection === 'excluded'
+        ? ({ threads: [], next_page_token: null, active_count: 0 } as never)
+        : ({ threads: queueThreads, next_page_token: null, active_count: 2 } as never),
+    )
     // SAFETY: the boundary fixture supplies a state for each requested id.
     const batchBoundaries = vi.spyOn(readingBoundariesApi, 'batch').mockResolvedValue({
       threads: { 1: { state: 'unavailable' }, 2: { state: 'unavailable' } },
@@ -534,20 +529,21 @@ describe('core route request budgets', () => {
     const view = render(renderAt('/queue', <QueueBudgetProbe />))
 
     await waitFor(() => expect(batchBlocking).toHaveBeenCalledTimes(1))
-    expect(list).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(2)
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ page_size: 50, sort: 'position' }),
       undefined,
     )
-    expect(listExcluded).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'excluded', page_size: 50, sort: 'created' }),
+    )
     expect(batchBoundaries).toHaveBeenCalledTimes(1)
     expect(batchBlocking).toHaveBeenCalledTimes(1)
 
     view.unmount()
     render(renderAt('/queue', <QueueBudgetProbe />))
     await drainSettledWork()
-    expect(list).toHaveBeenCalledTimes(1)
-    expect(listExcluded).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(2)
     expect(batchBoundaries).toHaveBeenCalledTimes(1)
     expect(batchBlocking).toHaveBeenCalledTimes(1)
   })
@@ -597,11 +593,11 @@ describe('core route request budgets', () => {
 
   it('Queue page reads pending-roll state from the Roll bootstrap and never calls sessions/current (#4343)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
+      if (call.url === '/v2/threads' && call.params?.collection === 'excluded') {
+        return { threads: [], next_page_token: null, active_count: 0 }
+      }
       if (call.url === '/v2/threads') {
         return { threads: queueThreads, next_page_token: null, active_count: 2 }
-      }
-      if (call.url === '/v1/threads/excluded/threads') {
-        return { threads: [], next_page_token: null, active_count: 0 }
       }
       if (call.url === '/v1/threads/completed/threads') {
         return { threads: [], next_page_token: null, active_count: 0 }
@@ -711,11 +707,11 @@ describe('core route request budgets', () => {
 
   it('Queue row native reroll replaces Python snooze with one bounded refresh (#4589)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
+      if (call.url === '/v2/threads' && call.params?.collection === 'excluded') {
+        return { threads: [], next_page_token: null, active_count: 0 }
+      }
       if (call.url === '/v2/threads') {
         return { threads: queueThreads, next_page_token: null, active_count: 2 }
-      }
-      if (call.url === '/v1/threads/excluded/threads') {
-        return { threads: [], next_page_token: null, active_count: 0 }
       }
       if (call.url === '/v2/roll/offer') return { ...stubRollResponse }
       if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
@@ -726,7 +722,9 @@ describe('core route request budgets', () => {
 
     render(renderSharedProbe(<QueueSnoozeBudgetProbe />))
     await waitFor(() => expect(queueSnoozeHandle).not.toBeNull())
-    await waitFor(() => expect(countRequests(calls, 'GET', '/v2/threads')).toBe(1))
+    // Cold load: one bounded active page plus one bounded excluded collection
+    // page, both on the documented v2 thread read (#5971).
+    await waitFor(() => expect(countRequests(calls, 'GET', '/v2/threads')).toBe(2))
     const coldLoads = calls.length
 
     await act(async () => {
@@ -746,9 +744,10 @@ describe('core route request budgets', () => {
     expect(countRequests(calls, 'GET', '/v1/sessions/current/')).toBe(0)
     expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
     expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
-    // One bounded queue-page refresh after the reset (cold + reconciled first page).
-    expect(countRequests(calls, 'GET', '/v2/threads')).toBe(2)
-    expect(countRequests(calls, 'GET', '/v1/threads/excluded/threads')).toBe(2)
+    // One bounded refresh of each v2 collection page after the reset
+    // (two cold loads plus two reconciled first pages).
+    expect(countRequests(calls, 'GET', '/v2/threads')).toBe(4)
+    expect(countRequests(calls, 'GET', '/v1/threads/excluded/threads')).toBe(0)
     // No other request classes entered the budget beyond the probed surface.
     expect(calls.length).toBeGreaterThan(coldLoads)
   })

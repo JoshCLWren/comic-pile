@@ -308,18 +308,27 @@ export function useMoveToFront(deps: QueueMutationDeps = {}) {
  * its issues, read state, ratings, and mappings. This is the discoverable view
  * of that shelf and the only place a restore can be triggered from, which is
  * why it loads on its own key instead of being filtered out of the active
- * Queue response.
+ * Queue response. It reads the documented v2 `collection=excluded` projection,
+ * which enumerates rows through authoritative queue-exclusion semantics and
+ * carries exclusion-group provenance (#5971).
  *
  * @param enabled - Only fetch while the Queue screen is mounted.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
  */
 export function useExcludedThreads(
   enabled: boolean,
-  threadsList: Pick<typeof threadsApi, 'listExcluded'> = threadsApi,
+  threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
 ) {
   const query = useQuery({
     queryKey: queryKeys.excluded.list({ sort: 'created', pageSize: EXCLUDED_PAGE_SIZE }),
-    queryFn: async () => (await threadsList.listExcluded(undefined, 'created', null, EXCLUDED_PAGE_SIZE)).threads,
+    queryFn: async () =>
+      (
+        await threadsList.list({
+          collection: 'excluded',
+          sort: 'created',
+          page_size: EXCLUDED_PAGE_SIZE,
+        })
+      ).threads,
     enabled,
     retry: false,
   })
