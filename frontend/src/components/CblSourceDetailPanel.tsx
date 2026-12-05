@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import {
@@ -8,6 +9,7 @@ import {
 import { queryKeys } from '../query/queryKeys'
 import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
+import AddToComicPileDialog from './AddToComicPileDialog'
 
 /** One bounded page of source occurrences. */
 const PAGE_SIZE = 200
@@ -59,6 +61,7 @@ export function CblSourceDetailPanel({
   backLabel,
 }: CblSourceDetailPanelProps) {
   const location = useLocation()
+  const [addEntry, setAddEntry] = useState<CBLSourceEntryDetail | null>(null)
   const routerBack = backDestination(isObject(location.state) ? location.state : null)
   const back: CblBackDestination = backHref
     ? { path: backHref, label: backLabel ?? 'CBL results' }
@@ -170,6 +173,15 @@ export function CblSourceDetailPanel({
                 vol {entry.comicvine_volume_id}
               </span>
             )}
+            {entry.comicvine_issue_id ? (
+              <button
+                type="button"
+                onClick={() => setAddEntry(entry)}
+                className="ml-auto min-h-9 rounded-lg border border-[var(--theme-border)] px-2 text-[10px] font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+              >
+                Add to ComicPile
+              </button>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -184,6 +196,16 @@ export function CblSourceDetailPanel({
           Show more positions ({shown} of {detail?.entries_total ?? 0})
         </button>
       )}
+
+      <AddToComicPileDialog
+        isOpen={addEntry != null}
+        seriesName={addEntry?.series_name ?? null}
+        issueNumber={addEntry?.issue_number ?? null}
+        comicvineIssueId={addEntry?.comicvine_issue_id ?? ''}
+        imageUrl={null}
+        onClose={() => setAddEntry(null)}
+        onAdded={() => setAddEntry(null)}
+      />
     </section>
   )
 }
