@@ -2828,7 +2828,12 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(ids, vec![completed as i64]);
     assert_eq!(body["next_page_token"], Value::Null);
 
@@ -2841,7 +2846,12 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(ids, vec![excluded as i64]);
     assert_eq!(body["threads"][0]["queue_position"], 0);
 
@@ -2855,7 +2865,12 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     .await;
     assert_eq!(status, StatusCode::OK, "{first:?}");
     assert_eq!(first["filtered_count"], 2);
-    let first_ids: Vec<i64> = first["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let first_ids: Vec<i64> = first["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
     let token = first["next_page_token"].as_str().unwrap().to_string();
 
@@ -2867,14 +2882,24 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{second:?}");
-    let second_ids: Vec<i64> = second["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let second_ids: Vec<i64> = second["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(second_ids, vec![stale_old as i64]);
     assert_eq!(second["next_page_token"], Value::Null);
 
     // active default unchanged
     let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active One", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert!(ids.contains(&(active as i64)));
     assert!(!ids.contains(&(completed as i64)));
 }

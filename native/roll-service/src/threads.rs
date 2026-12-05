@@ -359,7 +359,11 @@ pub async fn list_threads(
         .sort
         .as_deref()
         .or(query.order_by.as_deref())
-        .unwrap_or(if collection == "active" { "position" } else { "created" });
+        .unwrap_or(if collection == "active" {
+            "position"
+        } else {
+            "created"
+        });
     if !matches!(sort_raw, "position" | "title" | "created") {
         return Err(bad_request("sort must be one of: position, title, created"));
     }
@@ -412,7 +416,16 @@ pub async fn list_threads(
                 .filter(|token| !token.is_empty())
                 .map(|token| decode_stale_cursor(token, sort, &search, days))
                 .transpose()?;
-            list_stale_page(&state, &claims, &search, sort, page_size, days, cursor.as_ref()).await
+            list_stale_page(
+                &state,
+                &claims,
+                &search,
+                sort,
+                page_size,
+                days,
+                cursor.as_ref(),
+            )
+            .await
         }
         _ => {
             let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
@@ -759,10 +772,22 @@ fn decode_stale_cursor(
     if object.get("collection").and_then(Value::as_str) != Some("stale") {
         return Err(invalid());
     }
-    let cursor_sort = object.get("sort").and_then(Value::as_str).ok_or_else(invalid)?;
-    let cursor_search = object.get("search").and_then(Value::as_str).ok_or_else(invalid)?;
-    let cursor_days = object.get("days").and_then(Value::as_i64).ok_or_else(invalid)?;
-    let raw_values = object.get("values").and_then(Value::as_array).ok_or_else(invalid)?;
+    let cursor_sort = object
+        .get("sort")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    let cursor_search = object
+        .get("search")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    let cursor_days = object
+        .get("days")
+        .and_then(Value::as_i64)
+        .ok_or_else(invalid)?;
+    let raw_values = object
+        .get("values")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
     if !matches!(cursor_sort, "position" | "title" | "created") {
         return Err(bad_request("Invalid Queue page token sort"));
     }
@@ -946,9 +971,8 @@ async fn list_stale_page(
         filtered_count: i32,
         rows: Vec<PageRow>,
     }
-    let payload: StalePayload = serde_json::from_str(&payload).map_err(|_| {
-        ApiError::Internal("Internal Server Error".to_string())
-    })?;
+    let payload: StalePayload = serde_json::from_str(&payload)
+        .map_err(|_| ApiError::Internal("Internal Server Error".to_string()))?;
     if !payload.auth_ok {
         return Err(ApiError::Unauthorized("User not found".to_string()));
     }
