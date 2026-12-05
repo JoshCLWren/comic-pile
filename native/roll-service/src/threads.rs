@@ -472,6 +472,47 @@ pub async fn list_threads(
     }
 }
 
+fn cursor_vals(sort: &str, row: &PageRow, projection: Option<&ReadingProjection>) -> Vec<String> {
+    match sort {
+        "position" => vec![
+            if projection.is_some_and(|p| !p.candidates.contains(&row.id)) {
+                "1".into()
+            } else {
+                "0".into()
+            },
+            row.stored_position.to_string(),
+            row.id.to_string(),
+        ],
+        "title" => vec![row.title.clone(), row.id.to_string()],
+        _ => vec![
+            row.created_at
+                .strip_suffix('Z')
+                .map(|v| format!("{v}+00:00"))
+                .unwrap_or_else(|| row.created_at.clone()),
+            row.id.to_string(),
+        ],
+    }
+}
+fn make_next_page_token(
+    sort: &str,
+    search: &str,
+    rows: &mut Vec<PageRow>,
+    page_size: i64,
+    projection: Option<&ReadingProjection>,
+) -> Option<String> {
+    if rows.len() > page_size as usize {
+        rows.truncate(page_size as usize);
+        rows.last().map(|last| {
+            encode_cursor(&QueueCursor {
+                sort: sort.to_string(),
+                search: search.to_string(),
+                values: cursor_vals(sort, last, projection),
+            })
+        })
+    } else {
+        None
+    }
+}
 async fn list_active_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -484,18 +525,13 @@ async fn list_active_page(
         .filter(|token| !token.is_empty())
         .map(|token| decode_cursor(token, sort, search))
         .transpose()?;
-
-    // Grouping, availability and frontier require the evaluated graph before
-    // the page can be ordered or sliced.
     let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
-    let preauthenticated = Some(user.id());
-
-    let (_auth, active_count, filtered_count, list_names, rows) = query_page(
+    let (_auth, active_count, filtered_count, list_names, mut rows) = query_page(
         state,
         claims,
-        preauthenticated,
+        Some(user.id()),
         Some(&projection),
         search,
         sort,
@@ -505,44 +541,12 @@ async fn list_active_page(
     )
     .await?;
     let reasons = projection.reasons(&list_names);
-
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        #[allow(clippy::expect_used)]
-        let last = rows.last().expect("non-empty page");
-        Some(encode_cursor(&QueueCursor {
-            sort: sort.to_string(),
-            search: search.to_string(),
-            values: match sort {
-                "position" => vec![
-                    if !projection.candidates.contains(&last.id) {
-                        "1".into()
-                    } else {
-                        "0".into()
-                    },
-                    last.stored_position.to_string(),
-                    last.id.to_string(),
-                ],
-                "title" => vec![last.title.clone(), last.id.to_string()],
-                _ => vec![
-                    last.created_at
-                        .strip_suffix('Z')
-                        .map(|value| format!("{value}+00:00"))
-                        .unwrap_or_else(|| last.created_at.clone()),
-                    last.id.to_string(),
-                ],
-            },
-        }))
-    } else {
-        None
-    };
-
-    let threads: Vec<ThreadListItem> = rows
+    let next_page_token =
+        make_next_page_token(sort, search, &mut rows, page_size, Some(&projection));
+    let threads = rows
         .into_iter()
         .map(|row| row.into_item(Some(&projection), Some(&reasons)))
         .collect::<Result<Vec<_>, ApiError>>()?;
-
     Ok(Json(ThreadListResponse {
         threads,
         next_page_token,
@@ -565,10 +569,10 @@ async fn list_completed_page(
         requested_sort
     };
     let cursor = page_token
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, search))
+        .filter(|t| !t.is_empty())
+        .map(|t| decode_cursor(t, sort, search))
         .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    let (auth, _, _, _, mut rows) = query_page(
         state,
         claims,
         None,
@@ -581,28 +585,7 @@ async fn list_completed_page(
     )
     .await?;
     validate_auth(claims, &auth)?;
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search: search.to_string(),
-                values: match sort {
-                    "title" => vec![last.title.clone(), last.id.to_string()],
-                    _ => vec![
-                        last.created_at
-                            .strip_suffix('Z')
-                            .map(|value| format!("{value}+00:00"))
-                            .unwrap_or_else(|| last.created_at.clone()),
-                        last.id.to_string(),
-                    ],
-                },
-            })
-        })
-    } else {
-        None
-    };
+    let next_page_token = make_next_page_token(sort, search, &mut rows, page_size, None);
     let threads = rows
         .into_iter()
         .map(|row| row.into_item(None, None))
@@ -779,11 +762,9 @@ pub async fn list_completed_threads(
 
 /// Read one validated page of the authenticated reader's excluded threads.
 ///
-/// Mirrors `thread_service.list_excluded_threads`: `position` has no meaning
-/// off the active queue and is read as `created`, excluded rows hold no live
-/// Queue ordinal (their `queue_position` is zero), and `active_count` is the
-/// schema default of zero. Parameter validation (`search`, `sort`, `page_size`)
-/// is the caller's responsibility (`thread_lifecycle::list_excluded_threads`).
+/// Excluded uses authoritative queue exclusion semantics (`status='excluded'` rows
+/// plus `queue_exclusion_group` provenance), not a plain active-queue filter:
+/// excluded rows are not queue members and hold no live queue ordinal.
 pub(crate) async fn list_excluded_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -799,10 +780,10 @@ pub(crate) async fn list_excluded_page(
     };
     let search = normalize_search(raw_search);
     let cursor = page_token
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
+        .filter(|t| !t.is_empty())
+        .map(|t| decode_cursor(t, sort, &search))
         .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    let (auth, _, _, _, mut rows) = query_page(
         state,
         claims,
         None,
@@ -815,28 +796,7 @@ pub(crate) async fn list_excluded_page(
     )
     .await?;
     validate_auth(claims, &auth)?;
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search,
-                values: match sort {
-                    "title" => vec![last.title.clone(), last.id.to_string()],
-                    _ => vec![
-                        last.created_at
-                            .strip_suffix('Z')
-                            .map(|value| format!("{value}+00:00"))
-                            .unwrap_or_else(|| last.created_at.clone()),
-                        last.id.to_string(),
-                    ],
-                },
-            })
-        })
-    } else {
-        None
-    };
+    let next_page_token = make_next_page_token(sort, &search, &mut rows, page_size, None);
     let mut threads = rows
         .into_iter()
         .map(|mut row| {
