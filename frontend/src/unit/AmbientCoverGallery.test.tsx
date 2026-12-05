@@ -63,6 +63,7 @@ const scenes = {
 describe('AmbientCoverGallery', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    // SAFETY: partial query result is acceptable for this component test mock.
     mockUseAmbientScenes.mockReturnValue({ data: scenes, isError: false } as any)
   })
   afterEach(() => {
@@ -100,6 +101,7 @@ describe('AmbientCoverGallery', () => {
   })
 
   it('renders nothing when there are no scenes', () => {
+    // SAFETY: partial query result is acceptable for this component test mock.
     mockUseAmbientScenes.mockReturnValue({ data: { scenes: [] }, isError: false } as any)
     const { container } = render(<MemoryRouter><AmbientCoverGallery variant="strip" /></MemoryRouter>)
     expect(container).toBeEmptyDOMElement()

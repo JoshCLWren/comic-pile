@@ -35,11 +35,13 @@ const ROTATE_MS = 13_000
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+    if (typeof window === 'undefined') return false
+    if (!window.matchMedia) return false
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
   })
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    if (typeof window === 'undefined') return
+    if (!window.matchMedia) return
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const onChange = () => setReduced(media.matches)
     media.addEventListener?.('change', onChange)
@@ -55,7 +57,10 @@ export default function AmbientCoverGallery({
   maxImages = 6,
 }: Props) {
   const { data, isError } = useAmbientScenes(true)
-  const scenes = useMemo(() => ((data?.scenes as Scene[] | undefined) ?? []), [data?.scenes])
+  const scenes = useMemo(() => {
+    // SAFETY: ambient scene payload is untyped at the fetch boundary; cast to the local Scene shape before filtering.
+    return (data?.scenes as Scene[] | undefined) ?? []
+  }, [data?.scenes])
   const [index, setIndex] = useState(0)
   const [manualPaused, setManualPaused] = useState(false)
   const [hoverPaused, setHoverPaused] = useState(false)
@@ -170,6 +175,7 @@ export default function AmbientCoverGallery({
       onMouseLeave={() => setHoverPaused(false)}
       onFocusCapture={() => setHoverPaused(true)}
       onBlurCapture={(e) => {
+        // SAFETY: FocusEvent.relatedTarget is typed as EventTarget | null; narrow to Node for contains().
         const next = e.relatedTarget as Node | null
         if (!rootRef.current?.contains(next)) setHoverPaused(false)
       }}
@@ -204,6 +210,7 @@ export default function AmbientCoverGallery({
                   className="aspect-[2/3] w-full object-cover"
                   onError={(e) => {
                     // Omit broken covers quietly.
+                    // SAFETY: closest() returns Element | null; cast to HTMLElement to call remove().
                     (e.currentTarget.closest('figure') as HTMLElement | null)?.remove()
                   }}
                 />
