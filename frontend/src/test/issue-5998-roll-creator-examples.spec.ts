@@ -360,7 +360,9 @@ test.describe('issue #5998: Roll creator analytics', () => {
       '/thread/9001?issue=5001#issue-5001',
     )
     // The selected Roll issue is never listed as its own example.
-    await expect(page.getByText('Roll Creator Analytics #1', { exact: false })).toHaveCount(0)
+    const examplesList = page.getByRole('list', { name: 'Highest rated other comics by this creator' })
+    await expect(examplesList).toBeVisible()
+    await expect(examplesList.getByText('Roll Creator Analytics')).toHaveCount(0)
 
     // 4. Collaboration insight loads on demand for creators on this comic,
     //    and never for a creator outside its credits.
