@@ -11,6 +11,8 @@ Folder paths preserve spaces and forward slashes. Empty/traversal segments, back
 
 The native implementation is `native/roll-service/src/cbl_sources_v2.rs` with shared folder helpers in `native/roll-service/src/cbl_catalog.rs`. Indexes and `pg_trgm` are owned by the refinery baseline (`native/migrate/migrations/V1__baseline.sql`), not an active Alembic revision. The catalog is read-only; source ingestion is a separate operational concern.
 
+Adoption and reading-graph planning (#5714) use the same canonical CBL source resource. `GET /api/v2/cblSources/{source_id}/adoptionPreview` is a read-only singleton; `POST /api/v2/cblSources/{source_id}:planAdoption` and `POST /api/v2/cblSources/{source_id}:previewReadingGraph` are AIP-136 stateless calculations. All three are repeatable and mutate no Reading List, reading history, graph row or exclusion; strict/loose/hold/prerequisite/overlap evaluation reuses the canonical Option E projection and never compiles a legacy graph. Handlers live in `native/roll-service/src/cbl_sources_v2/adoption.rs` and share the reconcile/plan and graph-preview code with the retained `/api/v1/issue-identity/cbl/...` aliases. The final durable write remains the v2 Reading List adoption-commit resource at `/api/v2/reading-lists/{list_id}/adoption-commits`. axum/matchit rejects a `{source_id}:{action}` path segment, so the two custom methods dispatch on the colon suffix from the resource POST route, mirroring `POST /api/v2/threads/{thread_id}:reactivate`. Focused HTTP coverage is in `native/roll-service/tests/cbl_adoption_v2_http.rs`.
+
 Focused verification uses the native DB-backed HTTP suite:
 
 ```bash
