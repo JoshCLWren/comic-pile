@@ -1176,6 +1176,68 @@ mod tests {
         crate::test_support::clear_test_volume_roster(volume);
     }
 
+    /// #6259: a CBL-adoption-created thread title carries a `CBL: ` prefix and
+    /// a launch-year suffix. Those are display labels, so the source volume
+    /// must load and commit instead of being rejected as a title mismatch.
+    #[tokio::test]
+    async fn v2_preview_maps_adoption_created_series_title() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let volume = "571605";
+        {
+            let connection = state.pool.get().await.expect("connection");
+            seed_v2_preview_thread(
+                &connection,
+                9105,
+                571105,
+                "CBL: Cosmic Odyssey (1988)",
+                5711500,
+                4,
+            )
+            .await;
+        }
+        crate::test_support::install_test_volume_roster(
+            volume,
+            v2_preview_volume(volume, "Cosmic Odyssey", 4),
+            v2_preview_roster(volume, &["1", "2", "3", "4"], 5719500),
+        );
+
+        let Json(preview) = load_v2_preview(state.clone(), 9105, 5711500, volume)
+            .await
+            .expect("adoption-created series preview must load");
+        assert_eq!(preview.scope.status, "available");
+        assert_eq!(preview.scope.series_label.as_deref(), Some("Cosmic Odyssey"));
+        assert_eq!(preview.counts.safe_exact_match, 4);
+        assert_eq!(preview.rows.len(), 4);
+        let token = preview.preview_token.expect("available adoption preview token");
+        assert_no_preview_writes(&state).await;
+
+        let approved: Vec<String> = preview
+            .rows
+            .iter()
+            .filter(|row| row.default_selected)
+            .map(|row| row.row_id.clone())
+            .collect();
+        assert_eq!(approved.len(), 4);
+        let Json(committed) = v2_commit(
+            state.clone(),
+            9105,
+            token,
+            "v2-adoption-created-series",
+            approved,
+        )
+        .await
+        .expect("adoption-created series must commit");
+        assert_eq!(
+            committed.confirmed_issue_ids,
+            vec![5711500, 5711501, 5711502, 5711503]
+        );
+        assert_eq!(committed.series_mapping.external_id, volume);
+        crate::test_support::clear_test_volume_roster(volume);
+    }
+
     /// Rows that describe provider inventory (no owned thread) are reported but
     /// can never be approved by the durable commit.
     #[tokio::test]

@@ -98,8 +98,20 @@ type DialogStep = 'search' | 'preview'
 const SEARCH_PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
 
-function stripParenthesizedYears(title: string): string {
-  return title.replace(/\((\d{4}(-\d{4})?)\)/g, '').trim()
+/**
+ * Turn an owned thread title into a ComicVine volume search phrase.
+ *
+ * CBL adoption names carry display decorations that are not part of the series
+ * identity: a `CBL: ` source prefix, a launch-year suffix, and `(run N)` for a
+ * same-year collision. Searching with those left intact can hide the correct
+ * volume and made the mismatch look like a provider failure (#6259).
+ */
+function seriesSearchTitle(title: string): string {
+  return title
+    .replace(/^\s*CBL:\s*/i, '')
+    .replace(/\s*\(run\s+\d+\)\s*$/i, '')
+    .replace(/\((\d{4}(-\d{4})?)\)/g, '')
+    .trim()
 }
 
 function seriesMetaText(series: ComicVineSeriesResult): string {
@@ -176,7 +188,7 @@ export default function QueueMapSeriesDialog({
 }: QueueMapSeriesDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
   const [query, setQuery] = useState(threadTitle)
-  const [searchTerm, setSearchTerm] = useState(() => stripParenthesizedYears(threadTitle))
+  const [searchTerm, setSearchTerm] = useState(() => seriesSearchTitle(threadTitle))
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   const [uncheckedRowIds, setUncheckedRowIds] = useState<ReadonlySet<string>>(() => new Set())
   const queryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -208,7 +220,7 @@ export default function QueueMapSeriesDialog({
 
   useEffect(() => {
     if (isOpen) {
-      const initial = stripParenthesizedYears(threadTitle)
+      const initial = seriesSearchTitle(threadTitle)
       setStep('search')
       setQuery(initial)
       setSearchTerm(initial)
@@ -638,6 +650,9 @@ export default function QueueMapSeriesDialog({
               <div className="space-y-3">
                 <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
                   {seriesMappingScopeMessage(preview.data.scope.basis)}
+                  {preview.data.scope.basis === 'queue_thread_bootstrap_volume_identity_mismatch' && (
+                    <> The series is titled "{threadTitle}" and the selected volume is "{selectedSeries.name}".</>
+                  )}
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   {preview.data.scope.basis === 'provider_roster_unavailable' && (
