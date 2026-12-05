@@ -367,7 +367,7 @@ async fn query_stale_page(
         Param::BigInt(page_size + 1),
         Param::OptionalInt(None),
         Param::IntArray(candidates.to_vec()),
-        Param::BigInt(days),
+        Param::Int(days as i32),
     ];
     params.extend(cursor_bindings);
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
@@ -375,15 +375,9 @@ async fn query_stale_page(
 
     let connection = db::checkout(state).await?;
     PAGE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
-    let _ = state;
-    let row = match connection.query_opt(&sql, &bindings).await {
-        Ok(row) => row,
-        Err(error) => {
-            eprintln!("STALE RAW SQL ERROR: {error}");
-            return Err(ApiError::Internal("Internal Server Error".to_string()));
-        }
-    }
-    .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
+    let row = db::query_one_optional(state, connection, &sql, &bindings)
+        .await?
+        .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let payload: String = row.try_get(0).map_err(db::query_error)?;
     let payload: PagePayload = serde_json::from_str(&payload).map_err(|error| {
         tracing::debug!(
