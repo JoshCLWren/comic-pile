@@ -2880,7 +2880,16 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
     let active = seed_thread(&ctx, ctx.user_id, "Active", "active", 1, 2).await;
     let completed = seed_thread(&ctx, ctx.user_id, "Done", "completed", 0, 0).await;
     let excluded = seed_thread(&ctx, ctx.user_id, "Excluded", "excluded", 0, 2).await;
+    // A stored block flag on an active thread must never make it an excluded
+    // collection member; excluded membership is the exclusion resource.
+    let stored_blocked = seed_thread(&ctx, ctx.user_id, "Stored Blocked", "active", 0, 2).await;
     let pool = ctx.state.pool.get().await.unwrap();
+    pool.execute(
+        "UPDATE threads SET is_blocked = true WHERE id = $1",
+        &[&stored_blocked],
+    )
+    .await
+    .unwrap();
     // Attach authoritative exclusion provenance (queue exclusion semantics).
     let group_id: i32 = pool
         .query_one(
@@ -2931,7 +2940,11 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
         .iter()
         .map(|t| t["id"].as_i64().unwrap())
         .collect();
-    assert_eq!(ids, vec![excluded as i64]);
+    assert_eq!(
+        ids,
+        vec![excluded as i64],
+        "excluded membership comes from the exclusion resource, not the stored block flag"
+    );
     assert_eq!(body["threads"][0]["queue_exclusion_group"]["id"], group_id);
     assert_eq!(
         body["threads"][0]["queue_exclusion_group"]["source_name"],
