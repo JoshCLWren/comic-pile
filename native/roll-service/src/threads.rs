@@ -440,11 +440,6 @@ pub async fn list_threads(
             .await
         }
         "excluded" => {
-            // Excluded collection is enumerated through authoritative queue
-            // exclusion resource semantics (status='excluded' rows plus their
-            // queue_exclusion_group provenance). This is not a plain active-queue
-            // filter: excluded rows are not queue members, do not participate in
-            // active ordering/blocking, and may carry bulk-exclusion provenance.
             list_excluded_page(
                 &state,
                 &claims,
@@ -726,11 +721,9 @@ pub async fn list_completed_threads(
 
 /// Read one validated page of the authenticated reader's excluded threads.
 ///
-/// Mirrors `thread_service.list_excluded_threads`: `position` has no meaning
-/// off the active queue and is read as `created`, excluded rows hold no live
-/// Queue ordinal (their `queue_position` is zero), and `active_count` is the
-/// schema default of zero. Parameter validation (`search`, `sort`, `page_size`)
-/// is the caller's responsibility (`thread_lifecycle::list_excluded_threads`).
+/// Excluded uses authoritative queue exclusion semantics (`status='excluded'` rows
+/// plus `queue_exclusion_group` provenance), not a plain active-queue filter:
+/// excluded rows are not queue members and hold no live queue ordinal.
 pub(crate) async fn list_excluded_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -739,45 +732,17 @@ pub(crate) async fn list_excluded_page(
     page_size: i64,
     page_token: Option<&str>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
-    let sort = if requested_sort == "position" {
-        "created"
-    } else {
-        requested_sort
-    };
     let search = normalize_search(raw_search);
-    let cursor = page_token
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search))
-        .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    list_simple_page(
         state,
         claims,
-        None,
-        None,
         &search,
-        sort,
+        requested_sort,
         page_size,
-        cursor.as_ref(),
+        page_token,
         "excluded",
     )
-    .await?;
-    validate_auth(claims, &auth)?;
-    let mut rows = rows;
-    let next_page_token = make_next_page_token(sort, &search, &mut rows, page_size, None);
-    let mut threads = rows
-        .into_iter()
-        .map(|mut row| {
-            row.queue_position = 0;
-            row.into_item(None, None)
-        })
-        .collect::<Result<Vec<_>, ApiError>>()?;
-    attach_queue_exclusion_groups(state, claims, &mut threads).await?;
-    Ok(Json(ThreadListResponse {
-        threads,
-        next_page_token,
-        active_count: 0,
-        filtered_count: None,
-    }))
+    .await
 }
 
 /// Attach bulk exclusion provenance to excluded thread list items in one query.
