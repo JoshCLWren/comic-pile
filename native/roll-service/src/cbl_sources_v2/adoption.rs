@@ -10,8 +10,8 @@ use crate::{
         adoption_preview_for, CblAdoptionPlanRequest, CblAdoptionPreviewResponse, IdentityError,
     },
     issue_identity_cbl_reading_graph_preview::{
-        preview_cbl_reading_graph_v2_handler as graph_preview_handler, PreviewError,
-        ReadingGraphPreview, ReadingGraphPreviewRequest,
+        preview_inner as graph_preview_inner, PreviewError, ReadingGraphPreview,
+        ReadingGraphPreviewRequest,
     },
     preview_validation::parse_path_int,
     ApiError, AppState,
@@ -72,7 +72,7 @@ pub async fn preview_reading_graph(
     source_id: Result<Path<String>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<ReadingGraphPreview>, PreviewError> {
-    graph_preview_handler(state, user, source_id, body).await
+    graph_preview_inner(state.0, user, source_id, body).await
 }
 
 #[utoipa::path(

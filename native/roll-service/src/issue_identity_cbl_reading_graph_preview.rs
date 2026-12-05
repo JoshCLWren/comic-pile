@@ -906,7 +906,7 @@ fn entry_year(entry: &serde_json::Map<String, Value>) -> Option<i32> {
         .and_then(|year| i32::try_from(year).ok())
 }
 
-async fn preview_inner(
+pub(crate) async fn preview_inner(
     state: Arc<AppState>,
     user: AuthenticatedUser,
     list_id: Result<Path<String>, PathRejection>,
@@ -926,16 +926,6 @@ pub async fn preview_cbl_reading_graph_handler(
     body: Bytes,
 ) -> Result<Json<ReadingGraphPreview>, PreviewError> {
     preview_inner(state.0, user, list_id, body).await
-}
-
-/// Mounted handler for `POST /api/v2/cblSources/{source_id}:previewReadingGraph`.
-pub async fn preview_cbl_reading_graph_v2_handler(
-    state: State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    source_id: Result<Path<String>, PathRejection>,
-    body: Bytes,
-) -> Result<Json<ReadingGraphPreview>, PreviewError> {
-    preview_inner(state.0, user, source_id, body).await
 }
 
 fn build_preview(
