@@ -65,6 +65,40 @@ pub async fn preview_reading_graph(
     preview_cbl_reading_graph_handler(state, user, source_id, body).await
 }
 
+/// Dispatch AIP-136 custom methods mounted at one segment to avoid axum 0.8's
+/// "only one parameter per path segment" constraint.
+pub async fn dispatch_source_action(
+    state: State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    source_action: Result<Path<String>, PathRejection>,
+    body: Bytes,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    let raw = match source_action {
+        Ok(Path(v)) => v,
+        Err(_) => return Err(ApiError::bad_request("Invalid source action path")),
+    };
+    let (id_part, action) = raw
+        .rsplit_once(':')
+        .ok_or_else(|| ApiError::not_found("CBL source action not found"))?;
+    let source_id: Result<Path<String>, PathRejection> = Ok(Path(id_part.to_string()));
+    match action {
+        "planAdoption" => {
+            let request: CblAdoptionPlanRequest = serde_json::from_slice(&body)
+                .map_err(|e| ApiError::bad_request(format!("Invalid JSON: {e}")))?;
+            plan_adoption(state, user, source_id, Json(request))
+                .await
+                .map(|v| v.into_response())
+                .map_err(ApiError::from)
+        }
+        "previewReadingGraph" => preview_reading_graph(state, user, source_id, body)
+            .await
+            .map(|v| v.into_response())
+            .map_err(ApiError::from),
+        _ => Err(ApiError::not_found("CBL source action not found")),
+    }
+}
+
 #[utoipa::path(
     get,
     path = "/api/v2/cblSources/{source_id}/adoptionPreview",
