@@ -39,6 +39,7 @@ mod issue_mutation;
 mod issue_read;
 mod issue_read_state;
 mod legacy_dependencies;
+mod library_search;
 mod metrics;
 mod preferences;
 mod queue;
@@ -108,6 +109,7 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = issue_read::mount(router);
     let router = issue_read_state::mount(router);
     let router = legacy_dependencies::mount(router);
+    let router = library_search::mount(router);
     let router = metrics::mount(router);
     let router = preferences::mount(router);
     let router = queue::mount(router);
@@ -180,6 +182,7 @@ where
     let router = issue_read::ingress(router, native_dispatch.clone());
     let router = issue_read_state::ingress(router, native_dispatch.clone());
     let router = legacy_dependencies::ingress(router, native_dispatch.clone());
+    let router = library_search::ingress(router, native_dispatch.clone());
     let router = metrics::ingress(router, native_dispatch.clone());
     let router = preferences::ingress(router, native_dispatch.clone());
     let router = queue::ingress(router, native_dispatch.clone());

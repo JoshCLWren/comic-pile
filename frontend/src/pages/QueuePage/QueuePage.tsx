@@ -33,6 +33,7 @@ import { useQueueRestore } from './useQueueRestore'
 import { useQueueThreadActions } from './useQueueThreadActions'
 import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
+import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
  * Route entry for the Queue page. The component composes the focused
@@ -73,11 +74,7 @@ export default function QueuePage() {
   const { threads: excludedThreads } = useExcludedThreads(true)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
-  const { activeThreads, filteredThreads } = useQueueFilters(
-    threads,
-    sortBy,
-    searchQuery,
-  )
+  const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
   // True while the Queue list is still fetching; the list uses it to tell
   // "still fetching" apart from a settled zero-match (#3912).
@@ -189,6 +186,8 @@ export default function QueuePage() {
           onSearchChange={setSearchQuery}
         />
 
+        {/* #5959: read-only discovery; filtering never changes Roll eligibility. */}
+        <LibrarySearchPanel initialScope="queue" />
         <QueueBulkReadOperations />
 
         {mobileAddEnabled && (
