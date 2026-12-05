@@ -824,17 +824,12 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
     const unversionedLive = fullSummary.unversioned_live_python;
     const pythonSurface = fullSummary.total_python_surface;
     lines.push(
-      `- Full Python-handler surface: ${pythonSurface} operations ` +
-      `(v1 ${v1Total} + unversioned ${unversionedTotal}); ` +
-      `v1 active ${v1Live} live Python / ${v1Shadowed} migrated ` +
-      '(shadowed by Rust); unversioned active ' +
-      `${unversionedLive} live Python / ${unversionedShadowed} migrated ` +
-      '(shadowed by Rust); remaining declared methods use explicit Python exceptions.',
+      `- Python surface: ${pythonSurface} ops (v1 ${v1Total} + unversioned ${unversionedTotal}); ` +
+      `v1: ${v1Live} live / ${v1Shadowed} migrated (shadowed); ` +
+      `unversioned: ${unversionedLive} live / ${unversionedShadowed} migrated (shadowed); ` +
+      'remaining methods use explicit Python exceptions.',
     );
     lines.push(`- Catch-all: \`/api(?:/.*)? -> ${RUST_DEST}\` (Rust JSON 404).`);
-    lines.push(
-      '- Full-surface inventory (v2 + v1 + unversioned + catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).',
-    );
   }
   for (const item of orphanOps) {
     const method = _string(item.method, 'method');
