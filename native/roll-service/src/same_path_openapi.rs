@@ -227,11 +227,6 @@ mod tests {
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
                 "get",
             ),
-            ("/api/v1/issue-identity/cbl-sources/compare", "post"),
-            (
-                "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-                "get",
-            ),
             (
                 "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
                 "get",

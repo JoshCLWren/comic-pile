@@ -652,14 +652,14 @@
     "POST /api/v1/issue-identity/cbl-sources/compare": {
       "owner_issue": 5713,
       "replacement": "POST /api/v2/cblSources:compare",
-      "rollout_status": "slice-open",
-      "notes": "AIP-136 stateless bulk ranking is owned by #5713, not the #5712 catalog-list family; do not fold this live POST into GET /api/v2/cblSources."
+      "rollout_status": "retired-tombstone",
+      "notes": "#5713: retired the v1 comparison POST; the canonical AIP-136 stateless bulk ranking lives at POST /api/v2/cblSources:compare. The v1 path is retained only as an explicit 404 tombstone because it overlaps the still-owned cbl-sources detail route."
     },
     "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
       "owner_issue": 5713,
       "replacement": "GET /api/v2/readingLists/{list_id}/cblCandidates",
-      "rollout_status": "slice-open",
-      "notes": "AIP-132 bounded owned collection is owned by #5713, not the #4844 adoption-commit/overlap-decision family; do not fold candidate discovery into the export route."
+      "rollout_status": "retired-tombstone",
+      "notes": "#5713: retired the v1 candidate read; the canonical AIP-132 bounded owned collection lives at GET /api/v2/readingLists/{list_id}/cblCandidates. The v1 path is retained only as an explicit 404 tombstone."
     },
     "GET /api/v2/roll/bootstrap": {
       "owner_issue": 4299,

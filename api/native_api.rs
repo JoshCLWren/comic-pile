@@ -627,24 +627,23 @@ mod tests {
 
     #[tokio::test]
     async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
-        // Regression for #5484: this Vercel entry registers the source-detail,
-        // list-candidates and adoption-commit paths in addition to the
+        // Regression for #5484: this Vercel entry registers the source-detail
+        // and adoption-commit paths in addition to the
         // discover/browse/folders/adoption-preview siblings. Unregistered paths
         // fall through to native_not_found's "Unable to load this CBL source" /
-        // 404 on source detail, list candidates and adoption commit. An
-        // authenticated-rust path must reach the dispatched handler's 401/503
-        // (no DB state here), never the Rust JSON 404 fallback.
+        // 404 on source detail and adoption commit. An authenticated-rust path
+        // must reach the dispatched handler's 401/503 (no DB state here), never
+        // the Rust JSON 404 fallback. The #5713 comparison and candidate
+        // operations are v2-only; their retired v1 paths are pinned to 404
+        // elsewhere.
         let cases = [
             ("GET", "/api/v1/issue-identity/cbl-sources/26"),
             (
                 "GET",
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
             ),
-            ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
-            (
-                "GET",
-                "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
-            ),
+            ("POST", "/api/v2/cblSources:compare"),
+            ("GET", "/api/v2/readingLists/26/cblCandidates"),
             ("POST", "/api/v1/issue-identity/cbl/26/adoption-plan"),
             ("POST", "/api/v2/reading-lists/26/adoption-commits"),
             (
@@ -804,6 +803,12 @@ mod tests {
             ("POST", "/api/v1/threads/21/exclude"),
             ("POST", "/api/v1/threads/21/restore"),
             ("POST", "/api/v1/threads/reactivate"),
+            // #5713: comparison and candidate discovery are v2-only.
+            ("POST", "/api/v1/issue-identity/cbl-sources/compare"),
+            (
+                "GET",
+                "/api/v1/issue-identity/reading-lists/26/cbl-candidates",
+            ),
             ("GET", "/api/v1/metrics"),
         ];
         for (method, uri) in retired {
