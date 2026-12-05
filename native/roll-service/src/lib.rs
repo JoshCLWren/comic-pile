@@ -92,6 +92,11 @@ pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod taste_discoveries;
+/// Test scaffolding shared by unit and integration tests.
+///
+/// Not `#[cfg(test)]` because integration tests link the library without that
+/// cfg. Nothing here runs unless a test calls it.
+pub mod test_support;
 pub mod thread_issues;
 pub mod thread_lifecycle;
 pub mod thread_ordering;
@@ -101,11 +106,6 @@ pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
-/// Test scaffolding shared by unit and integration tests.
-///
-/// Not `#[cfg(test)]` because integration tests link the library without that
-/// cfg. Nothing here runs unless a test calls it.
-pub mod test_support;
 
 use axum::{
     extract::{Request, State},
