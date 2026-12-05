@@ -43,12 +43,14 @@ describe('buildManualPickerOptions (#3704)', () => {
     })
     expect(result.activeOptions).toEqual([{
       id: 1,
+      kind: 'manual-series',
       label: 'Saga',
       threadTitle: 'Saga',
       coverImageUrl: 'https://example.test/saga.jpg',
     }])
     expect(result.snoozedOptions).toEqual([{
       id: 2,
+      kind: 'manual-series',
       label: 'Hellboy',
       threadTitle: 'Hellboy',
       coverImageUrl: 'https://example.test/hellboy.jpg',
@@ -64,7 +66,7 @@ describe('buildManualPickerOptions (#3704)', () => {
     })
 
     expect(result.activeOptions).toEqual([
-      { id: 1, label: 'Daredevil' },
+      { id: 1, kind: 'manual-series', label: 'Daredevil' },
     ])
     expect(result.snoozedOptions).toEqual([])
   })
@@ -260,7 +262,7 @@ describe('buildManualPickerOptions (#3704)', () => {
     // The duplicate is dropped before label counting, so the single remaining
     // row is unique again and keeps its quiet label.
     expect(result.activeOptions).toEqual([
-      { id: 51, label: 'Saga' },
+      { id: 51, kind: 'manual-series', label: 'Saga' },
     ])
     expect(result.snoozedOptions).toEqual([])
   })
@@ -271,7 +273,7 @@ describe('buildManualPickerOptions (#3704)', () => {
       snoozedThreads: [thread({ id: 61, title: 'Held Active' })],
     })
 
-    expect(result.activeOptions).toEqual([{ id: 61, label: 'Held Active' }])
+    expect(result.activeOptions).toEqual([{ id: 61, kind: 'manual-series', label: 'Held Active' }])
     expect(result.snoozedOptions).toEqual([])
   })
 

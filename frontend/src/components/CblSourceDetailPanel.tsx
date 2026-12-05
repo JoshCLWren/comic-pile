@@ -162,9 +162,18 @@ export function CblSourceDetailPanel({
             <span className="font-semibold text-[var(--theme-text-primary)]">
               {entry.series_name} #{entry.issue_number}
             </span>
-            <span className="font-mono text-[var(--theme-text-dim)]">
-              {entry.comicvine_issue_id}
-            </span>
+            {entry.comicvine_issue_id ? (
+              <span className="font-mono text-[var(--theme-text-dim)]">
+                {entry.comicvine_issue_id}
+              </span>
+            ) : (
+              <span
+                className="text-[var(--theme-text-dim)]"
+                data-testid="cbl-source-entry-source-only"
+              >
+                Source-only position · no Comic Vine ID
+              </span>
+            )}
             {entry.comicvine_volume_id && (
               <span className="font-mono text-[var(--theme-text-dim)]">
                 vol {entry.comicvine_volume_id}

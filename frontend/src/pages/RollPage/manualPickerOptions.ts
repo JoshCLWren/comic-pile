@@ -25,6 +25,11 @@ export interface ManualPickerThread {
 export interface ManualPickerOption {
   /** Thread id, used as the option value so the submit target is exact. */
   id: number
+  /**
+   * Manual choices are series-level. They are never a canonical owned issue
+   * and never reuse the random-roll offer lifecycle (issue #5905).
+   */
+  kind: 'manual-series'
   /** Full accessible label; disambiguated when base labels collide. */
   label: string
   threadTitle?: string
@@ -251,7 +256,7 @@ export function buildManualPickerOptions(params: {
   resolveResidualCollisions(rows, duplicateNormalizedTitles)
 
   const toOption = (row: PickerRow): ManualPickerOption => {
-    const option: ManualPickerOption = { id: row.thread.id, label: row.label }
+    const option: ManualPickerOption = { id: row.thread.id, kind: 'manual-series', label: row.label }
     if (row.thread.series_cover_image_url) {
       option.threadTitle = row.thread.title
       option.coverImageUrl = row.thread.series_cover_image_url

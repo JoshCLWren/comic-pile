@@ -3,6 +3,8 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 
 export interface ManualPickerSearchOption {
   id: number
+  /** Manual choices are series-level (see `manualPickerOptions`). */
+  kind?: 'manual-series'
   label: string
   threadTitle?: string
   coverImageUrl?: string | null
@@ -144,6 +146,7 @@ export function ManualPickerSearch({
               : undefined
           }
           aria-label="Series"
+          aria-description="Manual series choice. Opens the direct read flow without a random roll or pending die."
           value={query}
           placeholder={placeholder}
           disabled={disabled || pending}
@@ -170,7 +173,7 @@ export function ManualPickerSearch({
 
       {selectedOption && !query && (
         <p className="text-xs text-[var(--theme-text-muted)]" data-testid="manual-picker-selection">
-          Selected: {selectedOption.label}
+          Selected: {selectedOption.label} · Manual series choice
         </p>
       )}
 
@@ -203,6 +206,7 @@ export function ManualPickerSearch({
                 aria-label={option.label}
                 data-testid="manual-picker-option"
                 data-thread-id={option.id}
+                data-choice-kind={option.kind ?? 'manual-series'}
                 aria-selected={index === highlighted}
                 className={`cursor-pointer px-3 py-2 text-sm ${
                   index === highlighted

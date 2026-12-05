@@ -8,6 +8,7 @@ import {
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
 } from '../../components/snoozeAvailability'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
+import { canonicalIssueId } from '../../utils/canonicalIssueId'
 import type { RollBootstrapResponse, RollBootstrapThread } from '../../types/rollBootstrap'
 import type { RollResponse } from '../../types'
 import type { RollUnsnoozeResponse } from '../../services/apiTypes'
@@ -151,9 +152,11 @@ export function useRollActions({
           // Explicit Read Now never enters the automatic Roll offer lifecycle.
           // Resolve the exact owned issue in the shared card and write only on Save.
           // When inspection resolved an exact issue id, carry it into the reader so
-          // the handoff cannot drift to a different next-unread issue.
-          if (inspectedIssueId != null && selectedThread != null) {
-            setSelectedThread({ ...selectedThread, issue_id: inspectedIssueId })
+          // the handoff cannot drift to a different next-unread issue. A malformed
+          // inspected id is not an owned issue and must not overwrite the selection.
+          const ownedInspectedIssueId = canonicalIssueId(inspectedIssueId)
+          if (ownedInspectedIssueId != null && selectedThread != null) {
+            setSelectedThread({ ...selectedThread, issue_id: ownedInspectedIssueId })
           }
           state.setIsDirectReadOpen(true)
           break
