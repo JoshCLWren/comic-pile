@@ -204,6 +204,7 @@ fn order_expression(sort: &str, blocked: &str) -> String {
     match sort {
         "title" => "t.title, t.id".to_string(),
         "created" => "t.created_at DESC, t.id DESC".to_string(),
+        "stale" => "t.last_activity_at ASC NULLS FIRST, t.id ASC".to_string(),
         _ => format!("({blocked}), t.queue_position, t.id"),
     }
 }
@@ -333,7 +334,7 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
         .get("values")
         .and_then(Value::as_array)
         .ok_or_else(invalid)?;
-    if !matches!(cursor_sort, "position" | "title" | "created") {
+    if !matches!(cursor_sort, "position" | "title" | "created" | "stale") {
         return Err(bad_request("Invalid Queue page token sort"));
     }
     let values: Option<Vec<String>> = raw_values
@@ -343,10 +344,12 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
     let values = values.ok_or_else(|| bad_request("Invalid Queue page token values"))?;
     let expected = match cursor_sort {
         "position" => 3,
+        "stale" => 3,
         _ => 2,
     };
     if values.len() != expected
         || (cursor_sort == "position" && !matches!(values[0].as_str(), "0" | "1"))
+        || (cursor_sort == "stale" && !matches!(values[0].as_str(), "0" | "1"))
     {
         return Err(bad_request("Invalid Queue page token values"));
     }
