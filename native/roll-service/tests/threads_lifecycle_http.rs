@@ -2801,9 +2801,12 @@ async fn v2_threads_list_supports_stale_collection_with_keyset_cursor_and_canoni
     let prerequisite_issues = track(&ctx, prerequisite, &["unread"]).await;
     let blocked_issues = track(&ctx, blocked, &["unread"]).await;
     let pool = ctx.state.pool.get().await.unwrap();
-    pool.execute("UPDATE threads SET last_activity_at = NOW() WHERE id = $1", &[&prerequisite])
-        .await
-        .unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() WHERE id = $1",
+        &[&prerequisite],
+    )
+    .await
+    .unwrap();
     for (id, days) in [(old, 40i32), (older, 90), (blocked, 90)] {
         pool.execute(
             "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
@@ -2827,12 +2830,21 @@ async fn v2_threads_list_supports_stale_collection_with_keyset_cursor_and_canoni
     .await
     .unwrap();
     // Prove stored flag is not the authority.
-    pool.execute("UPDATE threads SET is_blocked = false WHERE id = $1", &[&blocked])
-        .await
-        .unwrap();
+    pool.execute(
+        "UPDATE threads SET is_blocked = false WHERE id = $1",
+        &[&blocked],
+    )
+    .await
+    .unwrap();
     drop(pool);
 
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=stale&days=30&page_size=1", None).await;
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=30&page_size=1",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["threads"].as_array().unwrap().len(), 1);
     assert_eq!(body["threads"][0]["id"], never);
@@ -2887,24 +2899,60 @@ async fn v2_threads_list_supports_completed_and_excluded_collections_with_order_
     drop(pool);
 
     // completed collection (order_by alias)
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=completed&order_by=title&page_size=10", None).await;
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=completed&order_by=title&page_size=10",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(ids, vec![completed as i64]);
     assert_eq!(body["threads"][0]["status"], "completed");
 
     // excluded collection uses authoritative queue exclusion semantics (group provenance)
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=excluded&sort=created&page_size=10", None).await;
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=excluded&sort=created&page_size=10",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(ids, vec![excluded as i64]);
     assert_eq!(body["threads"][0]["queue_exclusion_group"]["id"], group_id);
-    assert_eq!(body["threads"][0]["queue_exclusion_group"]["source_name"], "Manual");
+    assert_eq!(
+        body["threads"][0]["queue_exclusion_group"]["source_name"],
+        "Manual"
+    );
     assert_eq!(body["threads"][0]["is_blocked"], false);
 
     // active default still works
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=active&order_by=position&page_size=10", None).await;
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=active&order_by=position&page_size=10",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
     assert_eq!(ids, vec![active as i64]);
 }

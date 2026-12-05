@@ -369,7 +369,9 @@ fn decode_cursor(token: &str, sort: &str, search: &str) -> Result<QueueCursor, A
 fn resolve_sort(sort: Option<&str>, order_by: Option<&str>) -> Result<String, ApiError> {
     let chosen = match (sort, order_by) {
         (Some(s), Some(o)) if s != o => {
-            return Err(bad_request("sort and order_by must match when both are provided"));
+            return Err(bad_request(
+                "sort and order_by must match when both are provided",
+            ));
         }
         (Some(s), _) => s,
         (None, Some(o)) => o,
@@ -384,7 +386,9 @@ fn resolve_sort(sort: Option<&str>, order_by: Option<&str>) -> Result<String, Ap
 fn normalize_collection(collection: Option<&str>) -> Result<&str, ApiError> {
     match collection.unwrap_or("active") {
         "active" | "completed" | "excluded" | "stale" => Ok(collection.unwrap_or("active")),
-        _ => Err(bad_request("collection must be one of: active, completed, excluded, stale")),
+        _ => Err(bad_request(
+            "collection must be one of: active, completed, excluded, stale",
+        )),
     }
 }
 
@@ -413,18 +417,58 @@ pub async fn list_threads(
     }
 
     match collection {
-        "active" => list_active_page(&state, &claims, &search, &sort, page_size, query.page_token.as_deref()).await,
-        "completed" => list_completed_page(&state, &claims, &search, &sort, page_size, query.page_token.as_deref()).await,
+        "active" => {
+            list_active_page(
+                &state,
+                &claims,
+                &search,
+                &sort,
+                page_size,
+                query.page_token.as_deref(),
+            )
+            .await
+        }
+        "completed" => {
+            list_completed_page(
+                &state,
+                &claims,
+                &search,
+                &sort,
+                page_size,
+                query.page_token.as_deref(),
+            )
+            .await
+        }
         "excluded" => {
             // Excluded collection is enumerated through authoritative queue
             // exclusion resource semantics (status='excluded' rows plus their
             // queue_exclusion_group provenance). This is not a plain active-queue
             // filter: excluded rows are not queue members, do not participate in
             // active ordering/blocking, and may carry bulk-exclusion provenance.
-            list_excluded_page(&state, &claims, raw_search, &sort, page_size, query.page_token.as_deref()).await
+            list_excluded_page(
+                &state,
+                &claims,
+                raw_search,
+                &sort,
+                page_size,
+                query.page_token.as_deref(),
+            )
+            .await
         }
-        "stale" => list_stale_page(&state, &claims, &search, page_size, query.page_token.as_deref(), days).await,
-        _ => Err(bad_request("collection must be one of: active, completed, excluded, stale")),
+        "stale" => {
+            list_stale_page(
+                &state,
+                &claims,
+                &search,
+                page_size,
+                query.page_token.as_deref(),
+                days,
+            )
+            .await
+        }
+        _ => Err(bad_request(
+            "collection must be one of: active, completed, excluded, stale",
+        )),
     }
 }
 
@@ -515,7 +559,11 @@ async fn list_completed_page(
     page_size: i64,
     page_token: Option<&str>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
-    let sort = if requested_sort == "position" { "created" } else { requested_sort };
+    let sort = if requested_sort == "position" {
+        "created"
+    } else {
+        requested_sort
+    };
     let cursor = page_token
         .filter(|token| !token.is_empty())
         .map(|token| decode_cursor(token, sort, search))
@@ -736,12 +784,17 @@ fn stale_cursor_clause(cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
     // values: [has_activity("0"|"1"), activity_ts, id]
     let has_activity = cursor.values.get(0).map(|v| v == "1").unwrap_or(false);
     let ts = cursor.values.get(1).cloned().unwrap_or_default();
-    let id: i32 = cursor.values.get(2).and_then(|v| v.parse().ok()).unwrap_or(0);
+    let id: i32 = cursor
+        .values
+        .get(2)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     if has_activity {
         // after a non-null activity row: rows with later activity, or same activity and larger id
         (
             "AND (t.last_activity_at > ($8::text)::timestamptz \
-               OR (t.last_activity_at = ($8::text)::timestamptz AND t.id > $9::int))".to_string(),
+               OR (t.last_activity_at = ($8::text)::timestamptz AND t.id > $9::int))"
+                .to_string(),
             vec![Param::Text(ts), Param::Int(id)],
         )
     } else {
@@ -778,7 +831,8 @@ async fn list_stale_page(
     let (cursor_sql, cursor_bindings) = stale_cursor_clause(cursor.as_ref());
     let blocked = blocked_order_expr("$7");
     let order = "t.last_activity_at ASC NULLS FIRST, t.id ASC";
-    let days_i32 = i32::try_from(days).map_err(|_| unprocessable("days must be between 0 and 36500"))?;
+    let days_i32 =
+        i32::try_from(days).map_err(|_| unprocessable("days must be between 0 and 36500"))?;
     let stale_predicate = format!(
         "AND t.id = ANY($7::int[]) AND (t.last_activity_at < NOW() - make_interval(days => {days_i32}::int) OR t.last_activity_at IS NULL)"
     );
@@ -849,7 +903,11 @@ async fn list_stale_page(
             let ts = last
                 .last_activity_at
                 .as_deref()
-                .map(|v| v.strip_suffix('Z').map(|s| format!("{s}+00:00")).unwrap_or_else(|| v.to_string()))
+                .map(|v| {
+                    v.strip_suffix('Z')
+                        .map(|s| format!("{s}+00:00"))
+                        .unwrap_or_else(|| v.to_string())
+                })
                 .unwrap_or_default();
             encode_cursor(&QueueCursor {
                 sort: sort.to_string(),
