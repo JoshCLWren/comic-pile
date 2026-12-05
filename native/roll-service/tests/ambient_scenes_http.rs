@@ -125,27 +125,28 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
 
     let thread_id: i64 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, queue_position, status) VALUES ($1, 'Saga', 1, 'active') RETURNING id::bigint",
+            "INSERT INTO threads (user_id, title, queue_position, status, issues_remaining, total_issues, reading_progress) VALUES ($1, 'Saga', 1, 'active', 2, 2, 'in_progress') RETURNING id::bigint",
             &[&user_id],
         )
         .await
         .unwrap()
         .get(0);
+    let thread_id_i32: i32 = thread_id as i32;
 
     // Two rated, covered issues credited to same headline creator.
     for (n, rating) in [("1", 5.0_f64), ("2", 4.0_f64)] {
         let issue_id: i64 = conn
             .query_one(
                 "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-                 VALUES ($1, $2, 'read', NOW(), 0) RETURNING id::bigint",
-                &[&thread_id, &n],
+                 VALUES ($1::int4, $2, 'read', NOW(), 0) RETURNING id::bigint",
+                &[&thread_id_i32, &n],
             )
             .await
             .unwrap()
             .get(0);
         conn.execute(
             "INSERT INTO events (user_id, type, issue_id, rating, timestamp)
-             VALUES ($1, 'rate', $2, $3, NOW())",
+             VALUES ($1, 'rate', $2::int4, $3, NOW())",
             &[&user_id, &issue_id, &rating],
         )
         .await
@@ -176,8 +177,8 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
     let unread_issue_id: i64 = conn
         .query_one(
             "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-             VALUES ($1, '3', 'unread', NOW(), 2) RETURNING id::bigint",
-            &[&thread_id],
+             VALUES ($1::int4, '3', 'unread', NOW(), 2) RETURNING id::bigint",
+            &[&thread_id_i32],
         )
         .await
         .unwrap()
