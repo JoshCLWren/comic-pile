@@ -59,6 +59,7 @@ REGENERATION_CONTRACT_PATHS: Final = frozenset(
         "docs/API_V1_CANONICAL.md",
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
+        "scripts/check_agent_context.py",
         "tests/test_route_fragment_guard.py",
     }
 )

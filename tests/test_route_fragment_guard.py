@@ -367,6 +367,7 @@ def test_regeneration_scope_allows_derived_census_and_catalogue_artifacts() -> N
         "docs/API_V1_CANONICAL.md",
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
+        "scripts/check_agent_context.py",
         "tests/test_route_fragment_guard.py",
     ]
     assert guard.regenerated_pr_violations(changed, "base", "head") == []
