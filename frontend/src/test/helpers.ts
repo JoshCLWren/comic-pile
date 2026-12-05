@@ -33,8 +33,17 @@ export interface RequestLedger {
    * This is a real-network ledger from browser request events — no request
    * interception or mocking — so it counts exactly what the authenticated page
    * sends against the real (or lane-provisioned) backend.
+   *
+   * `matches` narrows the count by query parameters. The canonical thread list
+   * serves every collection from one path, so the optional predicate keeps a
+   * budget assertion about one collection from also counting its siblings
+   * (#5971).
    */
-  count(method: string, pathPrefix: string): number
+  count(
+    method: string,
+    pathPrefix: string,
+    matches?: (params: URLSearchParams) => boolean,
+  ): number
 }
 
 /**
