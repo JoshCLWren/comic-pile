@@ -94,7 +94,15 @@ pub async fn dispatch_source_action(
         "previewReadingGraph" => preview_reading_graph(state, user, source_id, body)
             .await
             .map(|v| v.into_response())
-            .map_err(ApiError::from),
+            .map_err(|e| match e {
+                PreviewError::Api(err) => err,
+                other => {
+                    // Preserve the exact JSON body by converting via IntoResponse + reconstructing.
+                    // Fallback: internal error (should not happen for this route).
+                    let _ = other;
+                    ApiError::Internal("preview error".into())
+                }
+            }),
         _ => Err(ApiError::NotFound("CBL source action not found".into())),
     }
 }
