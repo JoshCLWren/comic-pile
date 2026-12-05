@@ -45,7 +45,8 @@ pub mod issue_mutation;
 pub mod issue_read;
 pub mod issue_read_state;
 pub mod issue_service;
-pub mod legacy_dependencies; pub mod library_search;
+pub mod legacy_dependencies;
+pub mod library_search;
 pub mod metrics;
 pub mod openapi;
 pub mod option_inputs;
@@ -100,7 +101,6 @@ pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
-
 /// Test scaffolding shared by unit and integration tests.
 ///
 /// Not `#[cfg(test)]` because integration tests link the library without that
