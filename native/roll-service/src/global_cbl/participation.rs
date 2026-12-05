@@ -105,11 +105,11 @@ pub(crate) async fn fill_participation_entries(
 /// Participation lists materialized for a global CBL adoption are not
 /// independently authored. Mutate the global definition or remove the adoption.
 pub(crate) async fn reject_adopted_participation_list(
-    tx: &deadpool_postgres::Transaction<'_>,
+    conn: &impl tokio_postgres::GenericClient,
     user_id: i32,
     list_id: i32,
 ) -> Result<(), ApiError> {
-    let adopted = tx
+    let adopted = conn
         .query_opt(
             "SELECT 1 FROM global_cbl_adoptions WHERE legacy_list_id=$1 AND user_id=$2",
             &[&list_id, &user_id],
