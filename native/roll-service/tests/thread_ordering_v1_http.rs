@@ -13,16 +13,11 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::{router, AppState};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 mod thread_ordering_v1_http_support;
 use thread_ordering_v1_http_support::*;
 
