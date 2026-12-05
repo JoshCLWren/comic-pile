@@ -50,9 +50,9 @@ pub async fn patch_taste_signal_v2(
     let connection = db::checkout(&state).await?;
     let sql = format!(
         "UPDATE taste_signals SET \
-             user_verdict = $1, \
-             verdict_at = CASE WHEN user_verdict IS DISTINCT FROM $1 THEN NOW() ELSE verdict_at END, \
-             updated_at = CASE WHEN user_verdict IS DISTINCT FROM $1 THEN NOW() ELSE updated_at END \
+             user_verdict = $1::varchar, \
+             verdict_at = CASE WHEN user_verdict IS DISTINCT FROM $1::varchar THEN NOW() ELSE verdict_at END, \
+             updated_at = CASE WHEN user_verdict IS DISTINCT FROM $1::varchar THEN NOW() ELSE updated_at END \
          WHERE id = $2 AND user_id = $3 \
          RETURNING {}",
         taste_signal_columns()
@@ -60,10 +60,7 @@ pub async fn patch_taste_signal_v2(
     let row = connection
         .query_opt(&sql, &[&verdict, &signal_id, &user.id()])
         .await
-        .map_err(|error| {
-            eprintln!("taste patch SQL error: {error:?}");
-            db::query_error(error)
-        })?;
+        .map_err(db::query_error)?;
     let row = row.ok_or_else(|| ApiError::NotFound("Taste signal not found".to_string()))?;
     TASTE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     Ok(Json(taste_signal_from_row(&row)))
