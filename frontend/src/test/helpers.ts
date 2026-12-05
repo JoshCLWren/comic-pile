@@ -36,20 +36,11 @@ export interface RequestLedger {
    */
   count(method: string, pathPrefix: string): number
   /**
-   * Number of observed requests for one exact method + pathname + query.
-   *
-   * The query is the sorted `key=value&...` form the ledger records, so
-   * collections that share one path (for example the v2 thread list filtered
-   * reads, #5971) can be counted apart.
+   * Number of observed requests for one exact method + pathname + query, in
+   * the ledger's sorted `key=value&...` form. Collections that share one path
+   * (the v2 thread list filtered reads, #5971) are counted apart by query.
    */
   countQuery(method: string, pathname: string, query: string): number
-}
-
-/** Sorted `key=value&...` rendering of one URL's search parameters. */
-function sortedQuery(url: URL): string {
-  return [...url.searchParams.entries()]
-    .map(([key, value]) => `${key}=${value}`)
-    .join('&')
 }
 
 /**
@@ -71,11 +62,8 @@ export function startRequestLedger(page: Page): RequestLedger {
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return
       const key = `${request.method()} ${url.pathname}`
       counts.set(key, (counts.get(key) ?? 0) + 1)
-      const query = sortedQuery(url)
-      if (query) {
-        const queryKey = `${key}?${query}`
-        queryCounts.set(queryKey, (queryCounts.get(queryKey) ?? 0) + 1)
-      }
+      const query = [...url.searchParams].map(([k, v]) => `${k}=${v}`).sort().join('&')
+      if (query) queryCounts.set(`${key}?${query}`, (queryCounts.get(`${key}?${query}`) ?? 0) + 1)
     } catch {
       // Malformed/opaque URLs are not budget candidates.
     }

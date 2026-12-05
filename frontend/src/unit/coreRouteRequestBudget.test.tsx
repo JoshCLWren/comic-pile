@@ -156,18 +156,16 @@ function countRequests(calls: RecordedCall[], method: string, url: string): numb
 }
 
 /**
- * HTTP count for one `GET /v2/threads` collection read.
- *
- * The completed, excluded and active collections share the v2 path (#5971), so
- * the `collection` query parameter is what tells the reads apart.
+ * HTTP count for one `GET /v2/threads` collection read: the completed,
+ * excluded and active collections share the v2 path (#5971), so the
+ * `collection` query parameter is what tells the reads apart.
  */
-function countThreadCollection(calls: RecordedCall[], collection?: string): number {
-  const wanted = collection ?? 'active'
+function countThreadCollection(calls: RecordedCall[], collection = 'active'): number {
   return calls.filter(
     (call) =>
       call.method === 'GET' &&
       call.url === '/v2/threads' &&
-      (call.params?.collection ?? 'active') === wanted,
+      (call.params?.collection ?? 'active') === collection,
   ).length
 }
 
