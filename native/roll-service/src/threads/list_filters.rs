@@ -8,8 +8,9 @@
 //! * `completed` and `excluded` reuse the bounded page/token contract and the
 //!   same owner-scoped projection as the active Queue.
 //! * `stale` uses its own stable `(last_activity_at, id)` keyset cursor and the
-//!   canonical Option E eligibility projection. Stored `threads.is_blocked`
-//!   is never consulted.
+//!   canonical eligibility projection. Stored `threads.is_blocked` is never
+//!   consulted: a thread is stale only when the evaluator reports no blocker,
+//!   matching the retained v1 read (`canonical_available_ids`).
 //! * `excluded` enumerates the authoritative queue-exclusion state: a thread
 //!   is excluded only when the exclusion resource moved it off the queue
 //!   (`status = 'excluded'`). A plain `status != 'active'` filter is different
@@ -20,11 +21,11 @@
 
 use super::{
     attach_queue_exclusion_groups, bad_request, blocked_order_expr, decode_cursor, encode_cursor,
-    normalize_search, query_page, unprocessable, validate_auth, PagePayload, Param, QueueCursor,
-    ReadingProjection, ThreadListQuery, ThreadListResponse, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE,
-    PAGE_STATEMENTS_ISSUED, THREADS_SQL_PREFIX,
+    iso_timestamp, normalize_search, query_page, unprocessable, validate_auth, PagePayload, Param,
+    QueueCursor, ReadingProjection, ThreadListQuery, ThreadListResponse, DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE, PAGE_STATEMENTS_ISSUED, THREADS_SQL_PREFIX,
 };
-use crate::{auth::VerifiedAccessClaims, db, option_inputs, ApiError, AppState};
+use crate::{auth::VerifiedAccessClaims, db, option_inputs, reading_eligibility, ApiError, AppState};
 use axum::Json;
 use std::sync::atomic::Ordering;
 
@@ -51,7 +52,12 @@ pub(super) fn parse_collection(
             return Err(bad_request("collection and filter must agree"));
         }
     }
-    match collection.or(filter).unwrap_or("active").to_ascii_lowercase().as_str() {
+    match collection
+        .or(filter)
+        .unwrap_or("active")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "active" => Ok(ThreadCollection::Active),
         "completed" => Ok(ThreadCollection::Completed),
         "stale" => Ok(ThreadCollection::Stale),
@@ -203,6 +209,8 @@ fn stale_cursor_clause(cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
     };
     let last_activity = cursor.values[0].clone();
     let id: i32 = cursor.values[1].parse().unwrap_or(0);
+    // `$9` is the always-true guard the other cursors use so the placeholder
+    // numbering stays stable whether or not the cursor row had a timestamp.
     let sql = if last_activity.is_empty() {
         "AND (NOT $9::boolean OR ((t.last_activity_at IS NULL AND t.id > $11::int) \
          OR t.last_activity_at IS NOT NULL))"
@@ -219,52 +227,33 @@ fn stale_cursor_clause(cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
     )
 }
 
-/// Reuse the active Queue projection with the stale membership predicate.
-#[allow(clippy::too_many_arguments)]
+/// Reuse the shared page projection with the stale membership predicate.
 fn stale_sql(cursor_sql: &str, blocked: &str) -> String {
     let stale = "t.id = ANY($7::int[]) \
                  AND (t.last_activity_at < NOW() - make_interval(days => $8::int) \
                       OR t.last_activity_at IS NULL)";
     let page_predicate = format!("AND {stale}");
     let active_where = "t.status = 'active' AND t.queue_position >= 1".to_string();
-    let filtered_where = format!(
-        "t.status = 'active' AND t.queue_position >= 1 AND {stale} \
-         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')"
-    );
-    let order = "t.last_activity_at ASC NULLS FIRST, t.id";
-    THREADS_SQL_PREFIX
-        .replace("{status}", "active")
-        .replace(
-            "{cover}",
-            &crate::issue_cover::cover_sql("ei.metadata_json"),
-        )
-        .replace("{order}", order)
-        .replace("{cursor}", cursor_sql)
-        .replace("{blocked}", blocked)
-        .replace("{queue_membership}", "AND t.queue_position >= 1")
-        .replace("{page_predicate}", &page_predicate)
-        .replace("{active_count_where}", &active_where)
-        .replace("{filtered_count_where}", &filtered_where)
-        .replace(
-            "{activity_timestamp}",
-            &super::iso_timestamp("p.last_activity_at"),
-        )
-        .replace(
-            "{created_timestamp}",
-            &super::iso_timestamp("p.created_at"),
-        )
-        .replace(
-            "{tag_created_timestamp}",
-            &super::iso_timestamp("tg.created_at"),
-        )
-        .replace(
-            "{tag_updated_timestamp}",
-            &super::iso_timestamp("tg.updated_at"),
-        )
+    let filtered_where =
+        format!("t.status = 'active' AND {stale} AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')");
+    assemble_threads_sql(
+        "active",
+        "t.last_activity_at ASC NULLS FIRST, t.id",
+        cursor_sql,
+        blocked,
+        // The display rank stays the canonical active-queue ordinal; a stale
+        // active thread that holds no queue slot is listed with position 0.
+        "AND t.queue_position >= 1",
+        "",
+        &page_predicate,
+        &active_where,
+        &filtered_where,
+        "COALESCE(p.display_position, p.queue_position)",
+    )
 }
 
-/// Read one stale page with stable keyset pagination and authoritative
-/// eligibility.
+/// Read one stale page with stable keyset pagination and the canonical
+/// eligibility projection.
 async fn list_stale_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
@@ -283,9 +272,16 @@ async fn list_stale_page(
     let search = checked_search(query.search.as_deref())?;
     let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
-    let projection = ReadingProjection::build(&validated)?;
-    let mut candidates: Vec<i32> = projection.candidates.iter().copied().collect();
+    // Staleness is not an offer: threads without a next unread issue are still
+    // stale candidates. Only authentic graph blockers remove a thread, exactly
+    // like the retained v1 read, and stored `is_blocked` never participates.
+    let mut candidates: Vec<i32> = reading_eligibility::evaluate(&validated)?
+        .into_iter()
+        .filter(|(_, state)| state.blockers.is_empty())
+        .map(|(id, _)| id)
+        .collect();
     candidates.sort_unstable();
+    let projection = ReadingProjection::build(&validated)?;
 
     let cursor_sort = format!("stale:{days}");
     let cursor = query
@@ -322,10 +318,16 @@ async fn list_stale_page(
         None
     };
     let reasons = projection.reasons(&list_names);
-    let threads = rows
+    let mut threads = rows
         .into_iter()
         .map(|row| row.into_item(Some(&projection), Some(&reasons)))
         .collect::<Result<Vec<_>, ApiError>>()?;
+    // Every returned row passed `blockers.is_empty()`, so the stale view never
+    // reports a stored flag or a gate as a blocker.
+    for thread in &mut threads {
+        thread.is_blocked = false;
+        thread.blocking_reasons.clear();
+    }
     Ok(Json(ThreadListResponse {
         threads,
         next_page_token,
@@ -413,6 +415,39 @@ pub(super) fn build_threads_sql(
     } else {
         format!("{status_clause} AND t.queue_position >= 1 AND {search}")
     };
+    assemble_threads_sql(
+        status,
+        order,
+        cursor_sql,
+        blocked,
+        queue_membership_clause(status),
+        queue_membership_clause(status),
+        "",
+        &active_where,
+        &filtered_where,
+        "p.display_position",
+    )
+}
+
+/// Render the one statement every collection read executes.
+///
+/// The active Queue, the completed/excluded status pages and the stale cursor
+/// page share the same bounded page, health, tag and cover projection. Callers
+/// pass only the membership, predicate, totals and display-position fragments,
+/// so a page can never disagree with a count computed by a sibling branch.
+#[allow(clippy::too_many_arguments)]
+fn assemble_threads_sql(
+    status: &str,
+    order: &str,
+    cursor_sql: &str,
+    blocked: &str,
+    ranked_membership: &str,
+    page_membership: &str,
+    page_predicate: &str,
+    active_count_where: &str,
+    filtered_count_where: &str,
+    queue_position_expr: &str,
+) -> String {
     THREADS_SQL_PREFIX
         .replace("{status}", status)
         .replace(
@@ -422,26 +457,18 @@ pub(super) fn build_threads_sql(
         .replace("{order}", order)
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
-        .replace("{queue_membership}", queue_membership_clause(status))
-        .replace("{page_predicate}", "")
-        .replace("{active_count_where}", &active_where)
-        .replace("{filtered_count_where}", &filtered_where)
-        .replace(
-            "{activity_timestamp}",
-            &super::iso_timestamp("p.last_activity_at"),
-        )
-        .replace(
-            "{created_timestamp}",
-            &super::iso_timestamp("p.created_at"),
-        )
-        .replace(
-            "{tag_created_timestamp}",
-            &super::iso_timestamp("tg.created_at"),
-        )
-        .replace(
-            "{tag_updated_timestamp}",
-            &super::iso_timestamp("tg.updated_at"),
-        )
+        .replace("{ranked_membership}", ranked_membership)
+        .replace("{page_membership}", page_membership)
+        .replace("{page_predicate}", page_predicate)
+        .replace("{queue_position_expr}", queue_position_expr)
+        .replace("{active_count_where}", active_count_where)
+        .replace("{filtered_count_where}", filtered_count_where)
+        .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
+        .replace("{created_timestamp}", &iso_timestamp("p.created_at"))
+        .replace("{tag_created_timestamp}", &iso_timestamp("tg.created_at"))
+        .replace("{tag_updated_timestamp}", &iso_timestamp("tg.updated_at"))
+        // `{status}` appears twice (ranked + page); replace every occurrence.
+        .replace("{status}", status)
 }
 
 fn queue_membership_clause(status: &str) -> &'static str {
