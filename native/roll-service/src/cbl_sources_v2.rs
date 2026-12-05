@@ -105,7 +105,6 @@ pub struct ListCblOccurrencesQuery {
     pub limit: Option<String>,
 }
 
-
 /// `GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.
 pub async fn list_cbl_sources(
     _user: AuthenticatedUser,

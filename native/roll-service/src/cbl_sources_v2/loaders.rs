@@ -3,13 +3,13 @@
 //! Ownership-free: only shared catalog tables are read, never reader-owned
 //! lists, so no private list can leak through either response.
 
+use super::filter::{encode_cursor, order_by_sql, SourceFilter, SourcePageCursor};
 use crate::{cbl_catalog, db, issue_identity, ApiError};
 use issue_identity::DbExec;
 use issue_identity::{
     public_cbl_repository, public_cbl_source_path, public_cbl_source_ref, CblComicvineOccurrence,
     CblComicvineOccurrencePage, CblSourceEntryDetail, CblSourceListDetail,
 };
-use super::filter::{encode_cursor, order_by_sql, SourceFilter, SourcePageCursor};
 
 /// Load one active shared source list and one bounded page of its ordered
 /// occurrences. Shared by the retained v1 path and the canonical v2 Get (#5712).
