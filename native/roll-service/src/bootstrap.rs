@@ -243,54 +243,6 @@ fn identity_state(confirmed: i64, candidate: i64) -> &'static str {
     }
 }
 
-/// Mirror Python extract_cover_source: trim strings and skip absent, null,
-/// non-string and empty values before falling back through stored image sizes.
-/// URL validation remains separate, so an invalid nonempty source does not
-/// silently select different artwork from a lower-priority field.
-fn extract_cover_source(metadata: &Value) -> Option<&str> {
-    fn nonempty(value: &Value) -> Option<&str> {
-        value.as_str().map(str::trim).filter(|s| !s.is_empty())
-    }
-    let image_keys = [
-        "original_url",
-        "super_url",
-        "screen_large_url",
-        "medium_url",
-        "screen_url",
-        "small_url",
-        "thumb_url",
-        "tiny_url",
-        "icon_url",
-    ];
-    ["image_url", "primary_image"]
-        .iter()
-        .filter_map(|key| metadata.get(key))
-        .find_map(nonempty)
-        .or_else(|| {
-            let image = metadata.get("image")?;
-            image_keys
-                .iter()
-                .filter_map(|key| image.get(key))
-                .find_map(nonempty)
-        })
-        .or_else(|| {
-            let raw = metadata.get("raw_provider_payload")?;
-            let raw_image = raw.get("image");
-            raw_image
-                .and_then(|image| {
-                    image_keys
-                        .iter()
-                        .filter_map(|key| image.get(key))
-                        .find_map(nonempty)
-                })
-                .or_else(|| {
-                    ["image_url", "primary_image"]
-                        .iter()
-                        .filter_map(|key| raw.get(key))
-                        .find_map(nonempty)
-                })
-        })
-}
 
 fn candidate_item(row: &tokio_postgres::Row) -> Result<(i32, BootstrapRollableItem), ApiError> {
     let thread_id: i32 = row.try_get(0).map_err(db::query_error)?;
