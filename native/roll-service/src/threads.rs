@@ -36,6 +36,10 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+mod collections;
+pub(crate) use collections::list_excluded_page;
+use collections::{list_active_page, list_completed_page, normalize_collection, resolve_sort};
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
@@ -557,82 +561,6 @@ pub async fn list_completed_threads(
         query.page_token.as_deref(),
     )
     .await
-}
-
-/// Read one validated page of the authenticated reader's excluded threads.
-///
-/// Excluded uses authoritative queue exclusion semantics (`status='excluded'` rows
-/// plus `queue_exclusion_group` provenance), not a plain active-queue filter:
-/// excluded rows are not queue members and hold no live queue ordinal.
-pub(crate) async fn list_excluded_page(
-    state: &AppState,
-    claims: &VerifiedAccessClaims,
-    raw_search: Option<&str>,
-    requested_sort: &str,
-    page_size: i64,
-    page_token: Option<&str>,
-) -> Result<Json<ThreadListResponse>, ApiError> {
-    let search = normalize_search(raw_search);
-    list_simple_page(
-        state,
-        claims,
-        &search,
-        requested_sort,
-        page_size,
-        page_token,
-        "excluded",
-    )
-    .await
-}
-
-/// Attach bulk exclusion provenance to excluded thread list items in one query.
-async fn attach_queue_exclusion_groups(
-    state: &AppState,
-    claims: &VerifiedAccessClaims,
-    threads: &mut [ThreadListItem],
-) -> Result<(), ApiError> {
-    if threads.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<i32> = threads.iter().map(|thread| thread.id).collect();
-    let connection = db::checkout(state).await?;
-    let user_id: i32 = connection
-        .query_one(
-            "SELECT id FROM users WHERE username = $1",
-            &[&claims.username()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let rows = connection
-        .query(
-            "SELECT t.id, g.id, g.source_kind, g.source_id, g.source_name \
-             FROM threads t \
-             JOIN queue_exclusion_groups g ON g.id = t.queue_exclusion_group_id \
-             WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded'",
-            &[&user_id, &ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    drop(connection);
-    let mut groups = std::collections::HashMap::with_capacity(rows.len());
-    for row in rows {
-        groups.insert(
-            row.get::<_, i32>(0),
-            QueueExclusionGroupRef {
-                id: row.get(1),
-                source_kind: row.get(2),
-                source_id: row.get(3),
-                source_name: row.get(4),
-            },
-        );
-    }
-    for thread in threads {
-        if let Some(group) = groups.remove(&thread.id) {
-            thread.queue_exclusion_group = Some(group);
-        }
-    }
-    Ok(())
 }
 
 fn validate_auth(claims: &VerifiedAccessClaims, auth: &Option<AuthRow>) -> Result<(), ApiError> {

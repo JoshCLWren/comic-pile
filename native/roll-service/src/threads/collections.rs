@@ -14,10 +14,7 @@ use super::*;
 ///
 /// Both names address the same ordering, so supplying two different values is
 /// a contradiction instead of a silent precedence rule.
-pub(super) fn resolve_sort(
-    sort: Option<&str>,
-    order_by: Option<&str>,
-) -> Result<String, ApiError> {
+pub(super) fn resolve_sort(sort: Option<&str>, order_by: Option<&str>) -> Result<String, ApiError> {
     let chosen = match (sort, order_by) {
         (Some(s), Some(o)) if s != o => {
             return Err(bad_request(
