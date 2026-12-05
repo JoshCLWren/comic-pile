@@ -4,7 +4,7 @@
 //! Exclude browser snoozes before taking the first die-sized window (#6029).
 //! Only genuine eligible non-snoozed scarcity leaves faces empty.
 //! Legacy session skips and durable backoff remain outside this pool.
-use crate::reading_constraints::EligibleFrontier;
+use crate::reading_constraints::{EligibleFrontier, OptionInputs, PoolReason};
 use std::collections::HashSet;
 
 /// Maximum number of browser-supplied temporary snoozes one Roll request
@@ -75,6 +75,36 @@ pub(crate) fn browser_snoozes(headers: &axum::http::HeaderMap) -> HashSet<i32> {
         .unwrap_or_default()
 }
 
+/// Classify an empty Roll pool after the reader's optional tag constraint.
+///
+/// A non-empty frontier set reduced to nothing by an active tag constraint is
+/// [`PoolReason::AllFiltered`]; every other reason still comes from
+/// [`pool_reason`] so Queue and Roll stay aligned.
+pub(crate) fn filtered_pool_reason(
+    inputs: &OptionInputs,
+    candidates: &[EligibleFrontier],
+    filtered: &[EligibleFrontier],
+    filters_active: bool,
+) -> PoolReason {
+    if filters_active && !candidates.is_empty() && filtered.is_empty() {
+        return PoolReason::AllFiltered;
+    }
+    crate::reading_constraints::pool_reason(inputs, candidates)
+}
+
+/// The empty-pool error for a Roll evaluation, including the reader-owned tag
+/// filter exhaustion copy.
+pub(crate) fn empty_pool(has_candidates: bool, only_filters: bool) -> crate::ApiError {
+    crate::ApiError::BadRequest(if only_filters {
+        "No eligible comics match your Roll tag filters. Clear or change the filters in Roll."
+            .to_string()
+    } else if has_candidates {
+        "No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow.".to_string()
+    } else {
+        "No eligible comics to roll. Add comics or resolve reading constraints.".to_string()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +115,19 @@ mod tests {
             issue_id: thread_id * 100,
             queue_position: thread_id,
         }
+    }
+
+    #[test]
+    fn exhaustion_is_distinct_from_having_no_eligible_comics_or_filtered_matches() {
+        assert!(empty_pool(true, false)
+            .detail()
+            .starts_with("No other eligible comics remain."));
+        assert!(empty_pool(false, false)
+            .detail()
+            .starts_with("No eligible comics to roll."));
+        assert!(empty_pool(true, true)
+            .detail()
+            .starts_with("No eligible comics match your Roll tag filters."));
     }
 
     #[test]
