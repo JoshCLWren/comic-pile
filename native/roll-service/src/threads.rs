@@ -336,7 +336,10 @@ fn decode_cursor(
     })
 }
 
-/// Read one page of the authenticated reader's active threads.
+/// Read one page of the authenticated reader's threads.
+///
+/// The default collection is the active queue. `collection=completed|excluded|stale`
+/// selects the documented filtered reads. `order_by` is an alias for `sort`.
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -345,10 +348,28 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
-    let sort = query.sort.as_deref().unwrap_or("position");
-    if !matches!(sort, "position" | "title" | "created") {
+    let collection = query.collection.as_deref().unwrap_or("active");
+    if !matches!(collection, "active" | "completed" | "excluded" | "stale") {
+        return Err(bad_request(
+            "collection must be one of: active, completed, excluded, stale",
+        ));
+    }
+
+    let sort_raw = query
+        .sort
+        .as_deref()
+        .or(query.order_by.as_deref())
+        .unwrap_or(if collection == "active" { "position" } else { "created" });
+    if !matches!(sort_raw, "position" | "title" | "created") {
         return Err(bad_request("sort must be one of: position, title, created"));
     }
+    // Position has no meaning off the active queue; read it as created.
+    let sort = if collection != "active" && sort_raw == "position" {
+        "created"
+    } else {
+        sort_raw
+    };
+
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
@@ -358,83 +379,121 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
-    let cursor = query
-        .page_token
-        .as_deref()
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, browse))
-        .transpose()?;
 
-    // Grouping, availability and frontier require the evaluated graph before
-    // the page can be ordered or sliced.
-    let user = crate::auth::authenticate_claims(&state, &claims).await?;
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let projection = ReadingProjection::build(&validated)?;
-    let preauthenticated = Some(user.id());
+    match collection {
+        "completed" => {
+            let cursor = query
+                .page_token
+                .as_deref()
+                .filter(|token| !token.is_empty())
+                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+                .transpose()?;
+            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
+        }
+        "excluded" => {
+            list_excluded_page(
+                &state,
+                &claims,
+                raw_search,
+                sort,
+                page_size,
+                query.page_token.as_deref(),
+            )
+            .await
+        }
+        "stale" => {
+            let days = query.days.unwrap_or(30);
+            if days < 1 {
+                return Err(unprocessable("days must be at least 1"));
+            }
+            let cursor = query
+                .page_token
+                .as_deref()
+                .filter(|token| !token.is_empty())
+                .map(|token| decode_stale_cursor(token, sort, &search, days))
+                .transpose()?;
+            list_stale_page(&state, &claims, &search, sort, page_size, days, cursor.as_ref()).await
+        }
+        _ => {
+            let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
+            let cursor = query
+                .page_token
+                .as_deref()
+                .filter(|token| !token.is_empty())
+                .map(|token| decode_cursor(token, sort, &search, browse))
+                .transpose()?;
 
-    let (_auth, active_count, filtered_count, list_names, rows) = query_page(
-        &state,
-        &claims,
-        preauthenticated,
-        Some(&projection),
-        search.as_str(),
-        sort,
-        page_size,
-        cursor.as_ref(),
-        "active",
-        browse,
-    )
-    .await?;
-    let reasons = projection.reasons(&list_names);
+            // Grouping, availability and frontier require the evaluated graph before
+            // the page can be ordered or sliced.
+            let user = crate::auth::authenticate_claims(&state, &claims).await?;
+            let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+            let projection = ReadingProjection::build(&validated)?;
+            let preauthenticated = Some(user.id());
 
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        #[allow(clippy::expect_used)]
-        let last = rows.last().expect("non-empty page");
-        Some(encode_cursor(&QueueCursor {
-            sort: sort.to_string(),
-            search,
-            browse,
-            values: match sort {
-                "position" => vec![
-                    if !projection.candidates.contains(&last.id) {
-                        "1".into()
-                    } else {
-                        "0".into()
+            let (_auth, active_count, filtered_count, list_names, rows) = query_page(
+                &state,
+                &claims,
+                preauthenticated,
+                Some(&projection),
+                search.as_str(),
+                sort,
+                page_size,
+                cursor.as_ref(),
+                "active",
+                browse,
+            )
+            .await?;
+            let reasons = projection.reasons(&list_names);
+
+            let mut rows = rows;
+            let next_page_token = if rows.len() > page_size as usize {
+                rows.truncate(page_size as usize);
+                #[allow(clippy::expect_used)]
+                let last = rows.last().expect("non-empty page");
+                Some(encode_cursor(&QueueCursor {
+                    sort: sort.to_string(),
+                    search,
+                    browse,
+                    values: match sort {
+                        "position" => vec![
+                            if !projection.candidates.contains(&last.id) {
+                                "1".into()
+                            } else {
+                                "0".into()
+                            },
+                            last.stored_position.to_string(),
+                            last.id.to_string(),
+                        ],
+                        "title" => vec![last.title.clone(), last.id.to_string()],
+                        // Python's cursor values use ``datetime.isoformat()`` while the
+                        // response schema serializes ``Z``; keep the opaque token
+                        // byte-compatible with the oracle that issued earlier cursors.
+                        _ => vec![
+                            last.created_at
+                                .strip_suffix('Z')
+                                .map(|value| format!("{value}+00:00"))
+                                .unwrap_or_else(|| last.created_at.clone()),
+                            last.id.to_string(),
+                        ],
                     },
-                    last.stored_position.to_string(),
-                    last.id.to_string(),
-                ],
-                "title" => vec![last.title.clone(), last.id.to_string()],
-                // Python's cursor values use ``datetime.isoformat()`` while the
-                // response schema serializes ``Z``; keep the opaque token
-                // byte-compatible with the oracle that issued earlier cursors.
-                _ => vec![
-                    last.created_at
-                        .strip_suffix('Z')
-                        .map(|value| format!("{value}+00:00"))
-                        .unwrap_or_else(|| last.created_at.clone()),
-                    last.id.to_string(),
-                ],
-            },
-        }))
-    } else {
-        None
-    };
+                }))
+            } else {
+                None
+            };
 
-    let threads: Vec<ThreadListItem> = rows
-        .into_iter()
-        .map(|row| row.into_item(Some(&projection), Some(&reasons)))
-        .collect::<Result<Vec<_>, ApiError>>()?;
+            let threads: Vec<ThreadListItem> = rows
+                .into_iter()
+                .map(|row| row.into_item(Some(&projection), Some(&reasons)))
+                .collect::<Result<Vec<_>, ApiError>>()?;
 
-    Ok(Json(ThreadListResponse {
-        threads,
-        next_page_token,
-        active_count,
-        filtered_count: Some(filtered_count),
-    }))
+            Ok(Json(ThreadListResponse {
+                threads,
+                next_page_token,
+                active_count,
+                filtered_count: Some(filtered_count),
+            }))
+        }
+    }
 }
 
 /// Read one owned thread using the exact ThreadDetail wire contract.
