@@ -16,6 +16,7 @@ use tower::ServiceExt;
 static NEXT_USER: AtomicUsize = AtomicUsize::new(1);
 
 struct Reader {
+    id: i32,
     token: String,
     csrf: String,
 }
@@ -33,7 +34,7 @@ async fn setup() -> (Arc<AppState>, Reader, tokio::sync::MutexGuard<'static, ()>
     ));
     let guard = test_support::reset_for_test(&state).await;
     let reader = create_reader(&state).await;
-    seed(&state).await;
+    seed(&state, reader.id).await;
     (state, reader, guard)
 }
 
@@ -41,12 +42,14 @@ async fn create_reader(state: &Arc<AppState>) -> Reader {
     let suffix = NEXT_USER.fetch_add(1, Ordering::Relaxed);
     let username = format!("cbl-adopt-v2-{suffix}");
     let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
-        &[&username],
-    )
-    .await
-    .unwrap();
+    let id: i32 = conn
+        .query_one(
+            "INSERT INTO users (username, created_at) VALUES ($1, NOW()) RETURNING id",
+            &[&username],
+        )
+        .await
+        .unwrap()
+        .get(0);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -61,6 +64,7 @@ async fn create_reader(state: &Arc<AppState>) -> Reader {
     )
     .unwrap();
     Reader {
+        id,
         token,
         csrf: format!("csrf-{suffix}"),
     }
@@ -112,9 +116,9 @@ async fn post_json(
     .await
 }
 
-async fn seed(state: &Arc<AppState>) {
+async fn seed(state: &Arc<AppState>, user_id: i32) {
     let conn = state.pool.get().await.unwrap();
-    conn.batch_execute(
+    conn.batch_execute(&format!(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
         VALUES (1, 'JoshCLWren/CBL-ReadingLists', 'rev-1', NOW(), NOW(), NOW());
@@ -122,19 +126,58 @@ async fn seed(state: &Arc<AppState>) {
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES (40, 1, 'DC/Test/Test.cbl', 'Test List', 1, 'h-test', 'rev-test', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (400, 'comicvine', 'issue', '4000-beta1', '{{}}'::json, NOW(), NOW()),
+          (401, 'comicvine', 'series', '4050-2000', '{{"start_year": 2020}}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
-        VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, NULL, NULL, NOW());
-        "#,
-    )
+        VALUES (400, 40, 1, 'Beta', '1', 2020, 2020, 400, 401, NOW());
+        INSERT INTO threads
+          (id, user_id, title, issues_remaining, queue_position, status,
+           total_issues, reading_progress, created_at)
+        VALUES (940, {user_id}, 'Beta', 1, 1, 'active', 1, 'not_started', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (9401, 940, '1', 1, 'unread', NOW());
+        INSERT INTO issue_external_identity_mappings
+          (issue_id, external_identity_id, status, evidence_source, evidence_json,
+           created_at, updated_at)
+        VALUES (9401, 400, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO thread_external_series_mappings
+          (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (940, 401, 'confirmed', 'test', NOW(), NOW());
+        "#
+    ))
     .await
     .unwrap();
+}
+
+async fn durable_counts(state: &Arc<AppState>) -> Vec<i64> {
+    let conn = state.pool.get().await.unwrap();
+    let mut counts = Vec::new();
+    for table in [
+        "custom_cbl_lists",
+        "sessions",
+        "issue_read_operations",
+        "collection_exclusions",
+    ] {
+        counts.push(
+            conn.query_one(&format!("SELECT count(*) FROM {table}"), &[])
+                .await
+                .unwrap()
+                .get(0),
+        );
+    }
+    counts
 }
 
 #[tokio::test]
 async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
     let (state, reader, _guard) = setup().await;
+    let before = durable_counts(&state).await;
+
     let (status, preview) = get(&state, &reader, "/api/v2/cblSources/40/adoptionPreview").await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert_eq!(preview["source"]["source_list_id"], 40);
@@ -167,31 +210,15 @@ async fn v2_adoption_preview_is_read_only_repeatable_and_scoped() {
         );
     }
 
-    // Read-only: no lists, reading history, graph rows or exclusions created.
-    let conn = state.pool.get().await.unwrap();
-    let lists: i64 = conn
-        .query_one("SELECT count(*) FROM reading_lists", &[])
-        .await
-        .unwrap()
-        .get(0);
-    let sessions: i64 = conn
-        .query_one("SELECT count(*) FROM reading_sessions", &[])
-        .await
-        .unwrap()
-        .get(0);
-    let exclusions: i64 = conn
-        .query_one("SELECT count(*) FROM collection_exclusions", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(lists, 0);
-    assert_eq!(sessions, 0);
-    assert_eq!(exclusions, 0);
+    // Repeatable and mutates no lists, reading history, graph or exclusions.
+    assert_eq!(before, durable_counts(&state).await);
 }
 
 #[tokio::test]
 async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
     let (state, reader, _guard) = setup().await;
+    let before = durable_counts(&state).await;
+
     let (status, body) = post_json(
         &state,
         &reader,
@@ -203,6 +230,9 @@ async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
     assert_eq!(body["source_list_id"], 40);
     assert_eq!(body["content_hash"], "h-test");
     assert_eq!(body["revision_sha"], "rev-test");
+    // The canonical Option E projection resolves the owned issue, never the
+    // source position, and never compiles a legacy graph.
+    assert_eq!(body["rollable_issue_ids"], json!([9401]), "{body}");
 
     let (status, body2) = post_json(
         &state,
@@ -213,18 +243,5 @@ async fn v2_reading_graph_preview_is_read_only_repeatable_and_scoped() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body2}");
     assert_eq!(body, body2);
-
-    let conn = state.pool.get().await.unwrap();
-    let lists: i64 = conn
-        .query_one("SELECT count(*) FROM reading_lists", &[])
-        .await
-        .unwrap()
-        .get(0);
-    let sessions: i64 = conn
-        .query_one("SELECT count(*) FROM reading_sessions", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(lists, 0);
-    assert_eq!(sessions, 0);
+    assert_eq!(before, durable_counts(&state).await);
 }
