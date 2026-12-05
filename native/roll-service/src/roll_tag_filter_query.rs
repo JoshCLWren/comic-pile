@@ -178,7 +178,7 @@ pub(crate) async fn filter_frontiers_with_reason(
     conn: &deadpool_postgres::Object,
     user_id: i32,
     candidates: &[EligibleFrontier],
-    inputs: &crate::reading_constraints::OptionInputs,
+    inputs: &crate::option_inputs::OptionInputs,
 ) -> Result<
     (
         Vec<EligibleFrontier>,
