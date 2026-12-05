@@ -118,6 +118,7 @@ pub(crate) async fn list_stale_page(
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
     let available_ids = projection.candidate_ids();
+    eprintln!("DEBUG available_ids={available_ids:?} days={days} search={search:?}");
 
     let order_sql = match sort {
         "title" => "t.title, t.id",
