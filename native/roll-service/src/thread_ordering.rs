@@ -1238,6 +1238,45 @@ pub fn validate_order_documentation() {}
 #[allow(dead_code)]
 pub fn thread_reading_orders_documentation() {}
 
+/// Documentation-only operation for v2 thread eligibility (#5976).
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/eligibility",
+    tag = "dependencies",
+    operation_id = "thread_eligibility",
+    description = "Return the canonical blocked state and blocking reasons for an owned thread. Unknown or foreign threads are indistinguishable 404s.",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    responses(
+        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn thread_eligibility_v2_documentation() {}
+
+/// Documentation-only operation for v2 batch eligibility explanation (#5976).
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads:explainEligibility",
+    tag = "dependencies",
+    operation_id = "threads_explain_eligibility",
+    description = "Return ordered blocking explanations for up to five hundred thread ids. Deduplicates ids, preserves request order, and returns per-thread ownership failures as not-found results.",
+    request_body = BatchBlockingExplanationRequest,
+    responses(
+        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn explain_eligibility_v2_documentation() {}
+
 /// OpenAPI document for the native same-path thread ordering surface.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -1252,7 +1291,9 @@ pub fn thread_reading_orders_documentation() {}
         connected_documentation,
         dependency_order_check_documentation,
         validate_order_documentation,
-        thread_reading_orders_documentation
+        thread_reading_orders_documentation,
+        thread_eligibility_v2_documentation,
+        explain_eligibility_v2_documentation
     ),
     components(schemas(
         BlockingDependency,
