@@ -557,13 +557,14 @@ async fn list_active_page(
     }))
 }
 
-async fn list_completed_page(
+async fn list_simple_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     search: &str,
     requested_sort: &str,
     page_size: i64,
     page_token: Option<&str>,
+    status: &str,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
     let sort = if requested_sort == "position" {
         "created"
@@ -574,7 +575,7 @@ async fn list_completed_page(
         .filter(|token| !token.is_empty())
         .map(|token| decode_cursor(token, sort, search))
         .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    let (auth, _, _, _, mut rows) = query_page(
         state,
         claims,
         None,
@@ -583,22 +584,49 @@ async fn list_completed_page(
         sort,
         page_size,
         cursor.as_ref(),
-        "completed",
+        status,
     )
     .await?;
     validate_auth(claims, &auth)?;
-    let mut rows = rows;
     let next_page_token = make_next_page_token(sort, search, &mut rows, page_size, None);
-    let threads = rows
+    let mut threads = rows
         .into_iter()
-        .map(|row| row.into_item(None, None))
+        .map(|mut row| {
+            if status == "excluded" {
+                row.queue_position = 0;
+            }
+            row.into_item(None, None)
+        })
         .collect::<Result<Vec<_>, ApiError>>()?;
+    if status == "excluded" {
+        attach_queue_exclusion_groups(state, claims, &mut threads).await?;
+    }
     Ok(Json(ThreadListResponse {
         threads,
         next_page_token,
         active_count: 0,
         filtered_count: None,
     }))
+}
+
+async fn list_completed_page(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    search: &str,
+    requested_sort: &str,
+    page_size: i64,
+    page_token: Option<&str>,
+) -> Result<Json<ThreadListResponse>, ApiError> {
+    list_simple_page(
+        state,
+        claims,
+        search,
+        requested_sort,
+        page_size,
+        page_token,
+        "completed",
+    )
+    .await
 }
 
 /// Read one owned thread using the exact ThreadDetail wire contract.
