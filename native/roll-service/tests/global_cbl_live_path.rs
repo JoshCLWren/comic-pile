@@ -255,6 +255,15 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
     assert_eq!(detail["mode"], "strict");
     assert_eq!(detail["entries"].as_array().unwrap().len(), 2);
 
+    // A personal hold is reader state: a shared edit must preserve it.
+    conn.execute(
+        "UPDATE custom_cbl_entries SET skipped=true
+         WHERE list_id=$1 AND position=1",
+        &[&participation_id],
+    )
+    .await
+    .unwrap();
+
     // A shared authored edit propagates to the participation list without
     // touching the reader's read history.
     let (status, body) = send(
@@ -278,7 +287,7 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let row = conn
         .query_one(
-            "SELECT l.name, e.is_checkpoint, e.gate
+            "SELECT l.name, e.is_checkpoint, e.gate, e.skipped
              FROM custom_cbl_lists l JOIN custom_cbl_entries e ON e.list_id=l.id
              WHERE l.id=$1 AND e.position=1",
             &[&participation_id],
@@ -289,10 +298,15 @@ async fn adoption_materializes_a_personal_reading_list_from_the_global_definitio
         row.get::<_, String>(0),
         row.get::<_, bool>(1),
         row.get::<_, String>(2),
+        row.get::<_, bool>(3),
     );
     assert_eq!(propagated.0, "Shared Saga v2");
     assert!(propagated.1, "authored checkpoint must propagate");
     assert_eq!(propagated.2, "none");
+    assert!(
+        propagated.3,
+        "a shared edit must not overwrite a reader's personal hold"
+    );
     let row = conn
         .query_one(
             "SELECT status, read_at::text FROM issues WHERE id=600201",
