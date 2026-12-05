@@ -36,8 +36,9 @@ use std::{collections::HashMap, sync::Arc};
 )]
 pub fn documentation() {}
 
-async fn adoption_preview_inner(
-    state: Arc<AppState>,
+/// Mounted handler for `GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview`.
+pub async fn api_cbl_adoption_preview_handler(
+    State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     list_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
@@ -51,22 +52,4 @@ async fn adoption_preview_inner(
     adoption_preview_for(&state, user.id(), list_id, &empty, &empty)
         .await
         .map(Json)
-}
-
-/// Mounted handler for `GET /api/v1/issue-identity/cbl/{list_id}/adoption-preview`.
-pub async fn api_cbl_adoption_preview_handler(
-    state: State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    list_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
-    adoption_preview_inner(state.0, user, list_id).await
-}
-
-/// Mounted handler for `GET /api/v2/cblSources/{source_id}/adoptionPreview`.
-pub async fn api_cbl_adoption_preview_v2_handler(
-    state: State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    source_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
-    adoption_preview_inner(state.0, user, source_id).await
 }

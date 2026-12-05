@@ -3,6 +3,11 @@
 //! These are read-only, repeatable calculations over one shared CBL source.
 //! They never mutate lists, reading history, the graph, or exclusions. The
 //! durable write remains the v2 reading-list adoption-commit resource.
+//!
+//! axum/matchit rejects a `{source_id}:{action}` path segment ("Only one
+//! parameter is allowed per path segment"), so the two AIP-136 custom methods
+//! share the resource POST route and are dispatched on the colon suffix, the
+//! same pattern used by `POST /api/v2/threads/{thread_id}:reactivate`.
 
 use crate::{
     auth::AuthenticatedUser,
@@ -10,7 +15,7 @@ use crate::{
         adoption_preview_for, CblAdoptionPlanRequest, CblAdoptionPreviewResponse, IdentityError,
     },
     issue_identity_cbl_reading_graph_preview::{
-        preview_inner as graph_preview_inner, PreviewError, ReadingGraphPreview,
+        preview_cbl_reading_graph_handler, PreviewError, ReadingGraphPreview,
         ReadingGraphPreviewRequest,
     },
     preview_validation::parse_path_int,
@@ -19,9 +24,9 @@ use crate::{
 use axum::{
     body::Bytes,
     extract::{rejection::PathRejection, Path, State},
-    Json,
+    response::{IntoResponse, Response, Json},
 };
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 fn parse_source_id(source_id: Result<Path<String>, PathRejection>) -> Result<i32, IdentityError> {
     let source_id = parse_path_int(source_id)?;
@@ -33,6 +38,35 @@ fn parse_source_id(source_id: Result<Path<String>, PathRejection>) -> Result<i32
     })
 }
 
+/// Dispatch `POST /api/v2/cblSources/{source_id}:{action}` operations.
+///
+/// Unknown actions (and a bare `POST /api/v2/cblSources/{source_id}`) are a
+/// JSON 404, exactly like any other unrouted path.
+pub async fn post_cbl_source_v2_action(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    segment: Result<Path<String>, PathRejection>,
+    body: Bytes,
+) -> Response {
+    let Path(segment) = match segment {
+        Ok(path) => path,
+        Err(_) => return ApiError::Unprocessable("Validation failed".into()).into_response(),
+    };
+    match segment.split_once(':') {
+        Some((raw_id, "planAdoption")) => {
+            plan_adoption(State(state), user, Path(raw_id.to_string()), body)
+                .await
+                .into_response()
+        }
+        Some((raw_id, "previewReadingGraph")) => {
+            preview_reading_graph(State(state), user, Path(raw_id.to_string()), body)
+                .await
+                .into_response()
+        }
+        _ => ApiError::NotFound("Not Found".to_string()).into_response(),
+    }
+}
+
 /// `GET /api/v2/cblSources/{source_id}/adoptionPreview` — read-only singleton.
 pub async fn get_adoption_preview(
     State(state): State<Arc<AppState>>,
@@ -40,7 +74,7 @@ pub async fn get_adoption_preview(
     source_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
     let source_id = parse_source_id(source_id)?;
-    let empty = HashMap::new();
+    let empty = std::collections::HashMap::new();
     adoption_preview_for(&state, user.id(), source_id, &empty, &empty)
         .await
         .map(Json)
@@ -51,9 +85,11 @@ pub async fn plan_adoption(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     source_id: Result<Path<String>, PathRejection>,
-    Json(request): Json<CblAdoptionPlanRequest>,
+    body: Bytes,
 ) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
     let source_id = parse_source_id(source_id)?;
+    let request: CblAdoptionPlanRequest = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::Unprocessable("Validation failed".to_string()))?;
     adoption_preview_for(
         &state,
         user.id(),
@@ -72,7 +108,7 @@ pub async fn preview_reading_graph(
     source_id: Result<Path<String>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<ReadingGraphPreview>, PreviewError> {
-    graph_preview_inner(state.0, user, source_id, body).await
+    preview_cbl_reading_graph_handler(state, user, source_id, body).await
 }
 
 #[utoipa::path(
