@@ -1186,6 +1186,17 @@ impl ReadingProjection {
         })
     }
 
+    /// Sorted eligible candidate ids from the evaluated Option E projection.
+    ///
+    /// The stale collection restricts its horizon scan to exactly the threads
+    /// the canonical projection deems eligible; the stored `is_blocked` flag is
+    /// never a substitute.
+    pub(crate) fn candidate_ids(&self) -> Vec<i32> {
+        let mut ids: Vec<i32> = self.candidates.iter().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
     pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
         let list_names: HashMap<i32, &str> = list_names
             .iter()

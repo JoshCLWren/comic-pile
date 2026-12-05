@@ -49,7 +49,7 @@ fn encode_stale_cursor(cursor: &StaleCursor) -> String {
     URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
 }
 
-fn decode_stale_cursor(
+pub(crate) fn decode_stale_cursor(
     token: &str,
     sort: &str,
     search: &str,
@@ -121,8 +121,7 @@ pub(crate) async fn list_stale_page(
     let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::load_option_inputs_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
-    let mut available_ids: Vec<i32> = projection.candidates.iter().copied().collect();
-    available_ids.sort_unstable();
+    let available_ids = projection.candidate_ids();
 
     let order_sql = match sort {
         "title" => "t.title, t.id",
