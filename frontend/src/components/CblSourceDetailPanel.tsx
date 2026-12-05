@@ -123,7 +123,7 @@ export function CblSourceDetailPanel({
     return byPosition
   }, [previewQuery.data])
 
-  const pages = detailQuery.data?.pages ?? []
+  const pages = useMemo(() => detailQuery.data?.pages ?? [], [detailQuery.data])
   const detail = pages[0] ?? null
   const entries = useMemo(() => pages.flatMap((page) => page.entries), [pages])
   const visibleOwnedIssueIds = useMemo(
