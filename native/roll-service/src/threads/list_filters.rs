@@ -209,22 +209,18 @@ fn stale_cursor_clause(cursor: Option<&QueueCursor>) -> (String, Vec<Param>) {
     };
     let last_activity = cursor.values[0].clone();
     let id: i32 = cursor.values[1].parse().unwrap_or(0);
-    // `$9` is the always-true guard the other cursors use so the placeholder
-    // numbering stays stable whether or not the cursor row had a timestamp.
-    let sql = if last_activity.is_empty() {
-        "AND (NOT $9::boolean OR ((t.last_activity_at IS NULL AND t.id > $11::int) \
-         OR t.last_activity_at IS NOT NULL))"
-            .to_string()
-    } else {
-        "AND (NOT $9::boolean OR (t.last_activity_at IS NOT NULL \
-         AND (t.last_activity_at > ($10::text)::timestamptz \
-         OR (t.last_activity_at = ($10::text)::timestamptz AND t.id > $11::int))))"
-            .to_string()
-    };
-    (
-        sql,
-        vec![Param::Bool(true), Param::Text(last_activity), Param::Int(id)],
-    )
+    // `CASE` keeps the `timestamptz` cast out of the NULL-activity branch, so an
+    // empty cursor timestamp never reaches the cast and both bind parameters
+    // are always typed by the statement.
+    let sql = "AND (CASE WHEN $9 = '' \
+         THEN ((t.last_activity_at IS NULL AND t.id > $10::int) \
+               OR t.last_activity_at IS NOT NULL) \
+         ELSE t.last_activity_at IS NOT NULL \
+              AND (t.last_activity_at > ($9)::timestamptz \
+                   OR (t.last_activity_at = ($9)::timestamptz AND t.id > $10::int)) \
+         END)"
+        .to_string();
+    (sql, vec![Param::Text(last_activity), Param::Int(id)])
 }
 
 /// Reuse the shared page projection with the stale membership predicate.
@@ -375,15 +371,9 @@ async fn query_stale_page(
 
     let connection = db::checkout(state).await?;
     PAGE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
-    let _ = state;
-    let row = match connection.query_opt(&sql, &bindings).await {
-        Ok(row) => row,
-        Err(error) => {
-            eprintln!("STALE RAW SQL ERROR: {error:?}\nSQL: {sql}");
-            return Err(ApiError::Internal("Internal Server Error".to_string()));
-        }
-    }
-    .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
+    let row = db::query_one_optional(state, connection, &sql, &bindings)
+        .await?
+        .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let payload: String = row.try_get(0).map_err(db::query_error)?;
     let payload: PagePayload = serde_json::from_str(&payload).map_err(|error| {
         tracing::debug!(
