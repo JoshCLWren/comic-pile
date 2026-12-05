@@ -853,7 +853,7 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
     );
   }
   lines.push(
-    '- Full caller lists and ingress destinations: see `docs/api/v2-route-inventory.json` (authoritative).',
+    '- Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).',
     '',
     'Deployed runtime by cutover owner (`METHOD path -> runtime`):',
     '',
