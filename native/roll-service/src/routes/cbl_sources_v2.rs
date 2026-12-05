@@ -12,15 +12,17 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route("/api/v2/cblSources", get(cbl_sources_v2::list_cbl_sources))
         .route(
             "/api/v2/cblSources/{source_id}",
-            get(cbl_sources_v2::get_cbl_source),
+            // AIP-136 custom methods (`{source_id}:planAdoption`,
+            // `{source_id}:previewReadingGraph`) share this segment, so they
+            // dispatch from the POST method rather than a competing
+            // `{source_action}` parameter that axum 0.8 rejects as a duplicate
+            // route pattern.
+            get(cbl_sources_v2::get_cbl_source)
+                .post(cbl_sources_v2::adoption::dispatch_source_action),
         )
         .route(
             "/api/v2/cblSources/{source_id}/adoptionPreview",
             get(cbl_sources_v2::adoption::get_adoption_preview),
-        )
-        .route(
-            "/api/v2/cblSources/{source_action}",
-            post(cbl_sources_v2::adoption::dispatch_source_action),
         )
         .route(
             "/api/v2/cblOccurrences",
@@ -37,15 +39,11 @@ where
         .route("/api/v2/cblSources", get(native_dispatch.clone()))
         .route(
             "/api/v2/cblSources/{source_id}",
-            get(native_dispatch.clone()),
+            get(native_dispatch.clone()).post(native_dispatch.clone()),
         )
         .route(
             "/api/v2/cblSources/{source_id}/adoptionPreview",
             get(native_dispatch.clone()),
-        )
-        .route(
-            "/api/v2/cblSources/{source_action}",
-            post(native_dispatch.clone()),
         )
         .route("/api/v2/cblOccurrences", get(native_dispatch.clone()))
 }
