@@ -90,7 +90,7 @@ fn authed_json(
     csrf: &str,
     body: Option<Value>,
 ) -> Request<Body> {
-    let mut builder = Request::builder()
+    let builder = Request::builder()
         .method(method)
         .uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
@@ -204,7 +204,7 @@ async fn edited_issue_keys_and_checkpoint_targets_stay_reader_specific() {
             Some(json!({
                 "expected_revision": 1,
                 "entries": [
-                    {"position": 1, "identity_key": "ext:950002", "gate": "none"},
+                    {"position": 1, "identity_key": "ext:950002", "is_checkpoint": true, "gate": "none"},
                     {"position": 2, "identity_key": "issue:710101", "gate": "none"},
                     {"position": 3, "identity_key": "ext:950003", "is_checkpoint": true,
                      "checkpoint_targets": ["ext:950002"], "gate": "after_previous"}

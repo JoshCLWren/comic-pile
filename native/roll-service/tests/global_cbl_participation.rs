@@ -91,7 +91,7 @@ fn authed_json(
     csrf: &str,
     body: Option<Value>,
 ) -> Request<Body> {
-    let mut builder = Request::builder()
+    let builder = Request::builder()
         .method(method)
         .uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
