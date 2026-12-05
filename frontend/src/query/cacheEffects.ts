@@ -1256,12 +1256,6 @@ export async function invalidateAfterTagMutation(
   ])
 }
 
-/**
- * Refresh every Roll read after the reader changes the persistent tag
- * constraint (#5962). The constraint narrows the canonical eligible pool, so
- * bootstrap, the scoped eligible ids and the visible card batch can all change
- * without any die, snooze or Queue write.
- */
 export async function invalidateAfterRollTagFilterUpdate(client: QueryClient): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.roll.tagFilters() }),
