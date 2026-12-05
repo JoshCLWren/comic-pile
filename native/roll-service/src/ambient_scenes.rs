@@ -384,11 +384,7 @@ pub async fn get_ambient_scenes(
             coverage_note: None,
             issues: mixed_issues,
         };
-        if scenes.is_empty() {
-            scenes.push(mixed);
-        } else {
-            scenes.push(mixed);
-        }
+        scenes.push(mixed);
     }
 
     // Bound total scenes.
