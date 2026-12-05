@@ -108,7 +108,9 @@ async fn v2_preview_maps_adoption_created_series_title() {
     );
     assert_eq!(committed.series_mapping.external_id, volume);
 
-    let connection = state.pool.get().await.expect("connection");
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("connection");
     let series_link: bool = connection
         .query_one(
             "SELECT EXISTS (
