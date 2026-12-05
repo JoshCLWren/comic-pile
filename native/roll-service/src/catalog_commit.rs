@@ -3,13 +3,13 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+mod volume_identity;
+
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
-mod volume_identity;
-
 use hmac::{digest::KeyInit, Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
