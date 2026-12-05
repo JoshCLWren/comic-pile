@@ -1284,6 +1284,20 @@ mod tests {
         assert!(cyclic_components(&edges).is_empty());
     }
 
+    #[test]
+    fn tmp_order_check() {
+        let explanation = |blocked| BlockingExplanation {
+            is_blocked: blocked,
+            blocking_reasons: vec![],
+            blocking_dependencies: vec![],
+        };
+        let response = BatchBlockingExplanationResponse {
+            threads: OrderedExplanations(vec![(5, explanation(false)), (2, explanation(true))]),
+        };
+        let text = serde_json::to_string(&response).unwrap();
+        println!("ORDER_TEXT={}", text);
+    }
+
     #[rustfmt::skip]
     #[test]
     fn contract_documents_every_operation_and_stays_current() {
