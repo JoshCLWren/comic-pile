@@ -478,71 +478,54 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
     dependency(&conn, b1, a1, None).await;
     // C#7 -> A#1 is a plain blocked_by with no cycle.
     let c_dep = dependency(&conn, c1, a1, None).await;
-
-    let (status, body) = send(
-        &state,
-        get(&format!("/api/v1/threads/{a}/connected"), &token, &csrf),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["thread_id"], a);
     let expected = json!([
         {"thread_id": b, "title": "Series B", "connection_type": "blocks & blocked_by",
          "dependency_id": blocks_dep, "issue_number": "1", "is_circular": true},
         {"thread_id": c, "title": "Series C", "connection_type": "blocked_by",
          "dependency_id": c_dep, "issue_number": "7", "is_circular": false}
     ]);
-    assert_eq!(body["connected_threads"], expected, "{body:?}");
-
-    // #5977: the canonical v2 connections read returns the same owned
-    // relationship, dependency, issue and circularity projection.
-    let (status, v2_body) = send(
-        &state,
-        get(&format!("/api/v2/threads/{a}/connections"), &token, &csrf),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{v2_body:?}");
-    assert_eq!(v2_body["thread_id"], a);
-    assert_eq!(v2_body["connected_threads"], expected, "{v2_body:?}");
+    // #5977: the retained v1 alias and the canonical v2 connections read
+    // return the same owned relationship, dependency, issue and cycle fields.
+    let paths = |id: i32| {
+        [
+            format!("/api/v1/threads/{id}/connected"),
+            format!("/api/v2/threads/{id}/connections"),
+        ]
+    };
+    for path in paths(a) {
+        let (status, body) = send(&state, get(&path, &token, &csrf)).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
+        assert_eq!(body["thread_id"], a);
+        assert_eq!(body["connected_threads"], expected, "{path}: {body:?}");
+    }
 
     // A satisfied prerequisite (read source) drops out of blocked_by.
     conn.execute("UPDATE issues SET status = 'read' WHERE id = $1", &[&c1])
         .await
         .unwrap();
-    let (_, body) = send(
-        &state,
-        get(&format!("/api/v1/threads/{a}/connected"), &token, &csrf),
-    )
-    .await;
-    assert_eq!(
-        body["connected_threads"].as_array().unwrap().len(),
-        1,
-        "{body:?}"
-    );
-    let (_, v2_body) = send(
-        &state,
-        get(&format!("/api/v2/threads/{a}/connections"), &token, &csrf),
-    )
-    .await;
-    assert_eq!(v2_body["connected_threads"], body["connected_threads"]);
+    for path in paths(a) {
+        let (_, body) = send(&state, get(&path, &token, &csrf)).await;
+        assert_eq!(
+            body["connected_threads"].as_array().unwrap().len(),
+            1,
+            "{path}: {body:?}"
+        );
+    }
 
     let lonely = thread(&conn, user_id, "Lonely").await;
-    for path in [
-        format!("/api/v1/threads/{lonely}/connected"),
-        format!("/api/v2/threads/{lonely}/connections"),
-    ] {
+    for path in paths(lonely) {
         let (status, body) = send(&state, get(&path, &token, &csrf)).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
         assert_eq!(body, json!({"thread_id": lonely, "connected_threads": []}));
     }
 
     let foreign = thread(&conn, user2, "Foreign").await;
-    for (who, id) in [(&token, 999_999), (&token, foreign), (&token2, a)] {
-        let csrf_for = if who == &token { &csrf } else { &csrf2 };
-        for path in [
-            format!("/api/v1/threads/{id}/connected"),
-            format!("/api/v2/threads/{id}/connections"),
-        ] {
+    for (who, csrf_for, id) in [
+        (&token, &csrf, 999_999),
+        (&token, &csrf, foreign),
+        (&token2, &csrf2, a),
+    ] {
+        for path in paths(id) {
             let (status, body) = send(&state, get(&path, who, csrf_for)).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
             assert_eq!(body["detail"], format!("Thread {id} not found"));
