@@ -437,7 +437,7 @@ pub async fn offer(
     let pool = offer_frontiers(&filtered_candidates, &excluded, die);
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
-        return Err(empty_pool(
+        return Err(crate::roll_pool::empty_pool(
             !candidates.is_empty(),
             filters_active && !candidates.is_empty() && filtered_candidates.is_empty(),
         ));
