@@ -8,6 +8,7 @@
 #[path = "roll_tag_filter_query.rs"]
 pub mod roll_tag_filter_query;
 
+pub(crate) use self::roll_tag_filter_query::{filter_frontiers, filter_frontiers_with_reason};
 use self::roll_tag_filter_query::{
     load_selection, require_visible_tags, response_for, validate_request,
 };

@@ -342,8 +342,8 @@ pub async fn offer(
     }
 
     let filter_conn = db::checkout(&state).await?;
-    let fq = crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers;
-    let filtered = fq(&filter_conn, user.id(), &candidates).await?;
+    let filtered =
+        crate::roll_tag_filters::filter_frontiers(&filter_conn, user.id(), &candidates).await?;
     drop(filter_conn);
     let only_filters =
         filtered.filters_active && !candidates.is_empty() && filtered.frontiers.is_empty();

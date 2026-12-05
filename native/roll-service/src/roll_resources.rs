@@ -371,14 +371,13 @@ pub async fn eligible_issue_ids(
         ApiError::Internal("Invalid reading constraints".to_string())
     })?;
     let conn = db::checkout(&state).await?;
-    let (frontiers, pool_reason) =
-        crate::roll_tag_filters::roll_tag_filter_query::filter_frontiers_with_reason(
-            &conn,
-            user_id,
-            &candidates,
-            validated.inputs(),
-        )
-        .await?;
+    let (frontiers, pool_reason) = crate::roll_tag_filters::filter_frontiers_with_reason(
+        &conn,
+        user_id,
+        &candidates,
+        validated.inputs(),
+    )
+    .await?;
     Ok(Json(select_eligible(
         payload.die_after,
         &snoozed,
