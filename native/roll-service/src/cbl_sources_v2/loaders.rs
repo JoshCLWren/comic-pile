@@ -3,7 +3,7 @@
 //! Ownership-free: only shared catalog tables are read, never reader-owned
 //! lists, so no private list can leak through either response.
 
-use super::filter::{encode_cursor, order_by_sql, SourceFilter, SourcePageCursor};
+use super::filter::{order_by_sql, SourceFilter};
 use crate::cbl_catalog::CBLCatalogListItem;
 use crate::{cbl_catalog, db, issue_identity, ApiError};
 use issue_identity::DbExec;

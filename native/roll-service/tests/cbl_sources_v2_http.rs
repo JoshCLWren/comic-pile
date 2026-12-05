@@ -142,6 +142,8 @@ async fn seed_catalog(state: &Arc<AppState>) {
     .unwrap();
 }
 
+const CSRF: &str = "synthetic-cbl-csrf";
+
 async fn post_json(
     state: &Arc<AppState>,
     token: &str,
