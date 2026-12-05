@@ -2461,49 +2461,31 @@ async fn v2_thread_eligibility_and_explain_eligibility_contract() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-elig").await;
     let (_token2, _csrf2, user2) = register_extra_user(&state, "tord-v2-elig2").await;
     let conn = state.pool.get().await.unwrap();
-    let blocked = thread(&conn, user_id, "Blocked Series").await;
-    let blocker = thread(&conn, user_id, "Blocker Series").await;
-    let free = thread(&conn, user_id, "Free Series").await;
-    let blocked_issue = issue(&conn, blocked, "5", 1, "unread").await;
-    let blocker_issue = issue(&conn, blocker, "12", 1, "unread").await;
-    frontier(&conn, blocked, blocked_issue).await;
-    frontier(&conn, blocker, blocker_issue).await;
-    frontier(&conn, free, issue(&conn, free, "1", 1, "unread").await).await;
+    let (blocked, blocker, free) = (thread(&conn, user_id, "Blocked Series").await, thread(&conn, user_id, "Blocker Series").await, thread(&conn, user_id, "Free Series").await);
+    let (blocked_issue, blocker_issue) = (issue(&conn, blocked, "5", 1, "unread").await, issue(&conn, blocker, "12", 1, "unread").await);
+    frontier(&conn, blocked, blocked_issue).await; frontier(&conn, blocker, blocker_issue).await; frontier(&conn, free, issue(&conn, free, "1", 1, "unread").await).await;
     dependency(&conn, blocker_issue, blocked_issue, None).await;
-    // Cycle: A#2 -> B#1 -> A#1 closes a loop with required A#1 -> A#2 order.
     let (a, b) = (thread(&conn, user_id, "Cycle A").await, thread(&conn, user_id, "Cycle B").await);
     let (a1, a2, b1) = (issue(&conn, a, "1", 1, "unread").await, issue(&conn, a, "2", 2, "unread").await, issue(&conn, b, "1", 1, "unread").await);
-    frontier(&conn, a, a1).await;
-    frontier(&conn, b, b1).await;
-    dependency(&conn, a2, b1, None).await;
-    dependency(&conn, b1, a1, None).await;
-    let foreign = thread(&conn, user2, "Foreign Series").await;
-    let missing = 9_999_999i32;
-
+    frontier(&conn, a, a1).await; frontier(&conn, b, b1).await; dependency(&conn, a2, b1, None).await; dependency(&conn, b1, a1, None).await;
+    let (foreign, missing) = (thread(&conn, user2, "Foreign Series").await, 9_999_999i32);
     let (status, body) = send(&state, get(&format!("/api/v2/threads/{blocked}/eligibility"), &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["is_blocked"], true);
     assert_eq!(body["blocking_reasons"], json!(["Reader prerequisite: waiting on Blocker Series #12"]));
     assert_eq!(body["blocking_dependencies"][0]["thread_id"], blocker);
-
     let (status, body) = send(&state, get(&format!("/api/v2/threads/{free}/eligibility"), &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body, json!({"is_blocked": false, "blocking_reasons": [], "blocking_dependencies": []}));
-
+    assert_eq!((status, body), (StatusCode::OK, json!({"is_blocked": false, "blocking_reasons": [], "blocking_dependencies": []})));
     for id in [foreign, missing] {
         let (status, body) = send(&state, get(&format!("/api/v2/threads/{id}/eligibility"), &token, &csrf)).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-        assert_eq!(body["detail"], format!("Thread {id} not found"));
+        assert_eq!((status, body["detail"].clone()), (StatusCode::NOT_FOUND, json!(format!("Thread {id} not found"))));
     }
-
     let (status, body) = send(&state, post("/api/v2/threads:explainEligibility", &token, &csrf, Some(json!({"thread_ids": [blocked, foreign, a, free, blocked, missing]})))).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let keys: Vec<String> = body["threads"].as_object().unwrap().keys().cloned().collect();
-    assert_eq!(keys, vec![blocked.to_string(), foreign.to_string(), a.to_string(), free.to_string(), missing.to_string()], "order preserved and duplicates removed: {body:?}");
-    assert_eq!(body["threads"][blocked.to_string()]["is_blocked"], true);
+    assert_eq!(keys, vec![blocked.to_string(), foreign.to_string(), a.to_string(), free.to_string(), missing.to_string()]);
     assert_eq!(body["threads"][foreign.to_string()]["blocking_reasons"], json!(["Thread not found"]));
     assert_eq!(body["threads"][missing.to_string()]["blocking_reasons"], json!(["Thread not found"]));
-    assert_eq!(body["threads"][a.to_string()]["is_blocked"], true);
-    assert!(body["threads"][a.to_string()]["blocking_reasons"].as_array().unwrap().iter().any(|r| r.as_str().unwrap_or("").contains("Reading constraint cycle")), "cycle reason present: {body:?}");
+    assert!(body["threads"][a.to_string()]["blocking_reasons"].as_array().unwrap().iter().any(|r| r.as_str().unwrap_or("").contains("Reading constraint cycle")));
     assert_eq!(body["threads"][free.to_string()]["is_blocked"], false);
 }

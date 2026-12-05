@@ -445,9 +445,7 @@ pub async fn get_threads_blocking_info(
 }
 
 // V2 eligibility / explainEligibility (#5976)
-fn not_found_explanation() -> BlockingExplanation {
-    BlockingExplanation { is_blocked: false, blocking_reasons: vec!["Thread not found".to_string()], blocking_dependencies: vec![] }
-}
+fn not_found_explanation() -> BlockingExplanation { BlockingExplanation { is_blocked: false, blocking_reasons: vec!["Thread not found".to_string()], blocking_dependencies: vec![] } }
 pub async fn get_thread_eligibility_v2(State(state): State<Arc<AppState>>, user: AuthenticatedUser, thread_id: Result<Path<String>, PathRejection>) -> Result<Json<BlockingExplanation>, ApiError> {
     let Path(raw_id) = thread_id.map_err(|_| validation_failed())?;
     let thread_id = parse_int_text(&raw_id).ok_or_else(validation_failed)?;
@@ -458,19 +456,11 @@ pub async fn get_thread_eligibility_v2(State(state): State<Arc<AppState>>, user:
 }
 pub async fn explain_eligibility_v2(State(state): State<Arc<AppState>>, user: AuthenticatedUser, body: axum::body::Bytes) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
     let requested = parse_batch_thread_ids(&body)?;
-    let mut requested_i32: Vec<i32> = Vec::with_capacity(requested.len());
-    for id in &requested { requested_i32.push(i32::try_from(*id).map_err(|_| validation_failed())?); }
-    let owned: HashSet<i32> = {
-        let connection = db::checkout(&state).await?;
-        connection.query("SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2", &[&requested_i32, &user.id()]).await.map_err(db::query_error)?.into_iter().map(|row| row.get::<_, i32>(0)).collect()
-    };
+    let requested_i32: Vec<i32> = requested.iter().map(|id| i32::try_from(*id).map_err(|_| validation_failed())).collect::<Result<_, _>>()?;
+    let owned: HashSet<i32> = { let connection = db::checkout(&state).await?; connection.query("SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2", &[&requested_i32, &user.id()]).await.map_err(db::query_error)?.into_iter().map(|row| row.get::<_, i32>(0)).collect() };
     let owned_ids: Vec<i32> = requested_i32.iter().copied().filter(|id| owned.contains(id)).collect();
     let detail_map: HashMap<i32, BlockingExplanation> = if owned_ids.is_empty() { HashMap::new() } else { blocking_details(&state, user, &owned_ids).await?.into_iter().collect() };
-    let mut out = Vec::with_capacity(requested_i32.len());
-    for id in requested_i32 {
-        out.push((id, if owned.contains(&id) { detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation) } else { not_found_explanation() }));
-    }
-    Ok(Json(BatchBlockingExplanationResponse { threads: OrderedExplanations(out) }))
+    Ok(Json(BatchBlockingExplanationResponse { threads: OrderedExplanations(requested_i32.into_iter().map(|id| (id, if owned.contains(&id) { detail_map.get(&id).cloned().unwrap_or_else(not_found_explanation) } else { not_found_explanation() })).collect()) }))
 }
 
 // ---------------------------------------------------------------------------
