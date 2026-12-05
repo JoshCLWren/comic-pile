@@ -59,7 +59,11 @@ test('successful bulk tag clears the selection and keeps SELECT actionable', asy
   await expect(page.getByRole('toolbar')).toHaveCount(0)
 })
 
-test('server-refused bulk tag keeps the error and selection for a successful retry', async ({ authenticatedPage: page }) => {
+test('server-refused bulk tag keeps the error and selection for a successful retry', async ({ authenticatedPage: page, allowExpectedBrowserFailures }) => {
+  // The first attempt is deliberately refused; its console diagnostics are the
+  // expected transport noise this regression exercises.
+  allowExpectedBrowserFailures.allow({ category: 'console', message: 'status of 403 (Forbidden)' })
+  allowExpectedBrowserFailures.allow({ category: 'console', message: 'API Error: /v2/tags/' })
   const suffix = `${Date.now()}`
   const threadTitle = `Bulk retry ${suffix}`
   const tagName = `Bulk retry tag ${suffix}`
