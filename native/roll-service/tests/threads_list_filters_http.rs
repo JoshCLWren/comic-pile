@@ -105,7 +105,7 @@ async fn call(ctx: &Ctx, path: &str) -> (StatusCode, Value) {
         .method("GET")
         .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
-        .header("x-csrf-token", ctx.csrf)
+        .header("x-csrf-token", ctx.csrf.clone())
         .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
         .body(Body::empty())
         .unwrap();
