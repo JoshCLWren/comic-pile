@@ -501,12 +501,38 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
+    mockPreview.mockResolvedValue(preview({
+      entries: [
+        {
+          ...entry({}),
+          resolved_issue_id: null,
+          canonical_issue_id: null,
+          adoption_class: 'missing_importable',
+          adoption_decision: 'would_create_missing',
+          resolution_status: 'no_owned_issue_for_comicvine_id',
+        },
+        entry({
+          cbl_position: 2,
+          cbl_entry_id: 102,
+          issue_number: '2',
+          adoption_class: 'missing_importable',
+          adoption_decision: 'would_create_missing',
+          resolved_issue_id: null,
+          canonical_issue_id: null,
+          resolution_status: 'no_owned_issue_for_comicvine_id',
+        }),
+      ],
+    }))
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')
     expect(detail).toHaveTextContent('4000-2')
-    // No reader-owned reconciliation is needed to read the shared source.
-    expect(mockPreview).not.toHaveBeenCalled()
+    // Ownership evidence is consulted read-only. With no owned comic at either
+    // position every row stays a reference with its independent add flow, and
+    // no shared card is fabricated from the CBL identity.
+    await waitFor(() => expect(mockPreview).toHaveBeenCalledWith(7))
+    expect(screen.queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('comic-mapping-action')).toHaveLength(2)
   })
 
   it('shows an empty state for an empty folder', async () => {

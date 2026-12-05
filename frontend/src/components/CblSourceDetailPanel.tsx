@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
@@ -77,7 +77,6 @@ export function CblSourceDetailPanel({
   backLabel,
 }: CblSourceDetailPanelProps) {
   const location = useLocation()
-  const queryClient = useQueryClient()
   const routerBack = backDestination(isObject(location.state) ? location.state : null)
   const back: CblBackDestination = backHref
     ? { path: backHref, label: backLabel ?? 'CBL results' }
@@ -117,7 +116,7 @@ export function CblSourceDetailPanel({
     return byPosition
   }, [previewQuery.data])
 
-  const pages = detailQuery.data?.pages ?? []
+  const pages = useMemo(() => detailQuery.data?.pages ?? [], [detailQuery.data])
   const detail = pages[0] ?? null
   const entries = useMemo(() => pages.flatMap((page) => page.entries), [pages])
   const visibleOwnedIssueIds = useMemo(
@@ -137,9 +136,10 @@ export function CblSourceDetailPanel({
 
   const handleAdded = () => {
     setAddTarget(null)
-    // The imported issue now resolves this position, so every preview surface
-    // swaps its Add affordance for the shared card.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+    // The imported issue now resolves this position. Refetching the same
+    // read-only preview key every CBL surface shares swaps this row's Add
+    // affordance for the shared card without inventing local ownership state.
+    void previewQuery.refetch()
   }
 
   if (detailQuery.isPending) {
