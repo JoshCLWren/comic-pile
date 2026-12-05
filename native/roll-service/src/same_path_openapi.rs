@@ -35,8 +35,6 @@ use utoipa::OpenApi;
     crate::threads::get_bare_thread_detail_documentation,
     crate::taste_discoveries::list_documentation,
     crate::taste_discoveries::dismiss_documentation,
-    crate::taste_discoveries::list_v2_documentation,
-    crate::taste_discoveries::dismiss_v2_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,

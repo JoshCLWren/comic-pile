@@ -10,12 +10,7 @@
 //! * `GET /api/v1/users/me/taste-signals`
 //! * `PUT /api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict`
 //!
-//! Night Shift is the sole application-wide visual identity (#5980). The
-//! preferences endpoints therefore expose only the authenticated user id and
-//! never read, validate, default, or persist the retired theme column. The
-//! endpoint remains available for unrelated preference fields without a schema
-//! migration. Taste Bank keeps its canonical signal ordering, verdict upsert,
-//! and 422 validation for signal types, verdicts, and oversized keys.
+//! Taste Bank keeps canonical ordering, verdict upsert, and 422 validation.
 
 #![forbid(unsafe_code)]
 
@@ -293,14 +288,12 @@ pub async fn set_taste_signal_verdict(
 #[openapi(
     paths(
         list_taste_signals_documentation,
-        set_taste_signal_verdict_documentation,
-        patch_taste_signal_v2_documentation
+        set_taste_signal_verdict_documentation
     ),
     components(schemas(
         TasteSignalResponse,
         TasteSignalListResponse,
-        TasteVerdictRequest,
-        TasteSignalPatchRequest
+        TasteVerdictRequest
     )),
     modifiers(&PreferencesSecurityAddon)
 )]
@@ -390,25 +383,6 @@ fn list_taste_signals_documentation() {}
 #[allow(dead_code)]
 fn set_taste_signal_verdict_documentation() {}
 
-/// Documentation-only operation for patching a Taste Bank signal by id (v2).
-#[utoipa::path(
-    patch,
-    path = "/api/v2/users/me/tasteSignals/{signal_id}",
-    tag = "taste-signals",
-    params(("signal_id" = i32, Path, description = "Owned taste signal identifier")),
-    request_body = TasteSignalPatchRequest,
-    responses(
-        (status = 200, description = "The canonical updated signal after the verdict is persisted", body = TasteSignalResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Taste signal not found"),
-        (status = 422, description = "Invalid update_mask or verdict"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn patch_taste_signal_v2_documentation() {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -486,10 +460,6 @@ mod tests {
                     "/api/v1/users/me/taste-signals".to_string()
                 ),
                 (
-                    "patch".to_string(),
-                    "/api/v2/users/me/tasteSignals/{signal_id}".to_string()
-                ),
-                (
                     "put".to_string(),
                     "/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict"
                         .to_string()
@@ -500,7 +470,6 @@ mod tests {
             "TasteSignalResponse",
             "TasteSignalListResponse",
             "TasteVerdictRequest",
-            "TasteSignalPatchRequest",
         ] {
             assert!(
                 document["components"]["schemas"].get(schema).is_some(),

@@ -18,7 +18,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/users/me/tasteSignals/{signal_id}",
-            patch(preferences::patch_taste_signal_v2),
+            patch(preferences::taste_signals_v2::patch_taste_signal_v2),
         )
         .route(
             "/api/v1/users/me/taste-signals",

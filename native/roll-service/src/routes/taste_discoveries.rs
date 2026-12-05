@@ -18,11 +18,15 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/users/me/tasteDiscoveries",
-            get(taste_discoveries::list_taste_discoveries_v2),
+            get(taste_discoveries::v2::list_taste_discoveries_v2),
         )
+        // #5717: matchit cannot express a capture followed by literal text, so
+        // the mounted pattern captures the final segment and the handler
+        // dispatches on the exact `:dismiss` suffix. The published URL stays
+        // `POST /api/v2/users/me/tasteDiscoveries/{id}:dismiss`.
         .route(
-            "/api/v2/users/me/tasteDiscoveries/{id}:dismiss",
-            post(taste_discoveries::dismiss_taste_discovery_v2),
+            "/api/v2/users/me/tasteDiscoveries/{*custom_method}",
+            post(taste_discoveries::v2::dismiss_taste_discovery_v2),
         )
 }
 
@@ -42,7 +46,7 @@ where
             get(native_dispatch.clone()),
         )
         .route(
-            "/api/v2/users/me/tasteDiscoveries/{id}:dismiss",
+            "/api/v2/users/me/tasteDiscoveries/{*custom_method}",
             post(native_dispatch.clone()),
         )
 }
