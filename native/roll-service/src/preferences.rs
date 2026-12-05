@@ -10,7 +10,8 @@
 //! * `GET /api/v1/users/me/taste-signals`
 //! * `PUT /api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict`
 //!
-//! Taste Bank keeps canonical ordering, verdict upsert, and 422 validation.
+//! Night Shift is the sole visual identity; preferences never read or persist
+//! the retired theme column (#5980). Taste Bank keeps canonical 422 validation.
 
 #![forbid(unsafe_code)]
 
