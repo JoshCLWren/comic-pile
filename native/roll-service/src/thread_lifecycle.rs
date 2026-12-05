@@ -140,11 +140,6 @@ pub struct ThreadCreateRequest {
     pub manual_creator_credits: Vec<Value>,
     #[serde(default)]
     pub is_test: bool,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[serde(default)]
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Body of `PUT /api/v1/threads/{thread_id}`.
@@ -155,11 +150,6 @@ pub struct ThreadUpdateRequest {
     pub notes: Option<String>,
     pub manual_creator_credits: Option<Vec<Value>>,
     pub is_test: Option<bool>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[serde(default)]
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
@@ -195,10 +185,6 @@ pub struct ThreadPatchRequest {
     /// Optional stale-client precondition. Every supplied value must still
     /// match the committed row; otherwise the patch returns HTTP 409.
     pub expected: Option<ThreadPatchPrecondition>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Committed values a stale client read before issuing a Thread patch.
@@ -210,10 +196,6 @@ pub struct ThreadPatchPrecondition {
     pub notes: Option<Option<String>>,
     /// Manual creator credits observed by the client.
     pub manual_creator_credits: Option<Vec<Value>>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Body of `POST /api/v1/threads/reactivate`.
@@ -235,11 +217,6 @@ pub struct CheckDuplicatesRequest {
     pub title: String,
     pub comicvine_volume_id: Option<i32>,
     pub exclude_thread_id: Option<i32>,
-    /// Deprecated and ignored: `Thread.format` is retired. Accepted only so
-    /// clients that have not yet stopped sending it keep working; never stored.
-    #[serde(default)]
-    #[schema(deprecated)]
-    pub format: Option<String>,
 }
 
 /// Body of `POST /api/v2/reading-order-groups:resolveMemberships`.
