@@ -350,3 +350,136 @@ async fn source_revision_updates_the_same_global_definition() {
         .get(0);
     assert_eq!(revision, 2, "an unchanged source revision is idempotent");
 }
+
+#[tokio::test]
+async fn adopted_participation_list_cannot_be_mutated_via_reading_list_routes() {
+    let state = app_state(test_support::database_url().await);
+    let _guard = test_support::reset_for_test(&state).await;
+    let suffix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let (owner_token, owner_csrf, _owner_id) =
+        register_user(&state, &format!("guard-owner-{suffix}")).await;
+    let (reader_token, reader_csrf, reader_id) =
+        register_user(&state, &format!("guard-reader-{suffix}")).await;
+
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(
+        "INSERT INTO external_identities
+           (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at)
+         VALUES (940001, 'comicvine', 'issue', 'guard-1', 'https://example.invalid/g1', '{}'::json, NOW(), NOW());
+         INSERT INTO threads
+           (id, user_id, title, format, issues_remaining, queue_position, status,
+            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+         VALUES (710101, 1, 'Owner guard', 'single', 1, 11, 'active', '[]'::json, false, false, false, NOW()),
+                (710201, 2, 'Reader guard', 'single', 1, 22, 'active', '[]'::json, false, false, false, NOW());
+         INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+         VALUES (710101, 710101, '1', 'unread', NULL, NOW(), 1),
+                (710201, 710201, '1', 'unread', NULL, NOW(), 1);
+         INSERT INTO issue_external_identity_mappings
+           (id, issue_id, external_identity_id, status, evidence_source, confidence,
+            created_at, updated_at, evidence_json)
+         VALUES (710101, 710101, 940001, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json),
+                (710201, 710201, 940001, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json);
+         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at)
+         VALUES (710001, 1, 'Guarded list', 'participation must not diverge', 'loose', NOW(), NOW());
+         INSERT INTO custom_cbl_entries
+           (id, list_id, issue_id, position, created_at, is_checkpoint,
+            checkpoint_target_issue_ids, gate, skipped)
+         VALUES (710001, 710001, 710101, 1, NOW(), false, '[]'::json, 'none', false);",
+    )
+    .await
+    .unwrap();
+    conn.execute("SELECT public.migrate_global_cbl_definitions()", &[])
+        .await
+        .unwrap();
+    let key: String = conn
+        .query_one(
+            "SELECT definition_key FROM global_cbl_lists WHERE name='Guarded list'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = send(
+        &state,
+        authed(
+            "POST",
+            &format!("/api/v2/cbl/definitions/{key}/adoption"),
+            &reader_token,
+            &reader_csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let participation_id: i32 = conn
+        .query_one(
+            "SELECT id FROM custom_cbl_lists WHERE user_id=$1 AND name='Guarded list'",
+            &[&reader_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    let (status, body) = send(
+        &state,
+        authed_json(
+            "PUT",
+            &format!("/api/v2/reading-lists/{participation_id}"),
+            &reader_token,
+            &reader_csrf,
+            Some(json!({
+                "name": "Diverged copy",
+                "description": "should be rejected",
+                "mode": "strict",
+                "issue_ids": [710201]
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+
+    let (status, body) = send(
+        &state,
+        authed(
+            "DELETE",
+            &format!("/api/v2/reading-lists/{participation_id}"),
+            &reader_token,
+            &reader_csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+
+    let (name, mode): (String, String) = conn
+        .query_one(
+            "SELECT name, mode FROM custom_cbl_lists WHERE id=$1",
+            &[&participation_id],
+        )
+        .await
+        .unwrap()
+        .get::<_, (String, String)>((0, 1));
+    let row = conn
+        .query_one(
+            "SELECT name, mode FROM custom_cbl_lists WHERE id=$1",
+            &[&participation_id],
+        )
+        .await
+        .unwrap();
+    let name: String = row.get(0);
+    let mode: String = row.get(1);
+    assert_eq!(name, "Guarded list");
+    assert_eq!(mode, "loose");
+    let adoption_exists: bool = conn
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM global_cbl_adoptions WHERE legacy_list_id=$1)",
+            &[&participation_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(adoption_exists, "rejected mutations must not remove adoption");
+    let _ = (owner_token, owner_csrf);
+}
