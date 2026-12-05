@@ -456,7 +456,7 @@ pub async fn list_threads(
             .await
         }
         "stale" => {
-            list_stale_page(
+            crate::thread_lifecycle::list_stale_threads_v2_page(
                 &state,
                 &claims,
                 &search,
@@ -776,6 +776,7 @@ pub async fn list_completed_threads(
         filtered_count: None,
     }))
 }
+
 
 /// Read one validated page of the authenticated reader's excluded threads.
 ///
