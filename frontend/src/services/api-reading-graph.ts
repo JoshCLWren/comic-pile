@@ -135,7 +135,7 @@ export function createReadingGraphApi(client: HttpClient) {
      */
     preview: (sourceListId: number, request: ReadingGraphPreviewRequest) =>
       client.post<ReadingGraphPreview>(
-        `/v1/issue-identity/cbl/${sourceListId}/reading-graph-preview`,
+        `/v2/cblSources/${sourceListId}:previewReadingGraph`,
         request,
       ),
   }
