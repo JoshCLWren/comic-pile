@@ -1219,19 +1219,10 @@ describe('QueueThreadCard', () => {
   })
 
     it('distinguishes review-needed indicator from an ordinary unmapped pill', () => {
-      const threadWithMapping: ThreadListItem = {
+      renderCard({
         ...createMockThread(),
-        comicvine_mapping: {
-          status: 'needs_review',
-          tracked_issue_count: 3,
-          metadata_missing_count: 0,
-          confirmed_issue_count: 1,
-          needs_mapping_count: 0,
-          needs_review_count: 2,
-        },
-      }
-      renderCard(threadWithMapping)
-
+        comicvine_mapping: { status: 'needs_review', tracked_issue_count: 3, metadata_missing_count: 0, confirmed_issue_count: 1, needs_mapping_count: 0, needs_review_count: 2 },
+      })
       expect(screen.getByText('2 issues need review')).toBeInTheDocument()
       expect(screen.queryByText(/need mapping/)).toBeNull()
       expect(screen.getByTestId('queue-map-series-btn')).toBeInTheDocument()
