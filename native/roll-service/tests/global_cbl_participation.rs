@@ -453,14 +453,6 @@ async fn adopted_participation_list_cannot_be_mutated_via_reading_list_routes() 
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
 
-    let (name, mode): (String, String) = conn
-        .query_one(
-            "SELECT name, mode FROM custom_cbl_lists WHERE id=$1",
-            &[&participation_id],
-        )
-        .await
-        .unwrap()
-        .get::<_, (String, String)>((0, 1));
     let row = conn
         .query_one(
             "SELECT name, mode FROM custom_cbl_lists WHERE id=$1",
