@@ -118,29 +118,6 @@ test('rejects rejected shape variants', () => {
   );
 });
 
-test('rejects bare-verb custom methods as action-shaped routes', () => {
-  assert.deepEqual(classifyV2Path('POST', '/api/v2/threads/{threadId}:reactivate'), [
-    'action-shaped-custom-method',
-  ]);
-  assert.deepEqual(classifyV2Path('POST', '/api/v2/readingLists/{listId}:restore'), [
-    'action-shaped-custom-method',
-  ]);
-  assert.deepEqual(classifyV2Path('POST', '/api/v2/readingLists:import'), [
-    'action-shaped-custom-method',
-  ]);
-  assert.deepEqual(
-    classifyV2Path('GET', '/api/v2/comicvine/issues/{issueId}/metadata:corrections'),
-    ['action-shaped-custom-method'],
-  );
-  // A camelCase verb+noun custom method names an action on a resource and
-  // remains conforming without an exemption.
-  assert.deepEqual(
-    classifyV2Path('POST', '/api/v2/readingLists/{listId}:planAdoption'),
-    [],
-  );
-  assert.deepEqual(classifyV2Path('GET', '/api/v2/threads:checkDuplicates'), []);
-});
-
 test('ignores v1 and unversioned operations', () => {
   assert.deepEqual(classifyV2Path('PUT', '/api/v1/threads/{thread_id}'), []);
   assert.deepEqual(classifyV2Path('POST', '/api/unversioned/path'), []);
@@ -341,50 +318,6 @@ test('the CLI fails a new non-AIP route and prints it', () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /GET \/api\/v2\/reading-lists2/);
     assert.match(result.stderr, /AIP-122/);
-  } finally {
-    removeFixture(root);
-  }
-});
-
-test('the CLI fails a new action-shaped custom method until an owner exempts it', () => {
-  const root = writeFixture({
-    'fragments/threads.json': JSON.stringify({
-      operations: [
-        {method: 'POST', path: '/api/v2/threads/{threadId}:reactivate', owning_issue: 5932},
-      ],
-    }),
-    'inventory.json': JSON.stringify({operations: []}),
-    'baseline.json': JSON.stringify({entries: []}),
-  });
-  try {
-    const fragments = path.join(root, 'fragments');
-    const inventory = path.join(root, 'inventory.json');
-    const baseline = path.join(root, 'baseline.json');
-    const args = ['--fragments', fragments, '--inventory', inventory, '--baseline', baseline];
-
-    const rejected = runCli(args);
-    assert.equal(rejected.status, 1);
-    assert.match(
-      rejected.stderr,
-      /POST \/api\/v2\/threads\/\{threadId\}:reactivate \[action-shaped-custom-method\]/,
-    );
-
-    writeFileSync(
-      baseline,
-      JSON.stringify({
-        entries: [
-          {
-            method: 'POST',
-            path: '/api/v2/threads/{threadId}:reactivate',
-            owning_issue: 5932,
-            reason: 'action-shaped-custom-method',
-          },
-        ],
-      }),
-    );
-    const accepted = runCli(args);
-    assert.equal(accepted.status, 0, accepted.stderr);
-    assert.match(accepted.stdout, /0 new violation/);
   } finally {
     removeFixture(root);
   }

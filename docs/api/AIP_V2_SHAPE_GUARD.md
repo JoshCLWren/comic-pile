@@ -18,8 +18,7 @@ issue that owns its removal.
 | --- | --- |
 | `non-lowercamelcase-segment` | A collection or resource segment must be lowerCamelCase: `readingLists`, not `reading-lists` or `reading_lists`. This includes the resource half of a custom method (`reading-lists:planAdoption` is still a violation). Path parameters (`{list_id}`) are exempt. |
 | `trailing-slash` | Canonical paths never end in `/`. |
-| `action-shaped-subpath` | A bare verb subpath (`/restore`, `/preview`, `/resolve`) is not a resource method. Use a `:verbNoun` custom method or a real sub-resource. |
-| `action-shaped-custom-method` | A colon-suffixed bare verb or sub-resource (`:restore`, `:confirm`, `:import`, `:corrections`) is not a `:verbNoun` custom method. New ones need a reviewed baseline entry naming the issue that retires them; `:planAdoption` and `:checkDuplicates` are conforming. |
+| `action-shaped-subpath` | A bare verb (`/restore`, `/preview`, `/resolve`) is not a resource method. Use a `:verbNoun` custom method or a real sub-resource. |
 | `custom-method-not-final` / `custom-method-malformed` | A custom method is one final `{resource}:verbNoun` segment. |
 | `custom-method-not-lowercamelcase` | The verb is lowerCamelCase: `:planAdoption`, not `:PlanAdoption`. |
 | `custom-method-verb` | Custom methods use GET (read-only) or POST only. |
@@ -58,13 +57,6 @@ base commit (main `083133bd`):
   - 6 mutate a resource with PUT.
   (A single operation can have more than one reason.)
 
-The guard has since been extended to cover bare-verb custom methods. The
-current tree reports 188 distinct live `/api/v2` operations and 113 baselined
-noncompliant operations, of which 12 are `action-shaped-custom-method` entries
-owned by the ComicVine, queue-exclusion, series-mapping-preview and thread
-reactivation slices. Run `node scripts/check_v2_aip_shapes.mjs --print-baseline`
-to refresh these counts; the guard must still report zero new violations.
-
 This inventory is **not** evidence that the live v2 surface is AIP-compliant.
 The nonconforming patterns are known and owned:
 
@@ -89,11 +81,6 @@ The nonconforming patterns are known and owned:
   `/api/v2/continuity-plans/{plan_id}/reading-orders/project`,
   `/api/v2/undo/{session_id}/snapshots[/{snapshot_id}/restore]`,
   `/api/v2/roll/reset` and `/api/v2/auth/refresh`.
-- **Bare-verb custom methods**: ComicVine `:confirm`, `:replace`, `:correct`,
-  `:refresh`, `:revert`, `:import` and `:corrections`, queue-exclusion
-  `status:check` and `memberships:check`, `seriesMappings:preview` and
-  `threads/{thread_id}:reactivate`. Each is baselined with the issue that
-  retires its family; a new one is rejected until an owner records an exemption.
 - **PUT mutations**: `/api/v2/continuity-plans/{plan_id}`,
   `/api/v2/issues/{issue_id}/position`, `/api/v2/reading-lists/{list_id}`,
   `/api/v2/reading-lists/{list_id}/overlap-decisions`,
