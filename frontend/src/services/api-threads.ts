@@ -34,11 +34,13 @@ export function createThreadsApi(client: HttpClient) {
       return response
     },
     listCompleted: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'completed' };
-      if (search) queryParams.search = search;
-      if (sort) queryParams.sort = sort;
-      if (pageSize) queryParams.page_size = pageSize;
-      if (pageToken) queryParams.page_token = pageToken;
+      const queryParams = {
+        collection: 'completed' as const,
+        ...(search ? { search } : {}),
+        ...(sort ? { sort } : {}),
+        ...(pageSize ? { page_size: pageSize } : {}),
+        ...(pageToken ? { page_token: pageToken } : {}),
+      } satisfies Record<string, string | number>;
 
       const response = await client.get<ThreadListResponse>('/v2/threads', {
         params: queryParams,
@@ -46,11 +48,13 @@ export function createThreadsApi(client: HttpClient) {
       return response
     },
     listExcluded: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'excluded' };
-      if (search) queryParams.search = search;
-      if (sort) queryParams.sort = sort;
-      if (pageSize) queryParams.page_size = pageSize;
-      if (pageToken) queryParams.page_token = pageToken;
+      const queryParams = {
+        collection: 'excluded' as const,
+        ...(search ? { search } : {}),
+        ...(sort ? { sort } : {}),
+        ...(pageSize ? { page_size: pageSize } : {}),
+        ...(pageToken ? { page_token: pageToken } : {}),
+      } satisfies Record<string, string | number>;
 
       const response = await client.get<ThreadListResponse>('/v2/threads', {
         params: queryParams,
