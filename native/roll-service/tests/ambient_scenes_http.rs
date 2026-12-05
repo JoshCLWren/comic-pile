@@ -91,11 +91,17 @@ async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String
         String::from_utf8_lossy(&bytes)
     );
     let body: Value = serde_json::from_slice(&bytes).unwrap();
-    (
-        body["access_token"].as_str().unwrap().to_owned(),
-        csrf,
-        body["user"]["id"].as_i64().unwrap() as i32,
-    )
+    let token = body["access_token"].as_str().unwrap().to_owned();
+    let user_id: i32 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    (token, csrf, user_id)
 }
 
 async fn authed_get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
@@ -122,9 +128,9 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
     let (state, token, user_id, _guard) = setup_user("ambient-scenes").await;
     let conn = state.pool.get().await.unwrap();
 
-    let thread_id: i64 = conn
+    let thread_id: i32 = conn
         .query_one(
-            "INSERT INTO threads (user_id, title, queue_position, status) VALUES ($1, 'Saga', 1, 'active') RETURNING id::bigint",
+            "INSERT INTO threads (user_id, title, queue_position, status, issues_remaining) VALUES ($1, 'Saga', 1, 'active', 0) RETURNING id",
             &[&user_id],
         )
         .await
@@ -133,10 +139,10 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
 
     // Two rated, covered issues credited to same headline creator.
     for (n, rating) in [("1", 5.0_f64), ("2", 4.0_f64)] {
-        let issue_id: i64 = conn
+        let issue_id: i32 = conn
             .query_one(
                 "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-                 VALUES ($1, $2, 'read', NOW(), 0) RETURNING id::bigint",
+                 VALUES ($1, $2, 'read', NOW(), 0) RETURNING id",
                 &[&thread_id, &n],
             )
             .await
@@ -152,18 +158,18 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
 
         let ext_id: i64 = conn
             .query_one(
-                "INSERT INTO external_identities (provider, provider_series_external_id, provider_issue_external_id, provider_series_title, provider_issue_number, metadata_json)
-                 VALUES ('comicvine', '100', $1, 'Saga', $2, $3::jsonb) RETURNING id::bigint",
-                &[&format!("cv-{n}"), &n, &json!({
+                "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json)
+                 VALUES ('comicvine', 'issue', $1, $2::jsonb) RETURNING id",
+                &[&format!("cv-{n}"), &json!({
                     "primary_image": format!("https://comicvine.gamespot.com/a/uploads/original/0/1/{n}.jpg"),
                     "creator_credits": [{"creator_name": "Brian K Vaughan", "creator_id": 77, "roles": ["writer"]}]
-                }).to_string()],
+                })],
             )
             .await
             .unwrap()
             .get(0);
         conn.execute(
-            "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence_score)
+            "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence)
              VALUES ($1, $2, 'confirmed', 1.0)",
             &[&issue_id, &ext_id],
         )
@@ -172,10 +178,10 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
     }
 
     // One unread covered issue with no rating (should appear in mixed fallback pool only).
-    let unread_issue_id: i64 = conn
+    let unread_issue_id: i32 = conn
         .query_one(
             "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
-             VALUES ($1, '3', 'unread', NOW(), 2) RETURNING id::bigint",
+             VALUES ($1, '3', 'unread', NOW(), 2) RETURNING id",
             &[&thread_id],
         )
         .await
@@ -183,15 +189,15 @@ async fn ambient_scenes_returns_creator_scene_and_mixed_fallback() {
         .get(0);
     let ext_unread: i64 = conn
         .query_one(
-            "INSERT INTO external_identities (provider, provider_series_external_id, provider_issue_external_id, provider_series_title, provider_issue_number, metadata_json)
-             VALUES ('comicvine', '100', 'cv-3', 'Saga', '3', $1::jsonb) RETURNING id::bigint",
-            &[&json!({"primary_image": "https://comicvine.gamespot.com/a/uploads/original/0/1/3.jpg"}).to_string()],
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json)
+             VALUES ('comicvine', 'issue', 'cv-3', $1::jsonb) RETURNING id",
+            &[&json!({"primary_image": "https://comicvine.gamespot.com/a/uploads/original/0/1/3.jpg"})],
         )
         .await
         .unwrap()
         .get(0);
     conn.execute(
-        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence_score)
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence)
          VALUES ($1, $2, 'confirmed', 1.0)",
         &[&unread_issue_id, &ext_unread],
     )
