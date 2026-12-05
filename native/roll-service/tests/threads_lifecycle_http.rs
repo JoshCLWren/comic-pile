@@ -2915,13 +2915,7 @@ async fn v2_threads_list_rejects_invalid_collection_filters_and_order_by_conflic
         ),
     ];
     for (query, expected, detail) in cases {
-        let (status, body) = call(
-            &ctx,
-            "GET",
-            &format!("/api/v2/threads?{query}"),
-            None,
-        )
-        .await;
+        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?{query}"), None).await;
         assert_eq!(status, expected, "{query}: {body:?}");
         assert_eq!(body["detail"], detail, "{query}: {body:?}");
     }
