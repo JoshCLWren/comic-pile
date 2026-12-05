@@ -2079,30 +2079,16 @@ mod tests {
     use super::*;
 
     #[test]
+    #[rustfmt::skip]
     fn queue_bootstrap_requires_volume_identity_and_unique_roster_numbers() {
         assert!(volume_identity_matches("Batman", "Batman (1940)"));
         assert!(volume_identity_matches("STRASSE", "Straße"));
-        assert!(volume_identity_matches(
-            "Batman (2011-2016)",
-            "Batman (2011)"
-        ));
+        assert!(volume_identity_matches("Batman (2011-2016)", "Batman (2011)"));
         // Adoption-created "CBL:" prefix is stripped (#6259).
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey"
-        ));
-        assert!(volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Cosmic Odyssey (1988)"
-        ));
-        assert!(volume_identity_matches(
-            "cbl: Mister Miracle",
-            "Mister Miracle"
-        ));
-        assert!(!volume_identity_matches(
-            "CBL: Cosmic Odyssey (1988)",
-            "Batman"
-        ));
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey"));
+        assert!(volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey (1988)"));
+        assert!(volume_identity_matches("cbl: Mister Miracle", "Mister Miracle"));
+        assert!(!volume_identity_matches("CBL: Cosmic Odyssey (1988)", "Batman"));
         assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
         assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
         assert!(!volume_identity_matches("", "Batman"));
