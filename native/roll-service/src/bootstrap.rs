@@ -23,10 +23,9 @@ pub struct BootstrapQuery {
     pub timezone: Option<String>,
 }
 
-/// One tag visible to the reader on a Roll thread row.
-///
-/// The stable stored tag columns are typed; `extra` preserves any additional
-/// stored columns so future tag metadata is never silently dropped.
+/// One tag visible to the reader on a Roll thread row. The stable stored tag
+/// columns are typed; `extra` preserves additional stored columns so future
+/// tag metadata is never silently dropped.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct BootstrapTag {
     pub id: i32,
@@ -159,10 +158,9 @@ pub struct BootstrapLastRead {
     pub cover_url: Option<String>,
 }
 
-/// Bounded recovery diagnostic shown when the pending issue is blocked.
-///
-/// The stable envelope is typed; each nested blocker/chain/diagnostic entry is
-/// the existing bounded JSON node shape and remains extensible so no current
+/// Bounded recovery diagnostic shown when the pending issue is blocked. The
+/// stable envelope is typed; each nested blocker/chain/diagnostic entry is the
+/// existing bounded JSON node shape and remains extensible so no current
 /// recovery detail is dropped from the live contract.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct BootstrapRollRecovery {
@@ -988,7 +986,8 @@ pub async fn bootstrap_v2(
     // The die still bounds the offer pool; event-derived like the die-state read.
     let current_die = crate::dice_state::owner_die(&conn, user).await?;
     // Narrow the Reading List frontier before the die bound and browser snoozes.
-    let filtered = crate::roll_tag_filter_query::filter_frontiers(&conn, user.id(), &candidates).await?;
+    let filtered =
+        crate::roll_tag_filter_query::filter_frontiers(&conn, user.id(), &candidates).await?;
     // Match the offer: remove the browser's temporary snoozes before bounding
     // the eligible pool. The same cookie supplies the displayed snooze IDs.
     let excluded = crate::roll_pool::browser_snoozes(&headers);
