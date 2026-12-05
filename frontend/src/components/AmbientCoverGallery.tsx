@@ -55,7 +55,7 @@ export default function AmbientCoverGallery({
   maxImages = 6,
 }: Props) {
   const { data, isError } = useAmbientScenes(true)
-  const scenes = (data?.scenes as Scene[] | undefined) ?? []
+  const scenes = useMemo(() => ((data?.scenes as Scene[] | undefined) ?? []), [data?.scenes])
   const [index, setIndex] = useState(0)
   const [manualPaused, setManualPaused] = useState(false)
   const [hoverPaused, setHoverPaused] = useState(false)

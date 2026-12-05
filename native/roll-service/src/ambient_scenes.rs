@@ -92,7 +92,7 @@ pub async fn get_ambient_scenes(
     claims: AuthenticatedUser,
 ) -> Result<Json<AmbientScenesResponse>, ApiError> {
     let user_id = claims.id();
-    let mut client = db::checkout(&state).await?;
+    let client = db::checkout(&state).await?;
 
     let cover_expr = issue_cover::cover_sql("ei.metadata_json");
     // Owned, non-merged issues with a resolved cover and their latest effective rating.
