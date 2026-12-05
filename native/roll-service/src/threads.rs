@@ -598,7 +598,10 @@ async fn list_simple_page(
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
     if status == "excluded" {
-        attach_queue_exclusion_groups(state, claims, &mut threads).await?;
+        crate::thread_exclusion_provenance::attach_queue_exclusion_groups(
+            state, claims, &mut threads,
+        )
+        .await?;
     }
     Ok(Json(ThreadListResponse {
         threads,
@@ -770,56 +773,6 @@ pub(crate) async fn list_excluded_page(
         "excluded",
     )
     .await
-}
-
-/// Attach bulk exclusion provenance to excluded thread list items in one query.
-async fn attach_queue_exclusion_groups(
-    state: &AppState,
-    claims: &VerifiedAccessClaims,
-    threads: &mut [ThreadListItem],
-) -> Result<(), ApiError> {
-    if threads.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<i32> = threads.iter().map(|thread| thread.id).collect();
-    let connection = db::checkout(state).await?;
-    let user_id: i32 = connection
-        .query_one(
-            "SELECT id FROM users WHERE username = $1",
-            &[&claims.username()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let rows = connection
-        .query(
-            "SELECT t.id, g.id, g.source_kind, g.source_id, g.source_name \
-             FROM threads t \
-             JOIN queue_exclusion_groups g ON g.id = t.queue_exclusion_group_id \
-             WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded'",
-            &[&user_id, &ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    drop(connection);
-    let mut groups = std::collections::HashMap::with_capacity(rows.len());
-    for row in rows {
-        groups.insert(
-            row.get::<_, i32>(0),
-            QueueExclusionGroupRef {
-                id: row.get(1),
-                source_kind: row.get(2),
-                source_id: row.get(3),
-                source_name: row.get(4),
-            },
-        );
-    }
-    for thread in threads {
-        if let Some(group) = groups.remove(&thread.id) {
-            thread.queue_exclusion_group = Some(group);
-        }
-    }
-    Ok(())
 }
 
 fn validate_auth(claims: &VerifiedAccessClaims, auth: &Option<AuthRow>) -> Result<(), ApiError> {
