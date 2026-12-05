@@ -371,6 +371,15 @@ pub async fn edit_definition(
     .await
     .map_err(db::query_error)?;
     participation::propagate_authored_entries(&tx, row.0).await?;
+    // Validate the propagated shape against every affected reader's graph before
+    // commit. A shared edit must never leave a reader with an invalid cycle.
+    for reader_id in &affected {
+        crate::reading_list::graph_preflight(
+            &tx,
+            crate::auth::AuthenticatedUser::from_id(*reader_id),
+        )
+        .await?;
+    }
     let revision = row.5 + 1;
     tx.execute(
         "UPDATE global_cbl_lists SET revision=$2, updated_at=NOW() WHERE id=$1",
