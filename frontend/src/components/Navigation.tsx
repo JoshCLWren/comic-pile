@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import BugReportButton from './BugReportButton'
-import type { ReportType } from './BugReportModal'
+import type { BugReportReceipt, ReportType } from './BugReportModal'
 import { useAuth } from '../App'
 import { useNavCollapse } from '../contexts/NavCollapseContext'
 import api from '../services/api'
@@ -14,7 +14,7 @@ type BugReportSubmit = (
   title: string,
   description: string,
   diagnosticData: DiagnosticData | null,
-) => Promise<void>
+) => Promise<BugReportReceipt>
 
 interface NavigationProps {
   onBugReportSubmit: BugReportSubmit
