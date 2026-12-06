@@ -332,8 +332,8 @@ async fn manual_pick(reader: &Reader, thread_id: i32) {
     let (status, body) = reader
         .send(
             "POST",
-            &format!("/api/v1/threads/{thread_id}/set-pending"),
-            None,
+            &format!("/api/v1/threads/{thread_id}:setCurrentIssue"),
+            Some(json!({"issue_number": "1"})),
             &[],
         )
         .await;
