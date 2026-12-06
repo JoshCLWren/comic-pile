@@ -1478,7 +1478,7 @@ ALTER TABLE ONLY public.global_cbl_definition_unresolved_references
 --
 
 ALTER TABLE ONLY public.global_cbl_definition_unresolved_references
-    ADD CONSTRAINT global_cbl_definition_unresolved_refs_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
+    ADD CONSTRAINT global_cbl_definition_unresolved_refs_list_id_fkey FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
 
 --
 -- Name: global_cbl_definition_unresolved_references global_cbl_definition_unresolved_refs_series_identity_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -

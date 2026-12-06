@@ -211,10 +211,12 @@ BEGIN
             ADD CONSTRAINT global_cbl_definition_unresolved_refs_definition_id_fkey
             FOREIGN KEY (definition_id) REFERENCES public.global_cbl_definitions(id) ON DELETE CASCADE;
     END IF;
+    -- Unresolved source evidence is durable: deleting the authority legacy list
+    -- clears only its local provenance, never the shared definition's evidence.
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_cbl_definition_unresolved_refs_list_id_fkey') THEN
         ALTER TABLE ONLY public.global_cbl_definition_unresolved_references
             ADD CONSTRAINT global_cbl_definition_unresolved_refs_list_id_fkey
-            FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE CASCADE;
+            FOREIGN KEY (custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_cbl_definition_unresolved_refs_issue_identity_fkey') THEN
         ALTER TABLE ONLY public.global_cbl_definition_unresolved_references
