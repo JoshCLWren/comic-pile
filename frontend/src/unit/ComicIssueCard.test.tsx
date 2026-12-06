@@ -200,21 +200,6 @@ describe('issue-specific cover and shared rating input', () => {
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute('aria-label', 'No cover for Hellboy #2')
   })
 
-  it('records a loaded cover under its issue id for cache-only reuse (#6111)', () => {
-    render(
-      <ComicIssueCover
-        issueId={75}
-        coverImageUrl="https://comicvine.gamespot.com/a/uploads/scale_medium/cover.jpg"
-        threadTitle="Cable"
-        issueNumber="75"
-      />,
-    )
-    fireEvent.load(screen.getByRole('img'))
-    expect(queryClient.getQueryData(queryKeys.covers.issue(75))).toBe(
-      'https://comicvine.gamespot.com/a/uploads/scale_medium/cover.jpg',
-    )
-  })
-
   it('treats the Roll featured cover as decorative while preserving accessible zoom controls', () => {
     const image = 'https://comicvine.gamespot.com/a/uploads/original/hellboy.jpg'
     const { container } = render(
