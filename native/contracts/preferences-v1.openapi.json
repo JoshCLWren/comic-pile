@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "comicpile-roll-service",
-    "description": "Native Rust slice for issue mutations and reading-session writes",
+    "description": "",
     "license": {
       "name": ""
     },

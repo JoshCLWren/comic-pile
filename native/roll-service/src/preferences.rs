@@ -114,6 +114,16 @@ impl utoipa::Modify for PreferencesSecurityAddon {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use utoipa::OpenApi;
+
+    #[test]
+    fn checked_in_openapi_contract_is_current() {
+        let checked_in = include_str!("../../../native/contracts/preferences-v1.openapi.json");
+        let generated = PreferencesApi::openapi()
+            .to_pretty_json()
+            .expect("serializable OpenAPI document");
+        assert_eq!(checked_in.trim_end(), generated.trim_end());
+    }
 
     #[test]
     fn legacy_theme_key_is_ignored() {
