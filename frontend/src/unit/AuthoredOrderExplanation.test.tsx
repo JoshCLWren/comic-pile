@@ -28,6 +28,12 @@ describe('#4657 authored-order conflict explanation', () => {
     expect(compareIssueNumbers('Annual', '1')).toBeNull()
   })
 
+  it('orders integer labels around decimal suffixes and rejects non-finite parses', () => {
+    expect(compareIssueNumbers('1', '1.5')).toBe(-1)
+    expect(compareIssueNumbers('1.5', '1')).toBe(1)
+    expect(numericIssueNumber('9'.repeat(400))).toBeNull()
+  })
+
   it('detects a higher authored number placed before a lower one', () => {
     const conflicts = findAuthoredOrderConflicts([
       entry(10, '109', 1),

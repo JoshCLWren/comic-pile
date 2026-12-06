@@ -53,6 +53,17 @@ describe('threadsApi.update', () => {
       expected: { title: 'Old', notes: null, manual_creator_credits: [] },
     })
   })
+
+  it('omits update_mask when the caller supplies no fields', async () => {
+    const client = createHttpClientStub()
+    client.patch.mockResolvedValueOnce({ id: 5 })
+
+    const api = createThreadsApi(client)
+    await api.update(5, {})
+
+    expect(client.patch).toHaveBeenCalledTimes(1)
+    expect(client.patch).toHaveBeenCalledWith('/v2/threads/5', {})
+  })
 })
 
 describe('threadsApi.delete', () => {
@@ -104,6 +115,16 @@ describe('threadsApi.checkExcludedStatus', () => {
     const result = await api.checkExcludedStatus([7, 8])
 
     expect(result).toEqual({ excluded_thread_ids: [7], active_thread_ids: [] })
+  })
+
+  it('treats missing excluded_thread_ids as empty', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ active_thread_ids: [7] })
+
+    const api = createThreadsApi(client)
+    const result = await api.checkExcludedStatus([7, 8])
+
+    expect(result).toEqual({ excluded_thread_ids: [], active_thread_ids: [7] })
   })
 })
 
