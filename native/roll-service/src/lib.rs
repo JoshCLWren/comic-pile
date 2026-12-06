@@ -69,6 +69,8 @@ pub mod reading_graph;
 pub mod reading_inputs;
 pub mod reading_list;
 pub mod reading_list_replacement;
+pub mod reading_list_replacement_undo;
+mod reading_list_store;
 pub mod reading_mode;
 pub mod reading_orders;
 pub mod reading_plan_reader;
