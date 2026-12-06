@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.global_cbl_definitions (
     description text,
     mode character varying(6) NOT NULL DEFAULT 'loose',
     authority_user_id integer NOT NULL,
-    authority_custom_cbl_list_id integer NOT NULL,
+    authority_custom_cbl_list_id integer,
     source_cbl_source_list_id integer,
     source_revision_sha character varying(64),
     source_content_hash character varying(64),

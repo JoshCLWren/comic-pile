@@ -418,16 +418,10 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        deleted_entry.get::<_, Option<i32>>(0),
-        None,
-        "local link clears"
-    );
-    assert_eq!(
-        deleted_entry.get::<_, Option<i32>>(1),
-        Some(9001),
-        "external identity survives"
-    );
+    let issue_id: Option<i32> = deleted_entry.get(0);
+    let external: Option<i32> = deleted_entry.get(1);
+    assert_eq!(issue_id, None, "local link clears");
+    assert_eq!(external, Some(9001), "external identity survives");
 }
 
 #[tokio::test]
