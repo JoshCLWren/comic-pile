@@ -702,7 +702,14 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     // Two local covers paint; the third fails and falls back.
     await waitForCoverSettled(page, 2)
 
-    await expect(brokenCover).toHaveAttribute('src', /^data:image\/png;base64,this-is-not-a-png$/)
+    const BROKEN_COVER_IMG = page.getByRole('img', { name: 'Cover for B.P.R.D. #4' })
+
+    await expect(BROKEN_COVER_IMG).toHaveAttribute('src', /^data:image\/png;base64,this-is-not-a-png$/)
+
+    // The failed cover falls back to the named placeholder, not an empty frame.
+    await expect(
+      page.getByTestId('creator-cover-strip-placeholder').first(),
+    ).toHaveAttribute('aria-label', 'No cover for B.P.R.D. #4')
 
     // Rated, read-unrated, upcoming and highlighted rows still show their
     // shared cover with an accessible name.
