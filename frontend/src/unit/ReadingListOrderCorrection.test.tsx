@@ -5,14 +5,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListOrderCorrection from '../components/ReadingListOrderCorrection'
 import type { CustomCBL, CustomCBLEntry } from '../services/api-custom-cbl'
 
-const mocks = vi.hoisted(() => ({
-  update: vi.fn(),
-  cards: [] as Array<{
+const mocks = vi.hoisted(() => {
+  const cards: Array<{
     issue_id: number
     provider_issue_number?: string | null
     issue_number_alias?: string | null
-  }>,
-}))
+  }> = []
+  return {
+    update: vi.fn(),
+    cards,
+  }
+})
 
 vi.mock('../hooks/useIssueCards', () => {
   const indexIssueCards = (cards: Array<{ issue_id: number }> | undefined) =>
