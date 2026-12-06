@@ -11,7 +11,7 @@ import { requestSemanticScroll } from '../scroll/scrollCoordinator'
 import {
   customCBLApi, buildReplacementUndoPayload, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
-  type ReplacementUndoSnapshot,
+  type ReplacementUndoSnapshot, type ReplacementUndoAvailability,
 } from '../services/api-custom-cbl'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
