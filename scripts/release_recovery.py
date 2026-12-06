@@ -16,6 +16,9 @@ This module provides the bounded, event-driven recovery path:
 ``ground-candidate``
     Record a complete test-only merged diff as an internal outcome, so
     developer-only work neither reaches readers nor blocks recovery forever.
+``verify-coverage``
+    Confirm ledger coverage for every qualifying deployed source in a bounded
+    window, recording the exact merge SHA, deployed revision, and ledger id.
 
 Discovery is read-only, bounded (no schedule and no unbounded historical
 rescan), and idempotent: the trusted publisher remains the only ledger writer
@@ -1024,13 +1027,30 @@ def main() -> int:
     """Run one bounded release recovery operation."""
     args = _parser().parse_args()
     try:
-        if args.command == "select":
-            summary = select_sources(
-                args.repository,
-                since_hours=args.lookback_hours,
-                pr_number=args.pr,
-                fetch_revision=lambda: fetch_production_revision(args.health_url),
+        if args.command in ("select", "verify-coverage"):
+            anchor = (
+                parse_anchor(args.since)
+                if getattr(args, "since", None)
+                else None
             )
+            revision = lambda: fetch_production_revision(args.health_url)
+            if args.command == "select":
+                summary = select_sources(
+                    args.repository,
+                    since_hours=args.lookback_hours,
+                    pr_number=args.pr,
+                    since=anchor,
+                    fetch_revision=revision,
+                )
+            else:
+                summary = verify_coverage(
+                    args.repository,
+                    since_hours=args.lookback_hours,
+                    since=anchor,
+                    fetch_revision=revision,
+                )
+                if args.summary_markdown is not None:
+                    _write_coverage_markdown(summary, args.summary_markdown)
             _write_outputs(summary)
             return 0
 
