@@ -95,10 +95,16 @@ export default function LibrarySearchPanel({
   const groups = useMemo(() => {
     const byKind = new Map<string, LibraryFacetsResponse['groups'][number]>()
     for (const group of facets.data?.groups ?? []) byKind.set(group.kind, group)
-    return GROUP_ORDER.flatMap((kind) => {
+    const ordered = GROUP_ORDER.flatMap((kind) => {
       const group = byKind.get(kind)
       return group ? [group] : []
     })
+    // A future server facet kind stays visible instead of disappearing; it is
+    // rendered read-only because only the known kinds have a filter parameter.
+    for (const group of facets.data?.groups ?? []) {
+      if (!GROUP_ORDER.includes(group.kind)) ordered.push(group)
+    }
+    return ordered
   }, [facets.data])
 
   const clear = () => {
@@ -107,9 +113,7 @@ export default function LibrarySearchPanel({
     setSelection({})
   }
 
-  const toggle = (kind: string, value: string) => {
-    const param = facetParam(kind)
-    if (!param) return
+  const toggle = (param: keyof Selection, value: string) => {
     setSelection((current) => ({
       ...current,
       [param]: toggleValue(current[param], value),
