@@ -222,7 +222,7 @@ export default function CustomCBLBuilder({
     },
     enabled: selectedId !== null,
     staleTime: 30_000,
-    gcTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   })
   useEffect(() => {
     if (selectedId === null) {
