@@ -596,40 +596,40 @@ pub struct CreatorMetricPageQuery {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
-struct OwnedIssue {
-    id: i64,
-    status: String,
-    thread_id: i64,
-    thread_title: String,
-    issue_number: String,
-    queue_position: i64,
-    position: i64,
+pub(crate) struct OwnedIssue {
+    pub(crate) id: i64,
+    pub(crate) status: String,
+    pub(crate) thread_id: i64,
+    pub(crate) thread_title: String,
+    pub(crate) issue_number: String,
+    pub(crate) queue_position: i64,
+    pub(crate) position: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct CreatorCredit {
-    external_id: i64,
-    roles: Vec<String>,
-    display_name: String,
+pub(crate) struct CreatorCredit {
+    pub(crate) external_id: i64,
+    pub(crate) roles: Vec<String>,
+    pub(crate) display_name: String,
 }
 
 #[derive(Debug, Clone)]
-struct CreatorLibrary {
-    issues: Vec<OwnedIssue>,
-    issue_index: HashMap<i64, usize>,
-    credits: HashMap<i64, Vec<CreatorCredit>>,
-    ratings: HashMap<i64, f64>,
-    rating_timestamps: HashMap<i64, DateTime<Utc>>,
-    metadata_issues: HashSet<i64>,
+pub(crate) struct CreatorLibrary {
+    pub(crate) issues: Vec<OwnedIssue>,
+    pub(crate) issue_index: HashMap<i64, usize>,
+    pub(crate) credits: HashMap<i64, Vec<CreatorCredit>>,
+    pub(crate) ratings: HashMap<i64, f64>,
+    pub(crate) rating_timestamps: HashMap<i64, DateTime<Utc>>,
+    pub(crate) metadata_issues: HashSet<i64>,
     /// Read-without-rating audit cause keys for issues that are read and have
     /// no effective rating, matching Python's `classify_issue_ids` contract.
-    missing_rating_causes: HashMap<i64, String>,
+    pub(crate) missing_rating_causes: HashMap<i64, String>,
     /// Set-based library-wide coverage totals for scoped loads.
-    coverage_override: Option<CreatorSummaryCoverage>,
+    pub(crate) coverage_override: Option<CreatorSummaryCoverage>,
 }
 
 impl CreatorLibrary {
-    fn issue(&self, id: i64) -> Option<&OwnedIssue> {
+    pub(crate) fn issue(&self, id: i64) -> Option<&OwnedIssue> {
         self.issue_index.get(&id).map(|i| &self.issues[*i])
     }
 }
@@ -791,7 +791,7 @@ fn extract_manual_credits(raw: Option<&str>) -> Vec<CreatorCredit> {
 
 /// Which part of a reader's library a request needs.
 #[derive(Debug, Clone)]
-enum LibraryScope {
+pub(crate) enum LibraryScope {
     /// Every owned issue (list, discoveries, team chemistry aggregate all creators).
     Full,
     /// Only series that can carry credits for the requested creator ids.
@@ -868,7 +868,7 @@ async fn candidate_threads(
 /// Loads the live reader library for creator analytics. Reconciliation
 /// duplicates are suppressed: their rating and mapping evidence has moved to
 /// the canonical issue, so projecting them would duplicate creator rows.
-async fn load_library(
+pub(crate) async fn load_library(
     state: &AppState,
     user_id: i32,
     scope: LibraryScope,
@@ -1254,7 +1254,10 @@ async fn load_library(
     })
 }
 
-async fn resolve_user_id(state: &AppState, claims: &VerifiedAccessClaims) -> Result<i32, ApiError> {
+pub(crate) async fn resolve_user_id(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+) -> Result<i32, ApiError> {
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
     let expected_epoch = claims.expected_epoch().unwrap_or(i64::MAX);
@@ -1291,7 +1294,7 @@ async fn resolve_user_id(state: &AppState, claims: &VerifiedAccessClaims) -> Res
 // Validation and numeric helpers
 // ---------------------------------------------------------------------------
 
-fn parse_creator_key(key: &str) -> Option<i64> {
+pub(crate) fn parse_creator_key(key: &str) -> Option<i64> {
     let parts: Vec<&str> = key.split(':').collect();
     if parts.len() != 2
         || parts[0] != "creator"
@@ -1461,13 +1464,13 @@ fn iso_timestamp(value: &DateTime<Utc>) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Attribution {
-    issue_ids: BTreeSet<i64>,
-    roles: BTreeSet<String>,
-    display_name: String,
+pub(crate) struct Attribution {
+    pub(crate) issue_ids: BTreeSet<i64>,
+    pub(crate) roles: BTreeSet<String>,
+    pub(crate) display_name: String,
 }
 
-fn attribution(library: &CreatorLibrary, creator_id: i64) -> Option<Attribution> {
+pub(crate) fn attribution(library: &CreatorLibrary, creator_id: i64) -> Option<Attribution> {
     let mut result = Attribution {
         issue_ids: BTreeSet::new(),
         roles: BTreeSet::new(),
@@ -1496,7 +1499,7 @@ fn attribution(library: &CreatorLibrary, creator_id: i64) -> Option<Attribution>
     }
 }
 
-fn has_headline_role(credit: &CreatorCredit) -> bool {
+pub(crate) fn has_headline_role(credit: &CreatorCredit) -> bool {
     credit
         .roles
         .iter()
