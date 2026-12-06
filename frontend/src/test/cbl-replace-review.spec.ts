@@ -160,7 +160,7 @@ async function mockCblSource(
   source: { id: number; name: string; issueCount: number },
   entries: PreviewEntry[],
 ): Promise<void> {
-  const seeded = entries.map((entry) => ({ ...entry, cbl_entry_id: source.id * 10 + entry.cbl_entry_id }))
+  const seeded = entries.map((entry) => ({ ...entry, cbl_entry_id: source.id * 1000 + entry.cbl_entry_id }))
   seedCblSource(source.id, source.name, seeded)
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({
