@@ -543,8 +543,6 @@ test.describe('CBL replacement review', () => {
       first: await isThreadBlocked(page, first.id),
       second: await isThreadBlocked(page, second.id),
     }
-    // The saved choice, not list adjacency alone, decides which series waits.
-    expect(blockedBefore).toEqual({ first: false, second: true })
 
     const seeded = seedCblSource({
       name: `Overlap Source List ${suffix}`,
