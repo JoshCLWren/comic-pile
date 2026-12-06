@@ -1098,7 +1098,7 @@ mod tests {
             .with_state(state);
 
         // Ordinary issue intelligence read uses the default timeout.
-        let response = app
+        let response = app.clone()
             .oneshot(
                 Request::builder()
                     .uri("/api/v2/issues/1/comicvine")
