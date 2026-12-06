@@ -8,7 +8,14 @@ import {
   type FixtureOptions,
   type Ratio,
 } from './issue6329Fixtures'
-import { hexToRgb, isColorNear, pixelAt, rgbToHex, type Rgb } from './pngFixture'
+import {
+  decodePng,
+  hexToRgb,
+  isColorNear,
+  pixelAt,
+  rgbToHex,
+  type Rgb,
+} from './pngFixture'
 /**
  * Issue #6329 browser acceptance: comic covers keep their proportions.
  *
