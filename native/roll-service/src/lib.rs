@@ -1093,7 +1093,8 @@ mod tests {
         }
 
         let app = Router::new()
-            .route("/probe", get(probe))
+            .route("/api/v2/issues/1/comicvine", get(probe))
+            .route("/api/v2/issues/2/comicvine", get(probe))
             .layer(middleware::from_fn_with_state(state.clone(), bound_request))
             .with_state(state);
 
@@ -1101,7 +1102,7 @@ mod tests {
         let response = app.clone()
             .oneshot(
                 Request::builder()
-                    .uri("/probe?path=/api/v2/issues/1/comicvine")
+                    .uri("/api/v2/issues/1/comicvine")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1118,7 +1119,7 @@ mod tests {
         let response = app.clone()
             .oneshot(
                 Request::builder()
-                    .uri("/probe?path=/api/v2/issues/1/comicvine&include_related=true")
+                    .uri("/api/v2/issues/2/comicvine?include_related=true")
                     .body(Body::empty())
                     .unwrap(),
             )
