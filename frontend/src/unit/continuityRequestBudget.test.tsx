@@ -159,6 +159,7 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
+const CUSTOM_LIST_SEVEN_UNDO_AVAILABILITY = GET('/api/v2/reading-lists/7/replacements:undo/availability')
 const EXCLUDED_THREADS = GET('/api/v1/threads/excluded/threads', { page_size: 50, sort: 'created' })
 
 beforeEach(() => {
@@ -349,6 +350,6 @@ describe('/reading-lists/:id', () => {
     renderRoute('/reading-lists/7')
     await screen.findByRole('heading', { name: 'Edit Reading List' })
     await settle(2)
-    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN])
+    expectExact([CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_UNDO_AVAILABILITY])
   })
 })
