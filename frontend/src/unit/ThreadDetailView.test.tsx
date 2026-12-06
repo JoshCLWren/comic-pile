@@ -1499,9 +1499,11 @@ it('shows a series cover for a completed thread when no next issue exists (#6209
       thread_id: 1,
       thread_title: 'Supreme: The New Adventures',
       issue_number: String(id),
+      status: 'read',
+      rating: null,
+      mapping_state: 'confirmed',
+      has_confirmed_identity: true,
       cover_image_url: `https://cdn.example/${id}.jpg`,
-      display_title: `Supreme: The New Adventures #${id}`,
-      description: null,
     })),
   )
 
