@@ -2301,6 +2301,22 @@ fn normalize_title_number(value: &str) -> String {
         .to_lowercase()
 }
 
+/// Series titles compare without a trailing four-digit volume year, so a
+/// thread stored as `Nova (2007)` still matches a CBL entry named `Nova`.
+fn normalize_series_title(value: &str) -> String {
+    let normalized = normalize_title_number(value);
+    let trimmed = normalized.trim_end();
+    if let Some(open) = trimmed.rfind('(') {
+        if trimmed.ends_with(')') {
+            let inner = &trimmed[open + 1..trimmed.len() - 1];
+            if inner.len() == 4 && inner.chars().all(|c| c.is_ascii_digit()) {
+                return trimmed[..open].trim_end().to_owned();
+            }
+        }
+    }
+    normalized
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
