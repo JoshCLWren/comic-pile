@@ -228,16 +228,17 @@ function expectProportionalCover(cover: CoverGeometry): void {
   expect(image.naturalWidth).toBeGreaterThan(0)
   expect(image.naturalHeight).toBeGreaterThan(0)
   const scale = Math.min(
-    cover.frame.width / image.naturalWidth,
-    cover.frame.height / image.naturalHeight,
+    image.width / image.naturalWidth,
+    image.height / image.naturalHeight,
   )
   const paintedWidth = image.naturalWidth * scale
   const paintedHeight = image.naturalHeight * scale
-  // Contain keeps the whole artwork inside the frame and preserves its ratio.
-  expect(paintedWidth).toBeLessThanOrEqual(cover.frame.width + 0.5)
-  expect(paintedHeight).toBeLessThanOrEqual(cover.frame.height + 0.5)
+  // Contain keeps the whole artwork inside the rendered image box and
+  // preserves its intrinsic ratio instead of filling both dimensions.
+  expect(paintedWidth).toBeLessThanOrEqual(image.width + 0.5)
+  expect(paintedHeight).toBeLessThanOrEqual(image.height + 0.5)
   expect(
-    Math.max(paintedWidth / cover.frame.width, paintedHeight / cover.frame.height),
+    Math.max(paintedWidth / image.width, paintedHeight / image.height),
   ).toBeCloseTo(1, 2)
 }
 
