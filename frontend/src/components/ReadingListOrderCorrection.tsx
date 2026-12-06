@@ -49,7 +49,7 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
   // The list projection carries the authored number only. The reader refines
   // conflicts with confirmed provider numbers from issue cards, so the editor
   // must load the same bounded batch to report the same conflicts (#6157).
-  const entries = list?.entries ?? []
+  const entries = useMemo(() => list?.entries ?? [], [list?.entries])
   const issueCards = useIssueCards(
     entries.map((entry) => entry.issue_id),
     { enabled: entries.length > 0 },
