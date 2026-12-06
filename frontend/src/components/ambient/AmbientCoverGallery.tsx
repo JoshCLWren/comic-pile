@@ -166,6 +166,7 @@ export function AmbientCoverGallery({
   const displayedIssues = isMobile ? scene?.issues.slice(0, 3) ?? [] : scene?.issues ?? []
   const galleryRef = useRef<HTMLElement>(null)
   const resumeIfLeaving = (event: { relatedTarget: EventTarget | null }) => {
+    // SAFETY: relatedTarget is typed as EventTarget | null; DOM containment expects Node | null.
     if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
       rotation.resumeFromInteraction()
     }
@@ -186,7 +187,8 @@ export function AmbientCoverGallery({
       onMouseOut={resumeIfLeaving}
       onFocusCapture={rotation.pauseForInteraction}
       onBlurCapture={(event) => {
-        if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
+        // SAFETY: relatedTarget is typed as EventTarget | null; DOM containment expects Node | null.
+    if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
           rotation.resumeFromInteraction()
         }
       }}
