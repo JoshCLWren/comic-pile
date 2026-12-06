@@ -262,7 +262,20 @@ fn confirmed_ids(body: &Value) -> Vec<i32> {
     ids
 }
 
-fn card_item<'a>(body: &'a Value, issue_id: i32) -> &'a Value {
+fn safe_row_for(body: &Value, issue_id: i32) -> String {
+    body["rows"]
+        .as_array()
+        .expect("preview rows")
+        .iter()
+        .find(|row| row["issue_id"] == json!(issue_id) && row["default_selected"] == json!(true))
+        .unwrap_or_else(|| panic!("safe row for issue {issue_id}: {body}"))
+        .get("row_id")
+        .and_then(Value::as_str)
+        .expect("row id")
+        .to_owned()
+}
+
+fn card_item(body: &Value, issue_id: i32) -> &Value {
     body["items"]
         .as_array()
         .expect("card items")
@@ -427,22 +440,7 @@ async fn repeating_partial_commits_never_erase_earlier_success() {
     let (status, body) = preview(&ctx, volume).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
-    let row_for = |issue_id: i32| -> String {
-        body["rows"]
-            .as_array()
-            .expect("preview rows")
-            .iter()
-            .find(|row| {
-                row["issue_id"] == json!(issue_id) && row["default_selected"] == json!(true)
-            })
-            .unwrap_or_else(|| panic!("safe row for issue {issue_id}: {body}"))
-            .get("row_id")
-            .and_then(Value::as_str)
-            .expect("row id")
-            .to_owned()
-    };
-    let first_row = row_for(ctx.issue_ids[0]);
-    let second_row = row_for(ctx.issue_ids[2]);
+    let first_row = safe_row_for(&body, ctx.issue_ids[0]);
 
     let (status, first_commit) = commit(&ctx, &preview_token, "a46-first", vec![first_row]).await;
     assert_eq!(status, StatusCode::OK, "{first_commit}");
@@ -452,8 +450,12 @@ async fn repeating_partial_commits_never_erase_earlier_success() {
         "{first_commit}"
     );
 
-    // The repeat maps the remaining row only; the earlier success is not
-    // re-approved, not rewritten and not erased.
+    // A repeat is a new reader operation: fresh preview, remaining row only.
+    // The earlier success is not re-approved, not rewritten, not erased.
+    let (status, body) = preview(&ctx, volume).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let preview_token = body["preview_token"].as_str().expect("token").to_string();
+    let second_row = safe_row_for(&body, ctx.issue_ids[2]);
     let (status, second_commit) =
         commit(&ctx, &preview_token, "a46-second", vec![second_row]).await;
     assert_eq!(status, StatusCode::OK, "{second_commit}");
