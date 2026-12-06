@@ -6,9 +6,9 @@ import {
   applyComicVineCorrectionOptimistically,
   clearComicVineIssueIntelligence,
   clearComicVineIssueIntelligenceMany,
-  invalidateAfterIssueMappingChange,
   invalidateComicVineIssueIdentity,
 } from '../query/cacheEffects'
+import { invalidateAfterMappingRecovery } from '../query/recoveryCacheEffects'
 
 /**
  * Mapping state of one owned canonical Issue against ComicVine.
@@ -175,7 +175,7 @@ export function useComicIssueMapping({
         await invalidateComicVineIssueIdentity(queryClient, issueId)
       }
       await fetchIdentity()
-      await invalidateAfterIssueMappingChange(queryClient)
+      await invalidateAfterMappingRecovery(queryClient)
       await onMappedRef.current?.()
     },
     [fetchIdentity, issueId],
@@ -196,7 +196,7 @@ export function useComicIssueMapping({
           ),
         )
       }
-      await invalidateAfterIssueMappingChange(queryClient)
+      await invalidateAfterMappingRecovery(queryClient)
       await onMappedRef.current?.()
     },
     [issueId],
@@ -235,7 +235,7 @@ export function useComicIssueMapping({
       await clearComicVineIssueIntelligence(queryClient, issueId)
       await invalidateComicVineIssueIdentity(queryClient, issueId)
       await fetchIdentity()
-      await invalidateAfterIssueMappingChange(queryClient)
+      await invalidateAfterMappingRecovery(queryClient)
       await onMappedRef.current?.()
     } catch (error) {
       setRemoveMappingError(

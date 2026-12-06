@@ -27,6 +27,7 @@ import { isDefinitiveAuthenticationFailure, createAuthError, type AuthState, cal
 import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
+import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
 import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
@@ -559,6 +560,9 @@ function AppRoutes() {
   useScrollRestoration()
   
   const isAuthenticated = authState.status === 'authenticated'
+  // Keep every open surface consistent when another tab commits read progress
+  // (bulk read, undo or restore) without adding a fetch hook (#6159).
+  useReaderProgressCrossTabSync(isAuthenticated)
 
   return (
     <Suspense fallback={<div className="text-center text-[var(--theme-text-dim)]">Loading page...</div>}>

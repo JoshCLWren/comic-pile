@@ -14,7 +14,7 @@ import {
 } from '../utils/activityFilters'
 import { issuesApi } from '../services/api-issues'
 import { queryClient } from '../query/queryClient'
-import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
+import { invalidateAfterRecoveryUndo } from '../query/recoveryCacheEffects'
 import { useBulkReadOperations } from '../hooks/useBulkReadOperations'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 
