@@ -1,8 +1,8 @@
 //! Filtered `GET /api/v2/threads` collection pages (#5971).
 //!
 //! The active queue page, its cursor and the evaluated eligibility projection
-//! stay in [`crate::threads`]. This module owns the additional bounded page
-//! readers selected by `collection=completed|excluded|stale`:
+//! stay in [`super`]. This module owns the additional bounded page readers
+//! selected by `collection=completed|excluded|stale`:
 //!
 //! * completed and stale pages reuse the shared, owner-scoped page SQL with a
 //!   stable keyset cursor;
@@ -11,7 +11,7 @@
 //!   a stale-specific opaque cursor that binds the search, sort and horizon.
 //!
 //! Excluded pages are intentionally not duplicated here: they are served by
-//! [`crate::threads::list_excluded_page`], the same helper behind the
+//! [`super::list_excluded_page`], the same helper behind the
 //! authoritative v1/v2 queue-exclusion resource surface, so excluded thread
 //! enumeration and bulk-exclusion provenance have one definition.
 
@@ -21,14 +21,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use super::{
+    encode_cursor, query_page, validate_auth, ListName, PageRow, QueueCursor, ReadingProjection,
+    ThreadListResponse,
+};
 use crate::{
-    auth::VerifiedAccessClaims,
-    db, option_inputs,
-    threads::{
-        encode_cursor, query_page, validate_auth, ListName, PageRow, QueueCursor, ThreadListResponse,
-        ReadingProjection,
-    },
-    threads_maintenance::QueueBrowseFilter,
+    auth::VerifiedAccessClaims, db, option_inputs, threads_maintenance::QueueBrowseFilter,
     ApiError, AppState,
 };
 

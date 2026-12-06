@@ -2931,9 +2931,9 @@ async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
     let mut token: Option<String> = None;
     for _ in 0..4 {
         let path = match token.as_deref() {
-            Some(token) => format!(
-                "/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}"
-            ),
+            Some(token) => {
+                format!("/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}")
+            }
             None => "/api/v2/threads?collection=stale&days=30&page_size=1".to_string(),
         };
         let (status, body) = call(&ctx, "GET", &path, None).await;
@@ -2946,9 +2946,7 @@ async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
             .collect();
         assert!(ids.len() <= 1, "{body:?}");
         seen.extend(ids);
-        token = body["next_page_token"]
-            .as_str()
-            .map(str::to_owned);
+        token = body["next_page_token"].as_str().map(str::to_owned);
         if token.is_none() {
             break;
         }
@@ -2971,6 +2969,10 @@ async fn queue_list_rejects_unbounded_stale_days() {
             None,
         )
         .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "days={days}: {body:?}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days={days}: {body:?}"
+        );
     }
 }
