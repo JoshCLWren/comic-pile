@@ -36,7 +36,6 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Reading list editor search results | `components/CustomCBLBuilder.tsx` | Exact owned issue candidates | `ComicIssueCover` | Batched by visible candidate issue IDs; no draft commit on render. |
 | Reading list reader | `components/ReadingListReader.tsx`, `components/ReaderIssueActions.tsx` | Exact owned issues | `CompactIssueCardTrigger` / `ComicIssueReadingCard` | Covered by existing reader components. |
 | CBL browser adopted items | `pages/CblBrowserPage.tsx` | Exact owned adopted issues | `CompactIssueCardTrigger` | Provider-only/source-only rows must not invent owned issue identity. |
-| Identity inbox candidates | `pages/IdentityInboxPage.tsx` | Unconfirmed provider candidates | `ComicIssueCover` | Candidate-specific provider art from candidate metadata; never borrows confirmed owned cover. |
 | Creator detail | `pages/CreatorDetailPage.tsx` | Exact owned issues | `CompactIssueCardTrigger` | Parent batch and on-demand series group batches. |
 | Creator comparison | `pages/CreatorComparisonPage.tsx` | Exact owned evidence issues | `CompactIssueCardTrigger` | One owner batch per drilldown. |
 | Creator team chemistry | `components/CreatorTeamChemistrySection.tsx` | Exact owned issue refs | `CompactIssueCardTrigger` | Batched rendered match refs. |
@@ -60,5 +59,5 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 ## Verification
 
 - Guard: `frontend/src/unit/issue-cover-render-guard.test.ts` fails on raw `<img>` outside `ImageWithLoading.tsx` and on bespoke cover-src bindings.
-- Targeted tests: cover guard, SeriesPanel cover rendering, and existing `ThreadPoolEligibleMappings`, `ManualPickerSearch`, `PlannerLanesCovers`, `IdentityInboxPage`, `CustomCBLBuilder`, `QueueThreadCard` tests.
+- Targeted tests: cover guard, SeriesPanel cover rendering, and existing `ThreadPoolEligibleMappings`, `ManualPickerSearch`, `PlannerLanesCovers`, `CustomCBLBuilder`, `QueueThreadCard` tests.
 - Required before closing #5433: authenticated production browser QA (mapped/unmapped, missing image, mobile/zoom), and confirmation that merged deployment SHA is READY on the intended production path.
