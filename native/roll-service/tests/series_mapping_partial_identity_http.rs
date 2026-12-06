@@ -33,8 +33,7 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-/// Create an authenticated test reader directly and mint its access token
-/// (same approach as `issue_identity`).
+/// Create an authenticated test reader directly with a minted access token.
 async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
     let username = format!("{label}-{}-{}", std::process::id(), unique_suffix());
     let connection = state.pool.get().await.unwrap();
@@ -69,8 +68,7 @@ async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i
     (token, format!("csrf-{}", unique_suffix()), user_id)
 }
 
-/// Seed an owned thread whose issues carry reader-chosen labels instead of a
-/// plain 1..=count run (#5434 fractional fixtures).
+/// Seed a thread whose issues carry reader-chosen labels (#5434 fixtures).
 async fn seed_thread(
     state: &Arc<AppState>,
     user_id: i32,
@@ -137,7 +135,7 @@ fn volume_fixture(external_id: &str, name: &str, issue_count: i32) -> Value {
     })
 }
 
-/// covers so tests can assert the exact persisted identity and artwork.
+/// Roster entries with distinct ids and covers for persistence asserts.
 fn roster_fixture(external_id: &str, entries: &[(&str, i64)]) -> Vec<Value> {
     entries
         .iter()
@@ -261,9 +259,8 @@ fn owned_row(body: &Value, issue_id: i32) -> &Value {
         .unwrap_or_else(|| panic!("row for issue {issue_id}: {body}"))
 }
 
-/// #5434 A39/C: em dash versus colon must not block an explicitly selected
-/// volume; a successful commit persists the series identity without ever
-/// rewriting the reader's thread title.
+/// #5434 A39/C: em dash versus colon must not block an explicit volume
+/// selection, and a commit never rewrites the reader's thread title.
 #[tokio::test]
 async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     let ctx = setup("xmen-punct", "X-Men — Legacy", &["1", "2", "3"]).await;
@@ -328,8 +325,7 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// #5434 A34 (forward notation): local #1/2 maps to the unique provider #½
-/// with its exact provider id and cover persisted through the real route.
+/// #5434 A34: local #1/2 maps to unique provider #½ with id and cover saved.
 #[tokio::test]
 async fn unique_fraction_commits_exact_provider_identity_and_cover() {
     let ctx = setup("frac-forward", "Half Measures", &["1", "1/2", "2"]).await;
@@ -423,9 +419,8 @@ async fn reverse_fraction_notation_maps_to_its_unique_provider_issue() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// #5434 A35: two provider candidates for the fraction are never silently
-/// selected; the regular siblings stay selectable, committable and the
-/// fractional row stays individually actionable.
+/// #5434 A35: two fraction candidates are never silently selected; the
+/// regular siblings stay selectable and committable.
 #[tokio::test]
 async fn duplicate_fraction_candidates_stay_unapproved_and_block_nothing() {
     let ctx = setup("frac-duplicate", "Double Half", &["1", "1/2", "2"]).await;
