@@ -86,6 +86,11 @@ test.describe('Ambient cover gallery (#6267)', () => {
     await page.goto('/more')
     const gallery = page.getByTestId('ambient-gallery-strip')
     await expect(gallery).toBeVisible()
+    // The opening scene intentionally varies between fresh visits; step to the
+    // known creator rather than depending on the time bucket.
+    if (!(await gallery.textContent())?.includes('Writer One')) {
+      await gallery.getByRole('button', { name: 'Next cover scene' }).click()
+    }
     await expect(gallery).toContainText('Writer One')
     await expect(gallery).toContainText('4.4 / 5 average')
     await expect(gallery).toContainText('5 rated issues')
