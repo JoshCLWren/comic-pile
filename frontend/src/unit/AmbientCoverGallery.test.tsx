@@ -107,7 +107,6 @@ describe('AmbientCoverGallery', () => {
   })
 
   it('stops rotation while hovered, hidden, reduced-motion or rolled', () => {
-    vi.useFakeTimers()
     setMedia({ '(prefers-reduced-motion: reduce)': true })
     const { unmount } = renderGallery()
     expect(screen.getByRole('button', { name: 'Play cover slideshow' })).toBeInTheDocument()
@@ -124,7 +123,9 @@ describe('AmbientCoverGallery', () => {
     const { unmount: unmountHovered } = renderGallery()
     const gallery = screen.getByTestId('ambient-gallery-strip')
     fireEvent.mouseOver(gallery)
+    expect(gallery).toHaveAttribute('data-interaction-paused', 'true')
     act(() => vi.advanceTimersByTime(40_000))
+    expect(gallery).toHaveAttribute('data-interaction-paused', 'true')
     expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Writer One')
     fireEvent.mouseOut(gallery)
     act(() => vi.advanceTimersByTime(13_600))

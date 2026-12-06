@@ -22,6 +22,7 @@ export interface AmbientCoverGalleryProps {
 interface Rotation {
   index: number
   paused: boolean
+  interacting: boolean
   next: () => void
   previous: () => void
   toggle: () => void
@@ -80,6 +81,7 @@ function useSceneRotation(sceneCount: number, blocked: boolean): Rotation {
   return {
     index,
     paused,
+    interacting,
     next: () => step(1),
     previous: () => step(-1),
     toggle: () => setExplicitPause(!paused),
