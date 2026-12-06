@@ -91,7 +91,10 @@ export function ComicIssueCover({
   variant = 'standard',
   frameClassName,
   frameStyle,
-  imageClassName = 'h-full w-full',
+  // Default to contain so artwork of any intrinsic ratio stays fully visible
+  // inside the 2:3 frame instead of being stretched to fill both dimensions.
+  // Hosts that intentionally crop (dense Roll thumbnails) pass object-cover.
+  imageClassName = 'h-full w-full object-contain',
   altText,
   testId = 'comic-issue-cover',
   placeholderTestId = 'comic-issue-cover-placeholder',

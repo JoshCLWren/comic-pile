@@ -141,8 +141,10 @@ export default function CreatorDetailPage() {
         style={{ borderColor: 'var(--theme-border)' }}
       >
         <h2 id="creator-summary-heading" className="sr-only">Summary</h2>
+        {/* Start alignment keeps the grid row's height (set by the summary
+            text beside it) from stretching the 2:3 cover frames. */}
         {covers.length > 0 && (
-          <div className="flex gap-2" data-testid="creator-cover-strip" aria-label="Comics by this creator">
+          <div className="flex items-start gap-2 self-start" data-testid="creator-cover-strip" aria-label="Comics by this creator">
             {covers.map((cover) => (
               <ComicIssueCover
                 key={cover.issueId}
