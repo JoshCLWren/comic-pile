@@ -2801,6 +2801,10 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     let stale_older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 3, 1).await;
     let fresh = seed_thread(&ctx, ctx.user_id, "Fresh Active", "active", 4, 1).await;
     let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
+    // Canonical eligibility requires real unread issue rows; `issues_remaining`
+    // alone does not put a thread in the Option E candidate projection.
+    track(&ctx, stale_old, &["unread"]).await;
+    track(&ctx, stale_older, &["unread"]).await;
 
     let pool = ctx.state.pool.get().await.unwrap();
     for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
@@ -2892,7 +2896,7 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert_eq!(second["next_page_token"], Value::Null);
 
     // active default unchanged
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active One", None).await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=active", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let ids: Vec<i64> = body["threads"]
         .as_array()
@@ -2910,6 +2914,9 @@ async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
     let null_activity = seed_thread(&ctx, ctx.user_id, "Null Activity", "active", 1, 1).await;
     let older = seed_thread(&ctx, ctx.user_id, "Very Old", "active", 2, 1).await;
     let old = seed_thread(&ctx, ctx.user_id, "Old", "active", 3, 1).await;
+    for id in [null_activity, older, old] {
+        track(&ctx, id, &["unread"]).await;
+    }
     let pool = ctx.state.pool.get().await.unwrap();
     pool.execute(
         "UPDATE threads SET last_activity_at = NULL WHERE id = $1",
