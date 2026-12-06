@@ -260,7 +260,6 @@ describe('threadsApi.reactivate', () => {
   })
 })
 
-<<<<<<< HEAD
 describe('threadsApi queue-exclusion and retained reads', () => {
   it('sends the bulk exclusion container form', async () => {
     const client = createHttpClientStub()
@@ -321,7 +320,9 @@ describe('threadsApi queue-exclusion and retained reads', () => {
     await api.update(5, {})
 
     expect(client.patch).toHaveBeenCalledWith('/v2/threads/5', {})
-=======
+  })
+})
+
 describe('dependenciesApi blocking reads (#5976)', () => {
   it('reads single-thread eligibility from the v2 resource', async () => {
     const client = createHttpClientStub()
@@ -344,6 +345,5 @@ describe('dependenciesApi blocking reads (#5976)', () => {
 
     expect(client.post).toHaveBeenCalledTimes(1)
     expect(client.post).toHaveBeenCalledWith('/v2/threads:explainEligibility', { thread_ids: [1, 2] })
->>>>>>> origin/main
   })
 })
