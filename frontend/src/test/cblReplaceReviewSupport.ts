@@ -192,10 +192,11 @@ export function previewEntry(
 
 /**
  * Provision one CBL source for the real replacement service and mock only the
- * source-catalog/source-preview reads the browser uses to choose it.
+ * source-catalog read the browser uses to choose it.
  *
- * The v2 replacement preview/commit stay real: they read the seeded source and
- * resolve its entries against the owned issues this test created.
+ * The v1 source preview and the v2 replacement preview/commit stay real: they
+ * read the seeded source and resolve its entries against the owned issues this
+ * test created, so entry identities agree across every endpoint.
  */
 export async function prepareCblSource(
   page: Page,
