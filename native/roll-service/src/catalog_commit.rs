@@ -2008,13 +2008,15 @@ mod tests {
         assert_eq!(plan[0]["external_id"], "3001");
         assert_eq!(plan[1]["classification"], "needs_review_ambiguous");
         assert_eq!(plan[2]["classification"], "needs_review_ambiguous");
-        assert_eq!(plan[3]["classification"], "excluded_special");
+        // Structured annuals retain their identity instead of being blanket
+        // excluded; with no annual on this roster, the row is unresolved.
+        assert_eq!(plan[3]["classification"], "unresolved");
         assert_eq!(plan[4]["row_id"], "roster:3002");
         assert_eq!(plan[5]["row_id"], "roster:3003");
         assert_eq!(counts["safe_exact_match"], 1);
         assert_eq!(counts["needs_review_ambiguous"], 2);
-        assert_eq!(counts["excluded_special"], 1);
-        assert_eq!(counts["unresolved"], 2);
+        assert_eq!(counts["excluded_special"], 0);
+        assert_eq!(counts["unresolved"], 3);
         assert_eq!(derive_scope_key(&plan, 1).as_deref(), Some("exact:1:1"));
     }
 
