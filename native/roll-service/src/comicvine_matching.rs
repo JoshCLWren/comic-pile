@@ -168,8 +168,8 @@ fn title_tokens(value: &str) -> BTreeSet<String> {
 
 /// Explainable token/character similarity for two series titles.
 ///
-/// Public so callers that already hold provider JSON (for example the Identity
-/// Inbox search results) can report the same similarity the discovery scorer
+/// Public so callers that already hold provider JSON (for example ComicVine
+/// discovery results) can report the same similarity the discovery scorer
 /// uses, instead of reimplementing a second, drifting comparison.
 pub fn title_similarity(a: &str, b: &str) -> f64 {
     dice_coefficient(a, b)
@@ -782,7 +782,7 @@ fn default_next_steps(series_name: &str) -> Vec<String> {
             series_name
         ),
         "Paste a ComicVine volume or issue URL".to_string(),
-        "Map the issue manually in the Identity Inbox".to_string(),
+        "Map the issue manually from its exact comic in Queue".to_string(),
     ]
 }
 

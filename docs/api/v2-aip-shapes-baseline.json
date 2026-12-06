@@ -102,6 +102,7 @@
     {"method":"POST","path":"/api/v2/series-mapping-commits","owning_issue":4844,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/tags/{tag_id}/assignment-batches","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
     {"method":"POST","path":"/api/v2/tags/{tag_id}/unassignment-batches","owning_issue":4335,"reason":"non-lowercamelcase-segment"},
+    {"method":"POST","path":"/api/v2/threads:explainEligibility","owning_issue":5976,"reason":"action-shaped-subpath"},
     {"method":"PUT","path":"/api/v2/threads/{thread_id}/issue-order","owning_issue":4684,"reason":"non-lowercamelcase-segment,put-mutation"},
     {"method":"GET","path":"/api/v2/threads/{thread_id}/reading-order-group-memberships","owning_issue":4841,"reason":"non-lowercamelcase-segment"},
     {"method":"GET","path":"/api/v2/undo/{session_id}/snapshots","owning_issue":4839,"reason":"action-shaped-subpath"},

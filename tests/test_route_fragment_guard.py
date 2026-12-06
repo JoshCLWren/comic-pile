@@ -358,7 +358,9 @@ def test_regeneration_scope_allows_derived_census_and_catalogue_artifacts() -> N
 
     The retirement allowlist is derived from the regenerated inventory
     and the canonical v1 document must match its retained-operation count. The
-    workflow and guard tooling define that contract and may evolve with it.
+    workflow and guard tooling define that contract and may evolve with it, as
+    may the burndown generator and its golden fixture when the generated
+    AGENTS.md block must change.
     """
     changed = [
         "vercel.json",
@@ -368,6 +370,8 @@ def test_regeneration_scope_allows_derived_census_and_catalogue_artifacts() -> N
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
         "tests/test_route_fragment_guard.py",
+        "scripts/generate_route_burndown.mjs",
+        "scripts/__fixtures__/route-burndown/golden/AGENTS.md",
     ]
     assert guard.regenerated_pr_violations(changed, "base", "head") == []
 
