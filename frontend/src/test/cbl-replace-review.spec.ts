@@ -220,18 +220,26 @@ test.describe('CBL replacement review', () => {
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
+    const review = page.getByTestId('cbl-replace-review')
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Stale Source/ }).click()
+    await expect(review).toBeVisible()
     await page.getByTestId('cancel-replace').click()
-    await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
+    await expect(review).not.toBeVisible()
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
       firstIssueId,
       secondIssueId,
     ])
 
-    // Another save changes the list version while the review is open.
+    // Reopen the review and keep it open while another save changes the list
+    // version, so Confirm must be rejected by the server's atomic guard.
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+    await page.getByLabel('Search global CBL sources').fill('Stale')
+    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await page.getByRole('button', { name: /Stale Source/ }).click()
+    await expect(review).toBeVisible()
     const headers = await authHeaders(page)
     const changeRequest = {
       name: `Stale List ${suffix}`,
@@ -260,10 +268,6 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Stale Source/ }).click()
     // The stale list version rejection intentionally originates from a 409.
     allowExpectedBrowserFailures.allow(
       { category: 'console', message: 'status of 409 (Conflict)' },
@@ -519,28 +523,10 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Overlap Source/ }).click()
 
-    page.on('response', async (response) => {
-      if (response.url().includes('/replacements')) {
-        console.log('REPLACEMENT RESPONSE', response.status(), await response.text())
-      }
-    })
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
-    // The two explicit confirmation dialogs intentionally originate from 409 responses.
-    allowExpectedBrowserFailures.allow(
-      { category: 'console', message: 'status of 409 (Conflict)' },
-      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
-    )
     await page.getByTestId('confirm-replace').click()
-
-    // Reversing a strict list re-changes stored waits, so the server demands
-    // the same confirmation the preview warned about before it writes anything.
-    const confirmDialog = page.getByRole('dialog', {
-      name: 'Confirm replacement waiting changes',
-    })
-    await expect(confirmDialog).toBeVisible()
-    await confirmDialog.getByRole('button', { name: 'Confirm and replace' }).click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
@@ -549,12 +535,8 @@ test.describe('CBL replacement review', () => {
     expect(await isThreadBlocked(page, first.id)).toBe(true)
     expect(await isThreadBlocked(page, second.id)).toBe(false)
 
-    // Undoing a confirmed strict reorder re-changes the same stored waits, so
-    // it must ask for the same explicit confirmation instead of failing.
+    // Undo restores the list-only snapshot; read history and ratings stay.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
-    const undoDialog = page.getByRole('dialog', { name: 'Confirm undo waiting changes' })
-    await expect(undoDialog).toBeVisible()
-    await undoDialog.getByRole('button', { name: 'Confirm and restore' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
