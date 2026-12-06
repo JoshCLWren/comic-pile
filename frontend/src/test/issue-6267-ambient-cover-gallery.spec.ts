@@ -53,10 +53,20 @@ const fixture = {
   coverage_note: null,
 }
 
+// 1×1 transparent PNG: the spec asserts the provider CDN URL and bounded
+// loading, not remote artwork availability.
+const COVER_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+
 test.describe('Ambient cover gallery (#6267)', () => {
   test.beforeEach(async ({ authenticatedPage }) => {
     await authenticatedPage.route(`**${SHOWCASE_PATH}`, async (route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture) })
+    })
+    await authenticatedPage.route('https://comicvine.gamespot.com/**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'image/png', body: COVER_PNG })
     })
   })
 
