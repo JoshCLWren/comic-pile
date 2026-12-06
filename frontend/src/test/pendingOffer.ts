@@ -12,6 +12,13 @@ export const RETIRED_PENDING_HANDOFF = /\/threads\/\d+\/[a-z]+-pending(?:[/?]|$)
  */
 export async function offerThreadAsPending(page: Page, threadId: number): Promise<void> {
   const headers = await authHeaders(page)
+  // The offer writes into the reader's active session. Resolve-or-create it
+  // first so the call cannot race the Roll page's own bootstrap POST.
+  const session = await page.request.post('/api/v2/readingSessions', {
+    headers,
+    data: {},
+  })
+  expect(session.ok(), await session.text()).toBeTruthy()
   const otherThreadIds: number[] = []
   let pageToken: string | undefined
   do {
