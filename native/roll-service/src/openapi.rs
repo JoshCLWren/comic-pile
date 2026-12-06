@@ -180,8 +180,8 @@ use utoipa::OpenApi;
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
-        crate::creator_showcase::ShowcaseIssue, crate::creator_showcase::ShowcaseSceneKind,
-        crate::creator_showcase::ShowcaseScene, crate::creator_showcase::ShowcaseResponse,
+        crate::creators_v2::creator_showcase::ShowcaseIssue, crate::creators_v2::creator_showcase::ShowcaseSceneKind,
+        crate::creators_v2::creator_showcase::ShowcaseScene, crate::creators_v2::creator_showcase::ShowcaseResponse,
         crate::activity::ActivityTypeFilter,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
@@ -455,16 +455,13 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .remove("/api/v1/threads/completed/threads");
     openapi
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::Value;
-
     fn document() -> Value {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
     }
-
     /// Omitting `source` selects the strict direct-removal contract, so the
     /// published v2 Create schema must not require provenance (#5704).
     #[test]
