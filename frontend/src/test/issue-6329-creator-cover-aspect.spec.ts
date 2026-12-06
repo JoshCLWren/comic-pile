@@ -18,8 +18,7 @@
  * with deterministic local SVG artwork, so the spec never depends on a
  * provider cover being available. See issue-2030 for the creator route shell.
  */
-import { expect, type Page } from '@playwright/test'
-import { test } from './fixtures'
+import { expect, test, type Page } from '@playwright/test'
 
 const DESKTOP_VIEWPORT = { width: 1760, height: 816 }
 const TABLET_VIEWPORT = { width: 768, height: 1024 }
@@ -142,10 +141,25 @@ function creatorDetailPayload(longSummary: boolean) {
 
 async function installCreatorRoutes(page: Page) {
   let payload = creatorDetailPayload(true)
-  await page.route('**/v2/creators/*', (route) => route.fulfill({ json: payload }))
-  await page.route('**/v2/issues/cards', (route) =>
-    route.fulfill({ json: { items: ISSUE_CARDS } }),
-  )
+  await page.addInitScript(() => localStorage.setItem('auth_token', 'issue-6329-token'))
+  await page.route('**/api/**', (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/auth/me')) {
+      return route.fulfill({
+        json: { id: 1, username: 'issue-6329-qa', email: 'qa@example.invalid', is_admin: false },
+      })
+    }
+    if (path.endsWith('/auth/csrf')) return route.fulfill({ json: { csrf_token: 'fixture-csrf' } })
+    if (path.endsWith('/auth/refresh')) {
+      return route.fulfill({
+        json: { access_token: 'issue-6329-token', refresh_token: 'fixture-refresh' },
+      })
+    }
+    if (path.startsWith('/api/v2/creators/')) return route.fulfill({ json: payload })
+    if (path.endsWith('/issues/cards')) return route.fulfill({ json: { items: ISSUE_CARDS } })
+    return route.fulfill({ json: {} })
+  })
   return {
     setLongSummary(longSummary: boolean) {
       payload = creatorDetailPayload(longSummary)
@@ -252,9 +266,8 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 
 test.describe('Issue #6329: creator summary covers preserve artwork proportions', () => {
   test('desktop summary strip keeps 2:3 frames with mixed artwork ratios and long text', async ({
-    authenticatedPage,
+    page,
   }) => {
-    const page = authenticatedPage
     await installCreatorRoutes(page)
     await openCreator(page, DESKTOP_VIEWPORT)
 
@@ -274,9 +287,8 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
   })
 
   test('extra summary text and narrower wrapping never change frame geometry', async ({
-    authenticatedPage,
+    page,
   }) => {
-    const page = authenticatedPage
     const routes = await installCreatorRoutes(page)
 
     routes.setLongSummary(false)
@@ -305,9 +317,8 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
   })
 
   test('phone keeps the strip contained without clipping or horizontal overflow', async ({
-    authenticatedPage,
+    page,
   }) => {
-    const page = authenticatedPage
     await installCreatorRoutes(page)
     await openCreator(page, PHONE_VIEWPORT)
 
