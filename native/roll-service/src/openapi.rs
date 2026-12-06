@@ -379,6 +379,7 @@ use utoipa::OpenApi;
 pub struct NativeSurfaceApi;
 
 struct NativeSecurityAddon;
+
 impl utoipa::Modify for NativeSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         if let Some(components) = openapi.components.as_mut() {
