@@ -8,15 +8,14 @@ import api from '../services/api'
 import ContinuityPlansIndexPage from '../pages/ContinuityPlansIndexPage'
 import ContinuityPlannerPage from '../pages/ContinuityPlannerPage'
 import CrossoversPage from '../pages/CrossoversPage'
-import IdentityInboxPage from '../pages/IdentityInboxPage'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
 import ReadingPlanDetailPage from '../pages/ReadingPlanDetailPage'
 import ReadingPlanEditRoute from '../pages/ReadingPlanEditRoute'
-import { useIdentityInboxStatus } from '../hooks/useIdentityInbox'
 
 /**
- * Route request budgets for the reading/continuity and identity surfaces
- * (issue #4503, parent #4499).
+ * Route request budgets for the reading/continuity surfaces
+ * (issue #4503, parent #4499). The retired identity inbox has no route or
+ * shell probe to budget here.
  *
  * Every assertion is an actual HTTP method + path + sorted query captured at
  * the axios transport adapter, after the app's real request interceptors. The
@@ -36,7 +35,6 @@ type RecordedRequest = {
 
 const requests: RecordedRequest[] = []
 const originalAdapter = api.defaults.adapter
-let inboxTotal = 25
 
 type QueryValue = string | number | boolean
 type QueryValues = Record<string, QueryValue | QueryValue[]>
@@ -60,46 +58,6 @@ function canonicalUrl(method: string, path: string, query: CanonicalQuery): stri
     for (const value of query[key]) pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
   }
   return `${method} ${path}${pairs.length ? `?${pairs.join('&')}` : ''}`
-}
-
-function inboxPage(offset: number, limit: number) {
-  const items = Array.from({ length: inboxTotal }, (_, index) => {
-    if (index === 0) return inboxItem(1, 'Mister Miracle', 501)
-    if (index === 1) return inboxItem(2, 'The Ultimates', 502)
-    if (index === 2) return inboxItem(3, 'New Gods', 503)
-    return inboxItem(index + 1, `Series ${index + 1}`, 500 + index)
-  }).slice(offset, offset + limit)
-  return { items, total: inboxTotal, offset, limit }
-}
-
-function inboxItem(mappingId: number, threadTitle: string, identityId: number) {
-  return {
-    mapping_id: mappingId,
-    issue_id: mappingId * 10,
-    thread_id: mappingId * 100,
-    thread_title: threadTitle,
-    issue_number: '1',
-    status: 'unresolved',
-    provider: 'comicvine',
-    source_entry_summary: `${threadTitle} #1`,
-    why_stopped: 'No validated local candidate',
-    candidates: [
-      {
-        external_identity_id: identityId,
-        provider: 'comicvine',
-        comicvine_id: String(identityId),
-        external_url: null,
-        metadata_json: {},
-        status: 'candidate',
-        confidence: 0.8,
-        evidence_source: 'title_match',
-        evidence_json: { evidence: ['title match'] },
-        rejection_reason: null,
-      },
-    ],
-    created_at: null,
-    updated_at: null,
-  }
 }
 
 function planReader(planId: number) {
@@ -131,10 +89,6 @@ function planDetail(planId: number) {
 }
 
 function responseFor(method: string, path: string, query: CanonicalQuery) {
-  if (method === 'POST' && path === '/api/v2/identity-inbox/1/confirmations') {
-    inboxTotal -= 1
-    return undefined
-  }
   if (method !== 'GET') return undefined
   if (path === '/api/v2/continuity-plans/') return []
   if (/^\/api\/v2\/continuity-plans\/\d+\/reader$/.test(path)) {
@@ -142,9 +96,6 @@ function responseFor(method: string, path: string, query: CanonicalQuery) {
   }
   if (/^\/api\/v1\/continuity-plans\/\d+$/.test(path)) {
     return planDetail(Number(path.split('/')[4]))
-  }
-  if (path === '/api/v2/identity-inbox') {
-    return inboxPage(Number(query.offset?.[0] ?? 0), Number(query.limit?.[0] ?? 20))
   }
   if (path === '/api/v2/threads' || path === '/api/v1/threads/') {
     return { threads: [], next_page_token: null, total: 0 }
@@ -209,13 +160,9 @@ const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
 const EXCLUDED_THREADS = GET('/api/v1/threads/excluded/threads', { page_size: 50, sort: 'created' })
-const INBOX_FIRST_PAGE = GET('/api/v2/identity-inbox', { offset: 0, limit: 20 })
-const INBOX_SECOND_PAGE = GET('/api/v2/identity-inbox', { offset: 20, limit: 20 })
-const INBOX_STATUS_PROBE = GET('/api/v2/identity-inbox', { offset: 0, limit: 1 })
 
 beforeEach(() => {
   requests.length = 0
-  inboxTotal = 25
   api.defaults.adapter = recorder
 })
 
