@@ -62,8 +62,8 @@ export async function navigateToRatePage(page: Page): Promise<void> {
 }
 
 /**
- * Uncheck a saved manual entry in the Replace review and give the explicit
- * "these saved manual entries will be removed" confirmation the panel requires
+ * Uncheck a saved entry in the Replace review and give the explicit
+ * "these saved entries will be removed" confirmation the panel requires
  * before Confirm replacement is enabled.
  */
 export async function dropSavedEntryAndConfirm(page: Page, issueId: number): Promise<void> {
