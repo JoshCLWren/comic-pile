@@ -238,10 +238,20 @@ fn app() -> Router {
         // native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
-        // #5979: the batch blocking action is retired at this ingress as well
-        // as the inner router. Pin it so the still-owned thread-action
-        // dispatcher cannot revive the alias.
-        .route("/api/v1/threads:getBlockingInfo", post(native_not_found))
+        // #5979: retired v1 thread dependency, issue-dependency and connected
+        // reads are pinned to the same Rust JSON 404 on the Vercel ingress.
+        .route(
+            "/api/v1/threads/{thread_id}/dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/issue-dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/connected",
+            get(native_not_found),
+        )
         // #5934: the retired reactivate writer overlaps the still-owned
         // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
         // ingress to the Rust JSON 404 as well as the inner router.
@@ -793,10 +803,9 @@ mod tests {
             ("POST", "/api/v1/threads/21/issues:reorder"),
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
-            // #5979: retired thread dependency, blocking and connected reads.
+            // #5979: retired thread dependency and connected reads.
             ("GET", "/api/v1/threads/21/dependencies"),
             ("GET", "/api/v1/threads/21/issue-dependencies"),
-            ("POST", "/api/v1/threads:getBlockingInfo"),
             ("GET", "/api/v1/threads/21/connected"),
             ("PUT", "/api/v1/reading-order-groups/7/order"),
             ("POST", "/api/v1/threads/21/exclude"),
@@ -830,28 +839,34 @@ mod tests {
 
     #[tokio::test]
     async fn retired_thread_actions_and_canonical_v2_replacements_at_ingress() {
-        // #5979: the per-thread v1 blocking action still overlaps the owned
-        // #5707 action dispatcher, so an unauthenticated request reaches Rust
-        // auth (401) rather than a retired handler. With authentication the
-        // dispatcher returns the native JSON 404, covered by the DB-backed
-        // router test. The canonical replacements must still reach Rust.
-        let mut router = app();
-        let response = router
-            .call(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/threads/21:getBlockingInfo")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("router response");
-        assert!(
-            response.status() == StatusCode::UNAUTHORIZED
-                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-            "retired per-thread action must reach Rust dispatch, got {}",
-            response.status()
-        );
+        // #5979: both retired v1 blocking actions overlap the still-owned
+        // #5707 thread-action dispatcher, so unauthenticated requests reach
+        // Rust auth (401, or 503 on a cold ingress) rather than a retired
+        // handler. With authentication the dispatcher returns the native JSON
+        // 404, covered by the DB-backed router test. The canonical replacements
+        // must still reach Rust.
+        for uri in [
+            "/api/v1/threads/21:getBlockingInfo",
+            "/api/v1/threads:getBlockingInfo",
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method("POST")
+                        .uri(uri)
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert!(
+                response.status() == StatusCode::UNAUTHORIZED
+                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+                "retired action {uri} must reach Rust dispatch, got {}",
+                response.status()
+            );
+        }
 
         for (method, uri) in [
             ("GET", "/api/v2/threads/21/dependencies"),
