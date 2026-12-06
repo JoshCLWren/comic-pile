@@ -210,6 +210,7 @@ test('#4657 journey: a safe sibling mapping preview is approved from Queue', asy
   await expect(page.getByTestId('queue-map-series-dialog')).toHaveCount(0)
 
   await expect(page).toHaveURL(/\/queue$/)
+  await expect(page.getByTestId('queue-thread-item').first()).toContainText('Test Thread 1')
   await expectRollEligible(page, 'Test Thread 1')
 
   await page.setViewportSize({ width: 390, height: 844 })
