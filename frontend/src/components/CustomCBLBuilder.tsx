@@ -841,6 +841,8 @@ export default function CustomCBLBuilder({
                   setDescription(saved.description ?? '')
                   setMode(saved.mode ?? DEFAULT_MODE)
                   setEntries(normalizePositions(saved.entries))
+                  setUndoPayload(buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)))
+                  setUndoBaseline(saved.updated_at)
                   setMessage('Reading order corrected and saved.')
                 }}
               />
