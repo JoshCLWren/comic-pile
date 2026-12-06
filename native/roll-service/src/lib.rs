@@ -1115,7 +1115,7 @@ mod tests {
         assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 5000);
 
         // Related discovery with include_related=true gets 60 s.
-        let response = app
+        let response = app.clone()
             .oneshot(
                 Request::builder()
                     .uri("/api/v2/issues/1/comicvine?include_related=true")
