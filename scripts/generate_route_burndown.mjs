@@ -747,9 +747,8 @@ function _renderInventory(inventory, routes, fragments) {
 function _operationOneLiner(operation, includeRuntime = true) {
   const method = _string(operation.method, 'method');
   const routePath = _string(operation.path, 'path');
-  const runtime = _string(operation.runtime, 'runtime');
-  const route = includeRuntime ? `${method} ${routePath} -> ${runtime}` : `${method} ${routePath}`;
-  return `\`${route}\``;
+  const suffix = includeRuntime ? ` -> ${_string(operation.runtime, 'runtime')}` : '';
+  return `\`${method} ${routePath}${suffix}\``;
 }
 
 function _groupByOwner(enriched) {
@@ -861,14 +860,9 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
   for (const [owner, operations] of _groupByOwner(enriched)) {
     const ownerText = owner !== null ? `#${owner}` : 'none';
     const runtimes = new Set(operations.map(item => _string(item.runtime, 'runtime')));
-    if (runtimes.size === 1) {
-      const [runtime] = runtimes;
-      const oneLiners = operations.map(item => _operationOneLiner(item, false)).join('; ');
-      lines.push(`- ${ownerText} (${operations.length}, ${runtime}): ${oneLiners}`);
-    } else {
-      const oneLiners = operations.map(item => _operationOneLiner(item)).join('; ');
-      lines.push(`- ${ownerText} (${operations.length}): ${oneLiners}`);
-    }
+    const solo = runtimes.size === 1 ? [...runtimes][0] : null;
+    const oneLiners = operations.map(item => _operationOneLiner(item, solo === null)).join('; ');
+    lines.push(`- ${ownerText} (${operations.length}${solo === null ? '' : `, ${solo}`}): ${oneLiners}`);
   }
   lines.push(AGENTS_END_MARKER);
   return lines.join('\n');
