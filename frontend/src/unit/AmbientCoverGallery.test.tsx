@@ -123,10 +123,10 @@ describe('AmbientCoverGallery', () => {
 
     const { unmount: unmountHovered } = renderGallery()
     const gallery = screen.getByTestId('ambient-gallery-strip')
-    fireEvent.pointerOver(gallery)
+    fireEvent.mouseOver(gallery)
     act(() => vi.advanceTimersByTime(40_000))
     expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Writer One')
-    fireEvent.pointerOut(gallery)
+    fireEvent.mouseOut(gallery)
     act(() => vi.advanceTimersByTime(13_600))
     expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Penciler Two')
     unmountHovered()

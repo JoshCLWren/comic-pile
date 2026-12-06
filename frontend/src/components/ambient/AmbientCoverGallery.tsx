@@ -154,6 +154,11 @@ export function AmbientCoverGallery({
   // work at all. The art is lazy-loaded and never prefetched by this component.
   const displayedIssues = isMobile ? scene?.issues.slice(0, 3) ?? [] : scene?.issues ?? []
   const galleryRef = useRef<HTMLElement>(null)
+  const resumeIfLeaving = (event: { relatedTarget: EventTarget | null }) => {
+    if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
+      rotation.resumeFromInteraction()
+    }
+  }
 
   if (!scene) return null
 
@@ -162,9 +167,12 @@ export function AmbientCoverGallery({
       ref={galleryRef}
       className={`ambient-gallery ambient-gallery--${composition} ${wideOnly ? 'ambient-gallery--wide' : ''}`}
       data-testid={`ambient-gallery-${composition}`}
+      data-interaction-paused={rotation.interacting}
       aria-label="Your collection cover showcase"
-      onPointerEnter={rotation.pauseForInteraction}
-      onPointerLeave={rotation.resumeFromInteraction}
+      onPointerOver={rotation.pauseForInteraction}
+      onMouseOver={rotation.pauseForInteraction}
+      onPointerOut={resumeIfLeaving}
+      onMouseOut={resumeIfLeaving}
       onFocusCapture={rotation.pauseForInteraction}
       onBlurCapture={(event) => {
         if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
