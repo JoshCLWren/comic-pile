@@ -1101,7 +1101,7 @@ mod tests {
         let response = app.clone()
             .oneshot(
                 Request::builder()
-                    .uri("/api/v2/issues/1/comicvine")
+                    .uri("/probe?path=/api/v2/issues/1/comicvine")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1118,7 +1118,7 @@ mod tests {
         let response = app.clone()
             .oneshot(
                 Request::builder()
-                    .uri("/api/v2/issues/1/comicvine?include_related=true")
+                    .uri("/probe?path=/api/v2/issues/1/comicvine&include_related=true")
                     .body(Body::empty())
                     .unwrap(),
             )
