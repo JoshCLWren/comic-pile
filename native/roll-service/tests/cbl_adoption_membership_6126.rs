@@ -204,7 +204,8 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
             &[&plan_id],
         )
         .await
-        .expect("plan row");
+        .expect("plan row")
+        .get(0);
     let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
     let issue_nodes: Vec<&Value> = nodes
         .as_array()
