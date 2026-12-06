@@ -9,6 +9,7 @@
 //! `GET /api/v1/threads/{thread_id}/reading-orders` stay documented in the
 //! same-path contract for generated client compatibility, but their routes were
 //! retired by #5958.
+//!
 //! #5979 retired the blocking-info actions, the batch blocking action and the
 //! v1 `connected` alias after their canonical v2 replacements landed:
 //! `GET /api/v2/threads/{thread_id}/eligibility`,
