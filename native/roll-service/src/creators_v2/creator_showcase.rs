@@ -322,7 +322,9 @@ pub async fn creator_showcase(
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
             .then_with(|| a.key.cmp(&b.key))
     });
-    candidates.truncate(SCENE_LIMIT);
+    // Reserve the fourth slot for the unranked collection, so the cover read
+    // never resolves more than 24 distinct issues.
+    candidates.truncate(SCENE_LIMIT.saturating_sub(1));
 
     // Prefer distinct series for the unranked scene, then stable ids.
     let mut seen_series = HashSet::new();
@@ -351,7 +353,7 @@ pub async fn creator_showcase(
         None
     } else {
         Some(
-            "Some comics still lack verified creator metadata, so creator averages cover only the credited issues shown."
+            "Some comics still lack verified creator metadata, so creator averages include only credited issues and may not cover the whole library."
                 .to_string(),
         )
     };

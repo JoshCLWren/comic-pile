@@ -165,7 +165,16 @@ test.describe('Ambient cover gallery (#6267)', () => {
     expect(await gallery.locator('img').count()).toBeLessThanOrEqual(3)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-      'phone layout does not scroll horizontally',
+      'phone More does not scroll horizontally',
+    ).toBe(true)
+
+    await page.goto('/reader-stats')
+    const statsGallery = page.getByTestId('ambient-gallery-strip')
+    await expect(statsGallery).toBeVisible()
+    expect(await statsGallery.locator('img').count()).toBeLessThanOrEqual(3)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      'phone Reader Stats does not scroll horizontally',
     ).toBe(true)
   })
 })
