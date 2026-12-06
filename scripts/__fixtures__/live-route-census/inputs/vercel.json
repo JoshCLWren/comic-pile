@@ -2,9 +2,15 @@
   "routes": [
     {
       "src": "^/api/v1/threads/[^/]+/set-pending$",
-      "methods": ["POST"],
+      "methods": [
+        "POST"
+      ],
       "dest": "/api/native_roll.rs"
     },
-    {"src": "/api(?:/.*)?", "dest": "/api/native_roll.rs"}
-  ]
+    {
+      "src": "/api(?:/.*)?",
+      "dest": "/api/native_roll.rs"
+    }
+  ],
+  "rewrites": []
 }
