@@ -14,7 +14,7 @@ authenticated route that must never be crawled or indexed.
 |---|---|---|
 | `public-indexable` | Crawlable public surface; one stable canonical URL. | `/` |
 | `public-noindex` | Public utility or redirect source; never indexed. | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/demo`, `/rate`, `/analytics`, `/roll`, `/help`, `/threads/:id` |
-| `private` | Authenticated routes; never crawl targets. | Everything else, including `/queue`, `/thread/:id`, `/creators*`, `/history`, `/sessions/:id`, `/crossovers*`, `/continuity-plans*`, `/cbl-sources`, `/whats-new`, `/glossary` |
+| `private` | Authenticated routes; never crawl targets. | Everything else, including `/queue`, `/thread/:id`, `/creators*`, `/history`, `/sessions/:id`, `/crossovers*`, `/continuity-plans*`, `/cbl-sources`, `/whats-new`, `/glossary`, `/identity-inbox` |
 
 Unknown paths default to `private`, so a newly added route can never become indexable by
 accident. New routes must be classified in the canonical table before they are added to

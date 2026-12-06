@@ -107,8 +107,8 @@ async function applyReadingList(
 
 async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
   const headers = await authHeaders(page)
-  const response = await page.request.get(
-    `/api/v2/threads/${threadId}/eligibility`,
+  const response = await page.request.post(
+    `/api/v1/threads/${threadId}:getBlockingInfo`,
     { headers },
   )
   expect(response.ok(), await response.text()).toBeTruthy()

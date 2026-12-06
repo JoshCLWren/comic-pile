@@ -60,6 +60,7 @@ export const ALLOWLIST = new Map([
     'demo',
     'dice_api',
     'dismiss_pending',
+    'identity_inbox',
     'issue_read',
     'legacy_dependencies',
     'metrics',
