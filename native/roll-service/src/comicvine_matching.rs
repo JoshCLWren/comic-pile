@@ -253,7 +253,7 @@ pub enum LabelKind {
     Text(String),
 }
 
-pub(crate) fn normalize_simple_label(value: &str) -> String {
+fn normalize_simple_label(value: &str) -> String {
     normalize_ws(&value.trim().trim_start_matches('#').to_lowercase())
 }
 
