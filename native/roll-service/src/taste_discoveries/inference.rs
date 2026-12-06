@@ -98,7 +98,9 @@ mod tests {
         .await
         .expect("refresh after evidence removal");
         assert!(after.discoveries.is_empty());
-        let connection = db::checkout(&state).await.expect("inspect refreshed signal");
+        let connection = db::checkout(&state)
+            .await
+            .expect("inspect refreshed signal");
         let row = connection
             .query_one(
                 "SELECT evidence_count, user_verdict, last_prompted_at IS NOT NULL FROM taste_signals WHERE id = $1",
@@ -107,10 +109,16 @@ mod tests {
             .await
             .expect("same durable signal");
         assert_eq!(row.get::<_, i32>(0), 0);
-        assert_eq!(row.get::<_, Option<String>>(1).as_deref(), Some("confirmed"));
+        assert_eq!(
+            row.get::<_, Option<String>>(1).as_deref(),
+            Some("confirmed")
+        );
         assert!(row.get::<_, bool>(2));
         let foreign_count: i64 = connection
-            .query_one("SELECT count(*) FROM taste_signals WHERE user_id = 7302", &[])
+            .query_one(
+                "SELECT count(*) FROM taste_signals WHERE user_id = 7302",
+                &[],
+            )
             .await
             .expect("foreign account untouched")
             .get(0);

@@ -391,7 +391,11 @@ fn ranked_signals(rows: Vec<SignalRow>, now: DateTime<Utc>) -> Vec<RankedSignal>
 
 /// Concise human-readable prompt copy for one eligible signal.
 fn build_discovery_prompt(signal: &RankedSignal) -> String {
-    let direction = if signal.affinity < 0.0 { "below" } else { "above" };
+    let direction = if signal.affinity < 0.0 {
+        "below"
+    } else {
+        "above"
+    };
     if signal.signal_type == "creator" {
         let subject = if signal.external_key.contains(":writer:") {
             format!("comics written by {}", signal.display_name)
