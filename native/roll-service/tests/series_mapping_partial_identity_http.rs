@@ -1,14 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed HTTP regression coverage for #5434 partial series mapping:
 //! fractional identities, title punctuation and explicit volume selection.
-//!
-//! Every test drives the mounted router against the canonical disposable
-//! PostgreSQL schema with a synthetic volume roster and hard-fails without
-//! `RUST_ROLL_TEST_DATABASE_URL`. The assertions mirror the issue's
-//! acceptance contract: a fractional issue never collapses into a regular
-//! one, a punctuation-only title difference never forces a rename, an
-//! ambiguous fraction is never silently selected, and a partial commit
-//! persists the exact provider ids and covers it approved.
+//! Drives the mounted router against the canonical disposable PostgreSQL
+//! schema with a synthetic volume roster; hard-fails without
+//! `RUST_ROLL_TEST_DATABASE_URL`.
 
 use axum::{
     body::{to_bytes, Body},
@@ -16,13 +11,8 @@ use axum::{
 };
 use comicpile_roll_service::{router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const PREVIEW_URI: &str = "/api/v2/seriesMappings:preview";
 const COMMIT_URI: &str = "/api/v2/series-mapping-commits";
@@ -43,54 +33,44 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-/// Register through the mounted route so the reader, token and CSRF cookie
-/// are the real ones the handlers validate.
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
+/// Create an authenticated test reader directly and mint the access token
+/// shape the mounted handlers validate (same approach as `issue_identity`).
+async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
+    let username = format!("{label}-{}-{}", std::process::id(), unique_suffix());
+    let connection = state.pool.get().await.unwrap();
+    connection
+        .execute(
+            "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
+            &[&username],
         )
         .await
         .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .unwrap_or_else(|| panic!("csrf cookie missing (status {status})"))
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    (token, csrf)
+    let user_id: i32 = connection
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let key = jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes());
+    let token = jsonwebtoken::encode(
+        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
+        &json!({
+            "sub": username,
+            "jti": format!("jti-{}", unique_suffix()),
+            "type": "access",
+            "exp": now + 3600
+        }),
+        &key,
+    )
+    .unwrap();
+    (token, format!("csrf-{}", unique_suffix()), user_id)
 }
 
 /// Seed an owned thread whose issues carry reader-chosen labels instead of a
-/// plain 1..=count run, returning the thread id and issue ids in position
-/// order (#5434 fractional fixtures).
+/// plain 1..=count run (#5434 fractional fixtures).
 async fn seed_thread(
     state: &Arc<AppState>,
     user_id: i32,
@@ -133,17 +113,7 @@ async fn setup(label: &str, thread_title: &str, numbers: &[&str]) -> Ctx {
         .await
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
-    let username = format!("{label}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf) = register_user(&state, &username).await;
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
+    let (token, csrf, user_id) = create_reader(&state, label).await;
     let (thread_id, issue_ids) = seed_thread(&state, user_id, thread_title, numbers).await;
     Ctx {
         state,
@@ -283,7 +253,7 @@ fn confirmed_ids(body: &Value) -> Vec<i32> {
     ids
 }
 
-fn owned_row<'a>(body: &'a Value, issue_id: i32) -> &'a Value {
+fn owned_row(body: &Value, issue_id: i32) -> &Value {
     body["rows"]
         .as_array()
         .expect("preview rows")
