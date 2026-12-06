@@ -6,10 +6,10 @@
     "generated_by": "scripts/generate_route_burndown.mjs",
     "issue": 4739,
     "ingress_source": "vercel.json",
-    "total_live_operations": 193,
-    "native_rust": 193,
+    "total_live_operations": 190,
+    "native_rust": 190,
     "python_fastapi": 0,
-    "native_rust_status": 193,
+    "native_rust_status": 190,
     "shadowed_by_rust": 0,
     "live_transitional_python_with_callers": 0,
     "unreferenced_or_orphaned": 0
@@ -2761,19 +2761,6 @@
     {
       "runtime": "native-rust",
       "status": "target",
-      "owning_issue": 5977,
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/threads/{thread_id}/connections",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
       "owning_issue": 5706,
       "consumers": [
         "frontend/src/services/api-issues.ts"
@@ -2793,19 +2780,6 @@
       "consumers": [
         "frontend/src/services/api-dependencies.ts"
       ],
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5976,
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts"
-      ],
-      "method": "GET",
-      "path": "/api/v2/threads/{thread_id}/eligibility",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
@@ -2929,19 +2903,6 @@
       ],
       "method": "POST",
       "path": "/api/v2/threads:checkDuplicates",
-      "ingress_destination": "/api/native_api.rs",
-      "burndown_status": "native Rust",
-      "verified_against": "vercel.json"
-    },
-    {
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5976,
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts"
-      ],
-      "method": "POST",
-      "path": "/api/v2/threads:explainEligibility",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
