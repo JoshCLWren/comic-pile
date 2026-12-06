@@ -1,32 +1,13 @@
 import type { components } from '../generated/openapi'
 
-/** Bulk exclusion provenance attached to an excluded queue thread (issue #5435). */
-export interface ThreadQueueExclusionGroup {
-  id: number
-  source_kind: 'reading_list' | 'reading_plan' | 'crossover'
-  source_id: number
-  source_name: string
-}
-
-/**
- * Represents a thread in list view (QueuePage).
- *
- * A deliberate subset of Thread — the list endpoint does not return
- * detail-only fields like reading_progress, next_unread_issue_id,
- * last_rating, or is_test to reduce payload
- * size for large lists.
- */
-export type ThreadListItem = Omit<components['schemas']['QueueThreadListItem'], 'format'> & {
-  queue_exclusion_group?: ThreadQueueExclusionGroup | null
-  /**
-   * Derived series cover from the native `/api/v2/threads` projection (#5433):
-   * the next unread confirmed issue's provider CDN URL, else the first confirmed
-   * issue with a cover. Null when no confirmed cover exists. Not yet in the
-   * Python-generated schema, so it is declared here until the native contract
-   * replaces it.
-   */
-  series_cover_image_url?: string | null
-}
+export type {
+  QueueBrowseFilter,
+  ThreadListItem,
+  ThreadListResponse,
+  ThreadMaintenanceIssue,
+  ThreadMaintenanceSummary,
+  ThreadQueueExclusionGroup,
+} from './threadQueue'
 
 export interface BulkQueueExclusionRequest {
   thread_ids: number[]
@@ -140,6 +121,7 @@ export interface AuthTokens {
 export interface ThreadQueryParams {
   search?: string;
   sort?: 'position' | 'title' | 'created';
+  browse?: 'all' | 'unmapped' | 'missing_cover';
   page_size?: number;
   page_token?: string;
 }
@@ -374,19 +356,6 @@ export interface SessionDetails {
   narrative_summary: Record<string, string[]>;
   events: SessionEvent[];
 }
-
-// Preserve the Queue's established item projection while adopting the native
-// response's generated whole-collection match total (#3614). The field is
-// optional because completed/excluded reads and the frozen Python schema omit it.
-export type ThreadListResponse = Omit<
-  components['schemas']['QueueThreadListResponse'],
-  'threads'
-> &
-  Pick<components['schemas']['ThreadListResponse'], 'filtered_count'> & {
-    // The stored format column is inert until #6087 retires the backend
-    // contract, so hide it at the frontend transport boundary.
-    threads: Array<Omit<components['schemas']['QueueThreadListItem'], 'format'>>
-  }
 
 // The session index and current-session wire types were retired with the
 // legacy session surface (#4839, #4343); supported reads use the

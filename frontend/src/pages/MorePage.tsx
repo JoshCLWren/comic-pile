@@ -22,7 +22,6 @@ const GROUPS: MoreGroup[] = [
   {
     title: 'Management',
     items: [
-      { to: '/identity-inbox', label: 'Identity Inbox', description: 'Review missing or uncertain comic mappings.' },
       { to: '/duplicate-reconciliation', label: 'Duplicate reconciliation', description: 'Review and resolve possible duplicates.' },
       { to: '/cbl-sources', label: 'CBL sources', description: 'Browse and adopt community reading orders.' },
     ],

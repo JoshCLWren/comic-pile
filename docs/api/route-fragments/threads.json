@@ -169,6 +169,19 @@
     },
     {
       "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/connections",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/connections$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5977,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/threads:checkDuplicates",
       "dest": "/api/native_api.rs",
