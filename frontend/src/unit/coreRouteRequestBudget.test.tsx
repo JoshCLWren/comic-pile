@@ -383,7 +383,13 @@ function renderShell(): ReactNode {
           <NavCollapseProvider>
             <BugReportRestoreProvider>
               <ToastProvider>
-                <Navigation onBugReportSubmit={async () => undefined} />
+                <Navigation
+                  onBugReportSubmit={async () => ({
+                    id: '1',
+                    name: 'bugReports/1',
+                    issueUrl: 'https://github.com/test/issues/1',
+                  })}
+                />
               </ToastProvider>
             </BugReportRestoreProvider>
           </NavCollapseProvider>
