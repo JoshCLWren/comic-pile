@@ -775,7 +775,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
             .find(|id| **id != pending && **id != passed)
             .unwrap()
     };
-    let supersede: [&str; 4] = ["manual die", "set-pending", "setCurrentIssue", "dismiss"];
+    let supersede: [&str; 4] = ["manual die", "roll-again", "setCurrentIssue", "dismiss"];
     for decision in supersede {
         reader.reset_dice().await;
         let (passed, pending) = roll_then_roll_again(&reader).await;
@@ -786,17 +786,12 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
                 reader.manual(12).await;
                 Some(pending)
             }
-            "set-pending" => {
+            "roll-again" => {
                 let (status, body) = reader
-                    .send(
-                        "POST",
-                        &format!("/api/v1/threads/{picked}/set-pending"),
-                        None,
-                        &[],
-                    )
+                    .send("POST", "/api/v2/roll/offer", Some(json!({})), &[])
                     .await;
-                assert_eq!(status, StatusCode::OK, "set-pending: {body}");
-                Some(picked)
+                assert_eq!(status, StatusCode::OK, "roll-again: {body}");
+                Some(body["thread_id"].as_i64().unwrap() as i32)
             }
             "setCurrentIssue" => {
                 let (status, body) = reader
