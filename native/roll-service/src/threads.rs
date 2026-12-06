@@ -22,6 +22,7 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
+    thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page},
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
@@ -410,9 +411,13 @@ pub async fn list_threads(
         }
         "stale" => {
             let days = query.days.unwrap_or(30);
-            if days < 1 {
-                return Err(unprocessable("days must be at least 1"));
+            if !(1..=MAX_STALE_DAYS).contains(&days) {
+                return Err(unprocessable("days must be between 1 and 3650"));
             }
+            // The horizon is now bounded, so narrowing to the `int4` bind
+            // parameter cannot wrap into zero or a negative interval.
+            let days = i32::try_from(days)
+                .map_err(|_| unprocessable("days must be between 1 and 3650"))?;
             let cursor = query
                 .page_token
                 .as_deref()
@@ -1406,7 +1411,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
         ("sort" = Option<String>, Query, description = "position, title, or created"),
         ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
         ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
-        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; default 30)"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
         ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")

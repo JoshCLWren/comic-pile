@@ -93,9 +93,10 @@ return the native JSON 404. Their canonical replacements are:
 `GET /api/v2/threads` supports `collection=active|completed|excluded|stale`
 (default `active`). `order_by` is an alias of `sort`; `page_size`/`page_token`
 use the existing bounded page contract. For `collection=stale`, `days` sets the
-stale horizon (default 30) and results use a stable keyset cursor with the
-canonical Option E eligibility projection (stored `is_blocked` is not
-authoritative).
+stale horizon (1-3650, default 30) and results use a stable keyset cursor with
+the canonical Option E eligibility projection (stored `is_blocked` is not
+authoritative). Out-of-range `days` is rejected with 422 before the horizon is
+narrowed to the `int4` SQL bind.
 
 `collection=excluded` is not a plain status filter: it enumerates excluded
 threads through the authoritative queue-exclusion resource semantics and
