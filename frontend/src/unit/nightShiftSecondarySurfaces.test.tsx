@@ -211,6 +211,26 @@ describe('Night Shift identity inbox presentation (#6037)', () => {
   })
 })
 
+describe('Night Shift quiet identity inbox controls (#6043)', () => {
+  it('keeps supporting inbox actions transparent instead of permanently hover-filled', async () => {
+    inboxMocks.list.mockReturnValue({
+      data: { items: [inboxItem(0.85)], total: 40, offset: 0, limit: 20 },
+      isPending: false,
+      isError: false,
+      error: null,
+    })
+    renderInbox()
+    await userEvent.click(screen.getByText('Mister Miracle'))
+
+    for (const name of ['Find match', 'Defer', 'Skip', 'Next']) {
+      const button = screen.getByRole('button', { name })
+      expect(button.className).toContain('action-quiet')
+      expect(button.className).not.toContain('bg-[var(--theme-bg-hover)]')
+    }
+    expect(screen.getByRole('button', { name: 'Previous' }).className).toContain('action-quiet')
+  })
+})
+
 describe('Night Shift duplicate reconciliation presentation (#6037)', () => {
   it('labels canonical and candidate records with real read marker facts', async () => {
     duplicateMocks.detect.mockResolvedValue({ groups: [duplicateGroup()] })

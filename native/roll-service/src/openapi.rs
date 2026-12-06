@@ -435,15 +435,16 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
-        // #5711: the six crossover-membership operations are v2-only after the
-        // retired `/api/v1` aliases were unmounted. Publish them here so the
-        // generated frontend client stays aligned with the live ingress.
+        // #5711: the six crossover-membership operations are v2-only because
+        // the retired `/api/v1` aliases were unmounted from the live ingress.
         .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
-        // #5710: canonical v2 reading-order-group collection CRUD; the retired
-        // v1 paths are no longer part of the deployed contract.
+        // #5710: canonical v2 reading-order-group collection CRUD only.
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
         // #5718: v2 bug-report Create; v1 same-path lives in same_path_openapi().
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
+        // #5717: canonical v2 Taste Bank discovery and verdict resources.
+        .merge_from(crate::taste_discoveries::v2::TasteDiscoveriesV2Api::openapi())
+        .merge_from(crate::preferences::taste_signals_v2::TasteSignalsV2Api::openapi())
         .merge_from(crate::roll_tag_filters::RollTagFiltersApi::openapi());
     // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
