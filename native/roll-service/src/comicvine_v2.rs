@@ -2086,7 +2086,11 @@ pub async fn import_issue(
             positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
         }
         let already_linked = positions.contains_key(&thread_id);
-        let target = match (already_linked, request.anchor_before_thread_id, request.anchor_after_thread_id) {
+        let target = match (
+            already_linked,
+            request.anchor_before_thread_id,
+            request.anchor_after_thread_id,
+        ) {
             // A joined series already in this order keeps its slot unless the
             // caller supplied explicit story-arc anchors.
             (true, None, None) => positions[&thread_id],

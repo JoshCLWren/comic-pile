@@ -3663,7 +3663,9 @@ fn series_identity_fallback_batched(
     Option<String>,
     Option<String>,
 )> {
-    let series_id = series_external_id.map(str::trim).filter(|s| !s.is_empty())?;
+    let series_id = series_external_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
     let want_issue = normalize_title_number(issue_number);
     if want_issue.is_empty() {
         return None;

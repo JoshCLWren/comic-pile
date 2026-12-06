@@ -3341,13 +3341,19 @@ async fn import_issue_joins_an_owned_series_thread_by_volume_identity() {
 
     let conn = state.pool.get().await.unwrap();
     let threads: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
     assert_eq!(threads, 1, "the existing series thread is reused");
     let title: String = conn
-        .query_one("SELECT title FROM threads WHERE id = $1", &[&existing_thread])
+        .query_one(
+            "SELECT title FROM threads WHERE id = $1",
+            &[&existing_thread],
+        )
         .await
         .unwrap()
         .get(0);
@@ -3362,7 +3368,11 @@ async fn import_issue_joins_an_owned_series_thread_by_volume_identity() {
         .iter()
         .map(|row| row.get(0))
         .collect();
-    assert_eq!(numbers, vec!["2", "1"], "natural issue order places #1 first");
+    assert_eq!(
+        numbers,
+        vec!["2", "1"],
+        "natural issue order places #1 first"
+    );
     let counters = conn
         .query_one(
             "SELECT total_issues, issues_remaining, next_unread_issue_id FROM threads WHERE id = $1",
@@ -3437,7 +3447,10 @@ async fn import_issue_reports_an_occupied_number_in_a_joined_series_thread() {
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
     assert_eq!(body["detail"]["code"], "issue_number_conflict");
     assert_eq!(body["detail"]["thread_id"], existing_thread);
-    assert_eq!(body["detail"]["thread_title"], "X-Men / Dr. Doom '98 (1998)");
+    assert_eq!(
+        body["detail"]["thread_title"],
+        "X-Men / Dr. Doom '98 (1998)"
+    );
     assert_eq!(body["detail"]["issue_number"], "1");
     assert_eq!(body["detail"]["existing_issue_id"], existing_issue);
     assert!(body["detail"]["message"]
@@ -3447,7 +3460,10 @@ async fn import_issue_reports_an_occupied_number_in_a_joined_series_thread() {
 
     let conn = state.pool.get().await.unwrap();
     let issues: i64 = conn
-        .query_one("SELECT count(*) FROM issues WHERE thread_id = $1", &[&existing_thread])
+        .query_one(
+            "SELECT count(*) FROM issues WHERE thread_id = $1",
+            &[&existing_thread],
+        )
         .await
         .unwrap()
         .get(0);
@@ -3514,7 +3530,10 @@ async fn import_issue_records_the_volume_mapping_for_a_new_thread() {
     assert_eq!(second["thread_id"], thread_id);
     let conn = state.pool.get().await.unwrap();
     let threads: i64 = conn
-        .query_one("SELECT count(*) FROM threads WHERE user_id = $1", &[&user_id])
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&user_id],
+        )
         .await
         .unwrap()
         .get(0);
