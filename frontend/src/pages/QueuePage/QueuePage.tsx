@@ -40,8 +40,7 @@ import { useQueueModals as useQueueModalsHook } from './useQueueModals'
  * retained feature modules (`QueueControls`, `QueueList`, `QueueModals`,
  * `CompletedThreadsSection`, `ExcludedThreadsSection`, and the row renderer
  * `useQueueThreadCards`) plus the page-level navigation/error boundary
- * concerns. Data ownership stays in the page so a second cache layer is
- * never introduced.
+ * concerns. Data ownership stays in the page so a second cache layer is never introduced.
  */
 export default function QueuePage() {
   const { showToast } = useToast()
