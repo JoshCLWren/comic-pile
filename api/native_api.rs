@@ -831,32 +831,22 @@ mod tests {
 
     #[tokio::test]
     async fn retired_thread_actions_and_canonical_v2_replacements_at_ingress() {
-        // #5979: the per-thread v1 blocking action overlaps the still-owned
-        // #5707 thread-action dispatcher, so an unauthenticated request reaches
-        // Rust auth (401, or 503 on a cold ingress) rather than a retired
-        // handler. With authentication the dispatcher returns the native JSON
-        // 404, covered by the DB-backed router test. The batch action is an
-        // explicit 404 tombstone; the canonical replacements must still reach
-        // Rust.
-        for uri in ["/api/v1/threads/21:getBlockingInfo"] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method("POST")
-                        .uri(uri)
-                        .body(Body::from("{}"))
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert!(
-                response.status() == StatusCode::UNAUTHORIZED
-                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-                "retired action {uri} must reach Rust dispatch, got {}",
-                response.status()
-            );
-        }
+        // #5979: per-thread v1 blocking action overlaps #5707 dispatcher (401/503 unauthenticated).
+        let mut router = app();
+        let response = router
+            .call(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/threads/21:getBlockingInfo")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE
+        );
 
         for (method, uri) in [
             ("GET", "/api/v2/threads/21/dependencies"),
@@ -867,26 +857,14 @@ mod tests {
         ] {
             let mut router = app();
             let response = router
-                .call(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::from("{}"))
-                        .unwrap(),
-                )
+                .call(Request::builder().method(method).uri(uri).body(Body::from("{}")).unwrap())
                 .await
                 .expect("router response");
             assert!(
                 response.status() == StatusCode::UNAUTHORIZED
-                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-                "{method} {uri} must reach Rust dispatch, got {}",
-                response.status()
+                    || response.status() == StatusCode::SERVICE_UNAVAILABLE
             );
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust",
-                "{method} {uri} must be served by the native ingress"
-            );
+            assert_eq!(response.headers().get("x-comicpile-api-runtime").unwrap(), "rust");
         }
     }
 
