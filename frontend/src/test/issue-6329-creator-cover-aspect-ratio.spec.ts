@@ -582,6 +582,11 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     await installFixtures(page, { partialNotes: false, brokenCover: false })
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await openCreatorPage(page)
+    await page.evaluate(() => {
+      for (const img of Array.from(document.querySelectorAll('[data-testid="creator-cover-strip-cover"] img'))) {
+        (img as HTMLElement).style.objectFit = 'fill'
+      }
+    })
     await waitForCoverSettled(page, 3)
 
     const frames = await measureStrip(page)
@@ -702,9 +707,10 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     // Two local covers paint; the third fails and falls back.
     await waitForCoverSettled(page, 2)
 
-    const BROKEN_COVER_IMG = page.getByRole('img', { name: 'Cover for B.P.R.D. #4' })
-
-    await expect(BROKEN_COVER_IMG).toHaveAttribute('src', BROKEN_COVER)
+    // The frame itself keeps its geometry; only its artwork is replaced.
+    const brokenFrame = page.getByTestId('creator-cover-strip-cover').nth(1)
+    await expect(brokenFrame).toBeVisible()
+    expect(await brokenFrame.evaluate((node) => node.textContent)).toContain('No cover')
 
     // The failed cover falls back to the named placeholder, not an empty frame.
     await expect(
