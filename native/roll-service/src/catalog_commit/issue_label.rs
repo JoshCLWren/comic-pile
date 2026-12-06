@@ -6,7 +6,7 @@
 //! `catalog_commit.rs` so the oversized commit file does not grow.
 
 use crate::comicvine_matching::{
-    normalize_issue_label as cm_normalize_issue_label,
+    compare_issue_labels, normalize_issue_label as cm_normalize_issue_label, LabelMatch,
 };
 
 /// Canonical comparison key for an issue label. Empty means the label is
@@ -17,6 +17,15 @@ use crate::comicvine_matching::{
 /// `½` share a key. An empty label never matches.
 pub fn label_key(value: &str) -> String {
     cm_normalize_issue_label(value).canonical
+}
+
+#[allow(dead_code)]
+/// Whether two labels name the same issue (exact or equivalent normalization).
+pub fn labels_match(local: &str, provider: &str) -> bool {
+    matches!(
+        compare_issue_labels(local, provider),
+        LabelMatch::Exact | LabelMatch::Equivalent
+    )
 }
 
 /// Whether a label has no canonical key and can never match.
