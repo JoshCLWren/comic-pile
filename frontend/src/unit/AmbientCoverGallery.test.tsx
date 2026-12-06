@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { AmbientCoverGallery } from '../components/ambient/AmbientCoverGallery'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import type { ShowcaseResponse, ShowcaseScene } from '../services/api-creator-showcase'
+import { cast } from '../utils/cast'
 
 vi.mock('../hooks/useCreatorShowcase', () => ({
   useCreatorShowcase: vi.fn(),

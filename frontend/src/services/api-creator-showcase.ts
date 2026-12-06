@@ -1,4 +1,4 @@
-import { defaultHttpClient, type HttpClient } from './httpClient'
+import { defaultHttpClient, type HttpClient, type ApiRequestConfig } from './httpClient'
 
 /** One illustrated comic in an ambient creator scene (#6267). */
 export interface ShowcaseIssue {
