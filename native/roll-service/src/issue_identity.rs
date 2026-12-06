@@ -3683,11 +3683,12 @@ fn series_identity_fallback_batched(
     let series_id = series_external_id
         .map(str::trim)
         .filter(|s| !s.is_empty())?;
+    let series_key = normalize_series_external_id(series_id);
     let want_issue = normalize_title_number(issue_number);
     if want_issue.is_empty() {
         return None;
     }
-    let thread_ids = identity_index.confirmed_threads_by_series.get(series_id)?;
+    let thread_ids = identity_index.confirmed_threads_by_series.get(&series_key)?;
     let want_cvid = comicvine_issue_id.map(str::trim).filter(|s| !s.is_empty());
     let mut matches: Vec<&OwnedIssueFallbackRow> = fallback_index
         .rows
