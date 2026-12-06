@@ -231,36 +231,4 @@ export async function prepareCblSource(
       ]),
     }),
   )
-  await page.route(`**/api/v1/issue-identity/cbl/${source.id}/adoption-preview`, (route) =>
-    route.fulfill({ json: previewBody(source.id, entries) }),
-  )
-}
-
-/** Deterministic adoption-preview response for a mocked CBL source. */
-export function previewBody(sourceListId: number, entries: PreviewEntry[]) {
-  return {
-    source: {
-      source_list_id: sourceListId,
-      source_repository: 'shared/cbls',
-      source_path: `fixture-${sourceListId}.cbl`,
-      content_hash: `fixture-hash-${sourceListId}`,
-      revision_sha: `fixture-revision-${sourceListId}`,
-    },
-    total_positions: entries.length,
-    entries,
-    summary: {
-      reused_existing_count: entries.length,
-      missing_would_create_count: 0,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: entries.map((entry) => entry.cbl_position),
-      missing_would_create_positions: [],
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
-    },
-  }
 }
