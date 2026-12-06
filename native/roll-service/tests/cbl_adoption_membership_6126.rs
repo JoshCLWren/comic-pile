@@ -128,7 +128,7 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
 
     // Create a CBL source list with two entries (one with ComicVine identity,
     // one without) to exercise both existing and materialized issue paths.
-    conn.batch_execute(&format!(
+    conn.batch_execute(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
         VALUES (612601, '/mnt/bigdata/CBL-ReadingLists', 'rev-6126', NOW(), NOW(), NOW());
@@ -152,8 +152,8 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         VALUES
           (612601, 612601, 0, 'Test Series', '1', 2020, 2020, 612601, 612602, NOW()),
           (612602, 612601, 1, 'New Series', '1', 2024, 2024, 612603, NULL, NOW());
-        "#
-    ))
+        "#,
+    )
     .await
     .expect("seed CBL source list");
 
@@ -328,7 +328,7 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
 
     // Create a CBL source list to adopt into the existing plan.
     let conn = db::checkout(&state).await.expect("seed db");
-    conn.batch_execute(&format!(
+    conn.batch_execute(
         r#"
         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
         VALUES (612602, '/mnt/bigdata/CBL-ReadingLists', 'rev-6126b', NOW(), NOW(), NOW());
@@ -349,8 +349,8 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
            publication_year, external_issue_identity_id, created_at)
         VALUES
           (612603, 612602, 0, 'Brand New Series', '1', 2024, 2024, 612604, NOW());
-        "#
-    ))
+        "#,
+    )
     .await
     .expect("seed CBL source list 2");
     drop(conn);
