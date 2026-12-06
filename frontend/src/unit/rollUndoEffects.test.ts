@@ -5,6 +5,7 @@ import { queryKeys } from '../query/queryKeys'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 
 function bootstrapWith(overrides: Partial<RollBootstrapResponse>): RollBootstrapResponse {
+  // SAFETY: the literal supplies every required bootstrap field; the spread only narrows them
   return {
     session_id: 1,
     user_id: 1,

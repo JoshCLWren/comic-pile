@@ -40,13 +40,14 @@ export function applyUndoneRollRating(client: QueryClient, threadId: number): vo
         ? nextIds.length
         : Math.max(0, current.snoozed_count - (wasDisplayed ? 1 : 0))
 
-      return {
+      const next = {
         ...current,
         last_read: null,
         snoozed_threads: nextThreads,
         snoozed_count: wasDisplayed || wasListed ? nextCount : current.snoozed_count,
-        ...(nextIds ? { snoozed_thread_ids: nextIds } : {}),
       }
+      if (nextIds) next.snoozed_thread_ids = nextIds
+      return next
     },
   )
 }

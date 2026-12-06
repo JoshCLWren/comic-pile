@@ -7,6 +7,7 @@ import { queryKeys } from '../query/queryKeys'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
 import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
 
+// SAFETY: the literal supplies every required bootstrap field the undo handler reads
 const bootstrapState = {
   session_id: 7,
   user_id: 1,
@@ -28,7 +29,7 @@ const bootstrapState = {
     thread_id: 42,
     thread_title: 'Daredevil',
   },
-} as unknown as RollBootstrapResponse
+} as RollBootstrapResponse
 
 function setup(undoMutate: () => Promise<void>) {
   const clearLastRated = vi.fn()

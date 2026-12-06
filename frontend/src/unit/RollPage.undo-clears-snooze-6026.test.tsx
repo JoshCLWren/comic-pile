@@ -30,6 +30,7 @@ const pool = Array.from({ length: 20 }, (_, index) => ({
   title: `Series ${index + 1}`,
 }))
 
+// SAFETY: the literal supplies every required bootstrap field these components read
 const bootstrapState = {
   session_id: 7,
   user_id: 1,
@@ -48,7 +49,7 @@ const bootstrapState = {
     thread_id: 42,
     thread_title: 'Daredevil',
   },
-} as unknown as RollBootstrapResponse
+} as RollBootstrapResponse
 
 function deferredBootstrapApi(): RollBootstrapApi {
   return {
