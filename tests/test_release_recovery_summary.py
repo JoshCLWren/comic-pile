@@ -79,6 +79,33 @@ def test_failed_selection_preserves_verified_missing_source_identities() -> None
     ]
 
 
+def test_coverage_summary_records_merge_sha_deployed_revision_and_ledger_id(
+    tmp_path: Path,
+) -> None:
+    """A zero-missing coverage report still proves the qualifying rows."""
+    coverage = recovery.verify_coverage(
+        REPOSITORY,
+        since=datetime(2026, 11, 25, 20, 20, tzinfo=UTC),
+        request_json=lambda url: [_pull(1, OLDER_SHA, 1)],
+        fetch_revision=lambda: DEPLOYED_SHA,
+        is_ancestor=lambda sha, live: True,
+        lookup=lambda repository, numbers, shas: [(2227, 1, OLDER_SHA)],
+    )
+    assert coverage["missing_count"] == 0
+    assert coverage["covered_sources"] == [
+        {"pr_number": 1, "merge_sha": OLDER_SHA, "ledger_id": 2227}
+    ]
+
+    markdown = tmp_path / "coverage.md"
+    recovery._write_coverage_markdown(coverage, markdown)
+    text = markdown.read_text(encoding="utf-8")
+    assert DEPLOYED_SHA in text
+    assert OLDER_SHA in text
+    assert "2227" in text
+    assert "Still missing: 0" in text
+    assert "2026-11-25T20:20:00+00:00" in text
+
+
 def test_missing_sources_output_is_single_line_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
