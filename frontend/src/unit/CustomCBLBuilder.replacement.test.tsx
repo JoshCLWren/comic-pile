@@ -110,8 +110,10 @@ async function openReplacementReview(
   if (repeatSourceEntry) rows.push({ ...rows[0]! })
   cblMocks.preview.mockResolvedValue(previewResponse(rows))
   renderFn()
-  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-  fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+  if (!locked) {
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+  }
   await screen.findByText('Starman #55')
   fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
   fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
@@ -807,16 +809,14 @@ describe('CustomCBLBuilder replacement flows', () => {
     const onListSelected = vi.fn()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
-    const view = renderElement(client, <CustomCBLBuilder planId={18} onListSelected={onListSelected} />)
-    await openReplacementReview(false, () => {})
+    const first = renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
+    await openReplacementReview(false, () => {}, true)
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
     expect(onListSelected).toHaveBeenCalledWith(9)
-    view.rerender(
-      <QueryClientProvider client={client}>
-        <MemoryRouter><CustomCBLBuilder key={9} initialListId={9} lockListSelection /></MemoryRouter>
-      </QueryClientProvider>,
-    )
+    // A fresh editor instance for the same ID stands in for the route remount.
+    first.unmount()
+    renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection />)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() =>
