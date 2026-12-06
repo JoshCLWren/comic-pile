@@ -201,6 +201,35 @@ pub async fn post(fixture: &Fixture, uri: &str, body: Value) -> (StatusCode, Val
     .await
 }
 
+pub async fn get(fixture: &Fixture, uri: &str) -> (StatusCode, Value) {
+    send(
+        &fixture.state,
+        Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", fixture.token))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
+pub async fn put(fixture: &Fixture, uri: &str, body: Value) -> (StatusCode, Value) {
+    send(
+        &fixture.state,
+        Request::builder()
+            .method("PUT")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", fixture.token))
+            .header("x-csrf-token", &fixture.csrf)
+            .header(header::COOKIE, format!("csrf_token={}", fixture.csrf))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await
+}
+
 pub fn preview_body() -> Value {
     json!({
         "source_list_id": SOURCE_LIST_ID,
