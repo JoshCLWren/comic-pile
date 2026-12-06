@@ -2088,7 +2088,6 @@ async fn queue_list_filtered_count_covers_search_sort_and_cursor_pages() {
     assert_eq!(first["filtered_count"], 2);
     assert_eq!(first["threads"].as_array().unwrap().len(), 1);
     let token = first["next_page_token"].as_str().unwrap().to_string();
-    eprintln!("TOKEN={token}");
 
     let (status, second) = call(
         &ctx,
@@ -2878,7 +2877,6 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .collect();
     assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
     let token = first["next_page_token"].as_str().unwrap().to_string();
-    eprintln!("TOKEN={token}");
 
     let (status, second) = call(
         &ctx,
@@ -2898,7 +2896,7 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     assert_eq!(second["next_page_token"], Value::Null);
 
     // active default unchanged
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active One", None).await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=Active%20One", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let ids: Vec<i64> = body["threads"]
         .as_array()
