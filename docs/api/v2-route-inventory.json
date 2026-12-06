@@ -2728,6 +2728,7 @@
         "measured_test_reference": "native/roll-service/parity/test_http_threads_list_n1.py",
         "runtime_overhead_statements": 1
       },
+      "comment": "#5971: the collection read also accepts `collection=active|completed|excluded|stale` (default active), `order_by` as the alias of `sort`, and `days` for the stale horizon (1-3650, default 30). Completed and excluded reuse the bounded cursor page contract; stale uses a stale-specific keyset cursor bound to search/sort/days and the canonical Option E eligible projection, never the stored block flag. `collection=excluded` is not a plain status filter: it enumerates through the authoritative queue-exclusion resource helper and includes bulk exclusion provenance when present.",
       "ingress_destination": "/api/native_api.rs",
       "burndown_status": "native Rust",
       "verified_against": "vercel.json"
