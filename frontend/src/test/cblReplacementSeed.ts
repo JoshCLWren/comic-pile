@@ -163,7 +163,7 @@ export function advanceCblSourceRevision(
   source: SeededCblSource,
   revisionSha = `${source.revisionSha}-next`,
   contentHash = `${source.contentHash}-next`,
-): { revisionSha: string; contentHash: string } {
+) {
   runTestSql(`
     UPDATE cbl_source_lists
        SET revision_sha = ${sqlText(revisionSha)},
