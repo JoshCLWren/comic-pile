@@ -1736,6 +1736,110 @@ async fn insert_into_reading_order(
     Ok(())
 }
 
+/// Normalize a Comic Vine volume identity to the bare numeric id used by
+/// series imports and thread series mappings (`4050-123` -> `123`).
+fn normalize_volume_identity(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let numeric = trimmed.rsplit('-').next().unwrap_or(trimmed);
+    if !numeric.is_empty() && numeric.chars().all(|c| c.is_ascii_digit()) {
+        Some(numeric.to_string())
+    } else {
+        None
+    }
+}
+
+/// Insert one issue into an existing thread in natural issue order, shifting
+/// later positions inside the deferred unique constraint.
+async fn insert_issue_into_thread(
+    tx: &Transaction<'_>,
+    thread_id: i32,
+    issue_number: &str,
+) -> Result<i32, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT id, issue_number, position FROM issues \
+             WHERE thread_id = $1 ORDER BY position, id FOR UPDATE",
+            &[&thread_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let existing_numbers: Vec<String> = rows.iter().map(|row| row.get(1)).collect();
+    let max_position = rows
+        .iter()
+        .map(|row| row.get::<_, i32>(2))
+        .max()
+        .unwrap_or(0);
+    let target = natural_issue_order(&existing_numbers, &[issue_number.to_owned()])
+        .and_then(|order| order.iter().position(|number| number == issue_number))
+        .map(|index| index as i32 + 1)
+        .unwrap_or(max_position + 1);
+    if target <= max_position {
+        tx.execute("SET CONSTRAINTS uq_issue_thread_position DEFERRED", &[])
+            .await
+            .map_err(db::query_error)?;
+        tx.execute(
+            "UPDATE issues SET position = position + 1 \
+             WHERE thread_id = $1 AND position >= $2",
+            &[&thread_id, &target],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    let row = tx
+        .query_one(
+            "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+             VALUES ($1, $2, $3, 'unread', now()) RETURNING id",
+            &[&thread_id, &issue_number, &target],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.get(0))
+}
+
+/// Record the imported issue's volume as a confirmed series identity on its
+/// thread so later imports of the same series join it instead of creating a
+/// second thread with the same title.
+async fn ensure_thread_series_mapping(
+    tx: &Transaction<'_>,
+    thread_id: i32,
+    volume_identity: &str,
+) -> Result<(), ApiError> {
+    let identity_id: i32 = tx
+        .query_one(
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET updated_at = now() \
+             RETURNING id",
+            &[
+                &volume_identity,
+                &format!(
+                    "https://comicvine.gamespot.com/volume/4050-{volume_identity}/"
+                ),
+            ],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
+    tx.execute(
+        "INSERT INTO thread_external_series_mappings \
+            (thread_id, external_identity_id, status, evidence_source, confidence, \
+             created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_issue_import', 1.0, now(), now()) \
+         ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
+         DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
+                       confidence = 1.0, updated_at = now()",
+        &[&thread_id, &identity_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
 /// `POST /api/v2/comicvine/issues:import` (Python `import_comicvine_issue`).
 pub async fn import_issue(
     State(state): State<Arc<AppState>>,
@@ -1760,6 +1864,21 @@ pub async fn import_issue(
     {
         return Err(unprocessable("Invalid issue number"));
     }
+    let volume_raw = request
+        .comicvine_volume_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let volume_identity = volume_raw.and_then(normalize_volume_identity);
+    if volume_raw.is_some() && volume_identity.is_none() {
+        return Err(unprocessable("Invalid comicvine_volume_id"));
+    }
+    let issue_number = request
+        .issue_number
+        .as_deref()
+        .filter(|number| !number.is_empty())
+        .unwrap_or("1")
+        .to_owned();
     for id in [
         request.reading_order_id,
         request.anchor_before_thread_id,
