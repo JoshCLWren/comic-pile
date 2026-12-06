@@ -258,3 +258,66 @@ describe('threadsApi.reactivate', () => {
     expect(client.post).toHaveBeenCalledWith('/v2/threads/3:reactivate', { issues_to_add: 2 })
   })
 })
+
+describe('threadsApi queue-exclusion and retained reads', () => {
+  it('sends the bulk exclusion container form', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ group: null, excluded_thread_ids: [1, 2] })
+
+    const api = createThreadsApi(client)
+    const payload = { thread_ids: [1, 2], source: { kind: 'reading_list' as const, id: 4, name: 'Saga' } }
+    await api.bulkExclude(payload)
+
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusions', payload)
+  })
+
+  it('restores several exclusions in one request', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ restored_thread_ids: [1, 2] })
+
+    const api = createThreadsApi(client)
+    await api.bulkRestore([1, 2])
+
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusions/restore', { thread_ids: [1, 2] })
+  })
+
+  it('restores a whole exclusion group by id', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ restored_thread_ids: [1] })
+
+    const api = createThreadsApi(client)
+    await api.restoreExclusionGroup(9)
+
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusion-groups/9/restore')
+  })
+
+  it('reads the retained v1 stale list with the day horizon', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValueOnce([])
+
+    const api = createThreadsApi(client)
+    await api.listStale(45)
+
+    expect(client.get).toHaveBeenCalledWith('/v1/threads/stale', { params: { days: 45 } })
+  })
+
+  it('reports only active ids when the exclusion status omits the excluded key', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ active_thread_ids: [9] })
+
+    const api = createThreadsApi(client)
+    const result = await api.checkExcludedStatus([9])
+
+    expect(result).toEqual({ excluded_thread_ids: [], active_thread_ids: [9] })
+  })
+
+  it('patches with an empty body when no fields or precondition are supplied', async () => {
+    const client = createHttpClientStub()
+    client.patch.mockResolvedValueOnce({ id: 5, title: 'Saga' })
+
+    const api = createThreadsApi(client)
+    await api.update(5, {})
+
+    expect(client.patch).toHaveBeenCalledWith('/v2/threads/5', {})
+  })
+})
