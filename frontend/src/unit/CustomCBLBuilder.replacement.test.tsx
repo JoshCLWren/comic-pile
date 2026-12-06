@@ -869,16 +869,19 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
   })
   it('does not reuse a restored replacement Undo after a newer save', async () => {
-    mocks.get.mockResolvedValue({
-      ...existingList,
-      updated_at: commitResult.updated_at,
-      replacement_undo: serverReplacementUndo,
-    })
-    mocks.update.mockResolvedValue({
+    const saved = {
       ...existingList,
       name: 'Renamed list',
       updated_at: '2026-09-14T04:00:00Z',
-    })
+    }
+    mocks.get
+      .mockResolvedValueOnce({
+        ...existingList,
+        updated_at: commitResult.updated_at,
+        replacement_undo: serverReplacementUndo,
+      })
+      .mockResolvedValue(saved)
+    mocks.update.mockResolvedValue(saved)
     renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection />)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed list' } })
