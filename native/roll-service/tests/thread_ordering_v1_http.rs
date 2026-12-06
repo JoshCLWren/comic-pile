@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Handler-level HTTP regressions for the same-path thread ordering and
-//! dependency-inspection reads (#4832 part B).
+//! Handler-level HTTP regressions for the native thread ordering and
+//! dependency-inspection reads (#4832 part B, #5977/#5979).
 //!
 //! Exercises auth, ownership scoping, ordering and error mapping through the
-//! mounted router against the canonical disposable PostgreSQL schema. Requires
-//! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
+//! mounted router against the canonical disposable PostgreSQL schema. The
+//! retired v1 dependency/blocking/connected transports are asserted to return
+//! the native JSON 404 while their v2 replacements keep the owner-scoped
+//! behavior. Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 mod incident_fixtures;
 use incident_fixtures as fixture;
@@ -204,9 +206,6 @@ fn post(path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Bod
 async fn every_operation_requires_authentication() {
     let (state, _token, _csrf, _user_id, _guard) = setup_user("tord-auth").await;
     for (method, path) in [
-        ("POST", "/api/v1/threads/1:getBlockingInfo"),
-        ("POST", "/api/v1/threads:getBlockingInfo"),
-        ("GET", "/api/v1/threads/1/connected"),
         ("GET", "/api/v1/threads/1/dependency-order-check"),
         ("GET", "/api/v2/threads/1/readingOrders"),
         ("GET", "/api/v2/threads/1/connections"),
@@ -252,14 +251,9 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
         {"thread_id": c, "title": "Series C", "connection_type": "blocked_by",
          "dependency_id": c_dep, "issue_number": "7", "is_circular": false}
     ]);
-    // #5977: the retained v1 alias and the canonical v2 connections read
-    // return the same owned relationship, dependency, issue and cycle fields.
-    let paths = |id: i32| {
-        [
-            format!("/api/v1/threads/{id}/connected"),
-            format!("/api/v2/threads/{id}/connections"),
-        ]
-    };
+    // #5977/#5979: the canonical v2 connections read is the only live
+    // transport for this owner-scoped relationship projection.
+    let paths = |id: i32| [format!("/api/v2/threads/{id}/connections")];
     for path in paths(a) {
         let (status, body) = send(&state, get(&path, &token, &csrf)).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
@@ -302,6 +296,67 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
 
     let (status, _) = send(&state, get("/api/v2/threads/x/connections", &token, &csrf)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn retired_thread_dependency_blocking_and_connected_paths_return_not_found() {
+    // #5979: the v1 transports are gone, but their canonical v2 replacements
+    // must keep serving the same owner-scoped behavior with the same auth.
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-retired").await;
+    let conn = state.pool.get().await.unwrap();
+    let owned = thread(&conn, user_id, "Owned Series").await;
+    issue(&conn, owned, "1", 1, "unread").await;
+
+    for (method, path, request) in [
+        ("GET", format!("/api/v1/threads/{owned}/dependencies"), None),
+        (
+            "GET",
+            format!("/api/v1/threads/{owned}/issue-dependencies"),
+            None,
+        ),
+        ("GET", format!("/api/v1/threads/{owned}/connected"), None),
+        (
+            "POST",
+            format!("/api/v1/threads/{owned}:getBlockingInfo"),
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/threads:getBlockingInfo".to_string(),
+            Some(json!({"thread_ids": [owned]})),
+        ),
+    ] {
+        let (status, body) = send(
+            &state,
+            authed(method, &path, &token, &csrf, request),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {body:?}");
+        assert_eq!(body["detail"], "Not Found", "{method} {path}");
+    }
+
+    for (method, path, request) in [
+        ("GET", format!("/api/v2/threads/{owned}/dependencies"), None),
+        (
+            "GET",
+            format!("/api/v2/threads/{owned}/issueDependencies"),
+            None,
+        ),
+        ("GET", format!("/api/v2/threads/{owned}/eligibility"), None),
+        ("GET", format!("/api/v2/threads/{owned}/connections"), None),
+        (
+            "POST",
+            "/api/v2/threads:explainEligibility".to_string(),
+            Some(json!({"thread_ids": [owned]})),
+        ),
+    ] {
+        let (status, body) = send(
+            &state,
+            authed(method, &path, &token, &csrf, request),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{method} {path}: {body:?}");
+    }
 }
 
 #[tokio::test]
@@ -944,11 +999,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     // read Wild Hunt node. The read prerequisite emits no blocker at all.
     let (status, king_info) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{king_thread}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{king_thread}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -991,11 +1045,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
 
     let (status, dead_info) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{dead_thread}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{dead_thread}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
