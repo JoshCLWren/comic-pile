@@ -1,7 +1,7 @@
 type IssueLike = { id: number }
 type CardLike = { cover_image_url?: string | null }
 
-export function getHeroFallbackIssueIds(params: {
+function getHeroFallbackIssueIds(params: {
   issuesExpanded: boolean
   noNextIssue: boolean
   issuesError: boolean
@@ -14,9 +14,13 @@ export function getHeroFallbackIssueIds(params: {
 export function getHeroIssueCardIds(params: {
   nextBoundaryIssueId: number | null
   visibleCardIds: number[]
-  heroFallbackIssueIds: number[]
+  issuesExpanded: boolean
+  noNextIssue: boolean
+  issuesError: boolean
+  issues: IssueLike[]
 }): number[] {
-  const { nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds } = params
+  const { nextBoundaryIssueId, visibleCardIds } = params
+  const heroFallbackIssueIds = getHeroFallbackIssueIds(params)
   return nextBoundaryIssueId != null
     ? [nextBoundaryIssueId, ...visibleCardIds]
     : [...visibleCardIds, ...heroFallbackIssueIds]
