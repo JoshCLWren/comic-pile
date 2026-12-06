@@ -868,7 +868,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     await screen.findByText('Starman #55')
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
   })
-  it('clears a restored Undo after a newer save', async () => {
+  it('does not reuse a restored replacement Undo after a newer save', async () => {
     mocks.get.mockResolvedValue({
       ...existingList,
       updated_at: commitResult.updated_at,
@@ -883,9 +883,12 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed list' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
-    })
-    expect(mocks.update).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+    await screen.findByText('Custom CBL saved.')
+    // The ordinary save Undo replaces the stale replacement snapshot; the
+    // server-backed replacement token must never be sent after a newer save.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
+    expect(mocks.replacementUndo).not.toHaveBeenCalled()
   })
 })
