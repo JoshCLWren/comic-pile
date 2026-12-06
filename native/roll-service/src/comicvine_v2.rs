@@ -1797,172 +1797,44 @@ pub async fn import_issue(
     // Lock order: queue advisory lock first, then thread/issue row locks; it
     // also serializes the duplicate check and queue-position assignment.
     crate::queue::lock_queue(&tx, user.id()).await?;
-    let external_id = request.comicvine_issue_id.to_string();
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
-    let duplicate: Option<i32> = tx
-        .query_opt(
-            "SELECT i.id FROM external_identities e \
-             JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id \
-             JOIN issues i ON i.id = m.issue_id \
-             JOIN threads t ON t.id = i.thread_id \
-             WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
-               AND e.external_id = $1 AND m.status = 'confirmed' AND t.user_id = $2 \
-             ORDER BY (i.status = 'read') DESC, i.read_at ASC NULLS LAST, i.id \
-             LIMIT 1",
-            &[&external_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
-    if let Some(existing_issue_id) = duplicate {
-        let message = format!(
-            "ComicVine issue {} already exists as issue {}",
-            request.comicvine_issue_id, existing_issue_id
-        );
-        return Err(ApiError::StructuredDetail {
-            status: StatusCode::CONFLICT,
-            message: message.clone(),
-            detail: serde_json::json!({
-                "code": "duplicate_physical_issue",
-                "comicvine_issue_id": request.comicvine_issue_id,
-                "existing_issue_id": existing_issue_id,
-                "message": message,
-            }),
-        });
-    }
+    ensure_issue_not_owned(&tx, user.id(), request.comicvine_issue_id).await?;
 
     // Join an owned series thread when the caller knows the volume identity.
     // The queue advisory lock above serializes this lookup with every other
     // queue writer, so the checked issue number cannot be inserted twice.
-    let reused_thread = if let Some(volume) = volume_identity.as_deref() {
-        let prefixed = format!("4050-{volume}");
-        tx.query_opt(
-            "SELECT t.id, t.title, t.status, t.queue_position \
-             FROM thread_external_series_mappings m \
-             JOIN threads t ON t.id = m.thread_id \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE t.user_id = $1 AND m.status = 'confirmed' \
-               AND e.entity_type = 'series' AND e.provider = 'comicvine' \
-               AND e.external_id IN ($2, $3) \
-             ORDER BY m.id LIMIT 1 FOR UPDATE OF t",
-            &[&user.id(), &volume, &prefixed],
+    let reused_thread = match volume_identity.as_deref() {
+        Some(volume) => owned_series_thread(&tx, user.id(), volume).await?,
+        None => None,
+    };
+    let target = if let Some(row) = reused_thread {
+        join_series_thread(
+            &tx,
+            user.id(),
+            row,
+            &issue_number,
+            request.comicvine_issue_id,
         )
-        .await
-        .map_err(db::query_error)?
+        .await?
     } else {
-        None
+        create_import_thread(
+            &tx,
+            user.id(),
+            title,
+            &issue_number,
+            volume_identity.as_deref(),
+            request.comicvine_issue_id,
+        )
+        .await?
     };
-
-    let (thread_id, issue_id, external_identity_id, expected) = if let Some(row) = reused_thread {
-        let thread_id: i32 = row.get(0);
-        let thread_title: String = row.get(1);
-        let status: String = row.get(2);
-        let queue_position: i32 = row.get(3);
-        if let Some(existing) = tx
-            .query_opt(
-                "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = $2 \
-                 ORDER BY id LIMIT 1",
-                &[&thread_id, &issue_number],
-            )
-            .await
-            .map_err(db::query_error)?
-        {
-            let existing_issue_id: i32 = existing.get(0);
-            let message = format!("Issue #{issue_number} already exists in \"{thread_title}\"");
-            return Err(ApiError::StructuredDetail {
-                status: StatusCode::CONFLICT,
-                message: message.clone(),
-                detail: serde_json::json!({
-                    "code": "issue_number_conflict",
-                    "thread_id": thread_id,
-                    "thread_title": thread_title,
-                    "issue_number": issue_number,
-                    "existing_issue_id": existing_issue_id,
-                    "message": message,
-                }),
-            });
-        }
-        let issue_id = insert_issue_into_thread(&tx, thread_id, &issue_number).await?;
-        // Hydration for the exact imported issue runs after the commit below.
-        let (external_identity_id, expected) =
-            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-        let tracking = crate::thread_issues::apply_tracking_state(&tx, thread_id).await?;
-        if tracking.next_unread.is_some() {
-            if status == "completed" {
-                // Reopen at the queue front, like the shared issue-create path.
-                tx.execute(
-                    "UPDATE threads SET queue_position = queue_position + 1 \
-                     WHERE user_id = $1 AND status = 'active'",
-                    &[&user.id()],
-                )
-                .await
-                .map_err(db::query_error)?;
-                tx.execute(
-                    "UPDATE threads SET status = 'active', queue_position = 1 WHERE id = $1",
-                    &[&thread_id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            } else if status == "active" && queue_position < 1 {
-                let max: Option<i32> = tx
-                    .query_one(
-                        "SELECT max(queue_position) FROM threads \
-                         WHERE user_id = $1 AND status = 'active' AND queue_position >= 1",
-                        &[&user.id()],
-                    )
-                    .await
-                    .map_err(db::query_error)?
-                    .get(0);
-                tx.execute(
-                    "UPDATE threads SET queue_position = $2 WHERE id = $1",
-                    &[&thread_id, &(max.unwrap_or(0) + 1)],
-                )
-                .await
-                .map_err(db::query_error)?;
-            }
-        }
-        (thread_id, issue_id, external_identity_id, expected)
-    } else {
-        let next_position: i32 = tx
-            .query_one(
-                "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM threads WHERE user_id = $1",
-                &[&user.id()],
-            )
-            .await
-            .map_err(db::query_error)?
-            .get(0);
-        let thread_row = tx
-            .query_one(
-                "INSERT INTO threads \
-                    (title, issues_remaining, total_issues, queue_position, status, \
-                     user_id, created_at, is_test, is_blocked) \
-                 VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
-                 RETURNING id",
-                &[&title, &next_position, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let thread_id: i32 = thread_row.get(0);
-        if let Some(volume) = volume_identity.as_deref() {
-            ensure_thread_series_mapping(&tx, thread_id, volume).await?;
-        }
-        let issue_row = tx
-            .query_one(
-                "INSERT INTO issues \
-                    (thread_id, issue_number, position, status, created_at) \
-                 VALUES ($1, $2, 1, 'unread', now()) RETURNING id",
-                &[&thread_id, &issue_number],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let issue_id: i32 = issue_row.get(0);
-        // Hydration for the exact imported issue runs after the commit below.
-        let (external_identity_id, expected) =
-            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-        (thread_id, issue_id, external_identity_id, expected)
-    };
+    let (thread_id, issue_id, external_identity_id, expected) = (
+        target.thread_id,
+        target.issue_id,
+        target.external_identity_id,
+        target.expected,
+    );
     let mut response = ImportIssueResponse {
         thread_id,
         issue_id,
@@ -1986,36 +1858,13 @@ pub async fn import_issue(
             positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
         }
         let already_linked = positions.contains_key(&thread_id);
-        let target = if already_linked {
-            // Resolve anchors as if this thread were not already in the order,
-            // so the move cannot leave a gap or land after its own neighbour.
-            match (
-                request.anchor_before_thread_id,
-                request.anchor_after_thread_id,
-            ) {
-                (None, None) => positions[&thread_id],
-                (before, after) => {
-                    let without: HashMap<i32, i32> = positions
-                        .iter()
-                        .filter(|(id, _)| **id != thread_id)
-                        .map(|(id, position)| (*id, *position))
-                        .collect();
-                    resolve_anchored_position(
-                        &without,
-                        before,
-                        after,
-                        items.len().saturating_sub(1),
-                    )
-                }
-            }
-        } else {
-            resolve_anchored_position(
-                &positions,
-                request.anchor_before_thread_id,
-                request.anchor_after_thread_id,
-                items.len(),
-            )
-        };
+        let target = resolve_order_target(
+            &positions,
+            thread_id,
+            request.anchor_before_thread_id,
+            request.anchor_after_thread_id,
+            items.len(),
+        );
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
         response.reading_order_id = Some(order_id);
         response.position = Some(target);
