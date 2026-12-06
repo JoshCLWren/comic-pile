@@ -503,8 +503,12 @@ describe('ReadingContextPillar canonical issue gate (#5905)', () => {
 
   it('mounts a direct-read card only for an owner-batched canonical issue', async () => {
     fetchCards.mockResolvedValue([ownedCard(101)])
+    const context: ReaderContextResponse = {
+      ...baseContext,
+      series: { ...baseContext.series, identity_source: 'comicvine', series_name: 'Animal Man' },
+    }
 
-    renderPillar(baseContext)
+    renderPillar(context)
 
     expect(await screen.findByTestId('issue-card-trigger-101')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Read directly' })).toBeInTheDocument()
@@ -512,14 +516,18 @@ describe('ReadingContextPillar canonical issue gate (#5905)', () => {
   })
 
   it('never mounts a card for a placeholder issue id', () => {
-    renderPillar({
+    const context: ReaderContextResponse = {
       ...baseContext,
+      series: { ...baseContext.series, identity_source: 'comicvine', series_name: 'Animal Man' },
       local_chain: {
         ...baseContext.local_chain,
         issues: [{ ...baseContext.local_chain.issues[0], issue_id: 0 }],
       },
-    })
+    }
 
+    renderPillar(context)
+
+    expect(screen.getByRole('list', { name: 'Series issues' })).toBeInTheDocument()
     expect(screen.queryByTestId('issue-card-trigger-0')).not.toBeInTheDocument()
   })
 })

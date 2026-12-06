@@ -13,6 +13,11 @@ interface Props {
   cardsByIssue?: ReadonlyMap<number, IssueCard>
 }
 
+/** A label may name a thread only; only a positive integer is an owned issue. */
+function canonicalDependencyIssueId(issueId: number | null | undefined): number | null {
+  return issueId != null && Number.isInteger(issueId) && issueId > 0 ? issueId : null
+}
+
 /** Render the backend decision without deriving eligibility from visible edges. */
 export function EligibilityExplanation({ isBlocked, reasons = [], dependencies = [], emptyLabel = 'Available now', cardsByIssue }: Props) {
   const labels = new Set(dependencies.map((dependency) => dependency.label))
