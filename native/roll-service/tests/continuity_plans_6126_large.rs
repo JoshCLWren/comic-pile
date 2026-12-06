@@ -107,7 +107,10 @@ async fn alpha_flight_221_issue_plan_projects_every_issue_6126() {
 
     let conn = db::checkout(&state).await.expect("seed db");
     let user_id: i32 = conn
-        .query_one("SELECT id FROM users WHERE username = 'cp-6126-alpha-flight'", &[])
+        .query_one(
+            "SELECT id FROM users WHERE username = 'cp-6126-alpha-flight'",
+            &[],
+        )
         .await
         .expect("registered user row")
         .get(0);
