@@ -11,6 +11,7 @@ import {
   getFirstIssueId,
   getOverlapDecisions,
   getReadingList,
+  getReadingSessionIds,
   isThreadBlocked,
   prepareCblSource,
   previewEntry,
@@ -319,6 +320,7 @@ test.describe('CBL replacement review', () => {
       reading_progress: string | null
     }
     expect(ratedDetail.last_rating).toBe(4.5)
+    const sessionIdsBefore = await getReadingSessionIds(page)
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
@@ -364,6 +366,7 @@ test.describe('CBL replacement review', () => {
     expect(detailAfterUndo.last_rating).toBe(4.5)
     expect(detailAfterUndo.last_activity_at).toBe(ratedDetail.last_activity_at)
     expect(detailAfterUndo.reading_progress).toBe(ratedDetail.reading_progress)
+    expect(await getReadingSessionIds(page)).toEqual(sessionIdsBefore)
     // Undo leaves the editor on the exact owned Reading List it replaced.
     await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
   })
