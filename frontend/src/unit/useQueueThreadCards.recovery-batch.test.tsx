@@ -60,12 +60,17 @@ function boundaryFor(threadId: number, issueId: number, reason: string) {
 }
 
 function Harness() {
+  // SAFETY: only the render-time drag accessors run here, as inert stubs
+  const actions = {} as QueueThreadCardsParams['actions']
+  actions.handleDragStart = () => () => {}
+  actions.handleDragOver = () => () => {}
+  actions.handleDrop = () => () => {}
+  // SAFETY: no modal opens while these rows render
+  const modals = {} as QueueThreadCardsParams['modals']
   const { renderThreadCard } = useQueueThreadCards({
-    // SAFETY: no row handler runs in this test, so the action surface stays empty
-    actions: {} as QueueThreadCardsParams['actions'],
+    actions,
     activeThreads: threads,
-    // SAFETY: no modal is opened while rendering the rows here
-    modals: {} as QueueThreadCardsParams['modals'],
+    modals,
     rollState: null,
   })
   return <>{threads.map((thread, index) => renderThreadCard(thread, index))}</>
