@@ -557,7 +557,12 @@ struct AdoptionProjection {
     source_list_id: i32,
     content_hash: String,
     revision_sha: String,
+    /// Source-resolved owned Issues the reader kept selected.
     adopted_ids: Vec<i32>,
+    /// Every owned Issue the source resolves to, including entries the reader
+    /// excluded. Saved entries here are not "manual extras": unchecking one is
+    /// already the reader's explicit removal decision.
+    source_issue_ids: Vec<i32>,
     unresolved_count: i32,
     series_names: HashMap<i32, (String, String)>,
     adoption_entries: Vec<JsonValue>,
@@ -581,6 +586,8 @@ async fn adoption_projection(
     .map_err(identity_error)?;
     let mut adopted_ids = Vec::new();
     let mut seen = HashSet::new();
+    let mut source_issue_ids = Vec::new();
+    let mut source_seen = HashSet::new();
     let mut unresolved_count = 0;
     let mut series_names = HashMap::new();
     let mut adoption_entries = Vec::with_capacity(preview.entries.len());
@@ -589,6 +596,9 @@ async fn adoption_projection(
             series_names
                 .entry(issue_id)
                 .or_insert_with(|| (entry.series_name.clone(), entry.issue_number.clone()));
+            if source_seen.insert(issue_id) {
+                source_issue_ids.push(issue_id);
+            }
         }
         if entry.adopted {
             if let Some(issue_id) = entry.resolved_issue_id {
@@ -608,6 +618,7 @@ async fn adoption_projection(
         content_hash: preview.source.content_hash,
         revision_sha: preview.source.revision_sha,
         adopted_ids,
+        source_issue_ids,
         unresolved_count,
         series_names,
         adoption_entries,
@@ -672,7 +683,7 @@ pub async fn preview_replacement(
     .await?;
     let source_ids = &projection.adopted_ids;
     let series_names = &projection.series_names;
-    let source_set: HashSet<i32> = source_ids.iter().copied().collect();
+    let source_set: HashSet<i32> = projection.source_issue_ids.iter().copied().collect();
     let omitted_manual_issue_ids = old
         .iter()
         .filter(|entry| !source_set.contains(&entry.issue_id))
@@ -747,6 +758,7 @@ pub async fn commit_replacement(
     )
     .await?;
     let source_ids = projection.adopted_ids.clone();
+    let source_set: HashSet<i32> = projection.source_issue_ids.iter().copied().collect();
     let series_names = projection.series_names.clone();
 
     let mut conn = db::checkout(&state).await?;
@@ -836,7 +848,6 @@ pub async fn commit_replacement(
 
     let old = load_entries(&tx, list_id).await?;
     let overlaps = load_overlap_decisions(&tx, user.id(), list_id).await?;
-    let source_set: HashSet<i32> = source_ids.iter().copied().collect();
     let manual_issue_ids: Vec<i32> = old
         .iter()
         .filter(|entry| !source_set.contains(&entry.issue_id))
