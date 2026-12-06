@@ -3531,14 +3531,15 @@ async fn load_adoption_identity_index<E: DbExec>(
             .await
             .map_err(|e| tx_db_error(e, ""))?;
         for row in rows {
+            let series_id = normalize_series_external_id(&row.get::<_, String>(1));
             index
                 .confirmed_series_by_thread
                 .entry(row.get(0))
                 .or_default()
-                .insert(row.get(1));
+                .insert(series_id.clone());
             index
                 .confirmed_threads_by_series
-                .entry(row.get(1))
+                .entry(series_id)
                 .or_default()
                 .push(row.get(0));
         }
@@ -3609,14 +3610,18 @@ fn title_number_fallback_batched(
     if matches.is_empty() {
         return no_owned_issue_resolution();
     }
-    if let Some(series_id) = series_external_id.map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(series_id) = series_external_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(normalize_series_external_id)
+    {
         let mut verified = Vec::new();
         let mut unverifiable = Vec::new();
         for m in &matches {
             match identity_index.confirmed_series_by_thread.get(&m.3) {
                 None => unverifiable.push(m.clone()),
                 Some(ids) if ids.is_empty() => unverifiable.push(m.clone()),
-                Some(ids) if ids.contains(series_id) => verified.push(m.clone()),
+                Some(ids) if ids.contains(&series_id) => verified.push(m.clone()),
                 // A thread confirmed to a different series is not a match.
                 Some(_) => {}
             }
@@ -3906,6 +3911,7 @@ async fn reconcile_entries_impl<E: DbExec>(
     let mut cvids: Vec<String> = Vec::new();
     let mut candidate_issue_ids: Vec<i32> = Vec::new();
     let mut candidate_thread_ids: Vec<i32> = Vec::new();
+    let mut series_lookup_ids: Vec<String> = Vec::new();
     for row in &rows {
         let comicvine_issue_id: Option<String> = row.get(4);
         if let Some(cvid) = comicvine_issue_id
@@ -3914,6 +3920,19 @@ async fn reconcile_entries_impl<E: DbExec>(
             .filter(|s| !s.is_empty())
         {
             cvids.push(cvid.to_string());
+        }
+        let series_provider: Option<String> = row.get(7);
+        let series_external_id: Option<String> = row.get(8);
+        if series_provider
+            .as_deref()
+            .is_some_and(|provider| provider.eq_ignore_ascii_case("comicvine"))
+        {
+            if let Some(series_id) = series_external_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let normalized = normalize_series_external_id(series_id);
+                series_lookup_ids.push(series_id.to_owned());
+                series_lookup_ids.push(normalized.clone());
+                series_lookup_ids.push(format!("4050-{normalized}"));
+            }
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
@@ -3946,6 +3965,23 @@ async fn reconcile_entries_impl<E: DbExec>(
     sort_dedup(&mut cvids);
     sort_dedup(&mut candidate_issue_ids);
     sort_dedup(&mut candidate_thread_ids);
+    sort_dedup(&mut series_lookup_ids);
+    if !series_lookup_ids.is_empty() {
+        // Threads confirmed to a series named by this source, so the series
+        // identity fallback sees them even when the thread title differs.
+        let rows = tx
+            .run_query(
+                "SELECT m.thread_id FROM thread_external_series_mappings m \
+                 JOIN external_identities e ON e.id = m.external_identity_id \
+                 WHERE m.status = 'confirmed' AND e.provider = 'comicvine' \
+                   AND e.entity_type = 'series' AND e.external_id = ANY($1)",
+                &[&series_lookup_ids],
+            )
+            .await
+            .map_err(|e| tx_db_error(e, ""))?;
+        candidate_thread_ids.extend(rows.iter().map(|row| row.get::<_, i32>(0)));
+        sort_dedup(&mut candidate_thread_ids);
+    }
     let identity_index = load_adoption_identity_index(
         tx,
         user_id,
