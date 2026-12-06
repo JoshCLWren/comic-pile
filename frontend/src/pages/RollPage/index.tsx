@@ -585,7 +585,7 @@ export default function RollPage() {
           data-roll-settled-thread-id={effectiveSettleSignal != null ? String(effectiveSettleSignal.threadId ?? '') : undefined}
           data-roll-transition-stage={transition.stage}
           data-roll-reverse-face={transition.reverseTargetFace ?? undefined}
-          className={`flex flex-col relative ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
+          className={`flex flex-col relative isolate ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
         >
           {!rateWorkspaceOpen && !state.isRolling ? (
             <AmbientCoverGallery composition="background" wideOnly paused={state.selectedThreadId != null} />

@@ -217,6 +217,18 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
     .await;
     rate(&conn, user_id, c, c_issue, 2.5).await;
 
+    // An unrated issue outside the creator charts supplies the mixed fallback.
+    let d = thread(&conn, user_id, "Series D").await;
+    let d_issue = issue(&conn, d, "1", 0).await;
+    identify(
+        &conn,
+        d_issue,
+        "cv-showcase-unrated",
+        300,
+        "https://cdn.test/unrated.jpg",
+    )
+    .await;
+
     // A second reader's art must never leak into the first reader's scenes.
     let other_thread = thread(&conn, other_id, "Private Series").await;
     let other_issue = issue(&conn, other_thread, "1", 0).await;
@@ -274,15 +286,21 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
         .iter()
         .any(|scene| scene["creator_key"] == "creator:200" && scene["sample_is_partial"] == true));
 
-    let collection = scenes.iter().find(|scene| scene["kind"] == "collection");
-    if let Some(collection) = collection {
-        assert!(collection["average_rating"].is_null());
-        assert!(collection["issues"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|issue| issue["rating"].is_null()));
-    }
+    let collection = scenes
+        .iter()
+        .find(|scene| scene["kind"] == "collection")
+        .expect("unrated issue supplies a mixed collection scene");
+    assert!(collection["average_rating"].is_null());
+    assert!(collection["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|issue| issue["rating"].is_null()));
+    assert!(collection["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|issue| issue["issue_id"] == d_issue));
 }
 
 #[tokio::test]

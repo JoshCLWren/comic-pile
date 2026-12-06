@@ -189,7 +189,9 @@ export function AmbientCoverGallery({
     }
   }
 
-  if (!scene) return null
+  // A cached sample from a visible surface must not paint or load art on a
+  // surface this viewport hides (for example Roll's wide side gallery below xl).
+  if (!enabled || !scene) return null
 
   return (
     <section

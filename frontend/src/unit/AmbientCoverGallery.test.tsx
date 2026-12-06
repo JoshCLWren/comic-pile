@@ -172,7 +172,9 @@ describe('AmbientCoverGallery', () => {
     expect(document.querySelectorAll('.ambient-gallery__cover').length).toBeLessThanOrEqual(3)
 
     mockShowcase.mockClear()
-    mockShowcase.mockReturnValue({ data: undefined, isError: false })
+    // Even a cached sample from a visible surface must not render or load art
+    // on a hidden wide-only surface.
+    mockShowcase.mockReturnValue({ data: fixture(), isError: false })
     setMedia({ '(min-width: 1280px)': false })
     const { container } = renderGallery({ wideOnly: true })
     expect(container.querySelector('.ambient-gallery')).toBeNull()
