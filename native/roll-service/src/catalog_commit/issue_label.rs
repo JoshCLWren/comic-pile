@@ -107,7 +107,10 @@ mod tests {
     #[test]
     fn structured_labels_keep_distinct_identities() {
         let labels = ["1", "1.MU", "Annual #1", "½", "Special 1"];
-        let normalized: Vec<String> = labels.iter().map(|value| normalize_issue_number(value)).collect();
+        let normalized: Vec<String> = labels
+            .iter()
+            .map(|value| normalize_issue_number(value))
+            .collect();
         assert_eq!(normalized, ["1", "1.MU", "annual 1", "1/2", "special 1"]);
         for (index, left) in normalized.iter().enumerate() {
             assert!(!left.is_empty());
