@@ -148,6 +148,9 @@ export type ReplacementUndoPayload = NativeReplacementUndoRequest['body']
 /** Result of an exact, list-only replacement Undo. */
 export type ReplacementUndoResult = NativeReplacementUndoResponse
 
+/** Server response indicating an available replacement undo for one exact list. */
+export type ReplacementUndoAvailability = NativeReplacementUndoAvailabilityResponse
+
 /**
  * Reversible token captured from a committed replacement, scoped to one exact
  * owned Reading List. `expectedUpdatedAt` is the version the commit wrote; the
