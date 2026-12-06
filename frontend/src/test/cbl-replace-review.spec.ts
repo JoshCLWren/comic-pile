@@ -597,7 +597,7 @@ test.describe('CBL replacement review', () => {
 
     // Force a stale-source failure on the real v2 commit endpoint by corrupting
     // the reviewed source hash. The backend must reject it without writing.
-    let commitPayload: Record<string, unknown> | null = null
+    let commitPayload: ReplacementCommitPayload | null = null
     let tamperedOnce = false
     await page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
       const request = route.request()
@@ -605,7 +605,9 @@ test.describe('CBL replacement review', () => {
         await route.continue()
         return
       }
-      const body = request.postDataJSON() as Record<string, unknown>
+      // SAFETY: the browser posted the replacement commit body built by
+      // buildReplacementCommitPayload; only its known fields are read below.
+      const body = request.postDataJSON() as ReplacementCommitPayload
       commitPayload = body
       if (!tamperedOnce) {
         tamperedOnce = true
