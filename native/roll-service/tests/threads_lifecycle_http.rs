@@ -28,39 +28,6 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-/// Queue advisory-lock namespace mirrored from `queue::QUEUE_LOCK_NAMESPACE`.
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
-type Conn = deadpool_postgres::Object;
-
-/// Number of sessions currently waiting on this reader's queue advisory lock.
-async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
-    conn.query_one(
-        "SELECT count(*) FROM pg_locks
-         WHERE locktype = 'advisory' AND NOT granted
-           AND classid::int = $1 AND objid::int = $2",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-/// Block until at least `expected` sessions wait on the queue lock. This spins
-/// on `yield_now` rather than sleeping: PostgreSQL records a lock wait the
-/// moment the request issues its lock statement, so the condition is
-/// guaranteed to become true and no elapsed-time window is involved. The bound
-/// only fails a hung run. Matches the sibling lock-order tests in
-/// `thread_issues_v1_http.rs`.
-async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
-    for _ in 0..1_000_000 {
-        if queue_lock_waiters(conn, user_id).await >= expected {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("expected {expected} queue-lock waiters");
-}
-
 struct Ctx {
     state: Arc<AppState>,
     token: String,
