@@ -233,7 +233,7 @@ mod tests {
             "queue scope must require an active thread"
         );
         assert!(
-            SEARCH_SQL.contains("i.status = 'unread'"),
+            SEARCH_SQL.contains("o.status = 'unread'"),
             "queue scope must require an unread issue"
         );
     }
