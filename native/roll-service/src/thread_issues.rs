@@ -1703,10 +1703,9 @@ pub(crate) async fn set_current_issue(
     .into_response())
 }
 
-/// Reading-order tail of `set_current_issue`: verify the corrected frontier is the
-/// thread's derived next issue, then perform the manual selection
-/// (unsnooze, manual roll event and the
-/// session pending pair).
+/// Reading-order tail of `set_current_issue`: verify the corrected frontier is
+/// the thread's derived next issue, then perform the manual selection
+/// (unsnooze, manual roll event and the session pending pair).
 async fn select_manual_pick(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
