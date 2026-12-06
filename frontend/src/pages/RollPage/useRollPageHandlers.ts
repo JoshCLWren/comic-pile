@@ -95,7 +95,12 @@ export function useRollPageHandlers({
       // Rating below the threshold wrote a browser snooze for this series; the
       // undone rating no longer justifies it, and the snooze count is what
       // drives the pool offset at the d20 cap (#6026).
-      if (rated.threadId != null) removeRollSnooze(rated.threadId)
+      if (rated.threadId != null) {
+        removeRollSnooze(rated.threadId)
+        // Correct the rendered snooze shelf/count and Last read immediately;
+        // the invalidation below reconciles with the server.
+        applyUndoneRollRating(queryClient, rated.threadId)
+      }
       await invalidateAfterUndo(queryClient)
     } catch (error) {
       console.error('Undo failed:', error)
