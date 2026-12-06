@@ -208,7 +208,6 @@ it('ignores late detail and stale responses after unmount', async () => {
   await act(async () => {
     // SAFETY: the detail resolves after unmount, so the component already holds the id
     resolveDetail({ id: 10 } as Thread)
-    // SAFETY: the late stale page only needs the bounded page the hook already reads
     resolveStale({ threads: [], next_page_token: null } as never)
     await Promise.resolve()
   })
