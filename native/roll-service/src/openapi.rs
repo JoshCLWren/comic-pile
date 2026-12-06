@@ -684,6 +684,24 @@ mod tests {
         }
     }
 
+    /// #6205 retired the standalone Identity Inbox. Its operations must be
+    /// absent from the generated contract, not merely hidden in the UI.
+    #[test]
+    fn retired_identity_inbox_operations_are_absent() {
+        let document = document();
+        let retired: Vec<&str> = document["paths"]
+            .as_object()
+            .expect("paths")
+            .keys()
+            .map(String::as_str)
+            .filter(|path| path.contains("identity-inbox"))
+            .collect();
+        assert!(
+            retired.is_empty(),
+            "retired identity-inbox operations remain in the contract: {retired:?}"
+        );
+    }
+
     fn operation_set(document: &Value) -> Vec<(String, String)> {
         let mut operations = vec![];
         if let Some(paths) = document["paths"].as_object() {
