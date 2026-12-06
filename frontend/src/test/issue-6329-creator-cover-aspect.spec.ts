@@ -207,8 +207,11 @@ async function measureCovers(page: Page, testId: string): Promise<CoverGeometry[
     return Array.from(document.querySelectorAll(`[data-testid="${id}"]`)).map((frame) => {
       const frameRect = frame.getBoundingClientRect()
       const img = frame.querySelector('img')
-      const imageRect = img?.getBoundingClientRect()
-      const style = img ? getComputedStyle(img) : null
+      // The waiting predicate above only releases frames whose img is a loaded
+      // HTMLImageElement, so narrowing here is a re-check, not a guess.
+      const loadedImage = img instanceof HTMLImageElement ? img : null
+      const imageRect = loadedImage?.getBoundingClientRect()
+      const style = loadedImage ? getComputedStyle(loadedImage) : null
       return {
         frame: {
           top: frameRect.top,
@@ -217,13 +220,13 @@ async function measureCovers(page: Page, testId: string): Promise<CoverGeometry[
           height: frameRect.height,
         },
         image:
-          img && imageRect
+          loadedImage && imageRect
             ? {
                 width: imageRect.width,
                 height: imageRect.height,
                 objectFit: style?.objectFit ?? '',
-                naturalWidth: (img as HTMLImageElement).naturalWidth,
-                naturalHeight: (img as HTMLImageElement).naturalHeight,
+                naturalWidth: loadedImage.naturalWidth,
+                naturalHeight: loadedImage.naturalHeight,
               }
             : null,
       }
