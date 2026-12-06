@@ -5,7 +5,6 @@ import type { ReportType } from './BugReportModal'
 import { useAuth } from '../App'
 import { useNavCollapse } from '../contexts/NavCollapseContext'
 import api from '../services/api'
-import { useIdentityInboxStatus } from '../hooks/useIdentityInbox'
 import type { DiagnosticData } from '../hooks/useDiagnostics'
 import { useResponsive } from '../utils/responsive'
 import OverlayPortal from './OverlayPortal'
@@ -32,7 +31,6 @@ type NavIconName =
   | 'more'
   | 'new'
   | 'glossary'
-  | 'identity-inbox'
   | 'duplicate-reconciliation'
   | 'cbl-sources'
   | 'demo'
@@ -136,12 +134,6 @@ function NavIcon({ name }: { name: NavIconName }) {
         <path d="M20 4.5v17A2.5 2.5 0 0 0 17.5 19H14" />
       </>
     ),
-    'identity-inbox': (
-      <>
-        <path d="M22 12h-6l-2 3h-4l-2-3H2" />
-        <path d="M5.45 5.11 2 12v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z" />
-      </>
-    ),
     'duplicate-reconciliation': (
       <>
         <rect x="8" y="8" width="12" height="12" rx="2" />
@@ -176,8 +168,6 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   const navigate = useNavigate()
   const { isTablet } = useResponsive()
   const [isMoreOpen, setIsMoreOpen] = useState(false)
-  const { data: inboxTotal, isError: inboxStatusError } = useIdentityInboxStatus(authState.status === 'authenticated')
-  const showIdentityInbox = inboxTotal !== undefined && !inboxStatusError && inboxTotal > 0
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const moreMenuRef = useRef<HTMLElement>(null)
 
@@ -195,7 +185,6 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
     {
       title: 'Management',
       items: [
-        ...(showIdentityInbox ? [{ path: '/identity-inbox', label: 'Identity Inbox', icon: 'identity-inbox' as const, ariaLabel: 'Identity Inbox page' }] : []),
         { path: '/duplicate-reconciliation', label: 'Duplicate reconciliation', icon: 'duplicate-reconciliation', ariaLabel: 'Duplicate reconciliation page' },
         { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
         { path: '/continuity-plans', label: 'Reading Plans', icon: 'lists', ariaLabel: 'Reading Plans page' },
@@ -398,7 +387,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
                     key={item.path}
                     to={item.path}
                     aria-label={item.ariaLabel}
-                    className={`flex min-h-12 items-center gap-3 rounded-xl px-4 py-3 font-bold hover:bg-[var(--theme-bg-panel)] ${isActive(item.path) ? 'text-[var(--theme-comic-accent)]' : 'text-[var(--theme-text-primary)]'}`}
+                    className={`flex min-h-12 items-center gap-3 rounded-xl px-4 py-3 font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] hover:bg-[var(--theme-bg-hover)] ${isActive(item.path) ? 'text-[var(--theme-comic-accent)]' : 'text-[var(--theme-text-primary)]'}`}
                   >
                     <NavIcon name={item.icon} />
                     <span>{item.label}</span>
@@ -408,7 +397,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             ))}
             <div className="space-y-1 border-t border-[var(--theme-border)] pt-2 md:hidden">
               <BugReportButton onSubmit={onBugReportSubmit} variant="nav" />
-              <button type="button" onClick={handleLogout} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-panel)] hover:text-[var(--theme-text-primary)]">
+              <button type="button" onClick={handleLogout} className="action-quiet flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium">
                 <svg aria-hidden="true" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
                 </svg>

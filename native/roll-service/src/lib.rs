@@ -37,7 +37,6 @@ pub mod factory_github_oauth;
 pub mod factory_github_runs;
 pub mod frontier_audit;
 pub mod http_cache;
-pub mod identity_inbox;
 pub(crate) mod issue_cover;
 pub mod issue_duplicate_reconciliation;
 pub mod issue_handler;
@@ -105,11 +104,19 @@ pub mod thread_lifecycle;
 pub mod thread_ordering;
 pub mod thread_validation;
 pub mod threads;
+pub mod threads_maintenance;
 pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
+<<<<<<< HEAD
+=======
+/// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
+/// integration tests link the library without that cfg). Nothing runs unless a
+/// test calls it.
+pub mod test_support;
+>>>>>>> origin/main
 use axum::{
     extract::{Request, State},
     http::StatusCode,

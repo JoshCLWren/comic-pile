@@ -13,11 +13,10 @@ Content before the generated block must be preserved verbatim.
 
 - Live v2 operations: 2 (1 native-rust + 1 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
-- Full Python-handler surface: 1 operations (v1 1 + unversioned 0); v1 active 0 live Python / 1 migrated (shadowed by Rust); unversioned active 0 live Python / 0 migrated (shadowed by Rust); remaining declared methods use explicit Python exceptions.
+- Python surface: 1 ops (v1 1 + unversioned 0); v1: 0 live / 1 migrated (shadowed); unversioned: 0 live / 0 migrated (shadowed); remaining methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
-- Full-surface inventory (v2 + v1 + unversioned + catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
 - Python transitional: `GET /api/v2/unicode -> python-fastapi` via `/api/native_api.rs` (owner #7).
-- Full caller lists and ingress destinations: see `docs/api/v2-route-inventory.json` (authoritative).
+- Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
 
 Deployed runtime by cutover owner (`METHOD path -> runtime`):
 
