@@ -1107,7 +1107,7 @@ async fn upsert_issue_identity(
 /// the caller has locked: a different confirmed ComicVine identity on the
 /// same issue is the Python 400; otherwise the mapping is created or
 /// re-confirmed (`confidence 1.0`, no rejection reason).
-async fn link_with_source(
+pub(crate) async fn link_with_source(
     tx: &Transaction<'_>,
     issue_id: i32,
     comicvine_issue_id: i32,
@@ -1639,7 +1639,7 @@ pub async fn refresh_metadata(
 
 /// 1-based insertion position between neighbor anchors. Mirrors the Python
 /// `resolve_anchored_position` rules exactly.
-fn resolve_anchored_position(
+pub(crate) fn resolve_anchored_position(
     positions: &HashMap<i32, i32>,
     before: Option<i32>,
     after: Option<i32>,
