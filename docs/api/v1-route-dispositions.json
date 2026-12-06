@@ -495,6 +495,51 @@
       "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
       "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
       "retired_by_issue": 5934
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/dependencies",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
+      "notes": "#5979: retired the v1 thread dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/issue-dependencies",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
+      "notes": "#5979: retired the v1 thread issue-dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
+      "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "POST",
+      "path": "/api/v1/threads:getBlockingInfo",
+      "status": "not-live",
+      "disposition": "POST /api/v2/threads:explainEligibility",
+      "notes": "#5979: retired the v1 batch blocking read after the frontend moved to the v2 explainEligibility action (#5976); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/connected",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/connections",
+      "notes": "#5979: retired the v1 connected-thread read after the frontend moved to the v2 connections resource (#5977); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
     }
   ],
   "families": [
@@ -507,30 +552,6 @@
     },
     {
       "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/issue-dependencies",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/dependencies",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/connected",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads:getBlockingInfo",
       "owner_issue": 5709,
       "replacement": "GET /api/v2/dependencies/blocked",
       "rollout_status": "slice-open"

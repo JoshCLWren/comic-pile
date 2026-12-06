@@ -176,7 +176,7 @@ pub async fn get_issue_dependencies(
     }))
 }
 
-/// `GET /api/v2/threads/{thread_id}/issueDependencies` (v1 alias retained until #5979) — bounded issue-edge batch.
+/// `GET /api/v2/threads/{thread_id}/issueDependencies` — bounded issue-edge batch.
 pub async fn get_thread_issue_dependencies(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
