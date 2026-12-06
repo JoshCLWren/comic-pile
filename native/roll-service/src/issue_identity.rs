@@ -2877,7 +2877,7 @@ async fn do_cbl_adoption_commit(
         declared_issue_count: None,
     };
     // Reconcile against the transactional view of the source list.
-    let report_entries = reconcile_entries_for_adoption(&tx, user_id, &list_meta)
+    let mut report_entries = reconcile_entries_for_adoption(&tx, user_id, &list_meta)
         .await
         .map_err(|e| {
             if e.is_database_unavailable() {
@@ -2886,6 +2886,19 @@ async fn do_cbl_adoption_commit(
                 CommitErr::Unexpected(e.to_string())
             }
         })?;
+    // A series-identity match is read-only preview evidence: the exact issue
+    // identity is not confirmed yet. Treat it as unresolved for the commit so
+    // materialization reuses the thread's issue by number and confirms the
+    // ComicVine mapping; a resolved id would skip that step and leave the next
+    // entry sharing the identity unable to reuse it (#6336).
+    for entry in &mut report_entries {
+        if entry.get("resolution_status").and_then(JsonValue::as_str)
+            == Some("resolved_via_comicvine_series_identity")
+        {
+            entry.insert("resolved_issue_id".into(), JsonValue::Null);
+            entry.insert("canonical_issue_id".into(), JsonValue::Null);
+        }
+    }
     let planned = calculate_adoption_plan_entries(&report_entries, &series_bool, &entry_bool); // series_overrides handled in merge below
 
     // A deleted Reading List leaves recovery provenance on its Plan. Reusing
@@ -3710,14 +3723,9 @@ fn series_identity_fallback_batched(
         return None;
     }
     if matches.len() > 1 {
-        return Some((
-            None,
-            None,
-            "ambiguous_series_identity_multiple_matches".to_string(),
-            false,
-            None,
-            None,
-        ));
+        // Leave ambiguity to the title/number fallback so its established
+        // status names remain stable for the plan and commit surfaces.
+        return None;
     }
     let row = matches.remove(0);
     Some((
