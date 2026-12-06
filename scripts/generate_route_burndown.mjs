@@ -744,47 +744,6 @@ function _renderInventory(inventory, routes, fragments) {
   return [payload, text];
 }
 
-function _operationOneLiner(operation) {
-  const method = _string(operation.method, 'method');
-  const routePath = _string(operation.path, 'path');
-  const runtime = _string(operation.runtime, 'runtime');
-  return `\`${method} ${routePath} -> ${runtime}\``;
-}
-
-function _groupByOwner(enriched) {
-  const groups = new Map();
-  for (const operation of enriched) {
-    const owner = _owner(operation.owning_issue, 'owning_issue');
-    const key = owner === null ? 'null' : String(owner);
-    if (!groups.has(key)) groups.set(key, {owner, operations: []});
-    groups.get(key).operations.push(operation);
-  }
-  const orderedKeys = [...groups.keys()].sort((a, b) => {
-    const ao = groups.get(a).owner;
-    const bo = groups.get(b).owner;
-    const aNull = ao === null ? 1 : 0;
-    const bNull = bo === null ? 1 : 0;
-    if (aNull !== bNull) return aNull - bNull;
-    if (ao !== bo) return ao - bo;
-    return 0;
-  });
-  const result = [];
-  for (const key of orderedKeys) {
-    const group = groups.get(key);
-    const operations = [...group.operations].sort((a, b) => {
-      const ap = _string(a.path, 'path');
-      const bp = _string(b.path, 'path');
-      if (ap !== bp) return ap < bp ? -1 : 1;
-      const am = _string(a.method, 'method');
-      const bm = _string(b.method, 'method');
-      if (am !== bm) return am < bm ? -1 : 1;
-      return 0;
-    });
-    result.push([group.owner, operations]);
-  }
-  return result;
-}
-
 function _renderAgentsBlock(enriched, fullSummary = null) {
   const summary = _burndownSummary(enriched);
   const total = summary.total_live_operations;
@@ -853,16 +812,8 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
     );
   }
   lines.push(
-    '- Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).',
-    '',
-    'Deployed runtime by cutover owner (`METHOD path -> runtime`):',
-    '',
+    '- Full-surface inventory (v2, v1, unversioned, catch-all), per-operation callers and cutover owners: see `docs/api/v2-route-inventory.json` (authoritative).',
   );
-  for (const [owner, operations] of _groupByOwner(enriched)) {
-    const ownerText = owner !== null ? `#${owner}` : 'none';
-    const oneLiners = operations.map(item => _operationOneLiner(item)).join('; ');
-    lines.push(`- ${ownerText} (${operations.length}): ${oneLiners}`);
-  }
   lines.push(AGENTS_END_MARKER);
   return lines.join('\n');
 }

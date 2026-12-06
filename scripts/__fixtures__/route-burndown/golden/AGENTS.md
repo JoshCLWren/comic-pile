@@ -16,12 +16,7 @@ Content before the generated block must be preserved verbatim.
 - Python surface: 1 ops (v1 1 + unversioned 0); v1: 0 live / 1 migrated (shadowed); unversioned: 0 live / 0 migrated (shadowed); remaining methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
 - Python transitional: `GET /api/v2/unicode -> python-fastapi` via `/api/native_api.rs` (owner #7).
-- Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
-
-Deployed runtime by cutover owner (`METHOD path -> runtime`):
-
-- #7 (1): `GET /api/v2/unicode -> python-fastapi`
-- #42 (1): `GET /api/v2/alpha -> native-rust`
+- Full-surface inventory (v2, v1, unversioned, catch-all), per-operation callers and cutover owners: see `docs/api/v2-route-inventory.json` (authoritative).
 <!-- route-burndown:end -->
 
 Content after the generated block must also be preserved.
