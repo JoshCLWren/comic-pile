@@ -131,16 +131,6 @@
       "consumers": [
         "frontend/src/services/api-dependencies.ts"
       ]
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/issues/{issue_id}/dependencies",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issues/[0-9]+/dependencies$",
-      "runtime": "native-rust",
-      "status": "target",
-      "exclude_from_inventory": true
     }
   ]
 }

@@ -512,30 +512,6 @@
       "rollout_status": "slice-open"
     },
     {
-      "prefix": "/api/v1/threads/{thread_id}/issue-dependencies",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/dependencies",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads/{thread_id}/connected",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/threads:getBlockingInfo",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
       "prefix": "/api/v1/threads",
       "owner_issue": 4832,
       "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
