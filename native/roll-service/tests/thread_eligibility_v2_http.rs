@@ -279,7 +279,7 @@ async fn v2_eligibility_returns_canonical_blocked_state_for_owned_thread() {
 #[tokio::test]
 async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-batch").await;
-    let (_token2, _csrf2, user2) = register_extra_user(&state, "tord-v2-batch2").await;
+    let (token2, csrf2, user2) = register_extra_user(&state, "tord-v2-batch2").await;
     let conn = state.pool.get().await.unwrap();
     let a = thread(&conn, user_id, "Alpha").await;
     let b = thread(&conn, user_id, "Beta").await;
