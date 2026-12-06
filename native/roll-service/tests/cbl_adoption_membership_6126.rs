@@ -257,16 +257,22 @@ async fn adoption_commit_rebuilds_reading_plan_issues_membership_6315() {
     );
 
     // 3) reading_plan_issues membership is populated for the adopted plan
-    let rpi_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM reading_plan_issues WHERE plan_id = $1",
+    let rpi_issue_ids: Vec<i32> = conn
+        .query(
+            "SELECT issue_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position",
             &[&plan_id],
         )
         .await
         .unwrap()
-        .get(0);
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
     assert!(
-        rpi_count >= 1,
-        "expected reading_plan_issues populated after CBL adoption commit, got {rpi_count}"
+        !rpi_issue_ids.is_empty(),
+        "expected reading_plan_issues populated after CBL adoption commit"
+    );
+    assert!(
+        rpi_issue_ids.contains(&9201),
+        "expected membership for the adopted issue 9201, got {rpi_issue_ids:?}"
     );
 }
