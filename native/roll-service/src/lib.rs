@@ -1126,7 +1126,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
-        let value: serde_json::from_slice(&body).unwrap();
+        let value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["installed"], serde_json::json!(true));
         // 60 s = 60000 ms, with some margin for clock resolution.
         assert!(value["budget_ms"].as_u64().unwrap_or(0) >= 55000);
