@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #5434 partial-mapping HTTP regression: an unmatched fractional issue must
-//! not block its regular siblings, approved ids and covers must read back
-//! through the live card contract, and missing artwork must never roll back
-//! a confirmed identity. Requires `RUST_ROLL_TEST_DATABASE_URL`.
+//! #5434 partial-mapping HTTP regression: an unmatched fractional issue
+//! never blocks its siblings; approved ids and covers read back through
+//! the card contract; missing artwork never rolls back an identity.
+//! Requires `RUST_ROLL_TEST_DATABASE_URL`.
 
 use axum::{
     body::{to_bytes, Body},
@@ -136,8 +136,7 @@ fn volume_fixture(external_id: &str, name: &str, issue_count: i32) -> Value {
     })
 }
 
-/// One roster entry; only entries with `with_cover` carry provider artwork so
-/// a mixed-coverage roster can prove missing covers never roll back (#5434 A50).
+/// Roster entry; only `with_cover` entries carry artwork (#5434 A50).
 fn roster_entry(external_id: &str, number: &str, provider_id: i64, with_cover: bool) -> Value {
     let mut metadata = json!({
         "name": format!("Issue {number}"),
@@ -284,10 +283,9 @@ fn card_item(body: &Value, issue_id: i32) -> &Value {
         .unwrap_or_else(|| panic!("card for issue {issue_id}: {body}"))
 }
 
-/// #5434 A25-A31/A29/A50: the roster has no #1/2, so the regular siblings
-/// commit while the fraction stays unmapped; approved ids and covers read
-/// back through the live card contract, missing artwork never rolls back an
-/// identity, and an identical replay writes nothing new.
+/// #5434 A25-A31/A29/A50: the roster has no #1/2; siblings commit while
+/// the fraction stays unmapped; ids and covers read back through the live
+/// card contract; an identical replay writes nothing new.
 #[tokio::test]
 async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
     let ctx = setup("frac-unmatched", "Half Unmatched", &["1", "1/2", "2"]).await;
@@ -335,8 +333,7 @@ async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
         "the unmatched fraction stays actionable: {committed}"
     );
 
-    // The approved ids and available covers read back through the live card
-    // contract; the fraction and the coverless issue behave as reported.
+    // Approved ids and covers read back through the live card contract.
     let (status, cards_body) = cards(&ctx, ctx.issue_ids.clone()).await;
     assert_eq!(status, StatusCode::OK, "{cards_body}");
     let first = card_item(&cards_body, ctx.issue_ids[0]);
@@ -369,26 +366,17 @@ async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
     // Order, reading state and the single receipt survive the partial commit.
     let (positions, statuses, receipts) = {
         let connection = ctx.state.pool.get().await.unwrap();
-        let positions: Vec<i32> = connection
-            .query(
-                "SELECT position FROM issues WHERE thread_id = $1 ORDER BY position",
+        let row = connection
+            .query_one(
+                "SELECT array_agg(position ORDER BY position),
+                        array_agg(status ORDER BY position)
+                 FROM issues WHERE thread_id = $1",
                 &[&ctx.thread_id],
             )
             .await
-            .unwrap()
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        let statuses: Vec<String> = connection
-            .query(
-                "SELECT status FROM issues WHERE thread_id = $1 ORDER BY position",
-                &[&ctx.thread_id],
-            )
-            .await
-            .unwrap()
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
+            .unwrap();
+        let positions: Vec<i32> = row.get(0);
+        let statuses: Vec<String> = row.get(1);
         let receipts: i64 = connection
             .query_one("SELECT count(*) FROM catalog_commit_receipts", &[])
             .await
@@ -422,8 +410,7 @@ async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// #5434 A46: a second partial operation adds rows without erasing the first
-/// commit's confirmed identity; explicit approval is the only write path.
+/// #5434 A46: a repeat adds rows without erasing earlier confirmed success.
 #[tokio::test]
 async fn repeating_partial_commits_never_erase_earlier_success() {
     let ctx = setup("frac-repeat", "Half Repeat", &["1", "1/2", "2"]).await;
