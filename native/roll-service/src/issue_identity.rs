@@ -3675,6 +3675,18 @@ fn title_number_fallback_batched(
     )
 }
 
+/// One entry's canonical resolution:
+/// `(resolved_issue_id, canonical_issue_id, status, is_duplicate_identity,
+/// read_status, read_at)`.
+type EntryResolution = (
+    Option<i32>,
+    Option<i32>,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+);
+
 /// Resolve an entry through its ComicVine series identity when the exact issue
 /// identity is unknown: the reader already owns this issue number in a thread
 /// confirmed to the same volume. Title spelling (year suffix, prefix) is
@@ -3685,14 +3697,7 @@ fn series_identity_fallback_batched(
     issue_number: &str,
     fallback_index: &OwnedIssueFallbackIndex,
     identity_index: &AdoptionIdentityIndex,
-) -> Option<(
-    Option<i32>,
-    Option<i32>,
-    String,
-    bool,
-    Option<String>,
-    Option<String>,
-)> {
+) -> Option<EntryResolution> {
     let series_id = series_external_id
         .map(str::trim)
         .filter(|s| !s.is_empty())?;
