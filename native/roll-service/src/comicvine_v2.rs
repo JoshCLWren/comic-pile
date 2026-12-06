@@ -262,6 +262,11 @@ pub struct ImportIssueRequest {
     pub comicvine_issue_id: i32,
     #[serde(default)]
     pub issue_number: Option<String>,
+    /// Comic Vine volume identity (`4050-<id>` or a bare id) for the series the
+    /// issue belongs to. When it matches an owned thread's confirmed series
+    /// mapping, the issue joins that series instead of creating a duplicate.
+    #[serde(default)]
+    pub comicvine_volume_id: Option<String>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub reading_order_id: Option<i32>,
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
