@@ -141,6 +141,11 @@ function renderAt(key: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockedIssueCards.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useIssueCards>)
   mockedHook.mockReturnValue(baseState())
   mockedSeriesIssues.mockReturnValue({
     data: undefined,
@@ -859,19 +864,19 @@ describe('CreatorDetailPage summary cover strip (#6329)', () => {
   it('keeps the missing-cover fallback and accessible labels intact', () => {
     mockedHook.mockReturnValue(baseState())
     mockedIssueCards.mockReturnValue(
-      issueCardsResult([
-        { ...coverCard(11, '1'), cover_image_url: null },
-        coverCard(13, '3'),
-      ]) as unknown as ReturnType<typeof useIssueCards>,
+      issueCardsResult([coverCard(11, '1'), coverCard(13, '3')]),
     )
     renderAt('creator:7')
 
+    expect(screen.getAllByTestId('creator-cover-strip-cover')).toHaveLength(2)
+    const first = within(screen.getByTestId('creator-cover-strip')).getByRole('img', {
+      name: 'Cover for Series 1 #1',
+    })
+    // A cover that fails to load must fall back to the named placeholder
+    // instead of an empty frame.
+    fireEvent.error(first)
     const placeholder = screen.getByTestId('creator-cover-strip-placeholder')
-    expect(placeholder).toBeInTheDocument()
     expect(placeholder).toHaveAttribute('aria-label', 'No cover for Series 1 #1')
     expect(screen.getAllByTestId('creator-cover-strip-cover')).toHaveLength(2)
-    expect(within(screen.getByTestId('creator-cover-strip')).getByRole('img', {
-      name: 'Cover for Series 3 #3',
-    })).toBeInTheDocument()
   })
 })
