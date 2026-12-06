@@ -88,10 +88,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
-        // The remaining same-path thread-ordering diagnostics still run in
-        // Rust. #5979 retired the v1 dependency, blocking and connected
-        // transports from this document; their DTO schemas stay for the v2
-        // operations that replaced them.
+        // #5979: retired v1 dependency/blocking/connected transports; DTO schemas stay for v2.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
         .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
