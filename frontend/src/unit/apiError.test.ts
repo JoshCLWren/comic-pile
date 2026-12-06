@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  getApiErrorDetail,
-  getApiErrorDetailValue,
-  getApiErrorStatus,
-  isIndeterminateApiOutcome,
-} from '../utils/apiError'
+import { getApiErrorDetail, getApiErrorStatus, isIndeterminateApiOutcome } from '../utils/apiError'
 
 describe('getApiErrorDetail', () => {
   it('extracts detail from Axios error response', () => {
@@ -223,29 +218,6 @@ describe('getApiErrorDetail structured detail fallbacks (#5951)', () => {
   it('falls through an empty nested detail to the code fallback', () => {
     const error = { response: { data: { detail: { detail: {}, code: 'fallback_code' } } } }
     expect(getApiErrorDetail(error)).toBe('fallback_code')
-  })
-})
-
-describe('getApiErrorDetailValue', () => {
-  it('returns the raw structured detail for Axios errors', () => {
-    const detail = { code: 'duplicate_physical_issue', existing_issue_id: 99 }
-    const error = {
-      isAxiosError: true,
-      response: { status: 409, data: { detail } },
-      message: 'Request failed with status code 409',
-    }
-    expect(getApiErrorDetailValue(error)).toEqual(detail)
-  })
-
-  it('returns the raw detail from a plain response object', () => {
-    expect(
-      getApiErrorDetailValue({ response: { status: 422, data: { detail: 'Invalid title' } } }),
-    ).toBe('Invalid title')
-  })
-
-  it('returns null when no response detail exists', () => {
-    expect(getApiErrorDetailValue(new Error('offline'))).toBe(null)
-    expect(getApiErrorDetailValue(null)).toBe(null)
   })
 })
 

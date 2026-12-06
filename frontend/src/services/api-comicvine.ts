@@ -68,8 +68,6 @@ export interface ComicVineImportIssuePayload {
   title: string
   comicvine_issue_id: number
   issue_number?: string | null
-  /** Comic Vine volume identity (`4050-<id>` or a bare id). */
-  comicvine_volume_id?: string | null
   reading_order_id?: number | null
   anchor_before_thread_id?: number | null
   anchor_after_thread_id?: number | null

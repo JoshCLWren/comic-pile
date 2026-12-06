@@ -33,7 +33,6 @@ const dialogProps = vi.hoisted(() => ({
     seriesName: string | null
     issueNumber: string | null
     comicvineIssueId: string
-    comicvineVolumeId?: string | number | null
     onAdded: (threadId: number) => void
   },
 }))
@@ -44,7 +43,6 @@ vi.mock('../components/AddToComicPileDialog', () => ({
     seriesName: string | null
     issueNumber: string | null
     comicvineIssueId: string
-    comicvineVolumeId?: string | number | null
     onAdded: (threadId: number) => void
   }) => {
     dialogProps.current = props
@@ -55,7 +53,6 @@ vi.mock('../components/AddToComicPileDialog', () => ({
         data-series={props.seriesName ?? ''}
         data-issue={props.issueNumber ?? ''}
         data-cv={props.comicvineIssueId}
-        data-volume={props.comicvineVolumeId ?? ''}
       >
         <button type="button" data-testid="confirm-add" onClick={() => props.onAdded(9)}>
           Confirm add
@@ -413,7 +410,6 @@ describe('CblSourceDetailPanel', () => {
     expect(dialog).toHaveAttribute('data-series', 'Ultimate Spider-Man')
     expect(dialog).toHaveAttribute('data-issue', '2')
     expect(dialog).toHaveAttribute('data-cv', '400002')
-    expect(dialog).toHaveAttribute('data-volume', '40501')
   })
 
   it('keeps every entry a plain reference while ownership evidence is unavailable (#5905)', async () => {

@@ -627,14 +627,14 @@ async fn renormalize_queue_positions(tx: &Transaction<'_>, user_id: i32) -> Resu
 
 /// Counters derived from a thread's issue rows
 /// (`issue_tracking.derive_thread_issue_tracking_state`).
-pub(crate) struct TrackingState {
-    pub(crate) total: i32,
-    pub(crate) next_unread: Option<i32>,
+struct TrackingState {
+    total: i32,
+    next_unread: Option<i32>,
 }
 
 /// Re-derive and persist the thread counters, then return them
 /// (`issue_tracking.apply_thread_issue_tracking_state`).
-pub(crate) async fn apply_tracking_state(
+async fn apply_tracking_state(
     tx: &Transaction<'_>,
     thread_id: i32,
 ) -> Result<TrackingState, ApiError> {

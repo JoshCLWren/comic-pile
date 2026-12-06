@@ -305,7 +305,6 @@ export function CblSourceDetailPanel({
           seriesName={addTarget.series_name}
           issueNumber={addTarget.issue_number}
           comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
-          comicvineVolumeId={addTarget.comicvine_volume_id}
           imageUrl={null}
           onClose={() => setAddTarget(null)}
           onAdded={handleAdded}

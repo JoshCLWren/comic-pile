@@ -4,16 +4,12 @@ import ImageWithLoading from './ImageWithLoading'
 import { comicVineApi } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
-import { getApiErrorDetail, getApiErrorDetailValue } from '../utils/apiError'
-import { isObject, isString } from '../utils/runtimeChecks'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
   seriesName: string | null
   issueNumber: string | null
   comicvineIssueId: string
-  /** Comic Vine volume id of the issue, when the caller knows it. */
-  comicvineVolumeId?: string | number | null
   imageUrl: string | null
   anchorBeforeThreadId?: number | null
   anchorAfterThreadId?: number | null
@@ -21,61 +17,11 @@ interface AddToComicPileDialogProps {
   onAdded: (threadId: number) => void
 }
 
-/**
- * Comic Vine volume ids arrive as a bare number or in the `4050-<id>` form, so
- * the raw identity is passed through instead of parsed as an int (`4050-123`
- * would otherwise truncate to 4050).
- */
-function volumeIdPayload(value: string | number | null | undefined): string | null {
-  if (value == null) return null
-  const raw = String(value).trim()
-  return raw === '' ? null : raw
-}
-
-/**
- * Turn an import failure into the reader's next action.
- *
- * A bare axios message ("Request failed with status code 409") hides the real
- * conflict, so structured details for an already-owned issue or an occupied
- * issue number are rendered as plain language. Everything else keeps the
- * shared server-detail formatting.
- */
-function describeAddFailure(
-  error: unknown,
-  seriesName: string | null,
-  issueNumber: string | null,
-): string {
-  const detail = getApiErrorDetailValue(error)
-  if (isObject(detail)) {
-    const code = detail.code
-    if (code === 'duplicate_physical_issue') {
-      const label = [
-        seriesName?.trim() || null,
-        issueNumber?.trim() ? `#${issueNumber.trim()}` : null,
-      ]
-        .filter((part): part is string => part !== null)
-        .join(' ')
-      return label
-        ? `This issue is already in your library as ${label}.`
-        : 'This issue is already in your library.'
-    }
-    if (code === 'issue_number_conflict') {
-      const title = isString(detail.thread_title) ? detail.thread_title : seriesName
-      const number = isString(detail.issue_number) ? detail.issue_number : issueNumber
-      if (title && number) {
-        return `"${title}" already contains issue #${number}. Open that series to review it instead of adding a duplicate.`
-      }
-    }
-  }
-  return getApiErrorDetail(error)
-}
-
 export default function AddToComicPileDialog({
   isOpen,
   seriesName,
   issueNumber,
   comicvineIssueId,
-  comicvineVolumeId = null,
   imageUrl,
   anchorBeforeThreadId = null,
   anchorAfterThreadId = null,
@@ -93,10 +39,11 @@ export default function AddToComicPileDialog({
 
   useEffect(() => {
     if (isOpen) {
-      // The title names the series/thread, not the issue: appending the issue
-      // number here produced threads literally titled "Series #1" whose single
-      // issue then displayed as "Series #1 #1" (#6336).
-      setTitle(seriesName?.trim() ?? '')
+      const computedTitle = [seriesName, issueNumber ? `#${issueNumber}` : '']
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+      setTitle(computedTitle || '')
       setSelectedOrderId('')
       setError(null)
 
@@ -109,7 +56,7 @@ export default function AddToComicPileDialog({
         setIsLoadingOrders(false)
       })
     }
-  }, [isOpen, seriesName])
+  }, [isOpen, seriesName, issueNumber])
 
   const handleSubmit = useCallback(async () => {
     if (!title.trim()) {
@@ -129,7 +76,6 @@ export default function AddToComicPileDialog({
         title: title.trim(),
         comicvine_issue_id: parsedComicvineIssueId,
         issue_number: issueNumber,
-        comicvine_volume_id: volumeIdPayload(comicvineVolumeId),
         reading_order_id: selectedOrderId ? Number(selectedOrderId) : null,
         anchor_before_thread_id: anchorBeforeThreadId,
         anchor_after_thread_id: anchorAfterThreadId,
@@ -139,11 +85,12 @@ export default function AddToComicPileDialog({
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
-      setError(describeAddFailure(err, seriesName, issueNumber))
+      const detail = err instanceof Error ? err.message : 'Failed to add to ComicPile'
+      setError(detail)
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, seriesName, showToast])
+  }, [title, comicvineIssueId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast])
 
   return (
     <Modal
@@ -196,7 +143,7 @@ export default function AddToComicPileDialog({
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Batman"
+            placeholder="e.g. Batman #125"
             className="w-full min-h-11 rounded-xl px-4 text-sm text-[var(--theme-text-primary)] bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] focus:border-[var(--theme-comic-accent)] focus:ring-1 focus:ring-[var(--theme-focus-ring)] outline-none transition"
           />
         </div>
