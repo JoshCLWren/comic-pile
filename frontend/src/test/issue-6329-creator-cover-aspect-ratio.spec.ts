@@ -187,18 +187,16 @@ function creatorPayload(partialNotes: boolean) {
 }
 
 function issueCard(
-  issueId: number,
-  title: string,
-  ratio: Ratio,
-  coverUrl: string | null = coverDataUrl(ratio),
+  issue: (typeof STRIP_ISSUES)[number],
+  coverUrl: string = coverDataUrl(issue.ratio),
 ) {
   return {
-    issue_id: issueId,
-    thread_id: issueId,
-    thread_title: title,
-    issue_number: String(issueId),
-    status: issueId === 14 ? 'unread' : 'read',
-    rating: issueId === 11 ? 5 : null,
+    issue_id: issue.issueId,
+    thread_id: issue.issueId,
+    thread_title: issue.title,
+    issue_number: issue.number,
+    status: issue.issueId === 14 ? 'unread' : 'read',
+    rating: issue.issueId === 11 ? 5 : null,
     mapping_state: 'confirmed',
     has_confirmed_identity: true,
     comicvine_issue_id: '4000-1',
@@ -220,12 +218,7 @@ async function installFixtures(page: Page, options: FixtureOptions): Promise<voi
   })
 
   const cards = STRIP_ISSUES.map((issue) =>
-    issueCard(
-      issue.issueId,
-      issue.title,
-      issue.ratio,
-      options.brokenCover && issue.issueId === 14 ? BROKEN_COVER : coverDataUrl(issue.ratio),
-    ),
+    issueCard(issue, options.brokenCover && issue.issueId === 14 ? BROKEN_COVER : coverDataUrl(issue.ratio)),
   )
 
   // Broad handlers first, the narrow one last: Playwright matches newest first.
@@ -646,7 +639,14 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
 
   test('surrounding thumbnails, actions and the missing-cover fallback survive', async ({
     page,
+    allowExpectedBrowserFailures,
   }) => {
+    // This test deliberately points one cover at an unreachable URL so the
+    // missing-cover fallback is exercised; the 404 it logs is expected.
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: 'Failed to load resource: the server responded with a status of 404 (Not Found)',
+    })
     await installFixtures(page, { partialNotes: false, brokenCover: true })
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await openCreatorPage(page)
