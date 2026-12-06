@@ -1763,7 +1763,7 @@ pub async fn list_stale_threads(
     check.finish(Value::Null)?;
     // Both stale reads share one bounded-horizon contract; this also prevents
     // the v1 read from narrowing an out-of-range `days` into a wrapped `int4`.
-    let days = stale_days_from_query(days)?;
+    let days = validate_stale_days(days.unwrap_or(DEFAULT_STALE_DAYS))?;
     let page_size = page_size.unwrap_or(200);
     let user_id = user.id();
     // The evaluated snapshot is always authoritative (#5525 A16/A17): stored
@@ -2530,6 +2530,10 @@ pub fn check_potential_duplicates_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn check_potential_duplicates_v2_documentation() {}
+
+/// Compile-time proof that the re-exported horizon contract and the canonical
+/// module agree on the upper bound.
+const _: () = assert!(STALE_HORIZON_MAX_DAYS == MAX_STALE_DAYS);
 
 #[cfg(test)]
 mod tests {

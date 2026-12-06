@@ -22,7 +22,6 @@ pub fn validate_stale_days(days: i64) -> Result<i32, crate::ApiError> {
     })
 }
 
-/// Resolve an optional query horizon against the shared default and bounds.
-pub fn stale_days_from_query(days: Option<i64>) -> Result<i32, crate::ApiError> {
-    validate_stale_days(days.unwrap_or(DEFAULT_STALE_DAYS))
-}
+/// Upper bound mirrored through the re-export so `thread_lifecycle` can
+/// assert the shared contract at compile time.
+pub const STALE_HORIZON_MAX_DAYS: i64 = MAX_STALE_DAYS;
