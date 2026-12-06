@@ -519,6 +519,11 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Overlap Source/ }).click()
 
+    page.on('response', async (response) => {
+      if (response.url().includes('/replacements')) {
+        console.log('REPLACEMENT RESPONSE', response.status(), await response.text())
+      }
+    })
     const impact = page.getByTestId('cbl-replace-graph-impact')
     await expect(impact).toContainText('1 gain a wait')
     await expect(impact).toContainText('1 lose every wait')
