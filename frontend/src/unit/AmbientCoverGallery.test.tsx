@@ -40,16 +40,18 @@ function fixture(): ShowcaseResponse {
 }
 
 function setMedia(matches: Record<string, boolean> = {}) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+  const mock = vi.fn((query: string): MediaQueryList => ({
     matches: matches[query] ?? false,
     media: query,
     onchange: null,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(() => false),
+  }))
+  // SAFETY: test-only matchMedia stub with minimal MediaQueryList shape.
+  vi.stubGlobal('matchMedia', mock)
 }
 
 function renderGallery(props: { wideOnly?: boolean; paused?: boolean } = {}) {
@@ -71,6 +73,7 @@ describe('AmbientCoverGallery', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   it('renders meaningful creator foreground and inert compact art', () => {
