@@ -166,9 +166,15 @@ export function AmbientCoverGallery({
   const displayedIssues = isMobile ? scene?.issues.slice(0, 3) ?? [] : scene?.issues ?? []
   const galleryRef = useRef<HTMLElement>(null)
   const resumeIfLeaving = (event: { relatedTarget: EventTarget | null }) => {
-    if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
-      rotation.resumeFromInteraction()
+    const related = event.relatedTarget
+    // SAFETY: relatedTarget can be null or a non-Node target; contains requires a Node.
+    if (related instanceof Node) {
+      if (!galleryRef.current?.contains(related)) {
+        rotation.resumeFromInteraction()
+      }
+      return
     }
+    rotation.resumeFromInteraction()
   }
 
   if (!scene) return null
@@ -186,9 +192,15 @@ export function AmbientCoverGallery({
       onMouseOut={resumeIfLeaving}
       onFocusCapture={rotation.pauseForInteraction}
       onBlurCapture={(event) => {
-        if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
-          rotation.resumeFromInteraction()
+        const related = event.relatedTarget
+        // SAFETY: relatedTarget can be null or a non-Node target; contains requires a Node.
+        if (related instanceof Node) {
+          if (!galleryRef.current?.contains(related)) {
+            rotation.resumeFromInteraction()
+          }
+          return
         }
+        rotation.resumeFromInteraction()
       }}
     >
       {/* Decorative artwork: no focus stops, no alternative text, no clicks. */}
