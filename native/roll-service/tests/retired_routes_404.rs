@@ -23,7 +23,9 @@ async fn retired_identity_inbox_routes_return_not_found() {
         _ => None,
     })
     .expect("retired route test config");
-    let app = router(Arc::new(AppState::new(config).expect("retired route test state")));
+    let app = router(Arc::new(
+        AppState::new(config).expect("retired route test state"),
+    ));
 
     for (method, path) in [
         ("GET", "/api/v2/identity-inbox"),
