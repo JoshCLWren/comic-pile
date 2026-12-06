@@ -348,8 +348,8 @@ async fn every_lifecycle_route_requires_auth() {
         ("POST", "/api/v2/threads"),
         ("POST", "/api/v2/threads:checkDuplicates"),
         ("GET", "/api/v2/threads?collection=excluded"),
+        ("GET", "/api/v2/threads?collection=stale"),
         ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
-        ("GET", "/api/v1/threads/stale"),
         ("PATCH", "/api/v2/threads/1"),
         ("DELETE", "/api/v2/threads/1"),
         ("POST", "/api/v1/threads/1/set-pending"),
@@ -1983,7 +1983,10 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
          legacy session snooze list carries no authority (#6029)"
     );
     assert_eq!(body["threads"][0]["queue_position"], 1);
-    assert!(body["threads"][1]["last_activity_at"].as_str().unwrap().ends_with('Z'));
+    assert!(body["threads"][1]["last_activity_at"]
+        .as_str()
+        .unwrap()
+        .ends_with('Z'));
 
     let (_, wider) = call(
         &ctx,
