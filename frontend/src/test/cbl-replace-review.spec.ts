@@ -89,7 +89,9 @@ test.describe('CBL replacement review', () => {
     await expect(review.getByTestId(`saved-${firstIssueId}`)).toBeVisible()
     await expect(review.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
 
-    await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
+    // Unchecking a saved source occurrence drops it, so the panel requires the
+    // same explicit opt-out as any other saved extra.
+    await dropSavedEntryAndConfirm(page, removedIssueId)
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })

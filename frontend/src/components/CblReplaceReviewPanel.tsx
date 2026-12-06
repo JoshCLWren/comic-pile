@@ -63,9 +63,10 @@ function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 
  * source-default from already-saved selections, reports unresolved source rows,
  * keeps manual extras selected by default, and previews the reading-graph
  * impact before the reader confirms the replacement of the named owned list.
- * Dropping saved manual extras needs an explicit opt-out confirmation, so a
- * replacement can never silently discard the reader's own additions. Undo
- * restores only the list; it never touches read history.
+ * Dropping saved extras needs an explicit opt-out confirmation, so a
+ * replacement can never silently discard the reader's own additions or an
+ * unchecked saved source occurrence. Undo restores only the list; it never
+ * touches read history.
  *
  * CBL source entries are grouped by Comic Vine volume so the reader can
  * include or exclude a whole series at once with a series-level tri-state
@@ -122,15 +123,18 @@ export function CblReplaceReviewPanel({
   )
   const selectedCount = selected.size
   const manualCount = after.filter((entry) => entry.manual).length
-  const omittedManual = after.filter(
-    (entry) => entry.saved && entry.manual && !selected.has(entry.comicId),
+  // Any saved entry the review would drop needs the explicit opt-out, including
+  // a source occurrence the reader unchecked: the commit guard treats every
+  // saved entry missing from the final selection as a removal.
+  const omittedSaved = after.filter(
+    (entry) => entry.saved && !selected.has(entry.comicId),
   )
-  const omittedKey = omittedManual
+  const omittedKey = omittedSaved
     .map((entry) => entry.comicId)
     .sort((a, b) => a - b)
     .join(',')
-  const manualRemovalConfirmed = omittedManual.length > 0 && confirmedOmittedKey === omittedKey
-  const confirmBlocked = omittedManual.length > 0 && !manualRemovalConfirmed
+  const savedRemovalConfirmed = omittedSaved.length > 0 && confirmedOmittedKey === omittedKey
+  const confirmBlocked = omittedSaved.length > 0 && !savedRemovalConfirmed
 
   const confirm = () => {
     const selectedIssueIds = after
@@ -139,8 +143,8 @@ export function CblReplaceReviewPanel({
     onConfirm?.(selectedIssueIds)
     onConfirmWithIntent?.({
       selectedIssueIds,
-      omittedManualIssueIds: omittedManual.map((entry) => entry.comicId),
-      confirmManualRemovals: manualRemovalConfirmed,
+      omittedManualIssueIds: omittedSaved.map((entry) => entry.comicId),
+      confirmManualRemovals: savedRemovalConfirmed,
     })
   }
 
@@ -321,17 +325,17 @@ export function CblReplaceReviewPanel({
         </p>
       ) : null}
 
-      {omittedManual.length > 0 ? (
+      {omittedSaved.length > 0 ? (
         <div
           data-testid="cbl-replace-manual-removal"
           className="space-y-1 rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
         >
           <p className="font-semibold text-[var(--theme-text-primary)]">
-            {omittedManual.length} saved manual{' '}
-            {omittedManual.length === 1 ? 'entry is' : 'entries are'} about to be dropped
+            {omittedSaved.length} saved{' '}
+            {omittedSaved.length === 1 ? 'entry is' : 'entries are'} about to be dropped
           </p>
-          <ul className="space-y-1" aria-label="Manual entries to be dropped">
-            {omittedManual.map((entry) => (
+          <ul className="space-y-1" aria-label="Saved entries to be dropped">
+            {omittedSaved.map((entry) => (
               <li key={entry.comicId} className="font-mono text-[var(--theme-text-dim)]">
                 {entry.comicId} · {entry.title}
               </li>
@@ -341,14 +345,14 @@ export function CblReplaceReviewPanel({
             <input
               type="checkbox"
               data-testid="confirm-manual-removal"
-              checked={manualRemovalConfirmed}
+              checked={savedRemovalConfirmed}
               onChange={() =>
-                setConfirmedOmittedKey(manualRemovalConfirmed ? null : omittedKey)
+                setConfirmedOmittedKey(savedRemovalConfirmed ? null : omittedKey)
               }
-              aria-label="Confirm removal of saved manual entries"
+              aria-label="Confirm removal of saved entries"
               className="mt-0.5 h-4 w-4"
             />
-            <span>I understand these saved manual entries will be removed from this list.</span>
+            <span>I understand these saved entries will be removed from this list.</span>
           </label>
         </div>
       ) : null}
