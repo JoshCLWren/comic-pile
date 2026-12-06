@@ -1460,6 +1460,7 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
 })
 
 it('shows a series cover for a completed thread when no next issue exists (#6209)', async () => {
+  queryClient.clear()
   mockedThreadsApiGet.mockResolvedValue({
     id: 1,
     title: 'Supreme: The New Adventures',
