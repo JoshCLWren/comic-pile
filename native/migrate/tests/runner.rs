@@ -257,6 +257,29 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
         "the ComicVine background repair ledger must be retired"
     );
 
+    let global_defs: bool = client
+        .query_one(
+            "SELECT to_regclass('public.global_cbl_definitions') IS NOT NULL",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(global_defs, "V12 must create global_cbl_definitions");
+
+    let reconciliation_view: bool = client
+        .query_one(
+            "SELECT to_regclass('public.global_cbl_definition_reconciliation_v') IS NOT NULL",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        reconciliation_view,
+        "V12 must create global_cbl_definition_reconciliation_v"
+    );
+
     let again = run(&mut client).await.unwrap();
     assert_eq!((again.applied, again.adopted), (vec![], vec![]));
     drop(client);
