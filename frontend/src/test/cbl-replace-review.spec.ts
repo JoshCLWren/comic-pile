@@ -560,7 +560,7 @@ test.describe('CBL replacement review', () => {
   })
 
   test('stale source revision is rejected and a retried commit is idempotent', async ({
-    authenticatedPage,
+    authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -618,10 +618,6 @@ test.describe('CBL replacement review', () => {
     let tamperedOnce = false
     await page.route('**/api/v2/reading-lists/*/replacements', async (route) => {
       const request = route.request()
-      if (request.method() !== 'POST') {
-        await route.continue()
-        return
-      }
       // SAFETY: the browser posted the replacement commit body built by
       // buildReplacementCommitPayload; only its known fields are read below.
       const body = request.postDataJSON() as ReplacementCommitPayload
@@ -636,6 +632,11 @@ test.describe('CBL replacement review', () => {
       await route.continue()
     })
 
+    // The stale-source rejection is an intentional 409 from the real endpoint.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     // Manual extras are preserved by default; opt out explicitly for this commit.
     await dropSavedEntryAndConfirm(page, manualIssueId)
     await page.getByTestId('confirm-replace').click()
@@ -655,10 +656,7 @@ test.describe('CBL replacement review', () => {
     // Replaying the same idempotent commit is safe (no duplicate write/error).
     expect(commitPayload).not.toBeNull()
     const headers = await authHeaders(page)
-    const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, {
-      headers,
-      data: commitPayload,
-    })
+    const replay = await page.request.post(`/api/v2/reading-lists/${listId}/replacements`, { headers, data: commitPayload })
     expect(replay.ok(), await replay.text()).toBeTruthy()
     // SAFETY: the test reads only replayed/snapshot fields from the commit response
     const replayBody = (await replay.json()) as { replayed?: boolean; target_list_id: number }
