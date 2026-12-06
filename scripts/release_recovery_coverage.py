@@ -1,4 +1,5 @@
 # ruff: noqa: E402, F401, F403, F405
+"""Release recovery helper module."""
 from __future__ import annotations
 
 import sys

@@ -1,9 +1,7 @@
-# ruff: noqa: E402, F401, F403, F405
+# ruff: noqa: E402, F401, F403, F405, F811
 #!/usr/bin/env python3
 
 """Recover release notes for merged, deployed pull requests the writer missed.
-
-
 
 The Release writer normally runs once per merged PR. A missed event, a failed
 
