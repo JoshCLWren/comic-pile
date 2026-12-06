@@ -47,7 +47,7 @@ beforeEach(() => {
   // SAFETY: mock payload supplies only the fields this test asserts
   mockedThreadsApi.get.mockResolvedValue({ id: 2 } as never)
   // SAFETY: mock payload supplies only the fields this test asserts
-  mockedThreadsApi.listStale.mockResolvedValue([{ id: 3 }] as never)
+  mockedThreadsApi.listStale.mockResolvedValue({ threads: [{ id: 3 }], next_page_token: null } as never)
   // SAFETY: mock payload supplies only the fields this test asserts
   mockedThreadsApi.create.mockResolvedValue({} as never)
   // SAFETY: mock payload supplies only the fields this test asserts
@@ -148,7 +148,7 @@ it('handles empty ids, detail failures, and stale failures', async () => {
   const stale = renderHook(() => useStaleThreads(), { wrapper })
   await waitFor(() => expect(stale.result.current.isError).toBe(true))
   // SAFETY: mock payload supplies only the fields this test asserts
-  mockedThreadsApi.listStale.mockResolvedValueOnce([] as never)
+  mockedThreadsApi.listStale.mockResolvedValueOnce({ threads: [], next_page_token: null } as never)
   await act(async () => stale.result.current.refetch())
 })
 
