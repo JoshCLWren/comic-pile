@@ -97,7 +97,7 @@ pub(crate) async fn list_completed_page(
 /// The search, sort and validated day horizon are bound into the token so a
 /// cursor issued for one stale read cannot be replayed against another.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct StaleCursor {
+pub(crate) struct StaleCursor {
     sort: String,
     search: String,
     days: i32,
