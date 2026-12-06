@@ -344,15 +344,6 @@ pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
 /// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
 pub(crate) const MAX_STALE_DAYS: i64 = 3650;
 
-<<<<<<< HEAD
-=======
-/// Default stale horizon shared by the retained v1 read and the v2
-/// `collection=stale` filtered read.
-pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
-/// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
-pub(crate) const MAX_STALE_DAYS: i64 = 3650;
-
->>>>>>> origin/main
 /// Validate and narrow a stale horizon for both stale read surfaces.
 ///
 /// Bounding before the `int4` conversion keeps a hostile `days` value from
@@ -368,10 +359,6 @@ pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
         ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
     })
 }
-<<<<<<< HEAD
-=======
-
->>>>>>> origin/main
 /// Threads the canonical evaluator does not hold behind an authentic blocker.
 ///
 /// Staleness is not an automatic offer: threads without a next unread issue are
