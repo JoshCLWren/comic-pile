@@ -40,6 +40,11 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
+
+/// Filtered collection page readers (`collection=completed|excluded|stale`).
+pub(crate) mod thread_list_pages;
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);

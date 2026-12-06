@@ -33,8 +33,8 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    listCompleted: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'completed' };
+    listCompleted: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
+      const queryParams = { collection: 'completed' } satisfies ThreadQueryParams;
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
@@ -45,8 +45,8 @@ export function createThreadsApi(client: HttpClient) {
       })
       return response
     },
-    listExcluded: async (search?: string, sort?: string, pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: Record<string, string | number> = { collection: 'excluded' };
+    listExcluded: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
+      const queryParams = { collection: 'excluded' } satisfies ThreadQueryParams;
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
