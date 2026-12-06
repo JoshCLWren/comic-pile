@@ -205,12 +205,24 @@
     {
       "bucket": "v1_operations",
       "method": "GET",
+      "path": "/api/v1/threads/completed/threads",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/completed/threads$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5972,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
       "path": "/api/v1/threads/excluded/threads",
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/excluded/threads$",
       "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
+      "status": "retired-404-tombstone",
+      "owning_issue": 5972,
+      "exclude_from_inventory": true
     },
     {
       "bucket": "v1_operations",
@@ -219,8 +231,9 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/stale$",
       "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
+      "status": "retired-404-tombstone",
+      "owning_issue": 5972,
+      "exclude_from_inventory": true
     },
     {
       "bucket": "v1_operations",
@@ -228,6 +241,9 @@
       "path": "/api/v1/threads/{thread_id}",
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[0-9]+$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5972,
       "exclude_from_inventory": true
     },
     {

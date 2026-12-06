@@ -635,24 +635,28 @@
   ],
   "overrides": {
     "GET /api/v1/threads/{thread_id}": {
-      "owner_issue": 5701,
+      "owner_issue": 5972,
       "replacement": "GET /api/v2/threads/{thread_id}",
-      "rollout_status": "slice-open"
+      "rollout_status": "retired-404",
+      "notes": "#5972: v1 thread detail read retired after canonical v2 thread detail/read migration; route returns standard JSON 404."
     },
     "GET /api/v1/threads/completed/threads": {
-      "owner_issue": 5701,
-      "replacement": "GET /api/v2/threads?filter=status eq 'completed'",
-      "rollout_status": "slice-open"
+      "owner_issue": 5972,
+      "replacement": "GET /api/v2/threads?collection=completed",
+      "rollout_status": "retired-404",
+      "notes": "#5972: v1 completed threads collection read retired; use v2 threads collection filter."
     },
     "GET /api/v1/threads/excluded/threads": {
-      "owner_issue": 5704,
-      "replacement": "GET /api/v2/threads?filter=excluded",
-      "rollout_status": "slice-open"
+      "owner_issue": 5972,
+      "replacement": "GET /api/v2/threads?collection=excluded",
+      "rollout_status": "retired-404",
+      "notes": "#5972: v1 excluded threads collection read retired; use v2 threads collection filter with authoritative queue-exclusion semantics."
     },
     "GET /api/v1/threads/stale": {
-      "owner_issue": 5701,
-      "replacement": "GET /api/v2/threads?filter=stale",
-      "rollout_status": "slice-open"
+      "owner_issue": 5972,
+      "replacement": "GET /api/v2/threads?collection=stale&days=<days>",
+      "rollout_status": "retired-404",
+      "notes": "#5972: v1 stale threads read retired; use v2 threads collection stale filter."
     },
     "POST /api/v1/threads/{thread_id}:migrateToIssues": {
       "owner_issue": 5707,
