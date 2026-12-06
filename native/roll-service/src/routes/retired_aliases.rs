@@ -36,4 +36,23 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/{thread_id}",
             delete(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
+        // #5979: the v1 one-thread dependency, issue-dependency batch and
+        // connected reads were replaced by canonical v2 resources. Pinned so
+        // neither a path nor a method fallback can revive them.
+        .route(
+            "/api/v1/threads/{thread_id}/dependencies",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/issue-dependencies",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/connected",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/threads:getBlockingInfo",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
 }

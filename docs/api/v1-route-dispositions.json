@@ -495,6 +495,51 @@
       "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
       "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
       "retired_by_issue": 5934
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/dependencies",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
+      "notes": "#5979: retired the v1 one-thread dependency read after #5978 moved the browser to the canonical v2 collection; absent from the Rust router, ingress, same-path contract and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/issue-dependencies",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
+      "notes": "#5979: retired the v1 thread issue-dependency batch after #5978; absent from the Rust router, ingress, same-path contract and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
+      "notes": "#5979: retired the v1 blocking action after #5976; the still-owned v1 thread-action dispatcher now returns the native JSON 404 for it.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "POST",
+      "path": "/api/v1/threads:getBlockingInfo",
+      "status": "not-live",
+      "disposition": "POST /api/v2/threads:explainEligibility",
+      "notes": "#5979: retired the v1 batch blocking action after #5976; absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/connected",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/connections",
+      "notes": "#5979: retired the v1 connected alias after #5977 while keeping the shared owner-scoped derivation behind the v2 read.",
+      "retired_by_issue": 5979
     }
   ],
   "families": [
@@ -513,27 +558,33 @@
     },
     {
       "prefix": "/api/v1/threads/{thread_id}/issue-dependencies",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/issueDependencies",
+      "rollout_status": "retired-5979"
     },
     {
       "prefix": "/api/v1/threads/{thread_id}/dependencies",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/dependencies",
+      "rollout_status": "retired-5979"
     },
     {
       "prefix": "/api/v1/threads/{thread_id}/connected",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/connections",
+      "rollout_status": "retired-5979"
     },
     {
       "prefix": "/api/v1/threads:getBlockingInfo",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
+      "owner_issue": 5979,
+      "replacement": "POST /api/v2/threads:explainEligibility",
+      "rollout_status": "retired-5979"
+    },
+    {
+      "prefix": "/api/v1/threads/{thread_id}:getBlockingInfo",
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/eligibility",
+      "rollout_status": "retired-5979"
     },
     {
       "prefix": "/api/v1/threads",
@@ -696,6 +747,30 @@
       "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
       "rollout_status": "slice-open",
       "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
+    },
+    "POST /api/v1/threads:getBlockingInfo": {
+      "owner_issue": 5979,
+      "replacement": "POST /api/v2/threads:explainEligibility",
+      "rollout_status": "pinned-404",
+      "notes": "#5979: explicit 404 tombstone after #5976; no application handler remains on either router."
+    },
+    "GET /api/v1/threads/{thread_id}/dependencies": {
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/dependencies",
+      "rollout_status": "pinned-404",
+      "notes": "#5979: explicit 404 tombstone after #5978 moved the browser to the canonical v2 collection; no application handler remains."
+    },
+    "GET /api/v1/threads/{thread_id}/issue-dependencies": {
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/issueDependencies",
+      "rollout_status": "pinned-404",
+      "notes": "#5979: explicit 404 tombstone after #5978; no application handler remains."
+    },
+    "GET /api/v1/threads/{thread_id}/connected": {
+      "owner_issue": 5979,
+      "replacement": "GET /api/v2/threads/{thread_id}/connections",
+      "rollout_status": "pinned-404",
+      "notes": "#5979: explicit 404 tombstone after #5977; the shared derivation now backs only the v2 connection read."
     }
   },
   "known_stale_callers": [

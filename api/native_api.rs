@@ -238,6 +238,20 @@ fn app() -> Router {
         // native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
+        // #5979: retired v1 thread dependency/blocking/connected reads (Rust JSON 404).
+        .route(
+            "/api/v1/threads/{thread_id}/dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/issue-dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/connected",
+            get(native_not_found),
+        )
+        .route("/api/v1/threads:getBlockingInfo", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
         // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
         // ingress to the Rust JSON 404 as well as the inner router.
@@ -789,6 +803,11 @@ mod tests {
             ("POST", "/api/v1/threads/21/issues:reorder"),
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
+            // #5979: retired thread dependency, blocking and connected reads.
+            ("GET", "/api/v1/threads/21/dependencies"),
+            ("GET", "/api/v1/threads/21/issue-dependencies"),
+            ("POST", "/api/v1/threads:getBlockingInfo"),
+            ("GET", "/api/v1/threads/21/connected"),
             ("PUT", "/api/v1/reading-order-groups/7/order"),
             ("POST", "/api/v1/threads/21/exclude"),
             ("POST", "/api/v1/threads/21/restore"),
@@ -815,6 +834,54 @@ mod tests {
                 String::from_utf8_lossy(&bytes),
                 r#"{"detail":"Not Found"}"#,
                 "{method} {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn retired_thread_actions_and_canonical_v2_replacements_at_ingress() {
+        // #5979: per-thread v1 blocking action overlaps #5707 dispatcher (401/503 unauthenticated).
+        let mut router = app();
+        let response = router
+            .call(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/threads/21:getBlockingInfo")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE
+        );
+
+        for (method, uri) in [
+            ("GET", "/api/v2/threads/21/dependencies"),
+            ("GET", "/api/v2/threads/21/issueDependencies"),
+            ("GET", "/api/v2/threads/21/eligibility"),
+            ("POST", "/api/v2/threads:explainEligibility"),
+            ("GET", "/api/v2/threads/21/connections"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert!(
+                response.status() == StatusCode::UNAUTHORIZED
+                    || response.status() == StatusCode::SERVICE_UNAVAILABLE
+            );
+            assert_eq!(
+                response.headers().get("x-comicpile-api-runtime").unwrap(),
+                "rust"
             );
         }
     }

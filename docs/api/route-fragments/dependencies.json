@@ -140,15 +140,8 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[0-9]+/dependencies$",
       "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-dependency-groups.ts",
-        "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-migration.ts",
-        "frontend/src/services/api-reading-orders.ts",
-        "frontend/src/services/api-threads.ts"
-      ],
+      "status": "retired-404-tombstone",
+      "owning_issue": 5979,
       "exclude_from_inventory": true
     },
     {
@@ -158,15 +151,8 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[^/]+/issue\\-dependencies$",
       "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-dependency-groups.ts",
-        "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-migration.ts",
-        "frontend/src/services/api-reading-orders.ts",
-        "frontend/src/services/api-threads.ts"
-      ],
+      "status": "retired-404-tombstone",
+      "owning_issue": 5979,
       "exclude_from_inventory": true
     }
   ]

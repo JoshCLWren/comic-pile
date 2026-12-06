@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createThreadsApi } from '../services/api-threads'
-import { createDependenciesApi } from '../services/api-dependencies'
+import { createDependenciesApi, createIssueDependenciesApi } from '../services/api-dependencies'
 import { createHttpClientStub } from './httpClientStub'
 
 describe('threadsApi.get', () => {
@@ -244,5 +244,40 @@ describe('dependenciesApi blocking reads (#5976)', () => {
 
     expect(client.post).toHaveBeenCalledTimes(1)
     expect(client.post).toHaveBeenCalledWith('/v2/threads:explainEligibility', { thread_ids: [1, 2] })
+  })
+})
+
+describe('retired v1 dependency reads (#5979)', () => {
+  it('ships no reads against the retired dependency, blocking or connected paths', () => {
+    const source = readFileSync(resolve(__dirname, '../services/api-dependencies.ts'), 'utf-8')
+
+    for (const retired of [
+      '/v1/threads/${threadId}/dependencies',
+      '/v1/threads/${threadId}/issue-dependencies',
+      '/v1/threads/${threadId}:getBlockingInfo',
+      '/v1/threads:getBlockingInfo',
+      '/v1/threads/${threadId}/connected',
+    ]) {
+      expect(source).not.toContain(retired)
+    }
+  })
+
+  it('reads every retired shape from its canonical v2 replacement', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValue({ blocking_reasons: [], connected_threads: [], issues: [], blocking: [] })
+    client.post.mockResolvedValue({ threads: {} })
+    const api = createDependenciesApi(client)
+
+    await api.listThreadDependencies(9)
+    await api.getBlockingInfo(9)
+    await api.getConnectedThreads(9)
+    await api.getBatchBlockingInfo([9])
+    await createIssueDependenciesApi(client).listForThread(9)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/9/issueDependencies')
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/9/dependencies')
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/9/eligibility')
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/9/connections')
+    expect(client.post).toHaveBeenCalledWith('/v2/threads:explainEligibility', { thread_ids: [9] })
   })
 })
