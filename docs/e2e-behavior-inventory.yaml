@@ -372,6 +372,49 @@ behaviors:
     status: covered
     specs: ["cbl-add-update-owned-list.spec.ts"]
 
+  # ---- Cross-surface recovery journeys (issue #4657, child #6160) ----
+  - id: RECOVERY-001
+    area: order
+    behavior: "A reader reaches the alias and exact-match controls from the named Reading List blocker, corrects an arc-local number to its overall number and maps the exact issue through the real router without changing the authored order"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-002
+    area: order
+    behavior: "A reader previews and approves a safe sibling series mapping from Queue through the real router, then still finds the series in Roll"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-003
+    area: order
+    behavior: "A reader resolves a duplicate comic through preview, apply and undo from the originating surface and returns with the authored order unchanged"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-004
+    area: order
+    behavior: "A reader reopens an accidental bulk completion from History and returns with the persisted undo receipt cleared, Roll eligibility intact and the authored order unchanged"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-005
+    area: order
+    behavior: "A persisted reading-order cycle is previewed before it is committed and the authored order stays unchanged"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-006
+    area: order
+    behavior: "An authored-order-versus-numbering conflict is explained and only changed by a reviewed, reversible choice; a would-be cycle is rejected before commit"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
