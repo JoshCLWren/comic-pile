@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { test, expect } from './fixtures'
 import type { Locator, Page } from '@playwright/test'
 import type {
@@ -43,9 +44,7 @@ async function createReadingList(
       description,
       mode,
       issue_ids: issueIds,
-      entry_intents: Object.fromEntries(
-        issueIds.map((issueId) => [issueId, { gate: 'none', skipped: false }]),
-      ),
+      entry_intents: Object.fromEntries(issueIds.map((issueId) => [issueId, { gate: 'none', skipped: false }])),
       checkpoint_issue_ids: [],
     },
   })
@@ -63,11 +62,7 @@ async function getReadingList(page: Page, listId: number): Promise<ReadingListRe
   return (await response.json()) as ReadingListResponse
 }
 
-async function applyReadingList(
-  page: Page,
-  listId: number,
-  planId: number,
-): Promise<void> {
+async function applyReadingList(page: Page, listId: number, planId: number): Promise<void> {
   const headers = await authHeaders(page)
   const response = await page.request.post(
     `/api/v2/reading-lists/${listId}/reading-plans/${planId}/applications`,
@@ -89,6 +84,7 @@ async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
 }
 
 function previewBody(sourceListId: number, entries: PreviewEntry[]) {
+  const positions = entries.map((entry) => entry.cbl_position)
   return {
     source: {
       source_list_id: sourceListId,
@@ -100,18 +96,11 @@ function previewBody(sourceListId: number, entries: PreviewEntry[]) {
     total_positions: entries.length,
     entries,
     summary: {
-      reused_existing_count: entries.length,
-      missing_would_create_count: 0,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: entries.map((entry) => entry.cbl_position),
-      missing_would_create_positions: [],
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
+      reused_existing_count: entries.length, missing_would_create_count: 0,
+      excluded_count: 0, unresolved_count: 0, awaiting_opt_in_count: 0,
+      final_adopted_count: entries.length, final_adopted_order: positions,
+      reused_existing_positions: positions, missing_would_create_positions: [],
+      excluded_positions: [], unresolved_positions: [], awaiting_opt_in_positions: [],
     },
   }
 }
@@ -129,12 +118,45 @@ type PreviewEntry = {
   resolution_status: string
 }
 
-/** Route the global CBL catalog and its source preview for one fixture source. */
+/**
+ * Provision the global CBL source the real v2 replacement routes resolve.
+ *
+ * CBL sources are produced by the mirror ingest, not an HTTP route, so the
+ * browser suite seeds the exact rows it reviews in the test database.
+ */
+function seedCblSource(id: number, name: string, entries: PreviewEntry[]): void {
+  const url = process.env.RUST_ROLL_DATABASE_URL ?? process.env.DATABASE_URL
+  if (!url) throw new Error('RUST_ROLL_DATABASE_URL is required to seed CBL sources')
+  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
+  const rows = entries
+    .map((entry, position) =>
+      `(${id}, ${position}, ${quote(entry.series_name)}, ${quote(entry.issue_number)}, NOW())`)
+    .join(', ')
+  execFileSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-c', `
+    INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at)
+    VALUES ('shared/cbls', 'e2e', NOW(), NOW(), NOW())
+    ON CONFLICT (repository) DO UPDATE SET synced_at = NOW();
+    INSERT INTO cbl_source_lists
+      (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha,
+       active, created_at, updated_at)
+    SELECT ${id}, id, ${quote(`fixture-${id}.cbl`)}, ${quote(name)}, ${entries.length},
+      ${quote(`fixture-hash-${id}`)}, ${quote(`fixture-revision-${id}`)}, TRUE, NOW(), NOW()
+    FROM cbl_sources WHERE repository = 'shared/cbls'
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, content_hash = EXCLUDED.content_hash,
+      revision_sha = EXCLUDED.revision_sha, active = TRUE, updated_at = NOW();
+    DELETE FROM cbl_source_entries WHERE list_id = ${id};
+    INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, created_at)
+    VALUES ${rows};
+  `], { stdio: ['ignore', 'ignore', 'inherit'] })
+}
+
+/** Route the global CBL catalog and its source preview for one seeded source. */
 async function mockCblSource(
   page: Page,
   source: { id: number; name: string; issueCount: number },
   entries: PreviewEntry[],
 ): Promise<void> {
+  seedCblSource(source.id, source.name, entries)
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({
       json: catalogPage([
@@ -156,12 +178,7 @@ async function mockCblSource(
 }
 
 /** Open the Replace review for one named global CBL source. */
-async function openReplaceReview(
-  page: Page,
-  builder: Locator,
-  search: string,
-  sourceName: RegExp,
-): Promise<void> {
+async function openReplaceReview(page: Page, builder: Locator, search: string, sourceName: RegExp): Promise<void> {
   await builder.getByRole('button', { name: 'Replace using CBL' }).click()
   await page.getByLabel('Search global CBL sources').fill(search)
   await page.getByRole('button', { name: 'Find CBLs' }).click()
