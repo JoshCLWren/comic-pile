@@ -14,11 +14,13 @@ import { queryKeys } from '../query/queryKeys'
 import { useComicIssueMapping } from '../hooks/useComicIssueMapping'
 
 const {
+  searchSeriesSpy,
   getIssueIdentitySpy,
   confirmIdentitySpy,
   replaceIdentitySpy,
   removeIdentitySpy,
 } = vi.hoisted(() => ({
+  searchSeriesSpy: vi.fn(),
   getIssueIdentitySpy: vi.fn(),
   confirmIdentitySpy: vi.fn(),
   replaceIdentitySpy: vi.fn(),
@@ -27,7 +29,7 @@ const {
 
 vi.mock('../services/api-comicvine', () => ({
   comicVineApi: {
-    searchSeries: vi.fn(),
+    searchSeries: searchSeriesSpy,
     getSeriesIssues: vi.fn().mockResolvedValue({ comicvine_volume_id: 42, series_name: '', issues: [] }),
     getIssueIntelligence: vi.fn().mockResolvedValue(null),
     getIssueIdentity: getIssueIdentitySpy,
@@ -74,6 +76,15 @@ beforeEach(() => {
   vi.clearAllMocks()
   getIssueIdentitySpy.mockResolvedValue(UNMAPPED)
   removeIdentitySpy.mockResolvedValue(UNMAPPED)
+  searchSeriesSpy.mockResolvedValue({
+    query: 'Hellboy in Hell',
+    results: [],
+    total_available: 0,
+    offset: 0,
+    limit: 10,
+    has_more: false,
+    next_offset: null,
+  })
 })
 
 it('does not invalidate mapping caches when the mapping dialog is cancelled', async () => {
