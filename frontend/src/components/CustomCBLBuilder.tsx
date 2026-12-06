@@ -326,7 +326,7 @@ export default function CustomCBLBuilder({
       setMessage(
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
-      onListSelected?.(saved.id)
+      onListSelected?.(undo.listId)
     },
     (error) =>
       setReplaceError(
