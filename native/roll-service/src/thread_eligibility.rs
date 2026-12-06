@@ -141,3 +141,43 @@ pub fn explain_eligibility_v2_documentation() {}
     ))
 )]
 pub struct ThreadEligibilityV2Api;
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    #[test]
+    fn canonical_v2_contract_documents_eligibility_operations() {
+        let document: Value = serde_json::to_value(crate::openapi::canonical_openapi())
+            .expect("canonical OpenAPI document");
+        for (method, path, operation_id) in [
+            (
+                "get",
+                "/api/v2/threads/{thread_id}/eligibility",
+                "thread_eligibility_v2",
+            ),
+            (
+                "post",
+                "/api/v2/threads:explainEligibility",
+                "threads_explain_eligibility_v2",
+            ),
+        ] {
+            assert_eq!(
+                document["paths"][path][method]["operationId"], operation_id,
+                "{method} {path}"
+            );
+        }
+        for schema in [
+            "BlockingDependency",
+            "BlockingExplanation",
+            "OrderedExplanations",
+            "BatchBlockingExplanationRequest",
+            "BatchBlockingExplanationResponse",
+        ] {
+            assert!(
+                document["components"]["schemas"].get(schema).is_some(),
+                "{schema}"
+            );
+        }
+    }
+}
