@@ -8,7 +8,7 @@
 //! plans, including after issues are authored into them. A plan whose owned
 //! List link was removed still requires explicit owner recovery.
 
-use crate::{auth::AuthenticatedUser, db, reading_list, ApiError, AppState};
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Path, State},
     Json,
@@ -378,48 +378,11 @@ pub async fn read(
 
     // The list reader is the actual authoritative Reading List read evaluator.
     // Never run an independent projection that can diverge from Roll/Queue.
-    let list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
-        .await?
-        .0;
-    let path = format!("custom-cbl:{list_id}");
-    let mut steps = Vec::new();
-    for entry in list.entries {
-        let blockers = entry
-            .explanation
-            .as_ref()
-            .map_or_else(Vec::new, |explanation| {
-                explanation
-                    .blocking_dependencies
-                    .iter()
-                    .filter_map(|dep| {
-                        dep.issue_id.map(|issue_id| PlanReaderBlocker {
-                            issue_id,
-                            thread_id: dep.thread_id,
-                            thread_title: dep.thread_title.clone(),
-                            issue_number: normalize_issue_number_display(
-                                &dep.issue_number,
-                                &dep.thread_title,
-                            ),
-                            explanation: dep.label.clone(),
-                        })
-                    })
-                    .collect()
-            });
-        steps.push(PlanReaderIssue {
-            occurrence_id: format!("reading-list:{list_id}:{}", entry.issue_id),
-            issue_id: entry.issue_id,
-            lane_id: "reading-list".to_string(),
-            display_position: entry.position,
-            issue_number: normalize_issue_number_display(&entry.issue_number, &entry.series_name),
-            thread_id: entry.thread_id,
-            thread_title: entry.series_name,
-            status: entry.status,
-            is_checkpoint: entry.is_checkpoint,
-            availability: entry.availability,
-            blockers,
-            source_paths: vec![path.clone()],
-        });
-    }
+    // A legacy adoption can leave the linked list empty while the Plan snapshot
+    // still retains its issues; the repair module reconstructs that lost state
+    // before this projection and never rewrites a non-empty list (#6126).
+    let steps =
+        crate::reading_plan_repair::linked_list_steps(&state, user, plan_id, list_id).await?;
 
     let conn = db::checkout(&state).await?;
     let follow_rows = conn

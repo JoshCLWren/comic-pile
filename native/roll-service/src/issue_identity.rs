@@ -3052,6 +3052,20 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
+    // #6126: the compatibility Plan snapshot just changed, so the normalized
+    // membership must follow it in the same transaction. Without this the
+    // adoption response could succeed while plan detail, tags and rule
+    // compilation still saw the pre-adoption membership (or none at all).
+    crate::reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
+        .await
+        .map_err(|error| {
+            if error.is_database_unavailable() {
+                CommitErr::Db(error)
+            } else {
+                CommitErr::Unexpected(error.to_string())
+            }
+        })?;
+
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor the legacy continuity Plan decides which list is

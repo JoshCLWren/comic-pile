@@ -72,6 +72,7 @@ pub mod reading_mode;
 pub mod reading_orders;
 pub mod reading_plan_reader;
 pub mod reading_plan_recovery;
+pub(crate) mod reading_plan_repair;
 pub mod reading_plan_sync;
 pub(crate) mod reading_preview_eval;
 pub mod reading_session;
