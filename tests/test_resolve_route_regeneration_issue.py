@@ -30,7 +30,10 @@ def fake_gh(commits, pulls=None, issues=None):
         if path.startswith(f"repos/{REPO}/commits/") and path.endswith("/pulls"):
             return pulls.get(path.split("/")[-2], [])
         if path.startswith(f"repos/{REPO}/issues/"):
-            return issues.get(int(path.rsplit("/", 1)[1]))  # missing/deleted -> None
+            issue = issues.get(int(path.rsplit("/", 1)[1]))  # missing/deleted -> None
+            if isinstance(issue, dict) and "repository_url" not in issue:
+                issue = {**issue, "repository_url": f"https://api.github.com/repos/{REPO}"}
+            return issue
         raise AssertionError(path)
 
     return gh
@@ -79,6 +82,29 @@ def test_pull_request_number_is_rejected() -> None:
     gh = fake_gh(
         [commit("a1", "Refs #2")],
         issues={2: {"state": "open", "pull_request": {}}},
+    )
+    assert resolver.resolve(REPO, gh) is None
+
+
+def test_issue_from_another_repository_is_rejected() -> None:
+    """A redirected (transferred) issue in another repository is not same-repo."""
+    gh = fake_gh(
+        [commit("a1", "Refs #9")],
+        issues={
+            9: {
+                "state": "open",
+                "repository_url": "https://api.github.com/repos/other/repo",
+            }
+        },
+    )
+    assert resolver.resolve(REPO, gh) is None
+
+
+def test_issue_without_repository_identity_is_rejected() -> None:
+    """Missing repository identity fails closed instead of trusting the number."""
+    gh = fake_gh(
+        [commit("a1", "Refs #9")],
+        issues={9: {"state": "open", "repository_url": None}},
     )
     assert resolver.resolve(REPO, gh) is None
 

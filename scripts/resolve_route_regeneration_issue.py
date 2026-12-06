@@ -66,6 +66,13 @@ def is_open_issue(repo: str, number: int, gh: Gh) -> bool:
         return False  # deleted (410), missing (404) or malformed
     if "pull_request" in issue:
         return False
+    # A transferred issue's old URL redirects to its new repository, and ``gh``
+    # follows redirects. Trust the payload's authoritative repository, not the
+    # requested number, so another repository's issue is never selected.
+    repository_url = issue.get("repository_url")
+    expected = f"https://api.github.com/repos/{repo}"
+    if not isinstance(repository_url, str) or repository_url.casefold() != expected.casefold():
+        return False
     return issue.get("state") == "open"
 
 
