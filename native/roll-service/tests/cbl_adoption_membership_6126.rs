@@ -283,4 +283,48 @@ async fn adoption_commit_rebuilds_reading_plan_issues_membership_6315() {
         rpi_issue_ids, issue_node_ids,
         "reading_plan_issues must mirror the issue nodes in nodes_json"
     );
+
+    // Membership preserves each node's occurrence identity, not just its issue
+    // id, so reader/recovery paths can resolve the row back to the authored
+    // node. Mirror the rebuild's rule: first issue node wins per issue id and a
+    // missing/empty node id falls back to release-<issue_id>.
+    let mut expected_membership: Vec<(i32, String)> = Vec::new();
+    let mut seen_issue_ids = std::collections::HashSet::new();
+    for node in nodes_arr {
+        if node.get("node_type").and_then(Value::as_str) != Some("issue") {
+            continue;
+        }
+        let Some(ref_id) = node.get("ref_id").and_then(Value::as_i64) else {
+            continue;
+        };
+        let issue_id = ref_id as i32;
+        if issue_id <= 0 || !seen_issue_ids.insert(issue_id) {
+            continue;
+        }
+        let occurrence_id = node
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("release-{issue_id}"));
+        expected_membership.push((issue_id, occurrence_id));
+    }
+    expected_membership.sort_unstable();
+
+    let mut actual_membership: Vec<(i32, String)> = conn
+        .query(
+            "SELECT issue_id, occurrence_id FROM reading_plan_issues WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    actual_membership.sort_unstable();
+
+    assert_eq!(
+        actual_membership, expected_membership,
+        "reading_plan_issues must mirror nodes_json issue ids and occurrence ids"
+    );
 }
