@@ -376,20 +376,14 @@ pub async fn read(
     };
     drop(conn);
 
-    // #6314: a linked Reading List is the authority, but an interrupted adoption
-    // can leave it empty while the Plan snapshot still retains the issues.
-    // Fill only that missing projection before the canonical List read; the
-    // repair is a no-op for a non-empty list or an explicit adopt-nothing
-    // decision, and runs under the adoption reader/Plan locks.
+    // #6314: fill a missing linked-List projection before the canonical read.
     crate::reading_plan_repair::repair_missing_list_projection(&state, user.id(), plan_id, list_id)
         .await?;
 
-    // The list reader is the actual authoritative Reading List read evaluator.
-    // Never run an independent projection that can diverge from Roll/Queue.
+    // The List reader is the authoritative evaluator; never run a divergent projection.
     let list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
         .await?
         .0;
-    let path = format!("custom-cbl:{list_id}");
     let mut steps = Vec::new();
     for entry in list.entries {
         let blockers = entry
@@ -425,7 +419,7 @@ pub async fn read(
             is_checkpoint: entry.is_checkpoint,
             availability: entry.availability,
             blockers,
-            source_paths: vec![path.clone()],
+            source_paths: vec![format!("custom-cbl:{list_id}")],
         });
     }
 
