@@ -7,7 +7,7 @@ import { ToastProvider } from '../contexts/ToastProvider'
 import { useUpdateThread } from '../hooks/useThread'
 import { threadsApi } from '../services/api-threads'
 import { dependenciesApi } from '../services/api-dependencies'
-import { readingBoundariesApi } from '../services/api-reading-boundaries'
+import { readingBoundariesApi, type BoundaryIssue } from '../services/api-reading-boundaries'
 import { issuesApi } from '../services/api-issues'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { tagsApi } from '../services/api-tags'
@@ -143,8 +143,7 @@ describe('ThreadDetailView recovery links (#6158)', () => {
     { name: 'undo-bulk-action', boundary: blockedBoundary('Undo last bulk action'), card: undefined, testId: 'recovery-undo-bulk-action', href: '/history', label: 'Undo last bulk action' },
   ])('renders $name link in next-issue availability panel', async ({ boundary, card, testId, href, label }) => {
     const user = userEvent.setup()
-    // SAFETY: partial boundary payload shaped for this test
-    mockedReadingBoundaries.mockResolvedValue(boundary as never)
+    mockedReadingBoundaries.mockResolvedValue(boundary)
     if (card) {
       // SAFETY: partial card payload shaped for this test
       mockedFetchCards.mockResolvedValue([card] as never)
@@ -166,8 +165,7 @@ describe('ThreadDetailView recovery links (#6158)', () => {
   })
 
   it('renders no links for unknown reasons', async () => {
-    // SAFETY: partial boundary payload shaped for this test
-    mockedReadingBoundaries.mockResolvedValue(blockedBoundary('Something unrelated') as never)
+    mockedReadingBoundaries.mockResolvedValue(blockedBoundary('Something unrelated'))
     renderPage()
 
     await screen.findByLabelText('Next issue availability')
