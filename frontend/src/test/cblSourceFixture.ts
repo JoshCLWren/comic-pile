@@ -108,16 +108,24 @@ export function seedOverlapDecision(
   waitingIssueId: number,
 ): void {
   runSql(`
+    WITH pair AS (
+      SELECT l.user_id, l.id AS list_id,
+             (SELECT m.external_identity_id FROM issue_external_identity_mappings m
+              WHERE m.issue_id = ${continuingIssueId} AND m.status = 'confirmed'
+              ORDER BY m.id LIMIT 1) AS continuing_id,
+             (SELECT m.external_identity_id FROM issue_external_identity_mappings m
+              WHERE m.issue_id = ${waitingIssueId} AND m.status = 'confirmed'
+              ORDER BY m.id LIMIT 1) AS waiting_id
+      FROM custom_cbl_lists l
+      WHERE l.id = ${listId}
+    )
     INSERT INTO custom_cbl_overlap_decisions
       (user_id, list_id, continuing_external_identity_id,
        waiting_external_identity_id, created_at, updated_at)
-    SELECT l.user_id, l.id, c.external_identity_id, w.external_identity_id, NOW(), NOW()
-    FROM custom_cbl_lists l
-    JOIN issue_external_identity_mappings c
-      ON c.issue_id = ${continuingIssueId} AND c.status = 'confirmed'
-    JOIN issue_external_identity_mappings w
-      ON w.issue_id = ${waitingIssueId} AND w.status = 'confirmed'
-    WHERE l.id = ${listId}
+    SELECT user_id, list_id, continuing_id, waiting_id, NOW(), NOW()
+    FROM pair
+    WHERE continuing_id IS NOT NULL AND waiting_id IS NOT NULL
+      AND continuing_id <> waiting_id
     ON CONFLICT (list_id, continuing_external_identity_id, waiting_external_identity_id)
       DO NOTHING;
   `)
