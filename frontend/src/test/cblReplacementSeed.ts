@@ -158,12 +158,18 @@ export function seedCblSource(input: {
   return { id, name: input.name, sourcePath, contentHash, revisionSha }
 }
 
+/** Version tokens after advancing a seeded source. */
+export interface AdvancedCblSourceRevision {
+  revisionSha: string
+  contentHash: string
+}
+
 /** Advance one seeded source's version so an open review becomes stale. */
 export function advanceCblSourceRevision(
   source: SeededCblSource,
   revisionSha = `${source.revisionSha}-next`,
   contentHash = `${source.contentHash}-next`,
-): { revisionSha: string; contentHash: string } {
+): AdvancedCblSourceRevision {
   runTestSql(`
     UPDATE cbl_source_lists
        SET revision_sha = ${sqlText(revisionSha)},
