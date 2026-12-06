@@ -57,8 +57,12 @@ type ReplacementUndo = {
 const builderSection = (page: Page) =>
   page.locator('section[aria-labelledby="custom-cbl-heading"]')
 
-async function openBuilder(page: Page) {
-  await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
+async function openBuilder(page: Page, planName = `Builder Plan ${Date.now()}`) {
+  // The builder lives on the Reading Plan detail page; open one when the test
+  // has not already created a plan there.
+  if (!/\/continuity-plans\/\d+/.test(page.url())) {
+    await createReadingPlan(page, planName)
+  }
   const builder = builderSection(page)
   await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
   return builder
@@ -547,7 +551,7 @@ test.describe('CBL replacement review', () => {
         },
       ],
     })
-    const builder = builderSection(page)
+    const builder = await openBuilder(page)
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     const preview = await chooseCblSource(page, builder, seeded.name)
     expect(preview.overlap_decisions).toEqual([
