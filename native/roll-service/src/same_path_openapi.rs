@@ -88,9 +88,10 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
-        // The browser still calls these v1 thread dependency URLs, which now
-        // run in Rust. Publishing their contract here keeps the generated TS
-        // client types after the shadowed Python handlers retire (#5440).
+        // The remaining v1 thread-ordering compatibility reads run in Rust.
+        // Publishing their contract here keeps the generated TS client types
+        // after the shadowed Python handlers retire (#5440); #5979 retired the
+        // blocking and connected aliases once their v2 replacements landed.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
         .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
@@ -107,16 +108,8 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
             "/api/v1/issues/{issue_id}/comicvine",
         ),
         (
-            "/api/v2/threads/{thread_id}/dependencies",
-            "/api/v1/threads/{thread_id}/dependencies",
-        ),
-        (
             "/api/v2/issues/{issue_id}/dependencies",
             "/api/v1/issues/{issue_id}/dependencies",
-        ),
-        (
-            "/api/v2/threads/{thread_id}/issueDependencies",
-            "/api/v1/threads/{thread_id}/issue-dependencies",
         ),
     ] {
         if let Some(item) = document.paths.paths.get(source).cloned() {
