@@ -305,14 +305,6 @@
     "same_path_replacement": false
   },
   {
-    "path": "/api/v1/taste/discoveries/{signal_id}/dismiss",
-    "methods": [
-      "POST"
-    ],
-    "module": "app.api.taste",
-    "name": "dismiss_taste_discovery"
-  },
-  {
     "path": "/api/v1/tags/",
     "methods": [
       "GET"
@@ -519,22 +511,6 @@
     ],
     "module": "app.api.preferences",
     "name": "patch_user_preferences"
-  },
-  {
-    "path": "/api/v1/users/me/taste-signals",
-    "methods": [
-      "GET"
-    ],
-    "module": "app.api.taste_signal",
-    "name": "list_taste_signals"
-  },
-  {
-    "path": "/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict",
-    "methods": [
-      "PUT"
-    ],
-    "module": "app.api.taste_signal",
-    "name": "set_taste_signal_verdict"
   },
   {
     "path": "/api/v1/dependencies/blocked",
@@ -815,14 +791,6 @@
     ],
     "module": "app.api.metrics",
     "name": "metrics"
-  },
-  {
-    "path": "/api/v1/taste/discoveries",
-    "methods": [
-      "GET"
-    ],
-    "module": "app.api.taste",
-    "name": "list_taste_discoveries"
   },
   {
     "path": "/api/v1/reading-plan-sync/sync",
