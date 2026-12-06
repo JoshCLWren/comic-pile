@@ -391,6 +391,7 @@ function decodePng(buffer: Buffer): Raster {
   let offset = 8
   let width = 0
   let height = 0
+  let channels = 0
   const compressed: Buffer[] = []
   while (offset + 8 <= buffer.length) {
     const length = buffer.readUInt32BE(offset)
@@ -406,6 +407,7 @@ function decodePng(buffer: Buffer): Raster {
         throw new Error(`unsupported PNG color type ${colorType}`)
       }
       if (chunk[12] !== 0) throw new Error('interlaced PNG not supported')
+      channels = colorType === 6 ? 4 : 3
     } else if (type === 'IDAT') {
       compressed.push(Buffer.from(chunk))
     } else if (type === 'IEND') {
@@ -413,11 +415,9 @@ function decodePng(buffer: Buffer): Raster {
     }
     offset += 12 + length
   }
-  if (width === 0 || height === 0) throw new Error('PNG carries no size')
+  if (width === 0 || height === 0 || channels === 0) throw new Error('PNG carries no size')
 
   const raw = inflateSync(Buffer.concat(compressed))
-  // Playwright screenshots are 8-bit RGBA PNGs.
-  const channels = 4
   const lineWidth = width * channels
   const pixels = Buffer.alloc(lineWidth * height)
   let cursor = 0
