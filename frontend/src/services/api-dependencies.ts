@@ -30,6 +30,9 @@ export function createIssueDependenciesApi(client: HttpClient) {
 /**
  * Build the thread-dependency service bound to an HTTP client.
  *
+ * #5979: every read below targets a canonical v2 resource. The retired v1
+ * thread dependency, blocking and connected URLs have no caller here.
+ *
  * @param client - HTTP transport used for every dependency request.
  * @returns The thread dependencies API bound to `client`.
  */

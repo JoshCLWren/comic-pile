@@ -39,6 +39,21 @@ is retained only as an explicit 404 tombstone in the Rust router and ingress
 because it overlaps the still-owned `POST /api/v1/threads/{thread_id}` action
 dispatcher.
 
+The thread dependency, blocking and connected reads were retired by #5979
+after their canonical replacements landed in #5976–#5978. There is no handler,
+ingress entry, generated same-path operation or frontend caller for
+`GET /api/v1/threads/{thread_id}/dependencies`,
+`GET /api/v1/threads/{thread_id}/issue-dependencies`,
+`POST /api/v1/threads/{thread_id}:getBlockingInfo`,
+`POST /api/v1/threads:getBlockingInfo` or
+`GET /api/v1/threads/{thread_id}/connected`. Owner-scoped behavior now lives at
+`GET /api/v2/threads/{thread_id}/dependencies`,
+`GET /api/v2/threads/{thread_id}/issueDependencies`,
+`GET /api/v2/threads/{thread_id}/eligibility`,
+`POST /api/v2/threads:explainEligibility` and
+`GET /api/v2/threads/{thread_id}/connections`; the retired v1 paths return the
+native JSON 404.
+
 `docs/api/v2-route-inventory.json` is authoritative for the exact
 `METHOD path` list and its caller lists; it is regenerated after merge from
 `docs/api/route-fragments/`. `scripts/check_v1_canonical_guidance.mjs` merges
