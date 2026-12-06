@@ -68,6 +68,7 @@ describe('canonical route indexability table', () => {
       '/continuity-plans/7/edit',
       '/whats-new',
       '/glossary',
+      '/identity-inbox',
       '/search',
       '/settings',
       '/more',

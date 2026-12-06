@@ -16,8 +16,6 @@ const baseProps = {
   // SAFETY: test fixture uses the valid default sort option
   sortBy: 'position' as QueueSortBy,
   onSortChange: vi.fn(),
-  browseFilter: 'all' as const,
-  onBrowseFilterChange: vi.fn(),
   searchQuery: '',
   onSearchChange: vi.fn(),
 }
@@ -38,7 +36,6 @@ describe('QueueControls', () => {
     baseProps.onAddFromComicVine.mockClear()
     baseProps.onBulkMapSeries.mockClear()
     baseProps.onSortChange.mockClear()
-    baseProps.onBrowseFilterChange.mockClear()
     baseProps.onSearchChange.mockClear()
   })
 
@@ -253,19 +250,4 @@ describe('QueueControls', () => {
     expect(baseProps.onSearchChange).not.toHaveBeenCalled()
   })
 
-  it('exposes the issue maintenance filters as a pressed-button group', async () => {
-    const user = userEvent.setup()
-    render(<QueueControls {...baseProps} browseFilter="unmapped" />)
-
-    const group = screen.getByRole('group', { name: 'Filter comics by maintenance state' })
-    expect(group).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'Unmapped' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Missing covers' }))
-    expect(baseProps.onBrowseFilterChange).toHaveBeenCalledExactlyOnceWith('missing_cover')
-  })
 })
