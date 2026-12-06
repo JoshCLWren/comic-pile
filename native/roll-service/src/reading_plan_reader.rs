@@ -752,6 +752,26 @@ async fn repair_empty_linked_list_from_nodes(
         return Ok(false);
     }
 
+    // #4022 records the committed adoption decision on the canonical source
+    // link. An explicit empty `adopted_issue_ids` means the owner excluded
+    // every source issue, so the empty list is intentional, not a lost
+    // pre-#5523 projection. A missing link or NULL selections is the legacy
+    // state this repair exists for.
+    let explicitly_empty: bool = tx
+        .query_opt(
+            "SELECT COALESCE(selections_json -> 'adopted_issue_ids' = '[]'::jsonb, false)
+             FROM custom_cbl_source_links
+             WHERE user_id = $1 AND custom_cbl_list_id = $2",
+            &[&user.id(), &list_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .is_some_and(|row| row.get(0));
+    if explicitly_empty {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(false);
+    }
+
     let issue_ids: Vec<i32> = nodes.iter().map(|node| node.issue_id).collect();
     let owned_rows = tx
         .query(
