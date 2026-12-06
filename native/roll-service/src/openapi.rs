@@ -175,16 +175,13 @@ use utoipa::OpenApi;
         crate::creators_v2::rating_distribution_documentation,
         crate::creators_v2::role_documentation,
         crate::creators_v2::series_documentation,
-        // #6267: ambient, reader-owned cover scenes for idle surfaces.
-        crate::creator_showcase::showcase_documentation,
+        crate::creators_v2::creator_showcase::showcase_documentation,
         // AIP-136 collection custom method for the advisory duplicate lookup (#5705).
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
-        crate::creator_showcase::ShowcaseIssue,
-        crate::creator_showcase::ShowcaseSceneKind,
-        crate::creator_showcase::ShowcaseScene,
-        crate::creator_showcase::ShowcaseResponse,
+        crate::creator_showcase::ShowcaseIssue, crate::creator_showcase::ShowcaseSceneKind,
+        crate::creator_showcase::ShowcaseScene, crate::creator_showcase::ShowcaseResponse,
         crate::activity::ActivityTypeFilter,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,

@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod creators_v2_identity;
+pub mod creator_showcase;
 
 use crate::{
     auth::VerifiedAccessClaims,

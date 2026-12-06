@@ -11,7 +11,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #6267: bounded, reader-owned ambient cover scenes for sparse surfaces.
         .route(
             "/api/v2/creator-showcase",
-            get(creator_showcase::creator_showcase),
+            get(creators_v2::creator_showcase::creator_showcase),
         )
         // #5958: the three v1 creator aliases are retired; the v2 creator
         // resource family below is the only live surface.
