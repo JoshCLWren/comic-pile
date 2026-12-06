@@ -54,14 +54,49 @@ pub(crate) fn normalize_volume_title(value: &str) -> (String, Option<String>) {
 /// Whether a thread title and a provider volume name name the same volume.
 ///
 /// A disagreement between two declared launch years still rejects, and an empty
-/// title on either side never matches.
+/// title on either side never matches. Punctuation and whitespace differences
+/// (em dash versus colon, spaced hyphen, case, repeated whitespace) are
+/// tolerated so a reader never has to rename their library to match ComicVine,
+/// but semantic words are never dropped: "X-Men" and "X-Men Legacy" stay
+/// distinct.
 pub(crate) fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
+    equivalent_title(thread_title, volume_title)
+}
+
+/// Whether two titles name the same volume, tolerant of punctuation and
+/// whitespace differences while rejecting genuinely different names.
+///
+/// The decoration stripper runs first so adoption-created titles ("CBL: ...")
+/// and launch-year/run suffixes are handled by `normalize_volume_title`; the
+/// punctuation key then compares the bare name itself. Semantic words are
+/// never dropped.
+pub(crate) fn equivalent_title(thread_title: &str, volume_title: &str) -> bool {
     let (thread, thread_year) = normalize_volume_title(thread_title);
     let (volume, volume_year) = normalize_volume_title(volume_title);
-    if thread.is_empty() || volume.is_empty() || thread != volume {
+    if thread.is_empty() || volume.is_empty() {
+        return false;
+    }
+    if punctuation_key(&thread) != punctuation_key(&volume) {
         return false;
     }
     !matches!((thread_year, volume_year), (Some(a), Some(b)) if a != b)
+}
+
+/// Punctuation-tolerant comparison key: non-alphanumeric runs collapse to a
+/// single space. Case and whitespace are already normalized by the caller.
+fn punctuation_key(value: &str) -> String {
+    let mut out = String::new();
+    let mut prev_space = false;
+    for ch in value.chars() {
+        if ch.is_alphanumeric() {
+            out.push(ch);
+            prev_space = false;
+        } else if !prev_space {
+            out.push(' ');
+            prev_space = true;
+        }
+    }
+    out.trim().to_string()
 }
 
 #[cfg(test)]
