@@ -540,6 +540,42 @@
       "disposition": "GET /api/v2/threads/{thread_id}/connections",
       "notes": "#5979: retired the v1 connected-thread read after the frontend moved to the v2 connections resource (#5977); absent from the Rust router, ingress and route fragment.",
       "retired_by_issue": 5979
+    },
+    {
+      "issue": 5972,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}",
+      "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#6163); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
+      "retired_by_issue": 5972
+    },
+    {
+      "issue": 5972,
+      "method": "GET",
+      "path": "/api/v1/threads/completed/threads",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads?collection=completed",
+      "notes": "#5972: retired the v1 completed-threads collection read after the v2 collection filter landed (#5971); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5972
+    },
+    {
+      "issue": 5972,
+      "method": "GET",
+      "path": "/api/v1/threads/excluded/threads",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads?collection=excluded",
+      "notes": "#5972: retired the v1 excluded-threads collection read after the v2 collection filter landed (#5971); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5972
+    },
+    {
+      "issue": 5972,
+      "method": "GET",
+      "path": "/api/v1/threads/stale",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads?collection=stale&days=<days>",
+      "notes": "#5972: retired the v1 stale-threads read after the v2 stale collection landed (#5971); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5972
     }
   ],
   "families": [
