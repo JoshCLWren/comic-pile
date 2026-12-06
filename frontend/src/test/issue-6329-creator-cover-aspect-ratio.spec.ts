@@ -4,6 +4,7 @@ import {
   STRIP_ISSUES,
   coverDataUrl,
   creatorPayload,
+  issueCard,
   type FixtureOptions,
   type Ratio,
 } from './issue6329Fixtures'
