@@ -93,6 +93,7 @@ test.describe('CBL replacement review', () => {
     // same explicit opt-out as any other saved extra.
     await expect(review.getByTestId(`saved-${removedIssueId}`)).toBeVisible()
     await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
+    await expect(review.getByTestId(`toggle-${removedIssueId}`)).not.toBeChecked()
     await expect(review.getByTestId('cbl-replace-manual-removal')).toBeVisible({ timeout: 5000 })
     await review.getByTestId('confirm-manual-removal').check()
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
