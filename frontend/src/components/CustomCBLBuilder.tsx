@@ -730,6 +730,8 @@ export default function CustomCBLBuilder({
     setUndoConfirmation(null)
     setUndoPayload(null)
     setUndoBaseline(null)
+    if (selectedId !== null) clearReplacementUndoSnapshot(queryClient, selectedId)
+    setReplacementUndo(null)
     setSelectedId(next)
     setEntrySearch('')
     setEntryPage(0)
@@ -804,8 +806,12 @@ export default function CustomCBLBuilder({
     setReplaceError(null)
   }
   const undoReplacement = () => {
-    if (!undoPayload || isPending) return
-    undoReplacementMutation.mutate({ payload: undoPayload, confirmed: null })
+    if (isPending) return
+    if (replacementUndo) {
+      undoReplacementMutation.mutate({ snapshot: replacementUndo })
+      return
+    }
+    if (undoPayload) undoReplacementMutation.mutate({ payload: undoPayload, confirmed: null })
   }
   const confirmUndoReplacement = () => {
     const changes = undoConfirmation
@@ -1195,7 +1201,7 @@ export default function CustomCBLBuilder({
                           })
                         }}
                         onCancel={closeReplaceReview}
-                        onUndo={undoPayload ? undoReplacement : undefined}
+                        onUndo={undoPayload || replacementUndo ? undoReplacement : undefined}
                       />
                     )}
 
@@ -1205,7 +1211,7 @@ export default function CustomCBLBuilder({
                   </div>
                 )}
 
-                {undoPayload && !replaceOpen && (
+                {(undoPayload || replacementUndo) && !replaceOpen && (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
