@@ -68,17 +68,30 @@ def test_deleted_issue_is_skipped_for_next_valid_reference() -> None:
     assert resolver.resolve(REPO, gh) == 5898
 
 
-def test_closed_issue_and_pull_request_numbers_are_rejected() -> None:
-    """Closed issues and pull requests never qualify."""
+def test_closed_issue_is_rejected() -> None:
+    """A closed issue cannot be used for a new regeneration PR."""
+    gh = fake_gh([commit("a1", "Refs #1")], issues={1: {"state": "closed"}})
+    assert resolver.resolve(REPO, gh) is None
+
+
+def test_pull_request_number_is_rejected() -> None:
+    """A pull request number must not be treated as an issue reference."""
     gh = fake_gh(
-        [commit("a1", "Refs #1 and #2")],
-        issues={1: {"state": "closed"}, 2: {"state": "open", "pull_request": {}}},
+        [commit("a1", "Refs #2")],
+        issues={2: {"state": "open", "pull_request": {}}},
     )
     assert resolver.resolve(REPO, gh) is None
 
 
-def test_no_references_returns_none() -> None:
-    """No references means no issue."""
+def test_missing_referenced_issue_is_rejected() -> None:
+    """A referenced issue that no longer exists (404/missing) is not usable."""
+    # Issue 404 is absent from the canned issues map, so fake_gh returns None.
+    gh = fake_gh([commit("a1", "Refs #404")], issues={})
+    assert resolver.resolve(REPO, gh) is None
+
+
+def test_no_issue_reference_returns_none() -> None:
+    """No issue reference in recent commits means no valid issue to publish against."""
     assert resolver.resolve(REPO, fake_gh([commit("a1", "no refs")])) is None
 
 
@@ -112,3 +125,30 @@ def test_workflow_uses_resolver_and_has_no_hardcoded_issue() -> None:
         'git push -u origin "$branch"'
     )
     assert "Refs #'\"${issue}\"'" in workflow
+
+
+def test_workflow_preserves_bot_ownership_generation_gating_and_deploy() -> None:
+    """Regeneration stays bot-owned, deterministic, CI-gated, and deploy-dispatching."""
+    workflow = (ROOT / ".github" / "workflows" / "regenerate-routes.yml").read_text()
+
+    # Bot branch ownership: dedicated branch, lease-protected refresh, bot identity.
+    assert "branch='automation/route-regeneration/current'" in workflow
+    assert "--force-with-lease=" in workflow
+    assert "github-actions[bot]" in workflow
+
+    # Deterministic generation and verification before publishing.
+    assert "node scripts/generate_route_burndown.mjs" in workflow
+    assert "node scripts/generate_vercel_routes.mjs" in workflow
+    assert "node scripts/generate_vercel_routes.mjs --check" in workflow
+    assert "node scripts/generate_route_burndown.mjs --check" in workflow
+    assert "node scripts/generate_live_route_census.mjs --check" in workflow
+
+    # Required CI gating: auto-merge (no bypass), CI Summary is the gate.
+    assert 'gh pr merge --repo "$GITHUB_REPOSITORY" --auto --squash "$pr"' in workflow
+    assert "No bypass and no CI-skipping commit marker" in workflow
+
+    # Deploy dispatch remains intact for merged regeneration PRs.
+    assert "dispatch-production-deploy.sh" in workflow
+    assert "factory_dispatch_production_deploy" in workflow
+    assert "deploy-after-regeneration:" in workflow
+    assert "pull_request_target" in workflow
