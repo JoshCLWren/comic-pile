@@ -350,6 +350,7 @@ function installAdapterRecorder(): void {
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
       // Keep params for parity with the shared request ledger shape.
+      // SAFETY: axios always stores request params as a plain string/number record when present; nullish values are absent from the recorded call shape.
       params: config.params as Record<string, string | number>,
     })
     return {
