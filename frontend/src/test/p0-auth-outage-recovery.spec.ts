@@ -46,6 +46,7 @@ test.describe('Auth Outage Recovery', () => {
     mockApi.get('/api/v2/threads').as('threads').replyAlways(200, { threads: [], next_page_token: null })
     mockApi.get('/api/v1/threads/completed/threads').as('completedThreads').replyAlways(200, { threads: [], next_page_token: null })
     mockApi.get('/api/v1/threads/excluded/threads').as('excludedThreads').replyAlways(200, { threads: [], next_page_token: null })
+    mockApi.get('/api/v2/identity-inbox').as('identityInbox').replyAlways(200, { items: [], total: 0, offset: 0, limit: 50 })
     mockApi.get('/api/v2/reading-graph').as('readingGraph').replyAlways(200, {
       status: 'ok',
       cycles: [],
@@ -107,7 +108,7 @@ test.describe('Auth Outage Recovery', () => {
       source: 'manual',
       suggested: false,
     })
-    mockApi.get('/api/v2/users/me/tasteDiscoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
+    mockApi.get('/api/v1/taste/discoveries').as('tasteDiscoveries').replyAlways(200, { discoveries: [], generated_at: '' })
   }
 
   test('reproduces incident: authenticated visit -> auth/me failure -> degraded state -> recovery -> original route', async ({
