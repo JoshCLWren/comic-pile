@@ -1,38 +1,38 @@
-utc: 2026-12-06T17:08:26Z
-uptime: 2684.56s load: 1.69 1.20 0.99
-processes: 188
+utc: 2026-12-06T17:08:43Z
+uptime: 2701.67s load: 2.43 1.42 1.07
+processes: 186
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        3635        3729         131        9094       12347
+Mem:           15982        3521        3842         131        9094       12460
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   65G   80G  45% /
 /dev/root       145G   65G   80G  45% /
 --- top rss (KiB, name only)
-1950084 clippy-driver
-330204 opencode.exe
-226316 clippy-driver
+1150752 rustc
+1059080 rustc
+329384 opencode.exe
 221404 Runner.Worker
-214848 clippy-driver
 119728 Runner.Listener
-118960 provjobd9120906
-89748 opencode
+118780 provjobd9120906
+89772 opencode
 82492 dockerd
-79520 cargo
+79364 cargo
 77036 postgres
 56400 php-fpm8.5
-48508 ExtHandler
+48512 ExtHandler
 46172 containerd
 36996 Daemon
+34604 opencode-pty
 --- top cpu (name only)
- 100 clippy-driver
-99.7 clippy-driver
-97.4 clippy-driver
+ 100 rustc
+99.8 rustc
+ 2.1 cargo
  2.0 provjobd9120906
  1.7 opencode.exe
- 0.9 cargo
  0.5 Runner.Worker
  0.3 hv_kvp_daemon
+ 0.1 Runner.Listener
 --- kernel oom/kill
 --- shutdown/session signals
