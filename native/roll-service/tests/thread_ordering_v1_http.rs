@@ -349,6 +349,61 @@ async fn retired_thread_dependency_blocking_and_connected_paths_return_not_found
         let (status, body) = send(&state, authed(method, &path, &token, &csrf, request)).await;
         assert_eq!(status, StatusCode::OK, "{method} {path}: {body:?}");
     }
+
+    // A foreign thread stays indistinguishable from a missing one on both
+    // surfaces: the retired tombstones are owner-blind 404s, and the canonical
+    // replacements keep the owner scope instead of leaking another reader.
+    let (_token2, _csrf2, user2) = register_extra_user(&state, "tord-retired2").await;
+    let foreign = thread(&conn, user2, "Foreign Series").await;
+    issue(&conn, foreign, "1", 1, "unread").await;
+    for (method, path, request) in [
+        (
+            "GET",
+            format!("/api/v1/threads/{foreign}/dependencies"),
+            None,
+        ),
+        (
+            "GET",
+            format!("/api/v1/threads/{foreign}/issue-dependencies"),
+            None,
+        ),
+        ("GET", format!("/api/v1/threads/{foreign}/connected"), None),
+        (
+            "POST",
+            format!("/api/v1/threads/{foreign}:getBlockingInfo"),
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/threads:getBlockingInfo".to_string(),
+            Some(json!({"thread_ids": [foreign]})),
+        ),
+    ] {
+        let (status, body) = send(&state, authed(method, &path, &token, &csrf, request)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {body:?}");
+    }
+    for collection in [
+        "dependencies",
+        "issueDependencies",
+        "eligibility",
+        "connections",
+    ] {
+        let path = format!("/api/v2/threads/{foreign}/{collection}");
+        let (status, body) = send(&state, get(&path, &token, &csrf)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
+    }
+    let (status, body) = send(
+        &state,
+        post(
+            "/api/v2/threads:explainEligibility",
+            &token,
+            &csrf,
+            Some(json!({"thread_ids": [foreign]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body, json!({"threads": {}}));
 }
 
 #[tokio::test]
