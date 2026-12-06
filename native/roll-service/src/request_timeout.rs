@@ -5,10 +5,10 @@ use std::time::Duration;
 /// Budget for one related comic discovery read.
 ///
 /// The read projects story-arc, character, team and creator relationships in
-/// one query. The browser already allows 60 s (`COMICVINE_RELATED_TIMEOUT_MS`),
-/// so the server must not turn a slow but legitimate read into a 503 first
-/// (#6194, #6332).
-pub(super) const RELATED_DISCOVERY_DEADLINE: Duration = Duration::from_secs(60);
+/// one query. The browser allows 60 s (`COMICVINE_RELATED_TIMEOUT_MS`); the
+/// server keeps a margin so it can answer before the client cancels, while a
+/// slow but legitimate read no longer becomes a 503 first (#6194, #6332).
+pub(super) const RELATED_DISCOVERY_DEADLINE: Duration = Duration::from_secs(55);
 
 /// Per-route request deadlines used by `bound_request`. Cron drains run longer
 /// than ordinary requests. The release-sync deadline is derived from the
@@ -131,7 +131,7 @@ mod tests {
         let budget = crate::REQUEST_DEADLINE
             .scope(deadline, async { crate::db::db_budget(&state) })
             .await;
-        assert!(budget > Duration::from_secs(55), "{budget:?}");
+        assert!(budget > Duration::from_secs(50), "{budget:?}");
         assert!(budget <= RELATED_DISCOVERY_DEADLINE, "{budget:?}");
     }
 }
