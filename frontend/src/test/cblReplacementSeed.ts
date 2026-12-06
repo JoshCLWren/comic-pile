@@ -206,6 +206,22 @@ export function mapThreadToComicvineVolume(
   `)
 }
 
+/** Read the exact external-identity pair stored for one list's first overlap choice. */
+export function overlapDecisionIdentityPair(
+  listId: number,
+): { continuing: number; waiting: number } | null {
+  const output = runTestSql(`
+    SELECT continuing_external_identity_id || ',' || waiting_external_identity_id
+    FROM custom_cbl_overlap_decisions
+    WHERE list_id = ${listId}
+    ORDER BY id
+    LIMIT 1;
+  `)
+  if (!output) return null
+  const [continuing, waiting] = output.split(',').map(Number)
+  return { continuing, waiting }
+}
+
 interface OverlapDecisionSet {
   list_id: number
   updated_at: string

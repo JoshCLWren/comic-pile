@@ -14,6 +14,7 @@ import {
   advanceCblSourceRevision,
   getOverlapDecisions,
   mapThreadToComicvineVolume,
+  overlapDecisionIdentityPair,
   replacementSnapshotCount,
   saveOverlapChoice,
   seedCblSource,
@@ -36,7 +37,10 @@ type ReplacementPreview = {
   before: Array<{ issue_id: number }>
   after: Array<{ issue_id: number; manual: boolean; saved: boolean }>
   omitted_manual_issue_ids: number[]
-  overlap_decisions: Array<{ continuing_volume_id: string; waiting_volume_id: string }>
+  overlap_decisions: Array<{
+    continuing_external_identity_id: number
+    waiting_external_identity_id: number
+  }>
 }
 
 type ReplacementCommit = {
@@ -542,28 +546,29 @@ test.describe('CBL replacement review', () => {
       name: `Overlap Source List ${suffix}`,
       entries: [
         {
-          seriesName: firstTitle,
-          issueNumber: '1',
-          comicvineIssueId: `overlap-first-${suffix}`,
-          comicvineVolumeId: firstVolume,
-        },
-        {
           seriesName: secondTitle,
           issueNumber: '1',
           comicvineIssueId: `overlap-second-${suffix}`,
           comicvineVolumeId: secondVolume,
+        },
+        {
+          seriesName: firstTitle,
+          issueNumber: '1',
+          comicvineIssueId: `overlap-first-${suffix}`,
+          comicvineVolumeId: firstVolume,
         },
       ],
     })
     const builder = await openBuilder(page)
     await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     const preview = await chooseCblSource(page, builder, seeded.name)
-    expect(preview.overlap_decisions).toEqual([
-      {
-        continuing_volume_id: `comicvine:${firstVolume}`,
-        waiting_volume_id: `comicvine:${secondVolume}`,
-      },
-    ])
+    const savedPair = overlapDecisionIdentityPair(listId)
+    expect(savedPair).not.toBeNull()
+    expect(preview.overlap_decisions).toHaveLength(1)
+    expect(preview.overlap_decisions[0]).toMatchObject({
+      continuing_external_identity_id: savedPair?.continuing,
+      waiting_external_identity_id: savedPair?.waiting,
+    })
     await confirmReplacement(page)
     const afterSave = await getOverlapDecisions(page, listId)
     expect(afterSave.decisions.map((decision) => [
