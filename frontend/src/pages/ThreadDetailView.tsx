@@ -3,6 +3,7 @@ import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
+import { BoundaryRecoveryLinks } from '../components/RecoveryActionLinks'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -588,6 +589,10 @@ export default function ThreadDetailView() {
                 />
               )
             }
+          />
+          <BoundaryRecoveryLinks
+            boundary={boundaryQuery.data?.threads[thread.id]}
+            cardsByIssue={cardsByIssue}
           />
         </section>
         {showLegacyProgressPanel && (

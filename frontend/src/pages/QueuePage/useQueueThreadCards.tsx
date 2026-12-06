@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { canSnoozeSeries } from '../../components/snoozeAvailability'
 import { rollApi } from '../../services/api-roll'
 import { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
+import { indexIssueCards, useIssueCards } from '../../hooks/useIssueCards'
+import { boundaryRecoveryIssue, boundaryRecoveryLinks } from '../../utils/recoveryActions'
 import QueueThreadCard from './QueueThreadCard'
 import { useQueueCrossovers } from './useQueueCrossovers'
 import type { useQueueModals } from './useQueueModals'
@@ -55,6 +57,20 @@ export function useQueueThreadCards({
   const boundaryThreadIds = useMemo(() => activeThreads.map((thread) => thread.id), [activeThreads])
   const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
   const crossovers = useQueueCrossovers(activeThreads)
+  // One bounded batch for the visible blocked rows only (never one request per row).
+  const blockedIssueIds = useMemo(
+    () =>
+      activeThreads.flatMap((thread) => {
+        const recoveryIssue = boundaryRecoveryIssue(boundaryData?.threads[thread.id])
+        return recoveryIssue ? [recoveryIssue.issue_id] : []
+      }),
+    [activeThreads, boundaryData],
+  )
+  const blockedIssueCards = useIssueCards(blockedIssueIds, { enabled: boundaryData != null })
+  const blockedCardsByIssue = useMemo(
+    () => indexIssueCards(blockedIssueCards.data),
+    [blockedIssueCards.data],
+  )
   // Memoized so the render callback keeps a stable identity across renders
   // instead of being invalidated by a fresh array on every session snapshot.
   const snoozedThreadIds = useMemo(
@@ -85,6 +101,8 @@ export function useQueueThreadCards({
         isSnoozed,
         pendingThreadId: rollState?.pending_thread_id,
       })
+
+      const recoveryLinks = boundaryRecoveryLinks(canonicalBoundary, blockedCardsByIssue)
 
       return (
         <QueueThreadCard
@@ -118,10 +136,11 @@ export function useQueueThreadCards({
           onRemoveFromQueue={() => actions.requestRemove(thread)}
           positionActionsAvailable={positionActionsAvailable}
           sortBy={sortBy}
+          recoveryLinks={recoveryLinks}
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
   )
 
   // One shared failure notice belongs above the list; repeating an error and
