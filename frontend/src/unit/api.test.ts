@@ -113,6 +113,24 @@ it('keeps queue removal and restore on the canonical v2 resources (#5933)', asyn
   expect(post).toHaveBeenCalledWith('/v2/queue-exclusions/restore', { thread_ids: [5] })
 })
 
+it('calls bulk exclusion and exclusion-group restore endpoints', async () => {
+  await threadsApi.bulkExclude({ thread_ids: [1, 2], source: 'manual' })
+  await threadsApi.bulkRestore([1, 2])
+  await threadsApi.restoreExclusionGroup(9)
+
+  expect(post).toHaveBeenCalledWith('/v2/queue-exclusions', { thread_ids: [1, 2], source: 'manual' })
+  expect(post).toHaveBeenCalledWith('/v2/queue-exclusions/restore', { thread_ids: [1, 2] })
+  expect(post).toHaveBeenCalledWith('/v2/queue-exclusion-groups/9/restore')
+})
+
+it('normalizes missing exclusion status arrays', async () => {
+  post.mockResolvedValueOnce({})
+  const result = await threadsApi.checkExcludedStatus([3, 4])
+
+  expect(post).toHaveBeenCalledWith('/v2/queue-exclusions/status:check', { thread_ids: [3, 4] })
+  expect(result).toEqual({ excluded_thread_ids: [], active_thread_ids: [] })
+})
+
 it('reactivates a completed series through the v2 Thread custom method (#5933)', async () => {
   await threadsApi.reactivate({ thread_id: 7, issues_to_add: 3 })
 
