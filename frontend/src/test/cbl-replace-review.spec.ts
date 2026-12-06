@@ -264,6 +264,11 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('Search global CBL sources').fill('Stale')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Stale Source/ }).click()
+    // The stale list version rejection intentionally originates from a 409.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
@@ -425,6 +430,7 @@ test.describe('CBL replacement review', () => {
     })
 
     // Manual extras are preserved by default; opt out explicitly for this commit.
+    await expect(page.getByTestId(`toggle-${manualIssueId}`)).toBeChecked()
     await dropSavedEntryAndConfirm(page, manualIssueId)
     // The stale-source rejection intentionally originates from a 409 response.
     allowExpectedBrowserFailures.allow(
