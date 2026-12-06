@@ -424,8 +424,13 @@ test.describe('CBL replacement review', () => {
     expect(rating.ok(), await rating.text()).toBeTruthy()
     const threadAfterRating = await page.request.get(`/api/v1/threads/${rated.id}`, { headers })
     expect(threadAfterRating.ok(), await threadAfterRating.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterRating.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    // SAFETY: the test reads only the thread fields compared after Undo
+    const ratedDetail = (await threadAfterRating.json()) as {
+      last_rating: number | null
+      last_activity_at: string | null
+      reading_progress: string | null
+    }
+    expect(ratedDetail.last_rating).toBe(4.5)
 
     await createReadingPlan(page, `Rated Plan ${suffix}`)
     const listId = await createReadingList(
@@ -492,8 +497,17 @@ test.describe('CBL replacement review', () => {
 
     const threadAfterUndo = await page.request.get(`/api/v1/threads/${rated.id}`, { headers })
     expect(threadAfterUndo.ok(), await threadAfterUndo.text()).toBeTruthy()
-    // SAFETY: the test reads only last_rating from the thread detail
-    expect(((await threadAfterUndo.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
+    // SAFETY: the test reads only the thread fields compared after Undo
+    const detailAfterUndo = (await threadAfterUndo.json()) as {
+      last_rating: number | null
+      last_activity_at: string | null
+      reading_progress: string | null
+    }
+    expect(detailAfterUndo.last_rating).toBe(4.5)
+    expect(detailAfterUndo.last_activity_at).toBe(ratedDetail.last_activity_at)
+    expect(detailAfterUndo.reading_progress).toBe(ratedDetail.reading_progress)
+    // Undo leaves the editor on the exact owned Reading List it replaced.
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
   })
 
   test('stale source revision is rejected and a retried commit is idempotent', async ({
