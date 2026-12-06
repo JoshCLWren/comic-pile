@@ -25,6 +25,7 @@ The separate [E2E behavior inventory](../e2e-behavior-inventory.yaml) tracks aut
 | [Tags](tags.md) | Creation, reuse, color, bulk application, inheritance (no standalone Tags page: retired 2026-11-18) |
 | [Reading plans and lists](reading-plans.md) | Ordering, strict/loose, prerequisites, exclusions, overlap |
 | [CBL browser](cbl-browser.md) | Source discovery, preview, adoption |
+| [Identity inbox](identity-inbox.md) | Review and correct canonical identities |
 | [Creators](creators.md) | Counts, drill-down, comparison |
 | [History](history.md) | Recorded reading and roll events |
 | [Sessions](sessions.md) | Reading sessions and pending choices |
