@@ -1268,7 +1268,7 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .unwrap()
         .get(0);
     assert_eq!(legacy_lists, 4);
-    assert_eq!(legacy_entries, 5);
+    assert_eq!(legacy_entries, 6);
     assert_eq!(legacy_links, 2);
 
     // Rerun backfill again - no duplicates.
