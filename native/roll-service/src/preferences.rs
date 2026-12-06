@@ -1,8 +1,7 @@
 //! Native cutover of browser-called users/me preferences (v2).
 //!
 //! Night Shift is the sole visual identity; preferences never read or persist
-//! the retired theme column (#5980). The request is intentionally empty so
-//! legacy unknown fields cannot restore a retired appearance preference.
+//! the retired theme column (#5980).
 
 #![forbid(unsafe_code)]
 
