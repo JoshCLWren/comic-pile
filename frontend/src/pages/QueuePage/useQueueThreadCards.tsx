@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { canSnoozeSeries } from '../../components/snoozeAvailability'
 import { rollApi } from '../../services/api-roll'
 import { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
+import { indexIssueCards, useIssueCards } from '../../hooks/useIssueCards'
+import { readingRecoveryLinks } from '../../utils/recoveryActions'
 import QueueThreadCard from './QueueThreadCard'
 import { useQueueCrossovers } from './useQueueCrossovers'
 import type { useQueueModals } from './useQueueModals'
@@ -55,6 +57,22 @@ export function useQueueThreadCards({
   const boundaryThreadIds = useMemo(() => activeThreads.map((thread) => thread.id), [activeThreads])
   const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
   const crossovers = useQueueCrossovers(activeThreads)
+  // One bounded batch for the visible blocked rows only (never one request per row).
+  const blockedIssueIds = useMemo(
+    () =>
+      activeThreads.flatMap((thread) => {
+        const boundary = boundaryData?.threads[thread.id]
+        if (!boundary || boundary.state !== 'blocked') return []
+        const nextId = boundary.next?.issue.issue_id
+        return Number.isInteger(nextId) && (nextId as number) > 0 ? [nextId as number] : []
+      }),
+    [activeThreads, boundaryData],
+  )
+  const blockedIssueCards = useIssueCards(blockedIssueIds, { enabled: boundaryData != null })
+  const blockedCardsByIssue = useMemo(
+    () => indexIssueCards(blockedIssueCards.data),
+    [blockedIssueCards.data],
+  )
   // Memoized so the render callback keeps a stable identity across renders
   // instead of being invalidated by a fresh array on every session snapshot.
   const snoozedThreadIds = useMemo(
