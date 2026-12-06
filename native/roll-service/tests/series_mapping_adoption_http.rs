@@ -550,6 +550,7 @@ async fn queue_bootstrap_regular_issues_plus_half_without_provider_half() {
     commit_preview(
         &state,
         &token,
+        &csrf,
         body["preview_token"].as_str().unwrap(),
         "frac-regular-plus-half-commit",
         approved.clone(),
@@ -632,6 +633,7 @@ async fn queue_bootstrap_unique_provider_half_proposes_and_commits() {
     commit_preview(
         &state,
         &token,
+        &csrf,
         body["preview_token"].as_str().unwrap(),
         "frac-unique-half-commit",
         approved.clone(),
@@ -699,6 +701,7 @@ async fn queue_bootstrap_two_half_candidates_stays_reviewable() {
     commit_preview(
         &state,
         &token,
+        &csrf,
         body["preview_token"].as_str().unwrap(),
         "frac-double-half-commit",
         approved.clone(),
@@ -779,6 +782,7 @@ async fn preview_full(
 async fn commit_preview(
     state: &Arc<AppState>,
     token: &str,
+    csrf: &str,
     preview_token: &str,
     idempotency_key: &str,
     approved_row_ids: Vec<String>,
@@ -790,6 +794,8 @@ async fn commit_preview(
                 .uri("/api/v2/series-mapping-commits")
                 .header(header::AUTHORIZATION, format!("Bearer {}", token))
                 .header(header::CONTENT_TYPE, "application/json")
+                .header("x-csrf-token", csrf)
+                .header(header::COOKIE, format!("csrf_token={}", csrf))
                 .body(Body::from(
                     json!({
                         "preview_token": preview_token,
