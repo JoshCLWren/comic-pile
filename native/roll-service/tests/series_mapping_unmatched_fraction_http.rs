@@ -185,7 +185,9 @@ async fn post_json(
         .await
         .unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
@@ -208,7 +210,12 @@ async fn preview(ctx: &Ctx, external_id: &str) -> (StatusCode, Value) {
     .await
 }
 
-async fn commit(ctx: &Ctx, preview_token: &str, key: &str, approved: Vec<String>) -> (StatusCode, Value) {
+async fn commit(
+    ctx: &Ctx,
+    preview_token: &str,
+    key: &str,
+    approved: Vec<String>,
+) -> (StatusCode, Value) {
     post_json(
         &ctx.state,
         &ctx.token,
@@ -386,7 +393,10 @@ async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
     // #5434 A31: replaying the identical key and payload writes nothing new.
     let (status, replay) = commit(&ctx, &preview_token, "a25-unmatched", approved).await;
     assert_eq!(status, StatusCode::OK, "{replay}");
-    assert_eq!(replay, committed, "identical replay returns the same receipt");
+    assert_eq!(
+        replay, committed,
+        "identical replay returns the same receipt"
+    );
     let receipts_after: i64 = {
         let connection = ctx.state.pool.get().await.unwrap();
         connection
@@ -417,19 +427,51 @@ async fn repeating_partial_commits_never_erase_earlier_success() {
     let (status, body) = preview(&ctx, volume).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
-    let approved = default_selected_row_ids(&body);
-    assert_eq!(approved.len(), 2, "{body}");
-    let first_row = approved[0].clone();
+    let row_for = |issue_id: i32| -> String {
+        body["rows"]
+            .as_array()
+            .expect("preview rows")
+            .iter()
+            .find(|row| {
+                row["issue_id"] == json!(issue_id) && row["default_selected"] == json!(true)
+            })
+            .unwrap_or_else(|| panic!("safe row for issue {issue_id}: {body}"))
+            .get("row_id")
+            .and_then(Value::as_str)
+            .expect("row id")
+            .to_owned()
+    };
+    let first_row = row_for(ctx.issue_ids[0]);
+    let second_row = row_for(ctx.issue_ids[2]);
 
     let (status, first_commit) = commit(&ctx, &preview_token, "a46-first", vec![first_row]).await;
     assert_eq!(status, StatusCode::OK, "{first_commit}");
-    assert_eq!(confirmed_ids(&first_commit), vec![ctx.issue_ids[0]], "{first_commit}");
+    assert_eq!(
+        confirmed_ids(&first_commit),
+        vec![ctx.issue_ids[0]],
+        "{first_commit}"
+    );
 
-    let (status, second_commit) = commit(&ctx, &preview_token, "a46-second", approved).await;
+    // The repeat maps the remaining row only; the earlier success is not
+    // re-approved, not rewritten and not erased.
+    let (status, second_commit) =
+        commit(&ctx, &preview_token, "a46-second", vec![second_row]).await;
     assert_eq!(status, StatusCode::OK, "{second_commit}");
-    let mut expected = ctx.issue_ids.clone();
-    expected.sort_unstable();
-    assert_eq!(confirmed_ids(&second_commit), expected, "{second_commit}");
+    assert_eq!(
+        confirmed_ids(&second_commit),
+        vec![ctx.issue_ids[2]],
+        "{second_commit}"
+    );
+    let already: Vec<i64> = second_commit["already_confirmed_issue_ids"]
+        .as_array()
+        .expect("already confirmed ids")
+        .iter()
+        .map(|value| value.as_i64().expect("issue id"))
+        .collect();
+    assert!(
+        already.contains(&(i64::from(ctx.issue_ids[0]))),
+        "the first commit's success survives the repeat: {second_commit}"
+    );
 
     let (external_id, mappings) = {
         let connection = ctx.state.pool.get().await.unwrap();
