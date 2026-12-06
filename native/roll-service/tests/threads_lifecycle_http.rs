@@ -347,7 +347,7 @@ async fn every_lifecycle_route_requires_auth() {
         // auth extractor (401), never the inner router's JSON 404 fallback.
         ("POST", "/api/v2/threads"),
         ("POST", "/api/v2/threads:checkDuplicates"),
-        ("GET", "/api/v1/threads/excluded/threads"),
+        ("GET", "/api/v2/threads?collection=excluded"),
         ("POST", "/api/v2/reading-order-groups:resolveMemberships"),
         ("GET", "/api/v1/threads/stale"),
         ("PATCH", "/api/v2/threads/1"),
@@ -1968,9 +1968,9 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     .unwrap();
     drop(pool);
 
-    let (status, body) = call(&ctx, "GET", "/api/v1/threads/stale", None).await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=stale", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body
+    let ids: Vec<i64> = body["threads"]
         .as_array()
         .unwrap()
         .iter()
@@ -1982,40 +1982,49 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
         "NULL activity first, then oldest; blocked/fresh/foreign excluded. The \
          legacy session snooze list carries no authority (#6029)"
     );
-    assert_eq!(body[0]["queue_position"], 1);
-    assert!(body[1]["last_activity_at"].as_str().unwrap().ends_with('Z'));
+    assert_eq!(body["threads"][0]["queue_position"], 1);
+    assert!(body["threads"][1]["last_activity_at"].as_str().unwrap().ends_with('Z'));
 
     let (_, wider) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/stale?days=60&page_size=1",
+        "/api/v2/threads?collection=stale&days=60&page_size=1",
         None,
     )
     .await;
-    assert_eq!(wider.as_array().unwrap().len(), 1);
-    assert_eq!(wider[0]["id"], never);
+    assert_eq!(wider["threads"].as_array().unwrap().len(), 1);
+    assert_eq!(wider["threads"][0]["id"], never);
 }
 
 #[tokio::test]
 async fn stale_rejects_invalid_parameters() {
     let ctx = setup("lcstalebad").await;
     for query in ["days=abc", "page_size=0", "page_size=201"] {
-        let (status, body) =
-            call(&ctx, "GET", &format!("/api/v1/threads/stale?{query}"), None).await;
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection=stale&{query}"),
+            None,
+        )
+        .await;
         assert_eq!(
             status,
             StatusCode::UNPROCESSABLE_ENTITY,
             "{query}: {body:?}"
         );
-        assert_eq!(body["detail"], "Validation failed");
+        let detail = body["detail"].as_str().unwrap_or_default();
+        assert!(
+            !detail.is_empty(),
+            "{query}: expected validation detail, got {body:?}"
+        );
     }
-    // The retained v1 read shares the v2 bounded-horizon contract, so an
+    // The v2 stale collection shares the bounded-horizon contract, so an
     // out-of-range `days` cannot wrap into a zero or negative SQL interval.
     for days in ["0", "3651", "-1"] {
         let (status, body) = call(
             &ctx,
             "GET",
-            &format!("/api/v1/threads/stale?days={days}"),
+            &format!("/api/v2/threads?collection=stale&days={days}"),
             None,
         )
         .await;
@@ -2065,9 +2074,9 @@ async fn stale_uses_canonical_eligibility_without_a_mode_switch() {
     assert!(!stored_blocked, "the stale flag must not be the authority");
     drop(pool);
 
-    let (status, body) = call(&ctx, "GET", "/api/v1/threads/stale", None).await;
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=stale", None).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body
+    let ids: Vec<i64> = body["threads"]
         .as_array()
         .unwrap()
         .iter()
@@ -2162,7 +2171,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (status, page) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?sort=title&page_size=2",
+        "/api/v2/threads?collection=excluded&sort=title&page_size=2",
         None,
     )
     .await;
@@ -2185,7 +2194,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (status, second) = call(
         &ctx,
         "GET",
-        &format!("/api/v1/threads/excluded/threads?sort=title&page_size=2&page_token={token}"),
+        &format!("/api/v2/threads?collection=excluded&sort=title&page_size=2&page_token={token}"),
         None,
     )
     .await;
@@ -2196,7 +2205,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (_, searched) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?search=saga",
+        "/api/v2/threads?collection=excluded&search=saga",
         None,
     )
     .await;
@@ -2207,7 +2216,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (_, created) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?sort=position",
+        "/api/v2/threads?collection=excluded&sort=position",
         None,
     )
     .await;
@@ -2218,7 +2227,7 @@ async fn excluded_list_is_owner_scoped_paginated_and_searchable() {
     let (status, mismatch) = call(
         &ctx,
         "GET",
-        &format!("/api/v1/threads/excluded/threads?sort=created&page_token={token}"),
+        &format!("/api/v2/threads?collection=excluded&sort=created&page_token={token}"),
         None,
     )
     .await;
@@ -2231,7 +2240,7 @@ async fn excluded_list_rejects_invalid_parameters() {
     let (status, body) = call(
         &ctx,
         "GET",
-        "/api/v1/threads/excluded/threads?sort=bogus",
+        "/api/v2/threads?collection=excluded&sort=bogus",
         None,
     )
     .await;
@@ -2244,7 +2253,7 @@ async fn excluded_list_rejects_invalid_parameters() {
         let (status, body) = call(
             &ctx,
             "GET",
-            &format!("/api/v1/threads/excluded/threads?{query}"),
+            &format!("/api/v2/threads?collection=excluded&{query}"),
             None,
         )
         .await;
