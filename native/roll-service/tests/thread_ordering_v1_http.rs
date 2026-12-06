@@ -424,7 +424,7 @@ async fn retired_thread_dependency_blocking_and_connected_paths_are_not_served()
             None,
         ),
     ] {
-        let (status, response) = send(&state, authed(&method, &path, &token, &csrf, body)).await;
+        let (status, response) = send(&state, authed(method, &path, &token, &csrf, body)).await;
         assert_eq!(
             status,
             StatusCode::NOT_FOUND,
@@ -461,7 +461,7 @@ async fn retired_thread_dependency_blocking_and_connected_paths_are_not_served()
             None,
         ),
     ] {
-        let (status, response) = send(&state, authed(&method, &path, &token, &csrf, body)).await;
+        let (status, response) = send(&state, authed(method, &path, &token, &csrf, body)).await;
         assert_eq!(status, StatusCode::OK, "{method} {path}: {response:?}");
     }
 }
