@@ -1519,7 +1519,7 @@ fn roles_on_issue(library: &CreatorLibrary, creator_id: i64, issue_id: i64) -> V
         .collect()
 }
 
-fn coverage(library: &CreatorLibrary) -> CreatorSummaryCoverage {
+pub(crate) fn coverage(library: &CreatorLibrary) -> CreatorSummaryCoverage {
     if let Some(totals) = &library.coverage_override {
         return totals.clone();
     }
@@ -2124,7 +2124,7 @@ fn build_series_issues(
 // List, summaries and comparison
 // ---------------------------------------------------------------------------
 
-fn creator_headline_ratings(
+pub(crate) fn creator_headline_ratings(
     library: &CreatorLibrary,
     creator_id: i64,
     issue_ids: &BTreeSet<i64>,
@@ -2145,7 +2145,7 @@ fn creator_headline_ratings(
         .collect()
 }
 
-fn summary_item(
+pub(crate) fn summary_item(
     library: &CreatorLibrary,
     creator_id: i64,
     creator_key: &str,
@@ -2184,7 +2184,7 @@ fn summary_item(
     }
 }
 
-fn all_creator_ids(library: &CreatorLibrary) -> BTreeSet<i64> {
+pub(crate) fn all_creator_ids(library: &CreatorLibrary) -> BTreeSet<i64> {
     library
         .credits
         .values()
