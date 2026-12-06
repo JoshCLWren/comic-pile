@@ -66,8 +66,8 @@ response schemas, bounds, and status codes come from the generated contracts.
 | --- | --- |
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
-| Queue | `GET /api/v2/threads`; `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
-| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; retained excluded-list, stale and set-pending lifecycle reads/writes remain under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
+| Queue | `GET /api/v2/threads` (active queue by default; `collection=completed|excluded|stale` filtered reads; `order_by` aliases `sort`; stale uses `days` horizon + stable keyset cursor and canonical eligibility projection); `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
+| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; retained stale/set-pending lifecycle reads/writes remain under `/api/v1/threads...` (v2 thread list also exposes completed/excluded/stale filtered reads); issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `GET /api/v2/roll/bootstrap`; `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
@@ -87,6 +87,20 @@ return the native JSON 404. Their canonical replacements are:
 - Per-thread exclude: `POST /api/v2/queue-exclusions` with `source` omitted (manual exclusion, no exclusion group).
 - Per-thread restore: the existing `POST /api/v2/queue-exclusions/restore`.
 - Reactivate: `POST /api/v2/threads/{thread_id}:reactivate {issues_to_add}`.
+
+### Thread list filtered reads (v2)
+
+`GET /api/v2/threads` supports `collection=active|completed|excluded|stale`
+(default `active`). `order_by` is an alias of `sort`; `page_size`/`page_token`
+use the existing bounded page contract. For `collection=stale`, `days` sets the
+stale horizon (1-3650, default 30) and results use a stable keyset cursor with
+the canonical Option E eligibility projection (stored `is_blocked` is not
+authoritative). Out-of-range `days` is rejected with 422 before the horizon is
+narrowed to the `int4` SQL bind.
+
+`collection=excluded` is not a plain status filter: it enumerates excluded
+threads through the authoritative queue-exclusion resource semantics and
+includes bulk exclusion provenance (`queue_exclusion_group`) when present.
 
 The retained v1 Thread operations are only the excluded-list read, the stale
 read and `POST /api/v1/threads/{thread_id}/set-pending`.
