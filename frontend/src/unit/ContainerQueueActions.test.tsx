@@ -274,7 +274,8 @@ describe('ContainerQueueActions', () => {
     )
   })
 
-  it('shows empty remove/restore states when all members are already in the opposite state', async () => {    mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [1, 2] })
+  it('shows empty remove/restore states when all members are already in the opposite state', async () => {
+    mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [1, 2] })
     const user = userEvent.setup()
     renderActions({ memberThreads: [{ id: 1, title: 'Alpha' }, { id: 2, title: 'Beta' }] })
 
