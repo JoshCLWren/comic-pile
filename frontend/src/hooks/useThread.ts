@@ -35,7 +35,10 @@ export function useThread(id?: number | null) {
 export function useStaleThreads(days?: number) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: queryKeys.thread.summaries(),
-    queryFn: () => threadsApi.listStale(days),
+    queryFn: async () => {
+      const page = await threadsApi.listStale(days);
+      return page.threads;
+    },
     // Note: if 'days' needs to be part of the key, update queryKeys.thread.summaries
   });
 
