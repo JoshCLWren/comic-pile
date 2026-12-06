@@ -802,17 +802,6 @@
               "null"
             ]
           },
-          "maintenance": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ThreadMaintenanceSummary",
-                "description": "Issue-level unmapped/missing-cover counts and bounded direct-access\nrows for the maintenance browse filters (#6204)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "manual_creator_credits": {},
           "next_unread_issue_number": {
             "type": [
@@ -910,76 +899,6 @@
             "items": {
               "$ref": "#/components/schemas/ThreadListItem"
             }
-          }
-        }
-      },
-      "ThreadMaintenanceIssue": {
-        "type": "object",
-        "description": "One affected exact issue in a series maintenance summary.",
-        "required": [
-          "issue_id",
-          "issue_number",
-          "status",
-          "has_confirmed_identity"
-        ],
-        "properties": {
-          "cover_image_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "has_confirmed_identity": {
-            "type": "boolean"
-          },
-          "issue_id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        }
-      },
-      "ThreadMaintenanceSummary": {
-        "type": "object",
-        "description": "Per-series issue maintenance counts and bounded direct-access issue rows.",
-        "required": [
-          "unmapped_issue_count",
-          "mapped_missing_cover_count",
-          "missing_cover_issue_count",
-          "affected_issue_count",
-          "affected_issues",
-          "affected_issue_limit_reached"
-        ],
-        "properties": {
-          "affected_issue_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "affected_issue_limit_reached": {
-            "type": "boolean"
-          },
-          "affected_issues": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ThreadMaintenanceIssue"
-            }
-          },
-          "mapped_missing_cover_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "missing_cover_issue_count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unmapped_issue_count": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },

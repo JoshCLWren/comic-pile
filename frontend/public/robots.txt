@@ -41,6 +41,7 @@ Disallow: /glossary
 Disallow: /search
 Disallow: /settings
 Disallow: /more
+Disallow: /identity-inbox
 Disallow: /duplicate-reconciliation
 Disallow: /api/
 Disallow: /debug/

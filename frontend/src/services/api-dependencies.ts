@@ -45,7 +45,7 @@ export function createDependenciesApi(client: HttpClient) {
     getBatchBlockingInfo: (threadIds: number[]) =>
       client.post<BatchBlockingInfoResponse>('/v1/threads:getBlockingInfo', { thread_ids: threadIds }),
     getConnectedThreads: (threadId: number) =>
-      client.get<ConnectedDependenciesResponse>(`/v2/threads/${threadId}/connections`),
+      client.get<ConnectedDependenciesResponse>(`/v1/threads/${threadId}/connected`),
     createDependency: ({ sourceType = 'thread', sourceId, targetType = 'thread', targetId }: DependencyCreatePayload) =>
       client.post<Dependency, { source_type: 'thread' | 'issue'; source_id: number; target_type: 'thread' | 'issue'; target_id: number }>('/v2/dependencies/', {
         source_type: sourceType,

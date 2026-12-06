@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { QueueBrowseFilter, ThreadListItem } from '../../types'
+import type { ThreadListItem } from '../../types'
 import { BREAKPOINTS, useMatchMedia, useResponsive } from '../../utils/responsive'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
@@ -20,9 +20,6 @@ interface QueueListProps {
   reorderError: string | null
   renderItem: (thread: ThreadListItem, index: number) => ReactNode
   isSearching: boolean
-  /** Active issue-level maintenance filter, if any (#6204). */
-  browseFilter?: QueueBrowseFilter
-  onClearBrowseFilter?: () => void
   sentinelRef: React.Ref<HTMLDivElement>
   hasNextPage: boolean
   isLoading?: boolean
@@ -58,8 +55,6 @@ export function QueueList({
   reorderError,
   renderItem,
   isSearching,
-  browseFilter = 'all',
-  onClearBrowseFilter,
   sentinelRef,
   hasNextPage,
   useVirtualizer,
@@ -95,32 +90,13 @@ export function QueueList({
 
   if (isSearching && filteredThreads.length === 0) {
     const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
-    const filterCopy =
-      browseFilter === 'unmapped'
-        ? 'No active series have unmapped comics.'
-        : browseFilter === 'missing_cover'
-          ? 'No active series have comics missing a cover.'
-          : 'No active series match your search.'
     return (
       <div className="text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
-        <p>{filterCopy}</p>
-        {browseFilter !== 'all' && onClearBrowseFilter && (
-          <button
-            type="button"
-            onClick={onClearBrowseFilter}
-            className="action-quiet min-h-11 rounded-lg px-4 text-xs font-black uppercase tracking-widest"
-          >
-            Show all comics
-          </button>
-        )}
+        <p>No active series match your search.</p>
         {hasOtherMatches ? (
           <div className="space-y-3 text-left max-w-xl mx-auto">
             <p className="text-sm text-[var(--theme-text-muted)]">
-              {browseFilter === 'all'
-                ? 'Found in completed or removed series:'
-                : browseFilter === 'unmapped'
-                  ? 'Completed or removed series with unmapped comics:'
-                  : 'Completed or removed series with comics missing a cover:'}
+              Found in completed or removed series:
             </p>
             {completedMatches.map((match) => (
               <div key={`completed-${match.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2">
@@ -164,9 +140,7 @@ export function QueueList({
           </div>
         ) : (
           <p className="text-sm text-[var(--theme-text-muted)]">
-            {browseFilter === 'all'
-              ? 'No completed or removed series match this search either.'
-              : 'No completed or removed series match this filter.'}
+            No completed or removed series match this search either.
           </p>
         )}
       </div>

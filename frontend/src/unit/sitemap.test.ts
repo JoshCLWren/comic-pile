@@ -35,6 +35,7 @@ describe('sitemap generation regression', () => {
       '/continuity-plans/7/edit',
       '/whats-new',
       '/glossary',
+      '/identity-inbox',
     ]
 
     for (const path of privatePaths) {
@@ -141,6 +142,7 @@ describe('sitemap generation regression', () => {
       '/cbl-sources',
       '/whats-new',
       '/glossary',
+      '/identity-inbox',
     ]
 
     for (const route of appRoutes) {
