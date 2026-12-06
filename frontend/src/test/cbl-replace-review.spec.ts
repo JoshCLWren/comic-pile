@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type {
   ReadingListPredecessorChange,
   ReplacementCommitPayload,
@@ -129,6 +129,45 @@ type PreviewEntry = {
   resolution_status: string
 }
 
+/** Route the global CBL catalog and its source preview for one fixture source. */
+async function mockCblSource(
+  page: Page,
+  source: { id: number; name: string; issueCount: number },
+  entries: PreviewEntry[],
+): Promise<void> {
+  await page.route('**/api/v2/cblSources*', (route) =>
+    route.fulfill({
+      json: catalogPage([
+        {
+          id: source.id,
+          name: source.name,
+          source_path: `fixture-${source.id}.cbl`,
+          source_repository: 'shared/cbls',
+          declared_issue_count: source.issueCount,
+          content_hash: `fixture-hash-${source.id}`,
+          revision_sha: `fixture-revision-${source.id}`,
+        },
+      ]),
+    }),
+  )
+  await page.route(`**/api/v1/issue-identity/cbl/${source.id}/adoption-preview`, (route) =>
+    route.fulfill({ json: previewBody(source.id, entries) }),
+  )
+}
+
+/** Open the Replace review for one named global CBL source. */
+async function openReplaceReview(
+  page: Page,
+  builder: Locator,
+  search: string,
+  sourceName: RegExp,
+): Promise<void> {
+  await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+  await page.getByLabel('Search global CBL sources').fill(search)
+  await page.getByRole('button', { name: 'Find CBLs' }).click()
+  await page.getByRole('button', { name: sourceName }).click()
+}
+
 /**
  * #4027: the replace review is reachable from the Reading List editor, shows
  * exact before/after IDs plus manual extras and graph impact, replaces only the
@@ -205,55 +244,8 @@ test.describe('CBL replacement review', () => {
         resolution_status: 'resolved_exact',
       },
     ]
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9001,
-            name: 'Replace Review Source',
-            source_path: `review-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 2,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-        ]),
-      }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9001/adoption-preview', (route) =>
-      route.fulfill({
-        json: {
-          source: {
-            source_list_id: 9001,
-            source_repository: 'shared/cbls',
-            source_path: `review-${suffix}.cbl`,
-            content_hash: 'review-hash',
-            revision_sha: 'review-revision',
-          },
-          total_positions: entries.length,
-          entries,
-          summary: {
-            reused_existing_count: 2,
-            missing_would_create_count: 0,
-            excluded_count: 0,
-            unresolved_count: 0,
-            awaiting_opt_in_count: 0,
-            final_adopted_count: 2,
-            final_adopted_order: [0, 1],
-            reused_existing_positions: [0, 1],
-            missing_would_create_positions: [],
-            excluded_positions: [],
-            unresolved_positions: [],
-            awaiting_opt_in_positions: [],
-          },
-        },
-      }),
-    )
-
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('Replace Review')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
-    await page.getByRole('button', { name: /Replace Review Source/ }).click()
+    await mockCblSource(page, { id: 9001, name: 'Replace Review Source', issueCount: 2 }, entries)
+    await openReplaceReview(page, builder, 'Replace Review', /Replace Review Source/)
 
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
