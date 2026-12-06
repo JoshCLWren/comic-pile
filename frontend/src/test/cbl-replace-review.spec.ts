@@ -130,7 +130,7 @@ function seedCblSource(id: number, name: string, entries: PreviewEntry[]): void 
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
   const rows = entries
     .map((entry, position) =>
-      `(${id}, ${position}, ${quote(entry.series_name)}, ${quote(entry.issue_number)}, NOW())`)
+      `(${entry.cbl_entry_id}, ${id}, ${position}, ${quote(entry.series_name)}, ${quote(entry.issue_number)}, NOW())`)
     .join(', ')
   execFileSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-c', `
     INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at)
@@ -145,7 +145,7 @@ function seedCblSource(id: number, name: string, entries: PreviewEntry[]): void 
     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, content_hash = EXCLUDED.content_hash,
       revision_sha = EXCLUDED.revision_sha, active = TRUE, updated_at = NOW();
     DELETE FROM cbl_source_entries WHERE list_id = ${id};
-    INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, created_at)
+    INSERT INTO cbl_source_entries (id, list_id, position, series_name, issue_number, created_at)
     VALUES ${rows};
   `], { stdio: ['ignore', 'ignore', 'inherit'] })
 }
@@ -156,7 +156,8 @@ async function mockCblSource(
   source: { id: number; name: string; issueCount: number },
   entries: PreviewEntry[],
 ): Promise<void> {
-  seedCblSource(source.id, source.name, entries)
+  const seeded = entries.map((entry) => ({ ...entry, cbl_entry_id: source.id * 10 + entry.cbl_entry_id }))
+  seedCblSource(source.id, source.name, seeded)
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({
       json: catalogPage([
@@ -173,7 +174,7 @@ async function mockCblSource(
     }),
   )
   await page.route(`**/api/v1/issue-identity/cbl/${source.id}/adoption-preview`, (route) =>
-    route.fulfill({ json: previewBody(source.id, entries) }),
+    route.fulfill({ json: previewBody(source.id, seeded) }),
   )
 }
 
