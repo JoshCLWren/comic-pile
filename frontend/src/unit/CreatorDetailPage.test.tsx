@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatorDetailPage from '../pages/CreatorDetailPage'
@@ -867,8 +867,9 @@ describe('CreatorDetailPage summary cover strip (#6329)', () => {
     renderAt('creator:7')
 
     const placeholder = screen.getByTestId('creator-cover-strip-placeholder')
+    expect(placeholder).toBeInTheDocument()
     expect(placeholder).toHaveAttribute('aria-label', 'No cover for Series 1 #1')
-    expect(screen.getByTestId('creator-cover-strip-cover')).toHaveLength(2)
+    expect(screen.getAllByTestId('creator-cover-strip-cover')).toHaveLength(2)
     expect(within(screen.getByTestId('creator-cover-strip')).getByRole('img', {
       name: 'Cover for Series 3 #3',
     })).toBeInTheDocument()

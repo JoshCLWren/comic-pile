@@ -200,6 +200,27 @@ describe('issue-specific cover and shared rating input', () => {
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute('aria-label', 'No cover for Hellboy #2')
   })
 
+  it('letterboxes the default cover image with contain so intrinsic ratios survive the frame', () => {
+    // jsdom cannot paint, so this asserts the shared default. The real pixel
+    // evidence lives in src/test/issue-6329-creator-cover-aspect-ratio.spec.ts.
+    render(
+      <ComicIssueCover
+        coverImageUrl="https://comicvine.gamespot.com/a/uploads/scale_small/tall.jpg"
+        threadTitle="Hellboy"
+        issueNumber="1"
+        variant="compact"
+        testId="default-fit-cover"
+        placeholderTestId="default-fit-placeholder"
+      />,
+    )
+    const cover = screen.getByTestId('default-fit-cover')
+    // A 2:3 frame with a definite width is what the strip used to stretch.
+    expect(cover).toHaveStyle({ aspectRatio: '2 / 3' })
+    const image = within(cover).getByRole('img', { name: 'Cover for Hellboy #1' })
+    expect(image).toHaveClass('object-contain')
+    expect(image).toHaveClass('h-full', 'w-full')
+  })
+
   it('treats the Roll featured cover as decorative while preserving accessible zoom controls', () => {
     const image = 'https://comicvine.gamespot.com/a/uploads/original/hellboy.jpg'
     const { container } = render(
