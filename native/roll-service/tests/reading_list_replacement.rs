@@ -39,6 +39,15 @@ struct Fixture {
 
 async fn setup() -> Fixture {
     let url = test_support::database_url().await;
+    eprintln!("TEST DB URL: {url}");
+    match tokio_postgres::connect(&url, tokio_postgres::NoTls).await {
+        Ok((client, connection)) => {
+            drop(client);
+            drop(connection);
+            eprintln!("DIRECT CONNECT OK");
+        }
+        Err(error) => eprintln!("DIRECT CONNECT ERR: {error:?}"),
+    }
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
