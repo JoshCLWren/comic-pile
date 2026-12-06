@@ -1,9 +1,15 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
 import { readingRecoveryLinks, type RecoveryContext } from '../utils/recoveryActions'
 import type { ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
+
+vi.mock('../components/Tooltip', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+vi.mock('../components/MarqueeTitle', () => ({ MarqueeTitle: ({ title }: { title: string }) => <span>{title}</span> }))
+vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({ default: () => null }))
+vi.mock('../components/QueueMapSeriesDialog', () => ({ default: () => null }))
+vi.mock('../components/PositionMenu', () => ({ default: () => <div data-testid="mock-position-menu" /> }))
 
 const blockedBoundary = {
   thread_id: 1,
