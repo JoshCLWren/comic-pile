@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #4026 DB-backed HTTP regressions for explicit-target CBL replacement.
 //!
 //! The shared fixture owns the disposable database, owned lists and resolved
