@@ -11,15 +11,32 @@ vi.mock('../pages/QueuePage/QueueNextIssueCard', () => ({ default: () => null })
 vi.mock('../components/QueueMapSeriesDialog', () => ({ default: () => null }))
 vi.mock('../components/PositionMenu', () => ({ default: () => <div data-testid="mock-position-menu" /> }))
 
-const blockedBoundary = {
-  thread_id: 1,
-  state: 'blocked',
-  summary: 'Blocked',
-  next: {
-    issue: { issue_id: 56, thread_id: 34, issue_number: '105', thread_title: 'Saga', label: 'Saga #105' },
-  },
-  blockers: [{ kind: 'strict_order', reason: 'Strict order in Julix: waiting on Other #2', waiting_on: [] }],
-} as unknown as ReadingBoundaryExplanation
+function blockedBoundary(): ReadingBoundaryExplanation {
+  return {
+    thread_id: 1,
+    state: 'blocked',
+    summary: 'Blocked',
+    next: {
+      issue: {
+        issue_id: 56,
+        thread_id: 34,
+        issue_number: '105',
+        thread_title: 'Saga',
+        label: 'Saga #105',
+        reading_lists: [],
+      },
+    },
+    blockers: [
+      {
+        kind: 'strict_order',
+        origin: 'reading_list',
+        reason: 'Strict order in Julix: waiting on Other #2',
+        waiting_on: [],
+        editor: { kind: 'reading_list', label: 'Julix', list_id: 12 },
+      },
+    ],
+  }
+}
 
 const baseContext: RecoveryContext = {
   listId: 12,
@@ -31,7 +48,7 @@ const baseContext: RecoveryContext = {
 function renderBlocked(links = readingRecoveryLinks(baseContext)) {
   return renderCard(createMockThread({ id: 1, is_blocked: true, blocking_reasons: ['blocked'] }), {
     isBlocked: true,
-    readingBoundary: blockedBoundary,
+    readingBoundary: blockedBoundary(),
     recoveryLinks: links,
   })
 }

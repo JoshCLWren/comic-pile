@@ -14,7 +14,13 @@ import { tagsApi } from '../services/api-tags'
 
 const navigateSpy = vi.fn()
 const routeParams = { id: '1' }
-const locationState: { search?: string; state?: { openEditModal?: boolean } } = {}
+
+interface LocationState {
+  search?: string
+  state?: { openEditModal?: boolean }
+}
+
+const locationState: LocationState = { state: undefined }
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
