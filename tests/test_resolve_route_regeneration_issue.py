@@ -45,6 +45,13 @@ def commit(sha: str, message: str = "chore") -> dict:
     return {"sha": sha, "commit": {"message": message}}
 
 
+def completed(
+    returncode: int, stdout: str = "", stderr: str = ""
+) -> subprocess.CompletedProcess[str]:
+    """Build a completed ``gh api`` process result."""
+    return subprocess.CompletedProcess(["gh", "api"], returncode, stdout, stderr)
+
+
 def test_references_ignore_cross_repo_and_duplicates() -> None:
     """Only same-repository, de-duplicated references count."""
     text = "Refs #12, also other/repo#99 and x#7, then #12 and #30"
@@ -120,6 +127,49 @@ def test_missing_referenced_issue_is_rejected() -> None:
 def test_no_issue_reference_returns_none() -> None:
     """No issue reference in recent commits means no valid issue to publish against."""
     assert resolver.resolve(REPO, fake_gh([commit("a1", "no refs")])) is None
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_gh_api_treats_missing_and_deleted_issues_as_absent(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    """Missing (404) and deleted (410) issues fail closed as absent, not selected."""
+    monkeypatch.setattr(
+        resolver.subprocess,
+        "run",
+        lambda *args, **kwargs: completed(1, stderr=f"gh: Not Found (HTTP {status})"),
+    )
+    assert resolver.gh_api("repos/owner/repo/issues/7") is None
+
+
+def test_gh_api_surfaces_other_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A non-absence API failure raises instead of silently resolving no issue."""
+    monkeypatch.setattr(
+        resolver.subprocess,
+        "run",
+        lambda *args, **kwargs: completed(1, stderr="gh: Server Error (HTTP 500)"),
+    )
+    with pytest.raises(RuntimeError, match="HTTP 500"):
+        resolver.gh_api("repos/owner/repo/issues/7")
+
+
+def test_gh_api_returns_issue_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A successful lookup returns the parsed issue payload."""
+    monkeypatch.setattr(
+        resolver.subprocess,
+        "run",
+        lambda *args, **kwargs: completed(0, stdout='{"number": 7, "state": "open"}'),
+    )
+    assert resolver.gh_api("repos/owner/repo/issues/7") == {"number": 7, "state": "open"}
+
+
+def test_main_requires_github_repository(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The CLI refuses to guess a repository and exits with a usage error."""
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    assert resolver.main([]) == 2
+    assert "GITHUB_REPOSITORY is required" in capsys.readouterr().err
 
 
 def test_main_reports_blocker_without_issue(
