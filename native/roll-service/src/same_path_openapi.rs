@@ -33,8 +33,6 @@ use utoipa::OpenApi;
     crate::undo_apply::undo_to_snapshot_documentation,
     crate::threads::get_thread_detail_documentation,
     crate::threads::get_bare_thread_detail_documentation,
-    crate::taste_discoveries::list_documentation,
-    crate::taste_discoveries::dismiss_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
     crate::catalog_series_mapping_preview::documentation,
@@ -130,18 +128,6 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     // utoipa's `schema_with` supplies the full `limit` schema but suppresses the
     // parameter-level description. Restore the Python `Query(description=...)`
     // text so the generated client contract matches the retired FastAPI route.
-    if let Some(item) = document.paths.paths.get_mut("/api/v1/taste/discoveries") {
-        if let Some(operation) = item.get.as_mut() {
-            for parameter in operation.parameters.iter_mut().flatten() {
-                if let utoipa::openapi::RefOr::T(parameter) = parameter {
-                    if parameter.name == "limit" {
-                        parameter.description = Some("Maximum discoveries to return.".to_string());
-                    }
-                }
-            }
-        }
-    }
-
     document
 }
 #[cfg(test)]
