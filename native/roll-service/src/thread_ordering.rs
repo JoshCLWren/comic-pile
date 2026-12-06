@@ -180,7 +180,7 @@ fn thread_not_found(thread_id: i32) -> ApiError {
 }
 
 /// FastAPI `int` path parameters reject non-integers (and invalid UTF-8) with 422.
-fn parse_thread_id(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
+pub(crate) fn parse_thread_id(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
     let Path(raw) = raw.map_err(|_| validation_failed())?;
     parse_int_text(&raw).ok_or_else(validation_failed)
 }
@@ -197,7 +197,7 @@ pub(crate) fn parse_int_text(raw: &str) -> Option<i32> {
     trimmed.parse().ok()
 }
 
-async fn require_owned_thread<C>(
+pub(crate) async fn require_owned_thread<C>(
     client: &C,
     user: AuthenticatedUser,
     thread_id: i32,
@@ -248,7 +248,7 @@ fn describe_origin(
 }
 
 /// Live blockers from the evaluated reading graph.
-async fn blocking_details(
+pub(crate) async fn blocking_details(
     state: &AppState,
     user: AuthenticatedUser,
     thread_ids: &[i32],
@@ -1028,43 +1028,6 @@ pub fn thread_reading_orders_v2_documentation() {}
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
 
-/// Documentation-only operation for the canonical v2 thread eligibility read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/eligibility",
-    tag = "dependencies",
-    operation_id = "thread_eligibility_v2",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn thread_eligibility_v2_documentation() {}
-
-/// Documentation-only operation for the canonical v2 batch eligibility explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads:explainEligibility",
-    tag = "dependencies",
-    operation_id = "threads_explain_eligibility_v2",
-    request_body = BatchBlockingExplanationRequest,
-    responses(
-        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn explain_eligibility_v2_documentation() {}
-
 /// Documentation-only operation for the single-thread blocking explanation.
 #[utoipa::path(
     post,
@@ -1187,8 +1150,6 @@ pub fn thread_reading_orders_documentation() {}
         description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
     ),
     paths(
-        thread_eligibility_v2_documentation,
-        explain_eligibility_v2_documentation,
         get_blocking_info_documentation,
         get_threads_blocking_info_documentation,
         connected_documentation,
