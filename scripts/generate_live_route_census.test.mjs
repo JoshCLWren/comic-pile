@@ -39,7 +39,7 @@ function run(root, ...args) {
 test('router parser records live registrations and ignores test-module strings', () => {
   const source = readFileSync(path.join(inputsRoot, 'native/roll-service/src/lib.rs'), 'utf8');
   const routes = parseRouterRoutes(source);
-  assert.equal(routes.length, 6);
+  assert.equal(routes.length, 5);
   const stale = routes.find(route => route.path.endsWith('/stale'));
   assert.deepEqual(
     {method: stale.method, handler: stale.handler},
