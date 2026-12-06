@@ -337,11 +337,7 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
 
     // Ownership is per-thread: unknown or foreign threads fail the whole batch
     // with the same not-found result the retired v1 action returned.
-    for ids in [
-        vec![a, 999_999],
-        vec![a, foreign],
-        vec![foreign],
-    ] {
+    for ids in [vec![a, 999_999], vec![a, foreign], vec![foreign]] {
         let (status, body) = send(
             &state,
             post(path, &token, &csrf, Some(json!({"thread_ids": ids}))),
@@ -350,11 +346,7 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
         assert_eq!(body["detail"], "One or more threads not found");
     }
-    let (status, body) = send(
-        &state,
-        post(path, &token2, &csrf2, Some(request)),
-    )
-    .await;
+    let (status, body) = send(&state, post(path, &token2, &csrf2, Some(request))).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
 
     for payload in [
