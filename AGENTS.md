@@ -30,20 +30,17 @@ Factory code, tests and skills live in Rotisserie. This repo keeps only `.rotiss
 `python3 scripts/agent_check.py` selects and runs the gates for the files you
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
-- Python: `ruff check .` and `ty check --error-on-warning` with **no path
-  arguments**, then `bash scripts/lint.sh`.
+- Python: `ruff check .` and `ty check --error-on-warning` with **no path arguments**, then `bash scripts/lint.sh`.
 - Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
 - Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
-- Tests: run only the files or cases covering the change. Do not run bare
-  `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
+- Tests: run only the files or cases covering the change. Do not run bare `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
 - Re-run after every later edit; a green run is stale as soon as sources change.
 
 Whole-repo Ruff/ty are required even though `scripts/lint.sh` skips them.
 
 ## Code contracts
 
-These are enforced by the listed check; read the failure message instead of
-duplicating the rule here.
+Enforced by the listed check; read the failure message, not this file.
 
 | Contract | Check |
 | --- | --- |
@@ -66,8 +63,7 @@ Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`, `docs/api/rout
 
 ## Backend judgment rules
 
-Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
-`native/roll-service`. Do not recreate `app/`, `comic_pile/` or `alembic/`.
+Native Rust only: axum + `tokio-postgres` / `deadpool-postgres` in `native/roll-service`. Do not recreate `app/`, `comic_pile/` or `alembic/`.
 
 - Handlers validate, authorize and delegate; domain modules own rules and transactions; SQL stays behind shared helpers in `native/roll-service/src/db.rs`.
 - Read PostgreSQL `int4` as `i32` (or `::bigint` in SQL); never `row.get::<i64>` on an `int4` column.
@@ -78,7 +74,7 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 - New or changed writers need a concurrent DB test against sibling writers.
 - Durable reading history is `ReadingSession`, never `Session`; see [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
-Do not require numeric per-route SQL budgets or `pg_stat_statements` proof; that program is canceled. Profile a demonstrated slow query and add a focused test.
+Do not require numeric per-route SQL budgets or `pg_stat_statements` proof (canceled). Profile a demonstrated slow query and add a focused test.
 
 ## Frontend judgment rules
 
