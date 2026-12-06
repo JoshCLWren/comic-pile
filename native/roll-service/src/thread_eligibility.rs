@@ -1,16 +1,16 @@
 //! Canonical v2 thread eligibility and blocking-explanation surface (#5976).
 
 use crate::thread_ordering::{
-    parse_batch_thread_ids, parse_thread_id, require_owned_thread,
-    blocking_details, BlockingExplanation, OrderedExplanations, BatchBlockingExplanationResponse,
+    blocking_details, parse_batch_thread_ids, parse_thread_id, require_owned_thread,
+    BatchBlockingExplanationResponse, BlockingExplanation, OrderedExplanations,
 };
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use axum::body::Bytes;
+use axum::extract::rejection::PathRejection;
 use axum::{
     extract::{Path, State},
     Json,
 };
-use axum::body::Bytes;
-use axum::extract::rejection::PathRejection;
 use std::sync::Arc;
 use utoipa::OpenApi;
 
@@ -134,4 +134,3 @@ impl utoipa::Modify for ThreadEligibilitySecurityAddon {
         }
     }
 }
-
