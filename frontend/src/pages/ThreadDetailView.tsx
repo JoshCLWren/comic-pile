@@ -3,6 +3,8 @@ import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
+import { RecoveryActionLinks } from '../components/RecoveryActionLinks'
+import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -575,6 +577,34 @@ export default function ThreadDetailView() {
               )
             }
           />
+          {(() => {
+            const boundary = boundaryQuery.data?.threads[thread.id]
+            if (!boundary || boundary.state !== 'blocked') return null
+            const recoveryIssue = boundary.next?.issue ?? boundary.blockers
+              ?.flatMap((blocker) => blocker.waiting_on ?? [])
+              .find((issue) => Number.isInteger(issue.issue_id) && issue.issue_id > 0)
+            if (!recoveryIssue || !Number.isInteger(recoveryIssue.issue_id) || recoveryIssue.issue_id <= 0) return null
+            const card = cardsByIssue.get(recoveryIssue.issue_id)
+            const links = readingRecoveryLinks({
+              threadId: recoveryIssue.thread_id,
+              issueId: recoveryIssue.issue_id,
+              authoredIssueNumber: recoveryIssue.issue_number,
+              mappingState: card?.mapping_state,
+              hasConfirmedIdentity: card?.has_confirmed_identity,
+              issueNumberAlias: card?.issue_number_alias,
+              providerIssueNumber: card?.provider_issue_number,
+              reasons: boundary.blockers?.map((blocker) => blocker.reason),
+              blockers: boundary.blockers?.flatMap((blocker) =>
+                (blocker.waiting_on ?? []).map((issue) => ({
+                  label: blocker.reason,
+                  threadId: issue.thread_id,
+                  issueId: issue.issue_id,
+                  listId: issue.reading_lists?.[0]?.list_id ?? null,
+                })),
+              ),
+            })
+            return <RecoveryActionLinks links={links} />
+          })()}
         </section>
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">

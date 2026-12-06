@@ -57,6 +57,7 @@ interface QueueThreadCardProps {
   onRemoveFromQueue?: () => void
   positionActionsAvailable?: boolean
   sortBy?: 'position' | 'alphabetical' | 'created'
+  recoveryLinks?: readonly RecoveryLink[]
 }
 
 type SeriesMetadata = NonNullable<ThreadListItem['series_metadata']>
@@ -123,6 +124,7 @@ export default function QueueThreadCard({
   onRemoveFromQueue,
   positionActionsAvailable = true,
   sortBy = 'position',
+  recoveryLinks = [],
 }: QueueThreadCardProps) {
   // `total_issues` is optional in the generated list item; absent and null
   // both mean the thread has no known issue total.
@@ -390,6 +392,7 @@ export default function QueueThreadCard({
                   </>
                 }
               />
+              <RecoveryActionLinks links={recoveryLinks} />
               {isBlocked && <p className="mt-1 text-[var(--theme-text-dim)]">Automatic Roll waits for prerequisites, but you can still read an exact issue manually.</p>}
             </div>
           )}
