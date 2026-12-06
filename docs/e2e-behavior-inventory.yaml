@@ -351,6 +351,15 @@ behaviors:
     status: covered
     specs: ["issue-3626-creator-issue-deep-link.spec.ts"]
 
+  - id: CREATOR-003
+    area: feature
+    behavior: "Creator summary cover artwork keeps its own proportions inside the fixed 2:3 cover frame at desktop, tablet and phone widths, and keeps that geometry when summary text wraps into long partial-metadata notices"
+    priority: P1
+    status: covered
+    specs: ["issue-6329-creator-cover-aspect-ratio.spec.ts"]
+    mobile: "The same three summary covers keep 2:3 geometry with no horizontal overflow at 390px."
+    evidence: "User-reported defect #6329 (Mark Chiarello creator detail covers stretched tall and narrow)."
+
   - id: RMODE-001
     area: feature
     behavior: "Reading-mode switching, quiz flow, and bootstrap restore behave per contract"
