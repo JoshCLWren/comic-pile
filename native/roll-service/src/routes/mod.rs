@@ -65,7 +65,6 @@ mod session_history;
 mod session_list;
 mod story_arc_groups;
 mod tags;
-mod taste_discoveries;
 mod thread_issues;
 mod thread_lifecycle;
 mod thread_ordering;
