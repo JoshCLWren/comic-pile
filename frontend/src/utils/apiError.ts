@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { isNonNullObject, isObject, hasProperty, isString } from './runtimeChecks'
+import { isNonNullObject, isObject, hasProperty, isString, type JsonRecord } from './runtimeChecks'
 
 export type ApiErrorPayload = { detail?: unknown }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
@@ -52,17 +52,24 @@ function readableDetail(value: unknown, depth = 0): string | null {
   return null
 }
 
+/** Structured `detail` payloads and plain-text details are both readable. */
+function detailValue(detail: unknown): string | JsonRecord | null {
+  if (isString(detail)) return detail
+  if (isObject(detail)) return detail
+  return null
+}
+
 /**
  * Raw `detail` value of an API error, for callers that need structured fields
  * (a conflict code, the existing row) instead of one rendered sentence.
  */
-export function getApiErrorDetailValue(error: unknown): unknown {
+export function getApiErrorDetailValue(error: unknown): string | JsonRecord | null {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
-    return error.response?.data?.detail
+    return detailValue(error.response?.data?.detail)
   }
   if (isNonNullObject(error) && hasProperty(error, 'response')) {
     // SAFETY: isNonNullObject and hasProperty(response) above guarantee the optional response read is safe.
-    return (error as ApiLikeError).response?.data?.detail
+    return detailValue((error as ApiLikeError).response?.data?.detail)
   }
   return null
 }
