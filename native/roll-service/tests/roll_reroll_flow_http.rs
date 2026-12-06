@@ -787,10 +787,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
                 Some(pending)
             }
             "roll-again" => {
-                let (status, body) = reader
-                    .send("POST", "/api/v2/roll/offer", Some(json!({})), &[])
-                    .await;
-                assert_eq!(status, StatusCode::OK, "roll-again: {body}");
+                let body = reader.offer(&[]).await;
                 Some(body["thread_id"].as_i64().unwrap() as i32)
             }
             "setCurrentIssue" => {
