@@ -987,24 +987,11 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-/**
- * Keep a committed replacement's Undo token for one exact owned list.
- * The token lives in the session QueryClient so the editor can restore the
- * Undo affordance after navigating back to that specific list.
- */
-export function cacheReplacementUndoSnapshot(
-  client: QueryClient,
-  snapshot: ReplacementUndoSnapshot,
-): void {
-  client.setQueryData(queryKeys.customCBLs.replacementUndo(snapshot.listId), snapshot)
-}
-
-/**
- * Drop a replacement Undo token once it is consumed, superseded by a later
- * edit, or rejected as stale. Never removes another list's token.
- */
-export function clearReplacementUndoSnapshot(client: QueryClient, listId: number): void {
-  client.removeQueries({ queryKey: queryKeys.customCBLs.replacementUndo(listId), exact: true })
+/** Cache (or clear with null) one exact list's replacement Undo token. */
+export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
+  const key = queryKeys.customCBLs.replacementUndo(listId)
+  if (snapshot) client.setQueryData(key, snapshot)
+  else client.removeQueries({ queryKey: key, exact: true })
 }
 
 /**
