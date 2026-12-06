@@ -543,8 +543,7 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
     }),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     invalidateIssueCards(client),
-    // Ambient scenes reuse canonical covers and credits, so a corrected or
-    // removed mapping must not leave stale art in the shared cache (#6267).
+    // Ambient scenes reuse canonical covers/credits, so mapping changes refresh them (#6267).
     client.invalidateQueries({ queryKey: queryKeys.creators.ambientShowcase() }),
   ])
 }
