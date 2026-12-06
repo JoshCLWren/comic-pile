@@ -25,9 +25,13 @@ describe('threadsApi collection plumbing (#5971)', () => {
     const api = createThreadsApi(client)
 
     await api.listCompleted('Saga', 'title', 'tok', 25)
+    await api.listCompleted()
 
     expect(client.get).toHaveBeenCalledWith('/v2/threads', {
       params: { collection: 'completed', search: 'Saga', sort: 'title', page_size: 25, page_token: 'tok' },
+    })
+    expect(client.get).toHaveBeenLastCalledWith('/v2/threads', {
+      params: { collection: 'completed' },
     })
   })
 
@@ -37,9 +41,13 @@ describe('threadsApi collection plumbing (#5971)', () => {
     const api = createThreadsApi(client)
 
     await api.listExcluded(undefined, 'created', null, 50)
+    await api.listExcluded('Saga', 'title', 'tok', 10)
 
     expect(client.get).toHaveBeenCalledWith('/v2/threads', {
       params: { collection: 'excluded', sort: 'created', page_size: 50 },
+    })
+    expect(client.get).toHaveBeenLastCalledWith('/v2/threads', {
+      params: { collection: 'excluded', search: 'Saga', sort: 'title', page_size: 10, page_token: 'tok' },
     })
   })
 
