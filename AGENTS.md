@@ -11,10 +11,7 @@ calls that no check can make.
 - **Never skip, disable, or weaken tests.** Fix the test or the code. Never
   bypass hooks (`--no-verify`) or suppress lints.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
-- **Do not create GitHub issues, sub-issues, or split work into new tickets**
-  without an explicit interactive owner instruction. Record out-of-scope
-  discoveries in the existing issue/PR handoff. A failing `main` check is not a
-  new issue.
+- **Do not create GitHub issues, sub-issues, or split work into new tickets** without an explicit interactive owner instruction. Record out-of-scope discoveries in the existing issue/PR handoff. A failing `main` check is not a new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
 - Open PRs ready for review; draft only when the user asks.
 
@@ -28,9 +25,7 @@ calls that no check can make.
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
 
-Factory code, tests and skills live in Rotisserie. This repository keeps only
-`.rotisserie/config.toml`, installed workflows and `.github/` state; never add
-factory scripts here. Local sessions get them from Rotisserie's overlay.
+Factory code, tests and skills live in Rotisserie. This repo keeps only `.rotisserie/config.toml`, installed workflows and `.github/` state; never add factory scripts here. Local sessions get them from Rotisserie's overlay.
 
 ## Verify before push
 
@@ -49,8 +44,7 @@ Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
 
 ## Code contracts
 
-These are enforced by the listed check; read the failure message instead of
-duplicating the rule here.
+Enforced by the listed check; read its failure message.
 
 | Contract | Check |
 | --- | --- |
@@ -63,13 +57,9 @@ duplicating the rule here.
 | Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
 | Agent-instruction size and duplication | `python3 scripts/check_agent_context.py` |
 
-Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
-`docs/api/route-fragments/vercel-rewrites.json`, and the generated block below)
-are bot-owned and regenerated post-merge. Do not hand-edit them.
+Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`, `docs/api/route-fragments/vercel-rewrites.json`, and the generated block below) are bot-owned and regenerated post-merge; do not hand-edit them.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger; a publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger; a publication delay never blocks an implementation PR.
 
 ## API version is not implementation language
 
@@ -98,8 +88,7 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 - Durable reading history is `ReadingSession`, never `Session`; see
   [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
-Do not require numeric per-route SQL budgets or `pg_stat_statements` proof; that
-program is canceled. Profile a demonstrated slow query and add a focused test.
+Do not require per-route SQL budgets or `pg_stat_statements` proof (canceled). Profile a demonstrated slow query and add a focused test.
 
 ## Frontend judgment rules
 
@@ -122,14 +111,9 @@ cd frontend && pnpm exec vitest run <file>
 cd frontend && pnpm exec playwright test <spec> --project=chromium
 ```
 
-Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
-is the required target; Firefox/WebKit are optional diagnostics. The regression
-lane is governed by the `e2e-chromium-regression` skill and
-`docs/e2e-behavior-inventory.yaml`.
+Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium is required; Firefox/WebKit are optional. Regression lane: `e2e-chromium-regression` skill and `docs/e2e-behavior-inventory.yaml`.
 
-DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
-production or a shared database. Migrations are append-only files under
-`native/migrate/migrations/`.
+DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at production or a shared database. Migrations are append-only under `native/migrate/migrations/`.
 
 ## Git and factory
 
