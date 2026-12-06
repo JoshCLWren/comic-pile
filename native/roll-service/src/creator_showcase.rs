@@ -144,7 +144,10 @@ async fn resolve_covers(
     );
     let ids: Vec<i64> = issue_ids.iter().copied().collect();
     let connection = checkout(state).await?;
-    let rows = connection.query(&sql, &[&user_id, &ids]).await.map_err(query_error)?;
+    let rows = connection
+        .query(&sql, &[&user_id, &ids])
+        .await
+        .map_err(query_error)?;
     Ok(rows
         .iter()
         .filter_map(|row| {
@@ -370,7 +373,11 @@ pub fn showcase_documentation() {}
 mod tests {
     use super::*;
 
-    fn candidate(id: i64, rating: f64, cover: &str) -> (CreatorCandidate, std::collections::HashMap<i64, String>) {
+    fn candidate(
+        id: i64,
+        rating: f64,
+        cover: &str,
+    ) -> (CreatorCandidate, std::collections::HashMap<i64, String>) {
         (
             CreatorCandidate {
                 key: format!("creator:{id}"),
@@ -413,7 +420,11 @@ mod tests {
         }
         // A repeated cover must not produce a second illustration.
         covers.insert(3, "https://cdn.test/a.jpg".to_string());
-        let scenes = build_scenes(candidates, vec![identity(1), identity(2), identity(3)], &covers);
+        let scenes = build_scenes(
+            candidates,
+            vec![identity(1), identity(2), identity(3)],
+            &covers,
+        );
         let illustrated: Vec<i64> = scenes
             .iter()
             .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
@@ -422,9 +433,7 @@ mod tests {
         assert!(scenes
             .iter()
             .all(|scene| scene.kind == ShowcaseSceneKind::Creator));
-        assert!(scenes
-            .iter()
-            .all(|scene| scene.issues[0].rating.is_some()));
+        assert!(scenes.iter().all(|scene| scene.issues[0].rating.is_some()));
     }
 
     #[test]
