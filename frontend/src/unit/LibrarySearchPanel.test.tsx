@@ -158,7 +158,7 @@ describe('LibrarySearchPanel (issue #5959)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Retry' }).at(-1)!)
 
     expect(await screen.findByRole('link', { name: 'Batman #1' })).toBeInTheDocument()
-    expect(screen.getByText(/Favourite/)).toBeInTheDocument()
+    expect(screen.getByText('Batman · Favourite')).toBeInTheDocument()
     expect(document.querySelector('img')).toBeNull()
 
     // deselect the active facet (toggle off) then close the panel
