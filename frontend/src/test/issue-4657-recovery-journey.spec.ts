@@ -72,9 +72,7 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
       json: {
         issue: syntheticRecoveryCard(fx, fx.issueIds[0]),
         thread: { thread_id: thread.id, status: 'active', issues_remaining: 2 },
-        read_event_created: false,
-        rating_event_created: false,
-        replayed: false,
+        read_event_created: false, rating_event_created: false, replayed: false,
       },
     })
   })
@@ -89,27 +87,17 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
 
   await page.route('**/api/v2/comicvine/search/series**', (route) => route.fulfill({
     json: {
-      query: RECOVERY_SERIES,
-      total_available: 1,
-      offset: 0,
-      limit: 20,
-      has_more: false,
-      next_offset: null,
+      query: RECOVERY_SERIES, total_available: 1, offset: 0, limit: 20,
+      has_more: false, next_offset: null,
       results: [{
-        comicvine_volume_id: 99001,
-        name: 'Synthetic Volume',
-        publisher: 'Synthetic Publisher',
-        start_year: 2020,
-        issue_count: 12,
-        site_detail_url: null,
-        image_url: null,
+        comicvine_volume_id: 99001, name: 'Synthetic Volume', publisher: 'Synthetic Publisher',
+        start_year: 2020, issue_count: 12, site_detail_url: null, image_url: null,
       }],
     },
   }))
   await page.route('**/api/v2/comicvine/series/99001/issues**', (route) => route.fulfill({
     json: {
-      comicvine_volume_id: 99001,
-      series_name: 'Synthetic Volume',
+      comicvine_volume_id: 99001, series_name: 'Synthetic Volume',
       issues: [
         { comicvine_issue_id: 880109, issue_number: '109', name: 'Synthetic Overall 109', image_url: null },
         { comicvine_issue_id: 880105, issue_number: '105', name: 'Synthetic Overall 105', image_url: null },
@@ -117,9 +105,7 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
     },
   }))
   await page.route(`**/api/v2/comicvine/issues/${fx.issueIds[0]}/identity`, (route) => route.fulfill({
-    json: fx.mappingState === 'confirmed'
-      ? confirmedIdentity(fx.issueIds[0], thread.id)
-      : unconfirmedIdentity(fx.issueIds[0], thread.id),
+    json: fx.mappingState === 'confirmed' ? confirmedIdentity(fx.issueIds[0], thread.id) : unconfirmedIdentity(fx.issueIds[0], thread.id),
   }))
   await page.route(`**/api/v2/comicvine/issues/${fx.issueIds[0]}/identity:confirm`, (route) => {
     fx.mappingState = 'confirmed'
@@ -156,20 +142,12 @@ test('#4657 journey: a safe sibling mapping preview is approved from Queue', asy
   let committedRows: string[] | null = null
   await page.route('**/api/v2/comicvine/search/series**', (route) => route.fulfill({
     json: {
-      query: 'Test Thread',
-      total_available: 1,
-      offset: 0,
-      limit: 20,
-      has_more: false,
-      next_offset: null,
+      query: 'Test Thread', total_available: 1, offset: 0, limit: 20,
+      has_more: false, next_offset: null,
       results: [{
-        comicvine_volume_id: 6566,
-        name: 'Synthetic Sibling Volume',
-        publisher: 'Synthetic Publisher',
-        start_year: 2019,
-        issue_count: 8,
-        site_detail_url: null,
-        image_url: null,
+        comicvine_volume_id: 6566, name: 'Synthetic Sibling Volume',
+        publisher: 'Synthetic Publisher', start_year: 2019, issue_count: 8,
+        site_detail_url: null, image_url: null,
       }],
     },
   }))
@@ -189,26 +167,12 @@ test('#4657 journey: a safe sibling mapping preview is approved from Queue', asy
           basis: 'queue_thread_bootstrap_exact_match',
         },
         provider_series: null,
-        counts: {
-          already_confirmed: 0,
-          safe_exact_match: 1,
-          needs_review_ambiguous: 0,
-          needs_review_conflict: 0,
-          unresolved: 0,
-          excluded_special: 0,
-        },
+        counts: { already_confirmed: 0, safe_exact_match: 1, needs_review_ambiguous: 0, needs_review_conflict: 0, unresolved: 0, excluded_special: 0 },
         rows: [{
-          row_id: `issue:${originIssueId}`,
-          issue_id: originIssueId,
-          issue_number: '1',
-          title: 'Test Thread 1 #1',
-          classification: 'safe_exact_match',
-          thread_id: 1,
-          thread_title: 'Test Thread 1',
-          current_mapping_status: null,
-          proposed_mapping: true,
-          default_selected: true,
-          reason: null,
+          row_id: `issue:${originIssueId}`, issue_id: originIssueId, issue_number: '1',
+          title: 'Test Thread 1 #1', classification: 'safe_exact_match', thread_id: 1,
+          thread_title: 'Test Thread 1', current_mapping_status: null, proposed_mapping: true,
+          default_selected: true, reason: null,
         }],
       },
     })
