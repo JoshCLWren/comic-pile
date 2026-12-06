@@ -423,7 +423,14 @@ export default function CustomCBLBuilder({
   const pageCount = Math.max(1, Math.ceil(matchedEntries.length / ENTRY_PAGE_SIZE))
   const currentPage = Math.min(entryPage, pageCount - 1)
   const visibleEntries = matchedEntries.slice(currentPage * ENTRY_PAGE_SIZE, (currentPage + 1) * ENTRY_PAGE_SIZE)
-  const issueCards = useIssueCards(visibleEntries.map(({ entry }) => entry.issue_id), { enabled: open })
+  // Only canonical owned issue ids may enter the shared card batch: a legacy
+  // placeholder or provider-only row must never request or render a card (#5905).
+  const issueCards = useIssueCards(
+    visibleEntries
+      .map(({ entry }) => entry.issue_id)
+      .filter((id): id is number => Number.isInteger(id) && id > 0),
+    { enabled: open },
+  )
   const cardsByIssue = indexIssueCards(issueCards.data)
   // A page change may replace the navigation surface when its next card batch
   // finishes loading. Restore focus after React commits the new DOM so keyboard
@@ -505,8 +512,14 @@ export default function CustomCBLBuilder({
     .sort((a, b) => a.series_name.localeCompare(b.series_name) || a.thread_id - b.thread_id)
 
   // Search results have exact owned issue ids. Batch their covers independently
-  // of the saved-entry page so no result triggers a per-row fetch.
-  const searchResultCards = useIssueCards(searchResults.map((candidate) => candidate.issue_id), { enabled: open })
+  // of the saved-entry page so no result triggers a per-row fetch. Rows without
+  // a canonical id are dropped before the batch so they cannot fabricate one.
+  const searchResultCards = useIssueCards(
+    searchResults
+      .map((candidate) => candidate.issue_id)
+      .filter((id): id is number => Number.isInteger(id) && id > 0),
+    { enabled: open },
+  )
   const searchResultCardsById = indexIssueCards(searchResultCards.data)
 
   // Series IDs are always shown so same-titled series stay distinct and identifiable.
