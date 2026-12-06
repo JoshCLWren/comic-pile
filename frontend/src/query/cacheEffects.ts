@@ -1017,16 +1017,6 @@ export async function invalidateSessionRecoveryCache(
 }
 
 /**
- * Invalidate the identity-inbox list cache after a mutation (confirm, reject,
- * defer, skip) so the inbox refetches the updated item set.
- */
-export async function invalidateIdentityInbox(
-  client: QueryClient,
-): Promise<void> {
-  await client.invalidateQueries({ queryKey: queryKeys.identityInbox.all })
-}
-
-/**
  * Invalidate duplicate-reconciliation detections after an apply or undo so the
  * detection list refetches against the canonical/alias state that just changed.
  */

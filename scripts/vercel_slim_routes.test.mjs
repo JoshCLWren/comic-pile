@@ -118,7 +118,7 @@ test('segment unifier proves disjointness and treats unknown shapes as overlappi
   assert.equal(routesMayOverlap(route('^/api/a/[^/]+$'), route('^/api/a/.+$')), true);
   assert.equal(routesMayOverlap(route('^/api/a$'), route('^/api/a/.+$')), false);
   assert.equal(routesMayOverlap(route('^/api/a/(?!b$)[^/]+$'), route('^/api/a/b$')), true);
-  assert.equal(parseSegments('^/api/v1/identity\\-inbox/[^/]+$').length, 5);
+  assert.equal(parseSegments('^/api/v1/duplicate\\-reconciliation/[^/]+$').length, 5);
   assert.equal(routesMayOverlap(route('^/api/a$', ['GET']), route('^/api/a$', ['POST'])), false);
 });
 
