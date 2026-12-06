@@ -118,21 +118,6 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         }
     }
 
-    // utoipa's `schema_with` supplies the full `limit` schema but suppresses the
-    // parameter-level description. Restore the Python `Query(description=...)`
-    // text so the generated client contract matches the retired FastAPI route.
-    if let Some(item) = document.paths.paths.get_mut("/api/v1/taste/discoveries") {
-        if let Some(operation) = item.get.as_mut() {
-            for parameter in operation.parameters.iter_mut().flatten() {
-                if let utoipa::openapi::RefOr::T(parameter) = parameter {
-                    if parameter.name == "limit" {
-                        parameter.description = Some("Maximum discoveries to return.".to_string());
-                    }
-                }
-            }
-        }
-    }
-
     document
 }
 #[cfg(test)]
@@ -456,12 +441,10 @@ mod tests {
         }
     }
 
-    /// Both browser-called taste-discovery operations (#4853) must keep their
-    /// wire contract in the native same-path document. Without the GET listing
-    /// here, retiring the shadowed Python handler would drop it from the
-    /// generated TypeScript client contract.
+    /// #6284 retired the dead Roll taste surface. Its v1 read/dismiss paths
+    /// must stay out of the published same-path contract, not merely undocumented.
     #[test]
-    fn same_path_contract_documents_both_taste_discovery_operations() {
+    fn same_path_contract_retires_taste_discovery_operations() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
 
