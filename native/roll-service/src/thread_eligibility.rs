@@ -1,7 +1,7 @@
 //! Canonical v2 thread eligibility and blocking-explanation surface (#5976).
 
 use crate::thread_ordering::{
-    parse_batch_thread_ids, parse_thread_id, require_owned_thread, validation_failed,
+    parse_batch_thread_ids, parse_thread_id, require_owned_thread,
     blocking_details, BlockingExplanation, OrderedExplanations, BatchBlockingExplanationResponse,
 };
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
