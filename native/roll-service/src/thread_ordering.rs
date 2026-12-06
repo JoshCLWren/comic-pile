@@ -365,24 +365,6 @@ async fn get_thread_blocking_info(
     Ok(Json(explanation))
 }
 
-/// Serve `GET /api/v2/threads/{thread_id}/eligibility`.
-pub async fn get_thread_eligibility_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<BlockingExplanation>, ApiError> {
-    let thread_id = parse_thread_id(thread_id)?;
-    {
-        let connection = db::checkout(&state).await?;
-        require_owned_thread(&**connection, user, thread_id).await?;
-    }
-    let mut details = blocking_details(&state, user, &[thread_id]).await?;
-    let (_, explanation) = details
-        .pop()
-        .ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
-    Ok(Json(explanation))
-}
-
 /// Coerce one JSON element the way pydantic's lax `int` does for plain values.
 pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
     match value {
@@ -406,7 +388,7 @@ pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
 }
 
 /// Parse and validate the batch body: 1..=500 integers, de-duplicated in order.
-fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
+pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
     let value: Value = serde_json::from_slice(body).map_err(|_| validation_failed())?;
     let items = value
         .get("thread_ids")
@@ -457,41 +439,6 @@ pub async fn get_threads_blocking_info(
         }
     }
     let details = blocking_details(&state, user, &thread_ids).await?;
-    Ok(Json(BatchBlockingExplanationResponse {
-        threads: OrderedExplanations(details),
-    }))
-}
-
-/// Serve `POST /api/v2/threads:explainEligibility`.
-pub async fn explain_eligibility_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: axum::body::Bytes,
-) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
-    let requested = parse_batch_thread_ids(&body)?;
-    let thread_ids: Vec<i32> = requested
-        .iter()
-        .filter_map(|id| i32::try_from(*id).ok())
-        .collect();
-    // Ownership is per-thread: keep only ids owned by this user, preserving
-    // request order. Missing/foreign ids are omitted rather than failing the
-    // whole batch.
-    let owned_ids: Vec<i32> = {
-        let connection = db::checkout(&state).await?;
-        let rows = connection
-            .query(
-                "SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2",
-                &[&thread_ids, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let owned: std::collections::HashSet<i32> = rows.iter().map(|row| row.get(0)).collect();
-        thread_ids
-            .into_iter()
-            .filter(|id| owned.contains(id))
-            .collect()
-    };
-    let details = blocking_details(&state, user, &owned_ids).await?;
     Ok(Json(BatchBlockingExplanationResponse {
         threads: OrderedExplanations(details),
     }))
