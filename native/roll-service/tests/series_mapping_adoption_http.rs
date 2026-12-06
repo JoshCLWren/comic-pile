@@ -460,7 +460,7 @@ async fn seed_fraction_thread(state: &Arc<AppState>, user_id: i32) -> i32 {
                                   queue_position_is_manual, created_at)
              VALUES ($1, $2, 0, 1, 'active', '[]'::json, false, false, false, NOW())
              RETURNING id",
-            &[&user_id, "Fraction Thread (2000)"],
+            &[&user_id, &"Fraction Test (2000)"],
         )
         .await
         .unwrap()
@@ -479,7 +479,7 @@ async fn seed_fraction_thread(state: &Arc<AppState>, user_id: i32) -> i32 {
         .execute(
             "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
              VALUES ($1, $2, $3, 'unread', NOW())",
-            &[&thread_id, "1/2", &100],
+            &[&thread_id, &"1/2", &100],
         )
         .await
         .unwrap();
