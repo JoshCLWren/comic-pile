@@ -274,6 +274,7 @@ interface FrameMeasurement {
   height: number
   objectFit: string
   sourceUrl: string
+  hasImage: boolean
   stripLeft: number
   stripRight: number
 }
@@ -288,16 +289,15 @@ async function measureStrip(page: Page): Promise<FrameMeasurement[]> {
     ).map((frame) => {
       const box = frame.getBoundingClientRect()
       const img = frame.querySelector('img')
+      const isImg = img instanceof HTMLImageElement
       return {
-        intrinsicRatio:
-          img instanceof HTMLImageElement && img.naturalHeight > 0
-            ? img.naturalWidth / img.naturalHeight
-            : 0,
+        intrinsicRatio: isImg && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0,
         frameRatio: box.width / box.height,
         width: box.width,
         height: box.height,
-        objectFit: img instanceof HTMLImageElement ? getComputedStyle(img).objectFit : '',
-        sourceUrl: img instanceof HTMLImageElement ? img.currentSrc || img.src : '',
+        objectFit: isImg ? getComputedStyle(img).objectFit : '',
+        sourceUrl: isImg ? img.currentSrc || img.src : '',
+        hasImage: isImg,
         stripLeft: stripBox.left,
         stripRight: stripBox.right,
       }
