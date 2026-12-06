@@ -63,13 +63,9 @@ duplicating the rule here.
 | Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
 | Agent-instruction size and duplication | `python3 scripts/check_agent_context.py` |
 
-Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
-`docs/api/route-fragments/vercel-rewrites.json`, and the generated block below)
-are bot-owned and regenerated post-merge. Do not hand-edit them.
+Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`, `docs/api/route-fragments/vercel-rewrites.json`, and the generated block below) are bot-owned and regenerated post-merge. Do not hand-edit them.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger; a publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger; a publication delay never blocks an implementation PR.
 
 ## API version is not implementation language
 
