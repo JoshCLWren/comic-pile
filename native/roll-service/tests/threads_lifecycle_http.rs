@@ -1405,6 +1405,42 @@ async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
 }
 
 // ---------------------------------------------------------------------------
+// retired v1 thread reads
+// ---------------------------------------------------------------------------
+
+/// #5972: the v1 thread detail/completed/excluded/stale reads are retired.
+/// Their canonical replacements are `GET /api/v2/threads/{thread_id}` and the
+/// `GET /api/v2/threads?collection=completed|excluded|stale` collection reads.
+/// Every legacy URL must terminate at the inner router's JSON 404.
+#[tokio::test]
+async fn retired_v1_thread_reads_return_json_404() {
+    let ctx = setup("lcreadretired").await;
+    let thread = seed_thread(&ctx, ctx.user_id, "Read Retired", "active", 1, 2).await;
+    for path in [
+        format!("/api/v1/threads/{thread}"),
+        "/api/v1/threads/completed/threads".to_string(),
+        "/api/v1/threads/excluded/threads".to_string(),
+        "/api/v1/threads/stale".to_string(),
+    ] {
+        let (status, response) = call(&ctx, "GET", &path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "GET {path}: {response:?}");
+        assert_eq!(response["detail"], "Not Found", "GET {path}");
+    }
+
+    // The detail tombstone must answer 404 before any auth extractor: the
+    // still-owned POST /api/v1/threads/{thread_id} action dispatcher would
+    // otherwise answer 401 for an anonymous request.
+    let anonymous = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/threads/{thread}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, response) = send(&ctx.state, anonymous).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{response:?}");
+    assert_eq!(response["detail"], "Not Found");
+}
+
+// ---------------------------------------------------------------------------
 // set-pending
 // ---------------------------------------------------------------------------
 

@@ -198,7 +198,7 @@ it('handles non-Error mutation failures and stale refetch failures', async () =>
 it('ignores late detail and stale responses after unmount', async () => {
   const wrapper = createWrapper()
   let resolveDetail!: (value: Thread) => void
-  let resolveStale!: (value: never[]) => void
+  let resolveStale!: (value: never) => void
   mockedThreadsApi.get.mockReturnValueOnce(new Promise((resolve) => { resolveDetail = resolve }))
   mockedThreadsApi.listStale.mockReturnValueOnce(new Promise((resolve) => { resolveStale = resolve }))
   const detail = renderHook(() => useThread(10), { wrapper })
@@ -208,7 +208,7 @@ it('ignores late detail and stale responses after unmount', async () => {
   await act(async () => {
     // SAFETY: the detail resolves after unmount, so the component already holds the id
     resolveDetail({ id: 10 } as Thread)
-    resolveStale([])
+    resolveStale({ threads: [], next_page_token: null } as never)
     await Promise.resolve()
   })
 })
@@ -276,5 +276,5 @@ it('ignores late stale-thread results after unmount', async () => {
   const pending = renderHook(() => useStaleThreads(14), { wrapper })
   pending.unmount()
   // SAFETY: the late resolution only needs the id the component already read
-  await act(async () => resolveStale([{ id: 14 }] as never))
+  await act(async () => resolveStale({ threads: [{ id: 14 }], next_page_token: null } as never))
 })
