@@ -5,6 +5,7 @@ import CreatorDetailPage from '../pages/CreatorDetailPage'
 import { useCreatorDetail } from '../hooks/useCreatorDetail'
 import type { CreatorDetailState } from '../hooks/useCreatorDetail'
 import { useCreatorSeriesIssues } from '../hooks/useCreatorSeriesIssues'
+import { useIssueCards } from '../hooks/useIssueCards'
 import type { CreatorIssueInsight } from '../services/api-creators'
 
 vi.mock('../hooks/useCreatorDetail', () => ({
@@ -15,8 +16,20 @@ vi.mock('../hooks/useCreatorSeriesIssues', () => ({
   useCreatorSeriesIssues: vi.fn(),
 }))
 
+// The real hook issues a network batch; the cover strip only needs the
+// projection it returns, so the batch is supplied directly here.
+vi.mock('../hooks/useIssueCards', () => {
+  const indexIssueCards = (cards: Array<{ issue_id: number }> | undefined) =>
+    new Map((cards ?? []).map((card) => [card.issue_id, card]))
+  return {
+    useIssueCards: vi.fn(),
+    indexIssueCards,
+  }
+})
+
 const mockedHook = vi.mocked(useCreatorDetail)
 const mockedSeriesIssues = vi.mocked(useCreatorSeriesIssues)
+const mockedIssueCards = vi.mocked(useIssueCards)
 
 function baseState(overrides: Partial<CreatorDetailState> = {}): CreatorDetailState {
   return {
