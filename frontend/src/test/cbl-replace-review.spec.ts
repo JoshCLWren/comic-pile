@@ -444,6 +444,7 @@ test.describe('CBL replacement review', () => {
     ])
 
     // Another save changes the list version while the review is open.
+    await openReplaceReview(page, builder, 'Stale', /Stale Source/)
     const headers = await authHeaders(page)
     const changeRequest = {
       name: `Stale List ${suffix}`,
@@ -472,7 +473,6 @@ test.describe('CBL replacement review', () => {
     })
     expect(changed.ok(), await changed.text()).toBeTruthy()
 
-    await openReplaceReview(page, builder, 'Stale', /Stale Source/)
     await page.getByTestId('confirm-replace').click()
 
     await expect(builder.getByRole('alert')).toContainText('changed after you reviewed it')
