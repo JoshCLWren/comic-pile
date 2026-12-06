@@ -3727,37 +3727,60 @@ fn resolve_canonical_for_entry_batched(
     Option<String>,
 ) {
     let Some(cvid) = comicvine_issue_id.map(str::trim).filter(|s| !s.is_empty()) else {
-        return (
+        return series_identity_fallback_batched(
+            None,
+            series_external_id,
+            issue_number,
+            fallback_index,
+            identity_index,
+        )
+        .unwrap_or((
             None,
             None,
             "ambiguous_no_comicvine_id".to_string(),
             false,
             None,
             None,
-        );
+        ));
     };
     let Some(&eid) = identity_index.cvid_identity_ids.get(cvid) else {
-        return (
+        return series_identity_fallback_batched(
+            Some(cvid),
+            series_external_id,
+            issue_number,
+            fallback_index,
+            identity_index,
+        )
+        .unwrap_or((
             None,
             None,
             "comicvine_identity_not_known".to_string(),
             false,
             None,
             None,
-        );
+        ));
     };
     let Some(issues) = identity_index
         .confirmed_owned_by_identity
         .get(&eid)
         .filter(|issues| !issues.is_empty())
     else {
-        return title_number_fallback_batched(
-            series_name,
-            issue_number,
+        return series_identity_fallback_batched(
+            Some(cvid),
             series_external_id,
+            issue_number,
             fallback_index,
             identity_index,
-        );
+        )
+        .unwrap_or_else(|| {
+            title_number_fallback_batched(
+                series_name,
+                issue_number,
+                series_external_id,
+                fallback_index,
+                identity_index,
+            )
+        });
     };
     if issues.len() == 1 {
         let issue = &issues[0];
