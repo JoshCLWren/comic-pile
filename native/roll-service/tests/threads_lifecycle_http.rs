@@ -2043,7 +2043,13 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
 #[tokio::test]
 async fn stale_rejects_invalid_parameters() {
     let ctx = setup("lcstalebad").await;
-    for query in ["days=abc", "page_size=0", "page_size=201"] {
+    for (query, expected) in [
+        // Typed query deserialization rejects a non-integer horizon at the
+        // extractor (400); the handler validates bounds as 422.
+        ("days=abc", StatusCode::BAD_REQUEST),
+        ("page_size=0", StatusCode::UNPROCESSABLE_ENTITY),
+        ("page_size=201", StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
         let (status, body) = call(
             &ctx,
             "GET",
@@ -2051,16 +2057,14 @@ async fn stale_rejects_invalid_parameters() {
             None,
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "{query}: {body:?}"
-        );
-        let detail = body["detail"].as_str().unwrap_or_default();
-        assert!(
-            !detail.is_empty(),
-            "{query}: expected validation detail, got {body:?}"
-        );
+        assert_eq!(status, expected, "{query}: {body:?}");
+        if expected == StatusCode::UNPROCESSABLE_ENTITY {
+            let detail = body["detail"].as_str().unwrap_or_default();
+            assert!(
+                !detail.is_empty(),
+                "{query}: expected validation detail, got {body:?}"
+            );
+        }
     }
     // The v2 stale collection shares the bounded-horizon contract, so an
     // out-of-range `days` cannot wrap into a zero or negative SQL interval.
