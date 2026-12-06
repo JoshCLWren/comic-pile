@@ -276,6 +276,14 @@ test.describe('CBL replacement review', () => {
     expect((await getReadingList(page, firstListId)).entries.map((entry) => entry.issue_id))
       .toEqual([sourceIssueId, firstIssueId])
     expect(replacementSnapshotCount(firstListId)).toBe(1)
+
+    // Undo restores only the targeted list and keeps the same editor selected.
+    await undoLastReplacement(page, builder)
+    expect((await getReadingList(page, firstListId)).entries.map((entry) => entry.issue_id))
+      .toEqual([firstIssueId])
+    expect((await getReadingList(page, secondListId)).entries.map((entry) => entry.issue_id))
+      .toEqual([secondIssueId])
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(firstListId))
   })
 
   test('requires explicit opt-out before dropping saved manual extras and keeps history on Undo', async ({
