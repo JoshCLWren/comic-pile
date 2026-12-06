@@ -7,10 +7,11 @@
 //! * `POST /api/v2/threads:explainEligibility`
 //!
 //! The singleton read is owner-scoped: an unknown or foreign thread is a 404,
-//! matching the retired v1 action. The batch action is also owner-scoped, but
-//! per-thread: it keeps only threads this reader owns, de-duplicates ids in
-//! request order, and preserves that order in the response. Cycle handling is
-//! inherited from the canonical blocker projection used by both operations.
+//! matching the retired v1 action. The batch action keeps that owner-scoped
+//! not-found contract: an unknown or foreign thread fails the whole batch with
+//! the same not-found result, de-duplicates ids in request order, and preserves
+//! that order in the response. Cycle handling is inherited from the canonical
+//! blocker projection used by both operations.
 
 #![forbid(unsafe_code)]
 
@@ -28,7 +29,6 @@ use axum::{
     extract::{rejection::PathRejection, Path, State},
     Json,
 };
-use std::collections::HashSet;
 use std::sync::Arc;
 
 /// Serve `GET /api/v2/threads/{thread_id}/eligibility`.
@@ -60,25 +60,27 @@ pub async fn explain_eligibility_v2(
         .iter()
         .filter_map(|id| i32::try_from(*id).ok())
         .collect();
-    // Ownership is per-thread: keep only ids owned by this user, preserving
-    // request order. Missing/foreign ids are omitted rather than failing the
-    // whole batch.
-    let owned_ids: Vec<i32> = {
+    let not_found = || ApiError::NotFound("One or more threads not found".to_string());
+    if thread_ids.len() != requested.len() {
+        // Ids outside the integer column range cannot name a stored thread, so
+        // they fail the batch exactly like any other unresolvable thread.
+        return Err(not_found());
+    }
+    {
         let connection = db::checkout(&state).await?;
-        let rows = connection
-            .query(
-                "SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2",
+        let owned: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM threads WHERE id = ANY($1) AND user_id = $2",
                 &[&thread_ids, &user.id()],
             )
             .await
-            .map_err(db::query_error)?;
-        let owned: HashSet<i32> = rows.iter().map(|row| row.get(0)).collect();
-        thread_ids
-            .into_iter()
-            .filter(|id| owned.contains(id))
-            .collect()
-    };
-    let details = blocking_details(&state, user, &owned_ids).await?;
+            .map_err(db::query_error)?
+            .get(0);
+        if owned != thread_ids.len() as i64 {
+            return Err(not_found());
+        }
+    }
+    let details = blocking_details(&state, user, &thread_ids).await?;
     Ok(Json(BatchBlockingExplanationResponse {
         threads: OrderedExplanations(details),
     }))

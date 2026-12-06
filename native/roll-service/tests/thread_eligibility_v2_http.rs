@@ -296,7 +296,7 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     let foreign = thread(&conn, user2, "Foreign").await;
 
     let path = "/api/v2/threads:explainEligibility";
-    let request = json!({"thread_ids": [b, a, b, foreign, 999_999]});
+    let request = json!({"thread_ids": [b, a, b]});
     let response = router(state.clone())
         .oneshot(post(path, &token, &csrf, Some(request.clone())))
         .await
@@ -308,8 +308,6 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     let threads = body["threads"].as_object().unwrap();
     assert!(threads.contains_key(&b.to_string()));
     assert!(threads.contains_key(&a.to_string()));
-    assert!(!threads.contains_key(&foreign.to_string()));
-    assert!(!threads.contains_key("999999"));
     assert_eq!(threads.len(), 2, "{text}");
     // `serde_json::Value` sorts object keys, so assert the serialized order on
     // the wire instead: request order is `[b, a, b, ...]`.
@@ -336,6 +334,28 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["threads"][healthy.to_string()]["is_blocked"], false);
+
+    // Ownership is per-thread: unknown or foreign threads fail the whole batch
+    // with the same not-found result the retired v1 action returned.
+    for ids in [
+        vec![a, 999_999],
+        vec![a, foreign],
+        vec![foreign],
+    ] {
+        let (status, body) = send(
+            &state,
+            post(path, &token, &csrf, Some(json!({"thread_ids": ids}))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+        assert_eq!(body["detail"], "One or more threads not found");
+    }
+    let (status, body) = send(
+        &state,
+        post(path, &token2, &csrf2, Some(request)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
 
     for payload in [
         json!({"thread_ids": []}),
