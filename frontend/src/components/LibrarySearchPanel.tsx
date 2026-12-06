@@ -194,20 +194,31 @@ export default function LibrarySearchPanel({
                   {group.values.map((value) => {
                     const param = facetParam(group.kind)
                     const selected = param ? isSelected(selection[param], value.value) : false
+                    const label = (
+                      <>
+                        {value.name} <span className="opacity-70">({value.count})</span>
+                      </>
+                    )
                     return (
                       <li key={`${value.kind}:${value.value}`}>
-                        <button
-                          type="button"
-                          onClick={() => toggle(group.kind, value.value)}
-                          aria-pressed={selected}
-                          className={`min-h-10 px-3 rounded-full border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
-                            selected
-                              ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)]'
-                              : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
-                          }`}
-                        >
-                          {value.name} <span className="opacity-70">({value.count})</span>
-                        </button>
+                        {param ? (
+                          <button
+                            type="button"
+                            onClick={() => toggle(param, value.value)}
+                            aria-pressed={selected}
+                            className={`min-h-10 px-3 rounded-full border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
+                              selected
+                                ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)]'
+                                : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ) : (
+                          <span className="inline-flex min-h-10 items-center rounded-full border border-[var(--theme-border)] px-3 text-sm font-semibold text-[var(--theme-text-muted)]">
+                            {label}
+                          </span>
+                        )}
                       </li>
                     )
                   })}

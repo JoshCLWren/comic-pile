@@ -113,4 +113,103 @@ describe('LibrarySearchPanel (issue #5959)', () => {
       expect(screen.getByTestId('library-search-input')).toHaveValue(''),
     )
   })
+
+  it('retries a failed facet load and combines several values of one facet', async () => {
+    api.facets.mockRejectedValueOnce(new Error('offline'))
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+    expect(await screen.findByText(/Could not load filters/)).toBeInTheDocument()
+
+    api.facets.mockResolvedValueOnce({
+      groups: [
+        {
+          kind: 'character',
+          values: [
+            { kind: 'character', value: '11', name: 'Batman', count: 2 },
+            { kind: 'character', value: '12', name: 'Robin', count: 1 },
+          ],
+        },
+        { kind: 'team', values: [] },
+      ],
+      query: null,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: /Batman/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Robin/ }))
+    await waitFor(() =>
+      expect(api.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ character: '11,12' }),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Batman/ }))
+    await waitFor(() =>
+      expect(api.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ character: '12' }),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await waitFor(() =>
+      expect(api.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ scope: 'library', character: '12' }),
+      ),
+    )
+  })
+
+  it('surfaces a failed search, retries it, and renders tag-only hits without a cover', async () => {
+    api.search.mockRejectedValueOnce(new Error('offline'))
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+    fireEvent.change(screen.getByTestId('library-search-input'), {
+      target: { value: 'Batman' },
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    })
+    expect(await screen.findByText(/Search failed/)).toBeInTheDocument()
+
+    api.search.mockResolvedValueOnce({
+      items: [
+        {
+          issue_id: 12,
+          thread_id: 22,
+          thread_title: 'Batman',
+          issue_number: '2',
+          status: 'unread',
+          position: 2,
+          image_url: null,
+          effective_tags: [{ id: 4, name: 'Favourite', scope: 'private' }],
+          facets: [],
+        },
+      ],
+      next_page_token: null,
+      scope: 'queue',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('link', { name: 'Batman #2' })).toBeInTheDocument()
+    expect(screen.getByText(/· Favourite/)).toBeInTheDocument()
+    expect(document.querySelector('img')).toBeNull()
+  })
+
+  it('keeps an unknown server facet kind visible but read-only', async () => {
+    api.facets.mockResolvedValueOnce({
+      groups: [
+        {
+          kind: 'publisher',
+          values: [{ kind: 'publisher', value: '9', name: 'DC', count: 3 }],
+        },
+        { kind: 'team', values: [] },
+      ],
+      query: 'DC',
+    })
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+
+    expect(await screen.findByRole('heading', { name: 'publisher' })).toBeInTheDocument()
+    expect(screen.getByText('DC')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /DC/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/No teams in your library yet/)).toBeInTheDocument()
+  })
 })
