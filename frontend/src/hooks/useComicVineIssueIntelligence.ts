@@ -22,6 +22,11 @@ export function useComicVineIssueIntelligence(
     queryKey: issueId ? (includeRelated ? [...queryKeys.comicVine.issueIntelligence(issueId), 'related', options?.identity ?? null] : queryKeys.comicVine.issueIntelligence(issueId)) : [],
     queryFn: () => includeRelated ? comicVineApi.getIssueIntelligence(issueId!, true) : comicVineApi.getIssueIntelligence(issueId!),
     enabled,
+    // Related discovery is an opt-in read with its own 60s budget. The shared
+    // outage-aware retry policy would multiply one genuine failure into minutes
+    // of silent spinner; the Rate workspace provides an explicit Retry action
+    // that surfaces a truthful error instead (#6194).
+    ...(includeRelated ? { retry: false } : {}),
   })
 
   // Expose an awaitable refetch and its latest value so the exact-issue
