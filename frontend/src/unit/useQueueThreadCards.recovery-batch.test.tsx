@@ -85,6 +85,7 @@ function renderQueue() {
 describe('Queue recovery links batch their cards (#6158)', () => {
   beforeEach(() => {
     mockedUseReadingBoundaries.mockReset()
+    // SAFETY: this harness reads only data, isPending, isError and refetch
     mockedUseReadingBoundaries.mockReturnValue({
       data: {
         evaluator: 'enabled',
@@ -96,10 +97,10 @@ describe('Queue recovery links batch their cards (#6158)', () => {
       isPending: false,
       isError: false,
       refetch: vi.fn(),
-      // SAFETY: this harness reads only data, isPending, isError and refetch
     } as never)
-    mockedFetchCards.mockReset().mockResolvedValue([
-      // SAFETY: partial card payloads carry only the fields the derivation reads
+    mockedFetchCards.mockReset()
+    // SAFETY: partial card payloads carry only the fields the derivation reads
+    mockedFetchCards.mockResolvedValue([
       { issue_id: 56, mapping_state: 'unmapped', has_confirmed_identity: false, issue_number: '56', status: 'unread' },
       { issue_id: 90, mapping_state: 'confirmed', has_confirmed_identity: true, issue_number: '90', status: 'unread' },
     ] as never)
