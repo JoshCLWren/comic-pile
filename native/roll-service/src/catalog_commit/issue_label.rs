@@ -6,7 +6,7 @@
 //! `catalog_commit.rs` so the oversized commit file does not grow.
 
 use crate::comicvine_matching::{
-    compare_issue_labels, normalize_issue_label as cm_normalize_issue_label, LabelMatch,
+    normalize_issue_label as cm_normalize_issue_label,
 };
 
 /// Canonical comparison key for an issue label. Empty means the label is

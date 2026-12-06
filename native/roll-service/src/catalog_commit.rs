@@ -7,7 +7,7 @@ mod issue_label;
 mod volume_identity;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
-use issue_label::{label_key, labels_match, is_ambiguous_issue, is_special_issue};
+use issue_label::{label_key, is_ambiguous_issue, is_special_issue};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
