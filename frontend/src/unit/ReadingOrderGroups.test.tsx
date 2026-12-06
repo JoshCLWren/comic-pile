@@ -198,6 +198,34 @@ describe('ReadingOrderGroups', () => {
     expect(mockedFetchAndPublishRollBootstrap).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps non-canonical and crossover references out of the pending roll switch', async () => {
+    mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })
+    mockedUseRollBootstrap.mockReturnValue({
+      data: {
+        ...bootstrapWithRecovery,
+        roll_recovery: {
+          ...recovery,
+          readable_prerequisites: [
+            { node_type: 'issue', node_id: 0, label: 'Unresolved issue #0' },
+            { node_type: 'crossover', node_id: 40, label: 'Event chapter' },
+          ],
+        },
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      failureCount: 0,
+      isRetrying: false,
+      refetch: vi.fn(),
+    })
+
+    renderGroups(17)
+
+    expect(screen.queryByRole('button', { name: /Unresolved issue|Event chapter/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('issue-card-trigger-0')).not.toBeInTheDocument()
+    expect(mockedSwitchPrerequisite).not.toHaveBeenCalled()
+  })
+
   it('reports a successful switch separately when refreshing guidance fails', async () => {
     const user = userEvent.setup()
     mockedUseDependencyGroups.mockReturnValue({ groups: [], isLoading: false, error: null })

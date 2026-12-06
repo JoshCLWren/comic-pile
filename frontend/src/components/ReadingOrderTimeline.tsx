@@ -89,16 +89,20 @@ export default function ReadingOrderTimeline({ thread, dependencies }: Props) {
 function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard }) {
   const statusMeta = STATUS_STYLES[gate.status]
   const prerequisiteCount = gate.prerequisiteLabels.length
+  const canonicalIssueId = Number.isInteger(gate.targetIssueId) && gate.targetIssueId > 0
+    ? gate.targetIssueId
+    : null
   return (
     <div className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/40 p-3 text-sm text-[var(--theme-text-primary)] shadow-inner">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          {card && Number.isInteger(gate.targetIssueId) && gate.targetIssueId > 0 ? (
+          {canonicalIssueId != null ? (
             <CompactIssueCardTrigger
-              issueId={gate.targetIssueId}
+              issueId={canonicalIssueId}
               card={card}
-              threadTitle={card.thread_title}
-              issueNumber={card.issue_number}
+              threadTitle={card?.thread_title ?? gate.targetLabel}
+              issueNumber={card?.issue_number ?? gate.issueNumberText ?? String(canonicalIssueId)}
+              actionLabel="Read directly"
             />
           ) : (
             <>
