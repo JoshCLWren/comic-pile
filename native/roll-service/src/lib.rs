@@ -536,12 +536,9 @@ async fn bound_request(
     // intelligence read. The frontend allows 60 s (COMICVINE_RELATED_TIMEOUT_MS)
     // so the server must too, otherwise a genuine slow query becomes a 503
     // before the client can receive the response (#6194, #6332).
-    let path = request.uri().path();
-    let query = request.uri().query();
-    eprintln!("DEBUG: path={:?}, query={:?}", path, query);
-    if path.starts_with("/api/v2/issues/")
-        && path.ends_with("/comicvine")
-        && query.is_some_and(|q| q.contains("include_related=true"))
+    if request.uri().path().starts_with("/api/v2/issues/")
+        && request.uri().path().ends_with("/comicvine")
+        && request.uri().query().is_some_and(|q| q.contains("include_related=true"))
     {
         timeout = Duration::from_secs(60);
     }
