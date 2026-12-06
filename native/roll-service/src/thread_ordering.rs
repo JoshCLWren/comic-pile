@@ -657,10 +657,10 @@ pub async fn thread_connections(
             .map_err(db::query_error)?,
     );
     if blocking.is_empty() && blocked_by.is_empty() {
-        return Ok(Json(ThreadConnectedResponse {
+        return Ok(ThreadConnectedResponse {
             thread_id,
             connected_threads: Vec::new(),
-        }));
+        });
     }
 
     let mut issue_ids: BTreeSet<i32> = BTreeSet::new();
@@ -823,10 +823,10 @@ pub async fn thread_connections(
             is_circular: circular_threads.contains(&entry.thread_id),
         })
         .collect();
-    Ok(Json(ThreadConnectedResponse {
+    Ok(ThreadConnectedResponse {
         thread_id,
         connected_threads,
-    }))
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -974,62 +974,10 @@ pub fn thread_reading_orders_v2_documentation() {}
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
 
-/// Documentation-only operation for the single-thread blocking explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}:getBlockingInfo",
-    tag = "dependencies",
-    operation_id = "thread_ordering_get_blocking_info",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_blocking_info_documentation() {}
-
-/// Documentation-only operation for the batch blocking explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads:getBlockingInfo",
-    tag = "dependencies",
-    operation_id = "thread_ordering_get_threads_blocking_info",
-    request_body = BatchBlockingExplanationRequest,
-    responses(
-        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "One or more threads not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_threads_blocking_info_documentation() {}
-
-/// Documentation-only operation for connected threads.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/connected",
-    tag = "dependencies",
-    operation_id = "thread_ordering_connected_threads",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Threads connected through dependencies", body = ThreadConnectedResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn connected_documentation() {}
+// #5979: the blocking-info, batch blocking and v1 connected documentation
+// operations were removed with their routes. Their wire shapes stay published
+// by the canonical v2 eligibility/connections operations and their schemas stay
+// in `components` below for generated client types.
 
 /// Documentation-only operation for the dependency order check.
 #[utoipa::path(
@@ -1096,9 +1044,6 @@ pub fn thread_reading_orders_documentation() {}
         description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
     ),
     paths(
-        get_blocking_info_documentation,
-        get_threads_blocking_info_documentation,
-        connected_documentation,
         dependency_order_check_documentation,
         validate_order_documentation,
         thread_reading_orders_documentation
@@ -1233,14 +1178,20 @@ mod tests {
     fn contract_documents_every_operation_and_stays_current() {
         let document = serde_json::to_value(thread_ordering_openapi()).unwrap();
         for path in [
-            "/api/v1/threads/{thread_id}:getBlockingInfo",
-            "/api/v1/threads:getBlockingInfo",
-            "/api/v1/threads/{thread_id}/connected",
             "/api/v1/threads/{thread_id}/dependency-order-check",
             "/api/v1/threads/{thread_id}/issues:validateOrder",
             "/api/v1/threads/{thread_id}/reading-orders",
         ] {
             assert!(document["paths"].get(path).is_some(), "{path}");
+        }
+        // #5979: retired transports must not survive in the published same-path
+        // contract; the v2 eligibility/connections operations own those shapes.
+        for path in [
+            "/api/v1/threads/{thread_id}:getBlockingInfo",
+            "/api/v1/threads:getBlockingInfo",
+            "/api/v1/threads/{thread_id}/connected",
+        ] {
+            assert!(document["paths"].get(path).is_none(), "{path}");
         }
         let expected = include_str!("../../contracts/thread-ordering-v1.openapi.json");
         let generated = thread_ordering_openapi().to_pretty_json().unwrap();
