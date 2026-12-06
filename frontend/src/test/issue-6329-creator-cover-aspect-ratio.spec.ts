@@ -501,7 +501,7 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     await openCreatorPage(page)
     await waitForCoverSettled(page, 3)
 
-    await expect(page.getByRole('note').first()).toBeVisible()
+    await expect(page.getByRole('note')).toHaveCount(0)
     const shortText = await measureSummaryHeight(page)
     await expectContainedStrip(page)
     await page.screenshot({
