@@ -3,7 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
-import type { CustomCBL, CustomCBLListItem } from '../services/api-custom-cbl'
+import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -985,6 +985,26 @@ export async function applyUpdatedCustomCBL(
     exact: true,
   })
   await invalidateReadingEligibility(client)
+}
+
+/**
+ * Keep a committed replacement's Undo token for one exact owned list.
+ * The token lives in the session QueryClient so the editor can restore the
+ * Undo affordance after navigating back to that specific list.
+ */
+export function cacheReplacementUndoSnapshot(
+  client: QueryClient,
+  snapshot: ReplacementUndoSnapshot,
+): void {
+  client.setQueryData(queryKeys.customCBLs.replacementUndo(snapshot.listId), snapshot)
+}
+
+/**
+ * Drop a replacement Undo token once it is consumed, superseded by a later
+ * edit, or rejected as stale. Never removes another list's token.
+ */
+export function clearReplacementUndoSnapshot(client: QueryClient, listId: number): void {
+  client.removeQueries({ queryKey: queryKeys.customCBLs.replacementUndo(listId), exact: true })
 }
 
 /**
