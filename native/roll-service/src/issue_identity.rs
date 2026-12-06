@@ -19,6 +19,7 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
+use crate::issue_identity_series_match::{normalize_series_external_id, series_titles_match};
 use crate::{
     auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
 };
@@ -2301,51 +2302,6 @@ fn normalize_title_number(value: &str) -> String {
         .to_lowercase()
 }
 
-/// Split an already-normalized series title into its base name and a trailing
-/// four-digit volume year (`nova (2007)` -> `("nova", Some("2007"))`).
-fn split_trailing_year(value: &str) -> (&str, Option<&str>) {
-    let trimmed = value.trim_end();
-    if let Some(open) = trimmed.rfind('(') {
-        if trimmed.ends_with(')') {
-            let inner = &trimmed[open + 1..trimmed.len() - 1];
-            if inner.len() == 4 && inner.chars().all(|c| c.is_ascii_digit()) {
-                return (trimmed[..open].trim_end(), Some(inner));
-            }
-        }
-    }
-    (trimmed, None)
-}
-
-/// Compare normalized series titles, tolerating a volume year on only one
-/// side. Two different explicit years stay distinct so `X-Men (1991)` never
-/// matches `X-Men (2004)`.
-fn series_titles_match(left: &str, right: &str) -> bool {
-    if left == right {
-        return true;
-    }
-    let (left_base, left_year) = split_trailing_year(left);
-    let (right_base, right_year) = split_trailing_year(right);
-    if left_base != right_base {
-        return false;
-    }
-    match (left_year, right_year) {
-        (Some(left), Some(right)) => left == right,
-        _ => true,
-    }
-}
-
-/// Comic Vine series identities appear both bare (`26316`) and prefixed
-/// (`4050-26316`) depending on whether they came from an import or a CBL file.
-fn normalize_series_external_id(value: &str) -> String {
-    let trimmed = value.trim();
-    let numeric = trimmed.rsplit('-').next().unwrap_or(trimmed);
-    if !numeric.is_empty() && numeric.chars().all(|c| c.is_ascii_digit()) {
-        numeric.to_owned()
-    } else {
-        trimmed.to_lowercase()
-    }
-}
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
@@ -2903,19 +2859,6 @@ async fn do_cbl_adoption_commit(
                 CommitErr::Unexpected(e.to_string())
             }
         })?;
-    // A series-identity match is read-only preview evidence: the exact issue
-    // identity is not confirmed yet. Treat it as unresolved for the commit so
-    // materialization reuses the thread's issue by number and confirms the
-    // ComicVine mapping; a resolved id would skip that step and leave the next
-    // entry sharing the identity unable to reuse it (#6336).
-    for entry in &mut report_entries {
-        if entry.get("resolution_status").and_then(JsonValue::as_str)
-            == Some("resolved_via_comicvine_series_identity")
-        {
-            entry.insert("resolved_issue_id".into(), JsonValue::Null);
-            entry.insert("canonical_issue_id".into(), JsonValue::Null);
-        }
-    }
     let planned = calculate_adoption_plan_entries(&report_entries, &series_bool, &entry_bool); // series_overrides handled in merge below
 
     // A deleted Reading List leaves recovery provenance on its Plan. Reusing
