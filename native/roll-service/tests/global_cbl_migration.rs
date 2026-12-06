@@ -59,35 +59,27 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         r#"
         INSERT INTO public.users (id, username, email, password_hash, created_at)
         VALUES (9101, 'u9101', 'u9101@example.com', 'hash', NOW()),
-               (9102, 'u9102', 'u9102@example.com', 'hash', NOW())
-        ON CONFLICT DO NOTHING;
+               (9102, 'u9102', 'u9102@example.com', 'hash', NOW());
         INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
-        VALUES (9100, 9101, 'T', 'Comic', 0, 1, 'active', NOW(), 1)
-        ON CONFLICT DO NOTHING;
+        VALUES (9100, 9101, 'T', 'Comic', 0, 1, 'active', NOW(), 1);
         INSERT INTO public.issues (id, thread_id, issue_number, position, status, read_at, created_at)
-        VALUES (9100, 9100, '1', 1, 'unread', NULL, NOW())
-        ON CONFLICT DO NOTHING;
+        VALUES (9100, 9100, '1', 1, 'unread', NULL, NOW());
         INSERT INTO public.cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
-        VALUES (910, 'JoshCLWren/CBL-ReadingLists', 'rev', NOW(), NOW(), NOW())
-        ON CONFLICT DO NOTHING;
+        VALUES (910, 'JoshCLWren/CBL-ReadingLists', 'rev', NOW(), NOW(), NOW());
         INSERT INTO public.cbl_source_lists
           (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
-        VALUES (910, 910, 'X.cbl', 'X', 1, 'h', 'rev', TRUE, NOW(), NOW())
-        ON CONFLICT DO NOTHING;
+        VALUES (910, 910, 'X.cbl', 'X', 1, 'h', 'rev', TRUE, NOW(), NOW());
         INSERT INTO public.custom_cbl_lists (id, user_id, name, description, created_at, updated_at, mode)
         VALUES (9200, 9102, 'X', NULL, NOW(), NOW(), 'loose'),
-               (9201, 9101, 'X', NULL, NOW(), NOW(), 'loose')
-        ON CONFLICT DO NOTHING;
+               (9201, 9101, 'X', NULL, NOW(), NOW(), 'loose');
         INSERT INTO public.custom_cbl_source_links
           (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at, list_version)
         VALUES (9300, 9102, 910, 9200, 'rev', 'h', NOW(), NOW(), 1),
-               (9301, 9101, 910, 9201, 'rev', 'h', NOW(), NOW(), 1)
-        ON CONFLICT DO NOTHING;
+               (9301, 9101, 910, 9201, 'rev', 'h', NOW(), NOW(), 1);
         INSERT INTO public.custom_cbl_entries
           (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
         VALUES (9400, 9200, 9100, 1, NOW(), false, '[]'::json, 'none', true),
-               (9401, 9201, 9100, 1, NOW(), false, '[]'::json, 'none', false)
-        ON CONFLICT DO NOTHING;
+               (9401, 9201, 9100, 1, NOW(), false, '[]'::json, 'none', false);
         "#,
     )
     .await
