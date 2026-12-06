@@ -8,7 +8,9 @@
 
 use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
-    reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
+    reading_constraints::ValidatedReadingInputs, reading_eligibility,
+    reading_list_replacement_undo::{current_undo_snapshot, ReplacementUndoAvailability},
+    ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
