@@ -8,7 +8,10 @@
 //!   resource methods; the v1 pair remains mounted until live callers are
 //!   migrated and authenticated production proof exists)
 //! * `POST /api/v1/threads/{thread_id}/set-pending`
-//! * `GET /api/v1/threads/stale`
+//!
+//! The v1 thread stale and excluded collection reads are retired (#5972);
+//! their canonical replacements are `GET /api/v2/threads?collection=stale` and
+//! `GET /api/v2/threads?collection=excluded`.
 //!
 //! The v1 exclude, restore and reactivate writers are retired (#5934). Their
 //! canonical replacements are `POST /api/v2/queue-exclusions`,
@@ -17,7 +20,6 @@
 //! * `POST /api/v1/threads/check-duplicates`
 //! * `POST /api/v2/threads:checkDuplicates` (AIP-136 advisory collection
 //!   custom method, #5705; same bounded, owner-scoped wire contract)
-//! * `GET /api/v1/threads/excluded/threads`
 //!
 //! The membership batch was retired from `/api/v1/threads/groups:batch` and is
 //! now the single v2 operation `POST /api/v2/reading-order-groups:resolveMemberships` (#5711).
