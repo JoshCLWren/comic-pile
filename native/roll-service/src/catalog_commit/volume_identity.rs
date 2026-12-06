@@ -188,4 +188,41 @@ mod tests {
         // A prefix is only stripped at the start of a title, never inside it.
         assert!(!volume_identity_matches("The cbl: Files", "The Files"));
     }
+
+    #[test]
+    fn equivalent_title_tolerates_punctuation_and_whitespace() {
+        // #5434: em dash versus colon, case, repeated whitespace, spaced hyphen.
+        assert!(equivalent_title("X-Men — Legacy", "X-Men: Legacy"));
+        assert!(equivalent_title("X-Men — Legacy", "x-men: legacy"));
+        assert!(equivalent_title("X  Men   - Legacy", "X-Men: Legacy"));
+        assert!(equivalent_title("X - Men - Legacy", "X-Men: Legacy"));
+        assert!(equivalent_title("X-MEN: LEGACY", "x-men — legacy"));
+    }
+
+    #[test]
+    fn equivalent_title_does_not_conflate_distinct_runs() {
+        // Semantic words are never dropped: different titles stay distinct.
+        assert!(!equivalent_title("X-Men", "X-Men Legacy"));
+        assert!(!equivalent_title("X-Men Legacy", "X-Men"));
+        assert!(!equivalent_title("X-Men", "X-Force"));
+        assert!(!equivalent_title("Batman", "Batman (1940) Legacy"));
+    }
+
+    #[test]
+    fn equivalent_title_preserves_year_disagreement() {
+        assert!(!equivalent_title("Batman (2011)", "Batman (1940)"));
+        // One side without a year is not a disagreement.
+        assert!(equivalent_title("Batman", "Batman (1940)"));
+    }
+
+    #[test]
+    fn equivalent_title_handles_adoption_decorations() {
+        // #6259 regression: adoption-created titles still match the real volume.
+        assert!(equivalent_title(
+            "CBL: Cosmic Odyssey (1988) (run 2)",
+            "Cosmic Odyssey"
+        ));
+        assert!(equivalent_title("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey"));
+        assert!(!equivalent_title("CBL: Cosmic Odyssey (1988)", "Batman"));
+    }
 }
