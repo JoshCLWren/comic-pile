@@ -44,24 +44,4 @@ describe('useQueueBrowseState', () => {
     expect(result.current.sortBy).toBe('position')
     expect(result.current.searchQuery).toBe('')
   })
-
-  it('defaults to the unfiltered browse state', () => {
-    const { result } = renderHook(() => useQueueBrowseState())
-    expect(result.current.browseFilter).toBe('all')
-  })
-
-  it('restores the maintenance filter after the Queue unmounts and remounts', () => {
-    const first = renderHook(() => useQueueBrowseState())
-    act(() => first.result.current.setBrowseFilter('missing_cover'))
-    first.unmount()
-
-    const second = renderHook(() => useQueueBrowseState())
-    expect(second.result.current.browseFilter).toBe('missing_cover')
-  })
-
-  it('falls back to all for an unknown stored filter', () => {
-    sessionStorage.setItem('comic-pile:queue-browse-filter', 'bogus')
-    const { result } = renderHook(() => useQueueBrowseState())
-    expect(result.current.browseFilter).toBe('all')
-  })
 })

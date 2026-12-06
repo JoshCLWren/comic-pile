@@ -286,7 +286,7 @@ export default function CrossoverDetailPage() {
           <div className="flex flex-wrap gap-3">
             <Link
               to="/continuity-plans/events"
-              className="action-quiet rounded-lg px-4 py-2 text-sm font-medium"
+              className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 py-2 text-sm font-medium text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]"
             >
               ← Crossover events
             </Link>
@@ -309,7 +309,7 @@ export default function CrossoverDetailPage() {
             )}
             <Link
               to="/continuity-plans"
-              className="action-quiet rounded-lg px-4 py-2 text-sm font-medium"
+              className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 py-2 text-sm font-medium text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]"
             >
               Reading Plans
             </Link>

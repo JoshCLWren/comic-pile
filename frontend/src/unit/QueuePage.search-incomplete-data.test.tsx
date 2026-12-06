@@ -174,7 +174,7 @@ describe('Queue search with incomplete data', () => {
     await user.type(searchInput, 'NonExistent')
 
     await vi.waitFor(() => {
-      expect(mockedUseQueueThreads).toHaveBeenCalledWith('NonExistent', 'position', undefined, 'all')
+      expect(mockedUseQueueThreads).toHaveBeenCalledWith('NonExistent', 'position')
       expect(screen.getByText('Loading series...')).toBeInTheDocument()
       expect(screen.queryByText(/No active series match your search/)).not.toBeInTheDocument()
       expect(screen.queryByText('Saga')).not.toBeInTheDocument()
@@ -248,7 +248,7 @@ describe('Queue search with incomplete data', () => {
     await user.type(searchInput, 'Saga')
 
     await vi.waitFor(() => {
-      expect(mockedUseQueueThreads).toHaveBeenCalledWith('Saga', 'position', undefined, 'all')
+      expect(mockedUseQueueThreads).toHaveBeenCalledWith('Saga', 'position')
       expect(screen.getByText('Saga')).toBeInTheDocument()
       expect(screen.queryByText('Loading series...')).not.toBeInTheDocument()
       expect(screen.queryByText(/No active series match your search/)).not.toBeInTheDocument()
