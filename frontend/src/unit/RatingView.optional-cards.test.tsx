@@ -1,13 +1,14 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { ToastProvider } from '../contexts/ToastProvider'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
 import type { ReaderContextResponse } from '../types'
 import type { ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
 import type { ReadingOrder } from '../services/api-reading-orders'
+import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
 
 function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingViewData {
   return {
@@ -406,5 +407,60 @@ describe('Roll optional reading cards responsive containment (#2764)', () => {
       expect(content!.className).toContain('min-w-0')
       expect(content!.className).toContain('max-w-full')
     }
+  })
+})
+
+describe('Roll optional reading cards canonical issue gate (#5905)', () => {
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+
+  function ownedCard(issueId: number): IssueCard {
+    return {
+      issue_id: issueId,
+      thread_id: 1,
+      thread_title: 'Saga',
+      issue_number: String(issueId),
+      status: 'unread',
+      has_confirmed_identity: true,
+      mapping_state: 'confirmed',
+      rating: null,
+      cover_image_url: null,
+      comicvine_issue_id: null,
+      read_at: null,
+      issue_number_alias: null,
+      display_issue_number: String(issueId),
+      provider_issue_number: null,
+    }
+  }
+
+  beforeEach(() => {
+    fetchCards.mockReset()
+    fetchCards.mockResolvedValue([])
+  })
+
+  it('mounts distinct direct-read cards only for owner-batched canonical local issues', async () => {
+    fetchCards.mockResolvedValue([ownedCard(99), ownedCard(100), ownedCard(101)])
+
+    render(ratingView({
+      readingContextRequested: true,
+      readerContext: populatedContext(),
+    }))
+
+    expect(await screen.findByTestId('issue-card-trigger-101')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Read directly' }).length).toBeGreaterThan(0)
+    expect(fetchCards).toHaveBeenCalledWith([99, 100, 101])
+  })
+
+  it('never turns a placeholder local id into a card or a card request', () => {
+    const context = populatedContext()
+    context.local_chain.issues = context.local_chain.issues.map((issue, index) => ({
+      ...issue,
+      issue_id: index === 0 ? 0 : index === 1 ? -1 : issue.issue_id,
+    }))
+
+    render(ratingView({ readingContextRequested: true, readerContext: context }))
+
+    expect(screen.queryByTestId('issue-card-trigger-0')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('issue-card-trigger--1')).not.toBeInTheDocument()
+    expect(fetchCards.mock.calls.every(([ids]) => ids.every((id) => id > 0))).toBe(true)
   })
 })
