@@ -121,7 +121,7 @@ use axum::{
 use config::{Config, ConfigError, JwtSecret};
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
 use postgres_native_tls::MakeTlsConnector;
-use request_timeout::request_timeout_for;
+use request_timeout::request_timeout_for_uri;
 use serde::Serialize;
 use std::{
     future::{Future, IntoFuture},
@@ -531,7 +531,7 @@ async fn bound_request(
     let method = request.method().clone();
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
-    let timeout = request_timeout_for(request.uri().path(), state.request_timeout);
+    let timeout = request_timeout_for_uri(request.uri(), state.request_timeout);
     // One deadline for the whole request. Database phases read it through
     // `request_deadline()` and cap their own waits to the time actually left,
     // so recovery retries cannot consume a fresh budget at every layer (#6039).
@@ -633,6 +633,7 @@ pub fn router(state: Arc<AppState>) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::request_timeout::request_timeout_for;
     use axum::body::{to_bytes, Body};
     use tower::ServiceExt;
 

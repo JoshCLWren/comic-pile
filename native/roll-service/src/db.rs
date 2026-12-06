@@ -106,11 +106,9 @@ impl DbPhaseError {
 
 /// Remaining wall-clock budget for one database phase of the current request.
 ///
-/// The request middleware installs one monotonic deadline for the whole request
-/// (#6039). Checkout retries, connection creation, probes, statements and
-/// transactions all derive their timeout from it, so a slow acquisition cannot
-/// hand the next phase a fresh full budget. Outside a request task the
-/// configured cap applies unchanged.
+/// The request middleware installs one monotonic deadline for the whole
+/// request (#6039); checkout retries, probes, statements and transactions all
+/// derive their timeout from it. Outside a request task the cap applies.
 pub(crate) fn remaining_request_timeout(cap: Duration) -> Duration {
     match crate::request_deadline() {
         Some(deadline) => cap.min(deadline.saturating_duration_since(Instant::now())),
@@ -118,9 +116,11 @@ pub(crate) fn remaining_request_timeout(cap: Duration) -> Duration {
     }
 }
 
-/// The configured per-operation database budget, capped by the request deadline.
+/// Per-operation database budget: the remaining request deadline when the
+/// middleware installed one, otherwise the configured cap.
 pub(crate) fn db_budget(state: &AppState) -> Duration {
-    remaining_request_timeout(state.request_timeout)
+    let cap = crate::request_deadline().map_or(state.request_timeout, |_| Duration::MAX);
+    remaining_request_timeout(cap)
 }
 
 /// Classify a per-phase timeout without mislabeling an exhausted request as a
