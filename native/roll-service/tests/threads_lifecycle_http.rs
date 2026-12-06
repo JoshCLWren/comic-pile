@@ -3008,3 +3008,46 @@ async fn queue_list_rejects_unbounded_stale_days() {
         );
     }
 }
+
+#[tokio::test]
+async fn queue_list_completed_and_excluded_pages_follow_the_bounded_cursor_contract() {
+    let ctx = setup("lccollectionpages").await;
+    seed_thread(&ctx, ctx.user_id, "Done Alpha", "completed", 0, 0).await;
+    seed_thread(&ctx, ctx.user_id, "Done Beta", "completed", 0, 0).await;
+    seed_thread(&ctx, ctx.user_id, "Shelf Alpha", "excluded", 0, 1).await;
+    seed_thread(&ctx, ctx.user_id, "Shelf Beta", "excluded", 0, 1).await;
+    seed_thread(&ctx, ctx.user_id, "Still Active", "active", 1, 1).await;
+
+    for (collection, first_title, second_title) in [
+        ("completed", "Done Alpha", "Done Beta"),
+        ("excluded", "Shelf Alpha", "Shelf Beta"),
+    ] {
+        let (status, first) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection={collection}&sort=title&page_size=1"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{collection}: {first:?}");
+        assert_eq!(first["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(first["threads"][0]["title"], first_title);
+        let token = first["next_page_token"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{collection} must issue a continuation cursor: {first:?}"));
+
+        let (status, second) = call(
+            &ctx,
+            "GET",
+            &format!(
+                "/api/v2/threads?collection={collection}&sort=title&page_size=1&page_token={token}"
+            ),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{collection}: {second:?}");
+        assert_eq!(second["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(second["threads"][0]["title"], second_title);
+        assert_eq!(second["next_page_token"], Value::Null);
+    }
+}
