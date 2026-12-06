@@ -223,19 +223,19 @@ describe('threadsApi.reactivate', () => {
 })
 
 describe('dependenciesApi blocking reads (#5976)', () => {
-  it('reads single-thread eligibility from the v2 resource', async () => {
+  it('reads single-thread blocking info via the v1 custom method', async () => {
     const client = createHttpClientStub()
-    client.get.mockResolvedValueOnce({ is_blocked: false, blocking_reasons: [], blocking_dependencies: [] })
+    client.post.mockResolvedValueOnce({ is_blocked: false, blocking_reasons: [], blocking_dependencies: [] })
 
     const api = createDependenciesApi(client)
     const result = await api.getBlockingInfo(42)
 
-    expect(client.get).toHaveBeenCalledTimes(1)
-    expect(client.get).toHaveBeenCalledWith('/v2/threads/42/eligibility')
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post).toHaveBeenCalledWith('/v1/threads/42:getBlockingInfo')
     expect(result.is_blocked).toBe(false)
   })
 
-  it('posts batch eligibility explanation to the v2 custom method', async () => {
+  it('posts batch blocking info to the v1 custom method', async () => {
     const client = createHttpClientStub()
     client.post.mockResolvedValueOnce({ threads: { '1': { is_blocked: false, blocking_reasons: [], blocking_dependencies: [] } } })
 
@@ -243,7 +243,7 @@ describe('dependenciesApi blocking reads (#5976)', () => {
     await api.getBatchBlockingInfo([1, 2])
 
     expect(client.post).toHaveBeenCalledTimes(1)
-    expect(client.post).toHaveBeenCalledWith('/v2/threads:explainEligibility', { thread_ids: [1, 2] })
+    expect(client.post).toHaveBeenCalledWith('/v1/threads:getBlockingInfo', { thread_ids: [1, 2] })
   })
 })
 
