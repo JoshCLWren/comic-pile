@@ -1679,6 +1679,10 @@ pub(crate) async fn reactivate_once(
 }
 
 // ---------------------------------------------------------------------------
+// PUT /api/v1/threads/{thread_id}/test-backdate
+// ---------------------------------------------------------------------------
+
+fn test_environment_enabled() -> bool {
     std::env::var_os("TEST_ENVIRONMENT").is_some_and(|value| !value.is_empty())
 }
 
