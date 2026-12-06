@@ -6,7 +6,6 @@
 //! * GitHub issue creation (`bug_reports.rs`, `api.github.com`)
 //! * ComicVine metadata repair / catalog rosters (`comicvine_provider.rs`)
 //! * ComicVine release sync (`reading_plan_sync.rs`)
-//! * ComicVine identity-inbox search (`identity_inbox.rs`)
 //!
 //! Production installs [`RealOutboundHttp`], which opens the same TLS socket
 //! and speaks the same HTTP/1.1 as before. Test builds and test environments

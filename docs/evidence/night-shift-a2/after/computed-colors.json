@@ -125,6 +125,293 @@
       "--die-edge": "#161c24"
     }
   },
+  "public": {
+    "landing-desktop-1440x900": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "login-desktop-1440x900": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "forgot-password-desktop-1440x900": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "landing-narrow-desktop-1024x768": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "login-narrow-desktop-1024x768": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "forgot-password-narrow-desktop-1024x768": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "landing-tablet-820x1180": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "login-tablet-820x1180": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "forgot-password-tablet-820x1180": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "landing-phone-390x844": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "login-phone-390x844": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "forgot-password-phone-390x844": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "landing-narrow-phone-320x568": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "login-narrow-phone-320x568": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    },
+    "forgot-password-narrow-phone-320x568": {
+      "bodyBackground": "rgb(20, 23, 29)",
+      "tokens": {
+        "--theme-bg-page": "#14171d",
+        "--theme-bg-nav": "#1b1f27",
+        "--theme-bg-panel": "#222832",
+        "--theme-bg-hover": "#2b3340",
+        "--theme-border": "#363e4c",
+        "--theme-text-primary": "#eef1f4",
+        "--theme-text-muted": "#b2bdcb",
+        "--theme-comic-accent": "#9cdbe9",
+        "--theme-continuity-accent": "#c1a7f5",
+        "--theme-primary-action": "#9cdbe9",
+        "--theme-primary-action-text": "#111",
+        "--die-light": "#c2e9f1",
+        "--die-dark": "#658e97",
+        "--die-edge": "#161c24"
+      }
+    }
+  },
   "viewports": [
     {
       "name": "desktop-1440x900",

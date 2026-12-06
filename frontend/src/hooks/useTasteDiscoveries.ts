@@ -47,7 +47,7 @@ export function useTasteDiscoveries() {
 
       pendingIdsRef.current.add(current.id)
       try {
-        await tasteApi.submitVerdict(current.signal_type, current.external_key, verdict)
+        await tasteApi.submitVerdict(current.id, verdict)
         removeCurrent(current.id)
         return true
       } catch {

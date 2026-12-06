@@ -84,7 +84,6 @@ export const ROUTE_SEO_TABLE: readonly RouteSeoEntry[] = [
   { pattern: '/search', visibility: 'private', canonicalPath: null, title: `Search — ${APP_TITLE}`, description: 'Search your owned comics, series, Reading Lists and creators.' },
   { pattern: '/settings', visibility: 'private', canonicalPath: null, title: `Settings — ${APP_TITLE}`, description: 'Manage your account, preferences and sign-out.' },
   { pattern: '/more', visibility: 'private', canonicalPath: null, title: `More — ${APP_TITLE}`, description: 'Access discovery, management, settings and help destinations.' },
-  { pattern: '/identity-inbox', visibility: 'private', canonicalPath: null, title: `Identity inbox — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/duplicate-reconciliation', visibility: 'private', canonicalPath: null, title: `Duplicate reconciliation — ${APP_TITLE}`, description: APP_DESCRIPTION },
   { pattern: '/cbl-sources', visibility: 'private', canonicalPath: null, title: `CBL Sources — ${APP_TITLE}`, description: 'Browse trusted reading-order sources and add them to Reading Lists you own in ComicPile.' },
 ]
