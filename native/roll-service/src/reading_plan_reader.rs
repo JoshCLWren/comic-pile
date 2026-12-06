@@ -19,6 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod reading_plan_repair;
+#[cfg(test)]
+mod ownership_tests;
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PlanReaderBlocker {
