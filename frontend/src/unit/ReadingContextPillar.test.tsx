@@ -473,3 +473,53 @@ describe('ReadingContextPillar crossover membership chips', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/crossovers/3')
   })
 })
+
+describe('ReadingContextPillar canonical issue gate (#5905)', () => {
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+
+  function ownedCard(issueId: number): IssueCard {
+    return {
+      issue_id: issueId,
+      thread_id: 7,
+      thread_title: 'Animal Man / Swamp Thing',
+      issue_number: '2',
+      status: 'unread',
+      has_confirmed_identity: true,
+      mapping_state: 'confirmed',
+      rating: null,
+      cover_image_url: null,
+      comicvine_issue_id: null,
+      read_at: null,
+      issue_number_alias: null,
+      display_issue_number: '2',
+      provider_issue_number: null,
+    }
+  }
+
+  beforeEach(() => {
+    fetchCards.mockReset()
+    fetchCards.mockResolvedValue([])
+  })
+
+  it('mounts a direct-read card only for an owner-batched canonical issue', async () => {
+    fetchCards.mockResolvedValue([ownedCard(101)])
+
+    renderPillar(baseContext)
+
+    expect(await screen.findByTestId('issue-card-trigger-101')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Read directly' })).toBeInTheDocument()
+    expect(fetchCards).toHaveBeenCalledWith([101])
+  })
+
+  it('never mounts a card for a placeholder issue id', () => {
+    renderPillar({
+      ...baseContext,
+      local_chain: {
+        ...baseContext.local_chain,
+        issues: [{ ...baseContext.local_chain.issues[0], issue_id: 0 }],
+      },
+    })
+
+    expect(screen.queryByTestId('issue-card-trigger-0')).not.toBeInTheDocument()
+  })
+})

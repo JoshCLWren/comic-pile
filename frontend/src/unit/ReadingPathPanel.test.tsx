@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReadingPathPanel } from '../pages/RollPage/components/ReadingPathPanel'
 import type { ReaderContextResponse } from '../types'
+import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
 
 const CURRENT_ISSUE_ID = 22947
 const navigateSpy = vi.fn()
@@ -238,5 +239,50 @@ describe('ReadingPathPanel', () => {
     expect(screen.getAllByText('→').length).toBeGreaterThan(0)
     expect(screen.getAllByText('↝').length).toBeGreaterThan(0)
     expect(screen.getByText('Unlocks later')).toBeInTheDocument()
+  })
+})
+
+describe('ReadingPathPanel canonical issue gate (#5905)', () => {
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+
+  function ownedCard(issueId: number): IssueCard {
+    return {
+      issue_id: issueId,
+      thread_id: 3160,
+      thread_title: 'Absolute Martian Manhunter',
+      issue_number: '6',
+      status: 'read',
+      has_confirmed_identity: true,
+      mapping_state: 'confirmed',
+      rating: 4,
+      cover_image_url: null,
+      comicvine_issue_id: null,
+      read_at: null,
+      issue_number_alias: null,
+      display_issue_number: '6',
+      provider_issue_number: null,
+    }
+  }
+
+  beforeEach(() => {
+    fetchCards.mockReset()
+    fetchCards.mockResolvedValue([])
+  })
+
+  it('labels an owner-batched edge endpoint as a direct read and keeps the rest as text', async () => {
+    fetchCards.mockResolvedValue([ownedCard(22946)])
+
+    render(
+      <ReadingPathPanel
+        context={baseContext}
+        fallbackAnchorLabel="Absolute Martian Manhunter #7"
+        onOpenThread={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByTestId('issue-card-trigger-22946')).toHaveTextContent('Read directly')
+    expect(screen.queryByTestId('issue-card-trigger-22950')).not.toBeInTheDocument()
+    expect(screen.getByText('Absolute Evil #1')).toBeInTheDocument()
+    expect(fetchCards).toHaveBeenCalledWith([22902, 22946, 22947, 22949, 22950])
   })
 })
