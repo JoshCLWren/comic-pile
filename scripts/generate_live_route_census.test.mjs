@@ -15,7 +15,6 @@ import {
   parseRouterRoutes,
   pathsMatch,
   scanCallers,
-  SET_PENDING_OWNER,
 } from './generate_live_route_census.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,13 +39,13 @@ function run(root, ...args) {
 test('router parser records live registrations and ignores test-module strings', () => {
   const source = readFileSync(path.join(inputsRoot, 'native/roll-service/src/lib.rs'), 'utf8');
   const routes = parseRouterRoutes(source);
-  assert.equal(routes.length, 6);
-  const setPending = routes.find(route => route.path.endsWith('/set-pending'));
+  assert.equal(routes.length, 5);
+  const stale = routes.find(route => route.path === '/api/v1/threads/stale');
   assert.deepEqual(
-    {method: setPending.method, handler: setPending.handler, line: setPending.line},
-    {method: 'POST', handler: 'thread_lifecycle::set_pending_thread', line: 7},
+    {method: stale.method, handler: stale.handler},
+    {method: 'GET', handler: 'thread_lifecycle::list_stale_threads'},
   );
-  assert.ok(!routes.some(route => route.path === '/api/v1/threads/7/set-pending'));
+  assert.ok(!routes.some(route => route.path === '/api/v1/threads/7/stale'));
   const inline = routes.find(route => route.path === '/health');
   assert.equal(inline.handler, '<inline>');
   const {census} = generate(inputsRoot);
@@ -54,15 +53,15 @@ test('router parser records live registrations and ignores test-module strings',
 });
 
 test('path and HTTP-method matching are independent and deterministic', () => {
-  assert.equal(normalizeCallerPath('/v1/threads/${id}/set-pending'), '/api/v1/threads/{param}/set-pending');
+  assert.equal(normalizeCallerPath('/v1/threads/${id}/stale'), '/api/v1/threads/{param}/stale');
   assert.equal(normalizeCallerPath('/api/v1/threads/stale?page=2'), '/api/v1/threads/stale');
-  assert.ok(pathsMatch('/api/v1/threads/{param}/set-pending', '/api/v1/threads/{thread_id}/set-pending'));
-  assert.ok(!pathsMatch('/api/v1/threads/stale', '/api/v1/threads/{thread_id}/set-pending'));
+  assert.ok(pathsMatch('/api/v1/threads/{param}/stale', '/api/v1/threads/{thread_id}/stale'));
+  assert.ok(!pathsMatch('/api/v1/threads/stale', '/api/v1/threads/{thread_id}/other'));
   assert.ok(!pathsMatch('/api/v1/threads/stale/extra', '/api/v1/threads/stale'));
-  const route = {method: 'POST', path: '/api/v1/threads/{thread_id}/set-pending'};
-  assert.ok(callerMatchesRoute({method: 'POST', path: '/api/v1/threads/{param}/set-pending'}, route));
-  assert.ok(!callerMatchesRoute({method: 'GET', path: '/api/v1/threads/{param}/set-pending'}, route));
-  assert.ok(callerMatchesRoute({method: '', path: '/api/v1/threads/7/set-pending'}, route));
+  const route = {method: 'GET', path: '/api/v1/threads/{thread_id}/stale'};
+  assert.ok(callerMatchesRoute({method: 'GET', path: '/api/v1/threads/{param}/stale'}, route));
+  assert.ok(!callerMatchesRoute({method: 'POST', path: '/api/v1/threads/{param}/stale'}, route));
+  assert.ok(callerMatchesRoute({method: '', path: '/api/v1/threads/7/stale'}, route));
 });
 
 test('caller scan excludes generated, type and fixture references', () => {
@@ -75,7 +74,7 @@ test('caller scan excludes generated, type and fixture references', () => {
   assert.ok(callers.some(caller => caller.file === 'frontend/src/test/api.spec.ts'));
   assert.equal(
     callers.filter(caller => caller.drift_checked).length,
-    4,
+    3,
     'generated/fixture references and synthetic spec data are not drift sources',
   );
 });
@@ -90,21 +89,6 @@ test('the retirement allowlist is derived in memory and never written', t => {
   assert.ok(allowlist.entries.length > 0);
   assert.match(run(tmp), /nothing written/);
   assert.ok(!existsSync(path.join(tmp, 'docs/api/v1-retirement-allowlist.json')));
-});
-
-test('set-pending stays in the census because Rust implementation is not v1 retirement', () => {
-  const fixture = generate(inputsRoot).census;
-  const live = generate(repoRoot).census;
-  for (const census of [fixture, live]) {
-    const route = census.routes.find(item =>
-      item.method === 'POST' && item.path === '/api/v1/threads/{thread_id}/set-pending');
-    assert.ok(route, 'Rust-served v1 set-pending must be counted, not omitted');
-    assert.equal(route.version, 'v1');
-    assert.equal(route.runtime, 'native-rust');
-    assert.equal(route.owner_issue, SET_PENDING_OWNER);
-    assert.equal(route.disposition, 'retire-without-replacement');
-    assert.match(route.handler, /set_pending_thread/);
-  }
 });
 
 test('CBL comparison and candidate discovery stay pinned to #5713', () => {
