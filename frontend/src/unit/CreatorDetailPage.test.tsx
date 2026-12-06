@@ -846,8 +846,8 @@ describe('CreatorDetailPage summary cover strip (#6329)', () => {
     renderAt('creator:7')
 
     const strip = screen.getByTestId('creator-cover-strip')
-    expect(strip.locator('[data-testid="creator-cover-strip-cover"]')).toHaveLength(3)
-    const cover = screen.getByTestId('creator-cover-strip-cover').first()
+    expect(within(strip).getAllByTestId('creator-cover-strip-cover')).toHaveLength(3)
+    const cover = screen.getAllByTestId('creator-cover-strip-cover')[0]
     // The frame keeps its 2:3 geometry instead of being resized by the strip.
     expect(cover).toHaveStyle({ aspectRatio: '2 / 3' })
     const image = within(cover).getByRole('img', { name: 'Cover for Series 1 #1' })
