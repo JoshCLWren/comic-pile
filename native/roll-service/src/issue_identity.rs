@@ -3051,21 +3051,6 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("update plan: {e}"))
         }
     })?;
-    // #6126: adoption writes the compatibility Plan `nodes_json` and the
-    // canonical Reading List entries, but the legacy detail/membership paths
-    // read `reading_plan_issues`. Rebuild that projection in the same
-    // transaction so a successful adoption can never leave the normalized
-    // membership empty behind a populated Plan.
-    crate::reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
-        .await
-        .map_err(|error| {
-            if error.is_database_unavailable() {
-                CommitErr::Db(error)
-            } else {
-                CommitErr::Unexpected(error.to_string())
-            }
-        })?;
-
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor the legacy continuity Plan decides which list is

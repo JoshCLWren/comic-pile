@@ -615,7 +615,6 @@ async fn legacy_steps_from_retained(conn: &tokio_postgres::Client, plan_id: i32,
     }).collect())
 }
 
-#[derive(Clone)]
 struct RepairIssueNode {
     issue_id: i32,
     lane_id: String,
@@ -687,8 +686,10 @@ fn repair_issue_nodes(plan_lanes_json: &str, plan_nodes_json: &str) -> Vec<Repai
 /// the compatibility Plan still retains issue nodes.
 ///
 /// The repair only fills an empty list. It never replaces, reorders or deletes
-/// an existing entry, so a deliberately empty list with no retained Plan issue
-/// nodes is untouched. All writes happen in one transaction under the same
+/// an existing entry. A canonical source link that records an explicit
+/// "no adopted issues" decision is the owner's current authority, so its empty
+/// list is left alone; only the pre-#4022 state, where no such decision exists,
+/// is reconstructed. All writes happen in one transaction under the same
 /// reader and Plan locks adoption uses, and the normalized Plan membership is
 /// rebuilt from the same snapshot so detail, membership and reader agree.
 async fn repair_empty_linked_list_from_nodes(
