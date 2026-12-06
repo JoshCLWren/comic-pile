@@ -1069,6 +1069,70 @@ mod tests {
         assert!(request_deadline().is_none());
     }
 
+    /// Related comic discovery (`include_related=true`) gets a 60 s deadline
+    /// instead of the default request timeout so a slow but legitimate query
+    /// does not become a 503 (#6194, #6332).
+    #[tokio::test]
+    async fn bound_request_gives_related_discovery_a_60s_deadline() {
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some("postgres://reader@localhost/comic_pile".to_string()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".to_string()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("5000".to_string()),
+            _ => None,
+        })
+        .unwrap();
+        let state = Arc::new(AppState::new(config).unwrap());
+
+        async fn probe(State(state): State<Arc<AppState>>) -> Response {
+            let budget = db::db_budget(&state);
+            Json(serde_json::json!({
+                "installed": request_deadline().is_some(),
+                "budget_ms": budget.as_millis(),
+            }))
+            .into_response()
+        }
+
+        let app = Router::new()
+            .route("/probe", get(probe))
+            .layer(middleware::from_fn_with_state(state.clone(), bound_request))
+            .with_state(state);
+
+        // Ordinary issue intelligence read uses the default timeout.
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v2/issues/1/comicvine")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["installed"], serde_json::json!(true));
+        // Default 5000 ms timeout should be the budget.
+        assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 5000);
+
+        // Related discovery with include_related=true gets 60 s.
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v2/issues/1/comicvine?include_related=true")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        let value: serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["installed"], serde_json::json!(true));
+        // 60 s = 60000 ms, with some margin for clock resolution.
+        assert!(value["budget_ms"].as_u64().unwrap_or(0) >= 55000);
+        assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 60000);
+    }
+
     #[tokio::test]
     async fn panic_maps_to_standard_500_json_without_leaking_payload() {
         async fn panicking() -> Response {
