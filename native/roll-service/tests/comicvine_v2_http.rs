@@ -3370,7 +3370,7 @@ async fn import_issue_joins_an_owned_series_thread_by_volume_identity() {
         .collect();
     assert_eq!(
         numbers,
-        vec!["2", "1"],
+        vec!["1", "2"],
         "natural issue order places #1 first"
     );
     let counters = conn
