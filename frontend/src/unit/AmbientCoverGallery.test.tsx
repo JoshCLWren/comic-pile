@@ -115,6 +115,22 @@ describe('AmbientCoverGallery', () => {
     expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Penciler Two')
   })
 
+  it('varies the opening scene between fresh visits without reshuffling a mounted scene', () => {
+    const first = renderGallery()
+    expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Writer One')
+    first.rerender(
+      <MemoryRouter>
+        <AmbientCoverGallery composition="strip" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Writer One')
+    first.unmount()
+
+    vi.setSystemTime(new Date('2026-01-01T00:00:13.500Z'))
+    renderGallery()
+    expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Penciler Two')
+  })
+
   it('stops rotation on hover alone', () => {
     const { unmount } = renderGallery()
     const gallery = screen.getByTestId('ambient-gallery-strip')
