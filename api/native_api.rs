@@ -239,9 +239,18 @@ fn app() -> Router {
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5979: retired v1 thread dependency/blocking/connected reads (Rust JSON 404).
-        .route("/api/v1/threads/{thread_id}/dependencies", get(native_not_found))
-        .route("/api/v1/threads/{thread_id}/issue-dependencies", get(native_not_found))
-        .route("/api/v1/threads/{thread_id}/connected", get(native_not_found))
+        .route(
+            "/api/v1/threads/{thread_id}/dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/issue-dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/connected",
+            get(native_not_found),
+        )
         .route("/api/v1/threads:getBlockingInfo", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
         // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
@@ -857,14 +866,23 @@ mod tests {
         ] {
             let mut router = app();
             let response = router
-                .call(Request::builder().method(method).uri(uri).body(Body::from("{}")).unwrap())
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
                 .await
                 .expect("router response");
             assert!(
                 response.status() == StatusCode::UNAUTHORIZED
                     || response.status() == StatusCode::SERVICE_UNAVAILABLE
             );
-            assert_eq!(response.headers().get("x-comicpile-api-runtime").unwrap(), "rust");
+            assert_eq!(
+                response.headers().get("x-comicpile-api-runtime").unwrap(),
+                "rust"
+            );
         }
     }
 
