@@ -12,18 +12,13 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads",
             get(threads::list_threads).post(thread_lifecycle::create_thread_v2),
         )
-        .route(
-            "/api/v1/threads/{thread_id}",
-            get(threads::get_thread_detail),
-        )
+        // #5972: the v1 thread detail read is retired; the canonical read is
+        // GET /api/v2/threads/{thread_id}. The unversioned alias remains a
+        // transitional surface outside this slice.
         .route("/api/threads/{thread_id}", get(threads::get_thread_detail))
         .route(
             "/api/v2/threads/{thread_id}",
             get(threads::get_thread_detail),
-        )
-        .route(
-            "/api/v1/threads/completed/threads",
-            get(threads::list_completed_threads),
         )
 }
 
@@ -37,14 +32,10 @@ where
             "/api/v2/threads",
             get(native_dispatch.clone()).post(native_dispatch.clone()),
         )
-        .route("/api/v1/threads/{thread_id}", get(native_dispatch.clone()))
-        // #5958: retain the action dispatcher for the still-open #5707/#5709
-        // migrations; closed-owner actions no longer dispatch.
+        // #5972: the v1 thread detail read is retired (GET 404). Keep the POST
+        // action dispatcher for the still-open #5707/#5709 migrations; closed-owner
+        // actions no longer dispatch.
         .route("/api/v1/threads/{thread_id}", post(native_dispatch.clone()))
         .route("/api/threads/{thread_id}", get(native_dispatch.clone()))
         .route("/api/v2/threads/{thread_id}", get(native_dispatch.clone()))
-        .route(
-            "/api/v1/threads/completed/threads",
-            get(native_dispatch.clone()),
-        )
 }

@@ -44,11 +44,9 @@ test.describe('Auth Outage Recovery', () => {
    */
   function mockShellRequests(mockApi: MockApi): void {
     // `mockApi` matches by path substring, so this single canonical v2
-    // collection matcher covers the active, completed and excluded reads
-    // (all distinguished by the `collection` query parameter).
+    // collection matcher covers the active, completed, excluded, and stale
+    // reads (all distinguished by the `collection` query parameter).
     mockApi.get('/api/v2/threads').as('threads').replyAlways(200, { threads: [], next_page_token: null })
-    mockApi.get('/api/v1/threads/completed/threads').as('completedThreads').replyAlways(200, { threads: [], next_page_token: null })
-    mockApi.get('/api/v1/threads/excluded/threads').as('excludedThreads').replyAlways(200, { threads: [], next_page_token: null })
     mockApi.get('/api/v2/reading-graph').as('readingGraph').replyAlways(200, {
       status: 'ok',
       cycles: [],
