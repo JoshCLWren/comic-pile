@@ -41,10 +41,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v1/threads/stale",
             get(thread_lifecycle::list_stale_threads),
         )
-        .route(
-            "/api/v1/threads/{thread_id}/set-pending",
-            post(thread_lifecycle::set_pending_thread),
-        )
         // #5958: the v1 group-order writer is retired; v2 membership/range
         // resources are the only live group-authority surface.
         .route(
@@ -89,10 +85,6 @@ where
             get(native_dispatch.clone()),
         )
         .route("/api/v1/threads/stale", get(native_dispatch.clone()))
-        .route(
-            "/api/v1/threads/{thread_id}/set-pending",
-            post(native_dispatch.clone()),
-        )
         // #5958: the v1 group-order writer is retired; v2 membership/range
         // resources are the only live group-authority surface.
         // #5711: the v2 crossover-membership surface is the single authority.

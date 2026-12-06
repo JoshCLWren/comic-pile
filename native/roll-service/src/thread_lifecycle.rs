@@ -2469,26 +2469,6 @@ pub fn patch_thread_documentation() {}
 pub fn delete_thread_v2_documentation() {}
 
 #[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}/set-pending",
-    tag = "threads",
-    description = "Manually select a thread as the pending roll.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    request_body(content = Option<SetPendingRequest>, description = "Optional exact-issue guard"),
-    responses(
-        (status = 200, description = "Selected thread", body = RollResponse),
-        (status = 400, description = "Thread is inactive, blocked or out of issues"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "The offered issue is no longer next"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn set_pending_thread_documentation() {}
-
-#[utoipa::path(
     get,
     path = "/api/v1/threads/stale",
     tag = "threads",
@@ -2739,7 +2719,6 @@ mod tests {
             title: "Committed title".to_owned(),
             issues_remaining: 3,
             total_issues: None,
-            reading_progress: None,
             status: "active".to_owned(),
             queue_position: 1,
             notes: Some("committed notes".to_owned()),
