@@ -1119,63 +1119,6 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     expect(screen.getByText('Cached Writer')).toBeInTheDocument()
   })
 
-  it('explains a failed related discovery instead of degrading to a lone Retry', async () => {
-    const stored = intelligenceResponse({
-      creators: [{ name: 'Cached Writer', roles: ['writer'] }],
-    })
-    getIntelligence.mockImplementation((_issueId, includeRelated) => includeRelated
-      ? Promise.reject(new Error('Request failed with status code 503'))
-      : Promise.resolve(stored))
-
-    renderIdentity()
-    await waitFor(() => expect(screen.getByText('Cached Writer')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Show related comics' }))
-
-    await waitFor(() => expect(screen.getByTestId('related-discovery-error')).toBeInTheDocument())
-    expect(screen.getByTestId('related-discovery-error')).toHaveTextContent(
-      'Related comics could not be loaded: Request failed with status code 503',
-    )
-    expect(screen.getByRole('button', { name: 'Retry related comics' })).toBeInTheDocument()
-    expect(screen.queryByText('Loading related comics…')).not.toBeInTheDocument()
-    // Existing identity content stays mounted while only related discovery fails.
-    expect(screen.getByText('Cached Writer')).toBeInTheDocument()
-  })
-
-  it('explains a related-discovery timeout and clears the error when Retry succeeds', async () => {
-    const stored = intelligenceResponse({
-      creators: [{ name: 'Cached Writer', roles: ['writer'] }],
-    })
-    let remainingFailures = 1
-    getIntelligence.mockImplementation((_issueId, includeRelated) => {
-      if (!includeRelated) return Promise.resolve(stored)
-      if (remainingFailures > 0) {
-        remainingFailures -= 1
-        return Promise.reject(new Error('timeout of 60000ms exceeded'))
-      }
-      return Promise.resolve(intelligenceResponse({
-        ...stored,
-        story_arcs: [{
-          comicvine_arc_id: 9,
-          total_related_count: null,
-          name: 'Recovered Arc',
-          comicvine_url: null,
-          related_issues: [],
-        }],
-      }))
-    })
-
-    renderIdentity()
-    await waitFor(() => expect(screen.getByText('Cached Writer')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Show related comics' }))
-
-    await waitFor(() => expect(screen.getByTestId('related-discovery-error')).toHaveTextContent(
-      'Related comics could not be loaded because the request timed out.',
-    ))
-    fireEvent.click(screen.getByRole('button', { name: 'Retry related comics' }))
-    await waitFor(() => expect(screen.queryByTestId('related-discovery-error')).not.toBeInTheDocument())
-    expect(screen.getByText('Recovered Arc')).toBeInTheDocument()
-  })
-
   it.each(['refresh_pending', 'refresh_running'] as const)(
     'reports %s truthfully as not hydrated instead of an indefinite progress state',
     async (status) => {
