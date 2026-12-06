@@ -66,8 +66,9 @@ jobs:
           # These generators emit the canonical native/static routing and
           # census artifacts from primary sources, so regeneration is
           # idempotent. The burndown generator owns the inventory, AGENTS.md
-          # block and rewrite artifact. The live route census and retirement
-          # allowlist are derived in memory at check time and never committed.
+          # block and rewrite artifact. The live route census is regenerated
+          # and committed with the refreshed artifacts; the retirement
+          # allowlist is derived in memory at check time.
           node scripts/generate_route_burndown.mjs
           node scripts/generate_vercel_routes.mjs
           node scripts/generate_route_burndown.mjs
