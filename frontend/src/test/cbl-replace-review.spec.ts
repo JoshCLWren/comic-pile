@@ -129,9 +129,9 @@ function seedCblSource(id: number, name: string, entries: PreviewEntry[]): void 
   if (!url) throw new Error('RUST_ROLL_DATABASE_URL is required to seed CBL sources')
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
   const rows = entries
-    .map((entry, position) =>
-      `(${entry.cbl_entry_id}, ${id}, ${position}, ${quote(entry.series_name)}, ${quote(entry.issue_number)}, NOW())`)
+    .map((entry, position) => `(${entry.cbl_entry_id}, ${id}, ${position}, ${quote(entry.series_name)}, ${quote(entry.issue_number)}, ${entry.cbl_entry_id}, NOW())`)
     .join(', ')
+  const identities = entries.map((entry) => `(${entry.cbl_entry_id}, 'comicvine', 'issue', ${quote(`fixture-cv-${entry.cbl_entry_id}`)}, '{}'::json, NOW(), NOW())`).join(', ')
   execFileSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-c', `
     INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at)
     VALUES ('shared/cbls', 'e2e', NOW(), NOW(), NOW())
@@ -144,8 +144,12 @@ function seedCblSource(id: number, name: string, entries: PreviewEntry[]): void 
     FROM cbl_sources WHERE repository = 'shared/cbls'
     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, content_hash = EXCLUDED.content_hash,
       revision_sha = EXCLUDED.revision_sha, active = TRUE, updated_at = NOW();
+    INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+    VALUES ${identities}
+    ON CONFLICT (id) DO UPDATE SET external_id = EXCLUDED.external_id, updated_at = NOW();
     DELETE FROM cbl_source_entries WHERE list_id = ${id};
-    INSERT INTO cbl_source_entries (id, list_id, position, series_name, issue_number, created_at)
+    INSERT INTO cbl_source_entries
+      (id, list_id, position, series_name, issue_number, external_issue_identity_id, created_at)
     VALUES ${rows};
   `], { stdio: ['ignore', 'ignore', 'inherit'] })
 }
