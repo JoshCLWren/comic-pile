@@ -42,10 +42,8 @@ use crate::{
     auth::{AuthenticatedUser, VerifiedAccessClaims},
     continuity_plans::ContinuityPlanNode,
     db,
-    dice_api::Pending,
     option_inputs, queue,
     reading_constraints::ValidatedReadingInputs,
-    reading_session::{self, SessionPolicy},
     thread_validation::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
@@ -537,7 +535,6 @@ macro_rules! with_tx {
 struct OwnedThread {
     id: i32,
     title: String,
-    issues_remaining: i32,
     total_issues: Option<i32>,
     status: String,
     queue_position: i32,
@@ -554,7 +551,7 @@ async fn find_owned(
 ) -> Result<OwnedThread, ApiError> {
     let id = i32::try_from(thread_id).map_err(|_| not_found(thread_id))?;
     let sql = format!(
-        "SELECT id, title, issues_remaining, total_issues,
+        "SELECT id, title, total_issues,
                 status, queue_position, notes, manual_creator_credits
          FROM threads WHERE id = $1 AND user_id = $2{}",
         if for_update { " FOR UPDATE" } else { "" }
@@ -567,12 +564,11 @@ async fn find_owned(
     Ok(OwnedThread {
         id: row.get(0),
         title: row.get(1),
-        issues_remaining: row.get(2),
-        total_issues: row.get(3),
-        status: row.get(4),
-        queue_position: row.get(5),
-        notes: row.get(6),
-        manual_creator_credits: row.get(7),
+        total_issues: row.get(2),
+        status: row.get(3),
+        queue_position: row.get(4),
+        notes: row.get(5),
+        manual_creator_credits: row.get(6),
     })
 }
 
@@ -2721,7 +2717,6 @@ mod tests {
         OwnedThread {
             id: 7,
             title: "Committed title".to_owned(),
-            issues_remaining: 3,
             total_issues: None,
             status: "active".to_owned(),
             queue_position: 1,
