@@ -104,7 +104,7 @@ def test_github_request_failure_does_not_expose_details(
     def fail(request: Request, timeout: int) -> None:
         raise URLError("private diagnostic and credentials")
 
-    monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: URLError$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
@@ -164,7 +164,7 @@ def test_github_http_failure_does_not_expose_response_body(
             request.full_url, 403, "private reason", None, io.BytesIO(b"secret body")
         )
 
-    monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: HTTP 403$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
@@ -177,7 +177,7 @@ def test_github_invalid_json_does_not_expose_response_body(
     def load(request: Request, timeout: int) -> io.BytesIO:
         return io.BytesIO(b"private invalid JSON")
 
-    monkeypatch.setattr(recovery.urllib.request, "urlopen", load)
+    monkeypatch.setattr(urllib.request, "urlopen", load)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API returned invalid JSON$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
