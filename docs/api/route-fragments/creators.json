@@ -1,7 +1,7 @@
 {
   "family": "creators",
   "owned_path_patterns": [
-    "^/api/v2/creator\\-showcase$",
+    "^/api/v2/creatorShowcase$",
     "^/api/v2/creators(?:/.*)?$",
     "^/api/v2/threads/[^/]+/creatorCredits$"
   ],
@@ -22,7 +22,7 @@
     {
       "bucket": "operations",
       "method": "GET",
-      "path": "/api/v2/creator-showcase",
+      "path": "/api/v2/creatorShowcase",
       "dest": "/api/native_api.rs",
       "src": "^/api/v2/creator\\-showcase$",
       "runtime": "native-rust",
