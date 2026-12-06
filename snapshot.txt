@@ -1,38 +1,38 @@
-utc: 2026-12-06T00:16:17Z
-uptime: 788.54s load: 2.86 3.59 2.06
-processes: 193
+utc: 2026-12-06T00:16:34Z
+uptime: 805.53s load: 2.71 3.53 2.06
+processes: 194
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1705        2363         143       12403       14277
-Swap:           3071         319        2752
+Mem:           15983        1761        1583         144       13127       14221
+Swap:           3071         318        2753
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   81G   64G  56% /
-/dev/root       145G   81G   64G  56% /
+/dev/root       145G   82G   64G  57% /
+/dev/root       145G   82G   64G  57% /
 --- top rss (KiB, name only)
-321732 opencode.exe
-185948 MainThread
-121896 MainThread
-110820 provjobd2438441
-85624 opencode
-85368 npm exec playwr
-59624 Runner.Worker
-45276 Runner.Listener
+323412 opencode.exe
+152888 MainThread
+105364 provjobd2438441
+87092 npm exec playwr
+85120 opencode
+59788 Runner.Worker
+52648 MainThread
+46256 Runner.Listener
 30772 php-fpm8.5
 30764 dockerd
-29296 ExtHandler
+29388 ExtHandler
 28596 containerd
-28124 opencode-pty
+28156 opencode-pty
 23948 networkd-dispat
 19740 postgres
 --- top cpu (name only)
- 136 MainThread
-25.2 MainThread
- 6.3 npm exec playwr
- 5.5 provjobd2438441
+ 118 MainThread
+ 100 MainThread
+34.2 npm exec playwr
+ 5.4 provjobd2438441
  2.4 opencode.exe
  0.9 Runner.Worker
  0.5 kswapd0
- 0.4 kworker/u16:3-iou_exit
+ 0.4 kworker/u16:3-ext4-rsv-conversion
 --- kernel oom/kill
 --- shutdown/session signals
