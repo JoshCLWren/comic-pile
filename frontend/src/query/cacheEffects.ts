@@ -987,13 +987,6 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-/** Cache (or clear with null) one exact list's replacement Undo token. */
-export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
-  const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot) client.setQueryData(key, snapshot)
-  else client.removeQueries({ queryKey: key, exact: true })
-}
-
 /**
  * Remove a custom CBL from the cache and refresh the list view.
  * Mirrors the pattern used in CustomCBLBuilder.tsx delete mutation.

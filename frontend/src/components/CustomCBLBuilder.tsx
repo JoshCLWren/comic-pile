@@ -2,7 +2,7 @@ import { ReadingListReader } from './ReadingListReader'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot } from '../query/cacheEffects'
+import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { queryKeys } from '../query/queryKeys'
@@ -211,19 +211,29 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // A committed replacement's Undo token is cached for its exact list, so
-  // navigating back to that editor restores the affordance. A token for any
-  // other list (including a same-named one) is never adopted here.
+  // The server detail carries the one current replacement Undo for this exact
+  // list. Deriving it from detailQuery (instead of an in-memory cache) means a
+  // reload or remount restores the affordance, and a newer save or Undo hides
+  // it because the server only returns a snapshot matching the current version.
   useEffect(() => {
     if (selectedId === null) {
       setReplacementUndo(null)
       return
     }
-    const cached = parseReplacementUndoSnapshot(
-      queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
+    const list = detailQuery.data
+    if (!list || list.id !== selectedId) return
+    const server = list.replacement_undo
+    setReplacementUndo(
+      server
+        ? parseReplacementUndoSnapshot({
+            listId: list.id,
+            snapshotId: server.snapshot_id,
+            expectedUpdatedAt: server.expected_updated_at,
+            sourceLabel: server.source_label,
+          })
+        : null,
     )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
-  }, [queryClient, selectedId])
+  }, [detailQuery.data, selectedId])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {
@@ -254,7 +264,6 @@ export default function CustomCBLBuilder({
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
       // A newer save supersedes a committed replacement snapshot for this list.
-      setReplacementUndoSnapshot(queryClient, saved.id, null)
       setReplacementUndo(null)
       if (variables.undo) {
         setUndoPayload(variables.undo)
@@ -274,7 +283,6 @@ export default function CustomCBLBuilder({
       deleteReturnFocusRef.current = customCBLHeadingRef.current
       if (selectedId) {
         await applyDeletedCustomCBL(queryClient, selectedId)
-        setReplacementUndoSnapshot(queryClient, selectedId, null)
       }
       setReplacementUndo(null)
       saveMutation.reset()
@@ -314,7 +322,6 @@ export default function CustomCBLBuilder({
       setMode(saved.mode ?? DEFAULT_MODE)
       // Only the server snapshot is authoritative for replacement Undo; the
       // client-side save snapshot from an earlier edit must not be reused.
-      setReplacementUndoSnapshot(queryClient, undo.listId, undo)
       setReplacementUndo(undo)
       setUndoPayload(null)
       setUndoBaseline(null)
@@ -371,7 +378,6 @@ export default function CustomCBLBuilder({
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
       const listId = selectedId ?? saved.id
-      setReplacementUndoSnapshot(queryClient, listId, null)
       setReplacementUndo(null)
       setUndoPayload(null)
       setUndoBaseline(null)
@@ -395,7 +401,6 @@ export default function CustomCBLBuilder({
         || detail.code === 'replacement_undo_stale'
         || (detail.message?.includes('No reversible replacement snapshot') ?? false)
       if (staleUndo) {
-        if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
         setReplacementUndo(null)
         setUndoPayload(null)
         setUndoBaseline(null)
@@ -745,7 +750,6 @@ export default function CustomCBLBuilder({
     setUndoConfirmation(null)
     setUndoPayload(null)
     setUndoBaseline(null)
-    if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
     setReplacementUndo(null)
     setSelectedId(next)
     setEntrySearch('')
