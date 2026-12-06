@@ -2086,20 +2086,35 @@ pub async fn import_issue(
             positions.insert(row.get::<_, i32>(0), row.get::<_, i32>(1));
         }
         let already_linked = positions.contains_key(&thread_id);
-        let target = match (
-            already_linked,
-            request.anchor_before_thread_id,
-            request.anchor_after_thread_id,
-        ) {
-            // A joined series already in this order keeps its slot unless the
-            // caller supplied explicit story-arc anchors.
-            (true, None, None) => positions[&thread_id],
-            _ => resolve_anchored_position(
+        let target = if already_linked {
+            // Resolve anchors as if this thread were not already in the order,
+            // so the move cannot leave a gap or land after its own neighbour.
+            match (
+                request.anchor_before_thread_id,
+                request.anchor_after_thread_id,
+            ) {
+                (None, None) => positions[&thread_id],
+                (before, after) => {
+                    let without: HashMap<i32, i32> = positions
+                        .iter()
+                        .filter(|(id, _)| **id != thread_id)
+                        .map(|(id, position)| (*id, *position))
+                        .collect();
+                    resolve_anchored_position(
+                        &without,
+                        before,
+                        after,
+                        items.len().saturating_sub(1),
+                    )
+                }
+            }
+        } else {
+            resolve_anchored_position(
                 &positions,
                 request.anchor_before_thread_id,
                 request.anchor_after_thread_id,
                 items.len(),
-            ),
+            )
         };
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
         response.reading_order_id = Some(order_id);
