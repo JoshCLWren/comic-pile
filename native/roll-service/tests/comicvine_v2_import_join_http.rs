@@ -35,17 +35,15 @@ fn unique_suffix() -> u128 {
 
 async fn setup_user(prefix: &str) -> Session {
     let url = test_support::database_url().await;
-    let state = Arc::new(
-        test_support::test_app_state(
-            Config::from_lookup(|key| match key {
-                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-                "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-                "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-                _ => None,
-            })
-            .unwrap(),
-        ),
-    );
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
+            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     let (token, csrf, user_id) = register_user(&state, &username).await;
@@ -453,4 +451,3 @@ async fn import_issue_records_the_volume_mapping_for_a_new_thread() {
         .get(0);
     assert_eq!(threads, 1);
 }
-
