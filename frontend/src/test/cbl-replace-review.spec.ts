@@ -253,6 +253,7 @@ test.describe('CBL replacement review', () => {
     await expect(page.getByTestId('cbl-replace-review')).toContainText(
       `Reading List #${firstListId}`,
     )
+    await expect(page.getByTestId('cbl-replace-graph-impact')).toContainText('Waits-on links')
     // A saved entry the source does not contain stays checked by default.
     await expect(page.getByTestId(`toggle-${firstIssueId}`)).toBeChecked()
     await expect(page.getByTestId(`manual-${firstIssueId}`)).toBeVisible()
@@ -277,7 +278,7 @@ test.describe('CBL replacement review', () => {
     expect(replacementSnapshotCount(firstListId)).toBe(1)
   })
 
-  test('keeps manual extras by default and drops them only after explicit opt-out', async ({
+  test('requires explicit opt-out before dropping saved manual extras and keeps history on Undo', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -336,6 +337,7 @@ test.describe('CBL replacement review', () => {
     )
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id))
       .toEqual([manualIssueId])
+    await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
     const thread = await page.request.get(`/api/v1/threads/${manual.id}`, { headers })
     // SAFETY: the test reads only last_rating from the thread detail.
     expect(((await thread.json()) as { last_rating: number | null }).last_rating).toBe(4.5)
@@ -541,6 +543,8 @@ test.describe('CBL replacement review', () => {
       first: await isThreadBlocked(page, first.id),
       second: await isThreadBlocked(page, second.id),
     }
+    // The saved choice, not list adjacency alone, decides which series waits.
+    expect(blockedBefore).toEqual({ first: false, second: true })
 
     const seeded = seedCblSource({
       name: `Overlap Source List ${suffix}`,
