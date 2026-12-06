@@ -64,7 +64,11 @@ export function useQueueThreadCards({
         const boundary = boundaryData?.threads[thread.id]
         if (!boundary || boundary.state !== 'blocked') return []
         const nextId = boundary.next?.issue.issue_id
-        return Number.isInteger(nextId) && (nextId as number) > 0 ? [nextId as number] : []
+        if (Number.isInteger(nextId) && (nextId as number) > 0) return [nextId as number]
+        const fallbackId = (boundary.blockers ?? [])
+          .flatMap((blocker) => blocker.waiting_on ?? [])
+          .find((issue) => Number.isInteger(issue.issue_id) && issue.issue_id > 0)?.issue_id
+        return typeof fallbackId === 'number' ? [fallbackId] : []
       }),
     [activeThreads, boundaryData],
   )
@@ -104,6 +108,35 @@ export function useQueueThreadCards({
         pendingThreadId: rollState?.pending_thread_id,
       })
 
+      const nextIssue = canonicalBoundary?.next?.issue
+      const fallbackIssue = canonicalBoundary?.blockers
+        ?.flatMap((blocker) => blocker.waiting_on ?? [])
+        .find((issue) => Number.isInteger(issue.issue_id) && issue.issue_id > 0)
+      const recoveryIssue = nextIssue ?? fallbackIssue
+      const recoveryIssueId = recoveryIssue?.issue_id
+      const recoveryCard =
+        typeof recoveryIssueId === 'number' ? blockedCardsByIssue.get(recoveryIssueId) : undefined
+      const recoveryLinks = isBlocked && typeof recoveryIssueId === 'number'
+        ? readingRecoveryLinks({
+            threadId: recoveryIssue.thread_id,
+            issueId: recoveryIssueId,
+            authoredIssueNumber: recoveryIssue.issue_number,
+            mappingState: recoveryCard?.mapping_state,
+            hasConfirmedIdentity: recoveryCard?.has_confirmed_identity,
+            issueNumberAlias: recoveryCard?.issue_number_alias,
+            providerIssueNumber: recoveryCard?.provider_issue_number,
+            reasons: canonicalBoundary?.blockers?.map((blocker) => blocker.reason),
+            blockers: canonicalBoundary?.blockers?.flatMap((blocker) =>
+              (blocker.waiting_on ?? []).map((issue) => ({
+                label: blocker.reason,
+                threadId: issue.thread_id,
+                issueId: issue.issue_id,
+                listId: issue.reading_lists?.[0]?.list_id ?? null,
+              })),
+            ),
+          })
+        : []
+
       return (
         <QueueThreadCard
           key={thread.id}
@@ -136,10 +169,11 @@ export function useQueueThreadCards({
           onRemoveFromQueue={() => actions.requestRemove(thread)}
           positionActionsAvailable={positionActionsAvailable}
           sortBy={sortBy}
+          recoveryLinks={recoveryLinks}
         />
       )
     },
-    [actions, activeThreads, boundaryData, boundaryPending, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, crossovers, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

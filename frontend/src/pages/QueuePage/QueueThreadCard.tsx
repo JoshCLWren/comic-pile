@@ -1,5 +1,7 @@
 import { EligibilityExplanation } from '../../components/EligibilityExplanation'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
+import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
+import type { RecoveryLink } from '../../utils/recoveryActions'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../services/api-reading-boundaries'
 import { Link } from 'react-router-dom'
 import { Fragment, useState } from 'react'
