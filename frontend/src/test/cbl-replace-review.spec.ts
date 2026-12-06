@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
+import { seedOverlapDecision } from './cblSourceFixture'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 import {
   applyReadingList,
@@ -8,6 +9,7 @@ import {
   createReadingList,
   createReadingPlan,
   getFirstIssueId,
+  getOverlapDecisions,
   getReadingList,
   isThreadBlocked,
   prepareCblSource,
@@ -513,6 +515,11 @@ test.describe('CBL replacement review', () => {
         resolved_issue_id: firstIssueId,
       }),
     ])
+    // A saved overlap choice is the same data Roll's eligibility evaluator
+    // reads; replacement must keep it and Undo must restore it.
+    seedOverlapDecision(listId, secondIssueId, firstIssueId)
+    const savedOverlaps = await getOverlapDecisions(page, listId)
+    expect(savedOverlaps).toHaveLength(1)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
@@ -528,6 +535,7 @@ test.describe('CBL replacement review', () => {
     await expect(impact).toContainText('1 lose every wait')
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
+    expect(await getOverlapDecisions(page, listId)).toEqual(savedOverlaps)
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
@@ -542,5 +550,6 @@ test.describe('CBL replacement review', () => {
     )
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
+    expect(await getOverlapDecisions(page, listId)).toEqual(savedOverlaps)
   })
 })
