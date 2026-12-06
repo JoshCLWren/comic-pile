@@ -7,7 +7,6 @@
 //! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
 //!   resource methods; the v1 pair remains mounted until live callers are
 //!   migrated and authenticated production proof exists)
-//! * `POST /api/v1/threads/{thread_id}/set-pending`
 //! * `GET /api/v1/threads/stale`
 //!
 //! The v1 exclude, restore and reactivate writers are retired (#5934). Their
@@ -29,9 +28,9 @@
 //! queue advisory lock and ownership scoping mirror them.
 //!
 //! Scope notes:
-//! * `stale` and `set-pending` resolve their candidate pool through the same
-//!   canonical Reading List evaluator as automatic Roll, unconditionally: no
-//!   mode switch, approval gate or stored `is_blocked`
+//! * `stale` resolves its candidate pool through the same canonical Reading
+//!   List evaluator as automatic Roll, unconditionally: no mode switch,
+//!   approval gate or stored `is_blocked`
 //!   fallback (issue #5525 A7/A16/A17). The dense Queue ordinal in lifecycle
 //!   responses keeps the preview's presentation contract for wire parity.
 //! * `test-backdate` is only available when `TEST_ENVIRONMENT` is set, matching
