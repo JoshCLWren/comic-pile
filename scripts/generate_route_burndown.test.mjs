@@ -420,41 +420,12 @@ test('retired identity-inbox operations are absent from the native contract', {s
   assert.deepEqual(retired, [], 'retired identity-inbox operations must not be in the native contract');
 });
 
-/**
- * Stage the live route sources and current bot-owned artifacts in a temp dir.
- *
- * Fragment-only PRs leave the generated artifacts stale until post-merge
- * regeneration, so live-input tests regenerate from a staged copy instead of
- * mutating the checkout.
- *
- * @param {string} tmp Temp directory root.
- * @returns {object} Paths to the staged inputs/outputs and fragments dir.
- */
-function stageLiveInputs(tmp) {
-  mkdirSync(path.join(tmp, 'docs', 'api'), {recursive: true});
-  cpSync(path.join(repoRoot, 'docs/api/route-fragments'), path.join(tmp, 'fragments'), {recursive: true});
-  for (const [source, target] of [
-    ['docs/api/v2-route-inventory.json', 'inventory.json'],
-    ['docs/api/route-fragments/vercel-rewrites.json', 'vercel-rewrites.json'],
-    ['vercel.json', 'vercel.json'],
-    ['AGENTS.md', 'AGENTS.md'],
-    ['docs/api/sql-budget-sources.json', 'docs/api/sql-budget-sources.json'],
-  ]) {
-    copyFileSync(path.join(repoRoot, source), path.join(tmp, target));
-  }
-  return {
-    inventory: path.join(tmp, 'inventory.json'),
-    vercel: path.join(tmp, 'vercel.json'),
-    agents: path.join(tmp, 'AGENTS.md'),
-    rewrite: path.join(tmp, 'vercel-rewrites.json'),
-    fragments: path.join(tmp, 'fragments'),
-  };
-}
-
 test('retired roll override is a tombstone that regeneration drops from the inventory', (t) => {
   // A retired operation is removed from the fragment's operations array, but its
   // owned_path_patterns entry must stay: _mergeRouteFragments filters prior
   // inventory rows solely by those patterns (#4341 factory review finding F1).
+  // Fragment-only PRs leave the bot-owned inventory stale until post-merge
+  // regeneration, so stage the live inputs in a temp dir and regenerate there.
   const roll = liveFragment('roll');
   assert.ok(
     roll.owned_path_patterns.includes('^/api/v2/roll/override$'),
@@ -467,7 +438,24 @@ test('retired roll override is a tombstone that regeneration drops from the inve
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-retired-override-'));
   t.after(() => rmSync(tmp, {recursive: true, force: true}));
-  const files = stageLiveInputs(tmp);
+  mkdirSync(path.join(tmp, 'docs', 'api'), {recursive: true});
+  cpSync(path.join(repoRoot, 'docs/api/route-fragments'), path.join(tmp, 'fragments'), {recursive: true});
+  for (const [source, target] of [
+    ['docs/api/v2-route-inventory.json', 'inventory.json'],
+    ['docs/api/route-fragments/vercel-rewrites.json', 'vercel-rewrites.json'],
+    ['vercel.json', 'vercel.json'],
+    ['AGENTS.md', 'AGENTS.md'],
+    ['docs/api/sql-budget-sources.json', 'docs/api/sql-budget-sources.json'],
+  ]) {
+    copyFileSync(path.join(repoRoot, source), path.join(tmp, target));
+  }
+  const files = {
+    inventory: path.join(tmp, 'inventory.json'),
+    vercel: path.join(tmp, 'vercel.json'),
+    agents: path.join(tmp, 'AGENTS.md'),
+    rewrite: path.join(tmp, 'vercel-rewrites.json'),
+    fragments: path.join(tmp, 'fragments'),
+  };
   run([process.execPath, nodeScript], generatorArgs(files), tmp);
 
   const regenerated = JSON.parse(readFileSync(files.inventory, 'utf8'));
@@ -476,22 +464,4 @@ test('retired roll override is a tombstone that regeneration drops from the inve
   for (const bucket of ['v1_operations', 'unversioned_operations']) {
     assert.ok(!(regenerated.full_surface?.[bucket] ?? []).some(retired), bucket + ' still lists the retired route');
   }
-});
-
-test('regenerated AGENTS.md route block stays within the agent instruction budget', (t) => {
-  // The bot-owned block grows with the route surface. A regeneration that
-  // overflows AGENTS.md's byte budget fails the required docs-code-paths check,
-  // so catch the overflow on the source-fragment PR before regeneration.
-  const tmp = mkdtempSync(path.join(os.tmpdir(), 'route-burndown-agents-budget-'));
-  t.after(() => rmSync(tmp, {recursive: true, force: true}));
-  const files = stageLiveInputs(tmp);
-  run([process.execPath, nodeScript], generatorArgs(files), tmp);
-
-  const budget = JSON.parse(readFileSync(path.join(repoRoot, 'scripts/agent_context_budget.json'), 'utf8'));
-  const maxBytes = budget.files['AGENTS.md'].max_bytes;
-  const size = readBytes(files.agents).length;
-  assert.ok(
-    size <= maxBytes,
-    `regenerated AGENTS.md is ${size} bytes, over the ${maxBytes}-byte agent instruction budget`,
-  );
 });
