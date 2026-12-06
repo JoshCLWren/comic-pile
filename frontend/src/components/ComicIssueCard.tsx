@@ -83,6 +83,12 @@ function ComicIssueCoverArtwork({
  * `scale_medium`; only full-size art keeps `original`. No runtime processing,
  * proxying or rehosting is introduced, and non-Comic Vine URLs keep their exact
  * wire value.
+ *
+ * Geometry contract (#6329): the frame is a fixed 2:3 box and the artwork is
+ * letterboxed inside it with `object-fit: contain`, so a cover of any intrinsic
+ * ratio keeps its own proportions and stays fully visible. Hosts that need a
+ * different frame override `frameClassName`/`frameStyle`; hosts that
+ * deliberately crop must say so by passing their own `imageClassName`.
  */
 export function ComicIssueCover({
   coverImageUrl,
@@ -107,6 +113,9 @@ export function ComicIssueCover({
   /** Optional host geometry for Roll; only the provider's size variant changes. */
   frameClassName?: string
   frameStyle?: CSSProperties
+  /** Host geometry for the image. The default fills the frame while keeping
+   * `object-fit: contain`, so artwork of any intrinsic ratio is letterboxed
+   * inside the 2:3 frame instead of being squeezed or stretched (#6329). */
   imageClassName?: string
   /** Featured Roll art is decorative because the exact title is adjacent. */
   altText?: string
