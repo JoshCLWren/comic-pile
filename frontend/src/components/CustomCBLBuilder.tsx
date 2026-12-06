@@ -26,7 +26,6 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
