@@ -492,7 +492,7 @@ test('regenerated AGENTS.md route block stays within the agent instruction budge
   const maxLines = budget.files['AGENTS.md'].max_lines;
   const content = readFileSync(files.agents, 'utf8');
   const size = Buffer.byteLength(content, 'utf8');
-  const lineCount = content.split('\n').length;
+  const lineCount = content.endsWith('\n') ? content.split('\n').length - 1 : content.split('\n').length;
   assert.ok(
     size <= maxBytes,
     `regenerated AGENTS.md is ${size} bytes, over the ${maxBytes}-byte agent instruction budget`,
