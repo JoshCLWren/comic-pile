@@ -73,6 +73,7 @@ beforeEach(() => {
   navigateSpy.mockReset()
   // SAFETY: the hook mock returns only the fields the component under test reads
   mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
+  // SAFETY: this partial thread payload carries only the fields ThreadDetailView reads
   mockedThreadsApiGet.mockReset().mockResolvedValue({
     id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
     status: 'active', total_issues: null, notes: null,
@@ -96,7 +97,19 @@ function renderPage() {
   )
 }
 
-function blockedBoundary(reason: string, extra: Record<string, unknown> = {}) {
+const defaultWaitingIssue: BoundaryIssue = {
+  issue_id: 90,
+  thread_id: 2,
+  issue_number: '2',
+  thread_title: 'Other',
+  label: 'Other #2',
+  reading_lists: [],
+}
+
+function blockedBoundary(
+  reason: string,
+  waitingOn: readonly BoundaryIssue[] = [defaultWaitingIssue],
+): Awaited<ReturnType<typeof readingBoundariesApi.batch>> {
   return {
     evaluator: 'enabled',
     threads: {
@@ -104,8 +117,17 @@ function blockedBoundary(reason: string, extra: Record<string, unknown> = {}) {
         thread_id: 1,
         state: 'blocked',
         summary: 'Blocked',
-        next: { issue: { issue_id: 56, thread_id: 1, issue_number: '105', thread_title: 'Saga', label: 'Saga #105' } },
-        blockers: [{ kind: 'strict_order', reason, waiting_on: [{ issue_id: 90, thread_id: 2, issue_number: '2', thread_title: 'Other', label: 'Other #2', reading_lists: [] }], ...extra }],
+        next: {
+          issue: {
+            issue_id: 56,
+            thread_id: 1,
+            issue_number: '105',
+            thread_title: 'Saga',
+            label: 'Saga #105',
+            reading_lists: [],
+          },
+        },
+        blockers: [{ kind: 'strict_order', origin: 'reading_list', reason, waiting_on: [...waitingOn] }],
       },
     },
   }
@@ -113,7 +135,7 @@ function blockedBoundary(reason: string, extra: Record<string, unknown> = {}) {
 
 describe('ThreadDetailView recovery links (#6158)', () => {
   it.each([
-    { name: 'review-reading-order', boundary: blockedBoundary('Strict order in Julix: waiting on Other #2', { waiting_on: [{ issue_id: 90, thread_id: 2, issue_number: '2', thread_title: 'Other', label: 'Other #2', reading_lists: [{ list_id: 12, name: 'Julix' }] }] }), card: undefined, testId: 'recovery-review-reading-order', href: '/reading-lists/12', label: 'Review reading order' },
+    { name: 'review-reading-order', boundary: blockedBoundary('Strict order in Julix: waiting on Other #2', [{ issue_id: 90, thread_id: 2, issue_number: '2', thread_title: 'Other', label: 'Other #2', reading_lists: [{ list_id: 12, name: 'Julix', mode: 'strict' }] }]), card: undefined, testId: 'recovery-review-reading-order', href: '/reading-lists/12', label: 'Review reading order' },
     { name: 'edit-blocked-prerequisite', boundary: blockedBoundary('Reader prerequisite: waiting on Other #55'), card: undefined, testId: 'recovery-edit-blocked-prerequisite', href: '/thread/2?prerequisites=1', label: 'Edit blocked prerequisite' },
     { name: 'map-exact-issue', boundary: blockedBoundary('Identity mapping is not confirmed'), card: { issue_id: 56, mapping_state: 'unmapped', has_confirmed_identity: false }, testId: 'recovery-map-exact-issue', href: '/thread/1?issue=56#issue-56', label: 'Map exact issue' },
     { name: 'fix-number-alias', boundary: blockedBoundary('Fix number alias for this issue'), card: { issue_id: 56, mapping_state: 'confirmed', has_confirmed_identity: true, issue_number_alias: '109', provider_issue_number: '109' }, testId: 'recovery-fix-number-alias', href: '/thread/1?issue=56#issue-56', label: 'Fix number alias' },
