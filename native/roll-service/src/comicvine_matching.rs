@@ -257,7 +257,7 @@ fn normalize_simple_label(value: &str) -> String {
     normalize_ws(&value.trim().trim_start_matches('#').to_lowercase())
 }
 
-pub(crate) fn parse_fraction(value: &str) -> Option<(u32, u32)> {
+fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     let s = normalize_simple_label(value)
         .replace('\u{00BD}', "1/2")
         .replace('\u{00BC}', "1/4")
@@ -272,7 +272,7 @@ pub(crate) fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     }
 }
 
-pub(crate) fn parse_numeric(value: &str) -> Option<String> {
+fn parse_numeric(value: &str) -> Option<String> {
     let s = normalize_simple_label(value);
     if s.is_empty() {
         return None;
