@@ -28,7 +28,6 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
-from urllib.parse import urlparse
 
 Gh = Callable[[str], object | None]
 
@@ -83,8 +82,8 @@ def is_open_issue(repo: str, number: int, gh: Gh) -> bool:
     repository_url = issue.get("repository_url")
     if not isinstance(repository_url, str):
         return False
-    path = urlparse(repository_url).path.rstrip("/")
-    return path.casefold() == f"/repos/{repo}".casefold()
+    expected = f"https://api.github.com/repos/{repo}"
+    return repository_url.rstrip("/").casefold() == expected.casefold()
 
 
 def first_valid(repo: str, numbers: Iterable[int], gh: Gh) -> int | None:
