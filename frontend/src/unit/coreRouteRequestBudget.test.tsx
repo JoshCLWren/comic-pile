@@ -6,10 +6,9 @@
  * HTTP method + path + query parameters the browser would send. Exact per-key
  * counts (not `Set`s) make a duplicate in-flight or retry call fail.
  *
- * The shell case watches the default Axios adapter for any request that
- * escapes the shared client. Night Shift performs no shell
- * appearance-preference read, and the retired identity inbox adds no badge
- * probe to an authenticated shell mount.
+ * The shell case records the identity-inbox read at the Axios adapter because
+ * that service module still uses the default Axios instance. Night Shift no
+ * longer performs a shell appearance-preference read.
  */
 import { StrictMode, useEffect, type ReactNode } from 'react'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
@@ -349,7 +348,7 @@ function installAdapterRecorder(): void {
     adapterCalls.push({
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
-      // SAFETY: Axios request config params are the same string/number record shape recorded by the request ledger.
+      // SAFETY: the identity service always sends offset/limit search params.
       params: config.params as Record<string, string | number>,
     })
     return {
@@ -442,24 +441,27 @@ afterEach(() => {
 })
 
 describe('core route request budgets', () => {
-  it('authenticated shell makes no appearance-preference or inbox request', async () => {
+  it('authenticated shell makes no appearance-preference request and reads the inbox once', async () => {
     installAdapterRecorder()
     const { calls, client } = createRequestRecorder(() => ({}))
     setDefaultHttpClient(client)
 
     const view = render(renderShell())
 
+    await waitFor(() => expect(adapterCalls.length).toBeGreaterThan(0))
     await drainSettledWork()
 
-    // Remounting the shell must not introduce a warm-navigation probe. With
-    // the inbox retired there is no badge request, and Night Shift has no
-    // appearance preference to load.
+    // Route elements remount the shell, but TanStack's fresh cache entries must
+    // prevent another inbox probe on warm navigation. Night Shift has no
+    // appearance preference to load, so no preferences request may appear.
     view.unmount()
     render(renderShell())
     await drainSettledWork()
 
     expect(requestCounts(calls)).toEqual({})
-    expect(requestCounts(adapterCalls)).toEqual({})
+    expect(requestCounts(adapterCalls)).toEqual({
+      'GET /v2/identity-inbox?limit=1&offset=0': 1,
+    })
   })
 
   it('Roll initializes once, reads bootstrap once, and mounts the scoped header and pool', async () => {
@@ -562,8 +564,8 @@ describe('core route request budgets', () => {
         onCreateThread={() => undefined}
         onAddFromComicVine={() => undefined}
         onBulkMapSeries={() => undefined}
-        sortBy="position" onSortChange={() => undefined}
-        browseFilter="all" onBrowseFilterChange={() => undefined}
+        sortBy="position"
+        onSortChange={() => undefined}
         searchQuery=""
         onSearchChange={onSearchChange}
       />,

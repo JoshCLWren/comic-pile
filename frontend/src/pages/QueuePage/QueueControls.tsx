@@ -1,14 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import type { QueueBrowseFilter } from '../../types'
 import type { QueueSortBy } from './useQueueFilters'
 
 const SEARCH_DEBOUNCE_MS = 400
-
-const BROWSE_FILTERS: readonly { value: QueueBrowseFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'unmapped', label: 'Unmapped' },
-  { value: 'missing_cover', label: 'Missing covers' },
-]
 
 interface QueueControlsProps {
   activeCount: number
@@ -27,8 +20,6 @@ interface QueueControlsProps {
   bulkMapDisabled?: boolean
   sortBy: QueueSortBy
   onSortChange: (next: QueueSortBy) => void
-  browseFilter: QueueBrowseFilter
-  onBrowseFilterChange: (next: QueueBrowseFilter) => void
   searchQuery: string
   onSearchChange: (next: string) => void
 }
@@ -55,8 +46,6 @@ function QueueControlsInner({
   bulkMapDisabled = false,
   sortBy,
   onSortChange,
-  browseFilter,
-  onBrowseFilterChange,
   searchQuery,
   onSearchChange,
 }: QueueControlsProps) {
@@ -160,28 +149,6 @@ function QueueControlsInner({
               }`}
             >
               {sort === 'position' ? 'Position' : sort === 'alphabetical' ? 'Title' : 'Recently added'}
-            </button>
-          ))}
-        </div>
-        <div
-          className="flex items-center gap-1"
-          role="group"
-          aria-label="Filter comics by maintenance state"
-          data-testid="queue-browse-filter"
-        >
-          {BROWSE_FILTERS.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              onClick={() => onBrowseFilterChange(filter.value)}
-              aria-pressed={browseFilter === filter.value}
-              className={`px-2.5 md:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
-                browseFilter === filter.value
-                  ? 'bg-[var(--theme-bg-hover)] text-[var(--theme-comic-accent)] border border-[var(--theme-comic-accent)]/40'
-                  : 'action-quiet'
-              }`}
-            >
-              {filter.label}
             </button>
           ))}
         </div>

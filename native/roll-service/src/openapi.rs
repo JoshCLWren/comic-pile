@@ -111,6 +111,13 @@ use utoipa::OpenApi;
         crate::reading_plan_recovery::preview_documentation,
         crate::reading_plan_recovery::relink_documentation,
         crate::reading_plan_reader::read_documentation,
+        crate::identity_inbox::list_documentation,
+        crate::identity_inbox::search_documentation,
+        crate::identity_inbox::get_documentation,
+        crate::identity_inbox::confirm_documentation,
+        crate::identity_inbox::defer_documentation,
+        crate::identity_inbox::reject_documentation,
+        crate::identity_inbox::skip_documentation,
         crate::continuity_rules::list_documentation,
         crate::continuity_rules::create_documentation,
         crate::continuity_rules::get_documentation,
@@ -248,6 +255,13 @@ use utoipa::OpenApi;
         crate::reading_plan_reader::PlanReleaseSourceStatus,
         crate::reading_plan_reader::PlanReleaseCandidate,
         crate::reading_plan_reader::PlanReaderResponse,
+        crate::identity_inbox::IdentityInboxConfirmRequest,
+        crate::identity_inbox::IdentityInboxRejectRequest,
+        crate::identity_inbox::IdentityInboxCandidate,
+        crate::identity_inbox::IdentityInboxItem,
+        crate::identity_inbox::IdentityInboxResponse,
+        crate::identity_inbox::IdentityInboxSearchResponse,
+        crate::identity_inbox::IdentityInboxActionResponse,
         crate::issue_read::IssueDependencyEdge,
         crate::issue_read::IssueDependenciesResponse,
         crate::issue_read::ThreadIssueDependenciesResponse,
@@ -256,6 +270,7 @@ use utoipa::OpenApi;
         crate::thread_issues::CreatorCredit,
         crate::thread_issues::IssueCreatorsEntry,
         crate::thread_issues::ThreadCreatorCreditsResponse,
+        crate::identity_inbox::IdentityInboxSearchResult,
         crate::continuity_rules::ContinuityRuleRequest,
         crate::continuity_rules::ContinuityRuleResponse,
         crate::continuity_rules::ConvergenceTarget,
@@ -420,22 +435,16 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
         .merge_from(crate::undo_snapshots::UndoSnapshotsApi::openapi())
         .merge_from(crate::undo_apply::UndoApplyApi::openapi())
-        // #5711: the six crossover-membership operations are v2-only because
-        // the retired `/api/v1` aliases were unmounted from the live ingress.
+        // #5711: the six crossover-membership operations are v2-only after the
+        // retired `/api/v1` aliases were unmounted. Publish them here so the
+        // generated frontend client stays aligned with the live ingress.
         .merge_from(crate::dependency_groups::dependency_groups_v2_openapi())
-        // #5710: canonical v2 reading-order-group collection CRUD only.
+        // #5710: canonical v2 reading-order-group collection CRUD; the retired
+        // v1 paths are no longer part of the deployed contract.
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
-<<<<<<< HEAD
         // #5718: v2 bug-report Create; v1 same-path lives in same_path_openapi().
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
         .merge_from(crate::roll_tag_filters::RollTagFiltersApi::openapi());
-=======
-        // #5718: canonical AIP-133 Create; v1 is same-path-only.
-        .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
-        // #5717: canonical v2 Taste Bank discovery and verdict resources.
-        .merge_from(crate::taste_discoveries::v2::TasteDiscoveriesV2Api::openapi())
-        .merge_from(crate::preferences::taste_signals_v2::TasteSignalsV2Api::openapi());
->>>>>>> origin/main
     // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
         .paths
@@ -690,22 +699,61 @@ mod tests {
         }
     }
 
-    /// #6205 retired the standalone Identity Inbox. Its operations must be
-    /// absent from the generated contract, not merely hidden in the UI.
+    /// Generated clients must be able to page the inbox, search issue matches
+    /// and send the confirm/reject bodies the handlers require.
     #[test]
-    fn retired_identity_inbox_operations_are_absent() {
-        let document = document();
-        let retired: Vec<&str> = document["paths"]
-            .as_object()
-            .expect("paths")
-            .keys()
-            .map(String::as_str)
-            .filter(|path| path.contains("identity-inbox"))
-            .collect();
-        assert!(
-            retired.is_empty(),
-            "retired identity-inbox operations remain in the contract: {retired:?}"
+    fn identity_inbox_operations_declare_runtime_inputs() {
+        let doc = document();
+        let params = |path: &str| -> Vec<(String, bool)> {
+            doc["paths"][path]["get"]["parameters"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{path} parameters"))
+                .iter()
+                .map(|p| {
+                    (
+                        p["name"].as_str().expect("name").to_string(),
+                        p["required"].as_bool().unwrap_or(false),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(
+            params("/api/v2/identity-inbox"),
+            vec![("offset".to_string(), false), ("limit".to_string(), false)]
         );
+        assert_eq!(
+            params("/api/v2/identity-inbox/issue-matches"),
+            vec![
+                ("q".to_string(), true),
+                ("limit".to_string(), false),
+                ("issue_id".to_string(), false)
+            ]
+        );
+        for (action, schema, required) in [
+            (
+                "confirmations",
+                "IdentityInboxConfirmRequest",
+                vec!["external_identity_id"],
+            ),
+            (
+                "rejections",
+                "IdentityInboxRejectRequest",
+                vec!["external_identity_id", "rejection_reason"],
+            ),
+        ] {
+            let path = format!("/api/v2/identity-inbox/{{mapping_id}}/{action}");
+            let body = &doc["paths"][path.as_str()]["post"]["requestBody"]["content"]
+                ["application/json"]["schema"]["$ref"];
+            assert_eq!(body, &format!("#/components/schemas/{schema}"));
+            let mut declared: Vec<&str> = doc["components"]["schemas"][schema]["required"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{schema} required"))
+                .iter()
+                .map(|v| v.as_str().expect("field"))
+                .collect();
+            declared.sort_unstable();
+            assert_eq!(declared, required, "{schema}");
+        }
     }
 
     fn operation_set(document: &Value) -> Vec<(String, String)> {
