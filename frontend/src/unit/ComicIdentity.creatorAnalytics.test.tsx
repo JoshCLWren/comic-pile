@@ -384,6 +384,7 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
         { issue_id: 1, issue_number: '1', thread_id: 10, thread_title: 'Current Series', effective_rating: 5.0, roles: ['writer'], sort_key: '1' },
         { issue_id: 2, issue_number: '2', thread_id: 10, thread_title: 'Other Series A', effective_rating: 4.5, roles: ['writer'], sort_key: '2' },
         { issue_id: 3, issue_number: '7', thread_id: 11, thread_title: 'Other Series B', effective_rating: 4.0, roles: ['writer'], sort_key: '3' },
+        { issue_id: 3, issue_number: '7', thread_id: 11, thread_title: 'Duplicate Row', effective_rating: 3.0, roles: ['writer'], sort_key: '4' },
       ],
     }))
     getCards.mockResolvedValue([
@@ -400,8 +401,12 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
     await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:800', { limit: 1 }))
     await waitFor(() => expect(screen.getByText(/Other Series B/)).toBeInTheDocument())
     expect(screen.queryByText('Current Series')).not.toBeInTheDocument() // current issue excluded
+    expect(screen.queryByText('Duplicate Row')).not.toBeInTheDocument() // canonical issue deduped
     expect(screen.getByLabelText('Rated 4.5 out of 5')).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: 'Open details' })[0]).toHaveAttribute('href', '/thread/10?issue=2#issue-2')
+    const detailLinks = screen.getAllByRole('link', { name: 'Open details' })
+    expect(detailLinks).toHaveLength(2)
+    expect(detailLinks[0]).toHaveAttribute('href', '/thread/10?issue=2#issue-2')
+    expect(detailLinks[1]).toHaveAttribute('href', '/thread/11?issue=3#issue-3')
     expect(getCards).toHaveBeenCalled()
   })
 
