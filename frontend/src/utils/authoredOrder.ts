@@ -110,20 +110,36 @@ export function findAuthoredOrderConflicts(
   return conflicts
 }
 
+type NumberingScale = (entry: AuthoredOrderEntry) => string | null
+
 /**
- * Choose one numbering scale for a whole series run so a correction never
- * compares a provider number against a different scale on a sibling entry.
+ * Scales are tried from the most specific numbering to the authored fallback,
+ * matching the order used when reporting conflicts. A run only accepts a scale
+ * when the reorder actually clears every conflict in that series.
  */
-function numberingScale(
-  entries: readonly AuthoredOrderEntry[],
-): (entry: AuthoredOrderEntry) => string | null {
-  if (entries.every((entry) => numericLabel(entry.provider_issue_number) !== null)) {
-    return (entry) => numericLabel(entry.provider_issue_number)
-  }
-  if (entries.every((entry) => numericLabel(entry.issue_number_alias) !== null)) {
-    return (entry) => numericLabel(entry.issue_number_alias)
-  }
-  return (entry) => numericLabel(entry.issue_number)
+const NUMBERING_SCALES: readonly NumberingScale[] = [
+  (entry) => numericLabel(entry.provider_issue_number),
+  (entry) => numericLabel(entry.issue_number_alias),
+  (entry) => numericLabel(entry.issue_number),
+]
+
+function reorderRun<T extends AuthoredOrderEntry>(
+  run: readonly T[],
+  scale: NumberingScale,
+): T[] | null {
+  const slots = run.flatMap((entry, index) => {
+    const label = scale(entry)
+    return label === null ? [] : [{ entry, index, label }]
+  })
+  if (slots.length < 2) return null
+  const sorted = [...slots].sort(
+    (left, right) => compareIssueNumbers(left.label, right.label) ?? 0,
+  )
+  const next = [...run]
+  slots.forEach((slot, slotIndex) => {
+    next[slot.index] = sorted[slotIndex].entry
+  })
+  return next.some((entry, index) => entry !== run[index]) ? next : null
 }
 
 /**
@@ -137,7 +153,8 @@ function numberingScale(
 export function proposeAuthoredOrderCorrection<T extends AuthoredOrderEntry>(
   entries: readonly T[],
 ): T[] | null {
-  if (findAuthoredOrderConflicts(entries).length === 0) return null
+  const originalConflicts = findAuthoredOrderConflicts(entries).length
+  if (originalConflicts === 0) return null
   const indicesByThread = new Map<number, number[]>()
   entries.forEach((entry, index) => {
     const indices = indicesByThread.get(entry.thread_id)
@@ -145,24 +162,18 @@ export function proposeAuthoredOrderCorrection<T extends AuthoredOrderEntry>(
     else indicesByThread.set(entry.thread_id, [index])
   })
   const next = [...entries]
-  let changed = false
   for (const indices of indicesByThread.values()) {
     if (indices.length < 2) continue
-    const scale = numberingScale(indices.map((index) => entries[index]))
-    const slots = indices.flatMap((index) => {
-      const entry = entries[index]
-      const label = scale(entry)
-      return label === null ? [] : [{ index, entry, label }]
-    })
-    if (slots.length < 2) continue
-    const sorted = [...slots].sort(
-      (left, right) => compareIssueNumbers(left.label, right.label) ?? 0,
+    const run = indices.map((index) => entries[index])
+    if (findAuthoredOrderConflicts(run).length === 0) continue
+    const corrected = NUMBERING_SCALES.map((scale) => reorderRun(run, scale)).find(
+      (candidate) => candidate !== null && findAuthoredOrderConflicts(candidate).length === 0,
     )
-    sorted.forEach((item, slotIndex) => {
-      const targetIndex = slots[slotIndex].index
-      if (next[targetIndex] !== item.entry) changed = true
-      next[targetIndex] = item.entry
+    if (!corrected) continue
+    indices.forEach((index, runIndex) => {
+      next[index] = corrected[runIndex]
     })
   }
-  return changed ? next : null
+  if (next.every((entry, index) => entry === entries[index])) return null
+  return findAuthoredOrderConflicts(next).length < originalConflicts ? next : null
 }

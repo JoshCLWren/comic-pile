@@ -6,6 +6,7 @@ import {
   type ReadingListPredecessorChange,
 } from '../services/api-custom-cbl'
 import { applyUpdatedCustomCBL } from '../query/cacheEffects'
+import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import {
   computeEntryRequirements,
   decodeCustomCBLError,
@@ -45,13 +46,34 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
   const queryClient = useQueryClient()
   const [reviewing, setReviewing] = useState(false)
   const [keeping, setKeeping] = useState(false)
+  // The list projection carries the authored number only. The reader refines
+  // conflicts with confirmed provider numbers from issue cards, so the editor
+  // must load the same bounded batch to report the same conflicts (#6157).
+  const entries = list?.entries ?? []
+  const issueCards = useIssueCards(
+    entries.map((entry) => entry.issue_id),
+    { enabled: entries.length > 0 },
+  )
+  const cardsByIssue = useMemo(() => indexIssueCards(issueCards.data), [issueCards.data])
+  const numberedEntries = useMemo(
+    () =>
+      entries.map((entry) => ({
+        ...entry,
+        provider_issue_number:
+          cardsByIssue.get(entry.issue_id)?.provider_issue_number ??
+          entry.provider_issue_number,
+        issue_number_alias:
+          cardsByIssue.get(entry.issue_id)?.issue_number_alias ?? entry.issue_number_alias,
+      })),
+    [entries, cardsByIssue],
+  )
   const conflicts = useMemo(
-    () => findAuthoredOrderConflicts(list?.entries ?? []),
-    [list?.entries],
+    () => findAuthoredOrderConflicts(numberedEntries),
+    [numberedEntries],
   )
   const proposal = useMemo(
-    () => proposeAuthoredOrderCorrection(list?.entries ?? []),
-    [list?.entries],
+    () => proposeAuthoredOrderCorrection(numberedEntries),
+    [numberedEntries],
   )
   const preview = useMemo(() => {
     if (!list || !proposal || !reviewing) return null

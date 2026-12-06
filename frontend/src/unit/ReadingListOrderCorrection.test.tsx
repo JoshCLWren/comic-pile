@@ -5,7 +5,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListOrderCorrection from '../components/ReadingListOrderCorrection'
 import type { CustomCBL, CustomCBLEntry } from '../services/api-custom-cbl'
 
-const mocks = vi.hoisted(() => ({ update: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  update: vi.fn(),
+  cards: [] as Array<{
+    issue_id: number
+    provider_issue_number?: string | null
+    issue_number_alias?: string | null
+  }>,
+}))
+
+vi.mock('../hooks/useIssueCards', () => {
+  const indexIssueCards = (cards: Array<{ issue_id: number }> | undefined) =>
+    new Map((cards ?? []).map((card) => [card.issue_id, card]))
+  return {
+    useIssueCards: () => ({ data: mocks.cards, isPending: false, isError: false }),
+    indexIssueCards,
+  }
+})
 
 vi.mock('../services/api-custom-cbl', async () => {
   const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
@@ -99,6 +115,7 @@ function cycleError() {
 describe('#6157 Reading List authored-order correction', () => {
   beforeEach(() => {
     mocks.update.mockReset()
+    mocks.cards = []
   })
 
   it('renders nothing and never writes when the authored order agrees with numbering', () => {
@@ -108,6 +125,20 @@ describe('#6157 Reading List authored-order correction', () => {
 
     expect(container).toBeEmptyDOMElement()
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('reports the same provider-numbering conflict the reader explains', () => {
+    mocks.cards = [
+      { issue_id: 10, provider_issue_number: '109' },
+      { issue_id: 11, provider_issue_number: '105' },
+    ]
+
+    renderCorrection(
+      conflictingList({ entries: [entry(1, 10, '1', 0), entry(2, 11, '2', 1)] }),
+    )
+
+    expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
+    expect(screen.getByTestId('apply-reviewed-correction')).toBeEnabled()
   })
 
   it('shows the explained conflict and both choices without changing the saved order on open', () => {
