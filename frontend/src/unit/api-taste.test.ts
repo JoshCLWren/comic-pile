@@ -25,18 +25,19 @@ describe('tasteApi', () => {
     client.get.mockResolvedValue(payload)
 
     await expect(tasteApi.getDiscoveries()).resolves.toEqual(payload)
-    expect(client.get).toHaveBeenCalledWith('/v1/taste/discoveries')
+    expect(client.get).toHaveBeenCalledWith('/v2/users/me/tasteDiscoveries')
   })
 
   it('dismisses discoveries through the Rust-served dismiss endpoint', async () => {
     client.post.mockResolvedValue({ dismissed: true })
 
     await expect(tasteApi.dismiss(7)).resolves.toEqual({ dismissed: true })
-    expect(client.post).toHaveBeenCalledWith('/v1/taste/discoveries/7/dismiss')
+    expect(client.post).toHaveBeenCalledWith('/v2/users/me/tasteDiscoveries/7:dismiss')
   })
 
   it('submits verdicts through the taste-signals verdict endpoint', async () => {
     const payload = {
+      id: 7,
       user_id: 1,
       signal_type: 'creator',
       external_key: 'creator:writer:dk',
@@ -51,14 +52,12 @@ describe('tasteApi', () => {
       last_observed_at: null,
       last_prompted_at: null,
     }
-    client.put.mockResolvedValue(payload)
+    client.patch.mockResolvedValue(payload)
 
-    await expect(
-      tasteApi.submitVerdict('creator', 'creator:writer:dk', 'confirmed'),
-    ).resolves.toEqual(payload)
-    expect(client.put).toHaveBeenCalledWith(
-      '/v1/users/me/taste-signals/creator/creator%3Awriter%3Adk/verdict',
-      { verdict: 'confirmed' },
-    )
+    await expect(tasteApi.submitVerdict(7, 'confirmed')).resolves.toEqual(payload)
+    expect(client.patch).toHaveBeenCalledWith('/v2/users/me/tasteSignals/7', {
+      user_verdict: 'confirmed',
+      update_mask: ['user_verdict'],
+    })
   })
 })
