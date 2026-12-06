@@ -2088,6 +2088,7 @@ async fn queue_list_filtered_count_covers_search_sort_and_cursor_pages() {
     assert_eq!(first["filtered_count"], 2);
     assert_eq!(first["threads"].as_array().unwrap().len(), 1);
     let token = first["next_page_token"].as_str().unwrap().to_string();
+    eprintln!("TOKEN={token}");
 
     let (status, second) = call(
         &ctx,
@@ -2800,6 +2801,10 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
     let stale_old = seed_thread(&ctx, ctx.user_id, "Old Stale", "active", 2, 1).await;
     let stale_older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 3, 1).await;
     let fresh = seed_thread(&ctx, ctx.user_id, "Fresh Active", "active", 4, 1).await;
+    // Canonical eligibility (Option E) requires tracked unread issues.
+    track(&ctx, stale_old, &["unread"]).await;
+    track(&ctx, stale_older, &["unread"]).await;
+    track(&ctx, fresh, &["unread"]).await;
     let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
 
     let pool = ctx.state.pool.get().await.unwrap();
@@ -2873,6 +2878,7 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .collect();
     assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
     let token = first["next_page_token"].as_str().unwrap().to_string();
+    eprintln!("TOKEN={token}");
 
     let (status, second) = call(
         &ctx,
