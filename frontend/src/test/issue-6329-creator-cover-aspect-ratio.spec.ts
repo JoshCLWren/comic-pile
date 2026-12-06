@@ -688,7 +688,7 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     await openCreatorPage(page)
     await page.evaluate(() => {
       for (const img of Array.from(document.querySelectorAll('[data-testid="creator-cover-strip-cover"] img'))) {
-        (img as HTMLElement).style.objectFit = 'fill'
+        (img as HTMLElement).style.objectFit = 'none'
       }
     })
     await waitForCoverSettled(page, 3)
@@ -700,6 +700,8 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
       const box = img?.getBoundingClientRect()
       return {
         computed: img ? getComputedStyle(img).objectFit : 'none',
+        rect: (() => { const r = img?.getBoundingClientRect(); return r ? `${r.width}x${r.height}@${r.left},${r.top}` : 'none' })(),
+        complete: img?.complete, nat: img?.naturalWidth + 'x' + img?.naturalHeight,
         inline: (img as HTMLElement)?.getAttribute('style') ?? 'none',
         imgBox: box ? `${box.width}x${box.height}` : 'none',
       }
