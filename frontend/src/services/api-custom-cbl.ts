@@ -54,6 +54,10 @@ export interface CustomCBLEntry {
   series_name: string
   issue_number: string
   status: string
+  /** Alternate overall/story number when the list projection provides it (#4657). */
+  issue_number_alias?: string | null
+  /** Provider issue number from a confirmed identity when the list projection provides it (#4657). */
+  provider_issue_number?: string | null
   is_checkpoint?: boolean
   checkpoint_target_issue_ids?: number[]
   gate: ReadingListGate

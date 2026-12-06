@@ -18,6 +18,7 @@ import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
+import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
@@ -898,6 +899,24 @@ export default function CustomCBLBuilder({
                   <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently gate the omitted issues.</p>
                 )}
               </fieldset>
+
+              {planId === undefined && (
+                <ReadingListOrderCorrection
+                  key={persisted.id}
+                  list={persisted}
+                  disabled={disabled || isPending || dirty}
+                  onCorrected={(saved) => {
+                    setDraftBaseline(saved)
+                    setName(saved.name)
+                    setDescription(saved.description ?? '')
+                    setMode(saved.mode ?? DEFAULT_MODE)
+                    setEntries(normalizePositions(saved.entries))
+                    setUndoPayload(buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)))
+                    setUndoBaseline(saved.updated_at)
+                    setMessage('Reading order corrected and saved.')
+                  }}
+                />
+              )}
 
               <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
                 <input ref={issueSearchInput} onKeyDown={(event) => focusSearchResult(event, true)} aria-describedby="custom-cbl-search-help" aria-label="Search issues for custom CBL" value={issueQuery} onChange={(event) => setIssueQuery(event.target.value)} placeholder="Search your issues, e.g. All-Star Comics" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
