@@ -413,6 +413,7 @@ describe('CblSourceDetailPanel', () => {
     expect(dialog).toHaveAttribute('data-series', 'Ultimate Spider-Man')
     expect(dialog).toHaveAttribute('data-issue', '2')
     expect(dialog).toHaveAttribute('data-cv', '400002')
+    expect(dialog).toHaveAttribute('data-volume', '40501')
   })
 
   it('keeps every entry a plain reference while ownership evidence is unavailable (#5905)', async () => {
