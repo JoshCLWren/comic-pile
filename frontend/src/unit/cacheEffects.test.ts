@@ -1,7 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateReadingPlanReader } from '../query/cacheEffects'
+import {
+  invalidateAfterIssueEdit,
+  invalidateAfterIssueMappingChange,
+  invalidateAfterUndo,
+  invalidateReadingPlanReader,
+} from '../query/cacheEffects'
+import { invalidateAfterDuplicateReconciliation } from '../query/recoveryCacheEffects'
+import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
 import { queryKeys } from '../query/queryKeys'
+
+vi.mock('../query/crossTabDataSync', () => ({
+  notifyReadingPlansChanged: vi.fn(),
+  notifyReaderProgressChanged: vi.fn(),
+}))
+
+function spiedClient() {
+  const client = new QueryClient()
+  return {
+    client,
+    cancelQueries: vi.spyOn(client, 'cancelQueries').mockResolvedValue(),
+    invalidateQueries: vi.spyOn(client, 'invalidateQueries').mockResolvedValue(),
+    resetQueries: vi.spyOn(client, 'resetQueries').mockResolvedValue(),
+  }
+}
 
 describe('invalidateReadingPlanReader', () => {
   it('invalidates the requested reading plan reader query', async () => {
@@ -13,5 +35,75 @@ describe('invalidateReadingPlanReader', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.readingPlans.reader(42),
     })
+  })
+})
+
+describe('recovery cache effects (#6159)', () => {
+  it('reconciles Roll, Queue, list reader and History after a mapping change', async () => {
+    const { client, invalidateQueries } = spiedClient()
+
+    await invalidateAfterIssueMappingChange(client)
+
+    for (const key of [
+      queryKeys.roll.bootstrap(),
+      queryKeys.roll.eligibleIssueIdsAll(),
+      queryKeys.roll.issueCardsAll(),
+      queryKeys.queue.all,
+      queryKeys.customCBLs.readers(),
+      queryKeys.readingPlans.all,
+      queryKeys.issueCards.all,
+      queryKeys.thread.all,
+      queryKeys.activity.all,
+    ]) {
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: key }),
+      )
+    }
+  })
+
+  it('reconciles the read-state surfaces a duplicate reconciliation rewrites', async () => {
+    const { client, invalidateQueries, resetQueries } = spiedClient()
+
+    await invalidateAfterDuplicateReconciliation(client)
+
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.issueDuplicateReconciliation.all,
+    })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingGraph.all })
+    // The shared reversal resets the paginated Queue and refreshes Roll,
+    // History, list readers and plans without one request per merged row.
+    expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    for (const key of [
+      queryKeys.roll.bootstrap(),
+      queryKeys.activity.all,
+      queryKeys.customCBLs.all,
+      queryKeys.readingPlans.all,
+      queryKeys.readerStats.all,
+    ]) {
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: key }),
+      )
+    }
+  })
+
+  it('reconciles reactivated series and reader context on undo and announces it', async () => {
+    const { client, invalidateQueries } = spiedClient()
+
+    await invalidateAfterUndo(client)
+
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.completed.pages() })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readerContext.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
+    expect(notifyReaderProgressChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces committed issue progress to other tabs', async () => {
+    const { client, invalidateQueries } = spiedClient()
+
+    await invalidateAfterIssueEdit(client, 42)
+
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.thread.all })
+    expect(notifyReaderProgressChanged).toHaveBeenCalledTimes(1)
   })
 })
