@@ -47,6 +47,12 @@ import { useSessionDetails, useSessionSnapshots } from '../hooks/useSession'
 import { useSnapshots, useUndo } from '../hooks/useUndo'
 import { useRollBootstrap } from '../hooks/useRollBootstrap'
 import { useStaleThreads } from '../hooks/useThread'
+import {
+  useCreateDependency,
+  useDeleteDependency,
+  useUpdateDependency,
+  type DependencyListApi,
+} from '../hooks/useDependencies'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -126,6 +132,34 @@ describe('mutation hook success and failure paths', () => {
     api.rollApi.setDie.mockRejectedValueOnce(new Error('die failed'))
     const failedDie = renderHook(() => useSetDie(), { wrapper: createWrapper() })
     await act(async () => expect(failedDie.result.current.mutate(6)).rejects.toThrow('die failed'))
+  })
+
+  it('covers dependency mutation cache-invalidation with and without a thread', async () => {
+    const dependencyApi: DependencyListApi = {
+      listThreadDependencies: vi.fn().mockResolvedValue({ blocking: [], blocked_by: [] }),
+      listBlockedThreadIds: vi.fn().mockResolvedValue([]),
+      createDependency: vi.fn().mockResolvedValue({}),
+      deleteDependency: vi.fn().mockResolvedValue(undefined),
+      updateDependency: vi.fn().mockResolvedValue({}),
+    }
+    const payload = { sourceType: 'thread' as const, sourceId: 1, targetType: 'thread' as const, targetId: 2 }
+
+    const createWithThread = renderHook(() => useCreateDependency(1, dependencyApi), { wrapper: createWrapper() })
+    await act(async () => await createWithThread.result.current.mutateAsync(payload))
+    const createWithoutThread = renderHook(() => useCreateDependency(undefined, dependencyApi), { wrapper: createWrapper() })
+    await act(async () => await createWithoutThread.result.current.mutateAsync(payload))
+
+    const deleteWithThread = renderHook(() => useDeleteDependency(1, dependencyApi), { wrapper: createWrapper() })
+    await act(async () => await deleteWithThread.result.current.mutateAsync(3))
+    const deleteWithoutThread = renderHook(() => useDeleteDependency(undefined, dependencyApi), { wrapper: createWrapper() })
+    await act(async () => await deleteWithoutThread.result.current.mutateAsync(4))
+
+    const updateWithoutThread = renderHook(() => useUpdateDependency(undefined, dependencyApi), { wrapper: createWrapper() })
+    await act(async () => await updateWithoutThread.result.current.mutateAsync({ dependencyId: 3, note: null }))
+
+    expect(dependencyApi.deleteDependency).toHaveBeenCalledWith(3)
+    expect(dependencyApi.deleteDependency).toHaveBeenCalledWith(4)
+    expect(dependencyApi.updateDependency).toHaveBeenCalledWith(3, null)
   })
 })
 
