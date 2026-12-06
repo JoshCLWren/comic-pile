@@ -33,8 +33,8 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-/// Create an authenticated test reader directly and mint the access token
-/// shape the mounted handlers validate (same approach as `issue_identity`).
+/// Create an authenticated test reader directly and mint its access token
+/// (same approach as `issue_identity`).
 async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
     let username = format!("{label}-{}-{}", std::process::id(), unique_suffix());
     let connection = state.pool.get().await.unwrap();
@@ -137,7 +137,6 @@ fn volume_fixture(external_id: &str, name: &str, issue_count: i32) -> Value {
     })
 }
 
-/// Provider roster entries with distinct provider ids, external ids and
 /// covers so tests can assert the exact persisted identity and artwork.
 fn roster_fixture(external_id: &str, entries: &[(&str, i64)]) -> Vec<Value> {
     entries
@@ -262,9 +261,9 @@ fn owned_row(body: &Value, issue_id: i32) -> &Value {
         .unwrap_or_else(|| panic!("row for issue {issue_id}: {body}"))
 }
 
-/// #5434 A39/C: an em-dash local title versus a colon provider title must
-/// not block an explicitly selected volume, and a successful commit persists
-/// the series identity without ever rewriting the reader's thread title.
+/// #5434 A39/C: em dash versus colon must not block an explicitly selected
+/// volume; a successful commit persists the series identity without ever
+/// rewriting the reader's thread title.
 #[tokio::test]
 async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     let ctx = setup("xmen-punct", "X-Men — Legacy", &["1", "2", "3"]).await;
