@@ -113,26 +113,6 @@ pub struct ThreadResponse {
     pub manual_creator_credits: Value,
 }
 
-/// Response body: the Python `RollResponse` projection for a manual pick.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct RollResponse {
-    pub thread_id: i32,
-    pub title: String,
-    pub issues_remaining: i32,
-    pub queue_position: i32,
-    pub die_size: i32,
-    pub result: i32,
-    pub offset: i32,
-    pub snoozed_count: i32,
-    pub issue_id: Option<i32>,
-    pub issue_number: Option<String>,
-    pub next_issue_id: Option<i32>,
-    pub next_issue_number: Option<String>,
-    pub total_issues: Option<i32>,
-    pub reading_progress: Option<String>,
-    pub explanation: Option<String>,
-}
-
 /// Body of `POST /api/v1/threads/`.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 pub struct ThreadCreateRequest {
@@ -200,12 +180,6 @@ pub struct ThreadPatchPrecondition {
     pub notes: Option<Option<String>>,
     /// Manual creator credits observed by the client.
     pub manual_creator_credits: Option<Vec<Value>>,
-}
-
-/// Optional body of `POST /api/v1/threads/{thread_id}/set-pending`.
-#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
-pub struct SetPendingRequest {
-    pub expected_issue_id: Option<i32>,
 }
 
 /// Body of `POST /api/v1/threads/check-duplicates`.
@@ -363,61 +337,6 @@ async fn canonical_eligibility_inputs(
     user: AuthenticatedUser,
 ) -> Result<ValidatedReadingInputs, ApiError> {
     option_inputs::load_option_inputs_contained(state, user).await
-}
-
-/// Reader-facing reason for a thread the canonical evaluator rejects.
-///
-/// Renders the authentic blocker from the same validated snapshot: the waiting
-/// issue's owning series title and issue number, matching the dependency
-/// detail the legacy path produced. Derived blockers (holds, strict order,
-/// exclusions) render their kind when no specific waiting issue exists.
-fn canonical_block_reason(validated: &ValidatedReadingInputs, thread_id: i32) -> String {
-    let Ok(evaluated) = crate::reading_eligibility::evaluate(validated) else {
-        return String::new();
-    };
-    let Some(eligibility) = evaluated.get(&thread_id) else {
-        return String::new();
-    };
-    let inputs = validated.inputs();
-    let titles: HashMap<i32, &str> = inputs
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.as_str()))
-        .collect();
-    let numbers: HashMap<i32, &str> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.issue_number.as_str()))
-        .collect();
-    let issue_threads: HashMap<i32, i32> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.thread_id))
-        .collect();
-    let mut reasons = Vec::new();
-    for blocker in &eligibility.blockers {
-        for issue_id in &blocker.waiting_on_issue_ids {
-            let title = issue_threads
-                .get(issue_id)
-                .and_then(|thread_id| titles.get(thread_id))
-                .copied()
-                .unwrap_or("an earlier issue");
-            let number = numbers.get(issue_id).copied().unwrap_or("?");
-            reasons.push(format!("Blocked by {title}: #{number}"));
-        }
-        if blocker.waiting_on_issue_ids.is_empty() {
-            reasons.push(format!("Blocked by {}", blocker.kind.replace('_', " ")));
-        }
-    }
-    reasons.sort_unstable();
-    reasons.dedup();
-    reasons
-        .first()
-        .map(|reason| format!(": {reason}"))
-        .unwrap_or_default()
 }
 
 /// Threads the canonical evaluator does not hold behind an authentic blocker.
