@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T13:58:06.352803+00:00",
+  "generated_at": "2026-12-06T14:00:49+00:00",
   "models": [
     {
       "health": {
@@ -6045,7 +6045,7 @@
   },
   "counts_generated_at": "2026-12-06T13:58:06.352803+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-06T13:58:07Z",
+    "generated_at": "2026-12-06T14:00:50Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -6077,8 +6077,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-06T13:58:07.194716+00:00",
-    "days_elapsed": 5.582,
+    "checked_at": "2026-12-06T14:00:50.264135+00:00",
+    "days_elapsed": 5.584,
     "days_in_month": 31.0,
     "days_left": 25.42,
     "in_use": true,
@@ -6096,12 +6096,12 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 76315823,
-        "organization": 76315823,
+        "database": 76315852,
+        "organization": 76315852,
         "owner_target": 50000000,
-        "projected_database": 423824886,
-        "projected_organization": 423824886,
-        "projected_share": 0.8476,
+        "projected_database": 423673247,
+        "projected_organization": 423673247,
+        "projected_share": 0.8473,
         "share_used": 0.1526
       },
       "rows_written": {
@@ -6109,8 +6109,8 @@
         "database": 204816,
         "organization": 204816,
         "owner_target": 1000000,
-        "projected_database": 1137459,
-        "projected_organization": 1137459,
+        "projected_database": 1137052,
+        "projected_organization": 1137052,
         "projected_share": 0.1137,
         "share_used": 0.0205
       },
@@ -6140,7 +6140,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-12-06T13:58:10+00:00",
+    "checked_at": "2026-12-06T14:00:53+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -6328,7 +6328,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-12-06T13:58:10Z",
+    "generated_at": "2026-12-06T14:00:53Z",
     "groups": [
       {
         "count": 2,
@@ -6421,7 +6421,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-06T13:56:48+00:00",
+    "generated_at": "2026-12-06T13:59:50+00:00",
     "items": [
       {
         "action": "merge-conflict",
@@ -6447,63 +6447,15 @@
         "priority": 0,
         "rank": 3,
         "stage": "factory:review",
-        "target": "pr:6321",
-        "title": "Rebuild reading plan membership during CBL adoption commit"
-      },
-      {
-        "action": "review",
-        "lane": 3,
-        "priority": 0,
-        "rank": 4,
-        "stage": "factory:review",
         "target": "pr:6323",
         "title": "Retire native set-pending route, tests, and route contracts"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-06T13:58:11Z",
+    "generated_at": "2026-12-06T14:00:53Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796563584,
-          "buckets": {
-            "reader": 68,
-            "workflow": 30
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4303,
-            "reset": 1796565910
-          },
-          "cache_hits": 2,
-          "github": 98,
-          "label": "dispatch roster",
-          "paginated": 26,
-          "top": [
-            [
-              "api POST graphql",
-              16
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              15
-            ],
-            [
-              "api GET repos/R/issues",
-              14
-            ],
-            [
-              "api GET repos/R/issues/N",
-              14
-            ],
-            [
-              "api GET repos/R/pulls/N",
-              9
-            ]
-          ],
-          "writes": 16
-        },
         {
           "at": 1796563744,
           "buckets": {
@@ -6932,48 +6884,48 @@
             ]
           ],
           "writes": 16
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1796563367,
+          "at": 1796565591,
           "buckets": {
-            "reader": 20,
-            "workflow": 6
+            "reader": 143,
+            "workflow": 44
           },
           "budget": {
             "limit": 5000,
-            "remaining": 4376,
+            "remaining": 3468,
             "reset": 1796565910
           },
-          "cache_hits": 0,
-          "github": 26,
-          "label": "merge drain",
-          "paginated": 15,
+          "cache_hits": 7,
+          "github": 187,
+          "label": "dispatch roster",
+          "paginated": 51,
           "top": [
             [
-              "api GET repos/R/issues/N/comments paginate",
-              10
+              "api GET repos/R/issues/N",
+              47
             ],
             [
-              "api GET repos/R/pulls paginate",
-              3
+              "api GET repos/R/issues/N/comments paginate",
+              35
             ],
             [
               "api GET repos/R/issues",
-              2
+              20
             ],
             [
-              "api GET repos/R/actions/workflows/ci.yml/runs",
-              2
+              "api POST graphql",
+              16
             ],
             [
-              "api GET repos/R/pulls",
-              1
+              "gh pr checks",
+              16
             ]
           ],
-          "writes": 0
-        },
+          "writes": 20
+        }
+      ],
+      "merge": [
         {
           "at": 1796563597,
           "buckets": {
@@ -7399,6 +7351,45 @@
             [
               "api GET repos/R/actions/workflows/ci.yml/runs",
               2
+            ]
+          ],
+          "writes": 0
+        },
+        {
+          "at": 1796565557,
+          "buckets": {
+            "reader": 20,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3475,
+            "reset": 1796565910
+          },
+          "cache_hits": 0,
+          "github": 26,
+          "label": "merge drain",
+          "paginated": 15,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/pulls paginate",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/ci.yml/runs",
+              2
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
             ]
           ],
           "writes": 0
