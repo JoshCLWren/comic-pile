@@ -73,6 +73,20 @@ export interface CustomCBLListItem {
   updated_at: string
 }
 
+/**
+ * Current server-side replacement Undo for one Reading List.
+ *
+ * The list detail exposes this only while the retained snapshot still matches
+ * the list's current version, so a reload or remount can restore Undo without
+ * trusting an in-memory cache.
+ */
+export interface CustomCBLReplacementUndo {
+  snapshot_id: number
+  expected_updated_at: string
+  source_list_id: number
+  source_label: string
+}
+
 export interface CustomCBL extends CustomCBLListItem {
   user_id: number
   created_at: string
@@ -88,6 +102,8 @@ export interface CustomCBL extends CustomCBLListItem {
   selections?: unknown | null
   /** Reader-approved overlap answers, restored on reopen. */
   overlap_decisions?: unknown | null
+  /** Latest committed replacement that can still be undone, if any. */
+  replacement_undo?: CustomCBLReplacementUndo | null
 }
 
 export interface CustomCBLIssueSearchResult {

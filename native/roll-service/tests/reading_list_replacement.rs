@@ -200,6 +200,35 @@ async fn post(fixture: &Fixture, uri: &str, body: Value) -> (StatusCode, Value) 
     .await
 }
 
+async fn get(fixture: &Fixture, uri: &str) -> (StatusCode, Value) {
+    send(
+        &fixture.state,
+        Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", fixture.token))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
+async fn put(fixture: &Fixture, uri: &str, body: Value) -> (StatusCode, Value) {
+    send(
+        &fixture.state,
+        Request::builder()
+            .method("PUT")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", fixture.token))
+            .header("x-csrf-token", &fixture.csrf)
+            .header(header::COOKIE, format!("csrf_token={}", fixture.csrf))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await
+}
+
 fn preview_body() -> Value {
     json!({
         "source_list_id": SOURCE_LIST_ID,
@@ -692,5 +721,103 @@ async fn sibling_commit_writers_racing_one_key_replay_one_snapshot() {
     assert_eq!(
         list_ids(&fixture.state, TARGET_LIST_ID).await,
         vec![ISSUE_A, ISSUE_B, ISSUE_MANUAL]
+    );
+}
+
+#[tokio::test]
+async fn detail_restores_only_the_current_replacement_undo() {
+    let fixture = setup().await;
+    let list_uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}");
+    let other_uri = format!("/api/v2/reading-lists/{OTHER_LIST_ID}");
+
+    let (status, detail) = get(&fixture, &list_uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {detail}");
+    assert!(
+        detail["replacement_undo"].is_null(),
+        "a list without a replacement has nothing to undo: {detail}"
+    );
+
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, commit) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {commit}");
+
+    // Leaving and returning to the editor only has the server detail; it must
+    // carry the exact snapshot id and version token the Undo body needs.
+    let (status, detail) = get(&fixture, &list_uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {detail}");
+    assert_eq!(
+        detail["replacement_undo"]["snapshot_id"], commit["snapshot_id"],
+        "{detail}"
+    );
+    assert_eq!(
+        detail["replacement_undo"]["expected_updated_at"], commit["updated_at"],
+        "{detail}"
+    );
+    assert_eq!(detail["replacement_undo"]["source_list_id"], SOURCE_LIST_ID);
+    assert_eq!(detail["replacement_undo"]["source_label"], "Alpha Flight");
+
+    // The snapshot is scoped to its exact owned list, never a same-named one.
+    let (status, other) = get(&fixture, &other_uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {other}");
+    assert!(other["replacement_undo"].is_null(), "{other}");
+
+    // Any newer save advances the list version and must clear the affordance.
+    let (status, saved) = put(
+        &fixture,
+        &list_uri,
+        json!({
+            "name": "Alpha Flight",
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {saved}");
+    assert!(saved["replacement_undo"].is_null(), "{saved}");
+    let (status, detail) = get(&fixture, &list_uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {detail}");
+    assert!(
+        detail["replacement_undo"].is_null(),
+        "a newer save supersedes the snapshot: {detail}"
+    );
+
+    // A second replacement is current again until its Undo consumes it.
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, second) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {second}");
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    let (status, undone) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements:undo"),
+        json!({"expected_updated_at": token, "snapshot_id": second["snapshot_id"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {undone}");
+    let (status, detail) = get(&fixture, &list_uri).await;
+    assert_eq!(status, StatusCode::OK, "{status} {detail}");
+    assert!(
+        detail["replacement_undo"].is_null(),
+        "a consumed snapshot must not be offered again: {detail}"
     );
 }
