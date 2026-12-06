@@ -91,12 +91,7 @@ test.describe('CBL replacement review', () => {
 
     // Unchecking a saved source occurrence drops it, so the panel requires the
     // same explicit opt-out as any other saved extra.
-    await expect(review.getByTestId(`saved-${removedIssueId}`)).toBeVisible()
-    await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
-    await expect(review.getByTestId(`toggle-${removedIssueId}`)).not.toBeChecked()
-    console.log('DEBUG STATE', await review.getByTestId('debug-state').textContent())
-    await expect(review.getByTestId('cbl-replace-manual-removal')).toBeVisible({ timeout: 5000 })
-    await review.getByTestId('confirm-manual-removal').check()
+    await dropSavedEntryAndConfirm(page, removedIssueId)
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
     const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })

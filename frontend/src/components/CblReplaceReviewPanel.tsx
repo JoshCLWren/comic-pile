@@ -357,9 +357,6 @@ export function CblReplaceReviewPanel({
         </div>
       ) : null}
 
-      <p data-testid="debug-state">
-        {JSON.stringify({ selected: [...selected], saved: after.filter((e) => e.saved).map((e) => e.comicId) })}
-      </p>
       <div
         data-testid="cbl-replace-graph-impact"
         className="rounded-lg border border-[var(--theme-border)] p-2 text-xs text-[var(--theme-text-muted)]"
