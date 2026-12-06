@@ -30,7 +30,6 @@ WITH owned AS (
     ORDER BY iem.confidence DESC NULLS LAST, ei.id
     LIMIT 1
   ) m ON true
-  WHERE i.merged_into_issue_id IS NULL
 ),
 "#;
 
