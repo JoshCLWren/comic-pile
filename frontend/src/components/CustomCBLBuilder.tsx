@@ -369,14 +369,15 @@ export default function CustomCBLBuilder({
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      setReplacementUndoSnapshot(queryClient, saved.id, null)
+      const listId = selectedId ?? saved.id
+      setReplacementUndoSnapshot(queryClient, listId, null)
       setReplacementUndo(null)
       setUndoPayload(null)
       setUndoBaseline(null)
       setUndoConfirmation(null)
       setReplaceError(null)
       setMessage('Restored the previous list membership and order. Read history and ratings were not changed.')
-      onListSelected?.(saved.id)
+      onListSelected?.(listId)
     },
     onError: (error) => {
       const detail = decodeCustomCBLError(error)

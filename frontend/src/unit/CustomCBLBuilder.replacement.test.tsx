@@ -442,7 +442,7 @@ describe('CustomCBLBuilder replacement flows', () => {
         { ...existingList.entries[0], position: 1 },
       ],
     }
-    mocks.update.mockResolvedValueOnce(savedAfterMove)
+    mocks.update.mockResolvedValueOnce(savedAfterMove).mockResolvedValue(existingList)
     mocks.get.mockResolvedValue(existingList)
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -454,12 +454,16 @@ describe('CustomCBLBuilder replacement flows', () => {
     await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
     await user.click(await screen.findByTestId('confirm-replace'))
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
-    // A later save creates a new list-scoped undo snapshot for that save.
+    // A later save supersedes the replacement snapshot; Undo now targets that
+    // newer save instead of replaying the replaced membership.
     await user.click(screen.getByRole('button', { name: 'Move All-Star Comics #1 earlier' }))
     await user.click(screen.getByRole('button', { name: 'Save custom CBL' }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     })
+    await user.click(screen.getByRole('button', { name: 'Undo last save' }))
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
+    expect(mocks.replacementUndo).not.toHaveBeenCalled()
   })
   it('refuses a stale Undo snapshot without writing the old membership', async () => {
     const user = userEvent.setup()
