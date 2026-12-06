@@ -20,7 +20,12 @@ use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{
-    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
+    auth::AuthenticatedUser,
+    db::checkout,
+    reading_plan_sync,
+    thread_issues::natural_issue_order,
+    ApiError,
+    AppState,
 };
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
@@ -3051,6 +3056,10 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("update plan: {e}"))
         }
     })?;
+
+    // Rebuild normalized reading_plan_issues membership from the updated
+    // nodes_json so the plan has consistent nodes/list/membership state.
+    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
