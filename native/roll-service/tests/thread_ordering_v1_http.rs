@@ -326,11 +326,7 @@ async fn retired_thread_dependency_blocking_and_connected_paths_return_not_found
             Some(json!({"thread_ids": [owned]})),
         ),
     ] {
-        let (status, body) = send(
-            &state,
-            authed(method, &path, &token, &csrf, request),
-        )
-        .await;
+        let (status, body) = send(&state, authed(method, &path, &token, &csrf, request)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {body:?}");
         assert_eq!(body["detail"], "Not Found", "{method} {path}");
     }
@@ -350,11 +346,7 @@ async fn retired_thread_dependency_blocking_and_connected_paths_return_not_found
             Some(json!({"thread_ids": [owned]})),
         ),
     ] {
-        let (status, body) = send(
-            &state,
-            authed(method, &path, &token, &csrf, request),
-        )
-        .await;
+        let (status, body) = send(&state, authed(method, &path, &token, &csrf, request)).await;
         assert_eq!(status, StatusCode::OK, "{method} {path}: {body:?}");
     }
 }

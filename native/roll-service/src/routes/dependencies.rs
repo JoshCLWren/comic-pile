@@ -20,8 +20,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads/{thread_id}/dependencies",
             get(dependencies::get_thread_dependencies),
         )
-        // #5979: the v1 one-thread dependency alias is retired; the v2
-        // collection read above is the only live spelling.
+    // #5979: the v1 one-thread dependency alias is retired; the v2
+    // collection read above is the only live spelling.
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -41,6 +41,6 @@ where
             "/api/v2/threads/{thread_id}/dependencies",
             get(native_dispatch.clone()),
         )
-        // #5979: no ingress entry for the retired v1 alias, so the Rust JSON
-        // 404 fallback owns it in production too.
+    // #5979: no ingress entry for the retired v1 alias, so the Rust JSON
+    // 404 fallback owns it in production too.
 }

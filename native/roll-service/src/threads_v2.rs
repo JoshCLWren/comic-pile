@@ -86,7 +86,8 @@ pub async fn get_thread_connections_v2(
     thread_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ThreadConnectedResponse>, ApiError> {
     let thread_id = crate::thread_ordering::parse_thread_id(thread_id)?;
-    let response = crate::thread_ordering::thread_connections(state.as_ref(), user, thread_id).await?;
+    let response =
+        crate::thread_ordering::thread_connections(state.as_ref(), user, thread_id).await?;
     Ok(Json(response))
 }
 

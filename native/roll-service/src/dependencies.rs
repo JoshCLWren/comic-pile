@@ -365,7 +365,7 @@ pub async fn delete_dependency(
     Ok(Json(serde_json::json!({"message": "Dependency deleted"})))
 }
 
-/// `GET /api/v2/threads/{thread_id}/dependencies` (v1 alias retained until #5979)
+/// `GET /api/v2/threads/{thread_id}/dependencies` (#5978, v1 alias retired in #5979)
 ///
 /// Lists dependencies where this thread blocks others (`blocking`) and where
 /// it is blocked (`blocked_by`). Owner-scoped: a missing or foreign thread is

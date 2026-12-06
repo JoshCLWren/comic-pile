@@ -17,8 +17,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads/{thread_id}/issueDependencies",
             get(issue_read::get_thread_issue_dependencies),
         )
-        // #5979: the v1 issue-dependency batch alias is retired; callers use
-        // the canonical v2 collection read above.
+    // #5979: the v1 issue-dependency batch alias is retired; callers use
+    // the canonical v2 collection read above.
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -42,6 +42,6 @@ where
             "/api/v2/threads/{thread_id}/issueDependencies",
             get(native_dispatch.clone()),
         )
-        // #5979: the retired v1 alias is intentionally absent from the Vercel
-        // ingress allowlist; it terminates at the Rust JSON 404.
+    // #5979: the retired v1 alias is intentionally absent from the Vercel
+    // ingress allowlist; it terminates at the Rust JSON 404.
 }
