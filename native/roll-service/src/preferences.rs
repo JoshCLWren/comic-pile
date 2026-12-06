@@ -114,6 +114,9 @@ impl utoipa::Modify for PreferencesSecurityAddon {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::AppState;
+    use std::sync::atomic::Ordering;
+    use utoipa::OpenApi;
 
     #[test]
     fn legacy_theme_key_is_ignored() {
@@ -122,6 +125,89 @@ mod tests {
         assert_eq!(
             serde_json::to_value(request).expect("serializable"),
             serde_json::json!({})
+        );
+    }
+
+    #[test]
+    fn checked_in_openapi_contract_is_current() {
+        let checked_in = include_str!("../../../native/contracts/preferences-v1.openapi.json");
+        let generated = PreferencesApi::openapi()
+            .to_pretty_json()
+            .expect("serializable OpenAPI document");
+        assert_eq!(
+            checked_in.trim_end(),
+            generated.trim_end(),
+            "Regenerate native/contracts/preferences-v1.openapi.json with \
+             cargo run --example preferences_openapi"
+        );
+    }
+
+    async fn db_fixture() -> (
+        std::sync::Arc<AppState>,
+        tokio_postgres::Client,
+        tokio::sync::MutexGuard<'static, ()>,
+    ) {
+        let _admin = crate::test_support::required_test_admin_url();
+        let url = crate::test_support::database_url().await;
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let guard = crate::test_support::reset_for_test(&state).await;
+        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable Postgres");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+            .batch_execute("INSERT INTO users (id, username) VALUES (1, 'reader-1')")
+            .await
+            .expect("seed reader");
+        (state, client, guard)
+    }
+
+    #[tokio::test]
+    async fn preferences_never_read_seed_or_update_the_retired_theme_column() {
+        let (_state, client, _db) = db_fixture().await;
+        client
+            .execute(
+                "INSERT INTO user_preferences (user_id, theme, created_at, updated_at) \
+                 VALUES (1, 'ink-gold', NOW(), NOW())",
+                &[],
+            )
+            .await
+            .expect("seed legacy preference");
+        let statements_before = PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed);
+
+        let Json(read) = get_user_preferences(AuthenticatedUser::for_test(1))
+            .await
+            .expect("preferences read must succeed");
+        let Json(patched) = patch_user_preferences(
+            AuthenticatedUser::for_test(1),
+            Json(UserPreferencesPatchRequest {}),
+        )
+        .await
+        .expect("empty patch must succeed");
+
+        assert_eq!(read.user_id, 1);
+        assert_eq!(patched.user_id, 1);
+        assert_eq!(
+            serde_json::to_value(read).expect("serializable response"),
+            serde_json::json!({ "user_id": 1 })
+        );
+        let row = client
+            .query_one("SELECT theme FROM user_preferences WHERE user_id=1", &[])
+            .await
+            .expect("legacy preference remains untouched");
+        assert_eq!(row.get::<_, String>(0), "ink-gold");
+        let rows = client
+            .query_one("SELECT COUNT(*) FROM user_preferences WHERE user_id=2", &[])
+            .await
+            .expect("missing preference count");
+        assert_eq!(rows.get::<_, i64>(0), 0);
+        assert_eq!(
+            PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed),
+            statements_before
         );
     }
 }
