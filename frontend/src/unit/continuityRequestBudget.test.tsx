@@ -97,7 +97,7 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (/^\/api\/v1\/continuity-plans\/\d+$/.test(path)) {
     return planDetail(Number(path.split('/')[4]))
   }
-  if (path === '/api/v2/threads' || path === '/api/v1/threads/') {
+  if (path === '/api/v2/threads') {
     return { threads: [], next_page_token: null, total: 0 }
   }
   if (path === '/api/v2/readingOrderGroups') return []
