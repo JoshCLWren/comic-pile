@@ -8,25 +8,24 @@
 use std::sync::LazyLock;
 
 // `$1` is the viewer id. The owner join is the only route to another reader's
-// rows, so every projection is owner-scoped by construction. `LATERAL ...
-// ORDER BY confidence ... LIMIT 1` mirrors the established comicvine_issue
-// read so a stale candidate can never contribute a facet.
+// rows, so every projection is owner-scoped by construction. The window
+// function replaces the per-issue LATERAL join with a single pass over the
+// confirmed mappings, dramatically improving performance on large libraries.
 const OWNED_CTE: &str = r#"
 WITH owned AS (
   SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
          t.status AS thread_status,
-         COALESCE(m.metadata, '{}'::jsonb) AS metadata
+         COALESCE(confirmed.metadata, '{}'::jsonb) AS metadata
   FROM issues i
   JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-  LEFT JOIN LATERAL (
-    SELECT ei.metadata_json::jsonb AS metadata
+  LEFT JOIN (
+    SELECT iem.issue_id, ei.metadata_json::jsonb AS metadata,
+           ROW_NUMBER() OVER (PARTITION BY iem.issue_id ORDER BY iem.confidence DESC NULLS LAST, ei.id) AS rn
     FROM issue_external_identity_mappings iem
     JOIN external_identities ei ON ei.id = iem.external_identity_id
       AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-    WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
-    ORDER BY iem.confidence DESC NULLS LAST, ei.id
-    LIMIT 1
-  ) m ON true
+    WHERE iem.status = 'confirmed'
+  ) confirmed ON confirmed.issue_id = i.id AND confirmed.rn = 1
 ),
 "#;
 
