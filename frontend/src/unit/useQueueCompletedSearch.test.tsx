@@ -21,9 +21,13 @@ const mocks = vi.hoisted(() => ({
   excludedThreads: [] as MatchableThread[] | undefined,
   list: vi.fn(),
   bulkMarkUnread: vi.fn(),
+  invalidateAfterUndo: vi.fn(),
 }))
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }))
+vi.mock('../query/cacheEffects', () => ({
+  invalidateAfterUndo: mocks.invalidateAfterUndo,
+}))
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ showToast: mocks.showToast }) }))
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: () => ({ threads: mocks.completedThreads }),
@@ -41,6 +45,7 @@ describe('useQueueCompletedSearch', () => {
     mocks.showToast.mockReset()
     mocks.list.mockReset()
     mocks.bulkMarkUnread.mockReset()
+    mocks.invalidateAfterUndo.mockReset()
     mocks.completedThreads = []
     mocks.excludedThreads = []
   })
@@ -140,6 +145,7 @@ describe('useQueueCompletedSearch', () => {
       status: 'read', page_size: 100, page_token: 'page-2',
     })
     expect(mocks.bulkMarkUnread).toHaveBeenCalledWith([11, 12, 13])
+    expect(mocks.invalidateAfterUndo).toHaveBeenCalledTimes(1)
     expect(mocks.showToast).toHaveBeenCalledWith('Restored series issues to unread', 'success')
   })
 
@@ -190,5 +196,6 @@ describe('useQueueCompletedSearch', () => {
 
     expect(mocks.showToast).toHaveBeenCalledWith('Failed to restore unread: boom', 'error')
     expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
+    expect(mocks.invalidateAfterUndo).not.toHaveBeenCalled()
   })
 })
