@@ -2560,8 +2560,8 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     assert_eq!(
         body["threads"][a.to_string()]["blocking_reasons"],
         json!([
-            "Reading constraint cycle: waiting on Series A #1",
-            "Reading constraint cycle: waiting on Series A #2"
+            "Reading constraint cycle: waiting on Alpha #1",
+            "Reading constraint cycle: waiting on Alpha #2"
         ]),
         "{text}"
     );
