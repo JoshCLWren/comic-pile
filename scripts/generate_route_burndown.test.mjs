@@ -489,9 +489,16 @@ test('regenerated AGENTS.md route block stays within the agent instruction budge
 
   const budget = JSON.parse(readFileSync(path.join(repoRoot, 'scripts/agent_context_budget.json'), 'utf8'));
   const maxBytes = budget.files['AGENTS.md'].max_bytes;
-  const size = readBytes(files.agents).length;
+  const maxLines = budget.files['AGENTS.md'].max_lines;
+  const content = readFileSync(files.agents, 'utf8');
+  const size = Buffer.byteLength(content, 'utf8');
+  const lineCount = content.split('\n').length;
   assert.ok(
     size <= maxBytes,
     `regenerated AGENTS.md is ${size} bytes, over the ${maxBytes}-byte agent instruction budget`,
+  );
+  assert.ok(
+    lineCount <= maxLines,
+    `regenerated AGENTS.md is ${lineCount} lines, over the ${maxLines}-line agent instruction budget`,
   );
 });
