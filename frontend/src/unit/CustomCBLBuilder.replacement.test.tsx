@@ -91,7 +91,7 @@ const staleUndoError = {
 }
 async function openReplacementReview(
   repeatSourceEntry = false,
-  renderFn: () => unknown = renderBuilder,
+  renderFn: () => void = renderBuilder,
   locked = false,
 ) {
   cblMocks.discover.mockResolvedValue([globalSource])
