@@ -216,7 +216,6 @@ async function expectContainedStrip(page: Page): Promise<void> {
   }
 }
 
-/* ------------------------------------------------------------------ *
 /** The summary column's own height, used to prove the strip ignores it. */
 async function measureSummaryHeight(page: Page): Promise<number> {
   return page.evaluate(() => {
