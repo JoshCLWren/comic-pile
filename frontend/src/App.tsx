@@ -560,9 +560,6 @@ function AppRoutes() {
   useScrollRestoration()
   
   const isAuthenticated = authState.status === 'authenticated'
-  // Keep every open surface consistent when another tab commits read progress
-  // (bulk read, undo or restore) without adding a fetch hook (#6159).
-  useReaderProgressCrossTabSync(isAuthenticated)
 
   return (
     <Suspense fallback={<div className="text-center text-[var(--theme-text-dim)]">Loading page...</div>}>
@@ -778,7 +775,10 @@ function AppRoutes() {
 }
 
 function AuthResumeBoundary({ children }: { children: ReactNode }) {
-  const { revalidateSession, recoverSession } = useAuth()
+  const { authState, revalidateSession, recoverSession } = useAuth()
+  // Keep every open surface consistent when another tab commits read progress
+  // (bulk read, undo or restore) without adding a fetch hook (#6159).
+  useReaderProgressCrossTabSync(authState.status === 'authenticated')
   return (
     <ResumeRecovery revalidateSession={revalidateSession} recoverSession={recoverSession}>
       {children}
