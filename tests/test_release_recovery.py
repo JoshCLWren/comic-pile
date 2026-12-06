@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
