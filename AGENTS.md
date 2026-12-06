@@ -149,7 +149,7 @@ routine label corrections.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 190 (190 native-rust + 0 python-fastapi).
+- Live v2 operations: 195 (195 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Python surface: 12 ops (v1 12 + unversioned 0); v1: 0 live / 0 migrated (shadowed); unversioned: 0 live / 0 migrated (shadowed); remaining methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -191,8 +191,11 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5718 (1): `POST /api/v2/bugReports -> native-rust`
 - #5932 (1): `POST /api/v2/threads/{thread_id}:reactivate -> native-rust`
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
+- #5959 (2): `GET /api/v2/library/facets -> native-rust`; `GET /api/v2/library/issueMatches -> native-rust`
 - #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
 - #5970 (1): `GET /api/v2/threads/{thread_id} -> native-rust`
+- #5976 (2): `GET /api/v2/threads/{thread_id}/eligibility -> native-rust`; `POST /api/v2/threads:explainEligibility -> native-rust`
+- #5977 (1): `GET /api/v2/threads/{thread_id}/connections -> native-rust`
 - #5978 (2): `GET /api/v2/threads/{thread_id}/dependencies -> native-rust`; `GET /api/v2/threads/{thread_id}/issueDependencies -> native-rust`
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
 <!-- route-burndown:end -->
