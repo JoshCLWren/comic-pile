@@ -8,6 +8,7 @@ import {
   type ReplacementPreviewResponse as NativeReplacementPreviewResponse,
   type ReplacementUndoRequest as NativeReplacementUndoRequest,
   type ReplacementUndoResponse as NativeReplacementUndoResponse,
+  type ReplacementUndoAvailabilityResponse as NativeReplacementUndoAvailabilityResponse,
 } from '../generated/nativeV2Client'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { ContinuityPlan } from './api-continuity-plans'
@@ -232,6 +233,10 @@ export function createCustomCBLApi(client: HttpClient) {
     /** List-only Undo of a committed replacement snapshot. */
     replacementUndo: (listId: number, payload: ReplacementUndoPayload) =>
       nativeV2.replacementUndo({ path: { list_id: listId }, body: payload }),
+
+    /** Check if a replacement undo is available for an exact owned Reading List. */
+    replacementUndoAvailability: (listId: number) =>
+      nativeV2.replacementUndoAvailability({ path: { list_id: listId } }),
   }
 }
 
