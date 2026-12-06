@@ -294,7 +294,7 @@ mod tests {
         }
         assert!(
             doc["paths"]["/api/v1/threads/{thread_id}/connected"].is_null(),
-            "the retained v1 alias must not be published in the canonical v2 contract"
+            "the retired v1 alias must not be published in the canonical v2 contract"
         );
 
         // The same-path document keeps the canonical v2 connections operation;
