@@ -333,7 +333,7 @@ pub async fn creator_showcase(
             issue_number: issue.issue_number.clone(),
         })
         .collect();
-    mixed.sort_by(|a, b| a.id.cmp(&b.id));
+    mixed.sort_by_key(|issue| issue.id);
     mixed.truncate(COVERS_PER_SCENE);
 
     let mut wanted: BTreeSet<i64> = mixed.iter().map(|issue| issue.id).collect();
