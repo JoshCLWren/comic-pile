@@ -2,23 +2,21 @@ import { ReadingListReader } from './ReadingListReader'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot } from '../query/cacheEffects'
+import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { queryKeys } from '../query/queryKeys'
 import Modal from './Modal'
 import { requestSemanticScroll } from '../scroll/scrollCoordinator'
 import {
-  customCBLApi, buildReplacementUndoPayload, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
+  customCBLApi, type CustomCBL, type CustomCBLEntry, type CustomCBLIssueSearchResult, type CustomCBLWrite,
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
-  type ReplacementUndoSnapshot,
 } from '../services/api-custom-cbl'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
-import ReadingListOrderCorrection from './ReadingListOrderCorrection'
 import CustomCBLChangePreview from './CustomCBLChangePreview'
 import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
@@ -26,7 +24,6 @@ import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
 import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
-import { parseReplacementUndoSnapshot } from '../utils/cblAdoptionOwnership'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
 import {
@@ -130,7 +127,6 @@ export default function CustomCBLBuilder({
   const [undoConfirmation, setUndoConfirmation] = useState<
     ReadingListPredecessorChange[] | null
   >(null)
-  const [replacementUndo, setReplacementUndo] = useState<ReplacementUndoSnapshot | null>(null)
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const listsQuery = useQuery({
@@ -211,19 +207,6 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // A committed replacement's Undo token is cached for its exact list, so
-  // navigating back to that editor restores the affordance. A token for any
-  // other list (including a same-named one) is never adopted here.
-  useEffect(() => {
-    if (selectedId === null) {
-      setReplacementUndo(null)
-      return
-    }
-    const cached = parseReplacementUndoSnapshot(
-      queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
-    )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
-  }, [queryClient, selectedId])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {
@@ -253,9 +236,6 @@ export default function CustomCBLBuilder({
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      // A newer save supersedes a committed replacement snapshot for this list.
-      setReplacementUndoSnapshot(queryClient, saved.id, null)
-      setReplacementUndo(null)
       if (variables.undo) {
         setUndoPayload(variables.undo)
         setUndoBaseline(saved.updated_at)
@@ -272,11 +252,7 @@ export default function CustomCBLBuilder({
       // Install the stable target before cache changes so every completion
       // render restores focus to a connected element after the trigger unmounts.
       deleteReturnFocusRef.current = customCBLHeadingRef.current
-      if (selectedId) {
-        await applyDeletedCustomCBL(queryClient, selectedId)
-        setReplacementUndoSnapshot(queryClient, selectedId, null)
-      }
-      setReplacementUndo(null)
+      if (selectedId) await applyDeletedCustomCBL(queryClient, selectedId)
       saveMutation.reset()
       setConfirmDeleteOpen(false)
       setSelectedId(null)
@@ -312,13 +288,8 @@ export default function CustomCBLBuilder({
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      // Only the server snapshot is authoritative for replacement Undo; the
-      // client-side save snapshot from an earlier edit must not be reused.
-      setReplacementUndoSnapshot(queryClient, undo.listId, undo)
-      setReplacementUndo(undo)
-      setUndoPayload(null)
-      setUndoBaseline(null)
-      setUndoConfirmation(null)
+      setUndoPayload(undo)
+      setUndoBaseline(saved.updated_at)
       setReplaceOpen(false)
       setCblSource(null)
       setCblSubmittedQuery('')
@@ -327,7 +298,6 @@ export default function CustomCBLBuilder({
       setMessage(
         `Replaced this Reading List from ${sourceLabel}. Read history and ratings were not changed.`,
       )
-      onListSelected?.(undo.listId)
     },
     (error) =>
       setReplaceError(
@@ -336,29 +306,19 @@ export default function CustomCBLBuilder({
   )
   const undoReplacementMutation = useMutation({
     mutationFn: async ({
-      snapshot,
       payload,
       confirmed,
     }: {
-      snapshot?: ReplacementUndoSnapshot
-      payload?: CustomCBLWrite
-      confirmed?: ReadingListPredecessorChange[] | null
+      payload: CustomCBLWrite
+      confirmed: ReadingListPredecessorChange[] | null
     }) => {
       if (!selectedId) throw new Error('Choose a custom CBL first.')
-      if (snapshot) {
-        if (snapshot.listId !== selectedId) throw new StaleReadingListUndoError()
-        // The server restores only this snapshot's entries, order, gating and
-        // overlap choices; its version guard rejects a later edit atomically.
-        await customCBLApi.replacementUndo(snapshot.listId, buildReplacementUndoPayload(snapshot))
-        return customCBLApi.get(snapshot.listId)
-      }
-      if (!payload) throw new Error('No reversible Undo snapshot is available.')
       const current = await customCBLApi.get(selectedId)
       if (undoBaseline !== null && current.updated_at !== undoBaseline) {
         throw new StaleReadingListUndoError()
       }
-      // Restoring an ordinary save can re-change stored waits, so the same
-      // confirmation contract applies on that path.
+      // Restoring a snapshot can re-change stored waits (for example, undoing a
+      // confirmed strict reorder), so the same confirmation contract applies.
       const body: CustomCBLWrite = { ...payload, expected_updated_at: current.updated_at }
       if (confirmed) body.confirmed_predecessor_changes = confirmed
       return customCBLApi.update(selectedId, body)
@@ -370,15 +330,11 @@ export default function CustomCBLBuilder({
       setDescription(saved.description ?? '')
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
-      const listId = selectedId ?? saved.id
-      setReplacementUndoSnapshot(queryClient, listId, null)
-      setReplacementUndo(null)
       setUndoPayload(null)
       setUndoBaseline(null)
       setUndoConfirmation(null)
       setReplaceError(null)
       setMessage('Restored the previous list membership and order. Read history and ratings were not changed.')
-      onListSelected?.(listId)
     },
     onError: (error) => {
       const detail = decodeCustomCBLError(error)
@@ -386,24 +342,17 @@ export default function CustomCBLBuilder({
         detail.code === 'reading_list_predecessor_confirmation_required' &&
         detail.predecessorChanges.length > 0
       ) {
-        // An ordinary save restore still needs its explicit wait confirmation.
+        // Keep the Undo snapshot so the reader can confirm this exact restore.
         setUndoConfirmation(detail.predecessorChanges)
         setReplaceError(null)
         return
       }
-      const staleUndo = error instanceof StaleReadingListUndoError
-        || detail.code === 'replacement_undo_stale'
-        || (detail.message?.includes('No reversible replacement snapshot') ?? false)
-      if (staleUndo) {
-        if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
-        setReplacementUndo(null)
+      if (error instanceof StaleReadingListUndoError) {
         setUndoPayload(null)
         setUndoBaseline(null)
       }
       setUndoConfirmation(null)
-      setReplaceError(staleUndo
-        ? 'Undo is no longer available. This Reading List changed after the replacement; nothing was changed.'
-        : messageFor(error, 'Unable to undo this Reading List replacement.'))
+      setReplaceError(messageFor(error, 'Unable to undo this Reading List replacement.'))
     },
   })
   const isPending = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || applyMutation.isPending || replaceMutation.isPending || undoReplacementMutation.isPending
@@ -474,14 +423,7 @@ export default function CustomCBLBuilder({
   const pageCount = Math.max(1, Math.ceil(matchedEntries.length / ENTRY_PAGE_SIZE))
   const currentPage = Math.min(entryPage, pageCount - 1)
   const visibleEntries = matchedEntries.slice(currentPage * ENTRY_PAGE_SIZE, (currentPage + 1) * ENTRY_PAGE_SIZE)
-  // Only canonical owned issue ids may enter the shared card batch: a legacy
-  // placeholder or provider-only row must never request or render a card (#5905).
-  const issueCards = useIssueCards(
-    visibleEntries
-      .map(({ entry }) => entry.issue_id)
-      .filter((id): id is number => Number.isInteger(id) && id > 0),
-    { enabled: open },
-  )
+  const issueCards = useIssueCards(visibleEntries.map(({ entry }) => entry.issue_id), { enabled: open })
   const cardsByIssue = indexIssueCards(issueCards.data)
   // A page change may replace the navigation surface when its next card batch
   // finishes loading. Restore focus after React commits the new DOM so keyboard
@@ -563,14 +505,8 @@ export default function CustomCBLBuilder({
     .sort((a, b) => a.series_name.localeCompare(b.series_name) || a.thread_id - b.thread_id)
 
   // Search results have exact owned issue ids. Batch their covers independently
-  // of the saved-entry page so no result triggers a per-row fetch. Rows without
-  // a canonical id are dropped before the batch so they cannot fabricate one.
-  const searchResultCards = useIssueCards(
-    searchResults
-      .map((candidate) => candidate.issue_id)
-      .filter((id): id is number => Number.isInteger(id) && id > 0),
-    { enabled: open },
-  )
+  // of the saved-entry page so no result triggers a per-row fetch.
+  const searchResultCards = useIssueCards(searchResults.map((candidate) => candidate.issue_id), { enabled: open })
   const searchResultCardsById = indexIssueCards(searchResultCards.data)
 
   // Series IDs are always shown so same-titled series stay distinct and identifiable.
@@ -745,8 +681,6 @@ export default function CustomCBLBuilder({
     setUndoConfirmation(null)
     setUndoPayload(null)
     setUndoBaseline(null)
-    if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
-    setReplacementUndo(null)
     setSelectedId(next)
     setEntrySearch('')
     setEntryPage(0)
@@ -821,12 +755,8 @@ export default function CustomCBLBuilder({
     setReplaceError(null)
   }
   const undoReplacement = () => {
-    if (isPending) return
-    if (replacementUndo) {
-      undoReplacementMutation.mutate({ snapshot: replacementUndo })
-      return
-    }
-    if (undoPayload) undoReplacementMutation.mutate({ payload: undoPayload, confirmed: null })
+    if (!undoPayload || isPending) return
+    undoReplacementMutation.mutate({ payload: undoPayload, confirmed: null })
   }
   const confirmUndoReplacement = () => {
     const changes = undoConfirmation
@@ -899,24 +829,6 @@ export default function CustomCBLBuilder({
                   <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently gate the omitted issues.</p>
                 )}
               </fieldset>
-
-              {planId === undefined && (
-                <ReadingListOrderCorrection
-                  key={persisted.id}
-                  list={persisted}
-                  disabled={disabled || isPending || dirty}
-                  onCorrected={(saved) => {
-                    setDraftBaseline(saved)
-                    setName(saved.name)
-                    setDescription(saved.description ?? '')
-                    setMode(saved.mode ?? DEFAULT_MODE)
-                    setEntries(normalizePositions(saved.entries))
-                    setUndoPayload(buildWritePayload(persisted.name, persisted.description ?? '', persisted.mode ?? DEFAULT_MODE, persisted.entries, null, checkpointTargetsFor(persisted.entries)))
-                    setUndoBaseline(saved.updated_at)
-                    setMessage('Reading order corrected and saved.')
-                  }}
-                />
-              )}
 
               <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
                 <input ref={issueSearchInput} onKeyDown={(event) => focusSearchResult(event, true)} aria-describedby="custom-cbl-search-help" aria-label="Search issues for custom CBL" value={issueQuery} onChange={(event) => setIssueQuery(event.target.value)} placeholder="Search your issues, e.g. All-Star Comics" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
@@ -1234,7 +1146,7 @@ export default function CustomCBLBuilder({
                           })
                         }}
                         onCancel={closeReplaceReview}
-                        onUndo={undoPayload || replacementUndo ? undoReplacement : undefined}
+                        onUndo={undoPayload ? undoReplacement : undefined}
                       />
                     )}
 
@@ -1244,7 +1156,7 @@ export default function CustomCBLBuilder({
                   </div>
                 )}
 
-                {(undoPayload || replacementUndo) && !replaceOpen && (
+                {undoPayload && !replaceOpen && (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"

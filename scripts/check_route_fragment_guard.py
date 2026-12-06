@@ -51,19 +51,15 @@ GENERATED_PATHS: Final = frozenset(
 # workflow. The census generator (#5719) rebuilds its retirement allowlist from the regenerated inventory, and the canonical v1
 # catalogue must track that inventory's retained-operation count. A regeneration
 # PR that leaves them stale fails the required `script-checks` and documentation
-# jobs. The workflow, this guard, its tests and the burndown generator with its
-# golden fixtures define the regeneration contract and must be able to evolve
-# with it (e.g. compacting the AGENTS.md burndown block to fit the agent
-# instruction budget). These paths are allowed only in the trusted
-# regeneration PR; ordinary PRs keep the fragment-only rule below.
+# jobs. The workflow, this guard and its tests define the regeneration contract
+# and must be able to evolve with it. These paths are allowed only in the
+# trusted regeneration PR; ordinary PRs keep the fragment-only rule below.
 REGENERATION_CONTRACT_PATHS: Final = frozenset(
     {
         "docs/API_V1_CANONICAL.md",
         ".github/workflows/regenerate-routes.yml",
         "scripts/check_route_fragment_guard.py",
         "tests/test_route_fragment_guard.py",
-        "scripts/generate_route_burndown.mjs",
-        "scripts/__fixtures__/route-burndown/golden/AGENTS.md",
     }
 )
 SOURCE_FRAGMENT_PREFIX: Final = "docs/api/route-fragments/"

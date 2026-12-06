@@ -3,8 +3,6 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
-mod volume_identity;
-
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Json as AxumJson, State},
@@ -19,8 +17,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-use volume_identity::volume_identity_matches;
+use unicode_casefold::UnicodeCaseFold;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -1539,6 +1536,39 @@ async fn build_queue_bootstrap_plan_db(
     }))
 }
 
+fn normalize_volume_title(value: &str) -> (String, Option<String>) {
+    // Python treats suffixes like "(1940)" and "(2011-2016)" as edition
+    // evidence, preserving explicit disagreements between launch years.
+    let suffix = regex::Regex::new(r"\s*\((\d{4})(?:-\d{4})?\)\s*$").ok();
+    let launch = suffix
+        .as_ref()
+        .and_then(|regex| regex.captures(value))
+        .and_then(|caps| caps.get(1).map(|m| m.as_str().to_string()));
+    let stripped = suffix
+        .as_ref()
+        .map(|r| r.replace(value, ""))
+        .map(|text| text.to_string())
+        .unwrap_or_else(|| value.to_string());
+    (
+        stripped
+            .case_fold()
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
+        launch,
+    )
+}
+
+fn volume_identity_matches(thread_title: &str, volume_title: &str) -> bool {
+    let (thread, thread_year) = normalize_volume_title(thread_title);
+    let (volume, volume_year) = normalize_volume_title(volume_title);
+    if thread.is_empty() || volume.is_empty() || thread != volume {
+        return false;
+    }
+    !matches!((thread_year, volume_year), (Some(a), Some(b)) if a != b)
+}
+
 fn classify_queue_bootstrap_rows(
     local_rows: &[Value],
     roster: &[Value],
@@ -2046,7 +2076,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn queue_bootstrap_requires_unique_roster_numbers() {
+    fn queue_bootstrap_requires_volume_identity_and_unique_roster_numbers() {
+        assert!(volume_identity_matches("Batman", "Batman (1940)"));
+        assert!(volume_identity_matches("STRASSE", "Straße"));
+        assert!(volume_identity_matches(
+            "Batman (2011-2016)",
+            "Batman (2011)"
+        ));
+        assert!(!volume_identity_matches("Batman (2011)", "Batman (1940)"));
+        assert!(!volume_identity_matches("Green Lantern", "Batman (1940)"));
+        assert!(!volume_identity_matches("", "Batman"));
+
         let local = vec![
             serde_json::json!({"issue_id":1, "issue_number":"1", "thread_id":7, "thread_title":"Batman",
                 "current_mapping_status":null, "provider":null, "external_id":null}),

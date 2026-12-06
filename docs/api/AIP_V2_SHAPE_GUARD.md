@@ -62,7 +62,7 @@ The nonconforming patterns are known and owned:
 
 - **Hyphenated resource families**: `continuity-plans`, `reading-lists`,
   `reading-orders`, `reading-order-groups`, `reading-sessions`,
-  `reading-plan-sync`, `queue-entries`, `queue-exclusions`,
+  `reading-plan-sync`, `queue-entries`, `queue-exclusions`, `identity-inbox`,
   `issue-read-markers`, `issue-read-marker-removals`,
   `issue-duplicate-reconciliation`, `series-mapping-commits`, `demo-roll`,
   `reading-graph`, `reading-boundaries`, plus hyphenated sub-collections such as

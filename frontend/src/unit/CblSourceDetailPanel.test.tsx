@@ -1,68 +1,20 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
-import { issueCardsApi } from '../services/issueCardsApi'
-import type {
-  CBLAdoptionPreview,
-  CBLAdoptionPreviewEntry,
-  CBLSourceEntryDetail,
-  CBLSourceListDetail,
-} from '../services/api-cbl-sources'
+import type { CBLSourceEntryDetail, CBLSourceListDetail } from '../services/api-cbl-sources'
 
 const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
-  preview: vi.fn(),
 }))
 
 vi.mock('../services/api-cbl-sources', () => ({
   cblSourcesApi: {
     detail: mocks.detail,
-    preview: mocks.preview,
   },
 }))
-
-const dialogProps = vi.hoisted(() => ({
-  // SAFETY: vi.hoisted initializes this mutable slot to null before the module
-  // mocks run, so null is the intentional empty state; the annotation only
-  // describes the props the mocked dialog assigns before a test reads them.
-  current: null as null | {
-    isOpen: boolean
-    seriesName: string | null
-    issueNumber: string | null
-    comicvineIssueId: string
-    onAdded: (threadId: number) => void
-  },
-}))
-
-vi.mock('../components/AddToComicPileDialog', () => ({
-  default: (props: {
-    isOpen: boolean
-    seriesName: string | null
-    issueNumber: string | null
-    comicvineIssueId: string
-    onAdded: (threadId: number) => void
-  }) => {
-    dialogProps.current = props
-    if (!props.isOpen) return null
-    return (
-      <div
-        data-testid="add-to-comicpile-dialog"
-        data-series={props.seriesName ?? ''}
-        data-issue={props.issueNumber ?? ''}
-        data-cv={props.comicvineIssueId}
-      >
-        <button type="button" data-testid="confirm-add" onClick={() => props.onAdded(9)}>
-          Confirm add
-        </button>
-      </div>
-    )
-  },
-}))
-
-const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
 const PAGE_SIZE = 200
 const TOTAL_POSITIONS = 2210
@@ -97,105 +49,6 @@ function pageAt(offset: number): CBLSourceListDetail {
   }
 }
 
-/** One page of exact occurrences addressed by their own numeric Comic Vine ids. */
-function pageWithEntries(entries: CBLSourceEntryDetail[]): CBLSourceListDetail {
-  return { ...pageAt(0), entries_total: entries.length, entries }
-}
-
-/** Two exact occurrences: position 1 resolves to an owned Issue, position 2 does not. */
-function twoEntryPage(): CBLSourceListDetail {
-  return pageWithEntries([
-    {
-      position: 1,
-      series_name: 'Ultimate Spider-Man',
-      issue_number: '1',
-      volume_year: 2000,
-      publication_year: 2000,
-      comicvine_issue_id: '400001',
-      comicvine_volume_id: '40501',
-    },
-    {
-      position: 2,
-      series_name: 'Ultimate Spider-Man',
-      issue_number: '2',
-      volume_year: 2000,
-      publication_year: 2000,
-      comicvine_issue_id: '400002',
-      comicvine_volume_id: '40501',
-    },
-  ])
-}
-
-function previewEntry(
-  overrides: Partial<CBLAdoptionPreviewEntry> & { cbl_position: number },
-): CBLAdoptionPreviewEntry {
-  return {
-    cbl_entry_id: overrides.cbl_position,
-    series_name: 'Ultimate Spider-Man',
-    issue_number: String(overrides.cbl_position),
-    series_group_id: 'series-40501',
-    adoption_class: 'missing_importable',
-    adoption_decision: 'would_create_missing',
-    adopted: true,
-    comicvine_issue_id: `40000${overrides.cbl_position}`,
-    comicvine_series_id: '40501',
-    series_provider: 'comicvine',
-    series_external_id: '40501',
-    resolved_issue_id: null,
-    canonical_issue_id: null,
-    read_status: null,
-    read_at: null,
-    resolution_status: 'resolved',
-    is_duplicate_identity: false,
-    ...overrides,
-  }
-}
-
-function previewFor(
-  entries: CBLAdoptionPreviewEntry[],
-  totalPositions = entries.length,
-): CBLAdoptionPreview {
-  const owned = entries.filter((entry) => entry.adoption_class === 'existing')
-  return {
-    source: {
-      source_list_id: 7,
-      source_repository: 'JoshCLWren/CBL-ReadingLists',
-      source_path: 'Marvel/Ultimate.cbl',
-      content_hash: 'hash-1',
-      revision_sha: 'abcdef1234567890',
-    },
-    total_positions: totalPositions,
-    entries,
-    summary: {
-      reused_existing_count: owned.length,
-      missing_would_create_count: entries.length - owned.length,
-      excluded_count: 0,
-      unresolved_count: 0,
-      awaiting_opt_in_count: 0,
-      final_adopted_count: entries.length,
-      final_adopted_order: entries.map((entry) => entry.cbl_position),
-      reused_existing_positions: owned.map((entry) => entry.cbl_position),
-      missing_would_create_positions: entries.flatMap((entry) =>
-        entry.adoption_class === 'existing' ? [] : [entry.cbl_position],
-      ),
-      excluded_positions: [],
-      unresolved_positions: [],
-      awaiting_opt_in_positions: [],
-    },
-  }
-}
-
-function ownedPosition(position: number, issueId: number): CBLAdoptionPreviewEntry {
-  return previewEntry({
-    cbl_position: position,
-    adoption_class: 'existing',
-    adoption_decision: 'included_existing',
-    resolved_issue_id: issueId,
-    canonical_issue_id: issueId,
-    read_status: 'unread',
-  })
-}
-
 function renderPanel(state?: unknown) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -214,10 +67,6 @@ function renderPanel(state?: unknown) {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  fetchCards.mockResolvedValue([])
-  // Ownership evidence is read-only; without it every row stays a reference.
-  mocks.preview.mockResolvedValue(previewFor([]))
-  dialogProps.current = null
 })
 
 describe('CblSourceDetailPanel', () => {
@@ -353,121 +202,5 @@ describe('CblSourceDetailPanel', () => {
 
     const back = await screen.findByRole('link', { name: 'Back to Reading Plans' })
     expect(back).toHaveAttribute('href', '/continuity-plans')
-  })
-
-  it('renders the shared covered card only for the position the preview resolves as owned (#5905)', async () => {
-    mocks.detail.mockResolvedValue(twoEntryPage())
-    mocks.preview.mockResolvedValue(
-      previewFor([ownedPosition(1, 42), previewEntry({ cbl_position: 2 })]),
-    )
-    fetchCards.mockResolvedValue([
-      {
-        issue_id: 42,
-        thread_id: 3,
-        thread_title: 'Ultimate Spider-Man',
-        issue_number: '1',
-        status: 'unread',
-        rating: null,
-        mapping_state: 'confirmed',
-        has_confirmed_identity: true,
-        comicvine_issue_id: '400001',
-        cover_image_url: 'https://comicvine.gamespot.com/a/ultimate-spider-man-1.jpg',
-      },
-    ])
-
-    renderPanel()
-    const ownedRow = await screen.findByTestId('cbl-source-entry-1')
-    const sourceRow = await screen.findByTestId('cbl-source-entry-2')
-
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([42]))
-    expect(within(ownedRow).getByTestId('issue-card-trigger-42')).toBeInTheDocument()
-    expect(
-      within(ownedRow).queryByRole('button', { name: 'Add to ComicPile' }),
-    ).not.toBeInTheDocument()
-
-    // The source-only occurrence keeps its identity text and gets exactly one
-    // provider-only add affordance — never a fabricated owned card.
-    expect(sourceRow).toHaveTextContent('400002')
-    expect(within(sourceRow).queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
-    expect(within(sourceRow).getByTestId('comic-mapping-action')).toHaveAttribute(
-      'data-mapping-scope', 'provider-only',
-    )
-    expect(screen.getAllByTestId('comic-mapping-action')).toHaveLength(1)
-  })
-
-  it('opens the reused Add to ComicPile flow for a source-only occurrence (#5905)', async () => {
-    const user = userEvent.setup()
-    mocks.detail.mockResolvedValue(twoEntryPage())
-    mocks.preview.mockResolvedValue(
-      previewFor([ownedPosition(1, 42), previewEntry({ cbl_position: 2 })]),
-    )
-
-    renderPanel()
-    const sourceRow = await screen.findByTestId('cbl-source-entry-2')
-    await user.click(within(sourceRow).getByRole('button', { name: 'Add to ComicPile' }))
-
-    const dialog = await screen.findByTestId('add-to-comicpile-dialog')
-    expect(dialog).toHaveAttribute('data-series', 'Ultimate Spider-Man')
-    expect(dialog).toHaveAttribute('data-issue', '2')
-    expect(dialog).toHaveAttribute('data-cv', '400002')
-  })
-
-  it('keeps every entry a plain reference while ownership evidence is unavailable (#5905)', async () => {
-    mocks.detail.mockResolvedValue(twoEntryPage())
-    mocks.preview.mockRejectedValue(new Error('preview unavailable'))
-
-    renderPanel()
-    expect(await screen.findByTestId('cbl-source-actions-unavailable')).toHaveTextContent(
-      'Issue actions are unavailable for this source right now',
-    )
-    expect(screen.queryAllByTestId('comic-mapping-action')).toHaveLength(0)
-    expect(screen.queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
-    expect(screen.getByTestId('cbl-source-entry-1')).toHaveTextContent('400001')
-  })
-
-  it('swaps a source-only add affordance for the shared card after import (#5905)', async () => {
-    const user = userEvent.setup()
-    mocks.detail.mockResolvedValue(
-      pageWithEntries([
-        {
-          position: 2,
-          series_name: 'Ultimate Spider-Man',
-          issue_number: '2',
-          volume_year: 2000,
-          publication_year: 2000,
-          comicvine_issue_id: '400002',
-          comicvine_volume_id: '40501',
-        },
-      ]),
-    )
-    mocks.preview
-      .mockResolvedValueOnce(previewFor([previewEntry({ cbl_position: 2 })]))
-      .mockResolvedValue(previewFor([ownedPosition(2, 77)]))
-    fetchCards.mockResolvedValue([
-      {
-        issue_id: 77,
-        thread_id: 9,
-        thread_title: 'Ultimate Spider-Man',
-        issue_number: '2',
-        status: 'unread',
-        rating: null,
-        mapping_state: 'confirmed',
-        has_confirmed_identity: true,
-        comicvine_issue_id: '400002',
-        cover_image_url: null,
-      },
-    ])
-
-    renderPanel()
-    const sourceRow = await screen.findByTestId('cbl-source-entry-2')
-    await user.click(within(sourceRow).getByRole('button', { name: 'Add to ComicPile' }))
-    await user.click(within(await screen.findByTestId('add-to-comicpile-dialog')).getByTestId('confirm-add'))
-
-    // The refreshed preview now resolves this position, so the row renders the
-    // shared card from the same bounded batch instead of offering Add again.
-    expect(await screen.findByTestId('issue-card-trigger-77')).toBeInTheDocument()
-    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([77]))
-    expect(screen.queryAllByTestId('comic-mapping-action')).toHaveLength(0)
-    expect(screen.queryByTestId('add-to-comicpile-dialog')).not.toBeInTheDocument()
   })
 })
