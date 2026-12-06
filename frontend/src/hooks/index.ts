@@ -38,7 +38,6 @@ export {
   type DependencyBuilderApiDeps,
 } from './useDependencies'
 export { useReaderContext, useReadingOrdersForThread, useConnectedThreads } from './useReaderContext'
-export { useTasteDiscoveries } from './useTasteDiscoveries'
 export { useCreatorDiscoveries } from './useCreatorDiscoveries'
 export { useRollBootstrap, resolveBrowserTimezone } from './useRollBootstrap'
 export { useRollPrerequisiteSwitch } from './useRollPrerequisiteSwitch'
