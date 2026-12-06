@@ -195,6 +195,25 @@ async fn adoption_hydrates_cover_for_cards_without_detail_visit() {
         "{body}"
     );
 
+    // #6126: a successful adoption updates the compatibility Plan snapshot,
+    // so the normalized membership that plan detail, tags and rule compilation
+    // read must be rebuilt in the same commit.
+    let plan_id = body["id"].as_i64().expect("adopted plan id") as i32;
+    let conn = state.pool.get().await.unwrap();
+    let membership: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        membership, 1,
+        "adoption must keep normalized Plan membership in sync with its nodes"
+    );
+    drop(conn);
+
     // The shared identity metadata now carries the cover for every surface.
     let conn = state.pool.get().await.unwrap();
     let metadata_text: String = conn

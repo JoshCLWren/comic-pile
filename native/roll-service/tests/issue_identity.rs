@@ -622,19 +622,6 @@ async fn adoption_commit_persists_canonical_reading_list_and_plan_projection_iss
         "exactly the approved entry should be persisted: {entries:?}"
     );
 
-    let membership: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM reading_plan_issues WHERE plan_id = $1",
-            &[&plan_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        membership, 1,
-        "adoption must keep normalized Plan membership in sync with its nodes"
-    );
-
     let (reader_status, reader_body) = get(
         &state,
         &token,
