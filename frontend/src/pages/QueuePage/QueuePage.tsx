@@ -25,6 +25,7 @@ import DeleteThreadDialog from './DeleteThreadDialog'
 import RemoveThreadDialog from './RemoveThreadDialog'
 import ShuffleQueueDialog from './ShuffleQueueDialog'
 import QueueBulkMapSeriesDialog from '../../components/QueueBulkMapSeriesDialog'
+import QueueDiscoverySection from './QueueDiscoverySection'
 import { useQueueBulkMapping } from './useQueueBulkMapping'
 import { useQueueBrowseState } from './useQueueBrowseState'
 import { useQueueFilters } from './useQueueFilters'
@@ -33,7 +34,6 @@ import { useQueueRestore } from './useQueueRestore'
 import { useQueueThreadActions } from './useQueueThreadActions'
 import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
-import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
  * Route entry for the Queue page. The component composes the focused
@@ -186,8 +186,7 @@ export default function QueuePage() {
           onSearchChange={browse.setSearchQuery}
         />
 
-        {/* #5959: read-only discovery; filtering never changes Roll eligibility. */}
-        <LibrarySearchPanel initialScope="queue" />
+        <QueueDiscoverySection />
         <QueueBulkReadOperations />
 
         {mobileAddEnabled && (
