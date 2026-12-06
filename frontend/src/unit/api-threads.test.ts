@@ -144,6 +144,46 @@ describe('threadsApi.checkExcludedStatus', () => {
   })
 })
 
+describe('threadsApi.bulkExclude / bulkRestore / restoreExclusionGroup', () => {
+  it('posts bulk exclusion payload to the canonical v2 endpoint', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ excluded_thread_ids: [1, 2] })
+
+    const api = createThreadsApi(client)
+    const result = await api.bulkExclude({ thread_ids: [1, 2], source: 'manual' })
+
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusions', {
+      thread_ids: [1, 2],
+      source: 'manual',
+    })
+    expect(result).toEqual({ excluded_thread_ids: [1, 2] })
+  })
+
+  it('posts bulk restore ids to the canonical v2 endpoint', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ restored_thread_ids: [3] })
+
+    const api = createThreadsApi(client)
+    const result = await api.bulkRestore([3])
+
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusions/restore', {
+      thread_ids: [3],
+    })
+    expect(result).toEqual({ restored_thread_ids: [3] })
+  })
+
+  it('posts restore for an exclusion group', async () => {
+    const client = createHttpClientStub()
+    client.post.mockResolvedValueOnce({ restored_thread_ids: [5, 6] })
+
+    const api = createThreadsApi(client)
+    const result = await api.restoreExclusionGroup(42)
+
+    expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusion-groups/42/restore')
+    expect(result).toEqual({ restored_thread_ids: [5, 6] })
+  })
+})
+
 describe('retired v1 Thread custom actions (#5707)', () => {
   it('ships no server-authoritative current-issue or one-shot migration call', () => {
     const threadsSource = readFileSync(resolve(__dirname, '../services/api-threads.ts'), 'utf-8')
