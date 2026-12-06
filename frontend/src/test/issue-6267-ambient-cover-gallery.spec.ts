@@ -61,11 +61,11 @@ const COVER_PNG = Buffer.from(
 )
 
 test.describe('Ambient cover gallery (#6267)', () => {
-  test.beforeEach(async ({ authenticatedPage }) => {
-    await authenticatedPage.route(`**${SHOWCASE_PATH}`, async (route) => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(`**${SHOWCASE_PATH}`, async (route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture) })
     })
-    await authenticatedPage.route('https://comicvine.gamespot.com/**', async (route) => {
+    await page.route('https://comicvine.gamespot.com/**', async (route) => {
       await route.fulfill({ status: 200, contentType: 'image/png', body: COVER_PNG })
     })
   })
@@ -109,6 +109,45 @@ test.describe('Ambient cover gallery (#6267)', () => {
     await expect(page.getByTestId('ambient-gallery-strip')).toBeVisible()
     expect(requests, 'one cached sample shared across surfaces').toBeLessThanOrEqual(2)
     expect(metadata, 'no decorative Comic Vine metadata calls').toEqual([])
+  })
+
+  test('Roll idle art stays behind the die and out of the phone layout', async ({
+    authenticatedWithThreadsPage: page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    await expect(page.getByTestId('roll-workspace')).toBeVisible()
+    const gallery = page.getByTestId('ambient-gallery-background')
+    await expect(gallery).toBeVisible()
+    await expect(gallery.locator('.ambient-gallery__art')).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      await gallery.locator('.ambient-gallery__art').evaluate((element) => getComputedStyle(element).pointerEvents),
+      'background art is pointer-inert',
+    ).toBe('none')
+
+    // The interactive caption must not cover the comic die.
+    const caption = await gallery.locator('.ambient-gallery__foreground').boundingBox()
+    const die = await page.getByTestId('main-die-3d').boundingBox()
+    expect(caption && die).toBeTruthy()
+    if (caption && die) {
+      const clear = caption.x + caption.width <= die.x
+        || die.x + die.width <= caption.x
+        || caption.y + caption.height <= die.y
+        || die.y + die.height <= caption.y
+      expect(clear, 'caption stays clear of the die').toBe(true)
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      'desktop Roll does not scroll horizontally',
+    ).toBe(true)
+
+    // A wide-only background must not paint or download art on a phone.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByTestId('ambient-gallery-background')).toHaveCount(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      'phone Roll does not scroll horizontally',
+    ).toBe(true)
   })
 
   test('reduced motion starts paused and phones render fewer covers', async ({ authenticatedPage }) => {
