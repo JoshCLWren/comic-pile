@@ -1,38 +1,38 @@
-utc: 2026-12-06T00:19:22Z
-uptime: 973.45s load: 1.33 2.40 1.87
-processes: 201
+utc: 2026-12-06T00:19:39Z
+uptime: 990.41s load: 1.18 2.31 1.85
+processes: 184
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        2086        1162         159       13239       13896
-Swap:           3071         311        2760
+Mem:           15983        1547        1691         152       13241       14435
+Swap:           3071         308        2763
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   82G   64G  57% /
 /dev/root       145G   82G   64G  57% /
 --- top rss (KiB, name only)
-313136 opencode.exe
-288648 MainThread
-177936 chrome-headless
-161232 MainThread
-151128 MainThread
+333100 opencode.exe
+151296 MainThread
 141064 MainThread
-123980 chrome-headless
-115412 provjobd2438441
-106676 chrome-headless
+105736 provjobd2438441
 95572 MainThread
-94664 chrome-headless
-87700 npm exec playwr
-85652 opencode
-67192 Runner.Worker
-57720 chrome-headless
+85824 opencode
+84124 Runner.Worker
+57040 Runner.Listener
+53304 postgres
+31084 ExtHandler
+31040 dockerd
+30772 php-fpm8.5
+30116 opencode-pty
+28692 containerd
+23948 networkd-dispat
 --- top cpu (name only)
-63.7 chrome-headless
-34.9 chrome-headless
-23.4 MainThread
-16.5 chrome-headless
- 7.5 MainThread
- 5.4 provjobd2438441
- 4.3 chrome-headless
- 2.8 npm exec playwr
+ 5.3 provjobd2438441
+ 2.3 opencode.exe
+ 0.8 Runner.Worker
+ 0.7 MainThread
+ 0.4 kswapd0
+ 0.3 MainThread
+ 0.3 kworker/u16:3-events_unbound
+ 0.2 systemd
 --- kernel oom/kill
 --- shutdown/session signals
