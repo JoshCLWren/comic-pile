@@ -194,6 +194,7 @@ mod tests {
         // #5434: em dash versus colon, case, repeated whitespace, spaced hyphen.
         assert!(equivalent_title("X-Men — Legacy", "X-Men: Legacy"));
         assert!(equivalent_title("X-Men — Legacy", "x-men: legacy"));
+        assert!(equivalent_title("X-Men – Legacy", "X-Men: Legacy"));
         assert!(equivalent_title("X  Men   - Legacy", "X-Men: Legacy"));
         assert!(equivalent_title("X - Men - Legacy", "X-Men: Legacy"));
         assert!(equivalent_title("X-MEN: LEGACY", "x-men — legacy"));
