@@ -18,12 +18,18 @@
 //! axum/matchit cannot express a `{thread_id}:{action}` segment, so
 //! [`post_thread_v2_action`] is mounted on `/api/v2/threads/{thread_id}` and
 //! dispatches on the colon suffix, mirroring the v1 thread-action dispatcher.
+//!
+//! The canonical related-thread collection read
+//! `GET /api/v2/threads/{thread_id}/connections` (#5977) lives here as well.
+//! It delegates to the retained v1 `.../connected` derivation in
+//! `thread_ordering`, so both spellings keep one owner-scoped projection.
 
 #![forbid(unsafe_code)]
 
 use crate::{
     auth::AuthenticatedUser,
     thread_lifecycle::{self, HandlerResult},
+    thread_ordering::ThreadConnectedResponse,
     thread_validation::{int_field, parse_body, path_int, require_object, Bounds, Check},
     ApiError, AppState,
 };
@@ -32,6 +38,7 @@ use axum::{
     extract::{rejection::PathRejection, Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
+    Json,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -65,6 +72,19 @@ pub async fn post_thread_v2_action(
             .into_response(),
         _ => ApiError::NotFound("Not Found".to_string()).into_response(),
     }
+}
+
+/// Serve `GET /api/v2/threads/{thread_id}/connections` (#5977).
+///
+/// Canonical AIP-122 spelling of the retained v1 `.../connected` alias. It
+/// delegates to the same owner-scoped derivation, so the response keeps the
+/// frozen relationship direction, dependency id, issue number and circularity.
+pub async fn get_thread_connections_v2(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    thread_id: Result<Path<String>, PathRejection>,
+) -> Result<Json<ThreadConnectedResponse>, ApiError> {
+    crate::thread_ordering::get_thread_connected_threads(State(state), user, thread_id).await
 }
 
 /// `POST /api/v2/threads/{thread_id}:reactivate`.
@@ -131,7 +151,27 @@ async fn reactivate_thread(
 )]
 pub fn reactivate_thread_documentation() {}
 
-/// Domain OpenAPI surface for canonical v2 Thread custom methods.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/connections",
+    tag = "dependencies",
+    operation_id = "list_thread_connections",
+    description = "List the authenticated reader's related threads derived from reader-authored issue dependencies, with relationship type, dependency id, issue number and circularity. A foreign or unknown thread is a 404.",
+    responses(
+        (status = 200, description = "Related threads connected through dependencies", body = ThreadConnectedResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable"),
+    ),
+    params(
+        ("thread_id" = i32, Path, description = "Identifier of the owned thread whose connections to list"),
+    ),
+    security(("HTTPBearer" = [])),
+)]
+pub fn thread_connections_documentation() {}
+
+/// Domain OpenAPI surface for canonical v2 Thread operations.
 ///
 /// `canonical_openapi` merges this document before `ThreadsApi` so the typed
 /// `ThreadResponse` it references is the first registration of that component
@@ -141,12 +181,16 @@ pub fn reactivate_thread_documentation() {}
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(
-        title = "ComicPile native v2 Thread custom methods",
+        title = "ComicPile native v2 Thread operations",
         version = "2.0.0",
-        description = "Generated contract for AIP-136 custom methods on v2 Thread resources."
+        description = "Generated contract for canonical v2 Thread operations, including AIP-136 custom methods and the related-thread collection read."
     ),
-    paths(reactivate_thread_documentation),
-    components(schemas(ReactivateThreadRequest)),
+    paths(reactivate_thread_documentation, thread_connections_documentation),
+    components(schemas(
+        ReactivateThreadRequest,
+        ThreadConnectedResponse,
+        crate::thread_ordering::ConnectedThreadInfo,
+    )),
     modifiers(&ThreadsV2SecurityAddon)
 )]
 pub struct ThreadsV2Api;
@@ -223,5 +267,30 @@ mod tests {
             "credits must stay an array: {credits:?}"
         );
         assert_eq!(credits["items"]["type"], "object");
+    }
+
+    /// #5977: the canonical related-thread read is an AIP-122 nested
+    /// collection on the Thread resource. It publishes the frozen connection
+    /// DTOs in the v2 runtime contract while the retained v1 alias stays out.
+    #[test]
+    fn thread_connections_is_in_runtime_contract() {
+        let doc = serde_json::to_value(crate::openapi::canonical_openapi())
+            .expect("canonical OpenAPI document");
+        let operation = &doc["paths"]["/api/v2/threads/{thread_id}/connections"]["get"];
+        assert_eq!(operation["operationId"], "list_thread_connections");
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadConnectedResponse"
+        );
+        for schema in ["ThreadConnectedResponse", "ConnectedThreadInfo"] {
+            assert!(
+                doc["components"]["schemas"][schema].is_object(),
+                "missing {schema} in v2 contract"
+            );
+        }
+        assert!(
+            doc["paths"]["/api/v1/threads/{thread_id}/connected"].is_null(),
+            "the retained v1 alias must not be published in the canonical v2 contract"
+        );
     }
 }

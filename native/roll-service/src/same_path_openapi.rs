@@ -212,6 +212,57 @@ mod tests {
         }
     }
 
+    /// #5977: the canonical v2 related-thread collection is published in the
+    /// same-path document with the frozen connection DTOs, while the retained
+    /// v1 `connected` alias keeps its own same-path operation. No v1
+    /// `connections` spelling is introduced.
+    #[test]
+    fn same_path_contract_documents_v2_thread_connections() {
+        let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
+        let paths = document["paths"].as_object().expect("paths");
+        let connections = &paths["/api/v2/threads/{thread_id}/connections"]["get"];
+        assert_eq!(connections["operationId"], "list_thread_connections");
+        assert_eq!(
+            connections["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ThreadConnectedResponse"
+        );
+        for error in ["401", "404", "422", "503"] {
+            assert!(
+                connections["responses"][error].is_object(),
+                "v2 connections must document {error}"
+            );
+        }
+        assert!(
+            paths["/api/v1/threads/{thread_id}/connected"]["get"].is_object(),
+            "the retained v1 connected alias must stay in the same-path contract"
+        );
+        assert!(
+            !paths.contains_key("/api/v1/threads/{thread_id}/connections"),
+            "no v1 connections alias may be published"
+        );
+
+        let schemas = document["components"]["schemas"]
+            .as_object()
+            .expect("schemas");
+        let response = &schemas["ThreadConnectedResponse"];
+        assert_eq!(response["properties"]["thread_id"]["type"], "integer");
+        assert_eq!(response["properties"]["connected_threads"]["type"], "array");
+        let info = &schemas["ConnectedThreadInfo"]["properties"];
+        for field in [
+            "thread_id",
+            "title",
+            "connection_type",
+            "dependency_id",
+            "issue_number",
+            "is_circular",
+        ] {
+            assert!(
+                info[field].is_object(),
+                "ConnectedThreadInfo must expose {field} on the wire"
+            );
+        }
+    }
+
     /// Every issue-identity / CBL-adoption operation routed to native Rust
     /// must keep its wire contract in the same-path document so the generated
     /// TypeScript client does not lose those methods when the Python handlers
