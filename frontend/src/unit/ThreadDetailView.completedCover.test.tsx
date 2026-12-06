@@ -96,6 +96,7 @@ beforeEach(() => {
   locationState.state = undefined
   locationState.search = undefined
   locationState.key = 'initial'
+  // SAFETY: partial mutation mock; this test does not exercise thread updates.
   vi.mocked(useUpdateThread).mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
   vi.mocked(threadsApi.get).mockReset()
   vi.mocked(issuesApi.list).mockReset()
