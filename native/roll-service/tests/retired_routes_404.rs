@@ -5,17 +5,20 @@
 //! Axum router or the Vercel ingress allowlist. Anonymous requests therefore
 //! fall through to the normal 404 fallback instead of reaching a handler or
 //! returning an auth error that implies the route still exists.
-//!//! AppState owns a lazy pool, so route matching needs no database connection.
+//!
+//! AppState owns a lazy pool, so route matching needs no database connection.
 
 use axum::{
     body::Body,
     http::{Request, StatusCode},
-    Router,};
+    Router,
+};
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn retired_route_app() -> Router {    let config = Config::from_lookup(|key| match key {
+fn retired_route_app() -> Router {
+    let config = Config::from_lookup(|key| match key {
         "RUST_ROLL_DATABASE_URL" => Some("postgres://unused:unused@127.0.0.1:1/unused".into()),
         "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
         _ => None,
@@ -27,12 +30,14 @@ fn retired_route_app() -> Router {    let config = Config::from_lookup(|key| mat
 }
 
 async fn assert_retired(app: Router, routes: &[(&str, &str)]) {
-    for (method, path) in routes {        let response = app
+    for (method, path) in routes {
+        let response = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method(*method)
-                    .uri(*path)                    .body(Body::empty())
+                    .uri(*path)
+                    .body(Body::empty())
                     .expect("retired route request"),
             )
             .await
