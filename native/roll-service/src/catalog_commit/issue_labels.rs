@@ -15,7 +15,8 @@ pub(super) fn normalize_issue_number(value: &str) -> String {
         return format!("{n}/{d}");
     }
 
-    // Point-ones: "1.MU" → "1.mu". Distinct from the base integer (#5434).
+    // Point-ones: "1.mu" → "1.MU" (canonical suffix case). Distinct from the
+    // base integer: #1.MU never collapses to #1 (#5434).
     if let Some((base, suffix)) = parse_point_one(&stripped) {
         return format!("{base}.{suffix}");
     }
@@ -111,4 +112,42 @@ pub(super) fn is_special_issue(issue_number: &str) -> bool {
 
 pub(super) fn is_ambiguous_issue(issue_number: &str) -> bool {
     normalize_issue_number(issue_number).is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #5434 A33: fraction normalization is stable across notations, stays
+    // nonempty, and never collapses into either neighboring integer.
+    #[test]
+    fn fraction_labels_normalize_distinctly_from_integers() {
+        assert_eq!(
+            normalize_issue_number("1/2"),
+            normalize_issue_number("\u{00BD}")
+        );
+        assert_ne!(normalize_issue_number("1/2"), normalize_issue_number("1"));
+        assert_ne!(normalize_issue_number("1/2"), normalize_issue_number("2"));
+        assert!(!normalize_issue_number("1/2").is_empty());
+        assert!(!normalize_issue_number("\u{00BD}").is_empty());
+    }
+
+    // #5434 A36: variant labels keep distinct identities; fractions and
+    // point-ones are numeric labels, not special or ambiguous rows.
+    #[test]
+    fn variant_labels_never_collapse_to_the_base_integer() {
+        assert_ne!(normalize_issue_number("1"), normalize_issue_number("1.MU"));
+        assert_ne!(normalize_issue_number("1"), normalize_issue_number("\u{00BD}"));
+        assert_ne!(normalize_issue_number("1.MU"), normalize_issue_number("1.MU2"));
+        assert_eq!(normalize_issue_number("1.mu"), "1.MU");
+        assert_eq!(normalize_issue_number("007"), "7");
+        assert_eq!(normalize_issue_number("1.0"), "1");
+        assert_eq!(normalize_issue_number("1.5"), "1.5");
+        assert!(is_special_issue("Annual 1"));
+        assert!(!is_special_issue("1/2"));
+        assert!(!is_special_issue("\u{00BD}"));
+        assert!(!is_special_issue("1.MU"));
+        assert!(is_ambiguous_issue("annual"));
+        assert!(!is_ambiguous_issue("\u{00BD}"));
+    }
 }
