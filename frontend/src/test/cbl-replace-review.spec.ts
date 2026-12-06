@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
+import { seedCblSource } from './cblSourceFixture'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 import {
   applyReadingList,
@@ -47,6 +48,14 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const removedIssueId = await getFirstIssueId(page, removed.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
+    seedCblSource({
+      id: 9001,
+      name: 'Replace Review Source',
+      entries: [
+        { seriesName: firstTitle, issueNumber: '1' },
+        { seriesName: removedTitle, issueNumber: '1' },
+      ],
+    })
 
     await createReadingPlan(page, `Replace Review Plan ${suffix}`)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
@@ -188,6 +197,11 @@ test.describe('CBL replacement review', () => {
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
     const replacementIssueId = await getFirstIssueId(page, replacement.id)
+    seedCblSource({
+      id: 9101,
+      name: 'Same Name Source',
+      entries: [{ seriesName: replacementTitle, issueNumber: '1' }],
+    })
 
     const planId = await createReadingPlan(page, `Same Name Plan ${suffix}`)
     const sharedName = `Same Name List ${suffix}`
@@ -296,6 +310,11 @@ test.describe('CBL replacement review', () => {
     })
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
+    seedCblSource({
+      id: 9201,
+      name: 'Stale Source',
+      entries: [{ seriesName: firstTitle, issueNumber: '1' }],
+    })
 
     await createReadingPlan(page, `Stale Plan ${suffix}`)
     const listId = await createReadingList(
@@ -414,6 +433,11 @@ test.describe('CBL replacement review', () => {
     })
     const ratedIssueId = await getFirstIssueId(page, rated.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
+    seedCblSource({
+      id: 9301,
+      name: 'Rated Source',
+      entries: [{ seriesName: ratedTitle, issueNumber: '1' }],
+    })
     const headers = await authHeaders(page)
 
     await offerThreadAsPending(page, rated.id)
@@ -529,6 +553,11 @@ test.describe('CBL replacement review', () => {
     })
     const keptIssueId = await getFirstIssueId(page, kept.id)
     const manualIssueId = await getFirstIssueId(page, manual.id)
+    seedCblSource({
+      id: 9501,
+      name: 'Retry Source',
+      entries: [{ seriesName: keptTitle, issueNumber: '1' }],
+    })
 
     await createReadingPlan(page, `Retry Plan ${suffix}`)
     const listId = await createReadingList(
@@ -660,6 +689,14 @@ test.describe('CBL replacement review', () => {
     })
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
+    seedCblSource({
+      id: 9401,
+      name: 'Overlap Source',
+      entries: [
+        { seriesName: secondTitle, issueNumber: '1' },
+        { seriesName: firstTitle, issueNumber: '1' },
+      ],
+    })
 
     const planId = await createReadingPlan(page, `Overlap Plan ${suffix}`)
     const listId = await createReadingList(

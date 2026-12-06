@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { seedCblSource } from './cblSourceFixture'
 import { getAuthToken } from './helpers'
 
 /** Catalog response shape returned by the CBL source list route. */
@@ -127,7 +128,8 @@ export async function isThreadBlocked(page: Page, threadId: number): Promise<boo
   return payload.is_blocked
 }
 
-type PreviewBodyEntry = {
+/** One reviewed replacement entry as rendered by the review panel. */
+export type PreviewEntry = {
   cbl_position: number
   cbl_entry_id: number
   series_name: string
@@ -140,8 +142,65 @@ type PreviewBodyEntry = {
   resolution_status: string
 }
 
+/** One resolved source entry with the review defaults the panel expects. */
+export function previewEntry(
+  entry: Pick<PreviewEntry, 'series_name' | 'resolved_issue_id'> & Partial<PreviewEntry>,
+): PreviewEntry {
+  return {
+    cbl_position: 0,
+    cbl_entry_id: 1,
+    issue_number: '1',
+    series_group_id: `fixture-${entry.series_name}`,
+    adoption_class: 'existing',
+    adoption_decision: 'included_existing',
+    adopted: true,
+    resolution_status: 'resolved_exact',
+    ...entry,
+  }
+}
+
+/**
+ * Provision one CBL source for the real replacement service and mock only the
+ * source-catalog/source-preview reads the browser uses to choose it.
+ *
+ * The v2 replacement preview/commit stay real: they read the seeded source and
+ * resolve its entries against the owned issues this test created.
+ */
+export async function prepareCblSource(
+  page: Page,
+  source: { id: number; name: string },
+  entries: PreviewEntry[],
+): Promise<void> {
+  seedCblSource({
+    id: source.id,
+    name: source.name,
+    entries: entries.map((entry) => ({
+      seriesName: entry.series_name,
+      issueNumber: entry.issue_number,
+    })),
+  })
+  await page.route('**/api/v2/cblSources*', (route) =>
+    route.fulfill({
+      json: catalogPage([
+        {
+          id: source.id,
+          name: source.name,
+          source_path: `fixture-${source.id}.cbl`,
+          source_repository: 'shared/cbls',
+          declared_issue_count: entries.length,
+          content_hash: `fixture-hash-${source.id}`,
+          revision_sha: `fixture-revision-${source.id}`,
+        },
+      ]),
+    }),
+  )
+  await page.route(`**/api/v1/issue-identity/cbl/${source.id}/adoption-preview`, (route) =>
+    route.fulfill({ json: previewBody(source.id, entries) }),
+  )
+}
+
 /** Deterministic adoption-preview response for a mocked CBL source. */
-export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
+export function previewBody(sourceListId: number, entries: PreviewEntry[]) {
   return {
     source: {
       source_list_id: sourceListId,
@@ -167,18 +226,4 @@ export function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
       awaiting_opt_in_positions: [],
     },
   }
-}
-
-/** One reviewed replacement entry as rendered by the review panel. */
-export type PreviewEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
 }
