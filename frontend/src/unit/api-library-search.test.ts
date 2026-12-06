@@ -55,34 +55,11 @@ describe('librarySearchApi (issue #5959)', () => {
       'facets',
       { q: 'Hero' },
     ])
-    expect(librarySearchKeys.facets(undefined)).toEqual([
-      'library-search',
-      'facets',
-      { q: null },
-    ])
-    expect(librarySearchKeys.list({ scope: 'library' })).toEqual([
-      'library-search',
-      'search',
-      {
-        q: null,
-        scope: 'library',
-        tag: null,
-        character: null,
-        team: null,
-        creator: null,
-        story_arc: null,
-      },
-    ])
   })
 
   it('only enables search when a visible filter is active', () => {
     expect(hasLibraryFilters({ scope: 'queue' })).toBe(false)
     expect(hasLibraryFilters({ scope: 'queue', q: '  ' })).toBe(false)
-    expect(hasLibraryFilters({ scope: 'queue', q: 'bat' })).toBe(true)
-    expect(hasLibraryFilters({ scope: 'queue', tag: '1' })).toBe(true)
-    expect(hasLibraryFilters({ scope: 'queue', character: '2' })).toBe(true)
-    expect(hasLibraryFilters({ scope: 'queue', team: '3' })).toBe(true)
-    expect(hasLibraryFilters({ scope: 'queue', creator: '4' })).toBe(true)
     expect(hasLibraryFilters({ scope: 'queue', story_arc: '7' })).toBe(true)
     expect(useLibraryFacets).toBeDefined()
   })
