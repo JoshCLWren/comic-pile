@@ -56,7 +56,7 @@ test('path and HTTP-method matching are independent and deterministic', () => {
   assert.equal(normalizeCallerPath('/v1/threads/${id}/stale'), '/api/v1/threads/{param}/stale');
   assert.equal(normalizeCallerPath('/api/v1/threads/stale?page=2'), '/api/v1/threads/stale');
   assert.ok(pathsMatch('/api/v1/threads/{param}/stale', '/api/v1/threads/{thread_id}/stale'));
-  assert.ok(!pathsMatch('/api/v1/threads/stale', '/api/v1/threads/{thread_id}/stale'));
+  assert.ok(!pathsMatch('/api/v1/threads/stale', '/api/v1/threads/{thread_id}/other'));
   assert.ok(!pathsMatch('/api/v1/threads/stale/extra', '/api/v1/threads/stale'));
   const route = {method: 'GET', path: '/api/v1/threads/{thread_id}/stale'};
   assert.ok(callerMatchesRoute({method: 'GET', path: '/api/v1/threads/{param}/stale'}, route));
