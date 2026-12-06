@@ -18,10 +18,10 @@ Content before the generated block must be preserved verbatim.
 - Python transitional: `GET /api/v2/unicode -> python-fastapi` via `/api/native_api.rs` (owner #7).
 - Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).
 
-Deployed runtime by cutover owner (`METHOD path -> runtime`):
+Deployed runtime by cutover owner (`METHOD path`; native Rust unless noted):
 
 - #7 (1): `GET /api/v2/unicode -> python-fastapi`
-- #42 (1): `GET /api/v2/alpha -> native-rust`
+- #42 (1): `GET /api/v2/alpha`
 <!-- route-burndown:end -->
 
 Content after the generated block must also be preserved.
