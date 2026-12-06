@@ -44,10 +44,10 @@ import { useQueueModals as useQueueModalsHook } from './useQueueModals'
  */
 export default function QueuePage() {
   const { showToast } = useToast()
-  const { sortBy, searchQuery, setSortBy, setSearchQuery } = useQueueBrowseState()
-  const isSearching = searchQuery.trim() !== ''
+  const browse = useQueueBrowseState()
+  const { sortBy, searchQuery, browseFilter, isSearching, isFiltering } = browse
 
-  const queueLoader = useQueueThreads(searchQuery, sortBy)
+  const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter)
   const {
     data: threads,
     isPending,
@@ -58,8 +58,7 @@ export default function QueuePage() {
     resultCountText,
   } = queueLoader
 
-  // Series that show the per-row `Map series` repair action (everything except
-  // fully mapped or non-issue-tracked rows) are the bulk action's scope; an open run keeps reading the cursor.
+  // Series that show the per-row `Map series` repair action are the bulk scope.
   const bulkMapping = useQueueBulkMapping(queueLoader)
   const { data: rollBootstrap } = useRollBootstrap()
   const createMutation = useCreateThread()
@@ -73,17 +72,13 @@ export default function QueuePage() {
   const { threads: excludedThreads } = useExcludedThreads(true)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
-  const { activeThreads, filteredThreads } = useQueueFilters(
-    threads,
-    sortBy,
-    searchQuery,
-  )
+  const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
-  // True while the Queue list is still fetching; the list uses it to tell
-  // "still fetching" apart from a settled zero-match (#3912).
+  // True while the Queue list is still fetching, told apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
 
-  const completedSearch = useQueueCompletedSearch(searchQuery)
+  // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
+  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
   const actions = useQueueThreadActions({})
 
@@ -125,8 +120,7 @@ export default function QueuePage() {
     if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id)
   }, [modals.editingThread])
 
-  // Row rendering (blocking, crossovers, snooze state) lives in the extracted
-  // module so this page stays a thin route composition.
+  // Row rendering (blocking, crossovers, snooze state) lives in the extracted module.
   const { renderThreadCard, boundaryError, retryBoundaries } = useQueueThreadCards({
     actions,
     activeThreads,
@@ -184,9 +178,11 @@ export default function QueuePage() {
           onBulkMapSeries={bulkMapping.openBulkMap}
           bulkMapDisabled={bulkMapping.bulkMapDisabled}
           sortBy={sortBy}
-          onSortChange={setSortBy}
+          onSortChange={browse.setSortBy}
+          browseFilter={browseFilter}
+          onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={browse.setSearchQuery}
         />
 
         <QueueBulkReadOperations />
@@ -207,11 +203,15 @@ export default function QueuePage() {
 
         <QueueList
           activeThreads={activeThreads}
-          filteredThreads={isSearching && queueLoader.isPlaceholderData ? [] : filteredThreads}
+          filteredThreads={
+            (isSearching || isFiltering) && queueLoader.isPlaceholderData ? [] : filteredThreads
+          }
           activeCount={authoritativeActiveCount}
           reorderError={actions.reorderError}
           renderItem={renderThreadCard}
-          isSearching={isSearching}
+          isSearching={isSearching || isFiltering}
+          browseFilter={browseFilter}
+          onClearBrowseFilter={() => browse.setBrowseFilter('all')}
           sentinelRef={sentinelRef}
           hasNextPage={!!nextPageToken}
           isLoading={queueListLoading}

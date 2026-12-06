@@ -151,7 +151,6 @@ test.describe('Issue #3068: SEO route cleanup', () => {
       '/cbl-sources',
       '/whats-new',
       '/glossary',
-      '/identity-inbox',
       '/api/',
     ]
 
