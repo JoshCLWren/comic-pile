@@ -26,7 +26,7 @@
  * All artwork is generated locally as SVG data URLs, so nothing depends on the
  * ComicVine provider being reachable.
  */
-import { inflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { join } from 'node:path'
 import { expect, type Page, type Route } from '@playwright/test'
 import { test } from './fixtures'
@@ -50,18 +50,60 @@ const ARTWORK: Record<Ratio, { width: number; height: number; color: string }> =
   wide: { width: 320, height: 140, color: '#2F5D8C' },
 }
 
+/**
+ * Raster fixtures, built here rather than checked in. A real PNG is required
+ * for the pixel probes to be decisive: an SVG keeps its own `preserveAspectRatio`
+ * inside the viewport, so it re-centres its artwork even when the host applies
+ * `object-fit: fill`, which would hide the exact distortion this issue reports.
+ */
 function coverDataUrl(ratio: Ratio): string {
-  const art = ARTWORK[ratio]
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${art.width}" height="${art.height}" ` +
-    `viewBox="0 0 ${art.width} ${art.height}">` +
-    `<rect x="0" y="0" width="${art.width}" height="${art.height}" fill="${art.color}"/>` +
-    `</svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+  return pngDataUrl(hexToRgb(ARTWORK[ratio].color), ARTWORK[ratio].width, ARTWORK[ratio].height)
+}
+
+function crc32(buffer: Buffer): number {
+  let crc = 0xffffffff
+  for (const byte of buffer) {
+    crc ^= byte
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length, 0)
+  const typeBuffer = Buffer.from(type, 'ascii')
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBuffer, data])), 0)
+  return Buffer.concat([length, typeBuffer, data, crc])
+}
+
+function pngDataUrl(color: Rgb, width: number, height: number): string {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 2 // colour type: truecolour RGB
+  const scanline = Buffer.alloc(1 + width * 3)
+  for (let x = 0; x < width; x += 1) {
+    scanline[1 + x * 3] = color[0]
+    scanline[1 + x * 3 + 1] = color[1]
+    scanline[1 + x * 3 + 2] = color[2]
+  }
+  const raw = Buffer.concat(Array.from({ length: height }, () => scanline))
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ])
+  return `data:image/png;base64,${png.toString('base64')}`
 }
 
 /** An unreachable cover URL: the image fails and the fallback must appear. */
-const BROKEN_COVER = 'https://comicvine.gamespot.com/a/uploads/scale_small/unreachable.jpg'
+const BROKEN_COVER = 'data:image/png;base64,this-is-not-a-png'
 
 /** Which issue card each summary slot renders, in strip order. */
 const STRIP_ISSUES: Array<{ issueId: number; title: string; number: string; ratio: Ratio }> = [
@@ -351,7 +393,7 @@ async function expectContainedStrip(page: Page): Promise<void> {
     // The browser must actually apply a contain fit, not the default `fill`.
     expect(frame.objectFit, `frame ${index} object-fit`).toBe('contain')
     // Local fixture artwork, never a provider URL.
-    expect(frame.sourceUrl.startsWith('data:image/svg+xml,')).toBe(true)
+    expect(frame.sourceUrl.startsWith('data:image/png;base64,')).toBe(true)
   }
 
   // A frame stretched by the strip would disagree with its siblings.
@@ -680,45 +722,5 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     // The strip keeps its geometry with the placeholder present.
     await expectContainedStrip(page)
     await expectNoPageOverflow(page)
-  })
-
-  test('DIAGNOSTIC paint probe', async ({ page }) => {
-    await installFixtures(page, { partialNotes: false, brokenCover: false })
-    await page.setViewportSize(DESKTOP_VIEWPORT)
-    await openCreatorPage(page)
-    await page.evaluate(() => {
-      for (const img of Array.from(document.querySelectorAll('[data-testid="creator-cover-strip-cover"] img'))) {
-        (img as HTMLElement).style.objectFit = 'none'
-      }
-    })
-    await waitForCoverSettled(page, 3)
-    const frames = await measureStrip(page)
-    const handles = await page.locator('[data-testid="creator-cover-strip-cover"]').elementHandles()
-    const info = await page.evaluate(() => {
-      const f = document.querySelector('[data-testid="creator-cover-strip-cover"]')
-      const img = f?.querySelector('img')
-      const box = img?.getBoundingClientRect()
-      return {
-        computed: img ? getComputedStyle(img).objectFit : 'none',
-        rect: (() => { const r = img?.getBoundingClientRect(); return r ? `${r.width}x${r.height}@${r.left},${r.top}` : 'none' })(),
-        complete: img?.complete, nat: img?.naturalWidth + 'x' + img?.naturalHeight,
-        inline: (img as HTMLElement)?.getAttribute('style') ?? 'none',
-        imgBox: box ? `${box.width}x${box.height}` : 'none',
-      }
-    })
-    const dump = []
-    for (const [i, m] of frames.entries()) {
-      const raster = decodePng(await handles[i].screenshot({ animations: 'disabled' }))
-      const art = ARTWORK[STRIP_ISSUES[i].ratio]
-      dump.push({
-        i, frameW: m.width, frameH: m.height, art: `${art.width}x${art.height}`,
-        raster: `${raster.width}x${raster.height}`,
-        centre: pixelAt(raster, Math.round(raster.width/2), Math.round(raster.height/2)).join(','),
-        topMid: pixelAt(raster, Math.round(raster.width/2), Math.round(raster.height*0.2)).join(','),
-        leftMid: pixelAt(raster, Math.round(raster.width*0.2), Math.round(raster.height/2)).join(','),
-      })
-    }
-    console.log('INFO', JSON.stringify(info))
-    console.log('DUMP', JSON.stringify(dump))
   })
 })
