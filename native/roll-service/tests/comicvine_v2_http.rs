@@ -3318,6 +3318,21 @@ async fn import_issue_joins_an_owned_series_thread_by_volume_identity() {
     )
     .await
     .unwrap();
+    let order: i32 = conn
+        .query_one(
+            "INSERT INTO reading_orders (user_id, name) VALUES ($1, 'Arc') RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_order_items (reading_order_id, thread_id, position) \
+         VALUES ($1, $2, 1)",
+        &[&order, &existing_thread],
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let (status, body) = send(
@@ -3332,12 +3347,18 @@ async fn import_issue_joins_an_owned_series_thread_by_volume_identity() {
                 "comicvine_issue_id": 7001,
                 "issue_number": "1",
                 "comicvine_volume_id": "4050-1234",
+                "reading_order_id": order,
             })),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(body["thread_id"], existing_thread);
+    assert_eq!(body["position"], 1, "the joined thread keeps its slot");
+    assert_eq!(
+        body["total_items"], 1,
+        "an existing slot is not double-counted"
+    );
 
     let conn = state.pool.get().await.unwrap();
     let threads: i64 = conn
@@ -3397,6 +3418,18 @@ async fn import_issue_joins_an_owned_series_thread_by_volume_identity() {
         .unwrap()
         .get(0);
     assert_eq!(mapped, 1);
+    let order_items: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reading_order_items WHERE reading_order_id = $1",
+            &[&order],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        order_items, 1,
+        "the joined thread is not duplicated in the order"
+    );
 }
 
 /// #6336: joining a series thread whose issue number is already occupied is a
