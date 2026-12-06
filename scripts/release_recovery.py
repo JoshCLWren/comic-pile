@@ -54,6 +54,10 @@ MAX_LOOKBACK_HOURS = 168
 # anchor is still bounded so recovery can never become an unbounded rescan.
 MAX_ANCHOR_AGE_HOURS = 720
 MAX_DISCOVERY_PAGES = 3
+# An anchored window reaches further back and therefore needs a wider, still
+# fixed page bound. 30 pages of 100 PRs covers the bounded 30-day horizon at
+# this repository's observed merge volume.
+MAX_ANCHOR_DISCOVERY_PAGES = 30
 DISCOVERY_PAGE_SIZE = 100
 MAX_CANDIDATE_BYTES = 32768
 TEST_DIRECTORY_SEGMENTS = {"test", "tests", "tests_e2e", "__tests__"}
@@ -353,17 +357,23 @@ def _discover(
     cutoff = since if since is not None else datetime.now(UTC) - timedelta(hours=since_hours)
     owner, name = _repository_parts(repository)
     merged: dict[int, Source] = {}
-    for page in range(1, MAX_DISCOVERY_PAGES + 1):
-        query = urllib.parse.urlencode(
-            {
-                "state": "closed",
-                "base": "main",
-                "sort": "updated",
-                "direction": "desc",
-                "per_page": DISCOVERY_PAGE_SIZE,
-                "page": page,
-            }
-        )
+    page_limit = (
+        MAX_ANCHOR_DISCOVERY_PAGES if since is not None else MAX_DISCOVERY_PAGES
+    )
+    for page in range(1, page_limit + 1):
+        params = {
+            "state": "closed",
+            "base": "main",
+            "sort": "updated",
+            "direction": "desc",
+            "per_page": DISCOVERY_PAGE_SIZE,
+            "page": page,
+        }
+        if since is not None:
+            # Server-side updated_at filtering keeps the anchored window inside
+            # its age bound and avoids paging through unrelated older PRs.
+            params["since"] = since.isoformat()
+        query = urllib.parse.urlencode(params)
         result = request_json(f"{GITHUB_API_BASE}/repos/{owner}/{name}/pulls?{query}")
         if not isinstance(result, list):
             raise RecoveryError("GitHub pull discovery response must be a list")
@@ -379,8 +389,9 @@ def _discover(
         ):
             break
     else:
+        boundary = "bounded anchor window" if since is not None else "bounded lookback"
         raise RecoveryError(
-            "merged-PR discovery exceeded its bounded lookback; no source selected"
+            f"merged-PR discovery exceeded its {boundary}; no source selected"
         )
     return sorted(
         merged.values(),

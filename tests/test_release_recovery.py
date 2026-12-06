@@ -367,6 +367,36 @@ def test_anchored_window_reaches_a_gap_beyond_the_relative_lookback() -> None:
     assert newer["needed"] is False
 
 
+def test_anchored_gap_beyond_three_discovery_pages_is_reachable() -> None:
+    """A real older gap spans more pages than the relative-lookback bound."""
+
+    def paged(url: str) -> object:
+        page = int(parse_qs(urlparse(url).query).get("page", ["1"])[0])
+        if page < 5:
+            return [_pull(100 + page + index, DEPLOYED_SHA) for index in range(100)]
+        return [_pull(5867, OLDER_SHA, hours_ago=240)]
+
+    summary = recovery.select_sources(
+        "JoshCLWren/comic-pile",
+        since_hours=72,
+        since=datetime.now(UTC) - timedelta(hours=250),
+        request_json=paged,
+        fetch_revision=lambda: DEPLOYED_SHA,
+        is_ancestor=lambda sha, live: True,
+        lookup=lambda repository, numbers, shas: [],
+    )
+    assert summary["needed"] is True
+    assert summary["pr_number"] == 5867
+
+    with pytest.raises(recovery.RecoveryError, match="bounded lookback"):
+        recovery.select_sources(
+            "JoshCLWren/comic-pile",
+            since_hours=72,
+            request_json=paged,
+            fetch_revision=lambda: DEPLOYED_SHA,
+        )
+
+
 def test_verify_coverage_records_deployed_revision_and_ledger_ids() -> None:
     """Coverage proof records merge SHA, deployed revision, and ledger ids."""
     pulls = [
