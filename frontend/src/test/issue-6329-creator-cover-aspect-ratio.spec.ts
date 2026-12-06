@@ -682,4 +682,34 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     await expectContainedStrip(page)
     await expectNoPageOverflow(page)
   })
+
+  test('DIAGNOSTIC paint probe', async ({ page }) => {
+    await installFixtures(page, { partialNotes: false, brokenCover: false })
+    await page.setViewportSize(DESKTOP_VIEWPORT)
+    await page.addStyleTag({ content: 'img { object-fit: fill !important; }' })
+    await openCreatorPage(page)
+    await waitForCoverSettled(page, 3)
+    const frames = await measureStrip(page)
+    const handles = await page.locator('[data-testid="creator-cover-strip-cover"]').elementHandles()
+    const bg = await page.evaluate(() => {
+      const f = document.querySelector('[data-testid="creator-cover-strip-cover"]')
+      return f ? getComputedStyle(f).backgroundColor + ' | ' + getComputedStyle(f.querySelector('img')!).objectFit : 'none'
+    })
+    const dump = []
+    for (const [i, m] of frames.entries()) {
+      const raster = decodePng(await handles[i].screenshot({ animations: 'disabled' }))
+      const art = ARTWORK[STRIP_ISSUES[i].ratio]
+      dump.push({
+        i,
+        frameW: m.width, frameH: m.height,
+        natW: m.intrinsicRatio, art: `${art.width}x${art.height}`,
+        raster: `${raster.width}x${raster.height}`,
+        centre: pixelAt(raster, Math.round(raster.width/2), Math.round(raster.height/2)).join(','),
+        topMid: pixelAt(raster, Math.round(raster.width/2), Math.round(raster.height*0.2)).join(','),
+        leftMid: pixelAt(raster, Math.round(raster.width*0.2), Math.round(raster.height/2)).join(','),
+      })
+    }
+    console.log('BG', bg)
+    console.log('DUMP', JSON.stringify(dump, null, 1))
+  })
 })
