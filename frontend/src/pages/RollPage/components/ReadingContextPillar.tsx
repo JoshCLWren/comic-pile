@@ -280,14 +280,15 @@ export function ReadingContextPillar({
                     </div>
                   </button>
 
-                  {Number.isInteger(issue.issue_id) && issue.issue_id > 0 && (
+                  {Number.isInteger(issue.issue_id) && issue.issue_id > 0 && cardsByIssue.has(issue.issue_id) && (
                   <CompactIssueCardTrigger
                     issueId={issue.issue_id}
-                    card={cardsByIssue.get(issue.issue_id)}
+                    card={cardsByIssue.get(issue.issue_id) ?? null}
                     threadTitle={seriesName ?? threadTitle}
                     issueNumber={issue.issue_number}
                     status={issue.status === 'read' ? 'read' : 'unread'}
                     rating={issue.rating}
+                    actionLabel="Read directly"
                   />
                   )}
                   {isExpanded && (

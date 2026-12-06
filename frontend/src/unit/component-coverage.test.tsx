@@ -160,8 +160,7 @@ describe('small and dialog components', () => {
         source_issue_thread_id: 3, is_issue_level: true, created_at: 'now',
       }] as never}
     />)
-    expect(screen.getByTestId('issue-card-trigger-104')).toBeInTheDocument()
-    expect(screen.getByText('Read directly')).toBeInTheDocument()
+    expect(screen.getByTestId('issue-card-trigger-104')).toHaveTextContent('Read directly')
     expect(screen.getByText('Current position')).toBeInTheDocument()
     expect(screen.getByText('You are here')).toBeInTheDocument()
   })

@@ -67,13 +67,13 @@ describe('ReadingOrderTimeline shared issue card', () => {
     fetchCards.mockResolvedValue([])
   })
 
-  it('mounts the shared card with owner-scoped identity for a canonical gate', () => {
+  it('mounts the shared card with owner-scoped identity for a canonical gate', async () => {
     fetchCards.mockResolvedValue([ownedCard(101)])
 
     renderTimeline(timeline(101))
 
+    expect(await screen.findByText('Earlier Series #2')).toBeInTheDocument()
     const trigger = screen.getByTestId('issue-card-trigger-101')
-    expect(trigger).toHaveTextContent('Earlier Series #2')
     expect(trigger).toHaveTextContent('Read directly')
     expect(fetchCards).toHaveBeenCalledWith([101])
   })
