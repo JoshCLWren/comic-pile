@@ -7,6 +7,7 @@ import type { CustomCBL, CustomCBLEntry } from '../services/api-custom-cbl'
 
 const mocks = vi.hoisted(() => ({
   update: vi.fn(),
+  // SAFETY: hoisted fixture supplies only the card fields the correction reads.
   cards: [] as Array<{
     issue_id: number
     provider_issue_number?: string | null
