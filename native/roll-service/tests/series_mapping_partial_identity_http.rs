@@ -507,15 +507,17 @@ async fn duplicate_fraction_candidates_stay_unapproved_and_block_nothing() {
         "the fraction stays individually actionable: {committed}"
     );
 
-    let connection = ctx.state.pool.get().await.unwrap();
-    let half_mappings: i64 = connection
-        .query_one(
-            "SELECT count(*) FROM issue_external_identity_mappings WHERE issue_id = $1",
-            &[&ctx.issue_ids[1]],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let half_mappings: i64 = {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings WHERE issue_id = $1",
+                &[&ctx.issue_ids[1]],
+            )
+            .await
+            .unwrap()
+            .get(0)
+    };
     assert_eq!(half_mappings, 0, "neither fraction candidate is selected");
 
     // #5434 A31: replaying the identical key and payload is a no-op success.
