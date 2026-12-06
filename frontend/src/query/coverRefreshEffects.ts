@@ -16,5 +16,8 @@ export async function invalidateAfterCoverRefresh(client: QueryClient): Promise<
     invalidateAfterIssueMappingChange(client),
     invalidateComicVineHydrationProjections(client),
     client.invalidateQueries({ queryKey: queryKeys.comicVine.all }),
+    // #6267: ambient art uses the same resolved covers, so a corrected cover
+    // must not linger in the cached exhibition scenes.
+    client.invalidateQueries({ queryKey: queryKeys.creators.ambientShowcase() }),
   ])
 }
