@@ -137,8 +137,14 @@ mod tests {
     #[test]
     fn variant_labels_never_collapse_to_the_base_integer() {
         assert_ne!(normalize_issue_number("1"), normalize_issue_number("1.MU"));
-        assert_ne!(normalize_issue_number("1"), normalize_issue_number("\u{00BD}"));
-        assert_ne!(normalize_issue_number("1.MU"), normalize_issue_number("1.MU2"));
+        assert_ne!(
+            normalize_issue_number("1"),
+            normalize_issue_number("\u{00BD}")
+        );
+        assert_ne!(
+            normalize_issue_number("1.MU"),
+            normalize_issue_number("1.MU2")
+        );
         assert_eq!(normalize_issue_number("1.mu"), "1.MU");
         assert_eq!(normalize_issue_number("007"), "7");
         assert_eq!(normalize_issue_number("1.0"), "1");
