@@ -171,14 +171,3 @@ function issueCard(
     cover_image_url: coverUrl,
   }
 }
-
-interface FixtureOptions {
-  partialNotes: boolean
-  brokenCover: boolean
-}
-
-async function installFixtures(page: Page, options: FixtureOptions): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('auth_token', 'qa-token')
-    // SAFETY: the API client reads this explicit test token slot on Window.
-    const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }

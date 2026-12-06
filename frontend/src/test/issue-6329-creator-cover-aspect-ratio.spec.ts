@@ -50,51 +50,16 @@ const EVIDENCE_DIR = join(process.cwd(), 'test-results', 'iss6329')
 const FRAME_WIDTH = 48
 const FRAME_HEIGHT = 72
 
-type Ratio = 'portrait' | 'tall' | 'wide'
-
-/** Deterministic local artwork. No provider request is ever made. */
-function crc32(buffer: Buffer): number {
-  let crc = 0xffffffff
-  for (const byte of buffer) {
-    crc ^= byte
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0
+interface FixtureOptions {
+  partialNotes: boolean
+  brokenCover: boolean
 }
 
-function pngChunk(type: string, data: Buffer): Buffer {
-  const length = Buffer.alloc(4)
-  length.writeUInt32BE(data.length, 0)
-  const typeBuffer = Buffer.from(type, 'ascii')
-  const crc = Buffer.alloc(4)
-  crc.writeUInt32BE(crc32(Buffer.concat([typeBuffer, data])), 0)
-  return Buffer.concat([length, typeBuffer, data, crc])
-}
-
-function pngDataUrl(color: Rgb, width: number, height: number): string {
-  const ihdr = Buffer.alloc(13)
-  ihdr.writeUInt32BE(width, 0)
-  ihdr.writeUInt32BE(height, 4)
-  ihdr[8] = 8 // bit depth
-  ihdr[9] = 2 // colour type: truecolour RGB
-  const scanline = Buffer.alloc(1 + width * 3)
-  for (let x = 0; x < width; x += 1) {
-    scanline[1 + x * 3] = color[0]
-    scanline[1 + x * 3 + 1] = color[1]
-    scanline[1 + x * 3 + 2] = color[2]
-  }
-  const raw = Buffer.concat(Array.from({ length: height }, () => scanline))
-  const png = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', deflateSync(raw)),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ])
-  return `data:image/png;base64,${png.toString('base64')}`
-}
-
+async function installFixtures(page: Page, options: FixtureOptions): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem('auth_token', 'qa-token')
+    // SAFETY: the API client reads this explicit test token slot on Window.
+    const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
     tokenHost.__COMIC_PILE_ACCESS_TOKEN = 'qa-token'
   })
 
