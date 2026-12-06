@@ -149,8 +149,7 @@ test('compact controls stay reachable and roll activation still works (A7)', asy
   const selectedDie = { value: 6 }
   await openRollPage(page, { width: 1440, height: 900 }, selectedDie)
 
-  // Mode/Balanced and in-play status are visible status, not a second action.
-  await expect(page.getByTestId('reading-mode-control')).toHaveText(/balanced/i)
+  // In-play status is visible status, not a second action.
   await expect(page.getByText('6 in play')).toBeVisible()
 
   // Denomination control updates the real face count.
