@@ -8,6 +8,20 @@ import { hexToRgb, pngDataUrl } from './pngFixture'
 
 export type Ratio = 'portrait' | 'tall' | 'wide'
 
+/**
+ * How a spec run mutates the base fixture payload.
+ *
+ * - `partialNotes` renders the incomplete-coverage notices and long cover/series
+ *   copy, so the summary column grows taller than the artwork. This is the
+ *   condition the report describes, and the strip must ignore it.
+ * - `brokenCover` points the tall cover at an unreachable URL so the
+ *   missing-cover fallback is exercised.
+ */
+export interface FixtureOptions {
+  partialNotes: boolean
+  brokenCover: boolean
+}
+
 /** Deterministic local artwork. No provider request is ever made. */
 const ARTWORK: Record<Ratio, { width: number; height: number; color: string }> = {
   portrait: { width: 120, height: 180, color: '#1F7A8C' },
