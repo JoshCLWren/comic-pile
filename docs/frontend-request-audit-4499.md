@@ -30,7 +30,7 @@ and mutation-refresh behavior are covered by the specs listed per row.
 | `/thread/:id` | Issues collapsed → expand → next cursor → collapse/reopen | 0 while collapsed; one `GET /v1/threads/:id/issues` per cursor | unchanged; warm reopen adds **0** issue-page reads | disclosure owns the historical QA hot path; each cursor is distinct required breadth | #4501 `ThreadDetailView.request-budget` regression |
 | `/history` | Cold load | 1 session-list page | 1 (required) | — | #4501 budget preserved |
 | `/sessions/:id` | Cold load | details + snapshots | 2 (required) | — | #4501 budget preserved |
-| Auth shell | Mount | prefs + identity-inbox badge | 1 each (required) | — | #4501 |
+| Auth shell | Mount | prefs | 1 (required) | retired identity-inbox badge (#6205) | #4501 |
 | Auth shell | Logout/login after unavailable discovery | capability cache did not exist | capability and private rows cleared; next account sends one new canonical discovery | session-owned query cache must not cross accounts | #5656 `useReadingBoundaries.request-budget` + `session-cache-isolation` |
 
 ## Creator / discovery / crossovers / CBL
@@ -44,12 +44,10 @@ and mutation-refresh behavior are covered by the specs listed per row.
 | `/crossovers` | Direct visit | redirect | redirect to continuity plans/events | legacy alias | `frontend/src/unit/App.test.tsx` |
 | `/cbl-sources` | Cold root browse | root + detail/preview/graph reads | **1** (root only) | premature detail reads | #4511 |
 
-## Reading / continuity / identity
+## Reading / continuity
 
 | Route | Action | Before | After | Cause | Fix |
 | --- | --- | --- | --- | --- | --- |
-| `/identity-inbox` | Cold load | 2 (badge probe `limit=1` + page `limit=20`) | **1** (shared page query) | duplicate badge probe | #4506 |
-| `/identity-inbox` | Confirm/reject candidate | stale badge | page + badge refresh from one shared query | separate badge cache | #4506 |
 | `/continuity-plans` | Cold load / warm remount | 1 list read / refetch | 1 / 0 | — | #4503 |
 | `/continuity-plans/new` | Cold load | threads + groups once | once (required) | — | #4503 |
 | `/continuity-plans/events` | Cold load | groups only until expanded | groups only | enumeration deferred | #4503 |

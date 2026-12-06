@@ -41,13 +41,15 @@ describe('authentication transitions', () => {
       'GET /api/v2/auth/me x1',
     ])
     expect(rows.some(row => row.startsWith('POST /api/v2/auth/refresh'))).toBe(false)
-    expect(rows.filter(row => row.startsWith('GET /api/v2/identity-inbox'))).toHaveLength(1)
+    expect(rows.some(row => row.startsWith('GET /api/v2/identity-inbox'))).toBe(false)
 
     currentUser = OTHER_USER
   })
 
   test('logout clears the session cache and returns to the login fast path', async () => {
-    const app = renderAppAtRoute('/glossary', { auth: 'authenticated' })
+    // The retired inbox badge no longer seeds the shell cache. Use the
+    // canonical releases read on What's New to establish cached session data.
+    const app = renderAppAtRoute('/whats-new', { auth: 'authenticated' })
     await app.settle()
     expect(app.queryClient.getQueryCache().getAll().length).toBeGreaterThan(0)
 

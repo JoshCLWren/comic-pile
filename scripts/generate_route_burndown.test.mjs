@@ -398,26 +398,26 @@ const nativeContractSkip = !existsSync(nativeContractPath) && process.env.COMICP
   ? 'native/contracts/v2-runtime.openapi.json not generated; run node scripts/generate_api_artifacts.mjs --contracts'
   : false;
 
-test('identity-inbox v2 resources retain all seven native contracts and Rust ingress', {skip: nativeContractSkip}, () => {
+test('retired identity-inbox family is absent from source fragments', () => {
+  const fragmentsDir = path.join(repoRoot, 'docs/api/route-fragments');
+  for (const file of readdirSync(fragmentsDir)) {
+    // vercel-rewrites.json is a bot-owned generated artifact; it drops the
+    // retired family only in the post-merge regeneration pass.
+    if (!file.endsWith('.json') || file === 'vercel-rewrites.json') continue;
+    const fragment = JSON.parse(readFileSync(path.join(fragmentsDir, file), 'utf8'));
+    assert.notEqual(fragment.family, 'identity-inbox', file);
+    for (const op of fragment.operations ?? []) {
+      assert.equal(op.path.includes('identity-inbox'), false, `${file}: ${op.path}`);
+    }
+  }
+});
+
+test('retired identity-inbox operations are absent from the native contract', {skip: nativeContractSkip}, () => {
   const native = JSON.parse(readFileSync(
     path.join(repoRoot, 'native/contracts/v2-runtime.openapi.json'), 'utf8',
   ));
-  const fragment = liveFragment('identity-inbox');
-  const expected = [
-    ['GET', '/api/v2/identity-inbox'],
-    ['GET', '/api/v2/identity-inbox/issue-matches'],
-    ['GET', '/api/v2/identity-inbox/{mapping_id}'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/confirmations'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/deferrals'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/rejections'],
-    ['POST', '/api/v2/identity-inbox/{mapping_id}/skips'],
-  ];
-  for (const [method, route] of expected) {
-    const op = native.paths[route]?.[method.toLowerCase()];
-    assert.ok(op?.operationId, 'missing native operationId for ' + method + ' ' + route);
-    assert.ok(Object.keys(op.responses).some(code => code.startsWith('2')), route);
-    assert.equal(liveOperation(fragment, method, route).dest, '/api/native_api.rs', route);
-  }
+  const retired = Object.keys(native.paths ?? {}).filter(p => p.includes('/api/v2/identity-inbox'));
+  assert.deepEqual(retired, [], 'retired identity-inbox operations must not be in the native contract');
 });
 
 test('retired roll override is a tombstone that regeneration drops from the inventory', (t) => {
