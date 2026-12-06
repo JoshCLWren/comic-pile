@@ -1,3 +1,4 @@
+# ruff: noqa: E402, F401, F403, F405
 #!/usr/bin/env python3
 
 """Recover release notes for merged, deployed pull requests the writer missed.
@@ -63,11 +64,81 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from scripts.release_recovery_common import *
-from scripts.release_recovery_github import *
-from scripts.release_recovery_select import *
-from scripts.release_recovery_coverage import *
-from scripts.release_recovery_ground import *
+from scripts.release_recovery_common import (
+    AncestorCheck,
+    Callable,
+    CoverageLookup,
+    DEFAULT_LOOKBACK_HOURS,
+    DISCOVERY_PAGE_SIZE,
+    FetchJson,
+    GITHUB_API_BASE,
+    JsonObject,
+    LedgerLookup,
+    MAX_ANCHOR_AGE_HOURS,
+    MAX_ANCHOR_DISCOVERY_PAGES,
+    MAX_CANDIDATE_BYTES,
+    MAX_DISCOVERY_PAGES,
+    MAX_LOOKBACK_HOURS,
+    NATIVE_BUILD_PACKAGE,
+    PRODUCTION_HEALTH_URL,
+    Path,
+    RecoveryError,
+    SHA_PATTERN,
+    SelectionError,
+    Sequence,
+    Source,
+    TEST_DIRECTORY_SEGMENTS,
+    TEST_FILE_PATTERN,
+    UTC,
+    _ROOT,
+    _as_object,
+    _parse_timestamp,
+    annotations,
+    argparse,
+    copy,
+    dataclass,
+    datetime,
+    importlib,
+    json,
+    os,
+    parse_anchor,
+    re,
+    subprocess,
+    sys,
+    timedelta,
+    urllib,
+)  # noqa: F401
+from scripts.release_recovery_github import (
+    _discover,
+    _fetch_one,
+    _github_request,
+    _read_json,
+    _read_url_json,
+    _repository_parts,
+    _source_from_pull,
+    deployed_sources,
+    fetch_production_revision,
+    git_is_ancestor,
+    production_revision,
+    verify_deployed,
+)  # noqa: F401
+from scripts.release_recovery_select import (
+    _lookup_existing_rows,
+    select_missing_source,
+    select_sources,
+)  # noqa: F401
+from scripts.release_recovery_coverage import (
+    _lookup_coverage_rows,
+    verify_coverage,
+)  # noqa: F401
+from scripts.release_recovery_ground import (
+    _changed_files,
+    _load_candidate,
+    _write_coverage_markdown,
+    _write_outputs,
+    ground_candidate,
+    is_test_file,
+)  # noqa: F401
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)

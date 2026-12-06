@@ -1,3 +1,4 @@
+# ruff: noqa: E402, F401, F403, F405
 from __future__ import annotations
 
 import sys
