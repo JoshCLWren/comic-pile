@@ -187,12 +187,7 @@ test('#4657 journey: a safe sibling mapping preview is approved from Queue', asy
         already_confirmed_issue_ids: [],
         needs_review_issue_ids: [],
         hydration_queued_issue_ids: [],
-        series_mapping: {
-          provider: 'comicvine',
-          external_id: '6566',
-          status: 'confirmed',
-          evidence_source: 'user_confirmed',
-        },
+        series_mapping: { provider: 'comicvine', external_id: '6566', status: 'confirmed', evidence_source: 'user_confirmed' },
       },
     })
   })
@@ -241,14 +236,9 @@ test('#4657 journey: duplicate resolution is previewed, applied and undone', asy
   }))
   await page.route('**/api/v2/issue-duplicate-reconciliation/apply', (route) => route.fulfill({
     json: {
-      canonical_issue_id: fx.issueIds[0],
-      merged_issue_ids: [fx.issueIds[1]],
-      moved_event_ids: [],
-      moved_list_entry_ids: [],
-      moved_mapping_ids: [],
-      suppressed_duplicate_issue_ids: [fx.issueIds[1]],
-      undo_snapshot_id: 55,
-      warnings: [],
+      canonical_issue_id: fx.issueIds[0], merged_issue_ids: [fx.issueIds[1]],
+      moved_event_ids: [], moved_list_entry_ids: [], moved_mapping_ids: [],
+      suppressed_duplicate_issue_ids: [fx.issueIds[1]], undo_snapshot_id: 55, warnings: [],
     },
   }))
   await page.route('**/api/v2/issue-duplicate-reconciliation/undo', (route) => route.fulfill({
@@ -343,11 +333,8 @@ test('#4657 journey: a reading-order cycle is previewed before it is committed',
     calls.push(confirm)
     return route.fulfill({
       json: {
-        applied: confirm,
-        status_before: 'cycle',
-        status_after: confirm ? 'ok' : 'cycle',
-        removed: 'Removed the synthetic ordering rule',
-        graph: healthyGraph(),
+        applied: confirm, status_before: 'cycle', status_after: confirm ? 'ok' : 'cycle',
+        removed: 'Removed the synthetic ordering rule', graph: healthyGraph(),
       },
     })
   })
