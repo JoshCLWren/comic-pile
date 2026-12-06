@@ -103,13 +103,6 @@ test('a stored token still validates and redirects away from the credential form
       body: JSON.stringify({ theme: 'classic', user_id: 7 }),
     }),
   )
-  await page.route('**/api/v2/identity-inbox**', route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ items: [], total: 0, offset: 0, limit: 1 }),
-    }),
-  )
   await page.route('**/api/v2/roll/**', route => route.abort())
 
   await page.goto('/forgot-password')
