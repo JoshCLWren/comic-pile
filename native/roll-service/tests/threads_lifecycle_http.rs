@@ -1954,6 +1954,11 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     let snoozed = seed_thread(&ctx, ctx.user_id, "Snoozed", "active", 6, 2).await;
     let inactive = seed_thread(&ctx, ctx.user_id, "Done", "completed", 0, 0).await;
     let theirs = seed_thread(&ctx, other_id, "Theirs", "active", 1, 2).await;
+    // The v2 stale read projects only eligible queue candidates, so each thread
+    // that should be listed needs a real unread issue (the v1 read did not).
+    for id in [never, old, older, fresh, snoozed] {
+        track(&ctx, id, &["unread"]).await;
+    }
     // The blocked row is now held by an authored reader prerequisite, not by
     // a stored flag; the prerequisite is fresh so it is not itself stale.
     let prerequisite = seed_thread(&ctx, ctx.user_id, "Prerequisite", "active", 7, 0).await;
