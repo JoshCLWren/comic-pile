@@ -3051,6 +3051,7 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("update plan: {e}"))
         }
     })?;
+
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor the legacy continuity Plan decides which list is
