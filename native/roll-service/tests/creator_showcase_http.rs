@@ -243,7 +243,7 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
         .iter()
         .filter_map(|issue| issue["cover_image_url"].as_str())
         .collect();
-    assert_eq(
+    assert_eq!(
         urls.iter().collect::<std::collections::HashSet<_>>().len(),
         urls.len(),
         "no repeated cover",
@@ -288,7 +288,7 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
 #[tokio::test]
 async fn empty_library_and_unauthenticated_request_are_quiet() {
     let (state, _guard) = state().await;
-    let (status, body) = router(state.clone())
+    let response = router(state.clone())
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -298,7 +298,7 @@ async fn empty_library_and_unauthenticated_request_are_quiet() {
         )
         .await
         .unwrap();
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
     let (token, csrf, _user_id) = register(&state, &unique("showcase-empty")).await;
     let (status, body) = get(&state, &token, &csrf).await;
