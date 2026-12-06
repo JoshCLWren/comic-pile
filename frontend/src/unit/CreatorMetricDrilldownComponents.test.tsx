@@ -164,4 +164,27 @@ describe('ExclusionExplanation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show excluded issues' }))
     expect(screen.getByTestId('issue-card-trigger-12')).toBeInTheDocument()
   })
+
+  it('caps each reason at five visible issues and explains the remaining count', () => {
+    const capped = Array.from({ length: 6 }, (_, index) =>
+      makeIssue({
+        issue_id: 30 + index,
+        exclusion_reason: 'No stored effective rating',
+        status: index === 0 ? 'unread' : 'read',
+      }),
+    )
+    render(
+      <ExclusionExplanation
+        excludedIssues={[...capped, makeIssue({ issue_id: 40, exclusion_reason: null })]}
+        totalExcluded={7}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show excluded issues' }))
+
+    expect(screen.getByText('... and 1 more')).toBeInTheDocument()
+    expect(screen.getByText('No specific reason')).toBeInTheDocument()
+    expect(screen.getByText('6 issues')).toBeInTheDocument()
+    expect(screen.getByText('1 issue')).toBeInTheDocument()
+  })
 })
