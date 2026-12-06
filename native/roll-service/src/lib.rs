@@ -1129,6 +1129,8 @@ mod tests {
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["installed"], serde_json::json!(true));
+        // Debug: print the actual budget
+        eprintln!("budget_ms = {:?}", value["budget_ms"]);
         // 60 s = 60000 ms, with some margin for clock resolution.
         assert!(value["budget_ms"].as_u64().unwrap_or(0) >= 55000);
         assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 60000);
