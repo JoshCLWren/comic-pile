@@ -14,6 +14,12 @@ import { creatorTeamChemistryApi } from '../services/creatorTeamChemistryApi'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
+import {
+  creatorDetailResponse,
+  summariesResponse,
+  teamChemistryResponse,
+  teamPair,
+} from './creatorRollAnalyticsFixtures'
 
 const toast = createToastSpy()
 
@@ -69,50 +75,7 @@ function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): 
   }
 }
 
-function summariesResponse(
-  summaries: Record<string, { display_name: string; average_rating: number | null; ratings_count: number; upcoming_count: number; normalized_roles?: string[] }>,
-  coverage: Partial<{
-    ratings_complete: boolean
-    upcoming_complete: boolean
-    rated_issues_total: number
-    rated_issues_with_creator_metadata: number
-    read_unrated_complete: boolean
-    read_unrated_issues_total: number
-    read_unrated_issues_with_creator_metadata: number
-    unread_issues_total: number
-    unread_issues_with_creator_metadata: number
-  }> = {},
-) {
-  const normalized: Record<string, { canonical_creator_key: string; display_name: string; normalized_roles: string[]; average_rating: number | null; ratings_count: number; read_unrated_count: number; upcoming_count: number }> = {}
-  for (const [key, value] of Object.entries(summaries)) {
-    normalized[key] = {
-      canonical_creator_key: key,
-      display_name: value.display_name,
-      normalized_roles: value.normalized_roles ?? [],
-      average_rating: value.average_rating,
-      ratings_count: value.ratings_count,
-      read_unrated_count: 0,
-      upcoming_count: value.upcoming_count,
-    }
-  }
-  return {
-    summaries: normalized,
-    coverage: {
-      rated_issues_total: 10,
-      rated_issues_with_creator_metadata: coverage.ratings_complete === false ? 5 : 10,
-      ratings_complete: coverage.ratings_complete ?? true,
-      read_unrated_issues_total: 0,
-      read_unrated_issues_with_creator_metadata: 0,
-      read_unrated_complete: true,
-      unread_issues_total: 10,
-      unread_issues_with_creator_metadata: coverage.upcoming_complete === false ? 5 : 10,
-      upcoming_complete: coverage.upcoming_complete ?? true,
-      ...coverage,
-    },
-  } satisfies Awaited<ReturnType<typeof creatorsApi.getSummaries>>
-}
-
-describe('ComicIdentity creator analytics (issue #2029)', () => {
+describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   beforeEach(() => {
     getIntelligence.mockReset()
     getSummaries.mockReset()
@@ -395,42 +358,17 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
     getSummaries.mockResolvedValue(summariesResponse({
       'creator:800': { display_name: 'Top Rated', average_rating: 4.5, ratings_count: 4, upcoming_count: 0 },
     }))
-    getDetail.mockResolvedValue({
-      summary: { canonical_creator_key: 'creator:800', display_name: 'Top Rated', normalized_roles: ['writer'], average_rating: 4.5, ratings_count: 4, read_unrated_count: 0, upcoming_count: 0 },
-      coverage: { rated_issues_total: 4, rated_issues_with_creator_metadata: 4, ratings_complete: true, read_unrated_issues_total: 0, read_unrated_issues_with_creator_metadata: 0, read_unrated_complete: true, unread_issues_total: 0, unread_issues_with_creator_metadata: 0, upcoming_complete: true },
-      role_stats: [],
-      series_groups: [],
-      series_groups_total: 0,
-      series_groups_complete: true,
-      rated_issues: [],
-      rated_population_scope: 'headline_roles_only',
-      headline_roles: ['writer'],
-      read_unrated_issues: [],
-      upcoming_issues: [],
-      next_cursor: null,
-      rating_distribution: null,
-      insights: {
-        min_series_sample: 3,
-        series_sample_met: false,
-        series_message: null,
-        excluded_incomplete_series_count: 0,
-        individual_issue_limit: 6,
-        individual_issues_combined: true,
-        strongest_series: null,
-        weakest_series: null,
-        most_rated_series: null,
-        highest_rated_issues: [
-          { issue_id: 1, issue_number: '1', thread_id: 10, thread_title: 'Current Series', effective_rating: 5.0, roles: ['writer'], sort_key: '1' },
-          { issue_id: 2, issue_number: '2', thread_id: 10, thread_title: 'Other Series A', effective_rating: 4.5, roles: ['writer'], sort_key: '2' },
-          { issue_id: 3, issue_number: '7', thread_id: 11, thread_title: 'Other Series B', effective_rating: 4.0, roles: ['writer'], sort_key: '3' },
-        ],
-        lowest_rated_issues: [],
-      },
-    } as never)
+    getDetail.mockResolvedValue(creatorDetailResponse({
+      highestRatedIssues: [
+        { issue_id: 1, issue_number: '1', thread_id: 10, thread_title: 'Current Series', effective_rating: 5.0, roles: ['writer'], sort_key: '1' },
+        { issue_id: 2, issue_number: '2', thread_id: 10, thread_title: 'Other Series A', effective_rating: 4.5, roles: ['writer'], sort_key: '2' },
+        { issue_id: 3, issue_number: '7', thread_id: 11, thread_title: 'Other Series B', effective_rating: 4.0, roles: ['writer'], sort_key: '3' },
+      ],
+    }))
     getCards.mockResolvedValue([
-      { issue_id: 2, thread_id: 10, thread_title: 'Other Series A', issue_number: '2', status: 'read', rating: 4.5, cover_image_url: 'https://example.test/c2.jpg' },
-      { issue_id: 3, thread_id: 11, thread_title: 'Other Series B', issue_number: '7', status: 'read', rating: 4.0, cover_image_url: 'https://example.test/c3.jpg' },
-    ] as never)
+      { issue_id: 2, thread_id: 10, thread_title: 'Other Series A', issue_number: '2', status: 'read', rating: 4.5, mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: 'https://example.test/c2.jpg' },
+      { issue_id: 3, thread_id: 11, thread_title: 'Other Series B', issue_number: '7', status: 'read', rating: 4.0, mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: 'https://example.test/c3.jpg' },
+    ])
 
     renderIdentity(1)
     await screen.findByText('Top Rated')
@@ -458,42 +396,28 @@ describe('ComicIdentity creator analytics (issue #2029)', () => {
       'creator:900': { display_name: 'Writer One', average_rating: 4.0, ratings_count: 3, upcoming_count: 0 },
       'creator:901': { display_name: 'Artist Two', average_rating: 3.5, ratings_count: 2, upcoming_count: 0 },
     }))
-    getChemistry.mockResolvedValue({
+    getChemistry.mockResolvedValue(teamChemistryResponse({
       pairs: [
-        {
-          pair_key: 'creator:900|creator:901',
-          creators: [
-            { canonical_creator_key: 'creator:900', display_name: 'Writer One' },
-            { canonical_creator_key: 'creator:901', display_name: 'Artist Two' },
-          ],
-          shared_rated_issue_count: 4,
-          shared_average_rating: 4.25,
-          shared_median_rating: 4.0,
-          shared_rating_distribution: {},
-          shared_series: [],
-          shared_issue_refs: [],
-          max_shared_issue_refs: 10,
-        },
-        {
-          pair_key: 'creator:900|creator:999',
-          creators: [
-            { canonical_creator_key: 'creator:900', display_name: 'Writer One' },
-            { canonical_creator_key: 'creator:999', display_name: 'Other' },
-          ],
-          shared_rated_issue_count: 10,
-          shared_average_rating: 5.0,
-          shared_median_rating: 5.0,
-          shared_rating_distribution: {},
-          shared_series: [],
-          shared_issue_refs: [],
-          max_shared_issue_refs: 10,
-        },
+        teamPair({
+          pairKey: 'creator:900|creator:901',
+          firstKey: 'creator:900',
+          firstName: 'Writer One',
+          secondKey: 'creator:901',
+          secondName: 'Artist Two',
+          sharedCount: 4,
+          sharedAverage: 4.25,
+        }),
+        teamPair({
+          pairKey: 'creator:900|creator:999',
+          firstKey: 'creator:900',
+          firstName: 'Writer One',
+          secondKey: 'creator:999',
+          secondName: 'Other',
+          sharedCount: 10,
+          sharedAverage: 5.0,
+        }),
       ],
-      pairs_total: 2,
-      min_shared_team_sample: 3,
-      max_ranked_pairs: 25,
-      coverage: null,
-    } as never)
+    }))
 
     renderIdentity()
     await screen.findByText('Writer One')

@@ -172,6 +172,7 @@ export function CreatorRollAnalytics({ creators, summaries, coverage, currentIss
           coverage != null &&
           (coverage.upcoming_complete || summary.upcoming_count > 0)
         const readUnratedVisible = summary != null && summary.read_unrated_count > 0
+        const readUnratedPartial = summary != null && coverage != null && !coverage.read_unrated_complete
         const isExpanded = stableKey ? (expanded[stableKey] ?? false) : false
         const routeKey = creatorKeyFor(creator)
 
@@ -218,7 +219,13 @@ export function CreatorRollAnalytics({ creators, summaries, coverage, currentIss
                 <span className="inline-flex items-center gap-0.5">0 rated</span>
               ) : null}
               {readUnratedVisible ? (
-                <span>{summary!.read_unrated_count} read, unrated</span>
+                <span
+                  aria-label={readUnratedPartial
+                    ? `At least ${summary!.read_unrated_count} read, unrated, partial coverage`
+                    : `${summary!.read_unrated_count} read, unrated`}
+                >
+                  {summary!.read_unrated_count}{readUnratedPartial && summary!.read_unrated_count > 0 ? '+' : ''} read, unrated
+                </span>
               ) : null}
               {upcomingVisible ? (
                 <span
@@ -229,7 +236,7 @@ export function CreatorRollAnalytics({ creators, summaries, coverage, currentIss
                 </span>
               ) : null}
             </div>
-            {stableKey && hasRatedStats && (
+            {stableKey && summary != null && summary.ratings_count > 0 && (
               <div className="mt-1">
                 <button
                   type="button"
