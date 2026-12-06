@@ -428,7 +428,11 @@ async fn retired_thread_dependency_blocking_and_connected_paths_are_not_served()
             format!("/api/v1/threads/{thread_id}:getBlockingInfo"),
             None,
         ),
-        ("POST", "/api/v1/threads:getBlockingInfo".to_string(), Some(json!({"thread_ids": [thread_id]}))),
+        (
+            "POST",
+            "/api/v1/threads:getBlockingInfo".to_string(),
+            Some(json!({"thread_ids": [thread_id]})),
+        ),
         (
             "GET",
             format!("/api/v1/threads/{thread_id}/connected"),
@@ -436,7 +440,11 @@ async fn retired_thread_dependency_blocking_and_connected_paths_are_not_served()
         ),
     ] {
         let (status, response) = send(&state, authed(&method, &path, &token, &csrf, body)).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {response:?}");
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "{method} {path}: {response:?}"
+        );
         assert_eq!(response["detail"], "Not Found", "{method} {path}");
     }
 
