@@ -462,8 +462,9 @@ describe('CustomCBLBuilder replacement flows', () => {
       expect(screen.getByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: 'Undo last save' }))
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
     expect(mocks.replacementUndo).not.toHaveBeenCalled()
+    expect(mocks.update).toHaveBeenCalledTimes(1)
   })
   it('refuses a stale Undo snapshot without writing the old membership', async () => {
     const user = userEvent.setup()
