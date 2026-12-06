@@ -783,3 +783,94 @@ describe('CreatorDetailPage population scopes (#3579)', () => {
     )
   })
 })
+
+describe('CreatorDetailPage summary cover strip (#6329)', () => {
+  function issueRow(issueId: number, issueNumber: string, status: 'read' | 'unread') {
+    return {
+      issue_id: issueId,
+      issue_number: issueNumber,
+      thread_id: issueId,
+      thread_title: `Series ${issueNumber}`,
+      status,
+      roles: ['writer'],
+      effective_rating: status === 'read' ? 4.5 : null,
+      rating_timestamp: null,
+      sort_key: String(issueId),
+    }
+  }
+
+  function coverCard(issueId: number, issueNumber: string) {
+    const row = issueRow(issueId, issueNumber, 'read')
+    return {
+      issue_id: issueId,
+      thread_id: row.thread_id,
+      thread_title: row.thread_title,
+      issue_number: issueNumber,
+      status: 'read',
+      rating: 4.5,
+      mapping_state: 'confirmed',
+      has_confirmed_identity: true,
+      comicvine_issue_id: '4000-1',
+      cover_image_url: `https://comicvine.gamespot.com/a/uploads/scale_small/${issueId}.jpg`,
+    }
+  }
+
+  function issueCardsResult(cards: ReturnType<typeof coverCard>[]) {
+    return { data: cards, isPending: false, isError: false } as unknown as ReturnType<
+      typeof useIssueCards
+    >
+  }
+
+  beforeEach(() => {
+    mockedIssueCards.mockReturnValue(
+      issueCardsResult([coverCard(11, '1'), coverCard(13, '3'), coverCard(14, '4')]),
+    )
+  })
+
+  it('aligns the strip to its artwork so summary text height cannot stretch the covers', () => {
+    // jsdom cannot run flexbox, so this asserts the one alignment that the
+    // geometry depends on. The measured-frame browser assertion lives in
+    // src/test/issue-6329-creator-cover-aspect-ratio.spec.ts.
+    mockedHook.mockReturnValue(baseState({ isError: false }))
+    renderAt('creator:7')
+
+    const strip = screen.getByTestId('creator-cover-strip')
+    // The default `align-items: stretch` let the grid row height, driven by the
+    // neighbouring summary text, resize the 2:3 frames into tall narrow boxes.
+    expect(strip).toHaveClass('items-start')
+    expect(strip).not.toHaveClass('items-stretch')
+  })
+
+  it('renders the shared compact cover with its 2:3 frame and a contain fit', () => {
+    mockedHook.mockReturnValue(baseState())
+    renderAt('creator:7')
+
+    const strip = screen.getByTestId('creator-cover-strip')
+    expect(strip.locator('[data-testid="creator-cover-strip-cover"]')).toHaveLength(3)
+    const cover = screen.getByTestId('creator-cover-strip-cover').first()
+    // The frame keeps its 2:3 geometry instead of being resized by the strip.
+    expect(cover).toHaveStyle({ aspectRatio: '2 / 3' })
+    const image = within(cover).getByRole('img', { name: 'Cover for Series 1 #1' })
+    // The image fills the frame while preserving its own proportions.
+    expect(image).toHaveClass('object-contain')
+    expect(image).toHaveClass('h-full', 'w-full')
+  })
+
+  it('keeps the missing-cover fallback and accessible labels intact', () => {
+    mockedHook.mockReturnValue(baseState())
+    mockedIssueCards.mockReturnValue(
+      issueCardsResult([
+        { ...coverCard(11, '1'), cover_image_url: null },
+        coverCard(13, '3'),
+      ]) as unknown as ReturnType<typeof useIssueCards>,
+    )
+    renderAt('creator:7')
+
+    const placeholder = screen.getByTestId('creator-cover-strip-placeholder')
+    expect(placeholder).toHaveAttribute('aria-label', 'No cover for Series 1 #1')
+    expect(screen.getByTestId('creator-cover-strip-cover')).toHaveLength(2)
+    expect(within(screen.getByTestId('creator-cover-strip')).getByRole('img', {
+      name: 'Cover for Series 3 #3',
+    })).toBeInTheDocument()
+  })
+})
