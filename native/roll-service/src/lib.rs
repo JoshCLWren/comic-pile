@@ -1087,10 +1087,12 @@ mod tests {
         let state = Arc::new(AppState::new(config).unwrap());
 
         async fn probe(State(state): State<Arc<AppState>>) -> Response {
-            let budget = db::db_budget(&state);
+            let deadline = request_deadline();
+            let now = Instant::now();
+            let remaining_ms = deadline.map(|d| d.saturating_duration_since(now).as_millis()).unwrap_or(0);
             Json(serde_json::json!({
-                "installed": request_deadline().is_some(),
-                "budget_ms": budget.as_millis(),
+                "installed": deadline.is_some(),
+                "deadline_remaining_ms": remaining_ms,
             }))
             .into_response()
         }
@@ -1115,8 +1117,9 @@ mod tests {
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["installed"], serde_json::json!(true));
-        // Default 5000 ms timeout should be the budget.
-        assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 5000);
+        // Default 5000 ms timeout should be the deadline.
+        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(u64::MAX) <= 5000);
+        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(0) > 0);
 
         // Related discovery with include_related=true gets 60 s.
         let response = app.clone()
@@ -1132,11 +1135,11 @@ mod tests {
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["installed"], serde_json::json!(true));
-        // Debug: print the actual budget
-        eprintln!("budget_ms = {:?}", value["budget_ms"]);
+        // Debug: print the actual deadline remaining
+        eprintln!("deadline_remaining_ms = {:?}", value["deadline_remaining_ms"]);
         // 60 s = 60000 ms, with some margin for clock resolution.
-        assert!(value["budget_ms"].as_u64().unwrap_or(0) >= 55000);
-        assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 60000);
+        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(0) >= 55000);
+        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(u64::MAX) <= 60000);
     }
 
     #[tokio::test]
