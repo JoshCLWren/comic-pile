@@ -1,20 +1,14 @@
 # AGENTS.md
 
-Guidelines for AI agents. Mechanical rules live in executable checks; run them
-instead of reading about them. Keep this file to dispatch rules and judgment
-calls that no check can make.
+Guidelines for AI agents. Mechanical rules live in executable checks; run them,
+don't read about them. Keep this to dispatch rules and judgment calls no check can make.
 
 ## Operating rules
 
-- **High ownership.** If you find a bug, fix it. Never label a failure
-  "pre-existing" and move on. Add a regression test.
-- **Never skip, disable, or weaken tests.** Fix the test or the code. Never
-  bypass hooks (`--no-verify`) or suppress lints.
+- **High ownership.** If you find a bug, fix it. Never label a failure "pre-existing" and move on. Add a regression test.
+- **Never skip, disable, or weaken tests.** Fix the test or the code. Never bypass hooks (`--no-verify`) or suppress lints.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
-- **Do not create GitHub issues, sub-issues, or split work into new tickets**
-  without an explicit interactive owner instruction. Record out-of-scope
-  discoveries in the existing issue/PR handoff. A failing `main` check is not a
-  new issue.
+- **Do not create GitHub issues, sub-issues, or split work into new tickets** without an explicit interactive owner instruction. Record out-of-scope discoveries in the existing issue/PR handoff. A failing `main` check is not a new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
 - Open PRs ready for review; draft only when the user asks.
 
@@ -37,15 +31,10 @@ factory scripts here. Local sessions get them from Rotisserie's overlay.
 `python3 scripts/agent_check.py` selects and runs the gates for the files you
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
-- Python: `ruff check .` and `ty check --error-on-warning` with **no path
-  arguments**, then `bash scripts/lint.sh`.
+- Python: `ruff check .` and `ty check --error-on-warning` with **no path arguments**, then `bash scripts/lint.sh` (whole-repo Ruff/ty required).
 - Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
 - Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
-- Tests: run only the files or cases covering the change. Do not run bare
-  `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
-- Re-run after every later edit; a green run is stale as soon as sources change.
-
-Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
+- Tests: run only the files or cases covering the change. Do not run bare `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally. Re-run after every later edit.
 
 ## Code contracts
 
