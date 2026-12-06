@@ -53,7 +53,7 @@ function toggleValue(current: string | undefined, value: string): string | undef
 }
 
 function isSelected(current: string | undefined, value: string): boolean {
-  return Boolean(current?.split(',').includes(value))
+  return current ? current.split(',').includes(value) : false
 }
 
 interface LibrarySearchPanelProps {
