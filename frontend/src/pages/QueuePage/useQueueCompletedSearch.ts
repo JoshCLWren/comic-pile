@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '../../contexts/useToast'
-import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
+import { invalidateAfterUndo } from '../../query/cacheEffects'
 import { queryClient } from '../../query/queryClient'
 import { issuesApi } from '../../services/api-issues'
 import { getApiErrorDetail } from '../../utils/apiError'
@@ -99,8 +99,10 @@ export function useQueueCompletedSearch(
         return
       }
       await issuesApi.bulkMarkUnread(allIssues)
-      await invalidateAfterQueueMutation(queryClient)
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      // Restoring read issues is an undo of committed progress: reconcile
+      // Queue, Roll, History and list readers in one shared pass and announce
+      // it to other tabs instead of leaving their caches stale (#6159).
+      await invalidateAfterUndo(queryClient)
       showToast('Restored series issues to unread', 'success')
     } catch (e) {
       showToast(`Failed to restore unread: ${getApiErrorDetail(e)}`, 'error')

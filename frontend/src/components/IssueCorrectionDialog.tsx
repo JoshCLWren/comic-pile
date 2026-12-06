@@ -12,7 +12,7 @@ import {
   findBulkReadReceipt,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
-import { invalidateAfterIssueEdit } from '../query/cacheEffects'
+import { invalidateAfterIssueEdit, invalidateAfterUndo } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type { Issue, IssueListResponse } from '../types'
@@ -432,8 +432,9 @@ export default function IssueCorrectionDialog({
       }
       try { clearBulkReadReceipt(threadId, lastOperation.id) } catch { /* ignore */ }
       // An undo restores read state, so History and reader-owned stats must
-      // stop showing the undone read without a hard reload (#5694).
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      // stop showing the undone read without a hard reload (#5694). The shared
+      // reversal pass also refreshes the undo/snapshot lists and Roll (#6159).
+      await invalidateAfterUndo(queryClient)
       if (undoResponse && undoResponse.skipped_issue_ids.length > 0) {
         setError(`Undo skipped ${undoResponse.skipped_issue_ids.length} issue(s) changed later.`)
       }

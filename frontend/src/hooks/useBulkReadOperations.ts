@@ -5,7 +5,7 @@ import {
 } from '../services/api-issues'
 import { getApiErrorStatus } from '../utils/apiError'
 import { queryClient } from '../query/queryClient'
-import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
+import { invalidateAfterUndo } from '../query/cacheEffects'
 
 /** localStorage key prefix written by IssueCorrectionDialog after a bulk read. */
 export const BULK_READ_OPERATION_KEY_PREFIX = 'issueReadOperation:'
@@ -195,8 +195,10 @@ export function useBulkReadOperations(
           ? `Undo skipped ${result.skipped_issue_ids.length} issue(s) changed later.`
           : 'Bulk read undone.',
       )
-      await invalidateAfterQueueMutation(queryClient)
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      // An undo restores read state, queue order, Roll eligibility and history.
+      // The shared reversal pass reconciles every surface and announces the
+      // committed progress to other tabs (#6159).
+      await invalidateAfterUndo(queryClient)
     } catch {
       setMessage('Failed to undo bulk read operation.')
     }
