@@ -217,13 +217,13 @@ async function measureCovers(page: Page, testId: string): Promise<CoverGeometry[
           height: frameRect.height,
         },
         image:
-          img && imageRect
+          img instanceof HTMLImageElement && imageRect
             ? {
                 width: imageRect.width,
                 height: imageRect.height,
                 objectFit: style?.objectFit ?? '',
-                naturalWidth: (img as HTMLImageElement).naturalWidth,
-                naturalHeight: (img as HTMLImageElement).naturalHeight,
+                naturalWidth: img.naturalWidth,
+                naturalHeight: img.naturalHeight,
               }
             : null,
       }
