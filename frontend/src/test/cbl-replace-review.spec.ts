@@ -474,7 +474,7 @@ test.describe('CBL replacement review', () => {
   })
 
   test('replacement graph impact agrees with Roll blocking after the list is applied', async ({
-    authenticatedPage, allowExpectedBrowserFailures,
+    authenticatedPage,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
