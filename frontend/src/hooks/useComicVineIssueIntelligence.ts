@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import { comicVineApi } from '../services/api-comicvine'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import { queryKeys } from '../query/queryKeys'
@@ -18,12 +19,7 @@ export function useComicVineIssueIntelligence(
 ): ComicVineIssueIntelligenceState {
   const enabled = !!issueId && (options?.enabled ?? true)
   const includeRelated = options?.includeRelated === true
-  const queryOptions: {
-    queryKey: readonly unknown[]
-    queryFn: () => Promise<ComicVineIssueIntelligence | null>
-    enabled: boolean
-    retry?: false
-  } = {
+  const queryOptions: UseQueryOptions<ComicVineIssueIntelligence | null, Error> = {
     queryKey: issueId ? (includeRelated ? [...queryKeys.comicVine.issueIntelligence(issueId), 'related', options?.identity ?? null] : queryKeys.comicVine.issueIntelligence(issueId)) : [],
     queryFn: () => includeRelated ? comicVineApi.getIssueIntelligence(issueId!, true) : comicVineApi.getIssueIntelligence(issueId!),
     enabled,
