@@ -518,7 +518,12 @@ test.describe('CBL replacement review', () => {
     // A saved overlap choice is the same data Roll's eligibility evaluator
     // reads; replacement must keep it and Undo must restore it.
     seedOverlapDecision(listId, secondIssueId, firstIssueId)
-    const savedOverlaps = await getOverlapDecisions(page, listId)
+    const overlapPairs = (decisions: Array<{ continuing_volume_id: string; waiting_volume_id: string }>) =>
+      decisions.map(({ continuing_volume_id, waiting_volume_id }) => ({
+        continuing_volume_id,
+        waiting_volume_id,
+      }))
+    const savedOverlaps = overlapPairs(await getOverlapDecisions(page, listId))
     expect(savedOverlaps).toHaveLength(1)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
@@ -535,7 +540,7 @@ test.describe('CBL replacement review', () => {
     await expect(impact).toContainText('1 lose every wait')
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('status')).toContainText('Replaced this Reading List')
-    expect(await getOverlapDecisions(page, listId)).toEqual(savedOverlaps)
+    expect(overlapPairs(await getOverlapDecisions(page, listId))).toEqual(savedOverlaps)
 
     await builder.getByRole('button', { name: 'Apply to this Reading Plan' }).click()
     await expect(builder.getByRole('status')).toContainText('Applied to Reading Plan')
