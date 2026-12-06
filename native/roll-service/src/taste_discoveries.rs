@@ -31,8 +31,6 @@
 
 #![forbid(unsafe_code)]
 
-pub(crate) mod v2;
-
 use crate::{
     auth::{self, AuthenticatedUser, VerifiedAccessClaims},
     db, ApiError, AppState,
@@ -45,6 +43,7 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashSet, sync::Arc};
+use tokio_postgres::IsolationLevel;
 use utoipa::IntoParams;
 
 /// Upper bound on discoveries returned at once; Roll shows one at a time.
@@ -507,10 +506,26 @@ pub async fn dismiss_taste_discovery(
     user: AuthenticatedUser,
     Path(signal_id): Path<i32>,
 ) -> Result<Json<TasteDismissResponse>, ApiError> {
-    v2::dismiss_owned(state, user, signal_id).await
+    let mut connection = db::checkout(&state).await?;
+    let tx = connection
+        .build_transaction()
+        .isolation_level(IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+    let updated = tx
+        .query_opt(DISMISS_SQL, &[&signal_id, &user.id()])
+        .await
+        .map_err(db::query_error)?;
+    if updated.is_none() {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(not_found(signal_id));
+    }
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(Json(TasteDismissResponse { dismissed: true }))
 }
 
-/// Documentation-only operation for the mounted discovery listing (v1).
+/// Documentation-only operation for the mounted discovery listing.
 #[utoipa::path(
     get,
     path = "/api/v1/taste/discoveries",
@@ -529,7 +544,7 @@ pub async fn dismiss_taste_discovery(
 #[allow(dead_code)]
 pub fn list_documentation() {}
 
-/// Documentation-only operation for the mounted dismiss (v1).
+/// Documentation-only operation for the mounted dismiss.
 #[utoipa::path(
     post,
     path = "/api/v1/taste/discoveries/{signal_id}/dismiss",
@@ -1111,8 +1126,6 @@ mod tests {
         for (method, uri) in [
             ("GET", "/api/v1/taste/discoveries"),
             ("POST", "/api/v1/taste/discoveries/7/dismiss"),
-            ("GET", "/api/v2/users/me/tasteDiscoveries"),
-            ("POST", "/api/v2/users/me/tasteDiscoveries/7:dismiss"),
         ] {
             let response = app
                 .clone()

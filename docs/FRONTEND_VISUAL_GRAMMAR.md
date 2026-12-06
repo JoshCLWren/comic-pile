@@ -181,9 +181,7 @@ Buttons in the same group should share height, radius, typography, and interacti
 
 **Quiet secondary actions (#6043):** supporting controls such as Shuffle, sort, Map Series and sidebar utilities use the shared `.action-quiet` class. It reads as a transparent control with a semantic border (`--theme-border`), a restrained hover fill (`--theme-bg-hover`), muted/primary text and a visible `--theme-focus-ring`; the `.action-quiet-emphasis` modifier adds comic emphasis for the affirmative button in a quiet confirmation. These roles are not danger semantics: reordering the queue is a secondary action, not a destructive outcome. Do not add local filled or red treatments to these controls.
 
-`--theme-bg-hover` is an interactive role. A control may rest transparent, panel-filled or on the surrounding surface, but it must not sit permanently on the hover token as if already hovered; indicate interaction by changing to `--theme-bg-hover` on hover/focus. Shared primitives own their own focus visibility: `Modal`'s close control, navigation rows and dialog actions all expose `--theme-focus-ring` on `:focus-visible` rather than clearing the outline alone.
-
-Decorative glow is not a surface or a status cue. Titles use no ambient text shadow, the Roll workspace has no large colored halo behind the die, and the rating readout is not a light source; its graded status color carries the state. Purposeful die-state lighting, focus rings and status feedback keep their semantic roles.
+Decorative glow is not a surface or a status cue. Titles use no ambient text shadow, and the Roll workspace has no large colored halo behind the die. Purposeful die-state lighting, focus rings and status feedback keep their semantic roles.
 
 ### Form controls
 

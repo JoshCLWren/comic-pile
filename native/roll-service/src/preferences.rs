@@ -10,12 +10,14 @@
 //! * `GET /api/v1/users/me/taste-signals`
 //! * `PUT /api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict`
 //!
-//! Night Shift is the sole visual identity; preferences never read or persist
-//! the retired theme column (#5980). Taste Bank keeps canonical 422 validation.
+//! Night Shift is the sole application-wide visual identity (#5980). The
+//! preferences endpoints therefore expose only the authenticated user id and
+//! never read, validate, default, or persist the retired theme column. The
+//! endpoint remains available for unrelated preference fields without a schema
+//! migration. Taste Bank keeps its canonical signal ordering, verdict upsert,
+//! and 422 validation for signal types, verdicts, and oversized keys.
 
 #![forbid(unsafe_code)]
-
-pub(crate) mod taste_signals_v2;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -66,7 +68,6 @@ pub struct UserPreferencesPatchRequest {}
 /// Canonical representation of one persisted Taste Bank signal.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct TasteSignalResponse {
-    pub id: i32,
     pub user_id: i32,
     pub signal_type: String,
     pub external_key: String,
@@ -160,7 +161,7 @@ fn iso_timestamp(column: &str) -> String {
 
 fn taste_signal_columns() -> String {
     format!(
-        "id, user_id, signal_type, external_key, display_name, affinity_estimate, \
+        "user_id, signal_type, external_key, display_name, affinity_estimate, \
          confidence, evidence_count, distinct_thread_count, user_verdict, \
          {}, {}, {}, {}",
         iso_timestamp("verdict_at"),
@@ -172,20 +173,19 @@ fn taste_signal_columns() -> String {
 
 fn taste_signal_from_row(row: &Row) -> TasteSignalResponse {
     TasteSignalResponse {
-        id: row.get(0),
-        user_id: row.get(1),
-        signal_type: row.get(2),
-        external_key: row.get(3),
-        display_name: row.get(4),
-        affinity_estimate: row.get(5),
-        confidence: row.get(6),
-        evidence_count: row.get(7),
-        distinct_thread_count: row.get(8),
-        user_verdict: row.get(9),
-        verdict_at: row.get(10),
-        first_observed_at: row.get(11),
-        last_observed_at: row.get(12),
-        last_prompted_at: row.get(13),
+        user_id: row.get(0),
+        signal_type: row.get(1),
+        external_key: row.get(2),
+        display_name: row.get(3),
+        affinity_estimate: row.get(4),
+        confidence: row.get(5),
+        evidence_count: row.get(6),
+        distinct_thread_count: row.get(7),
+        user_verdict: row.get(8),
+        verdict_at: row.get(9),
+        first_observed_at: row.get(10),
+        last_observed_at: row.get(11),
+        last_prompted_at: row.get(12),
     }
 }
 
