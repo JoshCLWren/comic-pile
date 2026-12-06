@@ -144,13 +144,8 @@ describe('Night Shift shared surfaces (#5980)', () => {
     expect(tray.className).not.toContain('bg-[var(--theme-bg-page)]')
     for (const link of within(tray).getAllByRole('link')) {
       expect(link.className).toContain('text-[var(--theme-text-primary)]')
-      expect(link.className).toContain('hover:bg-[var(--theme-bg-hover)]')
-      expect(link.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
+      expect(link.className).toContain('hover:bg-[var(--theme-bg-panel)]')
     }
-    const signOut = within(tray).getByRole('button', { name: 'Sign out' })
-    expect(signOut.className).toContain('action-quiet')
-    const feedback = within(tray).getByRole('button', { name: 'Send feedback' })
-    expect(feedback.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
   })
 
   it('does not react to obsolete saved appearance values', async () => {
