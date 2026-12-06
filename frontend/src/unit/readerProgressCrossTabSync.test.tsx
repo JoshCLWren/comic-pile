@@ -1,0 +1,129 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { PropsWithChildren } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useReaderProgressCrossTabSync } from '../hooks/useReaderProgressCrossTabSync'
+import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
+import { queryKeys } from '../query/queryKeys'
+
+/** Mirrors the browser API: one channel per tab, delivered to every other tab. */
+class FakeBroadcastChannel {
+  static channels = new Set<FakeBroadcastChannel>()
+
+  readonly name: string
+  private readonly listeners = new Set<(event: MessageEvent<unknown>) => void>()
+
+  constructor(name: string) {
+    this.name = name
+    FakeBroadcastChannel.channels.add(this)
+  }
+
+  addEventListener(type: string, listener: (event: MessageEvent<unknown>) => void): void {
+    if (type === 'message') this.listeners.add(listener)
+  }
+
+  removeEventListener(type: string, listener: (event: MessageEvent<unknown>) => void): void {
+    if (type === 'message') this.listeners.delete(listener)
+  }
+
+  postMessage(data: unknown): void {
+    for (const channel of FakeBroadcastChannel.channels) {
+      if (channel === this || channel.name !== this.name) continue
+      for (const listener of [...channel.listeners]) {
+        // SAFETY: the fake mirrors the browser API by delivering the payload as event.data.
+        listener({ data } as MessageEvent<unknown>)
+      }
+    }
+  }
+
+  close(): void {
+    FakeBroadcastChannel.channels.delete(this)
+    this.listeners.clear()
+  }
+
+  static reset(): void {
+    FakeBroadcastChannel.channels.clear()
+  }
+}
+
+function wrapper(client: QueryClient) {
+  return ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+}
+
+beforeEach(() => {
+  FakeBroadcastChannel.reset()
+  vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('reconciles Roll, Queue, list reader and History after another tab commits progress', async () => {
+  const client = new QueryClient()
+  const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+  const cancelQueries = vi.spyOn(client, 'cancelQueries').mockResolvedValue()
+  renderHook(() => useReaderProgressCrossTabSync(), { wrapper: wrapper(client) })
+
+  await act(async () => {
+    const otherTab = new BroadcastChannel('comic-pile-data')
+    otherTab.postMessage({ type: 'reader-progress-changed', senderId: 'other-tab' })
+    otherTab.close()
+    await Promise.resolve()
+  })
+
+  await waitFor(() =>
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true }),
+  )
+  for (const key of [
+    queryKeys.queue.all,
+    queryKeys.customCBLs.readers(),
+    queryKeys.activity.all,
+    queryKeys.readerStats.all,
+    queryKeys.issueCards.all,
+  ]) {
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: key }),
+    )
+  }
+  // A read started before the remote commit is cancelled once, not refetched
+  // per row or per surface.
+  expect(cancelQueries).toHaveBeenCalledTimes(1)
+})
+
+it('ignores its own broadcast and unrelated changes', async () => {
+  const client = new QueryClient()
+  const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+  vi.spyOn(client, 'cancelQueries').mockResolvedValue()
+  renderHook(() => useReaderProgressCrossTabSync(), { wrapper: wrapper(client) })
+
+  await act(async () => {
+    // Same-tab announcement: the sender id must be filtered out.
+    notifyReaderProgressChanged()
+    const otherTab = new BroadcastChannel('comic-pile-data')
+    otherTab.postMessage({ type: 'reading-plans-changed', senderId: 'other-tab' })
+    otherTab.close()
+    await Promise.resolve()
+  })
+
+  expect(invalidateQueries).not.toHaveBeenCalled()
+})
+
+it('does not subscribe while disabled', async () => {
+  const client = new QueryClient()
+  const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+  vi.spyOn(client, 'cancelQueries').mockResolvedValue()
+  renderHook(() => useReaderProgressCrossTabSync(false), { wrapper: wrapper(client) })
+
+  await act(async () => {
+    const otherTab = new BroadcastChannel('comic-pile-data')
+    otherTab.postMessage({ type: 'reader-progress-changed', senderId: 'other-tab' })
+    otherTab.close()
+    await Promise.resolve()
+  })
+
+  expect(invalidateQueries).not.toHaveBeenCalled()
+})

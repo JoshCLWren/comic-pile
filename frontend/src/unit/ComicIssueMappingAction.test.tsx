@@ -393,6 +393,24 @@ describe('ComicIssueMappingAction', () => {
     await waitFor(() => expect(onMapped).toHaveBeenCalled())
   })
 
+  it('does not invalidate mapping caches when the dialog is cancelled', async () => {
+    render(
+      <ComicIssueMappingAction
+        issueId={77}
+        threadTitle="Hellboy in Hell"
+        issueNumber="1"
+        initialIdentity={MAPPED}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('comic-mapping-change'))
+    fireEvent.click(await screen.findByLabelText('Close modal'))
+
+    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(replaceIdentitySpy).not.toHaveBeenCalled()
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
+  })
+
   it('ignores close while a mapping removal is in flight', async () => {
     let resolveRemoval!: (value: IssueIdentityResponse) => void
     removeIdentitySpy.mockImplementation(
@@ -442,6 +460,8 @@ describe('ComicIssueMappingAction', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not remove the ComicVine mapping.',
     )
+    // A failed removal never committed, so no mapping surface is invalidated.
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
   })
 
   it('labels the mapping action with both authored and provider numbers (#4652)', () => {

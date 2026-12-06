@@ -8,7 +8,15 @@ import {
   useBulkReadOperations,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
+import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type { IssueReadOperationResponse } from '../services/api-issues'
+
+vi.mock('../query/crossTabDataSync', () => ({
+  notifyReaderProgressChanged: vi.fn(),
+  notifyReadingPlansChanged: vi.fn(),
+}))
 
 function operation(id: number): IssueReadOperationResponse {
   return {
@@ -168,6 +176,32 @@ describe('useBulkReadOperations', () => {
     ]))
     await act(async () => { clearBulkReadReceipt(42, 14) })
     await waitFor(() => expect(result.current.operations).toHaveLength(0))
+  })
+
+  it('reconciles Roll, Queue, History and list readers and announces an undo', async () => {
+    window.localStorage.setItem(`${BULK_READ_OPERATION_KEY_PREFIX}42`, '16')
+    const api = fakeApi()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
+    const resetSpy = vi.spyOn(queryClient, 'resetQueries').mockResolvedValue()
+    const { result } = renderHook(() => useBulkReadOperations(api))
+    await waitFor(() => expect(result.current.operations).toHaveLength(1))
+
+    await act(async () => { await result.current.undo(42, 16) })
+
+    expect(resetSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    for (const key of [
+      queryKeys.roll.bootstrap(),
+      queryKeys.activity.all,
+      queryKeys.customCBLs.all,
+      queryKeys.readerStats.all,
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: key }),
+      )
+    }
+    expect(notifyReaderProgressChanged).toHaveBeenCalled()
+    invalidateSpy.mockRestore()
+    resetSpy.mockRestore()
   })
 
   it('reports a failed undo while keeping the receipt for a retry', async () => {
