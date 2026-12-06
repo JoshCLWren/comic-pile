@@ -147,7 +147,7 @@ export default function CreatorDetailPage() {
             which distorted the artwork into a tall, narrow box (#6329). */}
         {covers.length > 0 && (
           <div
-            className="flex gap-2"
+            className="flex items-start gap-2"
             data-testid="creator-cover-strip"
             aria-label="Comics by this creator"
           >
