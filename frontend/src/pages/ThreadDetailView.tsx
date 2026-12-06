@@ -38,6 +38,11 @@ import { IssueToggleList, type IssueToggleListHandle } from '../pages/QueuePage/
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import { CblComicFinder } from '../components/CblSourceFinder'
+import {
+  getHeroCoverImageUrl,
+  getHeroFallbackIssueIds,
+  getHeroIssueCardIds,
+} from './thread-detail/heroCover'
 import { CreatorInput } from '../pages/QueuePage/QueueModals'
 import {
   TAG_EDITOR_QUERY_PARAM,
@@ -206,12 +211,8 @@ export default function ThreadDetailView() {
     ? null
     : boundaryQuery.data?.threads[threadId]?.next?.issue.issue_id ?? null
   const visibleCardIds = issuesExpanded && !issuesError ? issues.map((issue) => issue.id) : []
-  const heroFallbackIssueIds = !issuesExpanded && noNextIssue && !issuesError
-    ? issues.map((issue) => issue.id)
-    : []
-  const issueCardIds = nextBoundaryIssueId != null
-    ? [nextBoundaryIssueId, ...visibleCardIds]
-    : [...visibleCardIds, ...heroFallbackIssueIds]
+  const heroFallbackIssueIds = getHeroFallbackIssueIds({ issuesExpanded, noNextIssue, issuesError, issues })
+  const issueCardIds = getHeroIssueCardIds({ nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds })
   const issueCardsQuery = useIssueCards(
     issueCardIds,
     // The Next issue line renders the series title from these cards, so
@@ -219,13 +220,7 @@ export default function ThreadDetailView() {
     { enabled: issueCardIds.length > 0, refetchOnWindowFocus: 'always' },
   )
   const cardsByIssue = indexIssueCards(issueCardsQuery.data)
-  const heroCoverImageUrl = nextBoundaryIssueId != null
-    ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null)
-    : noNextIssue
-      ? (issues
-          .map((issue) => cardsByIssue.get(issue.id)?.cover_image_url ?? null)
-          .find((url): url is string => Boolean(url)) ?? null)
-      : null
+  const heroCoverImageUrl = getHeroCoverImageUrl({ nextBoundaryIssueId, noNextIssue, issues, cardsByIssue })
 
   useEffect(() => {
     if (activeThreadIdRef.current !== threadId) {
