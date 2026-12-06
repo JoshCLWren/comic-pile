@@ -185,11 +185,8 @@ export default function QueuePage() {
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
         />
-
-        {/* #5959: read-only discovery; filtering never changes Roll eligibility. */}
         <LibrarySearchPanel initialScope="queue" />
         <QueueBulkReadOperations />
-
         {mobileAddEnabled && (
           <button
             type="button"
