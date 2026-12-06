@@ -307,6 +307,7 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
     const tabletHeights = (await measureCovers(page, 'creator-cover-strip-cover')).map(
       (cover) => cover.frame.height,
     )
+    await expectNoHorizontalOverflow(page)
 
     for (const heights of [longHeights, tabletHeights]) {
       expect(heights).toHaveLength(shortHeights.length)
