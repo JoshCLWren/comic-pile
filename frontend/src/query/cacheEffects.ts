@@ -549,6 +549,20 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
 }
 
 /**
+ * Refresh CBL adoption previews after a source-only occurrence is imported
+ * (#5905).
+ *
+ * The source detail panel resolves each occurrence's canonical owned issue id
+ * from this read-only projection, so a freshly imported position must swap its
+ * independent Add affordance for the shared card without a page reload.
+ * Invalidating refetches the server projection and leaves the reader's local
+ * checklist decisions untouched (same content_hash).
+ */
+export async function invalidateCblSourcePreviews(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+}
+
+/**
  * Refresh every surface an undo (or session restore) rewrites (#3194).
  *
  * An undo restores queue order/membership, the current session, the roll

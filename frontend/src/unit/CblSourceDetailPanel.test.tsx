@@ -1,20 +1,65 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
-import type { CBLSourceEntryDetail, CBLSourceListDetail } from '../services/api-cbl-sources'
+import { issueCardsApi } from '../services/issueCardsApi'
+import type {
+  CBLAdoptionPreview,
+  CBLAdoptionPreviewEntry,
+  CBLSourceEntryDetail,
+  CBLSourceListDetail,
+} from '../services/api-cbl-sources'
 
 const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
+  preview: vi.fn(),
 }))
 
 vi.mock('../services/api-cbl-sources', () => ({
   cblSourcesApi: {
     detail: mocks.detail,
+    preview: mocks.preview,
   },
 }))
+
+const dialogProps = vi.hoisted(() => ({
+  current: null as null | {
+    isOpen: boolean
+    seriesName: string | null
+    issueNumber: string | null
+    comicvineIssueId: string
+    onAdded: (threadId: number) => void
+  },
+}))
+
+vi.mock('../components/AddToComicPileDialog', () => ({
+  default: (props: {
+    isOpen: boolean
+    seriesName: string | null
+    issueNumber: string | null
+    comicvineIssueId: string
+    onAdded: (threadId: number) => void
+  }) => {
+    dialogProps.current = props
+    if (!props.isOpen) return null
+    return (
+      <div
+        data-testid="add-to-comicpile-dialog"
+        data-series={props.seriesName ?? ''}
+        data-issue={props.issueNumber ?? ''}
+        data-cv={props.comicvineIssueId}
+      >
+        <button type="button" data-testid="confirm-add" onClick={() => props.onAdded(9)}>
+          Confirm add
+        </button>
+      </div>
+    )
+  },
+}))
+
+const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
 const PAGE_SIZE = 200
 const TOTAL_POSITIONS = 2210
@@ -49,6 +94,105 @@ function pageAt(offset: number): CBLSourceListDetail {
   }
 }
 
+/** One page of exact occurrences addressed by their own numeric Comic Vine ids. */
+function pageWithEntries(entries: CBLSourceEntryDetail[]): CBLSourceListDetail {
+  return { ...pageAt(0), entries_total: entries.length, entries }
+}
+
+/** Two exact occurrences: position 1 resolves to an owned Issue, position 2 does not. */
+function twoEntryPage(): CBLSourceListDetail {
+  return pageWithEntries([
+    {
+      position: 1,
+      series_name: 'Ultimate Spider-Man',
+      issue_number: '1',
+      volume_year: 2000,
+      publication_year: 2000,
+      comicvine_issue_id: '400001',
+      comicvine_volume_id: '40501',
+    },
+    {
+      position: 2,
+      series_name: 'Ultimate Spider-Man',
+      issue_number: '2',
+      volume_year: 2000,
+      publication_year: 2000,
+      comicvine_issue_id: '400002',
+      comicvine_volume_id: '40501',
+    },
+  ])
+}
+
+function previewEntry(
+  overrides: Partial<CBLAdoptionPreviewEntry> & { cbl_position: number },
+): CBLAdoptionPreviewEntry {
+  return {
+    cbl_entry_id: overrides.cbl_position,
+    series_name: 'Ultimate Spider-Man',
+    issue_number: String(overrides.cbl_position),
+    series_group_id: 'series-40501',
+    adoption_class: 'missing_importable',
+    adoption_decision: 'would_create_missing',
+    adopted: true,
+    comicvine_issue_id: `40000${overrides.cbl_position}`,
+    comicvine_series_id: '40501',
+    series_provider: 'comicvine',
+    series_external_id: '40501',
+    resolved_issue_id: null,
+    canonical_issue_id: null,
+    read_status: null,
+    read_at: null,
+    resolution_status: 'resolved',
+    is_duplicate_identity: false,
+    ...overrides,
+  }
+}
+
+function previewFor(
+  entries: CBLAdoptionPreviewEntry[],
+  totalPositions = entries.length,
+): CBLAdoptionPreview {
+  const owned = entries.filter((entry) => entry.adoption_class === 'existing')
+  return {
+    source: {
+      source_list_id: 7,
+      source_repository: 'JoshCLWren/CBL-ReadingLists',
+      source_path: 'Marvel/Ultimate.cbl',
+      content_hash: 'hash-1',
+      revision_sha: 'abcdef1234567890',
+    },
+    total_positions: totalPositions,
+    entries,
+    summary: {
+      reused_existing_count: owned.length,
+      missing_would_create_count: entries.length - owned.length,
+      excluded_count: 0,
+      unresolved_count: 0,
+      awaiting_opt_in_count: 0,
+      final_adopted_count: entries.length,
+      final_adopted_order: entries.map((entry) => entry.cbl_position),
+      reused_existing_positions: owned.map((entry) => entry.cbl_position),
+      missing_would_create_positions: entries.flatMap((entry) =>
+        entry.adoption_class === 'existing' ? [] : [entry.cbl_position],
+      ),
+      excluded_positions: [],
+      unresolved_positions: [],
+      awaiting_opt_in_positions: [],
+    },
+  }
+}
+
+function ownedPosition(position: number, issueId: number): CBLAdoptionPreviewEntry {
+  return previewEntry({
+    cbl_position: position,
+    adoption_class: 'existing',
+    adoption_decision: 'included_existing',
+    resolved_issue_id: issueId,
+    canonical_issue_id: issueId,
+    read_status: 'unread',
+  })
+}
+
 function renderPanel(state?: unknown) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -67,6 +211,10 @@ function renderPanel(state?: unknown) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  fetchCards.mockResolvedValue([])
+  // Ownership evidence is read-only; without it every row stays a reference.
+  mocks.preview.mockResolvedValue(previewFor([]))
+  dialogProps.current = null
 })
 
 describe('CblSourceDetailPanel', () => {
