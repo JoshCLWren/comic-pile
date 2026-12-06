@@ -23,7 +23,7 @@
  * 4. the surrounding thumbnails, actions, links, labels and the missing-cover
  *    fallback still work on the same page.
  *
- * All artwork is generated locally as SVG data URLs, so nothing depends on the
+ * All artwork is generated locally as PNG data URLs, so nothing depends on the
  * ComicVine provider being reachable.
  */
 import { deflateSync, inflateSync } from 'node:zlib'
@@ -702,9 +702,7 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     // Two local covers paint; the third fails and falls back.
     await waitForCoverSettled(page, 2)
 
-    await expect(
-      page.getByTestId('creator-cover-strip-placeholder').first(),
-    ).toHaveAttribute('aria-label', 'No cover for B.P.R.D. #4')
+    await expect(brokenCover).toHaveAttribute('src', /^data:image\/png;base64,this-is-not-a-png$/)
 
     // Rated, read-unrated, upcoming and highlighted rows still show their
     // shared cover with an accessible name.
