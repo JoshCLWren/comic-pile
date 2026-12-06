@@ -113,4 +113,87 @@ describe('LibrarySearchPanel (issue #5959)', () => {
       expect(screen.getByTestId('library-search-input')).toHaveValue(''),
     )
   })
+
+  it('toggles a selected facet off and re-runs the bounded search', async () => {
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+    fireEvent.change(screen.getByTestId('library-search-input'), {
+      target: { value: 'Hero' },
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    })
+
+    const batman = screen.getByRole('button', { name: /Batman/ })
+    fireEvent.click(batman)
+    await waitFor(() =>
+      expect(api.search).toHaveBeenCalledWith(
+        expect.objectContaining({ character: '11' }),
+      ),
+    )
+    expect(batman).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(batman)
+    await waitFor(() => {
+      const calls = api.search.mock.calls.map(([query]) => query)
+      expect(calls.at(-1)).toEqual(expect.objectContaining({ character: undefined }))
+    })
+    expect(batman).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('recovers from a facet catalog failure with an explicit retry', async () => {
+    api.facets.mockRejectedValueOnce(new Error('facets unavailable'))
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+
+    expect(await screen.findByText(/Could not load filters/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Characters')).toBeInTheDocument()
+  })
+
+  it('recovers from a search failure with an explicit retry', async () => {
+    api.search.mockRejectedValueOnce(new Error('search unavailable'))
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+    fireEvent.change(screen.getByTestId('library-search-input'), {
+      target: { value: 'Hero' },
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    })
+
+    expect(await screen.findByText(/Search failed/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('link', { name: 'Batman #1' })).toBeInTheDocument()
+  })
+
+  it('shows effective tags alongside provider facets without rewriting either', async () => {
+    api.search.mockResolvedValueOnce({
+      items: [
+        {
+          issue_id: 10,
+          thread_id: 20,
+          thread_title: 'Batman',
+          issue_number: '1',
+          status: 'unread',
+          position: 1,
+          image_url: null,
+          effective_tags: [{ kind: 'tag', value: '4', name: 'Favourite' }],
+          facets: [{ kind: 'character', value: '11', name: 'Batman' }],
+        },
+      ],
+      next_page_token: null,
+      scope: 'queue',
+    })
+    renderPanel()
+    fireEvent.click(screen.getByTestId('library-search-toggle'))
+    fireEvent.change(screen.getByTestId('library-search-input'), {
+      target: { value: 'Hero' },
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    })
+
+    expect(await screen.findByText('Batman · Favourite')).toBeInTheDocument()
+  })
 })

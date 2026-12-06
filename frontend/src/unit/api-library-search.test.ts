@@ -50,6 +50,10 @@ describe('librarySearchApi (issue #5959)', () => {
       },
     ])
     expect(page.slice(0, -1)).toEqual(list)
+    expect(librarySearchKeys.page({ scope: 'queue' })).toEqual([
+      ...librarySearchKeys.list({ scope: 'queue' }),
+      null,
+    ])
     expect(librarySearchKeys.facets('  Hero ')).toEqual([
       'library-search',
       'facets',
