@@ -208,6 +208,7 @@ it('ignores late detail and stale responses after unmount', async () => {
   await act(async () => {
     // SAFETY: the detail resolves after unmount, so the component already holds the id
     resolveDetail({ id: 10 } as Thread)
+    // SAFETY: the stale response is ignored because the thread unmounted, but we need to resolve the promise for the test
     resolveStale({ threads: [], next_page_token: null } as never)
     await Promise.resolve()
   })
