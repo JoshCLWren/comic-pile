@@ -240,9 +240,18 @@ fn app() -> Router {
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5979: retired v1 thread dependency, issue-dependency and connected
         // reads are pinned to the same Rust JSON 404 on the Vercel ingress.
-        .route("/api/v1/threads/{thread_id}/dependencies", get(native_not_found))
-        .route("/api/v1/threads/{thread_id}/issue-dependencies", get(native_not_found))
-        .route("/api/v1/threads/{thread_id}/connected", get(native_not_found))
+        .route(
+            "/api/v1/threads/{thread_id}/dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/issue-dependencies",
+            get(native_not_found),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}/connected",
+            get(native_not_found),
+        )
         .route("/api/v1/threads:getBlockingInfo", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
         // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
@@ -833,38 +842,17 @@ mod tests {
     #[tokio::test]
     async fn retired_thread_actions_and_canonical_v2_replacements_at_ingress() {
         // #5979: the per-thread v1 blocking action overlaps the still-owned
-        // #5707 thread-action dispatcher, so an unauthenticated request reaches
-        // Rust auth (401, or 503 on a cold ingress) rather than a retired
-        // handler. With authentication the dispatcher returns the native JSON
-        // 404, covered by the DB-backed router test. The batch action is an
-        // explicit 404 tombstone; the canonical replacements must still reach
-        // Rust.
-        for uri in ["/api/v1/threads/21:getBlockingInfo"] {
-            let mut router = app();
-            let response = router
-                .call(
-                    Request::builder()
-                        .method("POST")
-                        .uri(uri)
-                        .body(Body::from("{}"))
-                        .unwrap(),
-                )
-                .await
-                .expect("router response");
-            assert!(
-                response.status() == StatusCode::UNAUTHORIZED
-                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
-                "retired action {uri} must reach Rust dispatch, got {}",
-                response.status()
-            );
-        }
-
-        for (method, uri) in [
-            ("GET", "/api/v2/threads/21/dependencies"),
-            ("GET", "/api/v2/threads/21/issueDependencies"),
-            ("GET", "/api/v2/threads/21/eligibility"),
-            ("POST", "/api/v2/threads:explainEligibility"),
-            ("GET", "/api/v2/threads/21/connections"),
+        // #5707 dispatcher, so an unauthenticated request reaches Rust auth
+        // (401, or 503 on a cold ingress), not a retired handler; with
+        // authentication the dispatcher returns the native JSON 404, covered by
+        // the DB-backed router test. The v2 replacements must reach Rust.
+        for (method, uri, canonical) in [
+            ("POST", "/api/v1/threads/21:getBlockingInfo", false),
+            ("GET", "/api/v2/threads/21/dependencies", true),
+            ("GET", "/api/v2/threads/21/issueDependencies", true),
+            ("GET", "/api/v2/threads/21/eligibility", true),
+            ("POST", "/api/v2/threads:explainEligibility", true),
+            ("GET", "/api/v2/threads/21/connections", true),
         ] {
             let mut router = app();
             let response = router
@@ -883,11 +871,13 @@ mod tests {
                 "{method} {uri} must reach Rust dispatch, got {}",
                 response.status()
             );
-            assert_eq!(
-                response.headers().get("x-comicpile-api-runtime").unwrap(),
-                "rust",
-                "{method} {uri} must be served by the native ingress"
-            );
+            if canonical {
+                assert_eq!(
+                    response.headers().get("x-comicpile-api-runtime").unwrap(),
+                    "rust",
+                    "{method} {uri} must be served by the native ingress"
+                );
+            }
         }
     }
 

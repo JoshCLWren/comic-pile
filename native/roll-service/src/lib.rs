@@ -740,7 +740,11 @@ mod tests {
             ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
             ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
         ] {
-            let request = Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+            let request = Request::builder()
+                .method(method)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap();
             let response = router(Arc::clone(&state)).oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
             let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
@@ -790,7 +794,6 @@ mod tests {
             ("POST", "/api/v1/threads/21/issues:reorder"),
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
-            // #5979: retired thread dependency, blocking and connected reads.
             ("GET", "/api/v1/threads/21/dependencies"),
             ("GET", "/api/v1/threads/21/issue-dependencies"),
             ("POST", "/api/v1/threads:getBlockingInfo"),

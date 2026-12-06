@@ -171,8 +171,6 @@ mod tests {
         }
     }
 
-    /// #5979: the retired v1 thread dependency, blocking and connected
-    /// operations are unpublished; their DTO schemas back the v2 replacements.
     #[test]
     fn same_path_contract_documents_thread_dependency_schemas() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
@@ -195,7 +193,10 @@ mod tests {
             ("/api/v1/threads/{thread_id}/issues:validateOrder", "get"),
             ("/api/v1/threads/{thread_id}/reading-orders", "get"),
         ] {
-            assert!(paths[path][method]["responses"]["200"].is_object(), "missing 200 {path}");
+            assert!(
+                paths[path][method]["responses"]["200"].is_object(),
+                "missing 200 {path}"
+            );
         }
         for (path, method) in [
             ("/api/v1/threads/{thread_id}/dependencies", "get"),
@@ -204,7 +205,10 @@ mod tests {
             ("/api/v1/threads:getBlockingInfo", "post"),
             ("/api/v1/threads/{thread_id}/connected", "get"),
         ] {
-            assert!(paths.get(path).and_then(|p| p.get(method)).is_none(), "retired {path}");
+            assert!(
+                paths.get(path).and_then(|p| p.get(method)).is_none(),
+                "retired {path}"
+            );
         }
     }
 
