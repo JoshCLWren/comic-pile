@@ -194,7 +194,10 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
     let plan_id = body["id"].as_i64().expect("plan id") as i32;
     assert_eq!(body["created_positions"], json!([1]), "{body}");
     assert_eq!(body["reused_positions"], json!([0]), "{body}");
-    assert!(body["unresolved_positions"].as_array().unwrap().is_empty(), "{body}");
+    assert!(
+        body["unresolved_positions"].as_array().unwrap().is_empty(),
+        "{body}"
+    );
 
     // Verify the plan's nodes_json has both issue nodes.
     let conn = db::checkout(&state).await.expect("verify db");
@@ -213,7 +216,11 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         .iter()
         .filter(|n| n["node_type"] == "issue")
         .collect();
-    assert_eq!(issue_nodes.len(), 2, "plan nodes_json must have 2 issue nodes: {nodes}");
+    assert_eq!(
+        issue_nodes.len(),
+        2,
+        "plan nodes_json must have 2 issue nodes: {nodes}"
+    );
 
     // Verify custom_cbl_entries has both issues.
     let entries: Vec<(i32, i32)> = conn
@@ -230,7 +237,11 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         .into_iter()
         .map(|row| (row.get(0), row.get(1)))
         .collect();
-    assert_eq!(entries.len(), 2, "canonical reading list must have 2 entries: {entries:?}");
+    assert_eq!(
+        entries.len(),
+        2,
+        "canonical reading list must have 2 entries: {entries:?}"
+    );
 
     // CRITICAL ASSERTION: reading_plan_issues must be populated with the same
     // two issues. This is the membership rebuild that #6315 adds.
@@ -250,8 +261,10 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         "reading_plan_issues must be populated with 2 rows after adoption commit: {plan_issues:?}"
     );
     // Verify the issue_ids match the adopted issues (order may differ but set must match).
-    let plan_issue_ids: std::collections::HashSet<i32> = plan_issues.iter().map(|(_, id, _)| *id).collect();
-    let entry_issue_ids: std::collections::HashSet<i32> = entries.iter().map(|(id, _)| *id).collect();
+    let plan_issue_ids: std::collections::HashSet<i32> =
+        plan_issues.iter().map(|(_, id, _)| *id).collect();
+    let entry_issue_ids: std::collections::HashSet<i32> =
+        entries.iter().map(|(id, _)| *id).collect();
     assert_eq!(
         plan_issue_ids, entry_issue_ids,
         "reading_plan_issues issue_ids must match custom_cbl_entries issue_ids: plan={plan_issue_ids:?} entries={entry_issue_ids:?}"
@@ -274,7 +287,10 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         .iter()
         .map(|lane| lane["issues"].as_array().map(|a| a.len()).unwrap_or(0))
         .sum();
-    assert_eq!(issue_count, 2, "reader must project both adopted issues: {reader_body}");
+    assert_eq!(
+        issue_count, 2,
+        "reader must project both adopted issues: {reader_body}"
+    );
 }
 
 /// #6315: Targeted CBL adoption commit into an existing plan must also
@@ -376,7 +392,14 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
         2,
         "targeted adoption must rebuild reading_plan_issues with both issues: {plan_issues:?}"
     );
-    let plan_issue_ids: std::collections::HashSet<i32> = plan_issues.iter().map(|(_, id, _)| *id).collect();
-    assert!(plan_issue_ids.contains(&612621), "original issue must remain in membership");
-    assert!(plan_issue_ids.contains(&plan_issues[1].1), "new adopted issue must be in membership");
+    let plan_issue_ids: std::collections::HashSet<i32> =
+        plan_issues.iter().map(|(_, id, _)| *id).collect();
+    assert!(
+        plan_issue_ids.contains(&612621),
+        "original issue must remain in membership"
+    );
+    assert!(
+        plan_issue_ids.contains(&plan_issues[1].1),
+        "new adopted issue must be in membership"
+    );
 }
