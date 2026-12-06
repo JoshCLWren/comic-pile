@@ -181,6 +181,10 @@ use utoipa::OpenApi;
         crate::thread_lifecycle::check_potential_duplicates_v2_documentation,
     ),
     components(schemas(
+        crate::creator_showcase::ShowcaseIssue,
+        crate::creator_showcase::ShowcaseSceneKind,
+        crate::creator_showcase::ShowcaseScene,
+        crate::creator_showcase::ShowcaseResponse,
         crate::activity::ActivityTypeFilter,
         crate::auth::dto::RegisterRequest,
         crate::auth::dto::LoginRequest,
