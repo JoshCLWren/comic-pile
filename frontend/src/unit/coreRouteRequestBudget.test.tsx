@@ -597,14 +597,14 @@ describe('core route request budgets', () => {
 
   it('Queue page reads pending-roll state from the Roll bootstrap and never calls sessions/current (#4343)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/threads') {
-        return { threads: queueThreads, next_page_token: null, active_count: 2 }
-      }
       if (call.url === '/v2/threads' && call.params?.collection === 'excluded') {
         return { threads: [], next_page_token: null, active_count: 0 }
       }
       if (call.url === '/v2/threads' && call.params?.collection === 'completed') {
         return { threads: [], next_page_token: null, active_count: 0 }
+      }
+      if (call.url === '/v2/threads') {
+        return { threads: queueThreads, next_page_token: null, active_count: 2 }
       }
       if (call.url === '/v2/reading-graph') return { status: 'ok' }
       if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
@@ -711,11 +711,11 @@ describe('core route request budgets', () => {
 
   it('Queue row native reroll replaces Python snooze with one bounded refresh (#4589)', async () => {
     const { calls, client } = createRequestRecorder((call) => {
-      if (call.url === '/v2/threads') {
-        return { threads: queueThreads, next_page_token: null, active_count: 2 }
-      }
       if (call.url === '/v2/threads' && call.params?.collection === 'excluded') {
         return { threads: [], next_page_token: null, active_count: 0 }
+      }
+      if (call.url === '/v2/threads') {
+        return { threads: queueThreads, next_page_token: null, active_count: 2 }
       }
       if (call.url === '/v2/roll/offer') return { ...stubRollResponse }
       if (call.url === '/v2/readingSessions') return { session_id: 1, created: false }
