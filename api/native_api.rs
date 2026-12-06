@@ -748,7 +748,10 @@ mod tests {
             ("GET", "/api/v1/taste/discoveries"),
             ("POST", "/api/v1/taste/discoveries/7/dismiss"),
             ("GET", "/api/v1/users/me/taste-signals"),
-            ("PUT", "/api/v1/users/me/taste-signals/creator/jim-lee/verdict"),
+            (
+                "PUT",
+                "/api/v1/users/me/taste-signals/creator/jim-lee/verdict",
+            ),
             ("GET", "/api/v2/users/me/tasteDiscoveries"),
             ("POST", "/api/v2/users/me/tasteDiscoveries/7:dismiss"),
             ("PATCH", "/api/v2/users/me/tasteSignals/1"),
