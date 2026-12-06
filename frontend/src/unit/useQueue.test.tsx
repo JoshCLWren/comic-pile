@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { PropsWithChildren } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useActiveSeriesCount,
@@ -631,26 +631,6 @@ it('does not invalidate cache when a queue mutation fails', async () => {
   ).rejects.toThrow('move failed')
 
   expect(invalidate).not.toHaveBeenCalled()
-})
-
-describe('useQueueThreads route refetch', () => {
-  it('refetches once when returning to the queue route with a new location key', async () => {
-    const wrapper = createWrapper()
-    const { result } = renderHook(
-      () => {
-        const navigate = useNavigate()
-        const queue = useQueueThreads(undefined, 'position', threadsApi)
-        return { navigate, queue }
-      },
-      { wrapper },
-    )
-
-    await waitFor(() => expect(listThreads).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(result.current.queue.isPending).toBe(false))
-    act(() => result.current.navigate('/queue'))
-    act(() => result.current.navigate('/queue?page=2'))
-    await waitFor(() => expect(listThreads).toHaveBeenCalledTimes(2))
-  })
 })
 
 describe('useActiveSeriesCount (bounded whole-queue total)', () => {

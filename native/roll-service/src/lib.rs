@@ -106,8 +106,7 @@ pub mod undo_apply;
 pub mod undo_snapshots;
 
 /// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
-/// integration tests link the library without that cfg). Nothing runs unless a
-/// test calls it.
+/// integration tests link the library without that cfg; nothing runs unless called.
 pub mod test_support;
 use axum::{
     extract::{Request, State},
