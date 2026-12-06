@@ -817,19 +817,23 @@ describe('CustomCBLBuilder replacement flows', () => {
       },
     }))
   })
-  it('navigates to the exact list and keeps its Undo token across a remount', async () => {
-    const client = makeQueryClient()
+  it('restores the exact list Undo from server detail after a remount or reload', async () => {
     const onListSelected = vi.fn()
-    const replaced = { ...existingList, updated_at: commitResult.updated_at }
-    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
-    const first = renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
+    const replaced = { ...existingList, updated_at: commitResult.updated_at, replacement_undo: serverReplacementUndo }
+    mocks.get
+      .mockResolvedValueOnce(existingList)
+      .mockResolvedValueOnce(replaced)
+      .mockResolvedValueOnce(replaced)
+      .mockResolvedValue({ ...replaced, replacement_undo: null })
+    const first = renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
     await openReplacementReview(false, () => {}, true)
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
     expect(onListSelected).toHaveBeenCalledWith(9)
-    // A fresh editor instance for the same ID stands in for the route remount.
     first.unmount()
-    renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection />)
+    // A brand-new client has no in-memory replacement token; only the server
+    // detail can restore Undo for this exact list.
+    renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection />)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() =>
@@ -842,7 +846,7 @@ describe('CustomCBLBuilder replacement flows', () => {
   })
   it('never offers a replacement Undo token on a different list with the same name', async () => {
     const client = makeQueryClient()
-    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    const replaced = { ...existingList, updated_at: commitResult.updated_at, replacement_undo: serverReplacementUndo }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     const view = renderElement(client, <CustomCBLBuilder planId={18} />)
     await openReplacementReview(false, () => {})
@@ -857,5 +861,31 @@ describe('CustomCBLBuilder replacement flows', () => {
     await screen.findByText('Starman #55')
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
     expect(mocks.replacementUndo).not.toHaveBeenCalled()
+  })
+  it('does not offer Undo when server detail has no current replacement snapshot', async () => {
+    mocks.get.mockResolvedValue({ ...existingList, updated_at: commitResult.updated_at })
+    renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection />)
+    await screen.findByText('Starman #55')
+    expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
+  })
+  it('clears a restored Undo after a newer save', async () => {
+    mocks.get.mockResolvedValue({
+      ...existingList,
+      updated_at: commitResult.updated_at,
+      replacement_undo: serverReplacementUndo,
+    })
+    mocks.update.mockResolvedValue({
+      ...existingList,
+      name: 'Renamed list',
+      updated_at: '2026-09-14T04:00:00Z',
+    })
+    renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection />)
+    expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed list' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save custom CBL' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
+    })
+    expect(mocks.update).toHaveBeenCalledTimes(1)
   })
 })
