@@ -2317,6 +2317,18 @@ fn normalize_series_title(value: &str) -> String {
     normalized
 }
 
+/// Comic Vine series identities appear both bare (`26316`) and prefixed
+/// (`4050-26316`) depending on whether they came from an import or a CBL file.
+fn normalize_series_external_id(value: &str) -> String {
+    let trimmed = value.trim();
+    let numeric = trimmed.rsplit('-').next().unwrap_or(trimmed);
+    if !numeric.is_empty() && numeric.chars().all(|c| c.is_ascii_digit()) {
+        numeric.to_owned()
+    } else {
+        trimmed.to_lowercase()
+    }
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
