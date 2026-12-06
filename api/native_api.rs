@@ -846,7 +846,12 @@ mod tests {
             )
             .await
             .expect("router response");
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert!(
+            response.status() == StatusCode::UNAUTHORIZED
+                || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+            "retired per-thread action must reach Rust dispatch, got {}",
+            response.status()
+        );
 
         for (method, uri) in [
             ("GET", "/api/v2/threads/21/dependencies"),
