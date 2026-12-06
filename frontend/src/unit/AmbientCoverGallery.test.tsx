@@ -106,6 +106,16 @@ describe('AmbientCoverGallery', () => {
     expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Penciler Two')
   })
 
+  it('stops rotation on hover alone', () => {
+    const { unmount } = renderGallery()
+    const gallery = screen.getByTestId('ambient-gallery-strip')
+    fireEvent.mouseOver(gallery)
+    expect(gallery).toHaveAttribute('data-interaction-paused', 'true')
+    act(() => vi.advanceTimersByTime(40_000))
+    expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Writer One')
+    unmount()
+  })
+
   it('stops rotation while hovered, hidden, reduced-motion or rolled', () => {
     setMedia({ '(prefers-reduced-motion: reduce)': true })
     const { unmount } = renderGallery()
@@ -120,6 +130,8 @@ describe('AmbientCoverGallery', () => {
     expect(screen.getByTestId('ambient-scene-caption')).toHaveTextContent('Writer One')
     unmountBlocked()
 
+    // Reset the time bucket so the fresh visit deterministically opens at 0.
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
     const { unmount: unmountHovered } = renderGallery()
     const gallery = screen.getByTestId('ambient-gallery-strip')
     fireEvent.mouseOver(gallery)
