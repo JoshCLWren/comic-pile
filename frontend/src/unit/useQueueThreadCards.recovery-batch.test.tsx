@@ -1,4 +1,4 @@
-import { render, renderHook, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,6 +34,16 @@ const threads: ThreadListItem[] = [
 ]
 
 function boundaryFor(threadId: number, issueId: number, reason: string) {
+  const waitingOn = threadId === 1
+    ? [{
+        issue_id: issueId,
+        thread_id: threadId,
+        issue_number: `${issueId}`,
+        thread_title: `Series ${threadId}`,
+        label: `Series ${threadId} #${issueId}`,
+        reading_lists: [{ list_id: 12, name: 'Julix', mode: 'strict' as const }],
+      }]
+    : []
   return {
     thread_id: threadId,
     state: 'blocked' as const,
@@ -45,7 +55,7 @@ function boundaryFor(threadId: number, issueId: number, reason: string) {
         issue_number: `${issueId}`,
         thread_title: `Series ${threadId}`,
         label: `Series ${threadId} #${issueId}`,
-        reading_lists: threadId === 1 ? [{ list_id: 12, name: 'Julix', mode: 'strict' as const }] : [],
+        reading_lists: [],
       },
     },
     blockers: [
@@ -53,7 +63,7 @@ function boundaryFor(threadId: number, issueId: number, reason: string) {
         kind: 'strict_order' as const,
         origin: 'reading_list' as const,
         reason,
-        waiting_on: [],
+        waiting_on: waitingOn,
       },
     ],
   }
