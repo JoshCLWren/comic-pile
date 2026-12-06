@@ -958,13 +958,21 @@ def _write_coverage_markdown(summary: JsonObject, path: Path) -> None:
         f"- Ledger rows confirmed: {summary['covered_count']}",
         f"- Still missing: {summary['missing_count']}",
     ]
-    for item in summary["covered_sources"]:
-        lines.append(
-            f"- PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`, "
-            f"ledger id {item['ledger_id']}"
-        )
-    for item in summary["missing_sources"]:
-        lines.append(f"- Missing PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`")
+    covered = summary["covered_sources"]
+    missing = summary["missing_sources"]
+    if not isinstance(covered, list) or not isinstance(missing, list):
+        raise RecoveryError("coverage summary lacks source lists")
+    for item in covered:
+        if isinstance(item, dict):
+            lines.append(
+                f"- PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`, "
+                f"ledger id {item['ledger_id']}"
+            )
+    for item in missing:
+        if isinstance(item, dict):
+            lines.append(
+                f"- Missing PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`"
+            )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -1033,7 +1041,10 @@ def main() -> int:
                 if getattr(args, "since", None)
                 else None
             )
-            revision = lambda: fetch_production_revision(args.health_url)
+            def revision() -> str:
+                """Read the live production revision for this bounded run."""
+                return fetch_production_revision(args.health_url)
+
             if args.command == "select":
                 summary = select_sources(
                     args.repository,
