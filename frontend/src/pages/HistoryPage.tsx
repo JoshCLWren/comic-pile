@@ -130,8 +130,9 @@ export default function HistoryPage() {
         return
       }
       await issuesApi.bulkMarkUnread(ids)
-      await invalidateAfterQueueMutation(queryClient)
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      // Restoring read issues is an undo of committed progress; one shared
+      // pass reconciles Queue, Roll, History and list readers (#6159).
+      await invalidateAfterRecoveryUndo(queryClient)
       setRestoreMessage('Restored read issues to unread.')
     } catch {
       setRestoreMessage('Failed to restore unread issues.')

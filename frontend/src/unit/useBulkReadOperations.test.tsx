@@ -8,6 +8,8 @@ import {
   useBulkReadOperations,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type { IssueReadOperationResponse } from '../services/api-issues'
 
 function operation(id: number): IssueReadOperationResponse {
