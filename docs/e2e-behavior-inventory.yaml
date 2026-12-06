@@ -256,14 +256,6 @@ behaviors:
     status: covered
     specs: ["issue-6032-unified-roll-actions.spec.ts"]
 
-  - id: ROLL-012
-    area: roll
-    behavior: "The selected Roll issue shows personal creator metrics and lazily expands highest-rated other comics while creator detail and exact-issue navigation preserve the pending read"
-    priority: P1
-    status: covered
-    specs: ["issue-5998-creator-roll-analytics.spec.ts"]
-    mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
-
   - id: REG-001
     area: regression
     behavior: "Fixed chrome and the app shell never overlap page content across supported viewports"

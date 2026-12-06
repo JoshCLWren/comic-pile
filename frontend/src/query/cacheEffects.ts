@@ -3,7 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import type { Thread, ThreadListResponse, Issue } from '../types'
 import type { IssueListResponse } from '../services/api-issues'
 import type { ContinuityPlan } from '../services/api-continuity-plans'
-import type { CustomCBL, CustomCBLListItem, ReplacementUndoSnapshot } from '../services/api-custom-cbl'
+import type { CustomCBL, CustomCBLListItem } from '../services/api-custom-cbl'
 import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutationState'
 import type { RateResponsePayload } from '../types'
 import type { RollBootstrapResponse } from '../types/rollBootstrap'
@@ -987,13 +987,6 @@ export async function applyUpdatedCustomCBL(
   await invalidateReadingEligibility(client)
 }
 
-/** Cache (or clear with null) one exact list's replacement Undo token. */
-export function setReplacementUndoSnapshot(client: QueryClient, listId: number, snapshot: ReplacementUndoSnapshot | null): void {
-  const key = queryKeys.customCBLs.replacementUndo(listId)
-  if (snapshot) client.setQueryData(key, snapshot)
-  else client.removeQueries({ queryKey: key, exact: true })
-}
-
 /**
  * Remove a custom CBL from the cache and refresh the list view.
  * Mirrors the pattern used in CustomCBLBuilder.tsx delete mutation.
@@ -1021,6 +1014,16 @@ export async function invalidateSessionRecoveryCache(
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
   ])
+}
+
+/**
+ * Invalidate the identity-inbox list cache after a mutation (confirm, reject,
+ * defer, skip) so the inbox refetches the updated item set.
+ */
+export async function invalidateIdentityInbox(
+  client: QueryClient,
+): Promise<void> {
+  await client.invalidateQueries({ queryKey: queryKeys.identityInbox.all })
 }
 
 /**
