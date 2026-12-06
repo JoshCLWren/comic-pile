@@ -3,7 +3,13 @@ import { bugReportsApi } from '../services/api-bug-reports'
 import { getApiErrorDetail } from '../utils/apiError'
 import type { BugReportReceipt, ReportType } from '../components/BugReportModal'
 import type { DiagnosticData } from './useDiagnostics'
-import type { BugReportCreate } from '../types'
+
+interface BugReportPayload {
+  report_type: ReportType
+  title: string
+  description: string
+  diagnostics?: DiagnosticData
+}
 
 export function useBugReport() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -18,7 +24,7 @@ export function useBugReport() {
     setIsSubmitting(true)
     setError(null)
     try {
-      const reportPayload: BugReportCreate = { report_type: reportType, title, description }
+      const reportPayload: BugReportPayload = { report_type: reportType, title, description }
       if (diagnosticData) {
         reportPayload.diagnostics = diagnosticData
       }
