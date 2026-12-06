@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process'
 export interface CblSourceSeedEntry {
   seriesName: string
   issueNumber: string
+  /** Owned issue the entry must resolve to through a confirmed identity. */
+  issueId: number
 }
 
 /** A global CBL source list provisioned directly in the test database. */
@@ -22,10 +24,10 @@ function quote(value: string): string {
  * resolve the same entries the browser test reviews.
  *
  * CBL sources are produced by the mirror ingest, not by an HTTP route, so the
- * browser acceptance suite provisions the exact source rows it exercises. The
- * seeded entries intentionally carry no ComicVine identities: the canonical
- * title/number reconciliation resolves them to the owned issues the test
- * created.
+ * browser acceptance suite provisions the exact source rows it exercises. Each
+ * entry gets a deterministic ComicVine issue identity that is confirmed against
+ * the owned issue the test created; the canonical adoption engine then resolves
+ * it exactly like an ingested source.
  *
  * @param seed - Source list id/name and the entries it should contain.
  */
@@ -34,12 +36,31 @@ export function seedCblSource(seed: CblSourceSeed): void {
   if (!databaseUrl) {
     throw new Error('RUST_ROLL_DATABASE_URL or DATABASE_URL is required to seed CBL sources')
   }
-  const entries = seed.entries
-    .map(
-      (entry, position) =>
-        `(${seed.id}, ${position}, ${quote(entry.seriesName)}, ${quote(entry.issueNumber)}, NOW())`,
-    )
-    .join(', ')
+  const statements = seed.entries.map((entry, position) => {
+    const externalId = `e2e-${seed.id}-${position}`
+    return `
+      INSERT INTO external_identities
+        (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+      VALUES ('comicvine', 'issue', ${quote(externalId)}, '{}'::json, NOW(), NOW())
+      ON CONFLICT (provider, entity_type, external_id) DO UPDATE SET updated_at = NOW();
+      INSERT INTO issue_external_identity_mappings
+        (issue_id, external_identity_id, status, evidence_source, confidence,
+         created_at, updated_at, evidence_json)
+      SELECT ${entry.issueId}, id, 'confirmed', 'e2e-fixture', 1.0, NOW(), NOW(), '{}'::json
+      FROM external_identities
+      WHERE provider = 'comicvine' AND entity_type = 'issue'
+        AND external_id = ${quote(externalId)}
+      ON CONFLICT (issue_id, external_identity_id) DO UPDATE
+        SET status = 'confirmed', updated_at = NOW();
+      INSERT INTO cbl_source_entries
+        (list_id, position, series_name, issue_number, external_issue_identity_id, created_at)
+      SELECT ${seed.id}, ${position}, ${quote(entry.seriesName)}, ${quote(entry.issueNumber)},
+             id, NOW()
+      FROM external_identities
+      WHERE provider = 'comicvine' AND entity_type = 'issue'
+        AND external_id = ${quote(externalId)};
+    `
+  }).join('\n')
   const sql = `
     INSERT INTO cbl_sources (repository, revision_sha, synced_at, created_at, updated_at)
     VALUES ('shared/cbls', 'fixture-revision', NOW(), NOW(), NOW())
@@ -59,8 +80,7 @@ export function seedCblSource(seed: CblSourceSeed): void {
           active = TRUE,
           updated_at = NOW();
     DELETE FROM cbl_source_entries WHERE list_id = ${seed.id};
-    INSERT INTO cbl_source_entries (list_id, position, series_name, issue_number, created_at)
-    VALUES ${entries};
+    ${statements}
   `
   execFileSync('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-c', sql], { stdio: 'pipe' })
 }

@@ -174,10 +174,16 @@ export async function prepareCblSource(
   seedCblSource({
     id: source.id,
     name: source.name,
-    entries: entries.map((entry) => ({
-      seriesName: entry.series_name,
-      issueNumber: entry.issue_number,
-    })),
+    entries: entries.map((entry) => {
+      if (entry.resolved_issue_id === null) {
+        throw new Error(`CBL source entry ${entry.series_name} has no resolved owned issue`)
+      }
+      return {
+        seriesName: entry.series_name,
+        issueNumber: entry.issue_number,
+        issueId: entry.resolved_issue_id,
+      }
+    }),
   })
   await page.route('**/api/v2/cblSources*', (route) =>
     route.fulfill({

@@ -78,11 +78,6 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Replace Review Source/ }).click()
 
-    page.on('response', async (response) => {
-      if (response.url().includes('/replacements')) {
-        console.log('REPLACEMENT RESPONSE', response.status(), await response.text())
-      }
-    })
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
     await expect(review.getByTestId(`before-${firstIssueId}`)).toContainText(`${firstIssueId}`)
@@ -190,7 +185,7 @@ test.describe('CBL replacement review', () => {
   })
 
   test('cancel and stale confirmation leave the owned list untouched', async ({
-    authenticatedPage,
+    authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -363,7 +358,7 @@ test.describe('CBL replacement review', () => {
   })
 
   test('stale source revision is rejected and a retried commit is idempotent', async ({
-    authenticatedPage,
+    authenticatedPage, allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
     const suffix = Date.now()
@@ -431,6 +426,11 @@ test.describe('CBL replacement review', () => {
 
     // Manual extras are preserved by default; opt out explicitly for this commit.
     await dropSavedEntryAndConfirm(page, manualIssueId)
+    // The stale-source rejection intentionally originates from a 409 response.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     await page.getByTestId('confirm-replace').click()
     await expect(builder.getByRole('alert')).toContainText(/stale|changed/i)
     expect((await getReadingList(page, listId)).entries.map((entry) => entry.issue_id)).toEqual([
