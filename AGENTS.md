@@ -9,7 +9,7 @@ calls that no check can make.
 - **High ownership.** If you find a bug, fix it. Never label a failure "pre-existing" and move on. Add a regression test.
 - **Never skip, disable, or weaken tests.** Fix the test or the code. Never bypass hooks (`--no-verify`) or suppress lints.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
-- **Do not create GitHub issues, sub-issues, or split work into new tickets** without an explicit interactive owner instruction. Record out-of-scope discoveries in the existing issue/PR handoff. A failing `main` check is not a new issue.
+- **Do not create GitHub issues/sub-issues or split work into new tickets** without an explicit owner instruction. Record out-of-scope discoveries in the existing issue/PR handoff. A failing `main` check is not a new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
 - Open PRs ready for review; draft only when the user asks.
 
@@ -21,22 +21,19 @@ calls that no check can make.
 | Factory / autonomous delivery | [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md), [docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md), `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
 | Frontend visual change | `docs/FRONTEND_VISUAL_GRAMMAR.md` (mandatory) |
 | Rust review rules | `.greptile/config.json` |
-| Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
+| Local factory session | Load `local-factory-session` before first commit, then `local-factory-next-task` / `github-issue-kanban` |
 
-Factory code, tests and skills live in Rotisserie. This repo keeps only `.rotisserie/config.toml`, installed workflows and `.github/` state; never add factory scripts here. Local sessions get them from Rotisserie's overlay.
+Factory code/tests/skills live in Rotisserie. This repo keeps only `.rotisserie/config.toml`, installed workflows and `.github/` state; never add factory scripts here. Local sessions use Rotisserie's overlay.
 
 ## Verify before push
 
-`python3 scripts/agent_check.py` selects and runs the gates for the files you
-changed. Add `--dry-run` to see the commands, `--staged` for the index.
+`python3 scripts/agent_check.py` selects and runs gates for changed files. Add `--dry-run` to see commands, `--staged` for the index.
 
 - Python: `ruff check .` and `ty check --error-on-warning` with **no path arguments**, then `bash scripts/lint.sh`.
 - Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
 - Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
 - Tests: run only the files or cases covering the change. Do not run bare `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
-- Re-run after every later edit; a green run is stale as soon as sources change.
-
-Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
+- Re-run after every later edit; a green run is stale as soon as sources change. Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
 
 ## Code contracts
 
@@ -63,8 +60,7 @@ Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`, `docs/api/rout
 
 ## Backend judgment rules
 
-Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
-`native/roll-service`. Do not recreate `app/`, `comic_pile/` or `alembic/`.
+Native Rust only: axum + `tokio-postgres`/`deadpool-postgres` in `native/roll-service`. Do not recreate `app/`, `comic_pile/` or `alembic/`.
 
 - Handlers validate, authorize and delegate; domain modules own rules and transactions; SQL stays behind shared helpers in `native/roll-service/src/db.rs`.
 - Read PostgreSQL `int4` as `i32` (or `::bigint` in SQL); never `row.get::<i64>` on an `int4` column.
@@ -75,7 +71,7 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 - New or changed writers need a concurrent DB test against sibling writers.
 - Durable reading history is `ReadingSession`, never `Session`; see [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
-Do not require per-route SQL budgets or `pg_stat_statements` proof (canceled). Profile a demonstrated slow query and add a focused test.
+No per-route SQL budgets or `pg_stat_statements` proof (canceled). Profile a demonstrated slow query and add a focused test.
 
 ## Frontend judgment rules
 
@@ -94,9 +90,9 @@ cd frontend && pnpm exec vitest run <file>
 cd frontend && pnpm exec playwright test <spec> --project=chromium
 ```
 
-Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium is required; Firefox/WebKit are optional. Regression lane: `e2e-chromium-regression` skill and `docs/e2e-behavior-inventory.yaml`.
+Build frontend before Playwright (`pnpm --dir frontend run build`). Chromium required; Firefox/WebKit optional. Regression: `e2e-chromium-regression` + `docs/e2e-behavior-inventory.yaml`.
 
-DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at production or a shared database. Migrations are append-only under `native/migrate/migrations/`.
+DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at production/shared DB. Migrations are append-only under `native/migrate/migrations/`.
 
 ## Git and factory
 
