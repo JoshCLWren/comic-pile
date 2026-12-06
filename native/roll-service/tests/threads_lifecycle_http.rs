@@ -28,7 +28,6 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-
 struct Ctx {
     state: Arc<AppState>,
     token: String,
