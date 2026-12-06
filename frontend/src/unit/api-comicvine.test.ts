@@ -8,7 +8,12 @@ vi.mock('../services/api', () => ({
   default: { post, get, put: vi.fn(), patch: vi.fn(), delete: vi.fn(), head: vi.fn() },
 }))
 
-import { COMICVINE_ROSTER_TIMEOUT_MS, SERIES_IMPORT_TIMEOUT_MS, comicVineApi } from '../services/api-comicvine'
+import {
+  COMICVINE_RELATED_TIMEOUT_MS,
+  COMICVINE_ROSTER_TIMEOUT_MS,
+  SERIES_IMPORT_TIMEOUT_MS,
+  comicVineApi,
+} from '../services/api-comicvine'
 
 describe('comicVineApi series import (#3445)', () => {
   beforeEach(() => {
@@ -75,5 +80,28 @@ describe('comicVineApi native v2 provider reads (#4835)', () => {
       timeout: COMICVINE_ROSTER_TIMEOUT_MS,
     })
     expect(COMICVINE_ROSTER_TIMEOUT_MS).toBeGreaterThan(50_000)
+  })
+})
+
+describe('comicVineApi related discovery (#6194)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    get.mockResolvedValue(null)
+  })
+
+  it('gives the related-issue projection its own budget above the shared 10s default', async () => {
+    await comicVineApi.getIssueIntelligence(42, true)
+
+    expect(get).toHaveBeenCalledWith('/v2/issues/42/comicvine', {
+      params: { include_related: true },
+      timeout: COMICVINE_RELATED_TIMEOUT_MS,
+    })
+    expect(COMICVINE_RELATED_TIMEOUT_MS).toBeGreaterThan(10_000)
+  })
+
+  it('keeps the ordinary intelligence read on the shared default budget', async () => {
+    await comicVineApi.getIssueIntelligence(42)
+
+    expect(get).toHaveBeenCalledWith('/v2/issues/42/comicvine')
   })
 })
