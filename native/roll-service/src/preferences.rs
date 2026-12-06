@@ -86,6 +86,31 @@ pub(crate) fn get_user_preferences_documentation() {}
 #[allow(dead_code)]
 pub(crate) fn patch_user_preferences_documentation() {}
 
+/// OpenAPI document for the native preferences surface.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(get_user_preferences_documentation, patch_user_preferences_documentation),
+    components(schemas(UserPreferencesResponse, UserPreferencesPatchRequest)),
+    modifiers(&PreferencesSecurityAddon)
+)]
+pub struct PreferencesApi;
+
+struct PreferencesSecurityAddon;
+impl utoipa::Modify for PreferencesSecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "HTTPBearer",
+                utoipa::openapi::security::SecurityScheme::Http(
+                    utoipa::openapi::security::Http::new(
+                        utoipa::openapi::security::HttpAuthScheme::Bearer,
+                    ),
+                ),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
