@@ -25,6 +25,8 @@ vi.mock('../services/api-cbl-sources', () => ({
 }))
 
 const dialogProps = vi.hoisted(() => ({
+  // SAFETY: vi.hoisted initializes this mutable slot before module mocks run;
+  // null is the intentional empty state until the dialog renders.
   current: null as null | {
     isOpen: boolean
     seriesName: string | null
