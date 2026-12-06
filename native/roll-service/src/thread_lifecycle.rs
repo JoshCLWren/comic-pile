@@ -338,27 +338,9 @@ async fn canonical_eligibility_inputs(
     option_inputs::load_option_inputs_contained(state, user).await
 }
 
-/// Default stale horizon shared by the retained v1 read and the v2
-/// `collection=stale` filtered read.
-pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
-/// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
-pub(crate) const MAX_STALE_DAYS: i64 = 3650;
-
-/// Validate and narrow a stale horizon for both stale read surfaces.
-///
-/// Bounding before the `int4` conversion keeps a hostile `days` value from
-/// wrapping into a zero or negative interval. The v1 read and the v2
-/// `collection=stale` collection must agree on this contract.
-pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
-    if !(1..=MAX_STALE_DAYS).contains(&days) {
-        return Err(ApiError::Unprocessable(format!(
-            "days must be between 1 and {MAX_STALE_DAYS}"
-        )));
-    }
-    i32::try_from(days).map_err(|_| {
-        ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
-    })
-}
+/// Stale-horizon contract shared with the v2 filtered read; re-exported here
+/// so `thread_lifecycle` remains the public path for its callers.
+pub(crate) use crate::stale_horizon::*;
 
 /// Threads the canonical evaluator does not hold behind an authentic blocker.
 ///
@@ -1781,7 +1763,7 @@ pub async fn list_stale_threads(
     check.finish(Value::Null)?;
     // Both stale reads share one bounded-horizon contract; this also prevents
     // the v1 read from narrowing an out-of-range `days` into a wrapped `int4`.
-    let days = validate_stale_days(days.unwrap_or(DEFAULT_STALE_DAYS))?;
+    let days = stale_days_from_query(days)?;
     let page_size = page_size.unwrap_or(200);
     let user_id = user.id();
     // The evaluated snapshot is always authoritative (#5525 A16/A17): stored
