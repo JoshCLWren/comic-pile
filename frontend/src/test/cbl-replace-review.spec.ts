@@ -1,41 +1,12 @@
 import { test, expect } from './fixtures'
-import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import type { Page } from '@playwright/test'
-import { createThread, getAuthToken } from './helpers'
+import type {
+  ReadingListPredecessorChange,
+  ReplacementCommitPayload,
+} from '../services/api-custom-cbl'
+import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 const catalogPage = (items: unknown[]) => ({ items, total: items.length, catalog_total: items.length })
-
-async function getCsrf(page: Page, token: string | null): Promise<string> {
-  const response = await page.request.get('/api/v2/auth/csrf', {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  expect(response.ok()).toBeTruthy()
-  // SAFETY: the test reads only csrf_token from the response body
-  const data = await response.json() as { csrf_token?: string }
-  expect(data.csrf_token).toBeDefined()
-  return data.csrf_token!
-}
-
-async function authHeaders(page: Page) {
-  const token = await getAuthToken(page)
-  expect(token).toBeTruthy()
-  const csrf = await getCsrf(page, token)
-  return {
-    'Content-Type': 'application/json',
-    'X-CSRF-Token': csrf,
-    Authorization: `Bearer ${token}`,
-  }
-}
-
-async function getFirstIssueId(page: Page, threadId: number): Promise<number> {
-  const headers = await authHeaders(page)
-  const response = await page.request.get(`/api/v2/threads/${threadId}/issues`, { headers })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  // SAFETY: the test reads only the response fields listed in this type
-  const data = await response.json() as { issues: Array<{ id: number }> }
-  expect(data.issues.length).toBeGreaterThan(0)
-  return data.issues[0].id
-}
 
 async function createReadingPlan(page: Page, name: string): Promise<number> {
   await page.goto('/continuity-plans', { waitUntil: 'domcontentloaded' })
@@ -117,20 +88,7 @@ async function isThreadBlocked(page: Page, threadId: number): Promise<boolean> {
   return payload.is_blocked
 }
 
-type PreviewBodyEntry = {
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  adoption_class: string
-  adoption_decision: string
-  adopted: boolean
-  resolved_issue_id: number | null
-  resolution_status: string
-}
-
-function previewBody(sourceListId: number, entries: PreviewBodyEntry[]) {
+function previewBody(sourceListId: number, entries: PreviewEntry[]) {
   return {
     source: {
       source_list_id: sourceListId,
