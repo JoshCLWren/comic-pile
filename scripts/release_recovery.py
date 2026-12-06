@@ -16,6 +16,9 @@ This module provides the bounded, event-driven recovery path:
 ``ground-candidate``
     Record a complete test-only merged diff as an internal outcome, so
     developer-only work neither reaches readers nor blocks recovery forever.
+``verify-coverage``
+    Confirm ledger coverage for every qualifying deployed source in a bounded
+    window, recording the exact merge SHA, deployed revision, and ledger id.
 
 Discovery is read-only, bounded (no schedule and no unbounded historical
 rescan), and idempotent: the trusted publisher remains the only ledger writer
@@ -46,7 +49,15 @@ NATIVE_BUILD_PACKAGE = "comicpile-vercel-native"
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 DEFAULT_LOOKBACK_HOURS = 72
 MAX_LOOKBACK_HOURS = 168
+# An explicit anchor keeps an older release gap (for example the 2026-11-25
+# 20:20 UTC entry) reachable after it ages past the relative 168h window. The
+# anchor is still bounded so recovery can never become an unbounded rescan.
+MAX_ANCHOR_AGE_HOURS = 720
 MAX_DISCOVERY_PAGES = 3
+# An anchored window reaches further back and therefore needs a wider, still
+# fixed page bound. 30 pages of 100 PRs covers the bounded 30-day horizon at
+# this repository's observed merge volume.
+MAX_ANCHOR_DISCOVERY_PAGES = 30
 DISCOVERY_PAGE_SIZE = 100
 MAX_CANDIDATE_BYTES = 32768
 TEST_DIRECTORY_SEGMENTS = {"test", "tests", "tests_e2e", "__tests__"}
@@ -60,6 +71,9 @@ FetchJson = Callable[[str], object]
 AncestorCheck = Callable[[str, str], bool]
 LedgerLookup = Callable[
     [str, list[int], list[str]], list[tuple[int | None, str | None]]
+]
+CoverageLookup = Callable[
+    [str, list[int], list[str]], list[tuple[int | None, int | None, str | None]]
 ]
 
 
@@ -123,6 +137,41 @@ def _parse_timestamp(value: str) -> datetime:
     if parsed.tzinfo is None:
         raise RecoveryError("GitHub timestamp must include a timezone")
     return parsed.astimezone(UTC)
+
+
+def parse_anchor(value: str, *, now: datetime | None = None) -> datetime:
+    """Parse a bounded, timezone-aware recovery window anchor.
+
+    A relative lookback cannot reach an older, already-identified gap once it
+    ages past ``MAX_LOOKBACK_HOURS``. An explicit anchor removes that clock
+    dependency while the maximum age keeps discovery bounded.
+
+    Args:
+        value: ISO-8601 timestamp supplied by the operator.
+        now: Injectable current time for deterministic validation.
+
+    Returns:
+        The anchor normalized to UTC.
+
+    Raises:
+        RecoveryError: The anchor is malformed, naive, in the future, or older
+            than the bounded recovery horizon.
+    """
+    try:
+        anchor = _parse_timestamp(value)
+    except RecoveryError as exc:
+        raise RecoveryError("recovery anchor must be an ISO-8601 timestamp") from exc
+    reference = datetime.now(UTC) if now is None else now
+    if reference.tzinfo is None:
+        raise RecoveryError("recovery anchor clock must include a timezone")
+    reference = reference.astimezone(UTC)
+    if anchor > reference:
+        raise RecoveryError("recovery anchor must not be in the future")
+    if reference - anchor > timedelta(hours=MAX_ANCHOR_AGE_HOURS):
+        raise RecoveryError(
+            f"recovery anchor must be within {MAX_ANCHOR_AGE_HOURS} hours"
+        )
+    return anchor
 
 
 def _read_json(request: urllib.request.Request, source: str) -> object:
@@ -281,13 +330,17 @@ def _discover(
     *,
     since_hours: int,
     request_json: FetchJson = _github_request,
+    since: datetime | None = None,
 ) -> list[Source]:
     """List merged main pull requests inside a bounded recent window.
 
     Args:
         repository: ``owner/name`` repository identifier.
-        since_hours: Lookback in hours, bounded to 1..168.
+        since_hours: Lookback in hours, bounded to 1..168. Used only when an
+            explicit ``since`` anchor is not supplied.
         request_json: Injectable JSON loader.
+        since: Explicit bounded window anchor. When present, it replaces the
+            relative lookback cutoff so an older gap stays reachable.
 
     Returns:
         Merged sources ordered oldest first.
@@ -299,27 +352,35 @@ def _discover(
         raise RecoveryError(
             f"recovery lookback must be between 1 and {MAX_LOOKBACK_HOURS} hours"
         )
-    cutoff = datetime.now(UTC) - timedelta(hours=since_hours)
+    if since is not None and since.tzinfo is None:
+        raise RecoveryError("recovery anchor must include a timezone")
+    cutoff = since if since is not None else datetime.now(UTC) - timedelta(hours=since_hours)
     owner, name = _repository_parts(repository)
     merged: dict[int, Source] = {}
-    for page in range(1, MAX_DISCOVERY_PAGES + 1):
-        query = urllib.parse.urlencode(
-            {
-                "state": "closed",
-                "base": "main",
-                "sort": "updated",
-                "direction": "desc",
-                "per_page": DISCOVERY_PAGE_SIZE,
-                "page": page,
-            }
-        )
+    page_limit = (
+        MAX_ANCHOR_DISCOVERY_PAGES if since is not None else MAX_DISCOVERY_PAGES
+    )
+    for page in range(1, page_limit + 1):
+        params = {
+            "state": "closed",
+            "base": "main",
+            "sort": "updated",
+            "direction": "desc",
+            "per_page": DISCOVERY_PAGE_SIZE,
+            "page": page,
+        }
+        if since is not None:
+            # Server-side updated_at filtering keeps the anchored window inside
+            # its age bound and avoids paging through unrelated older PRs.
+            params["since"] = since.isoformat()
+        query = urllib.parse.urlencode(params)
         result = request_json(f"{GITHUB_API_BASE}/repos/{owner}/{name}/pulls?{query}")
         if not isinstance(result, list):
             raise RecoveryError("GitHub pull discovery response must be a list")
         last_updated: datetime | None = None
         for item in result:
             source = _source_from_pull(item)
-            if source is not None and _parse_timestamp(source.merged_at) > cutoff:
+            if source is not None and _parse_timestamp(source.merged_at) >= cutoff:
                 merged[source.number] = source
             if isinstance(item, dict) and isinstance(item.get("updated_at"), str):
                 last_updated = _parse_timestamp(str(item["updated_at"]))
@@ -328,8 +389,9 @@ def _discover(
         ):
             break
     else:
+        boundary = "bounded anchor window" if since is not None else "bounded lookback"
         raise RecoveryError(
-            "merged-PR discovery exceeded its bounded lookback; no source selected"
+            f"merged-PR discovery exceeded its {boundary}; no source selected"
         )
     return sorted(
         merged.values(),
@@ -542,6 +604,7 @@ def select_sources(
     *,
     since_hours: int = DEFAULT_LOOKBACK_HOURS,
     pr_number: int | None = None,
+    since: datetime | None = None,
     request_json: FetchJson = _github_request,
     fetch_revision: Callable[[], str] = fetch_production_revision,
     is_ancestor: AncestorCheck = git_is_ancestor,
@@ -553,6 +616,7 @@ def select_sources(
         repository: ``owner/name`` repository identifier.
         since_hours: Bounded discovery lookback in hours.
         pr_number: Restrict selection to one exact merged PR when supplied.
+        since: Explicit bounded window anchor for an older, known gap.
         request_json: Injectable GitHub JSON loader.
         fetch_revision: Injectable production revision loader.
         is_ancestor: Injectable ancestry check.
@@ -563,11 +627,15 @@ def select_sources(
     """
     if pr_number is not None and pr_number < 1:
         raise RecoveryError("--pr must be positive")
+    if since is not None and since.tzinfo is None:
+        raise RecoveryError("recovery anchor must include a timezone")
     live_sha = fetch_revision()
     if pr_number is not None:
         candidates = [_fetch_one(repository, pr_number, request_json)]
     else:
-        candidates = _discover(repository, since_hours=since_hours, request_json=request_json)
+        candidates = _discover(
+            repository, since_hours=since_hours, since=since, request_json=request_json
+        )
     deployed = deployed_sources(candidates, live_sha, is_ancestor)
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
@@ -580,6 +648,7 @@ def select_sources(
     ]
     summary: JsonObject = {
         "deployed_revision": live_sha,
+        "anchor": since.isoformat() if since is not None else None,
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
         "missing_count": len(missing_sources),
@@ -599,6 +668,152 @@ def select_sources(
         }
     )
     return summary
+
+
+def _lookup_coverage_rows(
+    repository: str,
+    numbers: list[int],
+    shas: list[str],
+) -> list[tuple[int | None, int | None, str | None]]:
+    """Read ledger ids and source identities in a read-only transaction.
+
+    Args:
+        repository: ``owner/name`` repository identifier.
+        numbers: Candidate pull request numbers.
+        shas: Candidate merge commit SHAs.
+
+    Returns:
+        ``(ledger_id, source_pr_number, source_merge_sha)`` rows.
+
+    Raises:
+        RecoveryError: The DSN is missing or a row has invalid provenance.
+    """
+    dsn = os.getenv("RELEASE_NEON_DATABASE_URL", "").strip()
+    if not dsn:
+        raise RecoveryError("RELEASE_NEON_DATABASE_URL is required for ledger discovery")
+    psycopg = importlib.import_module("psycopg")
+    with psycopg.connect(
+        dsn,
+        connect_timeout=15,
+        options="-c default_transaction_read_only=on",
+    ) as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT id, source_pr_number, source_merge_sha
+            FROM releases
+            WHERE source_repository = %s
+              AND (
+                  source_pr_number = ANY(%s::integer[])
+                  OR source_merge_sha = ANY(%s::text[])
+              )
+            """,
+            (repository, numbers, shas),
+        )
+        raw_rows = cursor.fetchall()
+    rows: list[tuple[int | None, int | None, str | None]] = []
+    for row in raw_rows:
+        if len(row) != 3:
+            raise RecoveryError("release-ledger coverage lookup returned invalid rows")
+        row_id, number, sha = row
+        if (
+            row_id is not None
+            and (not isinstance(row_id, int) or isinstance(row_id, bool))
+        ) or (
+            number is not None and (not isinstance(number, int) or isinstance(number, bool))
+        ) or (sha is not None and not isinstance(sha, str)):
+            raise RecoveryError("release-ledger coverage lookup returned invalid provenance")
+        rows.append((row_id, number, sha))
+    return rows
+
+
+def verify_coverage(
+    repository: str,
+    *,
+    since_hours: int = DEFAULT_LOOKBACK_HOURS,
+    since: datetime | None = None,
+    request_json: FetchJson = _github_request,
+    fetch_revision: Callable[[], str] = fetch_production_revision,
+    is_ancestor: AncestorCheck = git_is_ancestor,
+    lookup: CoverageLookup = _lookup_coverage_rows,
+) -> JsonObject:
+    """Confirm ledger coverage for every qualifying deployed source.
+
+    The report records the exact merge SHA against the deployed revision and
+    the ledger id for each covered entry, so a recovery run can prove which
+    qualifying pull requests already have rows and which are still missing.
+
+    Args:
+        repository: ``owner/name`` repository identifier.
+        since_hours: Bounded discovery lookback used without an explicit anchor.
+        since: Explicit bounded window anchor.
+        request_json: Injectable GitHub JSON loader.
+        fetch_revision: Injectable production revision loader.
+        is_ancestor: Injectable ancestry check.
+        lookup: Injectable ledger coverage lookup.
+
+    Returns:
+        A coverage summary with deployed revision, exact source identities,
+        ledger ids, and the still-missing list.
+
+    Raises:
+        RecoveryError: Ledger provenance conflicts or a bounded window failure.
+    """
+    if since is not None and since.tzinfo is None:
+        raise RecoveryError("recovery anchor must include a timezone")
+    live_sha = fetch_revision()
+    candidates = _discover(
+        repository, since_hours=since_hours, since=since, request_json=request_json
+    )
+    deployed = deployed_sources(candidates, live_sha, is_ancestor)
+    numbers = [source.number for source in deployed]
+    shas = [source.merge_commit_sha for source in deployed]
+    rows = lookup(repository, numbers, shas)
+
+    by_number: dict[int, list[tuple[int | None, int | None, str | None]]] = {}
+    by_sha: dict[str, list[tuple[int | None, int | None, str | None]]] = {}
+    for row in rows:
+        _, number, sha = row
+        if number is not None:
+            by_number.setdefault(number, []).append(row)
+        if sha is not None:
+            by_sha.setdefault(sha, []).append(row)
+
+    covered: list[JsonObject] = []
+    missing: list[JsonObject] = []
+    for source in deployed:
+        related = list(
+            dict.fromkeys(
+                by_number.get(source.number, []) + by_sha.get(source.merge_commit_sha, [])
+            )
+        )
+        exact = [
+            row
+            for row in related
+            if row[1] == source.number and row[2] == source.merge_commit_sha
+        ]
+        if related and (len(exact) != 1 or len(related) != 1 or exact[0][0] is None):
+            raise RecoveryError(
+                f"release-ledger provenance conflict for PR #{source.number}"
+            )
+        entry: JsonObject = {
+            "pr_number": source.number,
+            "merge_sha": source.merge_commit_sha,
+        }
+        if exact:
+            covered.append({**entry, "ledger_id": exact[0][0]})
+        else:
+            missing.append(entry)
+
+    return {
+        "deployed_revision": live_sha,
+        "anchor": since.isoformat() if since is not None else None,
+        "candidates": len(candidates),
+        "deployed_candidates": len(deployed),
+        "covered_count": len(covered),
+        "covered_sources": covered,
+        "missing_count": len(missing),
+        "missing_sources": missing,
+    }
 
 
 def is_test_file(filename: str) -> bool:
@@ -727,7 +942,7 @@ def _write_outputs(outputs: JsonObject) -> None:
     rendered = {
         key: json.dumps(value, separators=(",", ":"))
         if isinstance(value, (bool, list))
-        else str(value)
+        else ("" if value is None else str(value))
         for key, value in outputs.items()
     }
     destination = os.getenv("GITHUB_OUTPUT", "").strip()
@@ -736,6 +951,40 @@ def _write_outputs(outputs: JsonObject) -> None:
             for key, value in rendered.items():
                 output.write(f"{key}={value}\n")
     print(json.dumps(rendered, sort_keys=True))
+
+
+def _write_coverage_markdown(summary: JsonObject, path: Path) -> None:
+    """Write a bounded coverage report for the workflow step summary.
+
+    Args:
+        summary: Coverage summary from :func:`verify_coverage`.
+        path: Destination markdown file.
+    """
+    lines = [
+        "## Release ledger coverage",
+        "",
+        f"- Deployed revision: `{summary['deployed_revision']}`",
+        f"- Window anchor: {summary['anchor'] or 'relative lookback'}",
+        f"- Qualifying deployed sources: {summary['deployed_candidates']}",
+        f"- Ledger rows confirmed: {summary['covered_count']}",
+        f"- Still missing: {summary['missing_count']}",
+    ]
+    covered = summary["covered_sources"]
+    missing = summary["missing_sources"]
+    if not isinstance(covered, list) or not isinstance(missing, list):
+        raise RecoveryError("coverage summary lacks source lists")
+    for item in covered:
+        if isinstance(item, dict):
+            lines.append(
+                f"- PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`, "
+                f"ledger id {item['ledger_id']}"
+            )
+    for item in missing:
+        if isinstance(item, dict):
+            lines.append(
+                f"- Missing PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`"
+            )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _load_candidate(path: Path) -> JsonObject:
@@ -768,7 +1017,17 @@ def _parser() -> argparse.ArgumentParser:
     select_parser.add_argument(
         "--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS
     )
+    select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
+
+    coverage_parser = subparsers.add_parser("verify-coverage")
+    coverage_parser.add_argument("--repository", required=True)
+    coverage_parser.add_argument(
+        "--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS
+    )
+    coverage_parser.add_argument("--since")
+    coverage_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
+    coverage_parser.add_argument("--summary-markdown", type=Path)
 
     verify_parser = subparsers.add_parser("verify-deployed")
     verify_parser.add_argument("--repository")
@@ -787,13 +1046,33 @@ def main() -> int:
     """Run one bounded release recovery operation."""
     args = _parser().parse_args()
     try:
-        if args.command == "select":
-            summary = select_sources(
-                args.repository,
-                since_hours=args.lookback_hours,
-                pr_number=args.pr,
-                fetch_revision=lambda: fetch_production_revision(args.health_url),
+        if args.command in ("select", "verify-coverage"):
+            anchor = (
+                parse_anchor(args.since)
+                if getattr(args, "since", None)
+                else None
             )
+            def revision() -> str:
+                """Read the live production revision for this bounded run."""
+                return fetch_production_revision(args.health_url)
+
+            if args.command == "select":
+                summary = select_sources(
+                    args.repository,
+                    since_hours=args.lookback_hours,
+                    pr_number=args.pr,
+                    since=anchor,
+                    fetch_revision=revision,
+                )
+            else:
+                summary = verify_coverage(
+                    args.repository,
+                    since_hours=args.lookback_hours,
+                    since=anchor,
+                    fetch_revision=revision,
+                )
+                if args.summary_markdown is not None:
+                    _write_coverage_markdown(summary, args.summary_markdown)
             _write_outputs(summary)
             return 0
 
