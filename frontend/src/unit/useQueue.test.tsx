@@ -646,6 +646,7 @@ describe('useQueueThreads route refetch', () => {
     )
 
     await waitFor(() => expect(listThreads).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(result.current.queue.isPending).toBe(false))
     act(() => result.current.navigate('/queue'))
     act(() => result.current.navigate('/queue?page=2'))
     await waitFor(() => expect(listThreads).toHaveBeenCalledTimes(2))
