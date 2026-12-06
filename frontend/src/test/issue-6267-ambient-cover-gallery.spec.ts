@@ -7,7 +7,7 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 
-const SHOWCASE_PATH = '/api/v2/creator-showcase'
+const SHOWCASE_PATH = '/api/v2/creatorShowcase'
 
 const fixture = {
   scenes: [
