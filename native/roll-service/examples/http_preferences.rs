@@ -1,5 +1,4 @@
-//! Disposable-schema HTTP regression runner for the native preferences (v2)
-//! and same-path Taste Bank signal operations (v1, #4834).
+//! Disposable-schema HTTP regression runner for the native preferences (v2).
 //!
 //! Environment:
 //! * `RUST_ROLL_TEST_TOKEN` — bearer token to present (omit for an
@@ -13,7 +12,7 @@ use axum::{
 };
 use comicpile_roll_service::{
     config::Config,
-    preferences::{PREFERENCES_STATEMENTS_ISSUED, TASTE_STATEMENTS_ISSUED},
+    preferences::PREFERENCES_STATEMENTS_ISSUED,
     router, AppState,
 };
 use std::sync::{atomic::Ordering, Arc};
