@@ -3,9 +3,11 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+mod issue_label;
 mod volume_identity;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use issue_label::{label_key, labels_match, is_ambiguous_issue, is_special_issue};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
@@ -1014,71 +1016,6 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
     })
 }
 
-// Mirror Python catalog.py's stable preview classification and dedupe rules.
-fn normalize_issue_number(value: &str) -> String {
-    let stripped = value.trim().strip_suffix('.').unwrap_or(value.trim());
-    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
-        return stripped.to_string();
-    }
-    let groups: Vec<&str> = stripped.split(',').collect();
-    if groups.len() > 1
-        && (1..=3).contains(&groups[0].len())
-        && groups[0].bytes().all(|b| b.is_ascii_digit())
-        && groups[1..]
-            .iter()
-            .all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return groups.join("");
-    }
-    String::new()
-}
-
-fn is_special_issue(issue_number: &str) -> bool {
-    let stripped = issue_number.trim().to_lowercase();
-    if stripped.is_empty() {
-        return true;
-    }
-    if stripped.chars().all(|c| matches!(c, 'i' | 'v' | 'x')) {
-        return false;
-    }
-    let words = [
-        "annual",
-        "special",
-        "hc",
-        "tpb",
-        "gn",
-        "omnibus",
-        "deluxe",
-        "absolute",
-        "hardcover",
-        "trade paperback",
-        "graphic novel",
-    ];
-    let tokens: Vec<&str> = stripped
-        .split(|c: char| !c.is_alphabetic())
-        .filter(|x| !x.is_empty())
-        .collect();
-    if words.iter().any(|w| {
-        if w.contains(' ') {
-            stripped.contains(w)
-        } else {
-            tokens.contains(w)
-        }
-    }) {
-        return true;
-    }
-    if !stripped.bytes().any(|c| c.is_ascii_digit()) {
-        return true;
-    }
-    // Python treats a nonnumeric trailing decimal suffix as special.
-    stripped
-        .rsplit_once('.')
-        .is_some_and(|(_, tail)| !tail.is_empty() && !tail.bytes().any(|c| c.is_ascii_digit()))
-}
-
-fn is_ambiguous_issue(issue_number: &str) -> bool {
-    normalize_issue_number(issue_number).is_empty()
-}
 
 fn row_precedence_key(row: &Value) -> (u8, u8, u8, String, String) {
     let status = row
@@ -1134,7 +1071,7 @@ fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &s
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let key = normalize_issue_number(number);
+        let key = label_key(number);
         if !key.is_empty() {
             by_number.entry(key).or_default().push(entry);
         }
@@ -1154,7 +1091,7 @@ fn build_sibling_mapping_rows(siblings: &[Value], roster: &[Value], provider: &s
             result.push(issue.clone());
             continue;
         }
-        let key = normalize_issue_number(number);
+        let key = label_key(number);
         let matching = by_number.get(&key);
         let mut row = issue.clone();
         let state = match matching.map_or(0, Vec::len) {
@@ -1211,7 +1148,7 @@ fn classify_rows(
             .and_then(Value::as_str)
             .unwrap_or("");
         if !is_special_issue(number) && !is_ambiguous_issue(number) {
-            let normalized = normalize_issue_number(number);
+            let normalized = label_key(number);
             if !normalized.is_empty() {
                 *normalized_counts.entry(normalized).or_default() += 1;
             }
@@ -1227,8 +1164,8 @@ fn classify_rows(
         let status = row.get("current_mapping_status").and_then(Value::as_str);
         let conflicting = status == Some("confirmed")
             && row.get("provider").and_then(Value::as_str) != Some(provider);
-        let normalized = normalize_issue_number(number);
-        let origin_normalized = normalize_issue_number(origin_issue_number);
+        let normalized = label_key(number);
+        let origin_normalized = label_key(origin_issue_number);
         let classification = if is_special_issue(number) {
             "excluded_special"
         } else if conflicting {
@@ -1291,7 +1228,7 @@ fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
             .and_then(Value::as_str)
             .unwrap_or("");
         by_number
-            .entry(normalize_issue_number(number))
+            .entry(label_key(number))
             .or_default()
             .push(record);
     }
@@ -1308,7 +1245,7 @@ fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
+        let normalized = label_key(number);
         let Some(matches) = by_number.get(&normalized) else {
             continue;
         };
@@ -1551,7 +1488,7 @@ fn classify_queue_bootstrap_rows(
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
+        let normalized = label_key(number);
         if !normalized.is_empty() {
             by_number.entry(normalized).or_default().push(item);
         }
@@ -1565,7 +1502,7 @@ fn classify_queue_bootstrap_rows(
         if is_special_issue(number) || is_ambiguous_issue(number) {
             continue;
         }
-        let normalized = normalize_issue_number(number);
+        let normalized = label_key(number);
         if !normalized.is_empty() {
             *local_number_counts.entry(normalized).or_default() += 1;
         }
@@ -1590,7 +1527,7 @@ fn classify_queue_bootstrap_rows(
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let normalized = normalize_issue_number(number);
+        let normalized = label_key(number);
         let matches = by_number.get(&normalized);
         let match_count = matches.map_or(0, Vec::len);
         let mapping_status = row.get("current_mapping_status").and_then(Value::as_str);
