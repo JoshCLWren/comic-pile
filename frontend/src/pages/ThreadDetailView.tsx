@@ -41,7 +41,6 @@ import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import { CblComicFinder } from '../components/CblSourceFinder'
 import {
   getHeroCoverImageUrl,
-  getHeroFallbackIssueIds,
   getHeroIssueCardIds,
 } from './thread-detail/heroCover'
 import { CreatorInput } from '../pages/QueuePage/QueueModals'
@@ -212,8 +211,7 @@ export default function ThreadDetailView() {
     ? null
     : boundaryQuery.data?.threads[threadId]?.next?.issue.issue_id ?? null
   const visibleCardIds = issuesExpanded && !issuesError ? issues.map((issue) => issue.id) : []
-  const heroFallbackIssueIds = getHeroFallbackIssueIds({ issuesExpanded, noNextIssue, issuesError, issues })
-  const issueCardIds = getHeroIssueCardIds({ nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds })
+  const issueCardIds = getHeroIssueCardIds({ nextBoundaryIssueId, visibleCardIds, issuesExpanded, noNextIssue, issuesError, issues })
   const issueCardsQuery = useIssueCards(
     issueCardIds,
     // The Next issue line renders the series title from these cards, so
