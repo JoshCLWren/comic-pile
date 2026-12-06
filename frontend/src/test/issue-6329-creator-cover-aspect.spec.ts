@@ -277,10 +277,10 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
     const heights = covers.map((cover) => cover.frame.height)
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(0.5)
 
-    // Every other creator cover surface (rated, read-unrated, upcoming,
-    // highlighted) keeps the same frame contract.
+    // Every other creator cover surface keeps the same frame contract:
+    // 2 rated + 1 read-unrated + 1 upcoming + 1 highest + 1 lowest.
     const issueCovers = await measureCovers(page, 'comic-issue-cover')
-    expect(issueCovers.length).toBeGreaterThanOrEqual(4)
+    expect(issueCovers).toHaveLength(6)
     for (const cover of issueCovers) expectProportionalCover(cover)
 
     await expectNoHorizontalOverflow(page)
