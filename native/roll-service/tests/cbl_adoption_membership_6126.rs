@@ -223,17 +223,19 @@ async fn adoption_commit_rebuilds_reading_plan_issues_membership_6315() {
     let list_id: i32 = source_row.get(0);
     assert!(list_id > 0, "canonical reading list must be created");
 
-    let entries_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
+    let entry_issue_ids: Vec<i32> = conn
+        .query(
+            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position",
             &[&list_id],
         )
         .await
         .unwrap()
-        .get(0);
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
     assert!(
-        entries_count >= 1,
-        "expected custom_cbl_entries populated, got {entries_count}"
+        entry_issue_ids.contains(&9201),
+        "expected the adopted issue 9201 in custom_cbl_entries, got {entry_issue_ids:?}"
     );
 
     // 2) nodes_json has issue nodes (retained/merged)
@@ -247,17 +249,22 @@ async fn adoption_commit_rebuilds_reading_plan_issues_membership_6315() {
         .get(0);
     let nodes_json: Value = serde_json::from_str(&nodes_json_str).unwrap();
     let nodes_arr = nodes_json.as_array().expect("nodes_json should be array");
-    let issue_node_count = nodes_arr
+    let mut issue_node_ids: Vec<i32> = nodes_arr
         .iter()
         .filter(|n| n.get("node_type").and_then(|v| v.as_str()) == Some("issue"))
-        .count();
+        .filter_map(|n| n.get("ref_id").and_then(Value::as_i64))
+        .map(|id| id as i32)
+        .collect();
     assert!(
-        issue_node_count >= 1,
-        "expected >=1 issue nodes in nodes_json, got {issue_node_count}; nodes={nodes_json}"
+        issue_node_ids.contains(&9201),
+        "expected the adopted issue 9201 in nodes_json, got {issue_node_ids:?}; nodes={nodes_json}"
     );
+    issue_node_ids.sort_unstable();
+    issue_node_ids.dedup();
 
-    // 3) reading_plan_issues membership is populated for the adopted plan
-    let rpi_issue_ids: Vec<i32> = conn
+    // 3) reading_plan_issues membership is populated for the adopted plan and
+    // mirrors the authored issue nodes exactly (one row per issue).
+    let mut rpi_issue_ids: Vec<i32> = conn
         .query(
             "SELECT issue_id FROM reading_plan_issues WHERE plan_id = $1 ORDER BY display_position",
             &[&plan_id],
@@ -268,11 +275,12 @@ async fn adoption_commit_rebuilds_reading_plan_issues_membership_6315() {
         .map(|row| row.get(0))
         .collect();
     assert!(
-        !rpi_issue_ids.is_empty(),
-        "expected reading_plan_issues populated after CBL adoption commit"
-    );
-    assert!(
         rpi_issue_ids.contains(&9201),
         "expected membership for the adopted issue 9201, got {rpi_issue_ids:?}"
+    );
+    rpi_issue_ids.sort_unstable();
+    assert_eq!(
+        rpi_issue_ids, issue_node_ids,
+        "reading_plan_issues must mirror the issue nodes in nodes_json"
     );
 }
