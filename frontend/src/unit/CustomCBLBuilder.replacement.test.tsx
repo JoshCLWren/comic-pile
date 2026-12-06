@@ -74,8 +74,6 @@ import {
   globalSource,
   previewResponse,
   serverReplacementPreview,
-  waitingChange,
-  waitingConfirmationError,
 } from './fixtures/customCblReplacementSources'
 const undoResult = {
   target_list_id: 9,
@@ -94,6 +92,7 @@ const staleUndoError = {
 async function openReplacementReview(
   repeatSourceEntry = false,
   renderFn: () => unknown = renderBuilder,
+  locked = false,
 ) {
   cblMocks.discover.mockResolvedValue([globalSource])
   const rows = existingList.entries.map((entry) => ({
@@ -802,5 +801,48 @@ describe('CustomCBLBuilder replacement flows', () => {
         30001: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
       },
     }))
+  })
+  it('navigates to the exact list and keeps its Undo token across a remount', async () => {
+    const client = makeQueryClient()
+    const onListSelected = vi.fn()
+    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    const view = renderElement(client, <CustomCBLBuilder planId={18} onListSelected={onListSelected} />)
+    await openReplacementReview(false, () => {})
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    expect(onListSelected).toHaveBeenCalledWith(9)
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter><CustomCBLBuilder key={9} initialListId={9} lockListSelection /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
+    await waitFor(() =>
+      expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+        snapshot_id: commitResult.snapshot_id,
+        expected_updated_at: commitResult.updated_at,
+      })),
+    )
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+  it('never offers a replacement Undo token on a different list with the same name', async () => {
+    const client = makeQueryClient()
+    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    const view = renderElement(client, <CustomCBLBuilder planId={18} />)
+    await openReplacementReview(false, () => {})
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    mocks.get.mockResolvedValue({ ...existingList, id: 10 })
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter><CustomCBLBuilder key={10} initialListId={10} lockListSelection /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Starman #55')
+    expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
+    expect(mocks.replacementUndo).not.toHaveBeenCalled()
   })
 })
