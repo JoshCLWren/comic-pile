@@ -144,8 +144,12 @@ async function chooseCblSource(
   builder: ReturnType<typeof builderSection>,
   sourceName: string,
 ): Promise<ReplacementPreview> {
-  await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-  await page.getByLabel('Search global CBL sources').fill(sourceName)
+  const search = page.getByLabel('Search global CBL sources')
+  // A canceled or committed review closes the picker; reopen it first.
+  if (!(await search.isVisible())) {
+    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
+  }
+  await search.fill(sourceName)
   await page.getByRole('button', { name: 'Find CBLs' }).click()
   const previewResponse = page.waitForResponse(
     (response) =>
