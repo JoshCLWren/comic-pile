@@ -12,9 +12,14 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // the still-open #5707 (migrate/current-issue) migration. #5979
         // retired the blocking-info action after its v2 eligibility
         // replacements landed; no new caller may use these v1 custom methods.
+        // #5972: the v1 thread detail READ is retired (GET 404). PUT/DELETE
+        // remain retired tombstones; POST stays for the action dispatcher.
         .route(
             "/api/v1/threads/{thread_id}",
-            post(thread_ordering::post_thread_action),
+            get(|| async { ApiError::NotFound("Not Found".to_string()) })
+                .put(|| async { ApiError::NotFound("Not Found".to_string()) })
+                .delete(|| async { ApiError::NotFound("Not Found".to_string()) })
+                .post(thread_ordering::post_thread_action),
         )
         .route(
             "/api/v1/threads/{thread_id}/dependency-order-check",
