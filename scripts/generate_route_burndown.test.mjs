@@ -270,23 +270,19 @@ test('real custom CBL source retains native reading-list route ownership', () =>
   }
 });
 
-test('real taste and bug-report fragments cannot regress to Python ingress', () => {
-  const taste = liveFragment('taste-discoveries');
-  assert.equal(taste.operations.length, 4);
-  liveOperation(taste, 'GET', '/api/v1/taste/discoveries');
-  liveOperation(taste, 'POST', '/api/v1/taste/discoveries/{signal_id}/dismiss');
-  for (const [method, route] of [
-    ['GET', '/api/v2/users/me/tasteDiscoveries'],
-    ['POST', '/api/v2/users/me/tasteDiscoveries/{id}:dismiss'],
-  ]) {
-    const op = liveOperation(taste, method, route);
-    assert.equal(op.runtime, 'native-rust', route);
-    assert.equal(op.status, 'target', route);
-    assert.equal(op.owning_issue, 5717, route);
-  }
-  assert.ok(!taste.operations.some(op => op.method === 'OPTIONS'));
-  assert.equal(taste.defaults.runtime, 'native-rust');
-  for (const op of taste.operations) assert.equal(op.dest, '/api/native_api.rs', op.path);
+test('retired taste fragment stays deleted and bug-report fragment cannot regress to Python ingress', () => {
+  // #6284: the dead Roll taste surface is fully retired. The fragment family
+  // must stay deleted so no v1/v2 taste operation can be re-declared, and the
+  // preferences fragment must not reintroduce the retired taste aliases.
+  assert.ok(
+    !existsSync(path.join(repoRoot, 'docs/api/route-fragments', 'taste-discoveries.json')),
+    'retired taste-discoveries fragment must not be reintroduced',
+  );
+  const preferences = liveFragment('preferences');
+  assert.ok(
+    !preferences.operations.some(op => /taste/i.test(op.path)),
+    'preferences fragment must not declare a retired taste operation',
+  );
 
   const bugs = liveFragment('bug-reports');
   assert.deepEqual(

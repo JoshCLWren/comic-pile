@@ -65,7 +65,6 @@ mod session_history;
 mod session_list;
 mod story_arc_groups;
 mod tags;
-mod taste_discoveries;
 mod thread_issues;
 mod thread_lifecycle;
 mod thread_ordering;
@@ -134,7 +133,6 @@ pub(crate) fn mount_all(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> 
     let router = session_list::mount(router);
     let router = story_arc_groups::mount(router);
     let router = tags::mount(router);
-    let router = taste_discoveries::mount(router);
     let router = thread_issues::mount(router);
     let router = thread_lifecycle::mount(router);
     let router = thread_ordering::mount(router);
@@ -205,7 +203,6 @@ where
     let router = session_list::ingress(router, native_dispatch.clone());
     let router = story_arc_groups::ingress(router, native_dispatch.clone());
     let router = tags::ingress(router, native_dispatch.clone());
-    let router = taste_discoveries::ingress(router, native_dispatch.clone());
     let router = thread_issues::ingress(router, native_dispatch.clone());
     let router = thread_lifecycle::ingress(router, native_dispatch.clone());
     let router = thread_ordering::ingress(router, native_dispatch.clone());

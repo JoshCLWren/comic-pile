@@ -596,18 +596,6 @@
       "notes": "Stateless preview; no server-side projection mutation."
     },
     {
-      "prefix": "/api/v1/taste/discoveries",
-      "owner_issue": 5717,
-      "replacement": "GET /api/v2/users/me/tasteDiscoveries | POST /api/v2/users/me/tasteDiscoveries/{id}:dismiss",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/users/me/taste-signals",
-      "owner_issue": 5717,
-      "replacement": "PATCH /api/v2/users/me/tasteSignals/{signal_id}",
-      "rollout_status": "slice-open"
-    },
-    {
       "prefix": "/api/v1/bug-reports/",
       "owner_issue": 5718,
       "replacement": "POST /api/v2/bugReports",

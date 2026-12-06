@@ -40,7 +40,6 @@ const FAMILY_PREFIXES = [
   ['thread_', 'queue-and-threads', 'transactional-mutation'],
   ['queue', 'queue-and-threads', 'transactional-mutation'],
   ['creators_', 'creators-and-analytics', 'query'],
-  ['taste_discoveries', 'creators-and-analytics', 'query'],
   ['metrics', 'creators-and-analytics', 'query'],
   ['activity', 'creators-and-analytics', 'query'],
   ['tags', 'tags-and-preferences', 'transactional-mutation'],

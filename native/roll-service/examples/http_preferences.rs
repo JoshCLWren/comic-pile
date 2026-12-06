@@ -1,5 +1,4 @@
-//! Disposable-schema HTTP regression runner for the native preferences (v2)
-//! and same-path Taste Bank signal operations (v1, #4834).
+//! Disposable-schema HTTP regression runner for the native preferences (v2).
 //!
 //! Environment:
 //! * `RUST_ROLL_TEST_TOKEN` — bearer token to present (omit for an
@@ -12,9 +11,7 @@ use axum::{
     http::Request,
 };
 use comicpile_roll_service::{
-    config::Config,
-    preferences::{PREFERENCES_STATEMENTS_ISSUED, TASTE_STATEMENTS_ISSUED},
-    router, AppState,
+    config::Config, preferences::PREFERENCES_STATEMENTS_ISSUED, router, AppState,
 };
 use std::sync::{atomic::Ordering, Arc};
 use tower::ServiceExt;
@@ -29,7 +26,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
     let app = router(Arc::new(AppState::new(config)?));
     let preferences_before = PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed);
-    let taste_before = TASTE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
     let mut builder = Request::builder()
         .method(method.as_str())
         .uri(uri)
@@ -57,7 +53,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "status": status,
             "body": data,
             "preferences_statements": PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed) - preferences_before,
-            "taste_statements": TASTE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - taste_before,
             "payload_bytes": payload_bytes
         })
     );
