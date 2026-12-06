@@ -134,6 +134,16 @@ export interface SavedOverlapDecision {
   waiting_volume_id: string
 }
 
+/** Durable reading-session ids, i.e. the reader's recorded read history. */
+export async function getReadingSessionIds(page: Page): Promise<number[]> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get('/api/v2/readingSessions', { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only the reading-session ids from the response
+  const body = (await response.json()) as { reading_sessions?: Array<{ id: number }> }
+  return (body.reading_sessions ?? []).map((session) => session.id)
+}
+
 /** Read the overlap choices saved on one owned Reading List. */
 export async function getOverlapDecisions(
   page: Page,
