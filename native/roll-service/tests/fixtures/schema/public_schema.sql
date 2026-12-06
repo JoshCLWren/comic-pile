@@ -1443,7 +1443,7 @@ ALTER TABLE ONLY public.global_cbl_definition_entries
 --
 
 ALTER TABLE ONLY public.global_cbl_definition_entries
-    ADD CONSTRAINT global_cbl_definition_entries_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT global_cbl_definition_entries_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
 
 --
 -- Name: global_cbl_definition_source_links global_cbl_definition_source_links_cbl_source_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
