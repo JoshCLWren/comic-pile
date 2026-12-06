@@ -217,9 +217,13 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
     .await;
     rate(&conn, user_id, c, c_issue, 2.5).await;
 
-    // An unrated issue outside the creator charts supplies the mixed fallback.
+    // An unread, unrated issue outside the creator charts still supplies art
+    // for the unranked mixed fallback.
     let d = thread(&conn, user_id, "Series D").await;
     let d_issue = issue(&conn, d, "1", 0).await;
+    conn.execute("UPDATE issues SET status = 'unread' WHERE id = $1", &[&d_issue])
+        .await
+        .unwrap();
     identify(
         &conn,
         d_issue,

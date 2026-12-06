@@ -115,6 +115,15 @@ struct CreatorCandidate {
     issues: Vec<IssueCandidate>,
 }
 
+/// Highest personal rating first; canonical issue id is the deterministic tie breaker.
+fn rank_issues(issues: &mut [IssueCandidate]) {
+    issues.sort_by(|a, b| {
+        b.rating
+            .total_cmp(&a.rating)
+            .then(a.identity.id.cmp(&b.identity.id))
+    });
+}
+
 /// One set-based cover read for the small, already-deduplicated issue set.
 async fn resolve_covers(
     state: &AppState,
@@ -288,12 +297,7 @@ pub async fn creator_showcase(
                 })
             })
             .collect();
-        // Highest rated first; issue id is the deterministic tie breaker.
-        issues.sort_by(|a, b| {
-            b.rating
-                .total_cmp(&a.rating)
-                .then(a.identity.id.cmp(&b.identity.id))
-        });
+        rank_issues(&mut issues);
         issues.truncate(COVERS_PER_SCENE);
         candidates.push(CreatorCandidate {
             key,
@@ -434,6 +438,27 @@ mod tests {
             .iter()
             .all(|scene| scene.kind == ShowcaseSceneKind::Creator));
         assert!(scenes.iter().all(|scene| scene.issues[0].rating.is_some()));
+    }
+
+    #[test]
+    fn ranked_issues_break_ties_by_issue_id() {
+        let mut issues = vec![
+            IssueCandidate {
+                identity: identity(9),
+                rating: 4.0,
+            },
+            IssueCandidate {
+                identity: identity(3),
+                rating: 5.0,
+            },
+            IssueCandidate {
+                identity: identity(7),
+                rating: 4.0,
+            },
+        ];
+        rank_issues(&mut issues);
+        let ids: Vec<i64> = issues.iter().map(|issue| issue.identity.id).collect();
+        assert_eq!(ids, vec![3, 7, 9]);
     }
 
     #[test]
