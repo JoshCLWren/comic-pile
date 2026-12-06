@@ -19,7 +19,8 @@ use crate::{
     db,
     thread_ordering::{
         blocking_details, parse_batch_thread_ids, parse_thread_id, require_owned_thread,
-        BatchBlockingExplanationResponse, BlockingExplanation, OrderedExplanations,
+        BatchBlockingExplanationRequest, BatchBlockingExplanationResponse, BlockingDependency,
+        BlockingExplanation, OrderedExplanations,
     },
     ApiError, AppState,
 };
@@ -123,3 +124,20 @@ pub fn thread_eligibility_v2_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn explain_eligibility_v2_documentation() {}
+
+/// Canonical v2 contract fragment for the thread reading-eligibility surface.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        thread_eligibility_v2_documentation,
+        explain_eligibility_v2_documentation
+    ),
+    components(schemas(
+        BlockingDependency,
+        BlockingExplanation,
+        OrderedExplanations,
+        BatchBlockingExplanationRequest,
+        BatchBlockingExplanationResponse
+    ))
+)]
+pub struct ThreadEligibilityV2Api;

@@ -42,9 +42,6 @@ use utoipa::OpenApi;
         // same-path contract only and must not be published here.
         crate::continuity_plans_project_preview::preview_reading_order_projection_v2_documentation,
         crate::thread_ordering::thread_reading_orders_v2_documentation,
-        // #5976: canonical v2 thread reading-eligibility read and batch action.
-        crate::thread_eligibility::thread_eligibility_v2_documentation,
-        crate::thread_eligibility::explain_eligibility_v2_documentation,
         crate::issue_identity::cbl_adoption_commit_documentation,
         crate::issue_identity::cbl_targeted_adoption_commit_documentation,
         crate::activity::list_activity_documentation,
@@ -297,12 +294,6 @@ use utoipa::OpenApi;
         crate::thread_ordering::ThreadReadingOrdersResponse,
         crate::thread_ordering::ReadingOrderResponse,
         crate::thread_ordering::ReadingOrderItemResponse,
-        // #5976: blocking-explanation wire types shared by the v2 read/action.
-        crate::thread_ordering::BlockingDependency,
-        crate::thread_ordering::BlockingExplanation,
-        crate::thread_ordering::OrderedExplanations,
-        crate::thread_ordering::BatchBlockingExplanationRequest,
-        crate::thread_ordering::BatchBlockingExplanationResponse,
         crate::continuity_plans::ReleaseSourceCreate,
         crate::continuity_plans::ReleaseSourceUpdate,
         crate::continuity_plans::ReleaseSourceResponse,
@@ -403,7 +394,6 @@ use utoipa::OpenApi;
 pub struct NativeSurfaceApi;
 
 struct NativeSecurityAddon;
-
 impl utoipa::Modify for NativeSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         if let Some(components) = openapi.components.as_mut() {
@@ -453,6 +443,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
         // #5717: canonical v2 Taste Bank discovery and verdict resources.
         .merge_from(crate::taste_discoveries::v2::TasteDiscoveriesV2Api::openapi())
+        .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         .merge_from(crate::preferences::taste_signals_v2::TasteSignalsV2Api::openapi());
     // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
