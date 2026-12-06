@@ -313,11 +313,7 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     for id in [999_999, foreign] {
         let (status, body) = send(
             &state,
-            get(
-                &format!("/api/v2/threads/{id}/eligibility"),
-                &token,
-                &csrf,
-            ),
+            get(&format!("/api/v2/threads/{id}/eligibility"), &token, &csrf),
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
@@ -361,11 +357,7 @@ async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
 
     let (status, body) = send(
         &state,
-        get(
-            &format!("/api/v2/threads/{a}/eligibility"),
-            &token,
-            &csrf,
-        ),
+        get(&format!("/api/v2/threads/{a}/eligibility"), &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");

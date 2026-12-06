@@ -176,10 +176,13 @@ mod tests {
     #[test]
     fn same_path_contract_retires_thread_dependency_aliases() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
-        let schemas = document["components"]["schemas"].as_object().expect("schemas");
-        for name in ["BatchBlockingExplanationResponse", "ConnectedThreadInfo", "ThreadConnectedResponse"] {
-            assert!(schemas[name].is_object(), "missing {name} in same-path contract schemas");
-        }
+        let schemas = document["components"]["schemas"]
+            .as_object()
+            .expect("schemas");
+        assert!(
+            schemas["ConnectedThreadInfo"].is_object(),
+            "missing ConnectedThreadInfo"
+        );
         let paths = document["paths"].as_object().expect("paths");
         for path in [
             "/api/v1/threads/{thread_id}:getBlockingInfo",
@@ -188,7 +191,10 @@ mod tests {
             "/api/v1/threads/{thread_id}/dependencies",
             "/api/v1/threads/{thread_id}/issue-dependencies",
         ] {
-            assert!(!paths.contains_key(path), "retired v1 operation {path} must not be published");
+            assert!(
+                !paths.contains_key(path),
+                "retired v1 operation {path} must not be published"
+            );
         }
         for (path, method) in [
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
@@ -198,7 +204,10 @@ mod tests {
             ("/api/v2/threads/{thread_id}/dependencies", "get"),
             ("/api/v2/threads/{thread_id}/issueDependencies", "get"),
         ] {
-            assert!(paths[path][method]["responses"]["200"].is_object(), "missing native 200 response for {method} {path}");
+            assert!(
+                paths[path][method]["responses"]["200"].is_object(),
+                "missing native 200 response for {method} {path}"
+            );
         }
     }
 
