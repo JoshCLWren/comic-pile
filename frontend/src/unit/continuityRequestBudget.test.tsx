@@ -88,7 +88,7 @@ function planDetail(planId: number) {
   }
 }
 
-function responseFor(method: string, path: string, query: CanonicalQuery) {
+function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (method !== 'GET') return undefined
   if (path === '/api/v2/continuity-plans/') return []
   if (/^\/api\/v2\/continuity-plans\/\d+\/reader$/.test(path)) {

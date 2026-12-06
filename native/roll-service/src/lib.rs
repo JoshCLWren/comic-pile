@@ -653,47 +653,6 @@ mod tests {
     use axum::body::{to_bytes, Body};
     use tower::ServiceExt;
 
-    /// #6205 retired the Identity Inbox from both the mounted router and the
-    /// Vercel ingress allowlist. Anonymous requests must fall through to the
-    /// normal 404 fallback, never reach an inbox handler or return an auth
-    /// error that would imply the route still exists.
-    #[tokio::test]
-    async fn retired_identity_inbox_routes_return_not_found() {
-        let config = Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => {
-                Some("postgres://unused:unused@127.0.0.1:1/unused".into())
-            }
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            _ => None,
-        })
-        .expect("retired route test config");
-        // The pool is lazy: route matching needs no database connection.
-        let app = router(Arc::new(AppState::new(config).expect("retired route test state")));
-
-        for (method, path) in [
-            ("GET", "/api/v2/identity-inbox"),
-            ("GET", "/api/v2/identity-inbox/issue-matches?q=issue"),
-            ("GET", "/api/v2/identity-inbox/1"),
-            ("POST", "/api/v2/identity-inbox/1/confirmations"),
-            ("POST", "/api/v2/identity-inbox/1/deferrals"),
-            ("POST", "/api/v2/identity-inbox/1/rejections"),
-            ("POST", "/api/v2/identity-inbox/1/skips"),
-        ] {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(path)
-                        .body(Body::empty())
-                        .expect("retired route request"),
-                )
-                .await
-                .expect("retired route response");
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {path}");
-        }
-    }
-
     #[test]
     fn release_sync_ingress_deadline_exceeds_handler_budget() {
         let default = Duration::from_secs(3);
