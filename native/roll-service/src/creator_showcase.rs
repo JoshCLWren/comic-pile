@@ -378,10 +378,12 @@ mod tests {
                 average_rating: Some(rating),
                 rated_sample_count: 1,
                 issues: vec![IssueCandidate {
-                    id,
-                    thread_id: id,
-                    series_title: format!("Series {id}"),
-                    issue_number: "1".to_string(),
+                    identity: IssueIdentity {
+                        id,
+                        thread_id: id,
+                        series_title: format!("Series {id}"),
+                        issue_number: "1".to_string(),
+                    },
                     rating,
                 }],
             },
@@ -389,31 +391,51 @@ mod tests {
         )
     }
 
+    fn identity(id: i64) -> IssueIdentity {
+        IssueIdentity {
+            id,
+            thread_id: id,
+            series_title: format!("Series {id}"),
+            issue_number: "1".to_string(),
+        }
+    }
+
     #[test]
     fn scenes_deduplicate_issues_and_covers() {
         let mut covers = std::collections::HashMap::new();
         let mut candidates = Vec::new();
-        for (candidate, covers_for_candidate) in [candidate(1, 5.0, "https://cdn.test/a.jpg"), candidate(2, 4.0, "https://cdn.test/b.jpg")] {
-            covers.extend(covers_for_candidate);
-            candidates.push(candidate);
+        for (created, cover) in [
+            candidate(1, 5.0, "https://cdn.test/a.jpg"),
+            candidate(2, 4.0, "https://cdn.test/b.jpg"),
+        ] {
+            covers.extend(cover);
+            candidates.push(created);
         }
-        // A repeated cover and issue must not produce a second illustration.
+        // A repeated cover must not produce a second illustration.
         covers.insert(3, "https://cdn.test/a.jpg".to_string());
-        let scenes = build_scenes(candidates, vec![1, 2, 3], &covers);
-        let illustrated: Vec<i64> = scenes.iter().flat_map(|s| s.issues.iter().map(|i| i.issue_id)).collect();
+        let scenes = build_scenes(candidates, vec![identity(1), identity(2), identity(3)], &covers);
+        let illustrated: Vec<i64> = scenes
+            .iter()
+            .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
+            .collect();
         assert_eq!(illustrated, vec![1, 2]);
-        assert!(scenes.iter().all(|scene| scene.kind == ShowcaseSceneKind::Creator));
-        assert!(scenes.iter().all(|scene| scene.issues[0].rating.is_some()));
+        assert!(scenes
+            .iter()
+            .all(|scene| scene.kind == ShowcaseSceneKind::Creator));
+        assert!(scenes
+            .iter()
+            .all(|scene| scene.issues[0].rating.is_some()));
     }
 
     #[test]
     fn collection_scene_has_no_fabricated_rating() {
         let covers = std::collections::HashMap::from([(7, "https://cdn.test/7.jpg".to_string())]);
-        let scenes = build_scenes(Vec::new(), vec![7], &covers);
+        let scenes = build_scenes(Vec::new(), vec![identity(7)], &covers);
         assert_eq!(scenes.len(), 1);
         assert_eq!(scenes[0].kind, ShowcaseSceneKind::Collection);
         assert_eq!(scenes[0].average_rating, None);
         assert_eq!(scenes[0].rated_sample_count, None);
         assert_eq!(scenes[0].issues[0].rating, None);
+        assert_eq!(scenes[0].issues[0].series_title, "Series 7");
     }
 }
