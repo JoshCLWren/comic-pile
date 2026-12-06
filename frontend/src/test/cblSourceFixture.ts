@@ -51,6 +51,14 @@ export function seedCblSource(seed: CblSourceSeed): void {
         (provider, entity_type, external_id, metadata_json, created_at, updated_at)
       VALUES ('comicvine', 'issue', ${quote(externalId)}, '{}'::json, NOW(), NOW())
       ON CONFLICT (provider, entity_type, external_id) DO UPDATE SET updated_at = NOW();
+      -- One fixture identity maps to exactly one current owned issue; a mapping
+      -- left by an earlier run must not make resolution ambiguous.
+      DELETE FROM issue_external_identity_mappings
+      WHERE external_identity_id = (
+        SELECT id FROM external_identities
+        WHERE provider = 'comicvine' AND entity_type = 'issue'
+          AND external_id = ${quote(externalId)}
+      );
       INSERT INTO issue_external_identity_mappings
         (issue_id, external_identity_id, status, evidence_source, confidence,
          created_at, updated_at, evidence_json)
@@ -87,6 +95,11 @@ export function seedCblSource(seed: CblSourceSeed): void {
           revision_sha = EXCLUDED.revision_sha,
           active = TRUE,
           updated_at = NOW();
+    -- Explicit fixture ids must not be handed out again to a later default insert.
+    SELECT setval(
+      'cbl_source_lists_id_seq',
+      GREATEST((SELECT COALESCE(MAX(id), 1) FROM cbl_source_lists), 1)
+    );
     DELETE FROM cbl_source_entries WHERE list_id = ${seed.id};
     ${statements}
   `
