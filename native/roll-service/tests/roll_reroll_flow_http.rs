@@ -332,8 +332,8 @@ async fn manual_pick(reader: &Reader, thread_id: i32) {
     let (status, body) = reader
         .send(
             "POST",
-            &format!("/api/v1/threads/{thread_id}/set-pending"),
-            None,
+            &format!("/api/v1/threads/{thread_id}:setCurrentIssue"),
+            Some(json!({"issue_number": "1"})),
             &[],
         )
         .await;
@@ -775,7 +775,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
             .find(|id| **id != pending && **id != passed)
             .unwrap()
     };
-    let supersede: [&str; 4] = ["manual die", "set-pending", "setCurrentIssue", "dismiss"];
+    let supersede: [&str; 3] = ["manual die", "setCurrentIssue", "dismiss"];
     for decision in supersede {
         reader.reset_dice().await;
         let (passed, pending) = roll_then_roll_again(&reader).await;
@@ -785,18 +785,6 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
             "manual die" => {
                 reader.manual(12).await;
                 Some(pending)
-            }
-            "set-pending" => {
-                let (status, body) = reader
-                    .send(
-                        "POST",
-                        &format!("/api/v1/threads/{picked}/set-pending"),
-                        None,
-                        &[],
-                    )
-                    .await;
-                assert_eq!(status, StatusCode::OK, "set-pending: {body}");
-                Some(picked)
             }
             "setCurrentIssue" => {
                 let (status, body) = reader
