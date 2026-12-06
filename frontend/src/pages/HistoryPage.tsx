@@ -14,7 +14,7 @@ import {
 } from '../utils/activityFilters'
 import { issuesApi } from '../services/api-issues'
 import { queryClient } from '../query/queryClient'
-import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../query/cacheEffects'
+import { invalidateAfterRecoveryUndo } from '../query/recoveryCacheEffects'
 import { useBulkReadOperations } from '../hooks/useBulkReadOperations'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 
@@ -130,8 +130,9 @@ export default function HistoryPage() {
         return
       }
       await issuesApi.bulkMarkUnread(ids)
-      await invalidateAfterQueueMutation(queryClient)
-      await invalidateAfterIssueEdit(queryClient, threadId)
+      // Restoring read issues is an undo of committed progress; one shared
+      // pass reconciles Queue, Roll, History and list readers (#6159).
+      await invalidateAfterRecoveryUndo(queryClient)
       setRestoreMessage('Restored read issues to unread.')
     } catch {
       setRestoreMessage('Failed to restore unread issues.')

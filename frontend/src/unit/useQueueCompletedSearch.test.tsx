@@ -21,10 +21,14 @@ const mocks = vi.hoisted(() => ({
   excludedThreads: [] as MatchableThread[] | undefined,
   list: vi.fn(),
   bulkMarkUnread: vi.fn(),
+  invalidateAfterRecoveryUndo: vi.fn(),
 }))
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }))
 vi.mock('../contexts/useToast', () => ({ useToast: () => ({ showToast: mocks.showToast }) }))
+vi.mock('../query/recoveryCacheEffects', () => ({
+  invalidateAfterRecoveryUndo: mocks.invalidateAfterRecoveryUndo,
+}))
 vi.mock('../hooks/useCompletedThreads', () => ({
   useCompletedThreads: () => ({ threads: mocks.completedThreads }),
 }))
@@ -41,6 +45,7 @@ describe('useQueueCompletedSearch', () => {
     mocks.showToast.mockReset()
     mocks.list.mockReset()
     mocks.bulkMarkUnread.mockReset()
+    mocks.invalidateAfterRecoveryUndo.mockReset()
     mocks.completedThreads = []
     mocks.excludedThreads = []
   })
@@ -140,6 +145,7 @@ describe('useQueueCompletedSearch', () => {
       status: 'read', page_size: 100, page_token: 'page-2',
     })
     expect(mocks.bulkMarkUnread).toHaveBeenCalledWith([11, 12, 13])
+    expect(mocks.invalidateAfterRecoveryUndo).toHaveBeenCalledTimes(1)
     expect(mocks.showToast).toHaveBeenCalledWith('Restored series issues to unread', 'success')
   })
 
@@ -190,5 +196,19 @@ describe('useQueueCompletedSearch', () => {
 
     expect(mocks.showToast).toHaveBeenCalledWith('Failed to restore unread: boom', 'error')
     expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
+    expect(mocks.invalidateAfterRecoveryUndo).not.toHaveBeenCalled()
+  })
+
+  it('invalidates once when a failed restore is retried', async () => {
+    mocks.list.mockRejectedValueOnce(new Error('offline'))
+    mocks.list.mockResolvedValueOnce({ issues: [{ id: 21 }], next_page_token: null })
+    mocks.bulkMarkUnread.mockResolvedValueOnce({ id: 4 })
+    const { result } = renderHook(() => useQueueCompletedSearch('anything'))
+
+    await act(async () => { await result.current.handleRestoreCompletedSeries(42) })
+    expect(mocks.invalidateAfterRecoveryUndo).not.toHaveBeenCalled()
+
+    await act(async () => { await result.current.handleRestoreCompletedSeries(42) })
+    expect(mocks.invalidateAfterRecoveryUndo).toHaveBeenCalledTimes(1)
   })
 })

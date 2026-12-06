@@ -20,13 +20,17 @@ const TAB_ID: string =
   globalThis.crypto?.randomUUID?.() ?? `tab-${Math.random().toString(36).slice(2)}`
 
 export type CrossTabDataChange = {
-  readonly type: 'reading-plans-changed' | 'thread-metadata-changed'
+  readonly type:
+    | 'reading-plans-changed'
+    | 'thread-metadata-changed'
+    | 'reader-progress-changed'
   readonly senderId: string
 }
 
 const CROSS_TAB_CHANGE_TYPES: readonly string[] = [
   'reading-plans-changed',
   'thread-metadata-changed',
+  'reader-progress-changed',
 ]
 
 function isCrossTabDataChange(value: unknown): value is CrossTabDataChange {
@@ -76,6 +80,15 @@ export function notifyReadingPlansChanged(): void {
 /** Announce a committed Thread title edit (#5862). */
 export function notifyThreadMetadataChanged(): void {
   broadcastCrossTabChange({ type: 'thread-metadata-changed' })
+}
+
+/**
+ * Announce committed reader progress (bulk read, undo or restore) so other
+ * tabs reconcile Roll, Queue, Reading List and History from the same event
+ * without a per-surface poll or reload (#6159).
+ */
+export function notifyReaderProgressChanged(): void {
+  broadcastCrossTabChange({ type: 'reader-progress-changed' })
 }
 
 /**

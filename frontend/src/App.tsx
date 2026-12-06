@@ -27,6 +27,7 @@ import { isDefinitiveAuthenticationFailure, createAuthError, type AuthState, cal
 import type { AuthUser } from './types'
 import { useBugReport } from './hooks/useBugReport'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
+import { useReaderProgressCrossTabSync } from './hooks/useReaderProgressCrossTabSync'
 import ReadingPlanEditRoute from './pages/ReadingPlanEditRoute'
 import { useAuthDegradedState, ServiceUnavailableWrapper } from './hooks/useAuthDegradedState'
 import type { DiagnosticData } from './hooks/useDiagnostics'
@@ -774,7 +775,10 @@ function AppRoutes() {
 }
 
 function AuthResumeBoundary({ children }: { children: ReactNode }) {
-  const { revalidateSession, recoverSession } = useAuth()
+  const { authState, revalidateSession, recoverSession } = useAuth()
+  // Keep every open surface consistent when another tab commits read progress
+  // (bulk read, undo or restore) without adding a fetch hook (#6159).
+  useReaderProgressCrossTabSync(authState.status === 'authenticated')
   return (
     <ResumeRecovery revalidateSession={revalidateSession} recoverSession={recoverSession}>
       {children}

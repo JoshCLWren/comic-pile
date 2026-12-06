@@ -8,6 +8,8 @@ import {
   useBulkReadOperations,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type { IssueReadOperationResponse } from '../services/api-issues'
 
 function operation(id: number): IssueReadOperationResponse {
@@ -182,6 +184,38 @@ describe('useBulkReadOperations', () => {
     expect(result.current.message).toMatch(/failed to undo/i)
     expect(window.localStorage.getItem(`${BULK_READ_OPERATION_KEY_PREFIX}42`)).toBe('12')
     expect(result.current.operations).toHaveLength(1)
+  })
+
+  it('invalidates every reader surface after undo and none after a failed attempt', async () => {
+    window.localStorage.setItem(`${BULK_READ_OPERATION_KEY_PREFIX}42`, '16')
+    const api = fakeApi()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
+    const resetSpy = vi.spyOn(queryClient, 'resetQueries').mockResolvedValue()
+    const { result } = renderHook(() => useBulkReadOperations(api))
+    await waitFor(() => expect(result.current.operations).toHaveLength(1))
+
+    api.undoReadOperation.mockRejectedValueOnce(new Error('network'))
+    await act(async () => { await result.current.undo(42, 16) })
+    expect(invalidateSpy).not.toHaveBeenCalled()
+    expect(resetSpy).not.toHaveBeenCalled()
+
+    await act(async () => { await result.current.undo(42, 16) })
+    expect(resetSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    for (const key of [
+      queryKeys.roll.bootstrap(),
+      queryKeys.activity.all,
+      queryKeys.customCBLs.all,
+      queryKeys.readingPlans.all,
+      queryKeys.readerStats.all,
+      queryKeys.completed.pages(),
+      queryKeys.readerContext.all,
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: key }),
+      )
+    }
+    invalidateSpy.mockRestore()
+    resetSpy.mockRestore()
   })
 
   it('removes a two-part receipt whose operation id is out of range', async () => {
