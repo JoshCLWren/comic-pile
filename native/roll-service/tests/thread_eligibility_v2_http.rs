@@ -277,6 +277,75 @@ async fn v2_eligibility_returns_canonical_blocked_state_for_owned_thread() {
 }
 
 #[tokio::test]
+async fn v2_eligibility_treats_historical_cbl_order_rows_as_inert() {
+    // Ported from the retired v1 `:getBlockingInfo` transport when #5979
+    // removed it: the canonical v2 eligibility read must keep the same
+    // reading-graph semantics, not just the same DTO.
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-inert").await;
+    let conn = state.pool.get().await.unwrap();
+    let blocked = thread(&conn, user_id, "Blocked Series").await;
+    let blocker = thread(&conn, user_id, "Blocker Series").await;
+    let free = thread(&conn, user_id, "Free Series").await;
+    let blocked_issue = issue(&conn, blocked, "5", 1, "unread").await;
+    let blocker_issue = issue(&conn, blocker, "12", 1, "unread").await;
+    let free_issue = issue(&conn, free, "1", 1, "unread").await;
+    frontier(&conn, blocked, blocked_issue).await;
+    frontier(&conn, blocker, blocker_issue).await;
+    frontier(&conn, free, free_issue).await;
+    dependency(&conn, blocker_issue, blocked_issue, None).await;
+    // Historical converted cbl-order rows are inert and a read source is
+    // satisfied.
+    let inert_source = issue(&conn, free, "2", 2, "unread").await;
+    let inert = dependency(&conn, inert_source, blocked_issue, Some("cbl-order:legacy")).await;
+    conn.execute(
+        "UPDATE dependencies SET origin = NULL WHERE id = $1",
+        &[&inert],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = send(
+        &state,
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        body,
+        json!({
+            "is_blocked": true,
+            "blocking_reasons": ["Reader prerequisite: waiting on Blocker Series #12"],
+            "blocking_dependencies": [{
+                "thread_id": blocker,
+                "thread_title": "Blocker Series",
+                "issue_number": "12",
+                "label": "Reader prerequisite: waiting on Blocker Series #12",
+                "issue_id": blocker_issue
+            }]
+        })
+    );
+
+    let (status, body) = send(
+        &state,
+        get(
+            &format!("/api/v2/threads/{free}/eligibility"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        body,
+        json!({"is_blocked": false, "blocking_reasons": [], "blocking_dependencies": []})
+    );
+}
+
+#[tokio::test]
 async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-v2-batch").await;
     let (_token2, _csrf2, user2) = register_extra_user(&state, "tord-v2-batch2").await;
