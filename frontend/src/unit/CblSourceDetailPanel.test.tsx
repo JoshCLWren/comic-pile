@@ -25,6 +25,7 @@ vi.mock('../services/api-cbl-sources', () => ({
 }))
 
 const dialogProps = vi.hoisted(() => ({
+  // SAFETY: the hoisted slot starts as null so the mocked dialog can record the props of each render before a test asserts on them.
   current: null as null | {
     isOpen: boolean
     seriesName: string | null
