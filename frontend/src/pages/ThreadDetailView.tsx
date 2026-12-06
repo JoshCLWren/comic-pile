@@ -175,7 +175,11 @@ export default function ThreadDetailView() {
   // disappear on blur instead of leaving imperative styles on a detached node.
   const [deepLinkedIssueId, setDeepLinkedIssueId] = useState<number | null>(null)
 
-  const issuesQuery = useThreadIssuePages(threadId, { enabled: issuesExpanded })
+  const noNextIssue = thread != null && thread.next_unread_issue_number == null
+  // Load issues when expanded, or when the header needs a cover fallback for a
+  // completed/no-next series (#6209): the hero must not show NO COVER when any
+  // issue already has a resolvable cover.
+  const issuesQuery = useThreadIssuePages(threadId, { enabled: issuesExpanded || noNextIssue })
   const issues = issuesQuery.issues
   // Row-level tag chips (issue #3422): one bulk read covers every visible
   // issue so rows render direct (solid) and inherited (dashed, read-only)
@@ -202,13 +206,26 @@ export default function ThreadDetailView() {
     ? null
     : boundaryQuery.data?.threads[threadId]?.next?.issue.issue_id ?? null
   const visibleCardIds = issuesExpanded && !issuesError ? issues.map((issue) => issue.id) : []
+  const heroFallbackIssueIds = !issuesExpanded && noNextIssue && !issuesError
+    ? issues.map((issue) => issue.id)
+    : []
+  const issueCardIds = nextBoundaryIssueId != null
+    ? [nextBoundaryIssueId, ...visibleCardIds]
+    : [...visibleCardIds, ...heroFallbackIssueIds]
   const issueCardsQuery = useIssueCards(
-    nextBoundaryIssueId == null ? visibleCardIds : [nextBoundaryIssueId, ...visibleCardIds],
+    issueCardIds,
     // The Next issue line renders the series title from these cards, so
     // they refresh on focus like the boundary query (#5486).
-    { enabled: nextBoundaryIssueId != null || (issuesExpanded && !issuesError), refetchOnWindowFocus: 'always' },
+    { enabled: issueCardIds.length > 0, refetchOnWindowFocus: 'always' },
   )
   const cardsByIssue = indexIssueCards(issueCardsQuery.data)
+  const heroCoverImageUrl = nextBoundaryIssueId != null
+    ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null)
+    : noNextIssue
+      ? (issues
+          .map((issue) => cardsByIssue.get(issue.id)?.cover_image_url ?? null)
+          .find((url): url is string => Boolean(url)) ?? null)
+      : null
 
   useEffect(() => {
     if (activeThreadIdRef.current !== threadId) {
@@ -530,11 +547,13 @@ export default function ThreadDetailView() {
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      {/* Cover-led header (#6033): art from the batched next issue card, shared progress evaluator, no per-cover fetch. */}
+      {/* Cover-led header (#6033/#6209): next unread issue cover, or any issue
+          cover when there is no next issue; shared progress evaluator, batched
+          card fetch (no per-cover fetch). */}
       <SeriesDetailHero
         threadId={thread.id}
         title={thread.title}
-        coverImageUrl={nextBoundaryIssueId != null ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null) : null}
+        coverImageUrl={heroCoverImageUrl}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}
         totalIssues={progress.status === 'known' ? progress.totalIssues : null}
