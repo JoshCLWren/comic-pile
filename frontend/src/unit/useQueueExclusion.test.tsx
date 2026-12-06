@@ -156,7 +156,7 @@ describe('useRestoreThread', () => {
 
 describe('useRestoreExclusionGroup', () => {
   it('restores a whole exclusion group and reconciles the queue', async () => {
-    mockRestoreGroup.mockResolvedValue({ restored_thread_ids: [7] })
+    mockRestoreGroup.mockResolvedValueOnce({ restored_thread_ids: [7] })
     const wrapper = createWrapper()
     const { result } = renderHook(
       () => useRestoreExclusionGroup({ api: restoreApi, invalidate }),
@@ -172,7 +172,7 @@ describe('useRestoreExclusionGroup', () => {
 
   it('logs the failure and skips cache reconciliation', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockRestoreGroup.mockRejectedValue(new Error('group restore rejected'))
+    mockRestoreGroup.mockRejectedValueOnce(new Error('group restore rejected'))
     const wrapper = createWrapper()
     const { result } = renderHook(
       () => useRestoreExclusionGroup({ api: restoreApi, invalidate }),
