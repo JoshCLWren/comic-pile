@@ -181,11 +181,12 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
     let (_other_token, _other_csrf, other_id) = register(&state, &unique("showcase-other")).await;
     let conn = state.pool.get().await.unwrap();
 
-    // Creator 100: five rated issues across two series, each with stored art.
+    // Creator 100: seven rated issues across two series, each with stored art;
+    // only the six highest-rated covers are illustrated.
     let a = thread(&conn, user_id, "Series A").await;
     let b = thread(&conn, user_id, "Series B").await;
-    for index in 0..5 {
-        let thread_id = if index < 3 { a } else { b };
+    for index in 0..7 {
+        let thread_id = if index < 4 { a } else { b };
         let issue_id = issue(&conn, thread_id, &(index + 1).to_string(), index).await;
         identify(
             &conn,
@@ -290,16 +291,21 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
     let top = creator_scenes[0];
     assert_eq!(top["creator_key"], "creator:100");
     assert_eq!(top["creator_name"], "Writer One");
-    assert_eq!(top["average_rating"], 4.4);
-    assert_eq!(top["rated_sample_count"], 5);
+    assert_eq!(top["average_rating"], 4.6);
+    assert_eq!(top["rated_sample_count"], 7);
     assert_eq!(top["sample_is_partial"], false);
+    assert_eq!(
+        top["issues"].as_array().unwrap().len(),
+        6,
+        "illustrated covers stay bounded below the rated population"
+    );
     let ratings: Vec<f64> = top["issues"]
         .as_array()
         .unwrap()
         .iter()
         .map(|issue| issue["rating"].as_f64().unwrap())
         .collect();
-    assert_eq!(ratings, vec![4.8, 4.6, 4.4, 4.2, 4.0], "highest first");
+    assert_eq!(ratings, vec![5.2, 5.0, 4.8, 4.6, 4.4, 4.2], "highest first");
     assert!(creator_scenes
         .iter()
         .any(|scene| scene["creator_key"] == "creator:200" && scene["sample_is_partial"] == true));
