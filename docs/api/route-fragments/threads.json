@@ -335,7 +335,7 @@
       "method": "GET",
       "path": "/api/v2/threads/{thread_id}/eligibility",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/threads/[0-9]+/eligibility$",
+      "src": "^/api/v2/threads/[^/]+/eligibility$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 5976,
