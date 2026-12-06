@@ -244,7 +244,7 @@ export default function Modal({
               type="button"
               onClick={onClose}
               disabled={closeDisabled}
-              className="rounded text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors text-2xl leading-none py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
+              className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors text-2xl leading-none py-1 disabled:opacity-50"
               aria-label="Close modal"
             >
               &times;

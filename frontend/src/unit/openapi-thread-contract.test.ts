@@ -16,15 +16,11 @@ describe('OpenAPI Thread contract adoption (#2781)', () => {
   })
 
   it('exports the queue thread list item from OpenAPI plus native extensions', () => {
-    // #5433 adds the native-only derived series cover, #5435 adds additive
-    // exclusion-group provenance on excluded rows, and #6204 adds the
-    // maintenance projection. These are native extensions of the generated
-    // contract, which is bot-owned and may lag runtime fields until regenerated.
+    // #5433 adds the native-only derived series cover and #5435 adds additive
+    // exclusion-group provenance on excluded rows; the checked-in generated
+    // OpenAPI schema is bot-owned and may lag runtime fields until regenerated.
     expectTypeOf<
-      Omit<
-        ThreadListItem,
-        'queue_exclusion_group' | 'series_cover_image_url' | 'maintenance'
-      >
+      Omit<ThreadListItem, 'queue_exclusion_group' | 'series_cover_image_url'>
     >().toEqualTypeOf<Omit<QueueThreadListItem, 'format'>>()
     expectTypeOf<ThreadListItem['series_cover_image_url']>().toEqualTypeOf<string | null | undefined>()
     expectTypeOf<ThreadListItem['queue_exclusion_group']>().toEqualTypeOf<
@@ -39,7 +35,9 @@ describe('OpenAPI Thread contract adoption (#2781)', () => {
     expectTypeOf<ThreadListResponse['filtered_count']>().toEqualTypeOf<
       NativeThreadListResponse['filtered_count']
     >()
-    expectTypeOf<ThreadListResponse['threads']>().toEqualTypeOf<ThreadListItem[]>()
+    expectTypeOf<ThreadListResponse['threads']>().toEqualTypeOf<
+      Array<Omit<QueueThreadListItem, 'format'>>
+    >()
   })
 
   it('keeps the list item and the detail response distinct', () => {

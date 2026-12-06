@@ -1,8 +1,13 @@
 import { normalizeActivityFilters, type ActivityFilters } from '../utils/activityFilters'
-import { normalizedSearch } from './keyNormalization'
-import { queueKeys, type QueueSort } from './queueKeys'
 
-export type { QueuePageKeyOptions, QueueSort } from './queueKeys'
+export type QueueSort = 'position' | 'alphabetical' | 'created'
+
+export interface QueuePageKeyOptions {
+  search?: string
+  sort: QueueSort
+  pageToken?: string | null
+  pageSize: number
+}
 
 export interface CompletedPageKeyOptions {
   search?: string
@@ -24,8 +29,37 @@ export interface ThreadIssuePageKeyOptions {
   status?: 'read' | 'unread'
 }
 
+function normalizedSearch(search?: string): string | null {
+  const value = search?.trim()
+  return value ? value : null
+}
+
 export const queryKeys = {
-  queue: queueKeys,
+  queue: {
+    all: ['queue'] as const,
+    pages: () => ['queue', 'pages'] as const,
+    /** Authoritative `active_count` alone (#3261), beside `pages` so it never joins a page reset. */
+    activeCount: () => ['queue', 'active-count'] as const,
+    /**
+     * Canonical bounded/infinite Queue list key. `pageToken` is intentionally
+     * excluded so the key stays stable across cursor pages; the cursor lives in
+     * `pageParam`, not the key. Changing `search`, `sort`, or `pageSize` becomes
+     * a distinct query that resets to the first compatible page.
+     */
+    list: ({ search, sort, pageSize }: { search?: string; sort: QueueSort; pageSize: number }) =>
+      ['queue', 'pages', { search: normalizedSearch(search), sort, pageSize }] as const,
+    page: ({ search, sort, pageToken, pageSize }: QueuePageKeyOptions) =>
+      [
+        'queue',
+        'pages',
+        {
+          search: normalizedSearch(search),
+          sort,
+          pageToken: pageToken ?? null,
+          pageSize,
+        },
+      ] as const,
+  },
   /**
    * Series the reader removed from the active queue without deleting (#3807).
    * The rows are untouched, so this list is the discoverable library view they
@@ -430,6 +464,13 @@ export const queryKeys = {
      */
     effectiveForThreadIssues: (threadId: number) =>
       ['tags', 'effective', 'thread', threadId, 'issues'] as const,
+  },
+  identityInbox: {
+    all: ['identityInbox'] as const,
+    list: ({ offset, limit }: { offset: number; limit: number }) =>
+      ['identityInbox', 'list', { offset, limit }] as const,
+    search: (query: string, issueId: number) =>
+      ['identityInbox', 'search', { query: query.trim(), issueId }] as const,
   },
   crossover: {
     all: ['crossover'] as const,
