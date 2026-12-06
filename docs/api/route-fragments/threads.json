@@ -240,6 +240,76 @@
       "status": "target",
       "owning_issue": 4832,
       "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/threads/check-duplicates",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/check\\\\-duplicates$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5958,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "POST",
+      "path": "/api/v1/threads/groups:batch",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/groups:batch$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5958,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "PUT",
+      "path": "/api/v1/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5958,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "DELETE",
+      "path": "/api/v1/threads/{thread_id}",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+$",
+      "runtime": "native-rust",
+      "status": "retired-404-tombstone",
+      "owning_issue": 5958,
+      "exclude_from_inventory": true
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/eligibility",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/eligibility$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5976,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/threads:explainEligibility",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads:explainEligibility$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5976,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
     }
   ]
 }
