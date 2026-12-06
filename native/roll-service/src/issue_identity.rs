@@ -3688,7 +3688,9 @@ fn series_identity_fallback_batched(
     if want_issue.is_empty() {
         return None;
     }
-    let thread_ids = identity_index.confirmed_threads_by_series.get(&series_key)?;
+    let thread_ids = identity_index
+        .confirmed_threads_by_series
+        .get(&series_key)?;
     let want_cvid = comicvine_issue_id.map(str::trim).filter(|s| !s.is_empty());
     let mut matches: Vec<&OwnedIssueFallbackRow> = fallback_index
         .rows
@@ -3928,7 +3930,11 @@ async fn reconcile_entries_impl<E: DbExec>(
             .as_deref()
             .is_some_and(|provider| provider.eq_ignore_ascii_case("comicvine"))
         {
-            if let Some(series_id) = series_external_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(series_id) = series_external_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 let normalized = normalize_series_external_id(series_id);
                 series_lookup_ids.push(series_id.to_owned());
                 series_lookup_ids.push(normalized.clone());
