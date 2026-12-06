@@ -44,12 +44,16 @@ const RECOVERY_CONFIG = { skipAuthRedirect: true }
  */
 export function createCreatorShowcaseApi(client: HttpClient) {
   return {
-    get: (signal?: AbortSignal) =>
-      client.get<ShowcaseResponse>('/v2/creator-showcase', {
+    get: (signal?: AbortSignal) => {
+      const options: { params: Record<string, never>; skipAuthRedirect: boolean; signal?: AbortSignal } = {
         params: {},
         ...RECOVERY_CONFIG,
-        ...(signal ? { signal } : {}),
-      }),
+      }
+      if (signal) {
+        options.signal = signal
+      }
+      return client.get<ShowcaseResponse>('/v2/creatorShowcase', options)
+    },
   }
 }
 

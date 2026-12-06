@@ -165,8 +165,10 @@ export function AmbientCoverGallery({
   // work at all. The art is lazy-loaded and never prefetched by this component.
   const displayedIssues = isMobile ? scene?.issues.slice(0, 3) ?? [] : scene?.issues ?? []
   const galleryRef = useRef<HTMLElement>(null)
+  const relatedNode = (target: EventTarget | null): Node | null =>
+    target instanceof Node ? target : null
   const resumeIfLeaving = (event: { relatedTarget: EventTarget | null }) => {
-    if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
+    if (!galleryRef.current?.contains(relatedNode(event.relatedTarget))) {
       rotation.resumeFromInteraction()
     }
   }
@@ -186,7 +188,7 @@ export function AmbientCoverGallery({
       onMouseOut={resumeIfLeaving}
       onFocusCapture={rotation.pauseForInteraction}
       onBlurCapture={(event) => {
-        if (!galleryRef.current?.contains(event.relatedTarget as Node | null)) {
+        if (!galleryRef.current?.contains(relatedNode(event.relatedTarget))) {
           rotation.resumeFromInteraction()
         }
       }}
