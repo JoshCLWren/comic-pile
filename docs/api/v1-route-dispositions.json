@@ -502,7 +502,7 @@
       "path": "/api/v1/threads/{thread_id}/dependencies",
       "status": "not-live",
       "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
-      "notes": "#5979: retired the v1 one-thread dependency read after #5978 moved the browser to the canonical v2 collection; absent from the Rust router, ingress, same-path contract and route fragment.",
+      "notes": "#5979: retired the v1 one-thread dependency read after #5978 moved the browser to the canonical v2 collection; retained only as an explicit 404 tombstone in the Rust router, ingress and route fragment.",
       "retired_by_issue": 5979
     },
     {
@@ -511,7 +511,7 @@
       "path": "/api/v1/threads/{thread_id}/issue-dependencies",
       "status": "not-live",
       "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
-      "notes": "#5979: retired the v1 thread issue-dependency batch after #5978; absent from the Rust router, ingress, same-path contract and route fragment.",
+      "notes": "#5979: retired the v1 thread issue-dependency batch after #5978; retained only as an explicit 404 tombstone in the Rust router, ingress and route fragment.",
       "retired_by_issue": 5979
     },
     {
@@ -529,7 +529,7 @@
       "path": "/api/v1/threads:getBlockingInfo",
       "status": "not-live",
       "disposition": "POST /api/v2/threads:explainEligibility",
-      "notes": "#5979: retired the v1 batch blocking action after #5976; absent from the Rust router, ingress and route fragment.",
+      "notes": "#5979: retired the v1 batch blocking action after #5976; retained only as an explicit 404 tombstone in the Rust router, ingress and route fragment.",
       "retired_by_issue": 5979
     },
     {

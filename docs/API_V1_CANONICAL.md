@@ -40,13 +40,17 @@ because it overlaps the still-owned `POST /api/v1/threads/{thread_id}` action
 dispatcher.
 
 The thread dependency, blocking and connected reads were retired by #5979
-after their canonical replacements landed in #5976–#5978. There is no handler,
-ingress entry, generated same-path operation or frontend caller for
+after their canonical replacements landed in #5976–#5978. No live handler or
+frontend caller serves
 `GET /api/v1/threads/{thread_id}/dependencies`,
 `GET /api/v1/threads/{thread_id}/issue-dependencies`,
 `POST /api/v1/threads/{thread_id}:getBlockingInfo`,
 `POST /api/v1/threads:getBlockingInfo` or
-`GET /api/v1/threads/{thread_id}/connected`. Owner-scoped behavior now lives at
+`GET /api/v1/threads/{thread_id}/connected`. Four of the five are retained only
+as explicit 404 tombstones in the Rust router and ingress; the per-thread
+blocking action overlaps the still-owned
+`POST /api/v1/threads/{thread_id}` dispatcher, which answers it with the same
+JSON 404 after authentication. Owner-scoped behavior now lives at
 `GET /api/v2/threads/{thread_id}/dependencies`,
 `GET /api/v2/threads/{thread_id}/issueDependencies`,
 `GET /api/v2/threads/{thread_id}/eligibility`,
