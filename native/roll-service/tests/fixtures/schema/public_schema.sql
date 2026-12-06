@@ -1492,7 +1492,7 @@ ALTER TABLE ONLY public.global_cbl_definition_unresolved_references
 --
 
 ALTER TABLE ONLY public.global_cbl_definitions
-    ADD CONSTRAINT global_cbl_definitions_authority_custom_cbl_list_id_fkey FOREIGN KEY (authority_custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT global_cbl_definitions_authority_custom_cbl_list_id_fkey FOREIGN KEY (authority_custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
 
 --
 -- Name: global_cbl_definitions global_cbl_definitions_authority_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -4175,7 +4175,7 @@ CREATE TABLE public.global_cbl_definitions (
     description text,
     mode character varying(6) DEFAULT 'loose'::character varying NOT NULL,
     authority_user_id integer NOT NULL,
-    authority_custom_cbl_list_id integer NOT NULL,
+    authority_custom_cbl_list_id integer,
     source_cbl_source_list_id integer,
     source_revision_sha character varying(64),
     source_content_hash character varying(64),

@@ -148,10 +148,12 @@ BEGIN
             ADD CONSTRAINT global_cbl_definitions_authority_user_id_fkey
             FOREIGN KEY (authority_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
     END IF;
+    -- The shared definition survives a reader deleting their own list; only the
+    -- local provenance link clears. Other readers' adoptions must not be lost.
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_cbl_definitions_authority_custom_cbl_list_id_fkey') THEN
         ALTER TABLE ONLY public.global_cbl_definitions
             ADD CONSTRAINT global_cbl_definitions_authority_custom_cbl_list_id_fkey
-            FOREIGN KEY (authority_custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE RESTRICT;
+            FOREIGN KEY (authority_custom_cbl_list_id) REFERENCES public.custom_cbl_lists(id) ON DELETE SET NULL;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_cbl_definitions_source_cbl_source_list_id_fkey') THEN
         ALTER TABLE ONLY public.global_cbl_definitions

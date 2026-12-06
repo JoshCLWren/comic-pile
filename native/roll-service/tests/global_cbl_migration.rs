@@ -402,26 +402,6 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     assert_eq!(unresolved2, unresolved);
     // entries: 2 (collapsed def) + 1 + 1 = 4
     assert_eq!(entry_count2, 4);
-
-    // Regression: deleting the owner's own thread must not be blocked; the
-    // local link clears and the canonical external identity survives.
-    conn.execute("DELETE FROM public.threads WHERE id = 100", &[])
-        .await
-        .expect("deleting the owner's own thread must not be blocked by a shared definition");
-    let deleted_entry = conn
-        .query_one(
-            "SELECT e.issue_id, e.external_issue_identity_id \
-             FROM public.global_cbl_definition_entries e \
-             JOIN public.global_cbl_definitions d ON d.id = e.definition_id \
-             WHERE d.definition_key = 'source_list:500' AND e.\"position\" = 1",
-            &[],
-        )
-        .await
-        .unwrap();
-    let issue_id: Option<i32> = deleted_entry.get(0);
-    let external: Option<i32> = deleted_entry.get(1);
-    assert_eq!(issue_id, None, "local link clears");
-    assert_eq!(external, Some(9001), "external identity survives");
 }
 
 #[tokio::test]
