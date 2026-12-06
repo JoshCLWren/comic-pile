@@ -403,6 +403,33 @@ async fn omitted_manual_entry_requires_explicit_approval() {
 }
 
 #[tokio::test]
+async fn excluding_a_saved_source_entry_needs_no_manual_removal_approval() {
+    let fixture = setup().await;
+    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
+    // ISSUE_B is saved in the target list but is excluded through the source
+    // entry decision, not dropped as a manual extra. The explicit exclusion is
+    // the reader's removal decision, so no manual-removal consent applies.
+    let (status, body) = post(
+        &fixture,
+        &format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements"),
+        json!({
+            "source_list_id": SOURCE_LIST_ID,
+            "content_hash": HASH,
+            "revision_sha": REVISION,
+            "expected_updated_at": token,
+            "issue_ids": [ISSUE_A, ISSUE_MANUAL],
+            "entry_decisions": {"4026121": false},
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{status} {body}");
+    assert_eq!(
+        list_ids(&fixture.state, TARGET_LIST_ID).await,
+        vec![ISSUE_A, ISSUE_MANUAL]
+    );
+}
+
+#[tokio::test]
 async fn undo_restores_only_list_membership_and_keeps_later_read_event() {
     let fixture = setup().await;
     let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
