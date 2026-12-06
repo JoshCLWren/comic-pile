@@ -9,9 +9,9 @@ use crate::*;
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         // #5958: retired method pins. These paths overlap the still-owned
-        // GET /api/v1/threads/{thread_id} catch-all; without explicit pins
-        // axum's method fallback would answer 405 instead of the 404 the
-        // retirement contract requires. They dispatch no application logic.
+        // /api/v1/threads/{thread_id} dispatcher; without explicit pins axum's
+        // method fallback would answer 405 instead of the 404 the retirement
+        // contract requires. They dispatch no application logic.
         .route(
             "/api/v1/threads/check-duplicates",
             post(|| async { ApiError::NotFound("Not Found".to_string()) }),
@@ -35,5 +35,12 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .route(
             "/api/v1/threads/{thread_id}",
             delete(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        // #5972: the v1 thread detail read is retired. The POST action
+        // dispatcher still owns this path for the open #5707 migrations, so GET
+        // needs an explicit 404 pin instead of axum's 405 method fallback.
+        .route(
+            "/api/v1/threads/{thread_id}",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
 }

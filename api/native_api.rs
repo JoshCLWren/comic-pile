@@ -243,7 +243,11 @@ fn app() -> Router {
         // ingress to the Rust JSON 404 as well as the inner router.
         .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
-        .route("/api/v1/threads/{thread_id}", delete(native_not_found));
+        .route("/api/v1/threads/{thread_id}", delete(native_not_found))
+        // #5972: the v1 thread detail read is retired. The POST action
+        // dispatcher still owns this path, so GET is pinned to the JSON 404
+        // rather than axum's 405 method fallback.
+        .route("/api/v1/threads/{thread_id}", get(native_not_found));
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)
         .layer(axum::middleware::from_fn(
@@ -793,6 +797,11 @@ mod tests {
             ("POST", "/api/v1/threads/21/exclude"),
             ("POST", "/api/v1/threads/21/restore"),
             ("POST", "/api/v1/threads/reactivate"),
+            // #5972: v1 thread read surface retired (detail/completed/excluded/stale).
+            ("GET", "/api/v1/threads/21"),
+            ("GET", "/api/v1/threads/completed/threads"),
+            ("GET", "/api/v1/threads/excluded/threads"),
+            ("GET", "/api/v1/threads/stale"),
             // #5979: thread dependency/blocking/connected aliases retired.
             // The `{thread_id}:getBlockingInfo` action shares the still-owned
             // dispatcher and is covered by the DB-backed retirement test.
