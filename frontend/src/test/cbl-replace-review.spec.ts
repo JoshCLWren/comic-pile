@@ -78,6 +78,11 @@ test.describe('CBL replacement review', () => {
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /Replace Review Source/ }).click()
 
+    page.on('response', async (response) => {
+      if (response.url().includes('/replacements')) {
+        console.log('REPLACEMENT RESPONSE', response.status(), await response.text())
+      }
+    })
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
     await expect(review.getByTestId(`before-${firstIssueId}`)).toContainText(`${firstIssueId}`)
