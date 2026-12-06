@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) mod taste_signals_v2;
+
 use crate::{auth::AuthenticatedUser, ApiError};
 use axum::Json;
 use serde::{Deserialize, Serialize};

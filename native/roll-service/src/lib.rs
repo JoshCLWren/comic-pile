@@ -92,6 +92,7 @@ pub mod session_history;
 pub mod session_list;
 pub mod story_arc_groups;
 pub mod tags;
+pub mod taste_discoveries;
 pub mod thread_eligibility;
 pub mod thread_issues;
 pub mod thread_lifecycle;
