@@ -537,7 +537,7 @@ async fn legacy_steps_from_nodes(conn: &tokio_postgres::Client, user_id: i32, pl
         }).collect();
     if issue_nodes.is_empty() { return Ok(Vec::new()); }
     let issue_ids: Vec<i32> = issue_nodes.iter().map(|(_, id, _, _, _, _)| *id).collect();
-    let rows = conn.query("SELECT i.id, COALESCE(i.issue_number::text, '#' || i.id::text), COALESCE(i.status::text, 'unread'), COALESCE(t.id, 0), COALESCE(t.title, 'Unknown series') FROM issues i LEFT JOIN threads t ON t.id=i.thread_id AND t.user_id=$2 WHERE i.id = ANY($1::int[])", &[&issue_ids, &user_id]).await.map_err(db::query_error)?;
+    let rows = conn.query("SELECT i.id, COALESCE(i.issue_number::text, '#' || i.id::text), COALESCE(i.status::text, 'unread'), t.id, t.title FROM issues i JOIN threads t ON t.id=i.thread_id WHERE t.user_id=$2 AND i.id = ANY($1::int[])", &[&issue_ids, &user_id]).await.map_err(db::query_error)?;
     let mut by_id: BTreeMap<i32, (String, String, i32, String)> = BTreeMap::new();
     for row in &rows { by_id.insert(row.get(0), (row.get(1), row.get(2), row.get(3), row.get(4))); }
     let mut steps: Vec<PlanReaderIssue> = issue_nodes.into_iter().map(|(occurrence, issue_id, lane_id, display_position, is_checkpoint, paths)| {

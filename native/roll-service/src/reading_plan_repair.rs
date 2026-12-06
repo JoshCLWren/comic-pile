@@ -241,22 +241,20 @@ async fn repair_empty_linked_list_from_nodes(
     // issue. In both cases an empty list is intentional, not a lost pre-#5523
     // projection. A missing link or version zero is the legacy state.
     let link = tx
-        .query_opt(
-            "SELECT list_version,
-                    COALESCE(selections_json -> 'adopted_issue_ids' = '[]'::jsonb, false)
+        .query_one(
+            "SELECT COALESCE(MAX(list_version), 0),
+                    COALESCE(BOOL_OR(selections_json -> 'adopted_issue_ids' = '[]'::jsonb), false)
              FROM custom_cbl_source_links
              WHERE user_id = $1 AND custom_cbl_list_id = $2",
             &[&user.id(), &list_id],
         )
         .await
         .map_err(db::query_error)?;
-    if let Some(row) = link {
-        let version: i32 = row.get(0);
-        let explicitly_empty: bool = row.get(1);
-        if version > 0 || explicitly_empty {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Ok(false);
-        }
+    let version: i32 = link.get(0);
+    let explicitly_empty: bool = link.get(1);
+    if version > 0 || explicitly_empty {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(false);
     }
 
     let nodes = repair_issue_nodes(&plan.get::<_, String>(0), &plan.get::<_, String>(1));
