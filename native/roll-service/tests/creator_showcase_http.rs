@@ -236,6 +236,17 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
     )
     .await;
 
+    // An unread issue without provider metadata must not be treated as a
+    // complete creator/cover population.
+    let missing = thread(&conn, user_id, "Series E").await;
+    let missing_issue = issue(&conn, missing, "1", 0).await;
+    conn.execute(
+        "UPDATE issues SET status = 'unread' WHERE id = $1",
+        &[&missing_issue],
+    )
+    .await
+    .unwrap();
+
     // A second reader's art must never leak into the first reader's scenes.
     let other_thread = thread(&conn, other_id, "Private Series").await;
     let other_issue = issue(&conn, other_thread, "1", 0).await;
@@ -308,6 +319,12 @@ async fn showcase_is_owner_scoped_bounded_and_ranked() {
         .unwrap()
         .iter()
         .any(|issue| issue["issue_id"] == d_issue));
+    assert!(
+        body["coverage_note"]
+            .as_str()
+            .is_some_and(|note| note.contains("lack verified creator metadata")),
+        "incomplete metadata is disclosed instead of implied exhaustive",
+    );
 }
 
 #[tokio::test]

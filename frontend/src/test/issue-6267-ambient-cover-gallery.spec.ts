@@ -112,7 +112,7 @@ test.describe('Ambient cover gallery (#6267)', () => {
 
     await page.goto('/reader-stats')
     await expect(page.getByTestId('ambient-gallery-strip')).toBeVisible()
-    expect(requests, 'one cached sample shared across surfaces').toBeLessThanOrEqual(2)
+    expect(requests, 'bounded one sample request per surface load').toBeLessThanOrEqual(2)
     expect(metadata, 'no decorative Comic Vine metadata calls').toEqual([])
   })
 
