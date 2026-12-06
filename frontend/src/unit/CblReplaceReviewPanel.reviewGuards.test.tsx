@@ -175,4 +175,35 @@ describe('CblReplaceReviewPanel review guards', () => {
       confirmManualRemovals: false,
     })
   })
+
+  it('requires the opt-out before dropping an unchecked saved source occurrence', async () => {
+    const user = userEvent.setup()
+    const onConfirmWithIntent = vi.fn()
+    render(
+      <CblReplaceReviewPanel
+        listName="Starman into JSA"
+        listId={9}
+        mode="loose"
+        before={before}
+        after={after}
+        onConfirm={vi.fn()}
+        onConfirmWithIntent={onConfirmWithIntent}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    // 26360 is a saved source entry (not a manual addition); unchecking it
+    // still drops a saved row, so the commit guard needs explicit consent.
+    await user.click(screen.getByTestId('toggle-26360'))
+    expect(screen.getByTestId('cbl-replace-manual-removal')).toHaveTextContent('26360')
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
+    await user.click(screen.getByTestId('confirm-manual-removal'))
+    await user.click(screen.getByTestId('confirm-replace'))
+
+    expect(onConfirmWithIntent).toHaveBeenCalledWith({
+      selectedIssueIds: [30002, 30001],
+      omittedManualIssueIds: [26360],
+      confirmManualRemovals: true,
+    })
+  })
 })
