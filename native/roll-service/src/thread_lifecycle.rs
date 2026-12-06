@@ -2549,9 +2549,6 @@ pub fn check_potential_duplicates_documentation() {}
 #[allow(dead_code)]
 pub fn check_potential_duplicates_v2_documentation() {}
 
-/// Compile-time proof that the re-exported horizon contract and the canonical
-/// module agree on the upper bound.
-
 #[cfg(test)]
 mod tests {
     use super::*;
