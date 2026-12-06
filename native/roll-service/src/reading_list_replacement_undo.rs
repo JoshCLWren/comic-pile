@@ -29,12 +29,11 @@ pub(crate) async fn current_undo_snapshot(
             SELECT s.id, s.after_state_json->>'updated_at', s.source_list_id,
                    COALESCE(sl.name, '')
             FROM custom_cbl_replacement_snapshots s
+            JOIN custom_cbl_lists l ON l.id = s.list_id AND l.user_id = s.user_id
             LEFT JOIN cbl_source_lists sl ON sl.id = s.source_list_id
             WHERE s.user_id = $1 AND s.list_id = $2 AND s.undone_at IS NULL
               AND s.after_state_json->>'updated_at' IS NOT NULL
-              AND (s.after_state_json->>'updated_at')::timestamptz =
-                  (SELECT l.updated_at FROM custom_cbl_lists l
-                   WHERE l.id = $2 AND l.user_id = $1)
+              AND (s.after_state_json->>'updated_at')::timestamptz = l.updated_at
             ORDER BY s.id DESC
             LIMIT 1
             "#,
