@@ -3059,7 +3059,15 @@ async fn do_cbl_adoption_commit(
 
     // Rebuild normalized reading_plan_issues membership from the updated
     // nodes_json so the plan has consistent nodes/list/membership state.
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
+    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("rebuild plan issues: {e}"))
+            }
+        })?;
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
