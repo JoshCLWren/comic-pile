@@ -66,7 +66,14 @@ def _github_request(
     """
     if not url.startswith(f"{GITHUB_API_BASE}/"):
         raise RecoveryError("GitHub API request must target the GitHub API base")
-    loader = _read_json if read_json is None else read_json
+    default_read_json = _read_json
+    try:
+        import scripts.release_recovery as _facade
+
+        default_read_json = getattr(_facade, "_read_json", default_read_json)
+    except Exception:  # pragma: no cover - import ordering fallback
+        pass
+    loader = default_read_json if read_json is None else read_json
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "ComicPile-release-recovery",

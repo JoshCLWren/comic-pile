@@ -7,6 +7,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from scripts.release_recovery_common import *
+from scripts.release_recovery_github import *
 
 def _lookup_coverage_rows(
     repository: str,
