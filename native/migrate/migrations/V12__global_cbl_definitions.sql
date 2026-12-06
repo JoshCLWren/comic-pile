@@ -468,8 +468,7 @@ BEGIN
                         'issue_id', e.issue_id,
                         'is_checkpoint', e.is_checkpoint,
                         'checkpoint_target_issue_ids', e.checkpoint_target_issue_ids::jsonb,
-                        'gate', e.gate,
-                        'skipped', e.skipped
+                        'gate', e.gate
                     ) ORDER BY e."position", e.id
                 )
                 FROM public.custom_cbl_entries e
