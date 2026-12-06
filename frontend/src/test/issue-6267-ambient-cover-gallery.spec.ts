@@ -85,6 +85,11 @@ test.describe('Ambient cover gallery (#6267)', () => {
     await expect(cover).toHaveAttribute('src', /scale_small/)
     await expect(cover).toHaveAttribute('alt', '')
     await expect(gallery.locator('.ambient-gallery__art')).toHaveAttribute('aria-hidden', 'true')
+    await expect(gallery.locator('.ambient-gallery__art a, .ambient-gallery__art button')).toHaveCount(0)
+    expect(
+      await gallery.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      'gallery stays inside its column',
+    ).toBe(true)
 
     await gallery.getByRole('button', { name: 'Next cover scene' }).click()
     await expect(gallery).toContainText('Penciler Two')
@@ -104,5 +109,9 @@ test.describe('Ambient cover gallery (#6267)', () => {
     const gallery = page.getByTestId('ambient-gallery-strip')
     await expect(gallery.getByRole('button', { name: 'Play cover slideshow' })).toBeVisible()
     expect(await gallery.locator('img').count()).toBeLessThanOrEqual(3)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      'phone layout does not scroll horizontally',
+    ).toBe(true)
   })
 })
