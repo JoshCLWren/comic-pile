@@ -328,7 +328,6 @@ pub(crate) async fn load_entries(
         .collect())
 }
 
-
 pub(crate) fn list_from_row(
     row: ReadingListRow,
     user_id: i32,
