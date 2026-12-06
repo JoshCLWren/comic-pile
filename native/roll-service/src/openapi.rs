@@ -413,6 +413,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
+        .merge_from(crate::library_search::LibrarySearchApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())
@@ -427,7 +428,14 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::dependency_groups::reading_order_groups_v2_openapi())
         // #5718: canonical AIP-133 Create; v1 is same-path-only.
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
+<<<<<<< HEAD
         .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi());
+=======
+        // #5717: canonical v2 Taste Bank discovery and verdict resources.
+        .merge_from(crate::taste_discoveries::v2::TasteDiscoveriesV2Api::openapi())
+        .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
+        .merge_from(crate::preferences::taste_signals_v2::TasteSignalsV2Api::openapi());
+>>>>>>> origin/main
     // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
         .paths

@@ -39,6 +39,11 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
+
+/// Filtered collection page readers (`collection=completed|excluded|stale`).
+pub(crate) mod thread_list_pages;
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
@@ -159,16 +164,22 @@ pub struct ThreadDetailResponse {
 pub struct ThreadListQuery {
     pub search: Option<String>,
     pub sort: Option<String>,
+    /// Alias for `sort` (legacy parameter name).
+    pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
     /// Issue-level maintenance filter: `all`, `unmapped`, or `missing_cover`.
     pub browse: Option<String>,
+    /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
+    pub collection: Option<String>,
+    /// Stale horizon in days (stale collection only; default 30).
+    pub days: Option<i64>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
     pub collection_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct QueueCursor {
+pub(crate) struct QueueCursor {
     sort: String,
     search: String,
     browse: QueueBrowseFilter,
@@ -242,7 +253,7 @@ pub(crate) fn eligible_candidate_ids(
     Ok(ids)
 }
 
-fn encode_cursor(cursor: &QueueCursor) -> String {
+pub(crate) fn encode_cursor(cursor: &QueueCursor) -> String {
     let mut payload = BTreeMap::new();
     payload.insert("sort", Value::String(cursor.sort.clone()));
     payload.insert("search", Value::String(cursor.search.clone()));
@@ -330,7 +341,10 @@ fn decode_cursor(
     })
 }
 
-/// Read one page of the authenticated reader's active threads.
+/// Read one page of the authenticated reader's threads.
+///
+/// The default collection is the active queue. `collection=completed|excluded|stale`
+/// selects the documented filtered reads. `order_by` is an alias for `sort`.
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -339,10 +353,32 @@ pub async fn list_threads(
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
-    let sort = query.sort.as_deref().unwrap_or("position");
-    if !matches!(sort, "position" | "title" | "created") {
+    let collection = query.collection.as_deref().unwrap_or("active");
+    if !matches!(collection, "active" | "completed" | "excluded" | "stale") {
+        return Err(bad_request(
+            "collection must be one of: active, completed, excluded, stale",
+        ));
+    }
+
+    let sort_raw = query
+        .sort
+        .as_deref()
+        .or(query.order_by.as_deref())
+        .unwrap_or(if collection == "active" {
+            "position"
+        } else {
+            "created"
+        });
+    if !matches!(sort_raw, "position" | "title" | "created") {
         return Err(bad_request("sort must be one of: position, title, created"));
     }
+    // Position has no meaning off the active queue; read it as created.
+    let sort = if collection != "active" && sort_raw == "position" {
+        "created"
+    } else {
+        sort_raw
+    };
+
     let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(unprocessable("page_size must be between 1 and 200"));
@@ -352,83 +388,133 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
-    let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
-    let cursor = query
-        .page_token
-        .as_deref()
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, browse))
-        .transpose()?;
 
-    // Grouping, availability and frontier require the evaluated graph before
-    // the page can be ordered or sliced.
-    let user = crate::auth::authenticate_claims(&state, &claims).await?;
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let projection = ReadingProjection::build(&validated)?;
-    let preauthenticated = Some(user.id());
+    match collection {
+        "completed" => {
+            let cursor = query
+                .page_token
+                .as_deref()
+                .filter(|token| !token.is_empty())
+                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+                .transpose()?;
+            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
+        }
+        "excluded" => {
+            list_excluded_page(
+                &state,
+                &claims,
+                raw_search,
+                sort,
+                page_size,
+                query.page_token.as_deref(),
+            )
+            .await
+        }
+        "stale" => {
+            // Shared with the retained v1 stale read so both surfaces bound
+            // the horizon before narrowing it to the `int4` bind parameter.
+            let days = crate::thread_lifecycle::validate_stale_days(
+                query
+                    .days
+                    .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
+            )?;
+            let cursor = query
+                .page_token
+                .as_deref()
+                .filter(|token| !token.is_empty())
+                .map(|token| decode_stale_cursor(token, sort, &search, days))
+                .transpose()?;
+            list_stale_page(
+                &state,
+                &claims,
+                &search,
+                sort,
+                page_size,
+                days,
+                cursor.as_ref(),
+            )
+            .await
+        }
+        _ => {
+            let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
+            let cursor = query
+                .page_token
+                .as_deref()
+                .filter(|token| !token.is_empty())
+                .map(|token| decode_cursor(token, sort, &search, browse))
+                .transpose()?;
 
-    let (_auth, active_count, filtered_count, list_names, rows) = query_page(
-        &state,
-        &claims,
-        preauthenticated,
-        Some(&projection),
-        search.as_str(),
-        sort,
-        page_size,
-        cursor.as_ref(),
-        "active",
-        browse,
-    )
-    .await?;
-    let reasons = projection.reasons(&list_names);
+            // Grouping, availability and frontier require the evaluated graph before
+            // the page can be ordered or sliced.
+            let user = crate::auth::authenticate_claims(&state, &claims).await?;
+            let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+            let projection = ReadingProjection::build(&validated)?;
+            let preauthenticated = Some(user.id());
 
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        #[allow(clippy::expect_used)]
-        let last = rows.last().expect("non-empty page");
-        Some(encode_cursor(&QueueCursor {
-            sort: sort.to_string(),
-            search,
-            browse,
-            values: match sort {
-                "position" => vec![
-                    if !projection.candidates.contains(&last.id) {
-                        "1".into()
-                    } else {
-                        "0".into()
+            let (_auth, active_count, filtered_count, list_names, rows) = query_page(
+                &state,
+                &claims,
+                preauthenticated,
+                Some(&projection),
+                search.as_str(),
+                sort,
+                page_size,
+                cursor.as_ref(),
+                "active",
+                browse,
+            )
+            .await?;
+            let reasons = projection.reasons(&list_names);
+
+            let mut rows = rows;
+            let next_page_token = if rows.len() > page_size as usize {
+                rows.truncate(page_size as usize);
+                #[allow(clippy::expect_used)]
+                let last = rows.last().expect("non-empty page");
+                Some(encode_cursor(&QueueCursor {
+                    sort: sort.to_string(),
+                    search,
+                    browse,
+                    values: match sort {
+                        "position" => vec![
+                            if !projection.candidates.contains(&last.id) {
+                                "1".into()
+                            } else {
+                                "0".into()
+                            },
+                            last.stored_position.to_string(),
+                            last.id.to_string(),
+                        ],
+                        "title" => vec![last.title.clone(), last.id.to_string()],
+                        // Python's cursor values use ``datetime.isoformat()`` while the
+                        // response schema serializes ``Z``; keep the opaque token
+                        // byte-compatible with the oracle that issued earlier cursors.
+                        _ => vec![
+                            last.created_at
+                                .strip_suffix('Z')
+                                .map(|value| format!("{value}+00:00"))
+                                .unwrap_or_else(|| last.created_at.clone()),
+                            last.id.to_string(),
+                        ],
                     },
-                    last.stored_position.to_string(),
-                    last.id.to_string(),
-                ],
-                "title" => vec![last.title.clone(), last.id.to_string()],
-                // Python's cursor values use ``datetime.isoformat()`` while the
-                // response schema serializes ``Z``; keep the opaque token
-                // byte-compatible with the oracle that issued earlier cursors.
-                _ => vec![
-                    last.created_at
-                        .strip_suffix('Z')
-                        .map(|value| format!("{value}+00:00"))
-                        .unwrap_or_else(|| last.created_at.clone()),
-                    last.id.to_string(),
-                ],
-            },
-        }))
-    } else {
-        None
-    };
+                }))
+            } else {
+                None
+            };
 
-    let threads: Vec<ThreadListItem> = rows
-        .into_iter()
-        .map(|row| row.into_item(Some(&projection), Some(&reasons)))
-        .collect::<Result<Vec<_>, ApiError>>()?;
+            let threads: Vec<ThreadListItem> = rows
+                .into_iter()
+                .map(|row| row.into_item(Some(&projection), Some(&reasons)))
+                .collect::<Result<Vec<_>, ApiError>>()?;
 
-    Ok(Json(ThreadListResponse {
-        threads,
-        next_page_token,
-        active_count,
-        filtered_count: Some(filtered_count),
-    }))
+            Ok(Json(ThreadListResponse {
+                threads,
+                next_page_token,
+                active_count,
+                filtered_count: Some(filtered_count),
+            }))
+        }
+    }
 }
 
 /// Read one owned thread using the exact ThreadDetail wire contract.
@@ -723,7 +809,10 @@ async fn attach_queue_exclusion_groups(
     Ok(())
 }
 
-fn validate_auth(claims: &VerifiedAccessClaims, auth: &Option<AuthRow>) -> Result<(), ApiError> {
+pub(crate) fn validate_auth(
+    claims: &VerifiedAccessClaims,
+    auth: &Option<AuthRow>,
+) -> Result<(), ApiError> {
     let auth = auth
         .as_ref()
         .ok_or_else(|| ApiError::Unauthorized("User not found".to_string()))?;
@@ -739,13 +828,13 @@ fn validate_auth(claims: &VerifiedAccessClaims, auth: &Option<AuthRow>) -> Resul
 }
 
 #[derive(Debug, Deserialize)]
-struct AuthRow {
+pub(crate) struct AuthRow {
     password_epoch: i64,
     revoked: bool,
 }
 
 #[derive(Debug, Deserialize)]
-struct ListName {
+pub(crate) struct ListName {
     id: i32,
     name: String,
 }
@@ -760,7 +849,7 @@ struct MappingHealthRow {
 }
 
 #[derive(Debug, Deserialize)]
-struct PageRow {
+pub(crate) struct PageRow {
     id: i32,
     title: String,
     issues_remaining: i32,
@@ -782,7 +871,7 @@ struct PageRow {
 }
 
 impl PageRow {
-    fn into_item(
+    pub(crate) fn into_item(
         self,
         projection: Option<&ReadingProjection>,
         reasons: Option<&HashMap<i32, Vec<String>>>,
@@ -980,8 +1069,8 @@ struct BlockerGate {
 }
 
 /// Evaluated reading-order projection for the active queue rows.
-struct ReadingProjection {
-    candidates: HashSet<i32>,
+pub(crate) struct ReadingProjection {
+    pub(crate) candidates: HashSet<i32>,
     unread_counts: HashMap<i32, i32>,
     frontiers: HashMap<i32, Option<i32>>,
     issue_numbers: HashMap<i32, String>,
@@ -991,7 +1080,7 @@ struct ReadingProjection {
 }
 
 impl ReadingProjection {
-    fn build(
+    pub(crate) fn build(
         validated: &crate::reading_constraints::ValidatedReadingInputs,
     ) -> Result<Self, ApiError> {
         let inputs = validated.inputs();
@@ -1050,7 +1139,7 @@ impl ReadingProjection {
         })
     }
 
-    fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
+    pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
         let list_names: HashMap<i32, &str> = list_names
             .iter()
             .map(|list| (list.id, list.name.as_str()))
@@ -1139,7 +1228,7 @@ struct PagePayload {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn query_page(
+pub(crate) async fn query_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     preauthenticated: Option<i32>,
@@ -1320,6 +1409,9 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
         ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
+        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
+        ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
         ("browse" = Option<String>, Query, description = "all, unmapped, or missing_cover issue-level maintenance filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
