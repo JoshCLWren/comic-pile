@@ -4,7 +4,7 @@ import { useCreatorShowcase } from '../../hooks/useCreatorShowcase'
 import { creatorRoutePath } from '../../utils/creatorKey'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import { BREAKPOINTS, useMatchMedia } from '../../utils/responsive'
-import type { ShowcaseScene } from '../../services/api-creator-showcase'
+import type { ShowcaseIssue, ShowcaseScene } from '../../services/api-creator-showcase'
 import './ambientGallery.css'
 
 /** Bounded, unattended cadence inside the owner's 12–15s window (#6267). */
@@ -88,6 +88,22 @@ function useSceneRotation(sceneCount: number, blocked: boolean): Rotation {
     pauseForInteraction: () => setInteracting(true),
     resumeFromInteraction: () => setInteracting(false),
   }
+}
+
+/** One decorative cover; a broken provider URL is omitted instead of left blank. */
+function AmbientCover({ issue }: { issue: ShowcaseIssue }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  return (
+    <img
+      className="ambient-gallery__cover"
+      src={coverUrlForDisplay(issue.cover_image_url, 'compact') ?? issue.cover_image_url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  )
 }
 
 function SceneCaption({ scene }: { scene: ShowcaseScene }) {
@@ -197,14 +213,7 @@ export function AmbientCoverGallery({
       <div className="ambient-gallery__art" aria-hidden="true">
         <div className="ambient-gallery__mosaic" key={`art-${sceneIndex}`}>
           {displayedIssues.map((issue) => (
-            <img
-              key={issue.issue_id}
-              className="ambient-gallery__cover"
-              src={coverUrlForDisplay(issue.cover_image_url, 'compact') ?? issue.cover_image_url}
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
+            <AmbientCover key={issue.issue_id} issue={issue} />
           ))}
         </div>
       </div>

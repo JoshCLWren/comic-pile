@@ -545,6 +545,10 @@ export async function invalidateAfterIssueMappingChange(client: QueryClient): Pr
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
     invalidateIssueCards(client),
+    // The ambient exhibition renders the same confirmed cover and creator
+    // credits, so corrected or removed mapping data must not linger there
+    // (#6267).
+    client.invalidateQueries({ queryKey: queryKeys.creators.ambientShowcase() }),
   ])
 }
 

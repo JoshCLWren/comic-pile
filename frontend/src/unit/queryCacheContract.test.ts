@@ -648,7 +648,7 @@ describe('targeted cache effects', () => {
 
     expect(setQueryData).not.toHaveBeenCalled()
     expect(resetQueries).not.toHaveBeenCalled()
-    expect(invalidateQueries).toHaveBeenCalledTimes(5)
+    expect(invalidateQueries).toHaveBeenCalledTimes(6)
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.roll.bootstrap(),
@@ -661,6 +661,9 @@ describe('targeted cache effects', () => {
       queryKey: queryKeys.roll.issueCardsAll(),
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.creators.ambientShowcase(),
+    })
   })
 
   it('cancels stale issue intelligence before clearing and refetching the exact owned issue (#5695)', async () => {

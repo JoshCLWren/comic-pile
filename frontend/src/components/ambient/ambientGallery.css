@@ -67,6 +67,9 @@ a.ambient-gallery__creator:hover {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 0.5rem;
+  /* Reserve the tallest ranked scene (six issues, three rows) so rotating to a
+   * shorter scene cannot shift the surrounding page geometry. */
+  min-height: 2.5rem;
   margin-top: 0.25rem;
   padding: 0;
   list-style: none;

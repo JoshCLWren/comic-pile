@@ -88,6 +88,14 @@ describe('AmbientCoverGallery', () => {
     expect(image?.getAttribute('src')).toContain('scale_small')
   })
 
+  it('omits a cover whose provider URL fails instead of leaving a blank tile', () => {
+    const { container } = renderGallery()
+    const image = container.querySelector('img')
+    expect(image).not.toBeNull()
+    if (image) fireEvent.error(image)
+    expect(container.querySelector('.ambient-gallery__art img')).toBeNull()
+  })
+
   it('advances, steps manually and never auto-resumes an explicit pause', () => {
     vi.useFakeTimers()
     renderGallery()
