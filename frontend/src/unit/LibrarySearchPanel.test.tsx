@@ -123,6 +123,7 @@ describe('LibrarySearchPanel (issue #5959)', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 350))
     })
+    await screen.findByText('Characters')
 
     const batman = screen.getByRole('button', { name: /Batman/ })
     fireEvent.click(batman)
