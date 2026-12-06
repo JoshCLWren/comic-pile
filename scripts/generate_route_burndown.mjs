@@ -744,11 +744,12 @@ function _renderInventory(inventory, routes, fragments) {
   return [payload, text];
 }
 
-function _operationOneLiner(operation) {
+function _operationOneLiner(operation, includeRuntime = true) {
   const method = _string(operation.method, 'method');
   const routePath = _string(operation.path, 'path');
   const runtime = _string(operation.runtime, 'runtime');
-  return `\`${method} ${routePath} -> ${runtime}\``;
+  const route = includeRuntime ? `${method} ${routePath} -> ${runtime}` : `${method} ${routePath}`;
+  return `\`${route}\``;
 }
 
 function _groupByOwner(enriched) {
@@ -856,12 +857,18 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
     '- Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).',
     '',
     'Deployed runtime by cutover owner (`METHOD path -> runtime`):',
-    '',
   );
   for (const [owner, operations] of _groupByOwner(enriched)) {
     const ownerText = owner !== null ? `#${owner}` : 'none';
-    const oneLiners = operations.map(item => _operationOneLiner(item)).join('; ');
-    lines.push(`- ${ownerText} (${operations.length}): ${oneLiners}`);
+    const runtimes = new Set(operations.map(item => _string(item.runtime, 'runtime')));
+    if (runtimes.size === 1) {
+      const [runtime] = runtimes;
+      const oneLiners = operations.map(item => _operationOneLiner(item, false)).join('; ');
+      lines.push(`- ${ownerText} (${operations.length}, ${runtime}): ${oneLiners}`);
+    } else {
+      const oneLiners = operations.map(item => _operationOneLiner(item)).join('; ');
+      lines.push(`- ${ownerText} (${operations.length}): ${oneLiners}`);
+    }
   }
   lines.push(AGENTS_END_MARKER);
   return lines.join('\n');
