@@ -12,12 +12,22 @@ use super::*;
 use axum::extract::{rejection::PathRejection, Path};
 use tokio_postgres::IsolationLevel;
 
+mod inference;
+
 /// `GET /api/v2/users/me/tasteDiscoveries` — ranked prompt-eligible discoveries.
 pub async fn list_taste_discoveries_v2(
     State(state): State<Arc<AppState>>,
     raw_query: RawQuery,
     claims: VerifiedAccessClaims,
 ) -> Result<Json<TasteDiscoveryListResponse>, ApiError> {
+    // #6273: the discovery card had no writer after the inference service was
+    // retired, so the live v2 listing refreshes the reader's derived creator
+    // signals before ranking them. The legacy v1 listing keeps read-only wire
+    // parity and never writes.
+    let user = auth::authenticate_claims(&state, &claims).await?;
+    let connection = db::checkout(&state).await?;
+    inference::recompute(&connection, user.id()).await?;
+    drop(connection);
     list_taste_discoveries(State(state), raw_query, claims).await
 }
 
