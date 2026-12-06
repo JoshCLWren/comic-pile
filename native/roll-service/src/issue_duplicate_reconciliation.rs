@@ -354,8 +354,8 @@ fn normalized_pair(a: i32, b: i32) -> (i32, i32) {
 /// Load every verified duplicate relationship for one reader.
 ///
 /// Only `confirmed` provider mappings count as verified identity. A `candidate`
-/// mapping needs explicit review in the identity inbox and must never be
-/// presented here as an established provider identity.
+/// mapping can be reviewed through the canonical exact-comic mapping controls,
+/// and must never be presented here as an established provider identity.
 async fn load_detected_pairs(
     tx: &Transaction<'_>,
     user_id: i32,

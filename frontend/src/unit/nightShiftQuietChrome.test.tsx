@@ -34,6 +34,8 @@ const controlProps = {
   onSearchChange: vi.fn(),
   searchQuery: '',
   onSortChange: vi.fn(),
+  browseFilter: 'all' as const,
+  onBrowseFilterChange: vi.fn(),
 }
 
 const pool: RollBootstrapThread[] = [
@@ -134,6 +136,17 @@ describe('shared quiet chrome contract (#6043)', () => {
 
     const glow = css.slice(css.indexOf('.text-glow {'), css.indexOf('.text-glow {') + 180)
     expect(glow).toContain('text-shadow: none;')
+
+    const rating = css.slice(css.indexOf('#rating-value {'), css.indexOf('}', css.indexOf('#rating-value {')) + 1)
+    expect(rating).toContain('font-weight: 900;')
+    expect(rating).not.toContain('text-shadow')
+  })
+
+  it('records the hover-role, shared-focus and rating-readout rules in the grammar', () => {
+    const grammar = readSource('../docs/FRONTEND_VISUAL_GRAMMAR.md')
+    expect(grammar).toContain('`--theme-bg-hover` is an interactive role')
+    expect(grammar).toContain('Shared primitives own their own focus visibility')
+    expect(grammar).toContain('the rating readout is not a light source')
   })
 
   it('removes the large decorative Roll halo and the sidebar filled logout', () => {
