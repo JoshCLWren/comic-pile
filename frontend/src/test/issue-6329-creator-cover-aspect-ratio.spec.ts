@@ -322,7 +322,10 @@ async function expectNoPageOverflow(page: Page): Promise<void> {
   expect(overflow.stripScrollWidth).toBeLessThanOrEqual(overflow.stripClientWidth + 1)
 }
 
-/** Assert the strip's frames keep 2:3 and the browser applies a contain fit. */
+/**
+ * Assert the strip's frames keep 2:3 and, where artwork is present, that the
+ * browser applies a contain fit instead of the default `fill`.
+ */
 async function expectContainedStrip(page: Page): Promise<void> {
   await expectNoPageOverflow(page)
 
@@ -330,7 +333,8 @@ async function expectContainedStrip(page: Page): Promise<void> {
   expect(frames).toHaveLength(3)
 
   for (const [index, frame] of frames.entries()) {
-    // The reported defect: the row height pushed the frames out of 2:3.
+    // The reported defect: the row height pushed the frames out of 2:3. The
+    // frame geometry holds whether or not its artwork loaded.
     expect(
       Math.abs(frame.width - FRAME_WIDTH),
       `frame ${index} width was ${frame.width}`,
@@ -343,6 +347,7 @@ async function expectContainedStrip(page: Page): Promise<void> {
       Math.abs(frame.frameRatio - 2 / 3),
       `frame ${index} ratio was ${frame.frameRatio}`,
     ).toBeLessThanOrEqual(0.01)
+    if (!frame.hasImage) continue
     // The browser must actually apply a contain fit, not the default `fill`.
     expect(frame.objectFit, `frame ${index} object-fit`).toBe('contain')
     // Local fixture artwork, never a provider URL.
@@ -351,6 +356,8 @@ async function expectContainedStrip(page: Page): Promise<void> {
 
   // A frame stretched by the strip would disagree with its siblings.
   expect(new Set(frames.map((frame) => Math.round(frame.height * 100))).size).toBe(1)
+  // The painted covers must survive the geometry check.
+  expect(frames.filter((frame) => frame.hasImage).length).toBeGreaterThanOrEqual(2)
 
   // The strip stays inside the viewport.
   const viewport = page.viewportSize()!

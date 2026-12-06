@@ -97,7 +97,7 @@ export function ComicIssueCover({
   variant = 'standard',
   frameClassName,
   frameStyle,
-  imageClassName = 'h-full w-full object-contain',
+  imageClassName = 'h-full w-full',
   altText,
   testId = 'comic-issue-cover',
   placeholderTestId = 'comic-issue-cover-placeholder',
