@@ -790,13 +790,6 @@ mod tests {
             ("GET", "/api/v1/cron/release-sync"),
             ("POST", "/api/v1/threads/"),
             ("POST", "/api/v1/threads/check-duplicates"),
-            // #5979: thread dependency/blocking/connected aliases retired.
-            // The `{thread_id}:getBlockingInfo` action shares the still-owned
-            // dispatcher and is covered by the DB-backed retirement test.
-            ("GET", "/api/v1/threads/21/dependencies"),
-            ("GET", "/api/v1/threads/21/issue-dependencies"),
-            ("POST", "/api/v1/threads:getBlockingInfo"),
-            ("GET", "/api/v1/threads/21/connected"),
             ("PUT", "/api/v1/threads/21"),
             ("DELETE", "/api/v1/threads/21"),
             ("GET", "/api/v1/threads/21/issues"),
