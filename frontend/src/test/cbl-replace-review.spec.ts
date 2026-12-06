@@ -172,22 +172,13 @@ const isCommit = (url: string) =>
   new URL(url).pathname.endsWith('/replacements')
 
 /**
- * Confirm the reviewed replacement, answering the intentional strict-order
- * waiting-change dialog when the server asks for it, and return the commit.
+ * Confirm the reviewed replacement and return the real commit response.
  */
 async function confirmReplacement(page: Page): Promise<ReplacementCommit> {
   const commitResponse = page.waitForResponse(
     (response) => isCommit(response.url()) && response.request().method() === 'POST',
   )
   await page.getByTestId('confirm-replace').click()
-  const dialog = page.getByRole('dialog', { name: 'Confirm replacement waiting changes' })
-  const first = await Promise.race([
-    commitResponse.then(() => 'commit' as const),
-    dialog.waitFor({ state: 'visible', timeout: 5000 }).then(() => 'dialog' as const).catch(() => 'commit' as const),
-  ])
-  if (first === 'dialog') {
-    await dialog.getByRole('button', { name: 'Confirm and replace' }).click()
-  }
   const response = await commitResponse
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only the commit fields listed in this type.
