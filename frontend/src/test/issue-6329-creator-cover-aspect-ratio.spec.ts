@@ -8,6 +8,34 @@ import {
   type Ratio,
 } from './issue6329Fixtures'
 import { hexToRgb, isColorNear, pixelAt, rgbToHex, type Rgb } from './pngFixture'
+/**
+ * Issue #6329 browser acceptance: comic covers keep their proportions.
+ *
+ * The Mark Chiarello report showed the three creator-summary covers rendered
+ * tall and narrow. The summary grid row is sized by the neighbouring text, the
+ * cover strip's default `align-items: stretch` pushed that height into the 2:3
+ * cover frames, and the image then filled the distorted frame with the
+ * browser's default `object-fit: fill`.
+ *
+ * This spec is the layout-and-fitting evidence. It asserts measured geometry,
+ * not class names:
+ *
+ * 1. every summary cover frame measures 2:3, keeps that height when the
+ *    neighbouring summary text wraps into long partial-metadata notices, and
+ *    all frames in the strip agree on one height;
+ * 2. covers with different intrinsic ratios (portrait, taller/narrower and
+ *    unusually wide) each keep their own proportions inside the frame — proven
+ *    by sampling the pixels the browser actually painted, so a stretched image
+ *    cannot pass as a contained one and a letterboxed frame cannot pass as a
+ *    fully painted one;
+ * 3. desktop, tablet and narrow phone widths contain the strip with no
+ *    horizontal overflow or clipped artwork;
+ * 4. the surrounding thumbnails, actions, links, labels and the missing-cover
+ *    fallback still work on the same page.
+ *
+ * All artwork is generated locally as PNG data URLs, so nothing depends on the
+ * ComicVine provider being reachable.
+ */
 import { join } from 'node:path'
 import { expect, type Page, type Route } from '@playwright/test'
 import { test } from './fixtures'
@@ -22,28 +50,51 @@ const EVIDENCE_DIR = join(process.cwd(), 'test-results', 'iss6329')
 const FRAME_WIDTH = 48
 const FRAME_HEIGHT = 72
 
+type Ratio = 'portrait' | 'tall' | 'wide'
 
-/** An unreachable cover URL: the image fails and the fallback must appear. */
-    issue_number: issue.number,
-    status: issue.issueId === 14 ? 'unread' : 'read',
-    rating: issue.issueId === 11 ? 5 : null,
-    mapping_state: 'confirmed',
-    has_confirmed_identity: true,
-    comicvine_issue_id: '4000-1',
-    cover_image_url: coverUrl,
+/** Deterministic local artwork. No provider request is ever made. */
+function crc32(buffer: Buffer): number {
+  let crc = 0xffffffff
+  for (const byte of buffer) {
+    crc ^= byte
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
+    }
   }
+  return (crc ^ 0xffffffff) >>> 0
 }
 
-interface FixtureOptions {
-  partialNotes: boolean
-  brokenCover: boolean
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length, 0)
+  const typeBuffer = Buffer.from(type, 'ascii')
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBuffer, data])), 0)
+  return Buffer.concat([length, typeBuffer, data, crc])
 }
 
-async function installFixtures(page: Page, options: FixtureOptions): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('auth_token', 'qa-token')
-    // SAFETY: the API client reads this explicit test token slot on Window.
-    const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
+function pngDataUrl(color: Rgb, width: number, height: number): string {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 2 // colour type: truecolour RGB
+  const scanline = Buffer.alloc(1 + width * 3)
+  for (let x = 0; x < width; x += 1) {
+    scanline[1 + x * 3] = color[0]
+    scanline[1 + x * 3 + 1] = color[1]
+    scanline[1 + x * 3 + 2] = color[2]
+  }
+  const raw = Buffer.concat(Array.from({ length: height }, () => scanline))
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ])
+  return `data:image/png;base64,${png.toString('base64')}`
+}
+
     tokenHost.__COMIC_PILE_ACCESS_TOKEN = 'qa-token'
   })
 
@@ -197,6 +248,15 @@ async function expectContainedStrip(page: Page): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------ *
+/** The summary column's own height, used to prove the strip ignores it. */
+async function measureSummaryHeight(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const summary = document.querySelector(
+      'section[aria-labelledby="creator-summary-heading"] > div.min-w-0',
+    )
+    return summary ? summary.getBoundingClientRect().height : -1
+  })
 }
 
 test.describe('Issue #6329: creator summary covers keep their proportions', () => {

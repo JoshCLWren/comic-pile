@@ -2,7 +2,7 @@
  * Self-contained PNG codec for browser evidence tests.
  *
  * The #6329 acceptance criteria require the rendered browser geometry and the
- * actual image fitting to be measured, so these tests must encode deterministic
+ * actual image fitting to be measured, so the tests must encode deterministic
  * fixture artwork as a real raster and decode the PNG Chromium paints back.
  * Raster artwork is required: an SVG keeps its own `preserveAspectRatio`, so it
  * re-centres its art inside the viewport and hides an `object-fit: fill` host.
@@ -21,48 +21,6 @@ export interface Raster {
   /** Bytes per pixel: 3 for RGB, 4 for RGBA. */
   channels: number
   pixels: Buffer
-}
-
-function crc32(buffer: Buffer): number {
-  let crc = 0xffffffff
-  for (const byte of buffer) {
-    crc ^= byte
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const length = Buffer.alloc(4)
-  length.writeUInt32BE(data.length, 0)
-  const typeBuffer = Buffer.from(type, 'ascii')
-  const crc = Buffer.alloc(4)
-  crc.writeUInt32BE(crc32(Buffer.concat([typeBuffer, data])), 0)
-  return Buffer.concat([length, typeBuffer, data, crc])
-}
-
-function pngDataUrl(color: Rgb, width: number, height: number): string {
-  const ihdr = Buffer.alloc(13)
-  ihdr.writeUInt32BE(width, 0)
-  ihdr.writeUInt32BE(height, 4)
-  ihdr[8] = 8 // bit depth
-  ihdr[9] = 2 // colour type: truecolour RGB
-  const scanline = Buffer.alloc(1 + width * 3)
-  for (let x = 0; x < width; x += 1) {
-    scanline[1 + x * 3] = color[0]
-    scanline[1 + x * 3 + 1] = color[1]
-    scanline[1 + x * 3 + 2] = color[2]
-  }
-  const raw = Buffer.concat(Array.from({ length: height }, () => scanline))
-  const png = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', deflateSync(raw)),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ])
-  return `data:image/png;base64,${png.toString('base64')}`
 }
 
 interface Raster {
@@ -175,14 +133,15 @@ function isColorNear(actual: Rgb, expected: Rgb, tolerance: number): boolean {
     Math.abs(actual[2] - expected[2]) <= tolerance
   )
 }
-
-/** The summary column's own height, used to prove the strip ignores it. */
-async function measureSummaryHeight(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const summary = document.querySelector(
-      'section[aria-labelledby="creator-summary-heading"] > div.min-w-0',
-    )
-    return summary ? summary.getBoundingClientRect().height : -1
+/** Parse a CSS hex colour into its red/green/blue channels. */
+export function hexToRgb(hex: string): Rgb {
+  const value = hex.replace('#', '')
+  return [
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
+  ]
+}
 
 /** Parse a CSS `rgb()` / `rgba()` value into its red/green/blue channels. */
 export function rgbToHex(rgb: string): string {
@@ -205,14 +164,4 @@ export function isColorNear(actual: Rgb, expected: Rgb, tolerance: number): bool
     Math.abs(actual[1] - expected[1]) <= tolerance &&
     Math.abs(actual[2] - expected[2]) <= tolerance
   )
-}
-
-/** Parse a CSS hex colour into its red/green/blue channels. */
-export function hexToRgb(hex: string): Rgb {
-  const value = hex.replace('#', '')
-  return [
-    Number.parseInt(value.slice(0, 2), 16),
-    Number.parseInt(value.slice(2, 4), 16),
-    Number.parseInt(value.slice(4, 6), 16),
-  ]
 }

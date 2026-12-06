@@ -1,9 +1,8 @@
 /**
- * Network fixtures for the #6329 creator-cover aspect-ratio browser spec.
- *
- * Everything is local: the artwork is generated as raster PNG data URLs and the
- * API payloads are inline, so the spec never depends on the ComicVine provider
- * or on live reader data.
+ * Network and artwork fixtures for the #6329 creator-cover aspect-ratio
+ * browser spec. Everything is local: the artwork is generated as raster PNG
+ * data URLs and the API payloads are inline, so the spec never depends on the
+ * ComicVine provider being reachable or on live reader data.
  */
 import { hexToRgb, pngDataUrl } from './pngFixture'
 
@@ -16,16 +15,24 @@ const ARTWORK: Record<Ratio, { width: number; height: number; color: string }> =
   wide: { width: 320, height: 140, color: '#2F5D8C' },
 }
 
+/**
+ * Raster fixtures, built here rather than checked in. A real PNG is required
+ * for the pixel probes to be decisive: an SVG keeps its own
+ * `preserveAspectRatio`, so it re-centres its artwork inside the viewport and
+ * still hides an `object-fit: fill` host, which is the distortion this issue
+ * reports.
+ */
 function coverDataUrl(ratio: Ratio): string {
   return pngDataUrl(hexToRgb(ARTWORK[ratio].color), ARTWORK[ratio].width, ARTWORK[ratio].height)
 }
 
-export { coverDataUrl, ARTWORK }
+export { ARTWORK, coverDataUrl }
 
-export const BROKEN_COVER = '/covers/unreachable-cover-art.png'
+/** An unreachable cover URL: the image fails and the fallback must appear. */
+const BROKEN_COVER = '/covers/unreachable-cover-art.png'
 
 /** Which issue card each summary slot renders, in strip order. */
-export const STRIP_ISSUES: Array<{ issueId: number; title: string; number: string; ratio: Ratio }> = [
+const STRIP_ISSUES: Array<{ issueId: number; title: string; number: string; ratio: Ratio }> = [
   { issueId: 11, title: 'Wolverine', number: '1', ratio: 'portrait' },
   { issueId: 14, title: 'B.P.R.D.', number: '4', ratio: 'tall' },
   { issueId: 13, title: 'Hellboy', number: '3', ratio: 'wide' },
@@ -44,7 +51,7 @@ const COVERAGE = {
 }
 
 /** Creator detail payload; `partialNotes` makes the summary column tall. */
-export export function creatorPayload(partialNotes: boolean) {
+function creatorPayload(partialNotes: boolean) {
   const coverage = partialNotes
     ? {
         ...COVERAGE,
@@ -147,7 +154,7 @@ export export function creatorPayload(partialNotes: boolean) {
   }
 }
 
-export function issueCard(
+function issueCard(
   issue: (typeof STRIP_ISSUES)[number],
   coverUrl: string = coverDataUrl(issue.ratio),
 ) {
@@ -155,3 +162,23 @@ export function issueCard(
     issue_id: issue.issueId,
     thread_id: issue.issueId,
     thread_title: issue.title,
+    issue_number: issue.number,
+    status: issue.issueId === 14 ? 'unread' : 'read',
+    rating: issue.issueId === 11 ? 5 : null,
+    mapping_state: 'confirmed',
+    has_confirmed_identity: true,
+    comicvine_issue_id: '4000-1',
+    cover_image_url: coverUrl,
+  }
+}
+
+interface FixtureOptions {
+  partialNotes: boolean
+  brokenCover: boolean
+}
+
+async function installFixtures(page: Page, options: FixtureOptions): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem('auth_token', 'qa-token')
+    // SAFETY: the API client reads this explicit test token slot on Window.
+    const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
