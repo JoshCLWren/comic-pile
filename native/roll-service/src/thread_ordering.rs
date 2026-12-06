@@ -7,16 +7,18 @@
 //! `app/services/reading_order_service.py`) at the identical HTTP methods and
 //! paths:
 //!
-//! * `POST /api/v1/threads/{thread_id}:getBlockingInfo`
-//! * `POST /api/v1/threads:getBlockingInfo`
-//! * `GET  /api/v1/threads/{thread_id}/connected`
 //! * `GET  /api/v1/threads/{thread_id}/dependency-order-check`
-//! * `GET  /api/v1/threads/{thread_id}/issues:validateOrder`
-//! * `GET  /api/v1/threads/{thread_id}/reading-orders`
 //!
-//! All six are reads (the two `getBlockingInfo` POSTs are idempotent
-//! queries), so there are no transactions or side effects to preserve; each
-//! handler is owner-scoped on every statement.
+//! The canonical v2 replacements are the only surface for blocking and related
+//! threads: `GET /api/v2/threads/{thread_id}/eligibility`,
+//! `POST /api/v2/threads:explainEligibility` and
+//! `GET /api/v2/threads/{thread_id}/connections`. Their v1 aliases
+//! (`POST /api/v1/threads/{thread_id}:getBlockingInfo`,
+//! `POST /api/v1/threads:getBlockingInfo`, `GET /api/v1/threads/{thread_id}/connected`)
+//! retired in #5979 and now terminate at the native JSON 404.
+//!
+//! Every handler is a read, so there are no transactions or side effects to
+//! preserve; each handler is owner-scoped on every statement.
 //!
 //! Parity notes:
 //!
