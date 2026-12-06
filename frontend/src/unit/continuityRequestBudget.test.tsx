@@ -159,7 +159,7 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
-const EXCLUDED_THREADS = GET('/api/v1/threads/excluded/threads', { page_size: 50, sort: 'created' })
+const EXCLUDED_THREADS = GET('/api/v2/threads', { collection: 'excluded', page_size: 50, sort: 'created' })
 
 beforeEach(() => {
   requests.length = 0
