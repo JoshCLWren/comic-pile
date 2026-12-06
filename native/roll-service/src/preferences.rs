@@ -1,7 +1,10 @@
 //! Native cutover of browser-called users/me preferences (v2).
 //!
 //! Night Shift is the sole visual identity; preferences never read or persist
-//! the retired theme column (#5980).
+//! the retired theme column (#5980). The same-path Taste Bank signal surface
+//! (v1 reads/verdicts and the v2 verdict patch) was removed with the dead Roll
+//! taste discovery feature (#6284); nothing populates `taste_signals`, so no
+//! read, dismiss or verdict path remains.
 
 #![forbid(unsafe_code)]
 
@@ -77,7 +80,7 @@ pub(crate) fn get_user_preferences_documentation() {}
     responses(
         (status = 200, description = "The authenticated user's preferences", body = UserPreferencesResponse),
         (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid request"),
+        (status = 422, description = "Invalid request body"),
         (status = 503, description = "Database temporarily unavailable")
     ),
     security(("HTTPBearer" = []))
