@@ -7,13 +7,7 @@ import {
   invalidateReadingPlanReader,
 } from '../query/cacheEffects'
 import { invalidateAfterDuplicateReconciliation } from '../query/recoveryCacheEffects'
-import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
 import { queryKeys } from '../query/queryKeys'
-
-vi.mock('../query/crossTabDataSync', () => ({
-  notifyReadingPlansChanged: vi.fn(),
-  notifyReaderProgressChanged: vi.fn(),
-}))
 
 function spiedClient() {
   const client = new QueryClient()
@@ -49,7 +43,7 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
       queryKeys.queue.all,
-      queryKeys.customCBLs.readers(),
+      queryKeys.customCBLs.all,
       queryKeys.readingPlans.all,
       queryKeys.issueCards.all,
       queryKeys.thread.all,
@@ -86,7 +80,7 @@ describe('recovery cache effects (#6159)', () => {
     }
   })
 
-  it('reconciles reactivated series and reader context on undo and announces it', async () => {
+  it('reconciles reactivated series and reader context on undo', async () => {
     const { client, invalidateQueries } = spiedClient()
 
     await invalidateAfterUndo(client)
@@ -95,15 +89,16 @@ describe('recovery cache effects (#6159)', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readerContext.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.bootstrap(), exact: true })
-    expect(notifyReaderProgressChanged).toHaveBeenCalledTimes(1)
   })
 
-  it('announces committed issue progress to other tabs', async () => {
+  it('reconciles every reader prefix for a committed issue edit', async () => {
     const { client, invalidateQueries } = spiedClient()
 
     await invalidateAfterIssueEdit(client, 42)
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.thread.all })
-    expect(notifyReaderProgressChanged).toHaveBeenCalledTimes(1)
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readingPlans.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
   })
 })
