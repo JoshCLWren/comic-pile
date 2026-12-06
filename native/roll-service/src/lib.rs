@@ -73,6 +73,7 @@ pub mod reading_mode;
 pub mod reading_orders;
 pub mod reading_plan_reader;
 pub mod reading_plan_recovery;
+pub(crate) mod reading_plan_repair;
 pub mod reading_plan_sync;
 pub(crate) mod reading_preview_eval;
 pub mod reading_session;
@@ -107,8 +108,7 @@ pub mod threads_v2;
 pub mod undo_apply;
 pub mod undo_snapshots;
 
-/// Test scaffolding shared by unit and integration tests (not `#[cfg(test)]`:
-/// integration tests link the library without that cfg; nothing runs unless called.
+/// Test scaffolding shared by unit and integration tests; nothing runs unless called.
 pub mod test_support;
 use axum::{
     extract::{Request, State},
