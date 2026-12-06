@@ -1,6 +1,6 @@
 //! Ambient creator cover showcase for idle, sparse surfaces (issue #6267).
 //!
-//! `GET /api/v2/creator-showcase` is a **reader-owned, read-only projection**.
+//! `GET /api/v2/creatorShowcases` is a **reader-owned, read-only projection**.
 //! It never tracks anything, never calls Comic Vine and never serves another
 //! reader's comics. Creator identity, headline-role rating population, average
 //! and rated-sample count all come from the canonical aggregations in
@@ -246,7 +246,7 @@ fn build_scenes(
     scenes
 }
 
-/// `GET /api/v2/creator-showcase` handler.
+/// `GET /api/v2/creatorShowcases` handler.
 pub async fn creator_showcase(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
@@ -359,7 +359,7 @@ pub async fn creator_showcase(
 
 #[utoipa::path(
     get,
-    path = "/api/v2/creator-showcase",
+    path = "/api/v2/creatorShowcases",
     responses(
         (status = 200, description = "Bounded reader-owned ambient cover scenes", body = ShowcaseResponse),
         (status = 401, description = "Not authenticated")

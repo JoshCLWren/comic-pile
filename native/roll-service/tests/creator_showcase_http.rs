@@ -20,7 +20,7 @@ use tower::ServiceExt;
 
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const PASSWORD: &str = "correct-horse-battery";
-const PATH: &str = "/api/v2/creator-showcase";
+const PATH: &str = "/api/v2/creatorShowcases";
 
 type Conn = deadpool_postgres::Object;
 

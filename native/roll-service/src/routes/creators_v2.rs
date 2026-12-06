@@ -10,7 +10,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
         // #6267: bounded, reader-owned ambient cover scenes for sparse surfaces.
         .route(
-            "/api/v2/creator-showcase",
+            "/api/v2/creatorShowcases",
             get(creators_v2::creator_showcase::creator_showcase),
         )
         // #5958: the three v1 creator aliases are retired; the v2 creator
@@ -62,7 +62,7 @@ where
 {
     router
         // #6267: ambient cover showcase uses the same native ingress.
-        .route("/api/v2/creator-showcase", get(native_dispatch.clone()))
+        .route("/api/v2/creatorShowcases", get(native_dispatch.clone()))
         // #4549: /api/v1/auth/* and /api/auth/* are retired. Do not register
         // them here: the Vercel fallback must answer 404 for those aliases.
         // #5958: the three v1 creator aliases are retired; the v2 creator
