@@ -28,7 +28,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
     let app = router(Arc::new(AppState::new(config)?));
     let preferences_before = PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed);
-    let taste_before = TASTE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
     let mut builder = Request::builder()
         .method(method.as_str())
         .uri(uri)
@@ -56,7 +55,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "status": status,
             "body": data,
             "preferences_statements": PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed) - preferences_before,
-            "taste_statements": TASTE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - taste_before,
             "payload_bytes": payload_bytes
         })
     );
