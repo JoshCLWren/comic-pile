@@ -13,7 +13,7 @@ import { lazyRoute } from './routes/routeModules'
 import Seo from './seo/Seo'
 import { useRoutePrefetch } from './hooks/useRoutePrefetch'
 import Navigation from './components/Navigation'
-import type { ReportType } from './components/BugReportModal'
+import type { BugReportReceipt, ReportType } from './components/BugReportModal'
 import ResumeRecovery from './components/ResumeRecovery'
 import api, {
   clearAccessToken,
@@ -51,7 +51,7 @@ type BugReportSubmit = (
   title: string,
   description: string,
   diagnosticData: DiagnosticData | null,
-) => Promise<void>
+) => Promise<BugReportReceipt>
 
 const RollPage = lazyRoute('roll')
 const QueuePage = lazyRoute('queue')

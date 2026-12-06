@@ -134,7 +134,7 @@ export async function installFixtures(
     if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
     if (path.endsWith('/reader-context')) return route.fulfill({ json: null })
     if (path.endsWith('/reading-orders')) return route.fulfill({ json: { reading_orders: [] } })
-    if (path.includes('/connected')) return route.fulfill({ json: { connected_threads: [] } })
+    if (path.includes('/connections')) return route.fulfill({ json: { connected_threads: [] } })
     return route.fulfill({ json: [] })
   })
   return { offers }

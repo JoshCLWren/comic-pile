@@ -14,13 +14,9 @@ export function getHeroFallbackIssueIds(params: {
 export function getHeroIssueCardIds(params: {
   nextBoundaryIssueId: number | null
   visibleCardIds: number[]
-  issuesExpanded: boolean
-  noNextIssue: boolean
-  issuesError: boolean
-  issues: IssueLike[]
+  heroFallbackIssueIds: number[]
 }): number[] {
-  const { nextBoundaryIssueId, visibleCardIds } = params
-  const heroFallbackIssueIds = getHeroFallbackIssueIds(params)
+  const { nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds } = params
   return nextBoundaryIssueId != null
     ? [nextBoundaryIssueId, ...visibleCardIds]
     : [...visibleCardIds, ...heroFallbackIssueIds]

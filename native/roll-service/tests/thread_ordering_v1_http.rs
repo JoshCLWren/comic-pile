@@ -204,9 +204,6 @@ fn post(path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Bod
 async fn every_operation_requires_authentication() {
     let (state, _token, _csrf, _user_id, _guard) = setup_user("tord-auth").await;
     for (method, path) in [
-        ("POST", "/api/v1/threads/1:getBlockingInfo"),
-        ("POST", "/api/v1/threads:getBlockingInfo"),
-        ("GET", "/api/v1/threads/1/connected"),
         ("GET", "/api/v1/threads/1/dependency-order-check"),
         ("GET", "/api/v2/threads/1/readingOrders"),
         ("GET", "/api/v2/threads/1/connections"),
@@ -257,11 +254,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
 
     let (status, body) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{blocked}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -283,11 +279,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
 
     let (status, body) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{free}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{free}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -305,11 +300,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     .unwrap();
     let (_, body) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{blocked}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -319,12 +313,7 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     for id in [999_999, foreign] {
         let (status, body) = send(
             &state,
-            post(
-                &format!("/api/v1/threads/{id}:getBlockingInfo"),
-                &token,
-                &csrf,
-                None,
-            ),
+            get(&format!("/api/v2/threads/{id}/eligibility"), &token, &csrf),
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
@@ -332,18 +321,17 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     }
     let (status, _) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{blocked}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{blocked}/eligibility"),
             &token2,
             &csrf2,
-            None,
         ),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, body) = send(
         &state,
-        post("/api/v1/threads/abc:getBlockingInfo", &token, &csrf, None),
+        get("/api/v2/threads/abc/eligibility", &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
@@ -369,12 +357,7 @@ async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
 
     let (status, body) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{a}:getBlockingInfo"),
-            &token,
-            &csrf,
-            None,
-        ),
+        get(&format!("/api/v2/threads/{a}/eligibility"), &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -390,11 +373,10 @@ async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
 
     let (status, body) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{healthy}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{healthy}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -406,59 +388,82 @@ async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
 }
 
 #[tokio::test]
-async fn batch_blocking_info_preserves_request_order_and_validates() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tord-batch").await;
-    let (token2, csrf2, user2) = register_extra_user(&state, "tord-batch2").await;
+async fn retired_thread_dependency_blocking_and_connected_paths_are_not_served() {
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-retired-deps").await;
     let conn = state.pool.get().await.unwrap();
-    let a = thread(&conn, user_id, "Alpha").await;
-    let b = thread(&conn, user_id, "Beta").await;
-    let ai = issue(&conn, a, "1", 1, "unread").await;
-    let bi = issue(&conn, b, "3", 1, "unread").await;
-    frontier(&conn, a, ai).await;
-    frontier(&conn, b, bi).await;
-    dependency(&conn, ai, bi, None).await;
-    let foreign = thread(&conn, user2, "Foreign").await;
+    let thread_id = thread(&conn, user_id, "Retired Surface").await;
+    issue(&conn, thread_id, "1", 1, "unread").await;
 
-    let path = "/api/v1/threads:getBlockingInfo";
-    let request = json!({"thread_ids": [b, a, b]});
-    let response = router(state.clone())
-        .oneshot(post(path, &token, &csrf, Some(request.clone())))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let text = String::from_utf8(bytes.to_vec()).unwrap();
-    let body: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(body["threads"][b.to_string()]["is_blocked"], true, "{text}");
-    assert_eq!(
-        body["threads"][b.to_string()]["blocking_reasons"],
-        json!(["Reader prerequisite: waiting on Alpha #1"])
-    );
-    assert_eq!(body["threads"][a.to_string()]["is_blocked"], false);
-    let first = text.find(&format!("\"{b}\":")).unwrap();
-    let second = text.find(&format!("\"{a}\":")).unwrap();
-    assert!(first < second, "request order must be preserved: {text}");
-
-    for payload in [
-        json!({"thread_ids": []}),
-        json!({}),
-        json!({"thread_ids": ["x"]}),
-        json!({"thread_ids": (1..=501).collect::<Vec<i32>>()}),
+    // #5979: every legacy thread dependency/blocking/connected call is gone.
+    // The single-thread blocking action still reaches the retained dispatcher,
+    // which answers the same JSON 404 for an unknown action after auth.
+    for (method, path, body) in [
+        (
+            "GET",
+            format!("/api/v1/threads/{thread_id}/dependencies"),
+            None,
+        ),
+        (
+            "GET",
+            format!("/api/v1/threads/{thread_id}/issue-dependencies"),
+            None,
+        ),
+        (
+            "POST",
+            format!("/api/v1/threads/{thread_id}:getBlockingInfo"),
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/threads:getBlockingInfo".to_string(),
+            Some(json!({"thread_ids": [thread_id]})),
+        ),
+        (
+            "GET",
+            format!("/api/v1/threads/{thread_id}/connected"),
+            None,
+        ),
     ] {
-        let (status, body) = send(&state, post(path, &token, &csrf, Some(payload))).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+        let (status, response) = send(&state, authed(method, &path, &token, &csrf, body)).await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "{method} {path}: {response:?}"
+        );
+        assert_eq!(response["detail"], "Not Found", "{method} {path}");
     }
-    for ids in [vec![a, 999_999], vec![a, foreign]] {
-        let (status, body) = send(
-            &state,
-            post(path, &token, &csrf, Some(json!({"thread_ids": ids}))),
-        )
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-        assert_eq!(body["detail"], "One or more threads not found");
+
+    // The canonical v2 replacements keep serving the same owned thread.
+    for (method, path, body) in [
+        (
+            "GET",
+            format!("/api/v2/threads/{thread_id}/dependencies"),
+            None,
+        ),
+        (
+            "GET",
+            format!("/api/v2/threads/{thread_id}/issueDependencies"),
+            None,
+        ),
+        (
+            "GET",
+            format!("/api/v2/threads/{thread_id}/eligibility"),
+            None,
+        ),
+        (
+            "POST",
+            "/api/v2/threads:explainEligibility".to_string(),
+            Some(json!({"thread_ids": [thread_id]})),
+        ),
+        (
+            "GET",
+            format!("/api/v2/threads/{thread_id}/connections"),
+            None,
+        ),
+    ] {
+        let (status, response) = send(&state, authed(method, &path, &token, &csrf, body)).await;
+        assert_eq!(status, StatusCode::OK, "{method} {path}: {response:?}");
     }
-    let (status, body) = send(&state, post(path, &token2, &csrf2, Some(request))).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
 }
 
 #[tokio::test]
@@ -484,14 +489,9 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
         {"thread_id": c, "title": "Series C", "connection_type": "blocked_by",
          "dependency_id": c_dep, "issue_number": "7", "is_circular": false}
     ]);
-    // #5977: the retained v1 alias and the canonical v2 connections read
-    // return the same owned relationship, dependency, issue and cycle fields.
-    let paths = |id: i32| {
-        [
-            format!("/api/v1/threads/{id}/connected"),
-            format!("/api/v2/threads/{id}/connections"),
-        ]
-    };
+    // #5977/#5979: the canonical v2 connections read is the only surface and
+    // returns the owned relationship, dependency, issue and cycle fields.
+    let paths = |id: i32| vec![format!("/api/v2/threads/{id}/connections")];
     for path in paths(a) {
         let (status, body) = send(&state, get(&path, &token, &csrf)).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
@@ -1176,11 +1176,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     // read Wild Hunt node. The read prerequisite emits no blocker at all.
     let (status, king_info) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{king_thread}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{king_thread}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -1223,11 +1222,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
 
     let (status, dead_info) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{dead_thread}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{dead_thread}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;

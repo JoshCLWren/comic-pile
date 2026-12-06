@@ -380,7 +380,9 @@ test('real releases and dependency fragments retain only canonical v2 browser ro
     }
   }
   const dependencies = liveFragment('dependencies');
-  assert.deepEqual(new Set(dependencies.operations.map(op => op.bucket)), new Set(['operations', 'v1_operations']));
+  assert.deepEqual(new Set(dependencies.operations.map(op => op.bucket)), new Set(['operations']));
+  // #5979 retired the v1 thread dependency and issue-dependency aliases.
+  assert.ok(!dependencies.operations.some(op => op.method === 'GET' && op.path.startsWith('/api/v1/threads/')));
   for (const [method, route] of [
     ['POST', '/api/v2/dependencies/'],
     ['DELETE', '/api/v2/dependencies/{dependency_id}'],
