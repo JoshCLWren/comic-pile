@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ComicIssueAvailability, ComicIssueCard, ComicIssueCover, ComicIssueIdentity, ComicIssueRatingSlider } from '../components/ComicIssueCard'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
+import { queryKeys } from '../query/queryKeys'
+import { queryClient } from '../query/queryClient'
 
 
 vi.mock('../components/ComicIssueMappingAction', () => ({
@@ -198,6 +200,21 @@ describe('issue-specific cover and shared rating input', () => {
     expect(screen.queryByRole('button', { name: 'View cover larger' })).not.toBeInTheDocument()
     rerender(<ComicIssueCover coverImageUrl={null} threadTitle="Hellboy" issueNumber="2" />)
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute('aria-label', 'No cover for Hellboy #2')
+  })
+
+  it('records a loaded cover under its issue id for cache-only reuse (#6111)', () => {
+    render(
+      <ComicIssueCover
+        issueId={75}
+        coverImageUrl="https://comicvine.gamespot.com/a/uploads/scale_medium/cover.jpg"
+        threadTitle="Cable"
+        issueNumber="75"
+      />,
+    )
+    fireEvent.load(screen.getByRole('img'))
+    expect(queryClient.getQueryData(queryKeys.covers.issue(75))).toBe(
+      'https://comicvine.gamespot.com/a/uploads/scale_medium/cover.jpg',
+    )
   })
 
   it('treats the Roll featured cover as decorative while preserving accessible zoom controls', () => {
