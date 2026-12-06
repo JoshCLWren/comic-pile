@@ -405,10 +405,6 @@ export const queryKeys = {
         excludeListId ?? null,
       ] as const,
   },
-  taste: {
-    all: ['taste'] as const,
-    discoveries: () => ['taste', 'discoveries'] as const,
-  },
   tags: {
     all: ['tags'] as const,
     /**
