@@ -104,18 +104,22 @@ describe('recovery cache effects (#6159)', () => {
 
   it('leaves recovery prefixes invalidated so a retry or reload refetches once', async () => {
     const client = new QueryClient()
-    const watched = [
+    const invalidated = [
       queryKeys.roll.bootstrap(),
-      queryKeys.queue.pages(),
       queryKeys.activity.all,
       queryKeys.customCBLs.readers(),
       queryKeys.readingPlans.all,
     ]
-    for (const queryKey of watched) client.setQueryData(queryKey, {})
+    for (const queryKey of [...invalidated, queryKeys.queue.pages()]) {
+      client.setQueryData(queryKey, {})
+    }
 
     await invalidateAfterUndo(client)
 
-    for (const queryKey of watched) {
+    // The paginated Queue is reset, so a reload starts a fresh first page
+    // instead of replaying pre-undo cursors.
+    expect(client.getQueryData(queryKeys.queue.pages())).toBeUndefined()
+    for (const queryKey of invalidated) {
       expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true)
     }
   })
