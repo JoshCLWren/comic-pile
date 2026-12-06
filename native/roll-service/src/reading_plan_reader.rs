@@ -628,17 +628,16 @@ struct RepairIssueNode {
 /// displays them. Duplicate issue ids keep the first occurrence because a
 /// Reading List may contain each issue only once.
 fn repair_issue_nodes(plan_lanes_json: &str, plan_nodes_json: &str) -> Vec<RepairIssueNode> {
-    let lane_orders: BTreeMap<String, i32> =
-        serde_json::from_str::<Vec<Value>>(plan_lanes_json)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|lane| {
-                Some((
-                    lane.get("id")?.as_str()?.to_string(),
-                    i32::try_from(lane.get("order").and_then(Value::as_i64)?).ok()?,
-                ))
-            })
-            .collect();
+    let lane_orders: BTreeMap<String, i32> = serde_json::from_str::<Vec<Value>>(plan_lanes_json)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|lane| {
+            Some((
+                lane.get("id")?.as_str()?.to_string(),
+                i32::try_from(lane.get("order").and_then(Value::as_i64)?).ok()?,
+            ))
+        })
+        .collect();
     let mut nodes: Vec<RepairIssueNode> = serde_json::from_str::<Vec<Value>>(plan_nodes_json)
         .unwrap_or_default()
         .into_iter()
