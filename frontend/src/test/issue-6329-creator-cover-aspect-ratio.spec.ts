@@ -1,5 +1,11 @@
-import { deflateSync, inflateSync } from 'node:zlib'
-import { pngDataUrl, type Raster, type Rgb } from './pngFixture'
+import {
+  hexToRgb,
+  isColorNear,
+  pngDataUrl,
+  pixelAt,
+  rgbToHex,
+  type Rgb,
+} from './pngFixture'
 import { join } from 'node:path'
 import { expect, type Page, type Route } from '@playwright/test'
 import { test } from './fixtures'
@@ -341,13 +347,6 @@ async function expectContainedStrip(page: Page): Promise<void> {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Minimal PNG reader, so the spec can prove how the browser actually
- * painted each cover instead of trusting a class name. Playwright
- * screenshots are 8-bit, non-interlaced PNGs.
- * ------------------------------------------------------------------ */
-
-  })
 }
 
 test.describe('Issue #6329: creator summary covers keep their proportions', () => {

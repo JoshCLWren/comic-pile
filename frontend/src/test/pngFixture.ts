@@ -183,3 +183,36 @@ async function measureSummaryHeight(page: Page): Promise<number> {
       'section[aria-labelledby="creator-summary-heading"] > div.min-w-0',
     )
     return summary ? summary.getBoundingClientRect().height : -1
+
+/** Parse a CSS `rgb()` / `rgba()` value into its red/green/blue channels. */
+export function rgbToHex(rgb: string): string {
+  const match = /rgba?\(([^)]+)\)/.exec(rgb)
+  if (!match) return '#000000'
+  const [r, g, b] = match[1].split(',').map((part) => Number.parseInt(part.trim(), 10))
+  return `#${[r, g, b].map((value) => value.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** Read one pixel as `[red, green, blue]`, ignoring any alpha channel. */
+export function pixelAt(raster: Raster, x: number, y: number): Rgb {
+  const index = (y * raster.width + x) * raster.channels
+  return [raster.pixels[index], raster.pixels[index + 1], raster.pixels[index + 2]]
+}
+
+/** Compare two colours within a tolerance for antialiasing and rounding. */
+export function isColorNear(actual: Rgb, expected: Rgb, tolerance: number): boolean {
+  return (
+    Math.abs(actual[0] - expected[0]) <= tolerance &&
+    Math.abs(actual[1] - expected[1]) <= tolerance &&
+    Math.abs(actual[2] - expected[2]) <= tolerance
+  )
+}
+
+/** Parse a CSS hex colour into its red/green/blue channels. */
+export function hexToRgb(hex: string): Rgb {
+  const value = hex.replace('#', '')
+  return [
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
+  ]
+}
