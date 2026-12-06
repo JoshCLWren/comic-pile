@@ -3051,6 +3051,9 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("update plan: {e}"))
         }
     })?;
+    crate::reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
+        .await
+        .map_err(|e| CommitErr::Unexpected(e.to_string()))?;
 
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
