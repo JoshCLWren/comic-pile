@@ -96,16 +96,15 @@ export default function BugReportModal({
         data-testid="bug-report-modal"
       >
         <div className="space-y-4" data-testid="bug-report-success">
-          <div
-            role="status"
-            className="rounded-xl border border-[var(--theme-success)]/30 bg-[var(--theme-success)]/10 p-4"
-          >
-            <p className="text-sm font-bold text-[var(--theme-success)]">{reportLabel} sent</p>
-            <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-              {reportLabel}{' '}
-              <span className="font-bold text-[var(--theme-text-primary)]">#{createdReport.id}</span>{' '}
-              was created.
-            </p>
+          <div className="rounded-xl border border-[var(--theme-success)]/30 bg-[var(--theme-success)]/10 p-4">
+            <div role="status">
+              <p className="text-sm font-bold text-[var(--theme-success)]">{reportLabel} sent</p>
+              <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
+                {reportLabel}{' '}
+                <span className="font-bold text-[var(--theme-text-primary)]">#{createdReport.id}</span>{' '}
+                was created.
+              </p>
+            </div>
             <a
               href={createdReport.issueUrl}
               target="_blank"
