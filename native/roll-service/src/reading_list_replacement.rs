@@ -18,6 +18,7 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     issue_identity::{adoption_preview_for, IdentityError},
+    reading_list_replacement_undo::{current_undo_snapshot, ReplacementUndoAvailability},
     ApiError, AppState,
 };
 use axum::{
@@ -1187,11 +1188,57 @@ pub async fn undo_replacement(
     Ok(Json(response))
 }
 
+/// `GET /api/v2/reading-lists/{list_id}/replacements:undo/availability`
+///
+/// Returns the current available replacement undo snapshot for an explicit
+/// owned Reading List, if one exists and matches the list's current version.
+/// Returns 404 if the list is not found or no reversible replacement exists.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/replacements:undo/availability",
+    tag = "reading-lists",
+    operation_id = "replacement_undo_availability",
+    params(("list_id" = i32, Path, description = "Explicit owned Reading List id")),
+    responses(
+        (status = 200, description = "Available undo snapshot", body = ReplacementUndoAvailability),
+        (status = 401, description = "Unauthorized"),
+        (status = 404, description = "Reading List not found or no available undo"),
+    ),
+    security(("HTTPBearer" = []))
+)]
+pub async fn get_replacement_undo_availability(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(list_id): Path<i32>,
+) -> Result<Json<ReplacementUndoAvailability>, ApiError> {
+    let conn = db::checkout(&state).await?;
+    // Verify ownership and that the list exists.
+    let row = conn
+        .query_opt(
+            "SELECT 1 FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?
+        .ok_or_else(|| ApiError::NotFound(format!("Reading List {list_id} not found")))?;
+
+    let availability = current_undo_snapshot(&conn, user.id(), list_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("No available replacement undo".into()))?;
+
+    Ok(Json(availability))
+}
+
 /// OpenAPI document for this resource family.
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Reading List replacement", version = "1.0.0"),
-    paths(preview_replacement, commit_replacement, undo_replacement),
+    paths(
+        preview_replacement,
+        commit_replacement,
+        undo_replacement,
+        get_replacement_undo_availability,
+    ),
     components(schemas(
         ReplacementEntryView,
         ReplacementPreviewRequest,
@@ -1201,6 +1248,7 @@ pub async fn undo_replacement(
         ReplacementEntryIntent,
         ReplacementUndoRequest,
         ReplacementUndoResponse,
+        ReplacementUndoAvailability,
     )),
     modifiers(&ReplacementSecurityAddon)
 )]
