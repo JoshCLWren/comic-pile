@@ -542,13 +542,9 @@ pub async fn read(
         reading_list_id: Some(list_id),
         plan_id,
         name: plan_name,
-        // The order mode is the plan's explicit saved intent, also shown by the
-        // plans index and the planner editor. Deriving it from the linked List's
-        // mode here silently downgraded a saved `strict_sequential` plan to
-        // `informational` whenever the List was loose or stale (#4724). The
-        // List remains the sole authority for the *effective* execution
-        // (availability, blockers and explanations come from the shared Rust
-        // Reading List evaluator above), not for this display field.
+        // The order mode is the Plan's saved intent, not the linked List's
+        // mode: deriving it silently downgraded `strict_sequential` (#4724).
+        // The List stays authoritative for effective execution, not this field.
         ordering_mode: plan_ordering_mode,
         progress,
         available_now,

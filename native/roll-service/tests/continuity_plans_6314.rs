@@ -387,7 +387,9 @@ async fn non_empty_list_is_not_overwritten_6314() {
     )
     .await;
 
-    let conn = db::checkout(&state).await.expect("existing projection seed");
+    let conn = db::checkout(&state)
+        .await
+        .expect("existing projection seed");
     conn.execute(
         "INSERT INTO custom_cbl_entries
            (list_id, issue_id, position, created_at, gate, skipped)
@@ -480,10 +482,14 @@ async fn concurrent_readers_repair_once_6314() {
     let uri = format!("/api/v2/continuity-plans/{plan_id}/reader");
     let first = authed_json(&state, "GET", &uri, &token, &csrf, None);
     let second = authed_json(&state, "GET", &uri, &token, &csrf, None);
-    let ((first_status, first_reader), (second_status, second_reader)) = tokio::join!(first, second);
+    let ((first_status, first_reader), (second_status, second_reader)) =
+        tokio::join!(first, second);
     assert_eq!(first_status, StatusCode::OK, "{first_reader}");
     assert_eq!(second_status, StatusCode::OK, "{second_reader}");
-    assert_eq!(first_reader["progress"]["total_issues"], 2, "{first_reader}");
+    assert_eq!(
+        first_reader["progress"]["total_issues"], 2,
+        "{first_reader}"
+    );
     assert_eq!(
         second_reader["progress"]["total_issues"], 2,
         "{second_reader}"
