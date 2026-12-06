@@ -64,6 +64,8 @@ REGENERATION_CONTRACT_PATHS: Final = frozenset(
         "tests/test_route_fragment_guard.py",
         "scripts/generate_route_burndown.mjs",
         "scripts/__fixtures__/route-burndown/golden/AGENTS.md",
+        "docs/api/live-route-census.json",
+        "docs/api/LIVE_ROUTE_CENSUS.md",
     }
 )
 SOURCE_FRAGMENT_PREFIX: Final = "docs/api/route-fragments/"

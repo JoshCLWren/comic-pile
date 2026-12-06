@@ -131,3 +131,11 @@ def test_workflow_uses_resolver_and_has_no_hardcoded_issue() -> None:
         'git push -u origin "$branch"'
     )
     assert "Refs #'\"${issue}\"'" in workflow
+
+
+def test_regeneration_workflow_refreshes_live_route_census() -> None:
+    """The regeneration workflow refreshes and commits the live route census."""
+    workflow = (ROOT / ".github" / "workflows" / "regenerate-routes.yml").read_text()
+    assert "node scripts/generate_live_route_census.mjs" in workflow
+    assert "docs/api/live-route-census.json" in workflow
+    assert "docs/api/LIVE_ROUTE_CENSUS.md" in workflow
