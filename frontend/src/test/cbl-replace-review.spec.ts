@@ -555,6 +555,6 @@ test.describe('CBL replacement review', () => {
     )
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])
-    expect(await getOverlapDecisions(page, listId)).toEqual(savedOverlaps)
+    expect(overlapPairs(await getOverlapDecisions(page, listId))).toEqual(savedOverlaps)
   })
 })
