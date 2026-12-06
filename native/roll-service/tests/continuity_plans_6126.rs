@@ -199,3 +199,163 @@ async fn legacy_reader_projects_nodes_when_reading_plan_issues_missing_6126() {
         "{reader}"
     );
 }
+
+/// Issue #6126: pre-#5523 CBL adoption could persist issue nodes in the legacy
+/// Plan while the linked authoritative Reading List stayed empty. The reader
+/// must reconstruct the missing list entries from that retained Plan snapshot
+/// and keep the detail/membership projection in agreement, once, without
+/// disturbing a list that already has entries.
+#[tokio::test]
+async fn linked_empty_reader_list_is_rebuilt_from_plan_nodes_6126() {
+    let (state, _db) = database().await;
+    let (token, csrf) = register_and_login(&state, "cp-6126-empty-list").await;
+    let user_id = user_id_for(&state, "cp-6126-empty-list").await;
+
+    let conn = db::checkout(&state).await.expect("seed db");
+    conn.batch_execute(&format!(
+        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status)
+         VALUES (612621, {user_id}, 'Alpha Flight', 2, 1, 'active');
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES (612631, 612621, '1', 'unread', NOW(), 1),
+                (612632, 612621, '2', 'unread', NOW(), 2);"
+    ))
+    .await
+    .expect("seed thread and issues");
+
+    let (status, created) = create_plan(
+        &state,
+        &token,
+        &csrf,
+        json!({
+            "name": "QA CBL fresh adoption",
+            "ordering_mode": "informational",
+            "lanes": [{"id": "default", "name": "Default", "order": 0}],
+            "nodes": [
+                {"id": "issue-612631", "node_type": "issue", "ref_id": 612631, "lane_id": "default", "position": 0, "label": "Alpha Flight #1"},
+                {"id": "issue-612632", "node_type": "issue", "ref_id": 612632, "lane_id": "default", "position": 1, "label": "Alpha Flight #2"}
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let plan_id = created["id"].as_i64().expect("plan id") as i32;
+
+    // Simulate the broken pre-#5523 adoption: an authoritative, empty linked
+    // Reading List and no normalized membership, with nodes_json retained.
+    let list_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at)
+             VALUES ($1, 'Alpha Flight CBL', 'loose', NOW(), NOW())
+             RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .expect("create linked list")
+        .get(0);
+    conn.execute(
+        "INSERT INTO reading_plan_sources
+           (plan_id, raw_source_path, custom_cbl_list_id, adopted_at, recorded_at)
+         VALUES ($1, $2, $3, NOW(), NOW())",
+        &[&plan_id, &format!("custom-cbl:{list_id}"), &list_id],
+    )
+    .await
+    .expect("link plan to list");
+    let deleted = conn
+        .execute(
+            "DELETE FROM reading_plan_issues WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .expect("delete reading_plan_issues");
+    assert_eq!(deleted, 2, "test setup must remove normalized rows");
+    drop(conn);
+
+    let uri = format!("/api/v2/continuity-plans/{plan_id}/reader");
+    let (status, reader) = authed_json(&state, "GET", &uri, &token, &csrf, None).await;
+    assert_eq!(status, StatusCode::OK, "{reader}");
+    assert_eq!(reader["reading_list_id"], json!(list_id), "{reader}");
+    assert_eq!(reader["progress"]["total_issues"], 2, "{reader}");
+    assert_eq!(reader["progress"]["read_issues"], 0, "{reader}");
+    assert_eq!(
+        reader["lanes"][0]["issues"][0]["issue_id"], 612631,
+        "{reader}"
+    );
+    assert_eq!(
+        reader["lanes"][0]["issues"][1]["issue_id"], 612632,
+        "{reader}"
+    );
+
+    let conn = db::checkout(&state).await.expect("verify db");
+    let entries: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT issue_id, position FROM custom_cbl_entries
+             WHERE list_id = $1 ORDER BY position",
+            &[&list_id],
+        )
+        .await
+        .expect("repaired list entries")
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(entries, vec![(612631, 0), (612632, 1)]);
+    let membership: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM reading_plan_issues WHERE plan_id = $1",
+            &[&plan_id],
+        )
+        .await
+        .expect("rebuilt membership")
+        .get(0);
+    assert_eq!(membership, 2, "membership must be rebuilt with the list");
+    drop(conn);
+
+    // A second read is stable and does not duplicate or reorder entries.
+    let (status, reopened) = authed_json(&state, "GET", &uri, &token, &csrf, None).await;
+    assert_eq!(status, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["progress"]["total_issues"], 2, "{reopened}");
+
+    // A list that already has entries stays the sole authority: the repair
+    // must never replace, reorder or delete an existing list entry.
+    let conn = db::checkout(&state).await.expect("authority db");
+    conn.execute(
+        "DELETE FROM custom_cbl_entries WHERE list_id = $1",
+        &[&list_id],
+    )
+    .await
+    .expect("reset entries");
+    conn.execute(
+        "INSERT INTO custom_cbl_entries
+           (list_id, issue_id, position, created_at, is_checkpoint,
+            checkpoint_target_issue_ids, gate, skipped)
+         VALUES ($1, 612632, 0, NOW(), false, '[]'::json, 'none', false)",
+        &[&list_id],
+    )
+    .await
+    .expect("seed authoritative entry");
+    drop(conn);
+
+    let (status, preserved) = authed_json(&state, "GET", &uri, &token, &csrf, None).await;
+    assert_eq!(status, StatusCode::OK, "{preserved}");
+    assert_eq!(preserved["progress"]["total_issues"], 1, "{preserved}");
+    assert_eq!(
+        preserved["lanes"][0]["issues"][0]["issue_id"], 612632,
+        "{preserved}"
+    );
+    let conn = db::checkout(&state).await.expect("final db");
+    let positions: Vec<(i32, i32)> = conn
+        .query(
+            "SELECT issue_id, position FROM custom_cbl_entries
+             WHERE list_id = $1 ORDER BY position",
+            &[&list_id],
+        )
+        .await
+        .expect("preserved list entries")
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        positions,
+        vec![(612632, 0)],
+        "non-empty list must not be rebuilt"
+    );
+}
