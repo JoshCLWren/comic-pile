@@ -5,6 +5,7 @@
 //! Axum router or the Vercel ingress allowlist. Anonymous requests therefore
 //! fall through to the normal 404 fallback instead of reaching a handler or
 //! returning an auth error that implies the route still exists.
+//!
 //! AppState owns a lazy pool, so route matching needs no database connection.
 
 use axum::{
