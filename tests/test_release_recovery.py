@@ -332,6 +332,23 @@ def test_parse_anchor_is_timezone_aware_future_safe_and_bounded() -> None:
             recovery.parse_anchor(invalid, now=now)
 
 
+def test_anchored_discovery_filters_on_the_server_side() -> None:
+    """An anchored window sends its lower bound to GitHub, not just locally."""
+    seen: list[str] = []
+    anchor = datetime(2026, 11, 25, 20, 20, tzinfo=UTC)
+
+    def fetch(url: str) -> object:
+        seen.append(url)
+        return []
+
+    assert recovery._discover(
+        "JoshCLWren/comic-pile", since_hours=72, since=anchor, request_json=fetch
+    ) == []
+    query = parse_qs(urlparse(seen[0]).query)
+    assert query["since"] == [anchor.isoformat()]
+    assert query["page"] == ["1"]
+
+
 def test_anchored_window_reaches_a_gap_beyond_the_relative_lookback() -> None:
     """The aged Nov 25 gap stays reachable via a bounded explicit anchor."""
     gap_pull = _pull(5867, OLDER_SHA, hours_ago=240)

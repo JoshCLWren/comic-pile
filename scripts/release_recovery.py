@@ -73,7 +73,7 @@ LedgerLookup = Callable[
     [str, list[int], list[str]], list[tuple[int | None, str | None]]
 ]
 CoverageLookup = Callable[
-    [str, list[int], list[str]], list[tuple[int | None, str | None, int | None]]
+    [str, list[int], list[str]], list[tuple[int | None, int | None, str | None]]
 ]
 
 
@@ -674,7 +674,7 @@ def _lookup_coverage_rows(
     repository: str,
     numbers: list[int],
     shas: list[str],
-) -> list[tuple[int | None, str | None, int | None]]:
+) -> list[tuple[int | None, int | None, str | None]]:
     """Read ledger ids and source identities in a read-only transaction.
 
     Args:
@@ -710,7 +710,7 @@ def _lookup_coverage_rows(
             (repository, numbers, shas),
         )
         raw_rows = cursor.fetchall()
-    rows: list[tuple[int | None, str | None, int | None]] = []
+    rows: list[tuple[int | None, int | None, str | None]] = []
     for row in raw_rows:
         if len(row) != 3:
             raise RecoveryError("release-ledger coverage lookup returned invalid rows")
@@ -769,8 +769,8 @@ def verify_coverage(
     shas = [source.merge_commit_sha for source in deployed]
     rows = lookup(repository, numbers, shas)
 
-    by_number: dict[int, list[tuple[int | None, str | None, int | None]]] = {}
-    by_sha: dict[str, list[tuple[int | None, str | None, int | None]]] = {}
+    by_number: dict[int, list[tuple[int | None, int | None, str | None]]] = {}
+    by_sha: dict[str, list[tuple[int | None, int | None, str | None]]] = {}
     for row in rows:
         _, number, sha = row
         if number is not None:
