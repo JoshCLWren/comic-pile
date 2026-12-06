@@ -12,10 +12,7 @@ import {
   findBulkReadReceipt,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
-import {
-  invalidateAfterBulkReadCommit,
-  invalidateAfterRecoveryUndo,
-} from '../query/recoveryCacheEffects'
+import { invalidateAfterBulkReadCommit, invalidateAfterRecoveryUndo } from '../query/recoveryCacheEffects'
 import { queryClient } from '../query/queryClient'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../pagination/collectAllPages'
 import type { Issue, IssueListResponse } from '../types'

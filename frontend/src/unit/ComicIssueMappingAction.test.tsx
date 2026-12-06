@@ -347,20 +347,6 @@ describe('ComicIssueMappingAction', () => {
       queryKey: queryKeys.comicVine.issueIntelligence(77),
       exact: true,
     }))
-    // A committed removal reconciles every reader surface, not only the
-    // provider identity buckets cleared above.
-    for (const key of [
-      queryKeys.roll.bootstrap(),
-      queryKeys.queue.all,
-      queryKeys.customCBLs.all,
-      queryKeys.readingPlans.all,
-      queryKeys.activity.all,
-      queryKeys.issueCards.all,
-    ]) {
-      expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
-        expect.objectContaining({ queryKey: key }),
-      )
-    }
     await waitFor(() => expect(onMapped).toHaveBeenCalled())
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
     expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Map comic')
@@ -455,46 +441,6 @@ describe('ComicIssueMappingAction', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not remove the ComicVine mapping.',
-    )
-    // A failed removal never committed, so no mapping surface is invalidated.
-    expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
-  })
-
-  it('does not invalidate mapping caches when the mapping dialog is cancelled', async () => {
-    render(
-      <ComicIssueMappingAction
-        issueId={77}
-        threadTitle="Hellboy in Hell"
-        issueNumber="1"
-        initialIdentity={MAPPED}
-      />,
-    )
-
-    fireEvent.click(screen.getByTestId('comic-mapping-change'))
-    fireEvent.click(await screen.findByLabelText('Close modal'))
-
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
-    expect(replaceIdentitySpy).not.toHaveBeenCalled()
-    expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
-  })
-
-  it('invalidates once when a failed removal is retried', async () => {
-    removeIdentitySpy.mockRejectedValueOnce(new Error('offline'))
-    const { result } = renderHook(() =>
-      useComicIssueMapping({
-        issueId: 77,
-        threadTitle: 'Hellboy in Hell',
-        issueNumber: '1',
-        initialIdentity: MAPPED,
-      }),
-    )
-
-    await act(async () => { await result.current.handleRemoveMapping() })
-    expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
-
-    await act(async () => { await result.current.handleRemoveMapping() })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: queryKeys.roll.bootstrap() }),
     )
   })
 

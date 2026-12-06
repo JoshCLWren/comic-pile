@@ -4,6 +4,10 @@ import type { PropsWithChildren } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useReaderProgressCrossTabSync } from '../hooks/useReaderProgressCrossTabSync'
 import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
+import {
+  invalidateAfterMappingRecovery,
+  invalidateAfterRecoveryUndo,
+} from '../query/recoveryCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 
 /** Mirrors the browser API: one channel per tab, delivered to every other tab. */
@@ -153,6 +157,27 @@ it('announces committed reader progress on the shared data channel', () => {
   observer.close()
 
   expect(observed).toEqual([
+    expect.objectContaining({ type: 'reader-progress-changed' }),
+  ])
+})
+
+it('announces mapping and undo recoveries once, not their internal invalidations', async () => {
+  const observed: unknown[] = []
+  const observer = new BroadcastChannel('comic-pile-data')
+  observer.addEventListener('message', (event: MessageEvent<unknown>) => {
+    observed.push(event.data)
+  })
+  const client = new QueryClient()
+  vi.spyOn(client, 'cancelQueries').mockResolvedValue()
+  vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+  vi.spyOn(client, 'resetQueries').mockResolvedValue()
+
+  await invalidateAfterMappingRecovery(client)
+  await invalidateAfterRecoveryUndo(client)
+  observer.close()
+
+  expect(observed).toEqual([
+    expect.objectContaining({ type: 'reader-progress-changed' }),
     expect.objectContaining({ type: 'reader-progress-changed' }),
   ])
 })
