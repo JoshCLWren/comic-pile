@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateReadingPlanReader } from '../query/cacheEffects'
+import { invalidateReadingPlanReader, applyIssueCardMutation } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
   invalidateAfterDuplicateReconciliation,
@@ -129,6 +129,57 @@ describe('recovery cache effects (#6159)', () => {
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
+  })
+
+  it('reconciles every reader surface after a direct alias/read correction', async () => {
+    const { client, invalidateQueries } = spiedClient()
+    const response = {
+      die_after: null,
+      final_rating: null,
+      issue: {
+        issue_id: 12,
+        thread_id: 7,
+        issue_number: '12',
+        status: 'read',
+        read_at: '2026-08-03T10:00:00Z',
+        rating: null,
+        has_confirmed_identity: false,
+        mapping_state: 'none',
+        comicvine_issue_id: null,
+        cover_image_url: null,
+        thread_title: 'Mister Miracle',
+      },
+      rating_event_created: false,
+      read_event_created: true,
+      replayed: false,
+      thread: {
+        thread_id: 7,
+        issues_remaining: 3,
+        status: 'active',
+        last_rating: null,
+        reading_progress: '9/12',
+        next_unread_issue_id: 13,
+      },
+    } satisfies Parameters<typeof applyIssueCardMutation>[1]
+
+    await applyIssueCardMutation(client, response)
+
+    // Alias/read corrections share the direct-issue path, so the same
+    // reader-progress pass must reach Roll, Queue, list/plan readers and
+    // History without a per-issue request.
+    for (const key of [
+      queryKeys.roll.bootstrap(),
+      queryKeys.queue.all,
+      queryKeys.customCBLs.all,
+      queryKeys.readingPlans.all,
+      queryKeys.activity.all,
+      queryKeys.readerContext.all,
+      queryKeys.completed.pages(),
+    ]) {
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: key }),
+      )
+    }
   })
 
   it('leaves mapping recovery prefixes invalidated so a reload refetches them', async () => {

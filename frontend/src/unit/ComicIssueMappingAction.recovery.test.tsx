@@ -105,6 +105,23 @@ it('does not invalidate mapping caches when the mapping dialog is cancelled', as
   expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
 })
 
+it('does not invalidate when the removal confirmation is cancelled', async () => {
+  render(
+    <ComicIssueMappingAction
+      issueId={77}
+      threadTitle="Hellboy in Hell"
+      issueNumber="1"
+      initialIdentity={MAPPED}
+    />,
+  )
+
+  fireEvent.click(screen.getByTestId('comic-mapping-remove'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+  expect(removeIdentitySpy).not.toHaveBeenCalled()
+  expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
+})
+
 it('does not invalidate reader surfaces when a removal fails, then does once on retry', async () => {
   removeIdentitySpy.mockRejectedValueOnce(new Error('offline'))
   const { result } = renderHook(() =>
