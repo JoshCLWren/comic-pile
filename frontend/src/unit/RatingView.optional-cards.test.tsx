@@ -411,7 +411,7 @@ describe('Roll optional reading cards responsive containment (#2764)', () => {
 })
 
 describe('Roll optional reading cards canonical issue gate (#5905)', () => {
-  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
+  let fetchCards: ReturnType<typeof vi.spyOn>
 
   function ownedCard(issueId: number): IssueCard {
     return {
@@ -433,7 +433,7 @@ describe('Roll optional reading cards canonical issue gate (#5905)', () => {
   }
 
   beforeEach(() => {
-    fetchCards.mockReset()
+    fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
     fetchCards.mockResolvedValue([])
   })
 
