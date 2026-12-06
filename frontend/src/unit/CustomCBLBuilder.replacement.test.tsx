@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   replacementPreview: vi.fn(),
   replacementCommit: vi.fn(),
   replacementUndo: vi.fn(),
+  replacementUndoAvailability: vi.fn(),
 }))
 vi.mock('../services/api-custom-cbl', async () => {
   const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
