@@ -2009,6 +2009,23 @@ async fn stale_rejects_invalid_parameters() {
         );
         assert_eq!(body["detail"], "Validation failed");
     }
+    // The retained v1 read shares the v2 bounded-horizon contract, so an
+    // out-of-range `days` cannot wrap into a zero or negative SQL interval.
+    for days in ["0", "3651", "-1"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v1/threads/stale?days={days}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days={days}: {body:?}"
+        );
+        assert_eq!(body["detail"], "days must be between 1 and 3650");
+    }
 }
 
 /// Production fixture: `stale` must not report a

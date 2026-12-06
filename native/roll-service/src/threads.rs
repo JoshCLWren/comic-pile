@@ -50,9 +50,6 @@ pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
 const MAX_PAGE_SIZE: i64 = 200;
-/// Largest accepted stale horizon. Bounds the value before it is narrowed to
-/// the `make_interval(days => $n::int)` bind parameter.
-const MAX_STALE_DAYS: i64 = 3650;
 
 /// One tag visible to the reader.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -414,14 +411,13 @@ pub async fn list_threads(
             .await
         }
         "stale" => {
-            let days = query.days.unwrap_or(30);
-            if !(1..=MAX_STALE_DAYS).contains(&days) {
-                return Err(unprocessable("days must be between 1 and 3650"));
-            }
-            // The horizon is now bounded, so narrowing to the `int4` bind
-            // parameter cannot wrap into zero or a negative interval.
-            let days = i32::try_from(days)
-                .map_err(|_| unprocessable("days must be between 1 and 3650"))?;
+            // Shared with the retained v1 stale read so both surfaces bound
+            // the horizon before narrowing it to the `int4` bind parameter.
+            let days = crate::thread_lifecycle::validate_stale_days(
+                query
+                    .days
+                    .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
+            )?;
             let cursor = query
                 .page_token
                 .as_deref()
