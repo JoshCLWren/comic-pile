@@ -21,11 +21,15 @@ interface AddToComicPileDialogProps {
   onAdded: (threadId: number) => void
 }
 
-/** Parse an optional positive integer id from a string or number. */
-function positiveInt(value: string | number | null | undefined): number | null {
+/**
+ * Comic Vine volume ids arrive as a bare number or in the `4050-<id>` form, so
+ * the raw identity is passed through instead of parsed as an int (`4050-123`
+ * would otherwise truncate to 4050).
+ */
+function volumeIdPayload(value: string | number | null | undefined): string | null {
   if (value == null) return null
-  const parsed = typeof value === 'number' ? value : Number.parseInt(value.trim(), 10)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+  const raw = String(value).trim()
+  return raw === '' ? null : raw
 }
 
 /**
@@ -105,7 +109,7 @@ export default function AddToComicPileDialog({
         setIsLoadingOrders(false)
       })
     }
-  }, [isOpen, seriesName, issueNumber])
+  }, [isOpen, seriesName])
 
   const handleSubmit = useCallback(async () => {
     if (!title.trim()) {
@@ -125,7 +129,7 @@ export default function AddToComicPileDialog({
         title: title.trim(),
         comicvine_issue_id: parsedComicvineIssueId,
         issue_number: issueNumber,
-        comicvine_volume_id: positiveInt(comicvineVolumeId),
+        comicvine_volume_id: volumeIdPayload(comicvineVolumeId),
         reading_order_id: selectedOrderId ? Number(selectedOrderId) : null,
         anchor_before_thread_id: anchorBeforeThreadId,
         anchor_after_thread_id: anchorAfterThreadId,
