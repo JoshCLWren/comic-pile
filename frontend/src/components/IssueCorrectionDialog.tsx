@@ -431,9 +431,8 @@ export default function IssueCorrectionDialog({
         undoResponse = await issuesApi.undoReadOperation(lastOperation.id)
       }
       try { clearBulkReadReceipt(threadId, lastOperation.id) } catch { /* ignore */ }
-      // An undo restores read state, so History and reader-owned stats must
-      // stop showing the undone read without a hard reload (#5694). The shared
-      // reversal pass also refreshes the undo/snapshot lists and Roll (#6159).
+      // An undo restores read state, so History, stats, undo lists and Roll
+      // must reconcile without a hard reload (#5694/#6159).
       await invalidateAfterUndo(queryClient)
       if (undoResponse && undoResponse.skipped_issue_ids.length > 0) {
         setError(`Undo skipped ${undoResponse.skipped_issue_ids.length} issue(s) changed later.`)
