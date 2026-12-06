@@ -192,5 +192,8 @@ async fn deleting_authority_list_keeps_unresolved_source_evidence() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(survivors, 1, "shared definition must survive the local delete");
+    assert_eq!(
+        survivors, 1,
+        "shared definition must survive the local delete"
+    );
 }
