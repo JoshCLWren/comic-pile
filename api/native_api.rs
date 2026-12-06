@@ -793,6 +793,11 @@ mod tests {
             ("POST", "/api/v1/threads/21/issues:reorder"),
             ("GET", "/api/v1/threads/21/issues:validateOrder"),
             ("GET", "/api/v1/threads/21/reading-orders"),
+            // #5979: retired thread dependency, blocking and connected reads.
+            ("GET", "/api/v1/threads/21/dependencies"),
+            ("GET", "/api/v1/threads/21/issue-dependencies"),
+            ("POST", "/api/v1/threads:getBlockingInfo"),
+            ("GET", "/api/v1/threads/21/connected"),
             ("PUT", "/api/v1/reading-order-groups/7/order"),
             ("POST", "/api/v1/threads/21/exclude"),
             ("POST", "/api/v1/threads/21/restore"),
@@ -819,6 +824,58 @@ mod tests {
                 String::from_utf8_lossy(&bytes),
                 r#"{"detail":"Not Found"}"#,
                 "{method} {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn retired_thread_actions_and_canonical_v2_replacements_at_ingress() {
+        // #5979: the per-thread v1 blocking action still overlaps the owned
+        // #5707 action dispatcher, so an unauthenticated request reaches Rust
+        // auth (401) rather than a retired handler. With authentication the
+        // dispatcher returns the native JSON 404, covered by the DB-backed
+        // router test. The canonical replacements must still reach Rust.
+        let mut router = app();
+        let response = router
+            .call(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/threads/21:getBlockingInfo")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("router response");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        for (method, uri) in [
+            ("GET", "/api/v2/threads/21/dependencies"),
+            ("GET", "/api/v2/threads/21/issueDependencies"),
+            ("GET", "/api/v2/threads/21/eligibility"),
+            ("POST", "/api/v2/threads:explainEligibility"),
+            ("GET", "/api/v2/threads/21/connections"),
+        ] {
+            let mut router = app();
+            let response = router
+                .call(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
+                .await
+                .expect("router response");
+            assert!(
+                response.status() == StatusCode::UNAUTHORIZED
+                    || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+                "{method} {uri} must reach Rust dispatch, got {}",
+                response.status()
+            );
+            assert_eq!(
+                response.headers().get("x-comicpile-api-runtime").unwrap(),
+                "rust",
+                "{method} {uri} must be served by the native ingress"
             );
         }
     }
