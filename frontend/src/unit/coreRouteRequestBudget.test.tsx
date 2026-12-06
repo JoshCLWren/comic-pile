@@ -349,7 +349,7 @@ function installAdapterRecorder(): void {
     adapterCalls.push({
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
-      // Keep params for parity with the shared request ledger shape.
+      // SAFETY: Axios request config params are the same string/number record shape recorded by the request ledger.
       params: config.params as Record<string, string | number>,
     })
     return {
