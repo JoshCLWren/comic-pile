@@ -30,7 +30,10 @@ export function ReadingOrderGroups({ threadId, className }: ReadingOrderGroupsPr
 
   const recovery = bootstrap?.roll_recovery
   const handleReadNow = async (prerequisite: RollRecoveryPrerequisite) => {
+    // Only a canonical owned issue may change the pending roll. A crossover
+    // reference or a placeholder id is a display-only label, never a roll offer.
     if (prerequisite.node_type !== 'issue') return
+    if (!Number.isInteger(prerequisite.node_id) || prerequisite.node_id <= 0) return
     await switchIssue(prerequisite.node_id)
   }
 

@@ -162,7 +162,14 @@ export function RollRecoveryCard({
           </p>
           {recommendations.map((prerequisite, index) => {
             const readable = prerequisite.is_readable !== false
-            const isClickable = Boolean(onReadNow && readable)
+            const canonicalIssueId = canonicalPrerequisiteIssueId(
+              prerequisite.node_type,
+              prerequisite.node_id,
+            )
+            // A crossover/group reference must never switch the pending roll:
+            // only a canonical owned issue can be offered as the next read.
+            // Manual direct reads stay on the separate shared card below.
+            const isClickable = Boolean(onReadNow && readable && canonicalIssueId != null)
             const isRecommendedFirst = index === firstReadableIndex && recommendations.length > 1
             const content = (
               <>
@@ -174,13 +181,17 @@ export function RollRecoveryCard({
                     </span>
                   )}
                 </span>
-                {readable ? (
+                {!readable ? (
+                  <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+                    Blocked
+                  </span>
+                ) : isClickable ? (
                   <span className="shrink-0 text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)]">
                     Read now
                   </span>
                 ) : (
                   <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
-                    Blocked
+                    {canonicalIssueId != null ? 'Direct read' : 'Reference only'}
                   </span>
                 )}
               </>
@@ -188,10 +199,6 @@ export function RollRecoveryCard({
             const rowClass =
               'flex w-full flex-col gap-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-3'
 
-            const canonicalIssueId = canonicalPrerequisiteIssueId(
-              prerequisite.node_type,
-              prerequisite.node_id,
-            )
             const splitLabel = canonicalIssueId != null ? splitPrerequisiteLabel(prerequisite.label) : null
             return (
               <div key={`${prerequisite.node_type}-${prerequisite.node_id}`} className="space-y-1">

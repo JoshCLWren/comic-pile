@@ -89,8 +89,39 @@ describe('RollRecoveryCard', () => {
     render(<RollRecoveryCard recovery={recovery} />)
 
     expect(screen.getByRole('heading', { name: 'Original Roll' })).toBeInTheDocument()
-    expect(screen.getAllByText('Read now')).toHaveLength(2)
+    expect(screen.getByText('Direct read')).toBeInTheDocument()
+    expect(screen.getByText('Reference only')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Deep prerequisite #1/i })).not.toBeInTheDocument()
+  })
+
+  it('offers a shared direct-read card only for canonical owned issues', () => {
+    render(<RollRecoveryCard recovery={recovery} />)
+
+    expect(screen.getByTestId('issue-card-trigger-30')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Read directly' })).toBeInTheDocument()
+    expect(screen.queryByTestId('issue-card-trigger-40')).not.toBeInTheDocument()
+  })
+
+  it('never offers a roll switch or card for a non-canonical issue reference', () => {
+    const onReadNow = vi.fn()
+    render(
+      <RollRecoveryCard
+        recovery={{
+          ...recovery,
+          readable_prerequisites: [
+            { node_type: 'issue', node_id: 0, label: 'Unresolved issue #0' },
+            { node_type: 'issue', node_id: -4, label: 'Unresolved issue #-4' },
+          ],
+        }}
+        onReadNow={onReadNow}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: /Unresolved issue/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('issue-card-trigger-0')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('issue-card-trigger--4')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Reference only')).toHaveLength(2)
+    expect(onReadNow).not.toHaveBeenCalled()
   })
 
   it('labels a non-readable prerequisite as blocked without offering a read action', () => {
