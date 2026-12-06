@@ -2832,6 +2832,14 @@ async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor(
         .await
         .unwrap();
     }
+    // The stored block flag is never the stale authority: a row flagged
+    // blocked must still be listed while the Option E projection is eligible.
+    pool.execute(
+        "UPDATE threads SET is_blocked = true WHERE id = $1",
+        &[&stale_old],
+    )
+    .await
+    .unwrap();
     pool.execute(
         "UPDATE threads SET last_activity_at = NOW() - interval '1 day' WHERE id = $1",
         &[&fresh],
