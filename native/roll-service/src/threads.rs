@@ -411,8 +411,8 @@ pub async fn list_threads(
             .await
         }
         "stale" => {
-            // Shared with the retained v1 stale read so both surfaces bound
-            // the horizon before narrowing it to the `int4` bind parameter.
+            // Bound the horizon before narrowing it to the `int4` bind
+            // parameter.
             let days = crate::thread_lifecycle::validate_stale_days(
                 query
                     .days

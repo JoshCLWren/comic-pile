@@ -234,8 +234,8 @@ fn app() -> Router {
         )
         .route("/api/v2/demo-roll", get(native_demo))
         // #5958: retired method pins matching the inner router. They overlap
-        // the still-owned GET /api/v1/threads/{thread_id} alias, so an explicit
-        // native_not_found is required for a 404 rather than a 405.
+        // the still-owned /api/v1/threads/{thread_id} dispatcher, so an
+        // explicit native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
