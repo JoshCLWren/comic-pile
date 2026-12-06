@@ -46,6 +46,10 @@ NATIVE_BUILD_PACKAGE = "comicpile-vercel-native"
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 DEFAULT_LOOKBACK_HOURS = 72
 MAX_LOOKBACK_HOURS = 168
+# An explicit anchor keeps an older release gap (for example the 2026-11-25
+# 20:20 UTC entry) reachable after it ages past the relative 168h window. The
+# anchor is still bounded so recovery can never become an unbounded rescan.
+MAX_ANCHOR_AGE_HOURS = 720
 MAX_DISCOVERY_PAGES = 3
 DISCOVERY_PAGE_SIZE = 100
 MAX_CANDIDATE_BYTES = 32768
@@ -123,6 +127,41 @@ def _parse_timestamp(value: str) -> datetime:
     if parsed.tzinfo is None:
         raise RecoveryError("GitHub timestamp must include a timezone")
     return parsed.astimezone(UTC)
+
+
+def parse_anchor(value: str, *, now: datetime | None = None) -> datetime:
+    """Parse a bounded, timezone-aware recovery window anchor.
+
+    A relative lookback cannot reach an older, already-identified gap once it
+    ages past ``MAX_LOOKBACK_HOURS``. An explicit anchor removes that clock
+    dependency while the maximum age keeps discovery bounded.
+
+    Args:
+        value: ISO-8601 timestamp supplied by the operator.
+        now: Injectable current time for deterministic validation.
+
+    Returns:
+        The anchor normalized to UTC.
+
+    Raises:
+        RecoveryError: The anchor is malformed, naive, in the future, or older
+            than the bounded recovery horizon.
+    """
+    try:
+        anchor = _parse_timestamp(value)
+    except RecoveryError as exc:
+        raise RecoveryError("recovery anchor must be an ISO-8601 timestamp") from exc
+    reference = datetime.now(UTC) if now is None else now
+    if reference.tzinfo is None:
+        raise RecoveryError("recovery anchor clock must include a timezone")
+    reference = reference.astimezone(UTC)
+    if anchor > reference:
+        raise RecoveryError("recovery anchor must not be in the future")
+    if reference - anchor > timedelta(hours=MAX_ANCHOR_AGE_HOURS):
+        raise RecoveryError(
+            f"recovery anchor must be within {MAX_ANCHOR_AGE_HOURS} hours"
+        )
+    return anchor
 
 
 def _read_json(request: urllib.request.Request, source: str) -> object:
