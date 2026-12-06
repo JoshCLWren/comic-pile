@@ -105,6 +105,7 @@ pub mod thread_lifecycle;
 pub mod thread_ordering;
 pub mod thread_validation;
 pub mod threads;
+pub mod threads_maintenance;
 pub mod threads_v1_openapi;
 pub mod threads_v2;
 pub mod undo_apply;
