@@ -1509,10 +1509,11 @@ it('shows a series cover for a completed thread when no next issue exists (#6209
 
     await waitFor(() => expect(mockedIssuesApiList).toHaveBeenCalled())
     await waitFor(() => expect(fetchCards).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getByTestId('series-detail-hero-cover')).toBeInTheDocument())
-    expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument()
-    expect(screen.getByTestId('series-detail-hero-cover').tagName).toBe('IMG')
-    expect(screen.getByTestId('series-detail-hero-cover')).toHaveAttribute('src', 'https://cdn.example/43.jpg')
+    await waitFor(() => expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument())
+    expect(screen.getByRole('img', { name: 'Supreme: The New Adventures series cover' })).toHaveAttribute(
+      'src',
+      'https://cdn.example/43.jpg',
+    )
   } finally {
     fetchCards.mockRestore()
   }
