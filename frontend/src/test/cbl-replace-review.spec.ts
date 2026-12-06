@@ -537,8 +537,8 @@ test.describe('CBL replacement review', () => {
     const second = await createThread(page, { title: secondTitle, issues_remaining: 1, total_issues: 1 })
     const firstIssueId = await getFirstIssueId(page, first.id)
     const secondIssueId = await getFirstIssueId(page, second.id)
-    const firstVolume = `88${suffix}`.slice(0, 10)
-    const secondVolume = `99${suffix}`.slice(0, 10)
+    const firstVolume = `88${suffix}`
+    const secondVolume = `99${suffix}`
     mapThreadToComicvineVolume(first.id, firstVolume)
     mapThreadToComicvineVolume(second.id, secondVolume)
 
