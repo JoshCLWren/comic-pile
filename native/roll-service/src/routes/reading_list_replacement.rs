@@ -23,6 +23,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(reading_list_replacement::undo_replacement),
         )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements:undo/availability",
+            get(reading_list_replacement::get_replacement_undo_availability),
+        )
 }
 
 pub fn ingress<D, T>(router: Router, native_dispatch: D) -> Router
@@ -45,5 +49,9 @@ where
         .route(
             "/api/v2/reading-lists/{list_id}/replacements:undo",
             post(native_dispatch.clone()),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/replacements:undo/availability",
+            get(native_dispatch.clone()),
         )
 }
