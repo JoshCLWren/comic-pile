@@ -113,6 +113,10 @@ An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704
 - `POST /api/v1/threads/{thread_id}/exclude`, `/restore` and
   `POST /api/v1/threads/reactivate` are retired (#5934); the v2 queue-exclusion
   and thread reactivate resources above are the only writers.
+- `GET /api/v1/threads/{thread_id}`, `GET /api/v1/threads/completed/threads`,
+  `GET /api/v1/threads/excluded/threads` and `GET /api/v1/threads/stale` are
+  retired (#5972); use `GET /api/v2/threads/{thread_id}` and
+  `GET /api/v2/threads?collection=completed|excluded|stale`.
 - `POST /api/v1/roll/` and `POST /api/roll/` are retired. Roll mutations use the
   v2 resources above.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate
