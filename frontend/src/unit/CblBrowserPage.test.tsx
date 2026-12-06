@@ -505,7 +505,8 @@ describe('CblBrowserPage catalog', () => {
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')
     expect(detail).toHaveTextContent('4000-2')
-    // Reading the shared source never requires an owned issue or a write.
+    // No reader-owned reconciliation is needed to read the shared source.
+    expect(mockPreview).not.toHaveBeenCalled()
   })
 
   it('shows an empty state for an empty folder', async () => {

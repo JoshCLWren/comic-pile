@@ -1,11 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { ReplaceEntry, ReplacementConfirmIntent } from '../components/cblReplaceReviewModel'
+import {
+  buildWritePayload,
+  checkpointTargetsFor,
+} from '../components/customCBLBuilderHelpers'
 import { queryKeys } from '../query/queryKeys'
 import {
   customCBLApi,
   type CustomCBL,
+  type CustomCBLWrite,
   type ReplacementPreviewResult,
-  type ReplacementUndoSnapshot,
 } from '../services/api-custom-cbl'
 import { buildReplacementCommitPayload } from '../utils/readingListReplacementCommit'
 
@@ -55,8 +59,8 @@ export interface ReplacementCommitRequest {
 /** Result of a committed replacement plus the data the editor needs afterwards. */
 export interface ReplacementCommitOutcome {
   saved: CustomCBL
-  /** Server snapshot token for the editor's list-only Undo. */
-  undo: ReplacementUndoSnapshot
+  /** List-only restore body for the editor's Undo. */
+  undo: CustomCBLWrite
   sourceLabel: string
 }
 
@@ -79,7 +83,7 @@ export function useReplacementCommit(
   return useMutation({
     mutationFn: async (request: ReplacementCommitRequest): Promise<ReplacementCommitOutcome> => {
       const { list } = request
-      const committed = await customCBLApi.replacementCommit(
+      await customCBLApi.replacementCommit(
         list.id,
         buildReplacementCommitPayload({
           list,
@@ -90,12 +94,14 @@ export function useReplacementCommit(
         }),
       )
       const saved = await customCBLApi.get(list.id)
-      const undo: ReplacementUndoSnapshot = {
-        listId: list.id,
-        snapshotId: committed.snapshot_id,
-        expectedUpdatedAt: committed.updated_at,
-        sourceLabel: request.sourceLabel,
-      }
+      const undo = buildWritePayload(
+        list.name,
+        list.description ?? '',
+        list.mode ?? 'loose',
+        list.entries,
+        null,
+        checkpointTargetsFor(list.entries),
+      )
       return { saved, undo, sourceLabel: request.sourceLabel }
     },
     onSuccess: onCommitted,
