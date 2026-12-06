@@ -1250,6 +1250,7 @@ pub async fn undo_replacement(
         ReplacementEntryIntent,
         ReplacementUndoRequest,
         ReplacementUndoResponse,
+        ReplacementUndoAvailability,
     )),
     modifiers(&ReplacementSecurityAddon)
 )]

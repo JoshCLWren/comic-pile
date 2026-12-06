@@ -8,7 +8,9 @@
 
 use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
-    reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
+    reading_constraints::ValidatedReadingInputs, reading_eligibility,
+    reading_list_replacement::{current_undo_snapshot, ReplacementUndoAvailability},
+    ApiError, AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -81,6 +83,10 @@ pub struct ReadingList {
     /// Overlap decisions approved with the last commit.
     #[serde(default)]
     pub overlap_decisions: Option<serde_json::Value>,
+    /// Latest committed replacement that can still be undone for this list.
+    /// Absent once a newer save, Undo or delete supersedes the snapshot.
+    #[serde(default)]
+    pub replacement_undo: Option<ReplacementUndoAvailability>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -398,6 +404,7 @@ pub(crate) fn list_from_row(
         source_content_hash: row.9,
         selections: parse_json_or_none(row.10),
         overlap_decisions: parse_json_or_none(row.11),
+        replacement_undo: None,
         entries,
         warnings,
     }
@@ -445,7 +452,9 @@ pub async fn get_reading_list(
         return Err(ApiError::NotFound("Reading List not found".to_string()));
     };
     let entries = load_entries_conn(&conn, list_id).await?;
-    Ok(Json(list_from_row(row, user.id(), entries, Vec::new())))
+    let mut list = list_from_row(row, user.id(), entries, Vec::new());
+    list.replacement_undo = current_undo_snapshot(&conn, user.id(), list_id).await?;
+    Ok(Json(list))
 }
 
 /// `POST /api/v2/reading-lists`
