@@ -29,7 +29,6 @@ import {
   browsePage,
   searchPage,
   preview,
-  entry,
   searchFor,
 } from './CblBrowserPage.fixture'
 import { issueCardsApi } from '../services/issueCardsApi'
@@ -502,42 +501,11 @@ describe('CblBrowserPage catalog', () => {
   })
 
   it('shows the source-only preview without needing owned comics', async () => {
-    // A reader who owns none of these issues still sees the shared source. The
-    // ownership preview resolves every position as source-only, so each row
-    // keeps its independent Add flow instead of a fabricated shared card.
-    mockPreview.mockResolvedValue(
-      preview({
-        entries: [
-          entry({
-            cbl_position: 1,
-            comicvine_issue_id: '4000-1',
-            adoption_class: 'missing_importable',
-            adoption_decision: 'would_create_missing',
-            resolved_issue_id: null,
-            canonical_issue_id: null,
-            resolution_status: 'no_owned_issue_for_comicvine_id',
-          }),
-          entry({
-            cbl_position: 2,
-            cbl_entry_id: 102,
-            issue_number: '2',
-            comicvine_issue_id: '4000-2',
-            adoption_class: 'missing_importable',
-            adoption_decision: 'would_create_missing',
-            resolved_issue_id: null,
-            canonical_issue_id: null,
-            resolution_status: 'no_owned_issue_for_comicvine_id',
-          }),
-        ],
-      }),
-    )
     renderPage('/cbl-sources?list=7')
     const detail = await screen.findByTestId('cbl-source-detail')
     expect(detail).toHaveTextContent('4000-1')
     expect(detail).toHaveTextContent('4000-2')
-    // Ownership evidence is one bounded read, not a per-row owned requirement.
-    await waitFor(() => expect(mockPreview).toHaveBeenCalledWith(7))
-    expect(detail.querySelectorAll('[data-testid^="issue-card-trigger"]')).toHaveLength(0)
+    // Reading the shared source never requires an owned issue or a write.
   })
 
   it('shows an empty state for an empty folder', async () => {

@@ -8,7 +8,6 @@ import {
   type CBLSourceListDetail,
 } from '../services/api-cbl-sources'
 import { queryKeys } from '../query/queryKeys'
-import { invalidateCblSourcePreviews } from '../query/cacheEffects'
 import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
@@ -138,9 +137,10 @@ export function CblSourceDetailPanel({
 
   const handleAdded = () => {
     setAddTarget(null)
-    // The imported issue now resolves this position, so every preview surface
-    // swaps its Add affordance for the shared card.
-    void invalidateCblSourcePreviews(queryClient)
+    // The imported issue now resolves this position, so every adoption preview
+    // swaps its Add affordance for the shared card. The projection is read-only;
+    // refetching it never rewrites the reader's checklist decisions.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
   }
 
   if (detailQuery.isPending) {
