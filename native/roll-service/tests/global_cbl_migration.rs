@@ -376,3 +376,75 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     // entries: 2 (collapsed def) + 1 + 1 = 4
     assert_eq!(entry_count2, 4);
 }
+
+#[tokio::test]
+async fn backfill_authority_falls_back_deterministically_without_user_1() {
+    let (state, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    let admin = admin_connection().await;
+
+    conn.batch_execute(
+        r#"
+        INSERT INTO public.users (id, username, email, password_hash, created_at)
+        VALUES
+          (9101, 'u9101', 'u9101@example.com', 'hash', NOW()),
+          (9102, 'u9102', 'u9102@example.com', 'hash', NOW());
+        INSERT INTO public.threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
+        VALUES (9100, 9101, 'T', 'Comic', 0, 1, 'active', NOW(), 1);
+        INSERT INTO public.issues (id, thread_id, issue_number, position, status, read_at, created_at)
+        VALUES (9100, 9100, '1', 1, 'unread', NULL, NOW());
+        -- Equivalent authored definitions, user 2 inserted before user 1.
+        INSERT INTO public.custom_cbl_lists (id, user_id, name, description, created_at, updated_at, mode)
+        VALUES
+          (9200, 9102, 'F', 'same', NOW(), NOW(), 'loose'),
+          (9201, 9101, 'F', 'same', NOW(), NOW(), 'loose');
+        INSERT INTO public.custom_cbl_entries
+          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+        VALUES
+          (9400, 9200, 9100, 1, NOW(), false, '[]'::json, 'none', true),
+          (9401, 9201, 9100, 1, NOW(), false, '[]'::json, 'none', false);
+        "#,
+    )
+    .await
+    .unwrap();
+
+    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
+    admin.batch_execute(migration_sql).await.unwrap();
+
+    let defs: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definitions WHERE name='F'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(defs, 1, "equivalent authored definitions must collapse");
+
+    let row = conn
+        .query_one(
+            "SELECT authority_user_id, authority_custom_cbl_list_id FROM public.global_cbl_definitions WHERE name='F'",
+            &[],
+        )
+        .await
+        .unwrap();
+    let authority_user: i32 = row.get(0);
+    let authority_list: i32 = row.get(1);
+    assert_eq!(
+        authority_user, 9101,
+        "without user 1 present, lowest user_id wins deterministically"
+    );
+    assert_eq!(authority_list, 9201);
+
+    // Rerun keeps definitions, entries, links and adoptions stable.
+    admin.batch_execute(migration_sql).await.unwrap();
+    let adoptions: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_adoptions WHERE custom_cbl_list_id IN (9200, 9201)",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(adoptions, 2);
+}
