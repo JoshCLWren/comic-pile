@@ -194,7 +194,6 @@ describe('public route network budgets', () => {
     // absent. Night Shift no longer reads appearance preferences at all.
     expect(app.rows()).toEqual([
       'GET /api/v2/auth/me x1',
-      'GET /api/v2/identity-inbox?limit=1&offset=0 x1',
     ])
     expect(app.currentPath()).toBe('/definitely-missing')
   })

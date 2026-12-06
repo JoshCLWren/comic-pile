@@ -54,6 +54,10 @@ export interface CustomCBLEntry {
   series_name: string
   issue_number: string
   status: string
+  /** Alternate overall/story number when the list projection provides it (#4657). */
+  issue_number_alias?: string | null
+  /** Provider issue number from a confirmed identity when the list projection provides it (#4657). */
+  provider_issue_number?: string | null
   is_checkpoint?: boolean
   checkpoint_target_issue_ids?: number[]
   gate: ReadingListGate
@@ -142,6 +146,34 @@ export type ReplacementUndoPayload = NativeReplacementUndoRequest['body']
 
 /** Result of an exact, list-only replacement Undo. */
 export type ReplacementUndoResult = NativeReplacementUndoResponse
+
+/**
+ * Reversible token captured from a committed replacement, scoped to one exact
+ * owned Reading List. `expectedUpdatedAt` is the version the commit wrote; the
+ * server rejects a later edit instead of letting this snapshot overwrite it.
+ */
+export interface ReplacementUndoSnapshot {
+  listId: number
+  snapshotId: number
+  expectedUpdatedAt: string
+  sourceLabel: string
+}
+
+/**
+ * Build the v2 Undo body for one committed replacement snapshot.
+ *
+ * The idempotency key is a stable function of that exact snapshot, so a retry
+ * replays the original Undo response instead of attempting a second restore.
+ */
+export function buildReplacementUndoPayload(
+  snapshot: ReplacementUndoSnapshot,
+): ReplacementUndoPayload {
+  return {
+    snapshot_id: snapshot.snapshotId,
+    expected_updated_at: snapshot.expectedUpdatedAt,
+    idempotency_key: `undo-${snapshot.listId}-${snapshot.snapshotId}-${snapshot.expectedUpdatedAt}`,
+  }
+}
 
 /** Gating intent retained for one entry when a replacement survives. */
 export type ReplacementEntryIntent = components['schemas']['ReplacementEntryIntent']

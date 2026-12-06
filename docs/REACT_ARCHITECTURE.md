@@ -200,8 +200,8 @@ calls the same `fetchNextPage`.
 
 `frontend/src/pagination/bespokePagers.baseline.json` records the migrated
 surfaces and every remaining non-opaque backend cursor contract (creator
-detail, releases, CBL source detail, ComicVine provider search and identity
-inbox offset paging). Those exceptions keep their cursor in `pageParam` and
+detail, releases, CBL source detail and ComicVine provider search offset paging).
+Those exceptions keep their cursor in `pageParam` and
 must not reintroduce client-side token loops. The two ComicVine provider-search
 dialogs (`ComicVineSearchDialog.tsx` and `AddSeriesFromComicVineDialog.tsx`)
 keep `nextOffset`/`hasMore` in local state because their guarded, debounced
@@ -235,7 +235,6 @@ Selected current URL patterns (React Router preserves these; `App.tsx` is author
 | `/continuity-plans*` | ContinuityPlannerPage / ContinuityPlansIndexPage | Reading-plan builder |
 | `/whats-new` | WhatsNewPage | Release feed |
 | `/glossary` | HelpPage | Glossary/help |
-| `/identity-inbox` | IdentityInboxPage | Comic-identity corrections |
 | `/login`, `/register` | LoginPage / RegisterPage | Public auth pages |
 | `/rate`, `/analytics`, `/help` | — | Redirect aliases to current destinations |
 
@@ -449,7 +448,8 @@ query data. Transient revalidation failures preserve the current account's cache
 Auth validation uses a session generation to prevent responses and bootstrap
 retries from restoring an account after logout or superseding a newer login.
 
-Navigation enables its identity-inbox status query only while authenticated.
+Navigation performs no retired identity-inbox status probe; exact-issue mapping
+and cover corrections are reached from Queue and the shared mapping controls.
 Logout broadcasts on the same BroadcastChannel instance that receives messages,
 so other tabs are notified without the originating tab receiving a delayed copy
 of its own logout after another login.

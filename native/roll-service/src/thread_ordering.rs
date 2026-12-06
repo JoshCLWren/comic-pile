@@ -180,7 +180,7 @@ fn thread_not_found(thread_id: i32) -> ApiError {
 }
 
 /// FastAPI `int` path parameters reject non-integers (and invalid UTF-8) with 422.
-fn parse_thread_id(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
+pub(crate) fn parse_thread_id(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
     let Path(raw) = raw.map_err(|_| validation_failed())?;
     parse_int_text(&raw).ok_or_else(validation_failed)
 }
@@ -197,7 +197,7 @@ pub(crate) fn parse_int_text(raw: &str) -> Option<i32> {
     trimmed.parse().ok()
 }
 
-async fn require_owned_thread<C>(
+pub(crate) async fn require_owned_thread<C>(
     client: &C,
     user: AuthenticatedUser,
     thread_id: i32,
@@ -248,7 +248,7 @@ fn describe_origin(
 }
 
 /// Live blockers from the evaluated reading graph.
-async fn blocking_details(
+pub(crate) async fn blocking_details(
     state: &AppState,
     user: AuthenticatedUser,
     thread_ids: &[i32],
@@ -388,7 +388,7 @@ pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
 }
 
 /// Parse and validate the batch body: 1..=500 integers, de-duplicated in order.
-fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
+pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
     let value: Value = serde_json::from_slice(body).map_err(|_| validation_failed())?;
     let items = value
         .get("thread_ids")
