@@ -2301,20 +2301,37 @@ fn normalize_title_number(value: &str) -> String {
         .to_lowercase()
 }
 
-/// Series titles compare without a trailing four-digit volume year, so a
-/// thread stored as `Nova (2007)` still matches a CBL entry named `Nova`.
-fn normalize_series_title(value: &str) -> String {
-    let normalized = normalize_title_number(value);
-    let trimmed = normalized.trim_end();
+/// Split an already-normalized series title into its base name and a trailing
+/// four-digit volume year (`nova (2007)` -> `("nova", Some("2007"))`).
+fn split_trailing_year(value: &str) -> (&str, Option<&str>) {
+    let trimmed = value.trim_end();
     if let Some(open) = trimmed.rfind('(') {
         if trimmed.ends_with(')') {
             let inner = &trimmed[open + 1..trimmed.len() - 1];
             if inner.len() == 4 && inner.chars().all(|c| c.is_ascii_digit()) {
-                return trimmed[..open].trim_end().to_owned();
+                return (trimmed[..open].trim_end(), Some(inner));
             }
         }
     }
-    normalized
+    (trimmed, None)
+}
+
+/// Compare normalized series titles, tolerating a volume year on only one
+/// side. Two different explicit years stay distinct so `X-Men (1991)` never
+/// matches `X-Men (2004)`.
+fn series_titles_match(left: &str, right: &str) -> bool {
+    if left == right {
+        return true;
+    }
+    let (left_base, left_year) = split_trailing_year(left);
+    let (right_base, right_year) = split_trailing_year(right);
+    if left_base != right_base {
+        return false;
+    }
+    match (left_year, right_year) {
+        (Some(left), Some(right)) => left == right,
+        _ => true,
+    }
 }
 
 /// Comic Vine series identities appear both bare (`26316`) and prefixed
@@ -3593,7 +3610,7 @@ fn title_number_fallback_batched(
     Option<String>,
     Option<String>,
 ) {
-    let want_series = normalize_series_title(series_name);
+    let want_series = normalize_title_number(series_name);
     let want_issue = normalize_title_number(issue_number);
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
@@ -3601,7 +3618,9 @@ fn title_number_fallback_batched(
     let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = fallback_index
         .rows
         .iter()
-        .filter(|row| row.series_norm == want_series && row.issue_norm == want_issue)
+        .filter(|row| {
+            series_titles_match(&row.series_norm, &want_series) && row.issue_norm == want_issue
+        })
         .map(|row| {
             (
                 row.id,
@@ -3956,27 +3975,29 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_series_title(&series_name);
+        let want_series = normalize_title_number(&series_name);
         let want_issue = normalize_title_number(&issue_number);
-        let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
-            || want_issue.is_empty()
-        {
-            Vec::new()
-        } else {
-            fallback_index
-                .rows
-                .iter()
-                .filter(|owned| owned.series_norm == want_series && owned.issue_norm == want_issue)
-                .map(|owned| {
-                    (
-                        owned.id,
-                        owned.status.clone(),
-                        owned.read_at.clone(),
-                        owned.thread_id,
-                    )
-                })
-                .collect()
-        };
+        let matches: Vec<(i32, Option<String>, Option<String>, i32)> =
+            if want_series.is_empty() || want_issue.is_empty() {
+                Vec::new()
+            } else {
+                fallback_index
+                    .rows
+                    .iter()
+                    .filter(|owned| {
+                        series_titles_match(&owned.series_norm, &want_series)
+                            && owned.issue_norm == want_issue
+                    })
+                    .map(|owned| {
+                        (
+                            owned.id,
+                            owned.status.clone(),
+                            owned.read_at.clone(),
+                            owned.thread_id,
+                        )
+                    })
+                    .collect()
+            };
         for m in &matches {
             candidate_issue_ids.push(m.0);
             candidate_thread_ids.push(m.3);
@@ -4198,7 +4219,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             status: row.get(1),
             read_at: row.get(2),
             thread_id: row.get(3),
-            series_norm: normalize_series_title(&ttitle),
+            series_norm: normalize_title_number(&ttitle),
             issue_norm: normalize_title_number(&inum),
         });
     }
