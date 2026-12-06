@@ -6,6 +6,7 @@ import {
   compareIssueNumbers,
   findAuthoredOrderConflicts,
   numericIssueNumber,
+  proposeAuthoredOrderCorrection,
   type AuthoredOrderEntry,
 } from '../utils/authoredOrder'
 
@@ -125,5 +126,33 @@ describe('#4657 authored-order conflict explanation', () => {
       </MemoryRouter>,
     )
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('proposes a local ascending correction without moving other series', () => {
+    const proposal = proposeAuthoredOrderCorrection([
+      entry(10, '109', 1),
+      { ...entry(12, '1', 2), thread_id: 4, series_name: 'Other Synthetic Series' },
+      entry(11, '105', 3),
+    ])
+
+    expect(proposal?.map((item) => item.issue_id)).toEqual([11, 12, 10])
+    expect(proposal?.map((item) => item.issue_number)).toEqual(['105', '1', '109'])
+  })
+
+  it('leaves non-numeric issue labels in place when proposing a correction', () => {
+    const proposal = proposeAuthoredOrderCorrection([
+      entry(10, '109', 1),
+      entry(11, '105', 2),
+      entry(12, 'Annual', 3),
+    ])
+
+    expect(proposal?.map((item) => item.issue_number)).toEqual(['105', '109', 'Annual'])
+  })
+
+  it('returns no proposal when there is nothing to correct', () => {
+    expect(proposeAuthoredOrderCorrection([
+      entry(10, '105', 1),
+      entry(11, '109', 2),
+    ])).toBeNull()
   })
 })

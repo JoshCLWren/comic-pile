@@ -11,7 +11,7 @@ import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import Modal from '../../../components/Modal'
-import { CreatorName } from './CreatorName'
+import { CreatorRollAnalytics } from './CreatorRollAnalytics'
 import { useResponsive } from '../../../utils/responsive'
 
 interface ComicIdentityProps {
@@ -37,11 +37,6 @@ const RELATED_ISSUES_PER_ARC_LIMIT = 5
 const COVER_HEIGHT_CAP_VH = 45
 const COVER_RATIO_FALLBACK = 2 / 3
 const SUMMARY_LONG_THRESHOLD = 280
-
-function formatRating(value: number): string {
-  const normalized = parseFloat(value.toFixed(2))
-  return Number.isFinite(normalized) ? String(normalized) : String(value)
-}
 
 function EyeIcon({ className }: { className?: string }) {
   return (
@@ -491,61 +486,13 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
               <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">Creators</span>
               <span className="ml-auto text-[var(--theme-text-dim)] group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
             </summary>
-            <div id="creators-list" className="pl-6 pr-2 pb-2 space-y-1 border-l border-[var(--theme-border)]">
-              {creatorsToShow.map((creator, index) => {
-                const stableKey = creator.creator_id != null ? canonicalCreatorKey(creator.creator_id) : null
-                const summary = stableKey ? summaries[stableKey] : undefined
-                const hasRatedStats = summary != null
-                const upcomingVisible =
-                  summary != null &&
-                  coverage != null &&
-                  (coverage.upcoming_complete || summary.upcoming_count > 0)
-                        return (
-                             <div
-                               key={`${creator.name}-${index}`}
-                               data-testid="creator-row"
-                               className="flex flex-col gap-0.5 py-1 border-b border-[var(--theme-border)] last:border-none flex-wrap break-words min-w-0"
-                             >
-                            <div className="flex items-baseline gap-x-1.5 min-w-0">
-                              <span className="font-bold text-[var(--theme-text-primary)] break-words min-w-0">{creator.name}</span>
-                              {creator.roles.length > 0 && (
-                                <span className="text-[var(--theme-text-dim)] text-[11px] break-words min-w-0">
-                                  {creator.roles.join(', ')}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--theme-text-muted)] min-w-0">
-                                 {hasRatedStats && summary.average_rating != null ? (
-                                   <>
-                                     <span
-                                       className="inline-flex items-center gap-0.5"
-                                       aria-label={`Average rating ${formatRating(summary.average_rating)} out of 5 from ${summary.ratings_count} ${summary.ratings_count === 1 ? 'rating' : 'ratings'}${coverage && !coverage.ratings_complete ? ', partial coverage — lower bound' : ''}`}
-                                     >
-                                       <span aria-hidden="true" className="text-[var(--theme-comic-accent)]/80">
-                                         ★
-                                       </span>
-                                       <span>{formatRating(summary.average_rating)}</span>
-                                     </span>
-                                     <span>
-                                       {summary.ratings_count}
-                                       {coverage && !coverage.ratings_complete && summary.ratings_count > 0 ? '+' : ''} rated
-                                     </span>
-                                   </>
-                                 ) : hasRatedStats ? (
-                                   <span className="inline-flex items-center gap-0.5">0 rated</span>
-                                 ) : null}
-                              {upcomingVisible ? (
-                                <span
-                                  className="inline-flex items-center gap-0.5"
-                                  aria-label={coverage!.upcoming_complete ? `${summary!.upcoming_count} unread` : `At least ${summary!.upcoming_count} unread, partial coverage`}
-                                >
-                                  {summary!.upcoming_count}{coverage && !coverage.upcoming_complete && summary!.upcoming_count > 0 ? '+' : ''} unread
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        )
-              })}
+            <div id="creators-list" className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]">
+              <CreatorRollAnalytics
+                creators={creatorsToShow}
+                summaries={summaries}
+                coverage={coverage}
+                currentIssueId={issueId}
+              />
             </div>
             {hasMoreCreators && (
               <button

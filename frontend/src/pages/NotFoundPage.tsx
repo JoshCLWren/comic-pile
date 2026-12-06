@@ -1,9 +1,18 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 import PublicPageFrame from '../components/public/PublicPageFrame'
 import CoverStackHero from '../components/public/CoverStackHero'
 
 export default function NotFoundPage() {
+  const { pathname } = useLocation()
+
+  // #6205 retired the standalone Identity Inbox. Old deep links land on the
+  // canonical Queue collection-maintenance view; no inbox route, page or
+  // static shell is restored to make that redirect work.
+  if (pathname.replace(/\/+$/, '') === '/identity-inbox') {
+    return <Navigate to="/queue" replace />
+  }
+
   return (
     <div data-app-shell-ready>
       <PublicPageFrame
