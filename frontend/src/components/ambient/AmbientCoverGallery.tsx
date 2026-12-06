@@ -128,6 +128,15 @@ function SceneCaption({ scene }: { scene: ShowcaseScene }) {
     <div className="ambient-gallery__caption" data-testid="ambient-scene-caption">
       <p className="ambient-gallery__creator">From your collection</p>
       <p className="ambient-gallery__summary">Stored covers, no rating shown</p>
+      <ul className="ambient-gallery__issues">
+        {scene.issues.map((issue) => (
+          <li key={issue.issue_id}>
+            <span className="ambient-gallery__issue-name">
+              {issue.series_title} #{issue.issue_number}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
