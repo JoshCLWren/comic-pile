@@ -272,6 +272,56 @@ describe('#6157 Reading List authored-order correction', () => {
     await waitFor(() => expect(onCorrected).toHaveBeenCalledWith(saved))
   })
 
+  it('surfaces a stale write and asks the reader to refresh instead of retrying blindly', async () => {
+    const user = userEvent.setup()
+    mocks.update.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'reading_list_stale_write',
+            message: 'This Reading List changed since you loaded it.',
+          },
+        },
+      },
+    })
+    renderCorrection()
+
+    await user.click(screen.getByTestId('apply-reviewed-correction'))
+    await user.click(screen.getByTestId('confirm-order-correction'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This Reading List changed since you loaded it.',
+    )
+  })
+
+  it('surfaces an unexpected save failure with its message', async () => {
+    const user = userEvent.setup()
+    mocks.update.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 500, data: { detail: { message: 'Server exploded' } } },
+    })
+    renderCorrection()
+
+    await user.click(screen.getByTestId('apply-reviewed-correction'))
+    await user.click(screen.getByTestId('confirm-order-correction'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server exploded')
+  })
+
+  it('summarizes more than four numbering conflicts', () => {
+    renderCorrection(
+      conflictingList({
+        entries: [109, 105, 103, 101, 99, 97].map((number, index) =>
+          entry(index + 1, index + 10, String(number), index),
+        ),
+      }),
+    )
+
+    expect(screen.getByText(/more numbering differences in this list/)).toBeVisible()
+  })
+
   it('keeps the authored order without writing when the reader chooses it', async () => {
     const user = userEvent.setup()
     renderCorrection()
