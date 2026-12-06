@@ -44,6 +44,30 @@ async fn assert_retired(app: Router, routes: &[(&str, &str)]) {
     }
 }
 
+#[test]
+fn retired_taste_operations_are_absent_from_the_published_contracts() {
+    let v2 = comicpile_roll_service::openapi::canonical_openapi()
+        .to_json()
+        .expect("canonical OpenAPI document");
+    let v1 = comicpile_roll_service::same_path_openapi::same_path_openapi()
+        .to_json()
+        .expect("same-path OpenAPI document");
+    for (document, path) in [
+        (&v2, "/api/v2/users/me/tasteDiscoveries"),
+        (&v2, "/api/v2/users/me/tasteDiscoveries/{id}:dismiss"),
+        (&v2, "/api/v2/users/me/tasteSignals/{signal_id}"),
+        (&v1, "/api/v1/taste/discoveries"),
+        (&v1, "/api/v1/taste/discoveries/{signal_id}/dismiss"),
+        (&v1, "/api/v1/users/me/taste-signals"),
+        (
+            &v1,
+            "/api/v1/users/me/taste-signals/{signal_type}/{external_key}/verdict",
+        ),
+    ] {
+        assert!(!document.contains(path), "{path} must stay retired");
+    }
+}
+
 #[tokio::test]
 async fn retired_taste_routes_return_not_found() {
     assert_retired(
