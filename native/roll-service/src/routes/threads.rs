@@ -34,8 +34,14 @@ where
         )
         // #5972: the v1 thread detail read is retired (GET 404). Keep the POST
         // action dispatcher for the still-open #5707/#5709 migrations; closed-owner
-        // actions no longer dispatch.
-        .route("/api/v1/threads/{thread_id}", post(native_dispatch.clone()))
+        // actions no longer dispatch. PUT/DELETE remain retired tombstones.
+        .route(
+            "/api/v1/threads/{thread_id}",
+            get(|| async { ApiError::NotFound("Not Found".to_string()) })
+                .put(|| async { ApiError::NotFound("Not Found".to_string()) })
+                .delete(|| async { ApiError::NotFound("Not Found".to_string()) })
+                .post(native_dispatch.clone()),
+        )
         .route("/api/threads/{thread_id}", get(native_dispatch.clone()))
         .route("/api/v2/threads/{thread_id}", get(native_dispatch.clone()))
 }
