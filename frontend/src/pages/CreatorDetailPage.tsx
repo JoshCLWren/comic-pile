@@ -142,7 +142,15 @@ export default function CreatorDetailPage() {
       >
         <h2 id="creator-summary-heading" className="sr-only">Summary</h2>
         {covers.length > 0 && (
-          <div className="flex gap-2" data-testid="creator-cover-strip" aria-label="Comics by this creator">
+          {/* The strip sizes itself from its artwork, never from the summary text
+              beside it. `items-start` keeps the default `align-items: stretch`
+              from stretching each compact cover frame to the grid row height,
+              which distorted the artwork into a tall, narrow box (#6329). */}
+          <div
+            className="flex items-start gap-2"
+            data-testid="creator-cover-strip"
+            aria-label="Comics by this creator"
+          >
             {covers.map((cover) => (
               <ComicIssueCover
                 key={cover.issueId}
