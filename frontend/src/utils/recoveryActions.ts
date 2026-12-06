@@ -1,5 +1,7 @@
 import { readingBoundaryEditorHref } from './boundaryEditorRoutes'
 import { threadIssueRoutePath } from './threadRoutes'
+import type { BoundaryIssue, ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
+import type { IssueCard } from '../services/issueCardsApi'
 
 /**
  * Cross-surface recovery deep links (#4657).
@@ -179,4 +181,66 @@ export function readingRecoveryLinks(ctx: RecoveryContext): RecoveryLink[] {
   return links.filter((candidate, index, all) =>
     all.findIndex((other) => other.kind === candidate.kind) === index,
   )
+}
+
+/**
+ * The one issue a blocked row must resolve first: the projected next issue
+ * when it carries a usable canonical id, otherwise the first waiting-on issue
+ * that does. Queue and Thread both batch a card for exactly this id, so the
+ * surfaces stay on one bounded request instead of one request per row.
+ *
+ * @param boundary - Canonical boundary projection for one thread, if any.
+ * @returns The recovery issue, or null when the row is not blocked on one.
+ */
+export function boundaryRecoveryIssue(
+  boundary: ReadingBoundaryExplanation | null | undefined,
+): BoundaryIssue | null {
+  if (!boundary || boundary.state !== 'blocked') return null
+  const nextIssue = boundary.next?.issue
+  if (nextIssue != null && Number.isInteger(nextIssue.issue_id) && nextIssue.issue_id > 0) {
+    return nextIssue
+  }
+  const waitingIssue = boundary.blockers
+    .flatMap((blocker) => blocker.waiting_on ?? [])
+    .find((issue) => Number.isInteger(issue.issue_id) && issue.issue_id > 0)
+  return waitingIssue ?? null
+}
+
+/**
+ * Derive the recovery links for one blocked row from its canonical boundary
+ * plus the issue card the surface already batched for it. Both the Queue row
+ * and the Thread next-issue panel call this, so a reader sees the same named
+ * links and destinations the Reading List reader renders; an unknown blocker
+ * reason still yields no link.
+ *
+ * @param boundary - Canonical boundary projection for one thread, if any.
+ * @param cardsByIssue - Batched cards indexed by issue id.
+ * @returns The deduplicated links for that row, possibly empty.
+ */
+export function boundaryRecoveryLinks(
+  boundary: ReadingBoundaryExplanation | null | undefined,
+  cardsByIssue: ReadonlyMap<number, IssueCard>,
+): RecoveryLink[] {
+  const recoveryIssue = boundaryRecoveryIssue(boundary)
+  if (recoveryIssue == null || boundary == null) return []
+  const card = cardsByIssue.get(recoveryIssue.issue_id)
+  const blockers = boundary.blockers ?? []
+  return readingRecoveryLinks({
+    threadId: recoveryIssue.thread_id,
+    issueId: recoveryIssue.issue_id,
+    authoredIssueNumber: recoveryIssue.issue_number,
+    mappingState: card?.mapping_state,
+    hasConfirmedIdentity: card?.has_confirmed_identity,
+    issueNumberAlias: card?.issue_number_alias,
+    providerIssueNumber: card?.provider_issue_number,
+    reasons: blockers.map((blocker) => blocker.reason),
+    blockers: blockers.flatMap((blocker) =>
+      (blocker.waiting_on ?? []).map((issue) => ({
+        label: blocker.reason,
+        threadId: issue.thread_id,
+        issueId: issue.issue_id,
+        listId: issue.reading_lists?.[0]?.list_id ?? null,
+      })),
+    ),
+  })
 }

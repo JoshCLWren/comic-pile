@@ -31,6 +31,16 @@ function formatDate(value: string | null): string | null {
   }).format(new Date(Date.UTC(year, month - 1, day)))
 }
 
+/** Explain why related discovery failed instead of degrading to a bare Retry (#6194). */
+function relatedDiscoveryErrorText(error: Error | null): string {
+  const message = error?.message?.trim()
+  if (!message) return 'Related comics could not be loaded.'
+  if (/timeout|timed out|network error/i.test(message)) {
+    return 'Related comics could not be loaded because the request timed out.'
+  }
+  return `Related comics could not be loaded: ${message}`
+}
+
 const CREATOR_LIMIT = 6
 const STORY_ARC_LIMIT = 3
 const RELATED_ISSUES_PER_ARC_LIMIT = 5
@@ -528,9 +538,20 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
         )}
         {discoveryEnabled && discovery.isLoading && <p role="status">Loading related comics…</p>}
         {discoveryEnabled && discovery.isError && (
-          <button type="button" onClick={() => void discovery.refetch()}>
-            Retry related comics
-          </button>
+          <div
+            role="alert"
+            data-testid="related-discovery-error"
+            className="surface-panel space-y-2 rounded-xl p-3 text-sm"
+          >
+            <p className="text-[var(--theme-error)]">{relatedDiscoveryErrorText(discovery.error)}</p>
+            <button
+              type="button"
+              onClick={() => void discovery.refetch()}
+              className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+            >
+              Retry related comics
+            </button>
+          </div>
         )}
         {storyArcs.length > 0 && (
           <details ref={storyArcsDetailsRef} className="group space-y-3">

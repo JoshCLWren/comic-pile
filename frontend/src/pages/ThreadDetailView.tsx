@@ -3,6 +3,7 @@ import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
 import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
+import { BoundaryRecoveryLinks } from '../components/RecoveryActionLinks'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -38,6 +39,11 @@ import { IssueToggleList, type IssueToggleListHandle } from '../pages/QueuePage/
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import { CblComicFinder } from '../components/CblSourceFinder'
+import {
+  getHeroCoverImageUrl,
+  getHeroFallbackIssueIds,
+  getHeroIssueCardIds,
+} from './thread-detail/heroCover'
 import { CreatorInput } from '../pages/QueuePage/QueueModals'
 import {
   TAG_EDITOR_QUERY_PARAM,
@@ -175,7 +181,11 @@ export default function ThreadDetailView() {
   // disappear on blur instead of leaving imperative styles on a detached node.
   const [deepLinkedIssueId, setDeepLinkedIssueId] = useState<number | null>(null)
 
-  const issuesQuery = useThreadIssuePages(threadId, { enabled: issuesExpanded })
+  const noNextIssue = thread != null && thread.next_unread_issue_number === null
+  // Load issues when expanded, or when the header needs a cover fallback for a
+  // completed/no-next series (#6209): the hero must not show NO COVER when any
+  // issue already has a resolvable cover.
+  const issuesQuery = useThreadIssuePages(threadId, { enabled: issuesExpanded || noNextIssue })
   const issues = issuesQuery.issues
   // Row-level tag chips (issue #3422): one bulk read covers every visible
   // issue so rows render direct (solid) and inherited (dashed, read-only)
@@ -202,13 +212,16 @@ export default function ThreadDetailView() {
     ? null
     : boundaryQuery.data?.threads[threadId]?.next?.issue.issue_id ?? null
   const visibleCardIds = issuesExpanded && !issuesError ? issues.map((issue) => issue.id) : []
+  const heroFallbackIssueIds = getHeroFallbackIssueIds({ issuesExpanded, noNextIssue, issuesError, issues })
+  const issueCardIds = getHeroIssueCardIds({ nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds })
   const issueCardsQuery = useIssueCards(
-    nextBoundaryIssueId == null ? visibleCardIds : [nextBoundaryIssueId, ...visibleCardIds],
+    issueCardIds,
     // The Next issue line renders the series title from these cards, so
     // they refresh on focus like the boundary query (#5486).
-    { enabled: nextBoundaryIssueId != null || (issuesExpanded && !issuesError), refetchOnWindowFocus: 'always' },
+    { enabled: issueCardIds.length > 0, refetchOnWindowFocus: 'always' },
   )
   const cardsByIssue = indexIssueCards(issueCardsQuery.data)
+  const heroCoverImageUrl = getHeroCoverImageUrl({ nextBoundaryIssueId, noNextIssue, issues, cardsByIssue })
 
   useEffect(() => {
     if (activeThreadIdRef.current !== threadId) {
@@ -530,11 +543,13 @@ export default function ThreadDetailView() {
 
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      {/* Cover-led header (#6033): art from the batched next issue card, shared progress evaluator, no per-cover fetch. */}
+      {/* Cover-led header (#6033/#6209): next unread issue cover, or any issue
+          cover when there is no next issue; shared progress evaluator, batched
+          card fetch (no per-cover fetch). */}
       <SeriesDetailHero
         threadId={thread.id}
         title={thread.title}
-        coverImageUrl={nextBoundaryIssueId != null ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null) : null}
+        coverImageUrl={heroCoverImageUrl}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}
         totalIssues={progress.status === 'known' ? progress.totalIssues : null}
@@ -574,6 +589,10 @@ export default function ThreadDetailView() {
                 />
               )
             }
+          />
+          <BoundaryRecoveryLinks
+            boundary={boundaryQuery.data?.threads[thread.id]}
+            cardsByIssue={cardsByIssue}
           />
         </section>
         {showLegacyProgressPanel && (

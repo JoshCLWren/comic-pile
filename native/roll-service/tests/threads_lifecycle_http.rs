@@ -1477,6 +1477,23 @@ async fn stale_rejects_invalid_parameters() {
         );
         assert_eq!(body["detail"], "Validation failed");
     }
+    // The retained v1 read shares the v2 bounded-horizon contract, so an
+    // out-of-range `days` cannot wrap into a zero or negative SQL interval.
+    for days in ["0", "3651", "-1"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v1/threads/stale?days={days}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days={days}: {body:?}"
+        );
+        assert_eq!(body["detail"], "days must be between 1 and 3650");
+    }
 }
 
 /// Production fixture: `stale` must not report a
@@ -2255,4 +2272,250 @@ async fn test_backdate_route_is_retired_without_a_v2_successor() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
     assert_eq!(body["detail"], "Not Found");
+}
+
+#[tokio::test]
+async fn queue_list_supports_collection_filters_order_by_alias_and_stale_cursor() {
+    let ctx = setup("lcqueuefilters").await;
+    let (_, _, other_id) = second_user(&ctx).await;
+
+    let active = seed_thread(&ctx, ctx.user_id, "Active One", "active", 1, 1).await;
+    let completed = seed_thread(&ctx, ctx.user_id, "Done Saga", "completed", 0, 0).await;
+    let excluded = seed_thread(&ctx, ctx.user_id, "Excluded Saga", "excluded", 0, 1).await;
+    let stale_old = seed_thread(&ctx, ctx.user_id, "Old Stale", "active", 2, 1).await;
+    let stale_older = seed_thread(&ctx, ctx.user_id, "Older Stale", "active", 3, 1).await;
+    let fresh = seed_thread(&ctx, ctx.user_id, "Fresh Active", "active", 4, 1).await;
+    let _theirs = seed_thread(&ctx, other_id, "Other Excluded", "excluded", 0, 1).await;
+    // Canonical eligibility requires real unread issue rows; `issues_remaining`
+    // alone does not put a thread in the Option E candidate projection.
+    track(&ctx, stale_old, &["unread"]).await;
+    track(&ctx, stale_older, &["unread"]).await;
+
+    let pool = ctx.state.pool.get().await.unwrap();
+    for (id, days) in [(stale_old, 40_i32), (stale_older, 90_i32)] {
+        pool.execute(
+            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
+            &[&id, &days],
+        )
+        .await
+        .unwrap();
+    }
+    // The stored block flag is never the stale authority: a row flagged
+    // blocked must still be listed while the Option E projection is eligible.
+    pool.execute(
+        "UPDATE threads SET is_blocked = true WHERE id = $1",
+        &[&stale_old],
+    )
+    .await
+    .unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NOW() - interval '1 day' WHERE id = $1",
+        &[&fresh],
+    )
+    .await
+    .unwrap();
+    drop(pool);
+
+    // completed collection (v2) + order_by alias
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=completed&order_by=title&page_size=50",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![completed as i64]);
+    assert_eq!(body["next_page_token"], Value::Null);
+
+    // excluded collection (v2) enumerates through queue exclusion semantics endpoint surface
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=excluded&search=Excluded&sort=created&page_size=10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![excluded as i64]);
+    assert_eq!(body["threads"][0]["queue_position"], 0);
+
+    // stale collection uses canonical eligibility projection + stable keyset cursor
+    let (status, first) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    assert_eq!(first["filtered_count"], 2);
+    let first_ids: Vec<i64> = first["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(first_ids, vec![stale_older as i64], "oldest activity first");
+    let token = first["next_page_token"].as_str().unwrap().to_string();
+
+    let (status, second) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v2/threads?collection=stale&days=30&order_by=created&page_size=1&page_token={token}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second:?}");
+    let second_ids: Vec<i64> = second["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(second_ids, vec![stale_old as i64]);
+    assert_eq!(second["next_page_token"], Value::Null);
+
+    // active default unchanged
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=active", None).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.contains(&(active as i64)));
+    assert!(!ids.contains(&(completed as i64)));
+}
+
+#[tokio::test]
+async fn queue_list_stale_cursor_never_repeats_null_activity_rows() {
+    let ctx = setup("lcstalenull").await;
+    let null_activity = seed_thread(&ctx, ctx.user_id, "Null Activity", "active", 1, 1).await;
+    let older = seed_thread(&ctx, ctx.user_id, "Very Old", "active", 2, 1).await;
+    let old = seed_thread(&ctx, ctx.user_id, "Old", "active", 3, 1).await;
+    for id in [null_activity, older, old] {
+        track(&ctx, id, &["unread"]).await;
+    }
+    let pool = ctx.state.pool.get().await.unwrap();
+    pool.execute(
+        "UPDATE threads SET last_activity_at = NULL WHERE id = $1",
+        &[&null_activity],
+    )
+    .await
+    .unwrap();
+    for (id, days) in [(older, 90_i32), (old, 40_i32)] {
+        pool.execute(
+            "UPDATE threads SET last_activity_at = NOW() - make_interval(days => $2::int) WHERE id = $1",
+            &[&id, &days],
+        )
+        .await
+        .unwrap();
+    }
+    drop(pool);
+
+    let mut seen = Vec::new();
+    let mut token: Option<String> = None;
+    for _ in 0..4 {
+        let path = match token.as_deref() {
+            Some(token) => {
+                format!("/api/v2/threads?collection=stale&days=30&page_size=1&page_token={token}")
+            }
+            None => "/api/v2/threads?collection=stale&days=30&page_size=1".to_string(),
+        };
+        let (status, body) = call(&ctx, "GET", &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        let ids: Vec<i64> = body["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_i64().unwrap())
+            .collect();
+        assert!(ids.len() <= 1, "{body:?}");
+        seen.extend(ids);
+        token = body["next_page_token"].as_str().map(str::to_owned);
+        if token.is_none() {
+            break;
+        }
+    }
+    assert_eq!(
+        seen,
+        vec![null_activity as i64, older as i64, old as i64],
+        "NULL activity sorts first and must never reappear after a non-NULL cursor"
+    );
+}
+
+#[tokio::test]
+async fn queue_list_rejects_unbounded_stale_days() {
+    let ctx = setup("lcbaddays").await;
+    for days in ["0", "3651", "4294967296", "-1"] {
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection=stale&days={days}"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "days={days}: {body:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn queue_list_completed_and_excluded_pages_follow_the_bounded_cursor_contract() {
+    let ctx = setup("lccollectionpages").await;
+    seed_thread(&ctx, ctx.user_id, "Done Alpha", "completed", 0, 0).await;
+    seed_thread(&ctx, ctx.user_id, "Done Beta", "completed", 0, 0).await;
+    seed_thread(&ctx, ctx.user_id, "Shelf Alpha", "excluded", 0, 1).await;
+    seed_thread(&ctx, ctx.user_id, "Shelf Beta", "excluded", 0, 1).await;
+    seed_thread(&ctx, ctx.user_id, "Still Active", "active", 1, 1).await;
+
+    for (collection, first_title, second_title) in [
+        ("completed", "Done Alpha", "Done Beta"),
+        ("excluded", "Shelf Alpha", "Shelf Beta"),
+    ] {
+        let (status, first) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v2/threads?collection={collection}&sort=title&page_size=1"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{collection}: {first:?}");
+        assert_eq!(first["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(first["threads"][0]["title"], first_title);
+        let token = first["next_page_token"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{collection} must issue a continuation cursor: {first:?}"));
+
+        let (status, second) = call(
+            &ctx,
+            "GET",
+            &format!(
+                "/api/v2/threads?collection={collection}&sort=title&page_size=1&page_token={token}"
+            ),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{collection}: {second:?}");
+        assert_eq!(second["threads"].as_array().unwrap().len(), 1);
+        assert_eq!(second["threads"][0]["title"], second_title);
+        assert_eq!(second["next_page_token"], Value::Null);
+    }
 }
