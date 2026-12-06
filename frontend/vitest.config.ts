@@ -36,6 +36,12 @@ export default defineConfig({
         'src/dice-playground-main.tsx',
         '**/*.d.ts',
       ],
+      thresholds: {
+        statements: 90,
+        branches: 90,
+        functions: 90,
+        lines: 90,
+      },
     },
   },
   resolve: {

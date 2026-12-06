@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useExcludedThreads,
-  useRestoreExclusionGroup,
   useRestoreThread,
   type QueueInvalidateFn,
   type RestoreThreadApi,
@@ -151,43 +150,6 @@ describe('useRestoreThread', () => {
 
     expect(invalidate).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.isError).toBe(true))
-  })
-})
-
-describe('useRestoreExclusionGroup', () => {
-  it('restores a whole exclusion group and reconciles the queue', async () => {
-    mockRestoreGroup.mockResolvedValueOnce({ restored_thread_ids: [7] })
-    const wrapper = createWrapper()
-    const { result } = renderHook(
-      () => useRestoreExclusionGroup({ api: restoreApi, invalidate }),
-      { wrapper },
-    )
-
-    await result.current.mutate(9)
-
-    expect(mockRestoreGroup).toHaveBeenCalledWith(9)
-    expect(invalidate).toHaveBeenCalledTimes(1)
-    expect(result.current.isPending).toBe(false)
-  })
-
-  it('logs the failure and skips cache reconciliation', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockRestoreGroup.mockRejectedValueOnce(new Error('group restore rejected'))
-    const wrapper = createWrapper()
-    const { result } = renderHook(
-      () => useRestoreExclusionGroup({ api: restoreApi, invalidate }),
-      { wrapper },
-    )
-
-    await expect(result.current.mutate(9)).rejects.toThrow('group restore rejected')
-
-    expect(invalidate).not.toHaveBeenCalled()
-    await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(consoleError).toHaveBeenCalledWith(
-      'Failed to restore exclusion group:',
-      'group restore rejected',
-    )
-    consoleError.mockRestore()
   })
 })
 

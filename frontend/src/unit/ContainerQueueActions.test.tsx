@@ -212,68 +212,6 @@ describe('ContainerQueueActions', () => {
     expect(await screen.findByText('restore failed')).toBeInTheDocument()
   })
 
-  it('falls back to the default copy when a mutation error carries no detail', async () => {
-    mocks.bulkExclude.mockRejectedValueOnce(new Error(''))
-    mocks.bulkRestore.mockRejectedValueOnce(new Error(''))
-    const user = userEvent.setup()
-    renderActions()
-
-    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
-    await waitFor(() => expect(removeConfirm).not.toBeDisabled())
-    await user.click(removeConfirm)
-    expect(
-      await screen.findByText('Could not remove these series from the queue.'),
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
-    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to Queue' })
-    await user.click(restoreConfirm)
-    expect(
-      await screen.findByText('Could not restore these series to the queue.'),
-    ).toBeInTheDocument()
-  })
-
-  it('labels the confirmation buttons while each mutation is in flight', async () => {
-    let resolveRemove: (value: unknown) => void = () => {}
-    let resolveRestore: (value: unknown) => void = () => {}
-    mocks.bulkExclude.mockImplementationOnce(
-      () => new Promise((resolve) => {
-        resolveRemove = resolve
-      }),
-    )
-    mocks.bulkRestore.mockImplementationOnce(
-      () => new Promise((resolve) => {
-        resolveRestore = resolve
-      }),
-    )
-    const user = userEvent.setup()
-    renderActions()
-
-    await waitFor(() => expect(mocks.checkExcludedStatus).toHaveBeenCalled())
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
-    await waitFor(() => expect(removeConfirm).not.toBeDisabled())
-    await user.click(removeConfirm)
-    expect(await screen.findByRole('button', { name: 'Removing…' })).toBeDisabled()
-    resolveRemove({ group: { id: 11 }, excluded_thread_ids: [1] })
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Remove all series from Queue' })).not.toBeInTheDocument(),
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
-    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to Queue' })
-    await waitFor(() => expect(restoreConfirm).not.toBeDisabled())
-    await user.click(restoreConfirm)
-    expect(await screen.findByRole('button', { name: 'Restoring…' })).toBeDisabled()
-    resolveRestore({ restored_thread_ids: [3] })
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Restore all to Queue' })).not.toBeInTheDocument(),
-    )
-  })
-
   it('shows empty remove/restore states when all members are already in the opposite state', async () => {
     mocks.checkExcludedStatus.mockResolvedValue({ excluded_thread_ids: [1, 2] })
     const user = userEvent.setup()

@@ -121,12 +121,6 @@ export interface AuthTokens {
 export interface ThreadQueryParams {
   search?: string;
   sort?: 'position' | 'title' | 'created';
-  /** Alias of `sort` (legacy parameter name). */
-  order_by?: 'position' | 'title' | 'created';
-  /** Filtered collection read. Defaults to active queue when omitted. */
-  collection?: 'active' | 'completed' | 'excluded' | 'stale';
-  /** Stale horizon in days (collection=stale only). */
-  days?: number;
   browse?: 'all' | 'unmapped' | 'missing_cover';
   page_size?: number;
   page_token?: string;

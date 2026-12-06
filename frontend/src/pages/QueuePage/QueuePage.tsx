@@ -33,7 +33,6 @@ import { useQueueRestore } from './useQueueRestore'
 import { useQueueThreadActions } from './useQueueThreadActions'
 import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
-import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
  * Route entry for the Queue page. The component composes the focused
@@ -185,8 +184,9 @@ export default function QueuePage() {
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
         />
-        <LibrarySearchPanel initialScope="queue" />
+
         <QueueBulkReadOperations />
+
         {mobileAddEnabled && (
           <button
             type="button"

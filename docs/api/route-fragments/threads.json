@@ -36,8 +36,7 @@
         "transaction_control_statements": 0,
         "total_statements": 1,
         "basis": "default legacy path: one page statement including auth, total, lists and rows; option_e preview adds auth 1 + one-statement Option E snapshot 1 (+2 tx control) when activated; set-based, independent of library size, no per-row N+1"
-      },
-      "comment": "#5971: the collection read also accepts `collection=active|completed|excluded|stale` (default active), `order_by` as the alias of `sort`, and `days` for the stale horizon (1-3650, default 30). Completed and excluded reuse the bounded cursor page contract; stale uses a stale-specific keyset cursor bound to search/sort/days and the canonical Option E eligible projection, never the stored block flag. `collection=excluded` is not a plain status filter: it enumerates through the authoritative queue-exclusion resource helper and includes bulk exclusion provenance when present."
+      }
     },
     {
       "bucket": "operations",

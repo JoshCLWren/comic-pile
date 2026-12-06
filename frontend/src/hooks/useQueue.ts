@@ -309,32 +309,6 @@ export function useMoveToFront(deps: QueueMutationDeps = {}) {
 }
 
 /**
- * Canonical excluded-shelf query options: the documented `excluded.pages`
- * key plus the exact bounded v2 collection fetch
- * (`collection=excluded`). Keeping the key and the fetch in one factory keeps
- * their sort/page-size literals from drifting, mirroring
- * `queueThreadsQueryOptions`, and documents that excluded enumeration uses the
- * authoritative queue-exclusion resource semantics rather than a plain status
- * filter.
- *
- * @param enabled - Only fetch while the Queue screen is mounted.
- * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- */
-export function excludedThreadsQueryOptions(
-  enabled: boolean,
-  threadsList: Pick<typeof threadsApi, 'listExcluded'> = threadsApi,
-) {
-  const sort = 'created' as const
-  return {
-    queryKey: queryKeys.excluded.list({ sort, pageSize: EXCLUDED_PAGE_SIZE }),
-    queryFn: async () =>
-      (await threadsList.listExcluded(undefined, sort, null, EXCLUDED_PAGE_SIZE)).threads,
-    enabled,
-    retry: false,
-  }
-}
-
-/**
  * Bounded, non-paginated read of the reader's excluded library (#3807).
  *
  * "Remove from Queue" is non-destructive, so every excluded series still owns
@@ -350,7 +324,12 @@ export function useExcludedThreads(
   enabled: boolean,
   threadsList: Pick<typeof threadsApi, 'listExcluded'> = threadsApi,
 ) {
-  const query = useQuery(excludedThreadsQueryOptions(enabled, threadsList))
+  const query = useQuery({
+    queryKey: queryKeys.excluded.list({ sort: 'created', pageSize: EXCLUDED_PAGE_SIZE }),
+    queryFn: async () => (await threadsList.listExcluded(undefined, 'created', null, EXCLUDED_PAGE_SIZE)).threads,
+    enabled,
+    retry: false,
+  })
 
   return { threads: query.data ?? [], isPending: query.isPending, isError: query.isError }
 }

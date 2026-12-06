@@ -413,7 +413,6 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::comicvine_issue::ComicVineIssueApi::openapi())
         // #5960: owned story-arc grouping and reviewed Reading List creation.
         .merge_from(crate::story_arc_groups::StoryArcGroupsApi::openapi())
-        .merge_from(crate::library_search::LibrarySearchApi::openapi())
         .merge_from(crate::custom_cbl::CustomCblApi::openapi())
         // #4026: explicit-target CBL replacement contract (preview/commit/undo).
         .merge_from(crate::reading_list_replacement::ReadingListReplacementApi::openapi())

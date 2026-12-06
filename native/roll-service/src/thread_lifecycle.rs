@@ -421,28 +421,6 @@ fn canonical_block_reason(validated: &ValidatedReadingInputs, thread_id: i32) ->
         .unwrap_or_default()
 }
 
-/// Default stale horizon shared by the retained v1 read and the v2
-/// `collection=stale` filtered read.
-pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
-/// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
-pub(crate) const MAX_STALE_DAYS: i64 = 3650;
-
-/// Validate and narrow a stale horizon for both stale read surfaces.
-///
-/// Bounding before the `int4` conversion keeps a hostile `days` value from
-/// wrapping into a zero or negative interval. The v1 read and the v2
-/// `collection=stale` collection must agree on this contract.
-pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
-    if !(1..=MAX_STALE_DAYS).contains(&days) {
-        return Err(ApiError::Unprocessable(format!(
-            "days must be between 1 and {MAX_STALE_DAYS}"
-        )));
-    }
-    i32::try_from(days).map_err(|_| {
-        ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
-    })
-}
-
 /// Threads the canonical evaluator does not hold behind an authentic blocker.
 ///
 /// Staleness is not an automatic offer: threads without a next unread issue are
@@ -2094,7 +2072,7 @@ pub async fn list_stale_threads(
     let pairs = query_pairs(raw.as_deref());
     let mut check = Check::default();
     let days = match query_value(&pairs, "days") {
-        None => Some(DEFAULT_STALE_DAYS),
+        None => Some(30),
         Some(text) => {
             let value = Value::String(text);
             match crate::thread_validation::coerce_int(&value) {
@@ -2122,9 +2100,7 @@ pub async fn list_stale_threads(
         ),
     };
     check.finish(Value::Null)?;
-    // Both stale reads share one bounded-horizon contract; this also prevents
-    // the v1 read from narrowing an out-of-range `days` into a wrapped `int4`.
-    let days = validate_stale_days(days.unwrap_or(DEFAULT_STALE_DAYS))?;
+    let days = days.unwrap_or(30);
     let page_size = page_size.unwrap_or(200);
     let user_id = user.id();
     // The evaluated snapshot is always authoritative (#5525 A16/A17): stored
@@ -2146,7 +2122,7 @@ pub async fn list_stale_threads(
                     OR last_activity_at IS NULL)
              ORDER BY last_activity_at ASC NULLS FIRST, id
              LIMIT $3",
-                &[&user_id, &days, &page_size, &available_list],
+                &[&user_id, &(days as i32), &page_size, &available_list],
             )
             .await
             .map_err(db::tx_error)?

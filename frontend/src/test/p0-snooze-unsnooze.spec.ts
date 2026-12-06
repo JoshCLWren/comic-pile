@@ -161,10 +161,9 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
       .getByTestId('queue-thread-item')
       .filter({ hasText: pendingThreadName })
     await expect(threadItem).toBeVisible()
-    // Both the active queue and excluded shelf are now bounded reads on the
-    // same canonical `/api/v2/threads` path, distinguished by `collection`.
     const before = {
       queuePages: ledger.count('GET', '/api/v2/threads'),
+      excluded: ledger.count('GET', '/api/v1/threads/excluded/threads'),
     }
 
     // Arm the settle signal BEFORE the user action so the reconciliation
@@ -184,10 +183,10 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     // handler-layer invalidation of the same key would trip these budgets.
     // The retired current-session read is never requested (#4343).
     expect(ledger.count('GET', '/api/v1/sessions/current/')).toBe(0)
-    // One bounded refresh of each collection read per snooze. Both share the
-    // canonical v2 thread-list path; a second handler-layer invalidation of
-    // either query key would trip this budget.
-    expect(ledger.count('GET', '/api/v2/threads') - before.queuePages).toBe(2)
+    expect(ledger.count('GET', '/api/v2/threads') - before.queuePages).toBe(1)
+    expect(
+      ledger.count('GET', '/api/v1/threads/excluded/threads') - before.excluded,
+    ).toBe(1)
 
     // Mutation feedback stays reserved for failures.
     await expect(page.getByText(/failed to snooze thread/i).first()).not.toBeVisible()
