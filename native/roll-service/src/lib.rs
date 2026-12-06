@@ -127,6 +127,7 @@ use std::{
     time::{Duration, Instant},
 };
 /// Runtime dependencies. Never log this state or its credentials.
+/// A `///` doc comment on a `pub struct` is attached, not a module doc.
 pub struct AppState {
     pub pool: Pool,
     pub jwt_secret: JwtSecret,
