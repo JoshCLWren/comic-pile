@@ -62,7 +62,7 @@ The nonconforming patterns are known and owned:
 
 - **Hyphenated resource families**: `continuity-plans`, `reading-lists`,
   `reading-orders`, `reading-order-groups`, `reading-sessions`,
-  `reading-plan-sync`, `queue-entries`, `queue-exclusions`, `identity-inbox`,
+  `reading-plan-sync`, `queue-entries`, `queue-exclusions`,
   `issue-read-markers`, `issue-read-marker-removals`,
   `issue-duplicate-reconciliation`, `series-mapping-commits`, `demo-roll`,
   `reading-graph`, `reading-boundaries`, plus hyphenated sub-collections such as
@@ -103,7 +103,12 @@ node --test scripts/check_v2_aip_shapes.test.mjs
 
 - **Adding an operation**: conform, or add a baseline entry naming the issue that
   will retire it. A deliberate exception is a reviewed decision, never a silent
-  exemption.
+  exemption. The fragment-only CI guard
+  (`scripts/check_route_fragment_guard.py`) compares changed fragments with the
+  merge base and rejects a newly introduced action-shaped v2 route—including a
+  colon custom method or a verb-suffixed operation—unless the same baseline
+  entry has a positive `owning_issue` and the `action-shaped-subpath` reason.
+  Resource routes and pre-existing debt need no new entry.
 - **Renaming or retiring an operation**: delete its baseline entry. Entries that
   are no longer noncompliant are reported as stale notes, not failures, so debt
   removal is never blocked.
