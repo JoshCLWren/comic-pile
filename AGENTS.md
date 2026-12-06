@@ -37,15 +37,13 @@ factory scripts here. Local sessions get them from Rotisserie's overlay.
 `python3 scripts/agent_check.py` selects and runs the gates for the files you
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
-- Python: `ruff check .` and `ty check --error-on-warning` with **no path
-  arguments**, then `bash scripts/lint.sh`.
+- Python: whole-repo `ruff check .` and `ty check --error-on-warning` with **no
+  path arguments**, then `bash scripts/lint.sh` (it does not run them).
 - Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
 - Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
 - Tests: run only the files or cases covering the change. Do not run bare
   `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
 - Re-run after every later edit; a green run is stale as soon as sources change.
-
-Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
 
 ## Code contracts
 
@@ -63,13 +61,10 @@ duplicating the rule here.
 | Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
 | Agent-instruction size and duplication | `python3 scripts/check_agent_context.py` |
 
-Route outputs (`vercel.json`, `docs/api/v2-route-inventory.json`,
-`docs/api/route-fragments/vercel-rewrites.json`, and the generated block below)
-are bot-owned and regenerated post-merge. Do not hand-edit them.
+Route outputs are bot-owned and regenerated post-merge; do not hand-edit them.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger; a publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance; release notes
+publish from the release ledger after merge.
 
 ## API version is not implementation language
 
@@ -149,7 +144,7 @@ routine label corrections.
 > after changing `vercel.json`, route fragments, or the inventory.
 > API version is not implementation language.
 
-- Live v2 operations: 190 (190 native-rust + 0 python-fastapi).
+- Live v2 operations: 193 (193 native-rust + 0 python-fastapi).
 - Native ingress: `/api/native_api.rs` (via `vercel.json`).
 - Python surface: 12 ops (v1 12 + unversioned 0); v1: 0 live / 0 migrated (shadowed); unversioned: 0 live / 0 migrated (shadowed); remaining methods use explicit Python exceptions.
 - Catch-all: `/api(?:/.*)? -> /api/native_api.rs` (Rust JSON 404).
@@ -193,6 +188,8 @@ Deployed runtime by cutover owner (`METHOD path -> runtime`):
 - #5958 (1): `GET /api/v2/cron/release-sync -> native-rust`
 - #5960 (2): `GET /api/v2/storyArcGroups -> native-rust`; `POST /api/v2/storyArcGroups:createReadingList -> native-rust`
 - #5970 (1): `GET /api/v2/threads/{thread_id} -> native-rust`
+- #5976 (2): `GET /api/v2/threads/{thread_id}/eligibility -> native-rust`; `POST /api/v2/threads:explainEligibility -> native-rust`
+- #5977 (1): `GET /api/v2/threads/{thread_id}/connections -> native-rust`
 - #5978 (2): `GET /api/v2/threads/{thread_id}/dependencies -> native-rust`; `GET /api/v2/threads/{thread_id}/issueDependencies -> native-rust`
 - #6104 (1): `GET /api/v2/images/proxy -> native-rust`
 <!-- route-burndown:end -->
