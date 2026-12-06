@@ -535,20 +535,11 @@ export async function invalidateAfterThreadMetadataEdit(client: QueryClient): Pr
  * confirmed covers stay current on every appearance.
  */
 export async function invalidateAfterIssueMappingChange(client: QueryClient): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.bootstrap(),
-      exact: true,
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.eligibleIssueIdsAll(),
-    }),
-    client.invalidateQueries({
-      queryKey: queryKeys.roll.issueCardsAll(),
-    }),
-    invalidateIssueCards(client),
-  ])
+  // A confirmed/removed mapping changes what every reader surface projects:
+  // Queue rows, the Roll pool, Thread/List/Plan readers, History cards and the
+  // shared issue-card batch. Reconcile them through the one reader-progress
+  // pass instead of a mapping-only subset (#6159).
+  await invalidateAfterReaderProgress(client)
 }
 
 /**
@@ -573,6 +564,9 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
   // entry (#2720). Undo reverts that rating, so the entry is dropped rather
   // than left to show "Saved rating" for a rating that no longer exists (#6026).
   client.setQueryData(queryKeys.roll.lastRead(), null)
+  // Undo is a recovery mutation: the same restored read state must reach every
+  // other open tab through the reader-progress cross-tab event (#6159).
+  notifyReaderProgressChanged()
   await Promise.all([
     invalidateAfterQueueMovement(client),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
@@ -585,6 +579,10 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.readingPlans.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+    // An undo can reactivate a finished series and changes neighboring
+    // issues' reader context; both are projections of the restored state.
+    client.invalidateQueries({ queryKey: queryKeys.completed.pages() }),
+    client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
   ])
 }
 
@@ -1027,15 +1025,24 @@ export async function invalidateSessionRecoveryCache(
 }
 
 /**
- * Invalidate duplicate-reconciliation detections after an apply or undo so the
- * detection list refetches against the canonical/alias state that just changed.
+ * Refresh every surface a duplicate reconciliation apply or undo rewrites.
+ *
+ * Merging two owned issues moves read events, ratings, list entries and
+ * provider mappings, so this is a read-state reversal, not only a detection
+ * refresh: the shared undo pass reconciles Queue, Roll, History, Reading List
+ * and plan readers, while the detection list and reading graph re-read the
+ * canonical/alias state that just changed (#6159).
  */
 export async function invalidateAfterDuplicateReconciliation(
   client: QueryClient,
 ): Promise<void> {
-  await client.invalidateQueries({
-    queryKey: queryKeys.issueDuplicateReconciliation.all,
-  })
+  await Promise.all([
+    client.invalidateQueries({
+      queryKey: queryKeys.issueDuplicateReconciliation.all,
+    }),
+    invalidateAfterUndo(client),
+    client.invalidateQueries({ queryKey: queryKeys.readingGraph.all }),
+  ])
 }
 
 export type IssueCacheRollback = () => void
@@ -1256,6 +1263,12 @@ export async function invalidateAfterTagMutation(
 interface ReadingEligibilityInvalidationOptions {
   includeAuthoringLists?: boolean
   /**
+   * Cancel every in-flight read for the refreshed prefixes, not only
+   * data-less initial loads. Cross-tab recovery events use this because a
+   * request started before the remote commit can otherwise be reused.
+   */
+  cancelInFlight?: boolean
+  /**
    * When false, mark the Roll bootstrap stale without refetching active
    * observers. Use when the caller will fetch and publish the authoritative
    * bootstrap itself (e.g. Roll rating flow) to avoid duplicate requests.
@@ -1277,6 +1290,7 @@ async function invalidateReadingEligibility(
 ): Promise<void> {
   const {
     includeAuthoringLists = false,
+    cancelInFlight = false,
     refetchRollBootstrap = true,
     resetQueue = false,
   } = options
@@ -1303,7 +1317,7 @@ async function invalidateReadingEligibility(
   await client.cancelQueries({
     predicate: (query) =>
       query.isActive() &&
-      query.state.data === undefined &&
+      (cancelInFlight || query.state.data === undefined) &&
       query.state.fetchStatus === 'fetching' &&
       refreshPrefixes.some((prefix) =>
         prefix.every((part, index) => query.queryKey[index] === part),
@@ -1351,12 +1365,17 @@ async function invalidateReadingEligibility(
 /** Refresh global read state without refetching a just-saved authoring draft. */
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
-  options: { refetchRollBootstrap?: boolean; resetQueue?: boolean } = {},
+  options: {
+    refetchRollBootstrap?: boolean
+    resetQueue?: boolean
+    cancelInFlight?: boolean
+  } = {},
 ): Promise<void> {
   await invalidateReadingEligibility(client, {
     includeAuthoringLists: true,
     refetchRollBootstrap: options.refetchRollBootstrap,
     resetQueue: options.resetQueue,
+    cancelInFlight: options.cancelInFlight,
   })
 }
 
