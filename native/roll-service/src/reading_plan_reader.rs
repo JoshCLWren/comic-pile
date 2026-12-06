@@ -615,6 +615,203 @@ async fn legacy_steps_from_retained(conn: &tokio_postgres::Client, plan_id: i32,
     }).collect())
 }
 
+#[derive(Clone)]
+struct RepairIssueNode {
+    issue_id: i32,
+    lane_id: String,
+    position: i32,
+    is_checkpoint: bool,
+    input_order: usize,
+}
+
+/// Issue nodes retained in a legacy Plan snapshot, in the order the Plan
+/// displays them. Duplicate issue ids keep the first occurrence because a
+/// Reading List may contain each issue only once.
+fn repair_issue_nodes(plan_lanes_json: &str, plan_nodes_json: &str) -> Vec<RepairIssueNode> {
+    let lane_orders: BTreeMap<String, i32> =
+        serde_json::from_str::<Vec<Value>>(plan_lanes_json)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|lane| {
+                Some((
+                    lane.get("id")?.as_str()?.to_string(),
+                    i32::try_from(lane.get("order").and_then(Value::as_i64)?).ok()?,
+                ))
+            })
+            .collect();
+    let mut nodes: Vec<RepairIssueNode> = serde_json::from_str::<Vec<Value>>(plan_nodes_json)
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(input_order, node)| {
+            if node.get("node_type").and_then(Value::as_str) != Some("issue") {
+                return None;
+            }
+            let issue_id = i32::try_from(node.get("ref_id")?.as_i64()?)
+                .ok()
+                .filter(|id| *id > 0)?;
+            Some(RepairIssueNode {
+                issue_id,
+                lane_id: node
+                    .get("lane_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("default")
+                    .to_string(),
+                position: node
+                    .get("position")
+                    .and_then(Value::as_i64)
+                    .and_then(|value| i32::try_from(value).ok())
+                    .unwrap_or(0),
+                is_checkpoint: node
+                    .get("is_checkpoint")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                input_order,
+            })
+        })
+        .collect();
+    nodes.sort_by(|a, b| {
+        lane_orders
+            .get(&a.lane_id)
+            .copied()
+            .unwrap_or(i32::MAX)
+            .cmp(&lane_orders.get(&b.lane_id).copied().unwrap_or(i32::MAX))
+            .then(a.position.cmp(&b.position))
+            .then(a.input_order.cmp(&b.input_order))
+    });
+    let mut seen = BTreeSet::new();
+    nodes.retain(|node| seen.insert(node.issue_id));
+    nodes
+}
+
+/// #6126: repair a linked authoritative Reading List that has no entries while
+/// the compatibility Plan still retains issue nodes.
+///
+/// The repair only fills an empty list. It never replaces, reorders or deletes
+/// an existing entry, so a deliberately empty list with no retained Plan issue
+/// nodes is untouched. All writes happen in one transaction under the same
+/// reader and Plan locks adoption uses, and the normalized Plan membership is
+/// rebuilt from the same snapshot so detail, membership and reader agree.
+async fn repair_empty_linked_list_from_nodes(
+    state: &Arc<AppState>,
+    user: AuthenticatedUser,
+    plan_id: i32,
+    list_id: i32,
+    plan_lanes_json: &str,
+    plan_nodes_json: &str,
+) -> Result<bool, ApiError> {
+    let nodes = repair_issue_nodes(plan_lanes_json, plan_nodes_json);
+    if nodes.is_empty() {
+        return Ok(false);
+    }
+
+    let mut conn = db::checkout(state).await?;
+    let tx = conn
+        .build_transaction()
+        .start()
+        .await
+        .map_err(db::query_error)?;
+
+    // Same lock adoption takes, so a concurrent commit cannot interleave with
+    // this reconstruction. Plan precedes list, matching adoption's order.
+    tx.execute(
+        "SELECT 1 FROM users WHERE id = $1 FOR UPDATE",
+        &[&user.id()],
+    )
+    .await
+    .map_err(db::query_error)?;
+    let plan = tx
+        .query_opt(
+            "SELECT id FROM continuity_plans WHERE id = $1 AND user_id = $2 FOR UPDATE",
+            &[&plan_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let list = tx
+        .query_opt(
+            "SELECT id FROM custom_cbl_lists WHERE id = $1 AND user_id = $2 FOR UPDATE",
+            &[&list_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if plan.is_none() || list.is_none() {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(false);
+    }
+
+    let has_entries: bool = tx
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM custom_cbl_entries WHERE list_id = $1)",
+            &[&list_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
+    if has_entries {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(false);
+    }
+
+    let issue_ids: Vec<i32> = nodes.iter().map(|node| node.issue_id).collect();
+    let owned_rows = tx
+        .query(
+            "SELECT i.id FROM issues i
+             JOIN threads t ON t.id = i.thread_id
+             WHERE t.user_id = $1 AND i.id = ANY($2::int[])",
+            &[&user.id(), &issue_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let owned: BTreeSet<i32> = owned_rows.iter().map(|row| row.get(0)).collect();
+    let nodes: Vec<RepairIssueNode> = nodes
+        .into_iter()
+        .filter(|node| owned.contains(&node.issue_id))
+        .collect();
+    if nodes.is_empty() {
+        tx.rollback().await.map_err(db::query_error)?;
+        return Ok(false);
+    }
+
+    let issue_ids: Vec<i32> = nodes.iter().map(|node| node.issue_id).collect();
+    let checkpoints: Vec<bool> = nodes.iter().map(|node| node.is_checkpoint).collect();
+    tx.execute(
+        r#"
+        INSERT INTO custom_cbl_entries
+          (list_id, issue_id, position, created_at, is_checkpoint,
+           checkpoint_target_issue_ids, gate, skipped)
+        SELECT $1, ids.issue_id, (ids.ord - 1)::int, NOW(), ids.is_checkpoint,
+               '[]'::json, 'none', false
+        FROM unnest($2::int[], $3::boolean[]) WITH ORDINALITY
+             AS ids(issue_id, is_checkpoint, ord)
+        ON CONFLICT DO NOTHING
+        "#,
+        &[&list_id, &issue_ids, &checkpoints],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1",
+        &[&list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    let has_membership: bool = tx
+        .query_one(
+            "SELECT EXISTS(SELECT 1 FROM reading_plan_issues WHERE plan_id = $1)",
+            &[&plan_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
+    if !has_membership {
+        crate::reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id).await?;
+    }
+
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(true)
+}
+
 #[utoipa::path(
     get,
     path = "/api/v2/continuity-plans/{plan_id}/reader",
