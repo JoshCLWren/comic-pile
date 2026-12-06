@@ -179,7 +179,7 @@ describe('LibrarySearchPanel (issue #5959)', () => {
           status: 'unread',
           position: 1,
           image_url: null,
-          effective_tags: [{ kind: 'tag', value: '4', name: 'Favourite' }],
+          effective_tags: [{ id: 4, name: 'Favourite', scope: 'private' }],
           facets: [{ kind: 'character', value: '11', name: 'Batman' }],
         },
       ],
