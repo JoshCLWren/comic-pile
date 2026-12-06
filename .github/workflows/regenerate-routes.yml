@@ -100,7 +100,19 @@ jobs:
           fi
 
           issue=''
-          if [[ -z "$existing" ]]; then
+          if [[ -n "$existing" ]]; then
+            # An existing regeneration PR must still reference a valid open
+            # same-repository issue. Refreshing or merging an orphan would
+            # preserve the dead association this workflow exists to prevent
+            # (#5967), so fail closed instead.
+            existing_body="$(gh pr view "$existing" --repo "$GITHUB_REPOSITORY" \
+              --json body --jq .body)"
+            if ! issue="$(printf '%s' "$existing_body" \
+              | python3 scripts/resolve_route_regeneration_issue.py --pr-body)"; then
+              echo "::error::Regeneration PR #$existing has no valid open same-repository issue reference; not refreshing an orphan (#5967)."
+              exit 1
+            fi
+          else
             # A new PR needs a valid open issue for the issue-driven factory
             # (#5967). Fail before pushing a branch rather than publish an
             # orphan or invent a ticket.
