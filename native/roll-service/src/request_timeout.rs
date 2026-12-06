@@ -53,9 +53,7 @@ fn is_related_discovery(uri: &Uri) -> bool {
     let Some(issue_id) = rest.strip_suffix("/comicvine") else {
         return false;
     };
-    !issue_id.is_empty()
-        && !issue_id.contains('/')
-        && query_is_true(uri.query(), "include_related")
+    !issue_id.is_empty() && !issue_id.contains('/') && query_is_true(uri.query(), "include_related")
 }
 
 /// Exact `name=true` query flag, matching what the handler's serde bool
@@ -100,12 +98,19 @@ mod tests {
             "/api/v2/issues/2/comicvine/extra?include_related=true",
             "/api/v2/comicvine/issues/2?include_related=true",
         ] {
-            assert_eq!(request_timeout_for_uri(&uri(path), default), default, "{path}");
+            assert_eq!(
+                request_timeout_for_uri(&uri(path), default),
+                default,
+                "{path}"
+            );
         }
         // The route deadline never shortens a longer configured budget.
         let longer = Duration::from_secs(90);
         assert_eq!(
-            request_timeout_for_uri(&uri("/api/v2/issues/2/comicvine?include_related=true"), longer),
+            request_timeout_for_uri(
+                &uri("/api/v2/issues/2/comicvine?include_related=true"),
+                longer
+            ),
             longer
         );
     }

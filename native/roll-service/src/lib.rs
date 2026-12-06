@@ -633,13 +633,14 @@ pub fn router(state: Arc<AppState>) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::request_timeout::request_timeout_for;
     use axum::body::{to_bytes, Body};
     use tower::ServiceExt;
 
     #[test]
     fn release_sync_ingress_deadline_exceeds_handler_budget() {
         let default = Duration::from_secs(3);
-        let bound = crate::request_timeout::request_timeout_for("/api/v2/cron/release-sync", default);
+        let bound = request_timeout_for("/api/v2/cron/release-sync", default);
         assert!(
             bound > reading_plan_sync::CRON_MAX_DURATION,
             "the release-sync ingress deadline must be reachable after the handler budget"
@@ -653,25 +654,25 @@ mod tests {
             "/api/v2/comicvine/resolve",
         ] {
             assert_eq!(
-                crate::request_timeout::request_timeout_for(roster_read, default),
+                request_timeout_for(roster_read, default),
                 comicvine_v2::ROSTER_REQUEST_DEADLINE,
                 "{roster_read}"
             );
         }
         assert_eq!(
-            crate::request_timeout::request_timeout_for("/api/v2/comicvine/search/series", default),
+            request_timeout_for("/api/v2/comicvine/search/series", default),
             default
         );
         assert_eq!(
-            crate::request_timeout::request_timeout_for("/api/v2/comicvine/series:import", default),
+            request_timeout_for("/api/v2/comicvine/series:import", default),
             Duration::from_secs(120)
         );
         assert_eq!(
-            crate::request_timeout::request_timeout_for("/api/v2/comicvine/series/42/import-status", default),
+            request_timeout_for("/api/v2/comicvine/series/42/import-status", default),
             default
         );
         assert_eq!(
-            crate::request_timeout::request_timeout_for("/api/v1/roll/bootstrap", default),
+            request_timeout_for("/api/v1/roll/bootstrap", default),
             default
         );
     }
