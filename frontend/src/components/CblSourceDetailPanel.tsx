@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import {
   cblSourcesApi,
@@ -77,7 +77,6 @@ export function CblSourceDetailPanel({
   backLabel,
 }: CblSourceDetailPanelProps) {
   const location = useLocation()
-  const queryClient = useQueryClient()
   const routerBack = backDestination(isObject(location.state) ? location.state : null)
   const back: CblBackDestination = backHref
     ? { path: backHref, label: backLabel ?? 'CBL results' }
@@ -137,10 +136,10 @@ export function CblSourceDetailPanel({
 
   const handleAdded = () => {
     setAddTarget(null)
-    // The imported issue now resolves this position, so every adoption preview
-    // swaps its Add affordance for the shared card. The projection is read-only;
-    // refetching it never rewrites the reader's checklist decisions.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.cblSources.previewAll() })
+    // The imported issue now resolves this position. Refetching the shared
+    // read-only preview swaps this row's Add affordance for the shared card
+    // without rewriting the reader's checklist decisions.
+    void previewQuery.refetch()
   }
 
   if (detailQuery.isPending) {
