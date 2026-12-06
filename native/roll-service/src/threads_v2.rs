@@ -316,7 +316,7 @@ mod tests {
             );
         }
         assert!(
-            paths["/api/v1/threads/{thread_id}/connected"].is_null(),
+            paths.get("/api/v1/threads/{thread_id}/connected").is_none(),
             "the retired v1 connected alias must not be in the same-path contract"
         );
         assert!(

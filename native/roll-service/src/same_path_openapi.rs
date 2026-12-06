@@ -209,7 +209,7 @@ mod tests {
             ("/api/v1/threads/{thread_id}/connected", "get"),
         ] {
             assert!(
-                paths[path][method].is_null(),
+                paths.get(path).and_then(|item| item.get(method)).is_none(),
                 "retired {method} {path} must not be published"
             );
         }
