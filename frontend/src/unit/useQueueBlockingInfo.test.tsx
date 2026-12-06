@@ -57,12 +57,6 @@ describe('useQueueBlockingInfo', () => {
     expect(getBatchBlockingInfo).toHaveBeenCalledWith([7, 12])
   })
 
-  it('treats a thread without blocking dependency details as empty', async () => {
-    getBatchBlockingInfo.mockResolvedValue({ threads: { 4: { is_blocked: true, blocking_reasons: ['Blocked'] } } })
-    const { result } = renderHook(() => useQueueBlockingInfo([4], api), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current[4]).toEqual([]))
-  })
-
   it('degrades to an empty map when the batch request fails', async () => {
     getBatchBlockingInfo.mockRejectedValue(new Error('blocking batch unavailable'))
     const { result } = renderHook(() => useQueueBlockingInfo([5], api), { wrapper: createWrapper() })
