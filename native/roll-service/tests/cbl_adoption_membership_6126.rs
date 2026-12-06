@@ -11,10 +11,8 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
-const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MIRROR_SOURCE_PATH: &str =
     "/mnt/bigdata/CBL-ReadingLists/DC/Mister Miracle (1989)/Mister Miracle.cbl";
-const PUBLIC_SOURCE_PATH: &str = "DC/Mister Miracle (1989)/Mister Miracle.cbl";
 const ISSUE_ID: &str = "4000-123";
 const VOLUME_ID: &str = "4050-9";
 
@@ -233,7 +231,10 @@ async fn adoption_commit_rebuilds_reading_plan_issues_membership_6315() {
         .await
         .unwrap()
         .get(0);
-    assert!(entries_count >= 1, "expected custom_cbl_entries populated, got {entries_count}");
+    assert!(
+        entries_count >= 1,
+        "expected custom_cbl_entries populated, got {entries_count}"
+    );
 
     // 2) nodes_json has issue nodes (retained/merged)
     let nodes_json_str: String = conn
