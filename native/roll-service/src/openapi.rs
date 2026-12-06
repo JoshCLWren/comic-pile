@@ -111,13 +111,6 @@ use utoipa::OpenApi;
         crate::reading_plan_recovery::preview_documentation,
         crate::reading_plan_recovery::relink_documentation,
         crate::reading_plan_reader::read_documentation,
-        crate::identity_inbox::list_documentation,
-        crate::identity_inbox::search_documentation,
-        crate::identity_inbox::get_documentation,
-        crate::identity_inbox::confirm_documentation,
-        crate::identity_inbox::defer_documentation,
-        crate::identity_inbox::reject_documentation,
-        crate::identity_inbox::skip_documentation,
         crate::continuity_rules::list_documentation,
         crate::continuity_rules::create_documentation,
         crate::continuity_rules::get_documentation,
@@ -255,13 +248,6 @@ use utoipa::OpenApi;
         crate::reading_plan_reader::PlanReleaseSourceStatus,
         crate::reading_plan_reader::PlanReleaseCandidate,
         crate::reading_plan_reader::PlanReaderResponse,
-        crate::identity_inbox::IdentityInboxConfirmRequest,
-        crate::identity_inbox::IdentityInboxRejectRequest,
-        crate::identity_inbox::IdentityInboxCandidate,
-        crate::identity_inbox::IdentityInboxItem,
-        crate::identity_inbox::IdentityInboxResponse,
-        crate::identity_inbox::IdentityInboxSearchResponse,
-        crate::identity_inbox::IdentityInboxActionResponse,
         crate::issue_read::IssueDependencyEdge,
         crate::issue_read::IssueDependenciesResponse,
         crate::issue_read::ThreadIssueDependenciesResponse,
@@ -270,7 +256,6 @@ use utoipa::OpenApi;
         crate::thread_issues::CreatorCredit,
         crate::thread_issues::IssueCreatorsEntry,
         crate::thread_issues::ThreadCreatorCreditsResponse,
-        crate::identity_inbox::IdentityInboxSearchResult,
         crate::continuity_rules::ContinuityRuleRequest,
         crate::continuity_rules::ContinuityRuleResponse,
         crate::continuity_rules::ConvergenceTarget,
@@ -696,63 +681,6 @@ mod tests {
                     "{method} {path} has no {success} response in {name} contract"
                 );
             }
-        }
-    }
-
-    /// Generated clients must be able to page the inbox, search issue matches
-    /// and send the confirm/reject bodies the handlers require.
-    #[test]
-    fn identity_inbox_operations_declare_runtime_inputs() {
-        let doc = document();
-        let params = |path: &str| -> Vec<(String, bool)> {
-            doc["paths"][path]["get"]["parameters"]
-                .as_array()
-                .unwrap_or_else(|| panic!("{path} parameters"))
-                .iter()
-                .map(|p| {
-                    (
-                        p["name"].as_str().expect("name").to_string(),
-                        p["required"].as_bool().unwrap_or(false),
-                    )
-                })
-                .collect()
-        };
-        assert_eq!(
-            params("/api/v2/identity-inbox"),
-            vec![("offset".to_string(), false), ("limit".to_string(), false)]
-        );
-        assert_eq!(
-            params("/api/v2/identity-inbox/issue-matches"),
-            vec![
-                ("q".to_string(), true),
-                ("limit".to_string(), false),
-                ("issue_id".to_string(), false)
-            ]
-        );
-        for (action, schema, required) in [
-            (
-                "confirmations",
-                "IdentityInboxConfirmRequest",
-                vec!["external_identity_id"],
-            ),
-            (
-                "rejections",
-                "IdentityInboxRejectRequest",
-                vec!["external_identity_id", "rejection_reason"],
-            ),
-        ] {
-            let path = format!("/api/v2/identity-inbox/{{mapping_id}}/{action}");
-            let body = &doc["paths"][path.as_str()]["post"]["requestBody"]["content"]
-                ["application/json"]["schema"]["$ref"];
-            assert_eq!(body, &format!("#/components/schemas/{schema}"));
-            let mut declared: Vec<&str> = doc["components"]["schemas"][schema]["required"]
-                .as_array()
-                .unwrap_or_else(|| panic!("{schema} required"))
-                .iter()
-                .map(|v| v.as_str().expect("field"))
-                .collect();
-            declared.sort_unstable();
-            assert_eq!(declared, required, "{schema}");
         }
     }
 
