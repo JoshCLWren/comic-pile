@@ -52,7 +52,7 @@ const MAX_SHARED_SERIES: usize = 5;
 const MAX_DISCOVERY_ENTRIES: usize = 10;
 const MIN_RATED_FOR_RELIABLE: usize = 5;
 const MIN_SERIES_SAMPLE: usize = 3;
-const INDIVIDUAL_ISSUE_LIMIT: usize = 3;
+const INDIVIDUAL_ISSUE_LIMIT: usize = 6;
 const MIN_SHARED_TEAM_SAMPLE: usize = 3;
 const TREND_MIN_SAMPLE: usize = 6;
 const TREND_MIN_DELTA: f64 = 0.5;
@@ -4683,7 +4683,7 @@ mod tests {
         );
         assert_eq!(wire.get("next_cursor"), Some(&Value::Null));
         let insights = detail.insights.expect("insights");
-        assert_eq!(insights.individual_issue_limit, 3);
+        assert_eq!(insights.individual_issue_limit, 6);
         assert_eq!(insights.highest_rated_issues[0].issue_id, 2);
         assert!(insights.series_message.is_some());
         let page = build_detail(

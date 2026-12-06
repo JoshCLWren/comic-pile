@@ -258,18 +258,18 @@ behaviors:
 
   - id: ROLL-012
     area: roll
+<<<<<<< HEAD
+    behavior: "Persistent reader-owned Roll tag filters show active ANY/ALL include and exclude chips, save an explicit clear, and report a filter-only empty pool truthfully without changing the die"
+    priority: P1
+    status: covered
+    specs: ["issue-5962-roll-tag-filters.spec.ts"]
+=======
     behavior: "The selected Roll issue shows personal creator metrics and lazily expands highest-rated other comics while creator detail and exact-issue navigation preserve the pending read"
     priority: P1
     status: covered
     specs: ["issue-5998-creator-roll-analytics.spec.ts"]
     mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
-
-  - id: ROLL-013
-    area: roll
-    behavior: "Persistent reader-owned Roll tag filters show active ANY/ALL include and exclude chips, save an explicit clear, and report a filter-only empty pool truthfully without changing the die"
-    priority: P1
-    status: covered
-    specs: ["issue-5962-roll-tag-filters.spec.ts"]
+>>>>>>> origin/main
 
   - id: REG-001
     area: regression
