@@ -118,3 +118,79 @@ async fn deleting_owner_thread_and_list_keeps_shared_definition() {
         "shared definition must survive the local delete"
     );
 }
+
+#[tokio::test]
+async fn deleting_authority_list_keeps_unresolved_source_evidence() {
+    let (state, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    let admin = admin_connection().await;
+
+    conn.batch_execute(
+        r#"
+        INSERT INTO public.users (id, username, email, password_hash, created_at)
+        VALUES (881001, 'unres', 'unres@example.com', 'hash', NOW());
+        INSERT INTO public.cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (881010, 'JoshCLWren/CBL-ReadingLists', 'rev-u', NOW(), NOW(), NOW());
+        INSERT INTO public.cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+        VALUES (881500, 881010, 'Marvel/U.cbl', 'U Event', 1, 'hash-u', 'rev-u', TRUE, NOW(), NOW());
+        -- No external issue identity: this entry is an unresolved reference that
+        -- must survive even after the authority legacy list is deleted.
+        INSERT INTO public.cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year, publication_year,
+           external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES (881700, 881500, 1, 'U-Men', '9', 2020, 2020, NULL, NULL, NOW());
+        INSERT INTO public.custom_cbl_lists (id, user_id, name, description, created_at, updated_at, mode)
+        VALUES (881200, 881001, 'Unresolved', 'u', NOW(), NOW(), 'loose');
+        INSERT INTO public.custom_cbl_source_links
+          (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at, list_version)
+        VALUES (881300, 881001, 881500, 881200, 'rev-u', 'hash-u', NOW(), NOW(), 1);
+        "#,
+    )
+    .await
+    .unwrap();
+
+    let migration_sql = include_str!("../../migrate/migrations/V12__global_cbl_definitions.sql");
+    admin.batch_execute(migration_sql).await.unwrap();
+
+    let recorded: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references ur \
+             JOIN public.global_cbl_definitions d ON d.id = ur.definition_id \
+             WHERE d.name = 'Unresolved' AND ur.series_name = 'U-Men' AND ur.issue_number = '9'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(recorded, 1, "unresolved source reference must be recorded");
+
+    conn.execute("DELETE FROM public.custom_cbl_lists WHERE id = 881200", &[])
+        .await
+        .expect("deleting the authority list must not be blocked");
+
+    let row = conn
+        .query_one(
+            "SELECT ur.custom_cbl_list_id \
+             FROM public.global_cbl_definition_unresolved_references ur \
+             JOIN public.global_cbl_definitions d ON d.id = ur.definition_id \
+             WHERE d.name = 'Unresolved' AND ur.series_name = 'U-Men' AND ur.issue_number = '9'",
+            &[],
+        )
+        .await
+        .expect("unresolved source evidence must survive deletion of the legacy list");
+    let list_id: Option<i32> = row.get(0);
+    assert_eq!(
+        list_id, None,
+        "deleted legacy list provenance must clear while evidence remains"
+    );
+    let survivors: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definitions WHERE name = 'Unresolved'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(survivors, 1, "shared definition must survive the local delete");
+}
