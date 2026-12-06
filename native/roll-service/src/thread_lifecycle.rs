@@ -45,7 +45,6 @@ use crate::{
     dice_api::Pending,
     option_inputs, queue,
     reading_constraints::ValidatedReadingInputs,
-    reading_session::{self, SessionPolicy},
     thread_validation::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
@@ -2453,26 +2452,6 @@ pub fn patch_thread_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn delete_thread_v2_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}/set-pending",
-    tag = "threads",
-    description = "Manually select a thread as the pending roll.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    request_body(content = Option<SetPendingRequest>, description = "Optional exact-issue guard"),
-    responses(
-        (status = 200, description = "Selected thread", body = RollResponse),
-        (status = 400, description = "Thread is inactive, blocked or out of issues"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "The offered issue is no longer next"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn set_pending_thread_documentation() {}
 
 #[utoipa::path(
     get,
