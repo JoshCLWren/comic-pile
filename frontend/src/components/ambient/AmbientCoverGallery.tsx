@@ -143,12 +143,16 @@ export function AmbientCoverGallery({
   paused = false,
 }: AmbientCoverGalleryProps) {
   const isWide = useMatchMedia(`(min-width: ${BREAKPOINTS.xl}px)`)
+  const isMobile = useMatchMedia(`(max-width: ${BREAKPOINTS.md - 1}px)`)
   const enabled = !wideOnly || isWide
   const { data } = useCreatorShowcase(enabled)
   const scenes = data?.scenes ?? []
   const rotation = useSceneRotation(scenes.length, paused)
   const sceneIndex = scenes.length === 0 ? 0 : rotation.index % scenes.length
   const scene = scenes[sceneIndex]
+  // Fewer rendered images on phones; the unmounted wide surface does no image
+  // work at all. The art is lazy-loaded and never prefetched by this component.
+  const displayedIssues = isMobile ? scene?.issues.slice(0, 3) ?? [] : scene?.issues ?? []
   const galleryRef = useRef<HTMLElement>(null)
 
   if (!scene) return null
@@ -171,7 +175,7 @@ export function AmbientCoverGallery({
       {/* Decorative artwork: no focus stops, no alternative text, no clicks. */}
       <div className="ambient-gallery__art" aria-hidden="true">
         <div className="ambient-gallery__mosaic" key={`art-${sceneIndex}`}>
-          {scene.issues.map((issue) => (
+          {displayedIssues.map((issue) => (
             <img
               key={issue.issue_id}
               className="ambient-gallery__cover"

@@ -70,6 +70,7 @@ import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
+import { AmbientCoverGallery } from '../../components/ambient/AmbientCoverGallery'
 
 /**
  * Route entry for the Roll page. The component composes the focused retained
@@ -586,6 +587,9 @@ export default function RollPage() {
           data-roll-reverse-face={transition.reverseTargetFace ?? undefined}
           className={`flex flex-col relative ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
         >
+          {!rateWorkspaceOpen && !state.isRolling ? (
+            <AmbientCoverGallery composition="background" wideOnly paused={state.selectedThreadId != null} />
+          ) : null}
           {state.isRatingView && !manualReadOpen && ratingArtUrl ? (
             <div className="roll-rate-backdrop" aria-hidden="true">
               <div className="roll-rate-art">
