@@ -257,6 +257,32 @@ describe('CustomCBLBuilder', () => {
     expect(ordered).not.toHaveTextContent('Fantastic Four #2')
     expect(first).not.toBeInTheDocument()
   })
+  it('never requests a shared card for a search result without a canonical issue id (#5905)', async () => {
+    const user = userEvent.setup()
+    mocks.searchIssues.mockResolvedValue([
+      {
+        issue_id: 0,
+        thread_id: 9010,
+        series_name: 'Placeholder',
+        issue_number: '1',
+        status: 'unread',
+      },
+    ])
+    renderBuilder()
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
+    await user.type(await screen.findByLabelText('Search issues for custom CBL'), 'Placeholder{Enter}')
+
+    expect(await screen.findByRole('button', { name: /Placeholder #1/ })).toBeInTheDocument()
+    expect(fetchCards).not.toHaveBeenCalledWith([0])
+    expect(screen.queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
+
+    // The result is still usable: it stays an independent add flow, never a
+    // fabricated owned card.
+    await user.click(screen.getByRole('button', { name: /Placeholder #1/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('Added Placeholder #1 to this list.')
+    expect(screen.queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
+  })
   it('hides results from the previous query while a different search is being typed', async () => {
     const user = userEvent.setup()
     renderBuilder()

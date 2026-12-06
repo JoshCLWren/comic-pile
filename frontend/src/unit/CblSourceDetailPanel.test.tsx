@@ -351,4 +351,120 @@ describe('CblSourceDetailPanel', () => {
     const back = await screen.findByRole('link', { name: 'Back to Reading Plans' })
     expect(back).toHaveAttribute('href', '/continuity-plans')
   })
+
+  it('renders the shared covered card only for the position the preview resolves as owned (#5905)', async () => {
+    mocks.detail.mockResolvedValue(twoEntryPage())
+    mocks.preview.mockResolvedValue(
+      previewFor([ownedPosition(1, 42), previewEntry({ cbl_position: 2 })]),
+    )
+    fetchCards.mockResolvedValue([
+      {
+        issue_id: 42,
+        thread_id: 3,
+        thread_title: 'Ultimate Spider-Man',
+        issue_number: '1',
+        status: 'unread',
+        rating: null,
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        comicvine_issue_id: '400001',
+        cover_image_url: 'https://comicvine.gamespot.com/a/ultimate-spider-man-1.jpg',
+      },
+    ])
+
+    renderPanel()
+    const ownedRow = await screen.findByTestId('cbl-source-entry-1')
+    const sourceRow = await screen.findByTestId('cbl-source-entry-2')
+
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([42]))
+    expect(within(ownedRow).getByTestId('issue-card-trigger-42')).toBeInTheDocument()
+    expect(
+      within(ownedRow).queryByRole('button', { name: 'Add to ComicPile' }),
+    ).not.toBeInTheDocument()
+
+    // The source-only occurrence keeps its identity text and gets exactly one
+    // provider-only add affordance — never a fabricated owned card.
+    expect(sourceRow).toHaveTextContent('400002')
+    expect(within(sourceRow).queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
+    expect(within(sourceRow).getByTestId('comic-mapping-action')).toHaveAttribute(
+      'data-mapping-scope', 'provider-only',
+    )
+    expect(screen.getAllByTestId('comic-mapping-action')).toHaveLength(1)
+  })
+
+  it('opens the reused Add to ComicPile flow for a source-only occurrence (#5905)', async () => {
+    const user = userEvent.setup()
+    mocks.detail.mockResolvedValue(twoEntryPage())
+    mocks.preview.mockResolvedValue(
+      previewFor([ownedPosition(1, 42), previewEntry({ cbl_position: 2 })]),
+    )
+
+    renderPanel()
+    const sourceRow = await screen.findByTestId('cbl-source-entry-2')
+    await user.click(within(sourceRow).getByRole('button', { name: 'Add to ComicPile' }))
+
+    const dialog = await screen.findByTestId('add-to-comicpile-dialog')
+    expect(dialog).toHaveAttribute('data-series', 'Ultimate Spider-Man')
+    expect(dialog).toHaveAttribute('data-issue', '2')
+    expect(dialog).toHaveAttribute('data-cv', '400002')
+  })
+
+  it('keeps every entry a plain reference while ownership evidence is unavailable (#5905)', async () => {
+    mocks.detail.mockResolvedValue(twoEntryPage())
+    mocks.preview.mockRejectedValue(new Error('preview unavailable'))
+
+    renderPanel()
+    expect(await screen.findByTestId('cbl-source-actions-unavailable')).toHaveTextContent(
+      'Issue actions are unavailable for this source right now',
+    )
+    expect(screen.queryAllByTestId('comic-mapping-action')).toHaveLength(0)
+    expect(screen.queryByTestId(/^issue-card-trigger/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('cbl-source-entry-1')).toHaveTextContent('400001')
+  })
+
+  it('swaps a source-only add affordance for the shared card after import (#5905)', async () => {
+    const user = userEvent.setup()
+    mocks.detail.mockResolvedValue(
+      pageWithEntries([
+        {
+          position: 2,
+          series_name: 'Ultimate Spider-Man',
+          issue_number: '2',
+          volume_year: 2000,
+          publication_year: 2000,
+          comicvine_issue_id: '400002',
+          comicvine_volume_id: '40501',
+        },
+      ]),
+    )
+    mocks.preview
+      .mockResolvedValueOnce(previewFor([previewEntry({ cbl_position: 2 })]))
+      .mockResolvedValue(previewFor([ownedPosition(2, 77)]))
+    fetchCards.mockResolvedValue([
+      {
+        issue_id: 77,
+        thread_id: 9,
+        thread_title: 'Ultimate Spider-Man',
+        issue_number: '2',
+        status: 'unread',
+        rating: null,
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        comicvine_issue_id: '400002',
+        cover_image_url: null,
+      },
+    ])
+
+    renderPanel()
+    const sourceRow = await screen.findByTestId('cbl-source-entry-2')
+    await user.click(within(sourceRow).getByRole('button', { name: 'Add to ComicPile' }))
+    await user.click(within(await screen.findByTestId('add-to-comicpile-dialog')).getByTestId('confirm-add'))
+
+    // The refreshed preview now resolves this position, so the row renders the
+    // shared card from the same bounded batch instead of offering Add again.
+    expect(await screen.findByTestId('issue-card-trigger-77')).toBeInTheDocument()
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([77]))
+    expect(screen.queryAllByTestId('comic-mapping-action')).toHaveLength(0)
+    expect(screen.queryByTestId('add-to-comicpile-dialog')).not.toBeInTheDocument()
+  })
 })
