@@ -22,6 +22,10 @@ use std::{
 
 use volume_identity::volume_identity_matches;
 
+use crate::comicvine_matching::{
+    normalize_simple_label, parse_fraction, parse_point_one,
+};
+
 type HmacSha256 = Hmac<Sha256>;
 
 const COMMIT_ENDPOINT: &str = "catalog_series_mapping_commit";
@@ -1016,10 +1020,30 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
 
 // Mirror Python catalog.py's stable preview classification and dedupe rules.
 fn normalize_issue_number(value: &str) -> String {
-    let stripped = value.trim().strip_suffix('.').unwrap_or(value.trim());
-    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
-        return stripped.to_string();
+    let stripped = normalize_simple_label(value);
+
+    // Fractions: ½ → 1/2, ¼ → 1/4, ¾ → 3/4, or "1/2" → "1/2". Never collapsed
+    // to an integer: #1/2 stays distinct from #1 and #2 (#5434).
+    if let Some((n, d)) = parse_fraction(&stripped) {
+        return format!("{n}/{d}");
     }
+
+    // Point-ones: "1.MU" → "1.mu". Distinct from the base integer (#5434).
+    if let Some((base, suffix)) = parse_point_one(&stripped) {
+        return format!("{base}.{suffix}");
+    }
+
+    // Pure integers
+    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
+        let trimmed = stripped.trim_start_matches('0');
+        return if trimmed.is_empty() {
+            "0".to_string()
+        } else {
+            trimmed.to_string()
+        };
+    }
+
+    // Comma-grouped integers: "1,000" → "1000"
     let groups: Vec<&str> = stripped.split(',').collect();
     if groups.len() > 1
         && (1..=3).contains(&groups[0].len())
@@ -1030,6 +1054,24 @@ fn normalize_issue_number(value: &str) -> String {
     {
         return groups.join("");
     }
+
+    // Decimals: "1.0" → "1", "0.5" → "0.5"
+    if let Some((a, b)) = stripped.split_once('.') {
+        if !a.is_empty()
+            && !b.is_empty()
+            && a.bytes().all(|c| c.is_ascii_digit())
+            && b.bytes().all(|c| c.is_ascii_digit())
+        {
+            let a_trim = a.trim_start_matches('0');
+            let a_norm = if a_trim.is_empty() { "0" } else { a_trim };
+            let b_trim = b.trim_end_matches('0');
+            if b_trim.is_empty() {
+                return a_norm.to_string();
+            }
+            return format!("{a_norm}.{b_trim}");
+        }
+    }
+
     String::new()
 }
 

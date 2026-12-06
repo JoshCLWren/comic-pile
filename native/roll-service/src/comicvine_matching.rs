@@ -253,11 +253,11 @@ pub enum LabelKind {
     Text(String),
 }
 
-fn normalize_simple_label(value: &str) -> String {
+pub(crate) fn normalize_simple_label(value: &str) -> String {
     normalize_ws(&value.trim().trim_start_matches('#').to_lowercase())
 }
 
-fn parse_fraction(value: &str) -> Option<(u32, u32)> {
+pub(crate) fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     let s = normalize_simple_label(value)
         .replace('\u{00BD}', "1/2")
         .replace('\u{00BC}', "1/4")
@@ -272,7 +272,7 @@ fn parse_fraction(value: &str) -> Option<(u32, u32)> {
     }
 }
 
-fn parse_numeric(value: &str) -> Option<String> {
+pub(crate) fn parse_numeric(value: &str) -> Option<String> {
     let s = normalize_simple_label(value);
     if s.is_empty() {
         return None;
@@ -303,7 +303,7 @@ fn parse_numeric(value: &str) -> Option<String> {
     None
 }
 
-fn parse_point_one(value: &str) -> Option<(String, String)> {
+pub(crate) fn parse_point_one(value: &str) -> Option<(String, String)> {
     let s = normalize_simple_label(value);
     let (base, suffix) = s.split_once('.')?;
     let base_norm = parse_numeric(base)?;
