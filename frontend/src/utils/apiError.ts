@@ -52,6 +52,21 @@ function readableDetail(value: unknown, depth = 0): string | null {
   return null
 }
 
+/**
+ * Raw `detail` value of an API error, for callers that need structured fields
+ * (a conflict code, the existing row) instead of one rendered sentence.
+ */
+export function getApiErrorDetailValue(error: unknown): unknown {
+  if (axios.isAxiosError<ApiErrorPayload>(error)) {
+    return error.response?.data?.detail
+  }
+  if (isNonNullObject(error) && hasProperty(error, 'response')) {
+    // SAFETY: isNonNullObject and hasProperty(response) above guarantee the optional response read is safe.
+    return (error as ApiLikeError).response?.data?.detail
+  }
+  return null
+}
+
 export function getApiErrorStatus(error: unknown): number | null {
   if (axios.isAxiosError(error)) {
     return error.response?.status ?? null
