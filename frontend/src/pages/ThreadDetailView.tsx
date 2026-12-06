@@ -175,7 +175,7 @@ export default function ThreadDetailView() {
   // disappear on blur instead of leaving imperative styles on a detached node.
   const [deepLinkedIssueId, setDeepLinkedIssueId] = useState<number | null>(null)
 
-  const noNextIssue = thread != null && thread.next_unread_issue_number == null
+  const noNextIssue = thread != null && thread.next_unread_issue_number === null
   // Load issues when expanded, or when the header needs a cover fallback for a
   // completed/no-next series (#6209): the hero must not show NO COVER when any
   // issue already has a resolvable cover.
