@@ -48,7 +48,7 @@ export default function DeleteIssueDialog({
             <button
               type="button"
               onClick={onCancel}
-              className="action-quiet min-h-11 sm:min-h-9 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-widest"
+              className="min-h-11 sm:min-h-9 rounded-lg border border-[var(--theme-border)] px-4 py-2 text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
             >
               Cancel
             </button>

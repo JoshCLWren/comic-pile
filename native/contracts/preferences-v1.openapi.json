@@ -128,7 +128,6 @@
         "type": "object",
         "description": "Canonical representation of one persisted Taste Bank signal.",
         "required": [
-          "id",
           "user_id",
           "signal_type",
           "external_key",
@@ -170,10 +169,6 @@
               "string",
               "null"
             ]
-          },
-          "id": {
-            "type": "integer",
-            "format": "int32"
           },
           "last_observed_at": {
             "type": [

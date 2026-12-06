@@ -16,8 +16,6 @@ const baseProps = {
   // SAFETY: test fixture uses the valid default sort option
   sortBy: 'position' as QueueSortBy,
   onSortChange: vi.fn(),
-  browseFilter: 'all' as const,
-  onBrowseFilterChange: vi.fn(),
   searchQuery: '',
   onSearchChange: vi.fn(),
 }

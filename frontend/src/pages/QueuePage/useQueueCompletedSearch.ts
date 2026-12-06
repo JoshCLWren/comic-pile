@@ -8,7 +8,6 @@ import { getApiErrorDetail } from '../../utils/apiError'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { useExcludedThreads } from '../../hooks/useQueue'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
-import type { QueueBrowseFilter, ThreadListItem } from '../../types'
 
 export interface CompletedSeriesMatch {
   id: number
@@ -33,7 +32,6 @@ export interface QueueCompletedSearchResult {
 
 export function useQueueCompletedSearch(
   searchQuery: string,
-  browseFilter: QueueBrowseFilter = 'all',
 ): QueueCompletedSearchResult {
   const { showToast } = useToast()
   const navigate = useNavigate()
@@ -41,43 +39,24 @@ export function useQueueCompletedSearch(
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const completed = useCompletedThreads()
   const { threads: excludedThreads } = useExcludedThreads(true)
-  const isFiltering = browseFilter !== 'all'
-
-  const matchesBrowse = useCallback(
-    (thread: ThreadListItem) => {
-      if (browseFilter === 'unmapped') {
-        return (thread.maintenance?.unmapped_issue_count ?? 0) > 0
-      }
-      if (browseFilter === 'missing_cover') {
-        return (thread.maintenance?.missing_cover_issue_count ?? 0) > 0
-      }
-      return true
-    },
-    [browseFilter],
-  )
-  const matchesTitle = useCallback(
-    (thread: ThreadListItem) =>
-      !isSearching || thread.title.toLowerCase().includes(normalizedSearch),
-    [isSearching, normalizedSearch],
-  )
 
   const completedMatches = useMemo(
     () =>
-      isSearching || isFiltering
+      isSearching
         ? (completed.threads ?? [])
-            .filter((t) => matchesTitle(t) && matchesBrowse(t))
+            .filter((t) => t.title.toLowerCase().includes(normalizedSearch))
             .map((t) => ({ id: t.id, title: t.title, status: 'completed' as const }))
         : [],
-    [completed.threads, isFiltering, isSearching, matchesBrowse, matchesTitle],
+    [completed.threads, isSearching, normalizedSearch],
   )
   const excludedMatches = useMemo(
     () =>
-      isSearching || isFiltering
+      isSearching
         ? (excludedThreads ?? [])
-            .filter((t) => matchesTitle(t) && matchesBrowse(t))
+            .filter((t) => t.title.toLowerCase().includes(normalizedSearch))
             .map((t) => ({ id: t.id, title: t.title, status: 'excluded' as const }))
         : [],
-    [excludedThreads, isFiltering, isSearching, matchesBrowse, matchesTitle],
+    [excludedThreads, isSearching, normalizedSearch],
   )
 
   const handleRestoreCompletedSeries = useCallback(async (threadId: number) => {
