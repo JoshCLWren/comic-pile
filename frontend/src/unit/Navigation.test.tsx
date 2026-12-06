@@ -299,35 +299,13 @@ test('renders desktop navigation sections on a desktop viewport', async () => {
   expect(within(desktopNav).queryByRole('button', { name: /more pages/i })).not.toBeInTheDocument()
 })
 
-test('shows Identity Inbox in More menu when total is greater than 0', async () => {
-  mockIdentityInboxList.mockResolvedValue({ items: [{ mapping_id: 1, issue_id: 10, thread_id: 100, thread_title: 'Test', issue_number: '1', status: 'unresolved', provider: null, source_entry_summary: 'Test', why_stopped: 'None', candidates: [], created_at: null, updated_at: null }], total: 1, offset: 0, limit: 1 })
+test('More menu exposes duplicate reconciliation without an inbox badge request', async () => {
   renderWithAuth()
   const user = userEvent.setup()
 
   await user.click(await screen.findByRole('button', { name: /more pages/i }))
   await waitFor(() => {
-    expect(screen.getByRole('link', { name: /identity inbox page/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /duplicate reconciliation page/i })).toBeInTheDocument()
   })
-})
-
-test('hides Identity Inbox from More menu when total is 0', async () => {
-  mockIdentityInboxList.mockResolvedValueOnce({ items: [], total: 0, offset: 0, limit: 1 })
-  renderWithAuth()
-  const user = userEvent.setup()
-
-  await user.click(await screen.findByRole('button', { name: /more pages/i }))
-  await waitFor(() => {
-    expect(screen.queryByRole('link', { name: /identity inbox page/i })).not.toBeInTheDocument()
-  })
-})
-
-test('hides Identity Inbox on status query error', async () => {
-  mockIdentityInboxList.mockRejectedValueOnce(new Error('network error'))
-  renderWithAuth()
-  const user = userEvent.setup()
-
-  await user.click(await screen.findByRole('button', { name: /more pages/i }))
-  await waitFor(() => {
-    expect(screen.queryByRole('link', { name: /identity inbox page/i })).not.toBeInTheDocument()
-  })
+  expect(screen.queryByRole('link', { name: /identity inbox/i })).not.toBeInTheDocument()
 })
