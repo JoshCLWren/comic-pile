@@ -931,7 +931,7 @@ def _write_outputs(outputs: JsonObject) -> None:
     rendered = {
         key: json.dumps(value, separators=(",", ":"))
         if isinstance(value, (bool, list))
-        else str(value)
+        else ("" if value is None else str(value))
         for key, value in outputs.items()
     }
     destination = os.getenv("GITHUB_OUTPUT", "").strip()

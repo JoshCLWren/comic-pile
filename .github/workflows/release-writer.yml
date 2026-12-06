@@ -232,6 +232,12 @@ jobs:
               echo 'Dispatch alone does not establish ledger publication. Conflicting provenance requires reconciliation.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          # The read-only coverage step records each qualifying merge SHA
+          # against the deployed revision and its ledger id.
+          if [[ -f "$RUNNER_TEMP/release-coverage.md" ]]; then
+            echo >> "$GITHUB_STEP_SUMMARY"
+            cat "$RUNNER_TEMP/release-coverage.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   generate:
     # Closed, unmerged PRs are ignored. Only merged PRs or manual exact PRs run.
