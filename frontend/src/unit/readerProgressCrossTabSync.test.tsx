@@ -80,7 +80,7 @@ it('reconciles Roll, Queue, list reader and History after another tab commits pr
   )
   for (const key of [
     queryKeys.queue.all,
-    queryKeys.customCBLs.readers(),
+    queryKeys.customCBLs.all,
     queryKeys.activity.all,
     queryKeys.readerStats.all,
     queryKeys.issueCards.all,
@@ -126,4 +126,20 @@ it('does not subscribe while disabled', async () => {
   })
 
   expect(invalidateQueries).not.toHaveBeenCalled()
+})
+
+it('announces committed reader progress on the shared data channel', () => {
+  const observed: string[] = []
+  const observer = new BroadcastChannel('comic-pile-data')
+  observer.addEventListener('message', (event: MessageEvent<unknown>) => {
+    const data = event.data
+    if (data && typeof data === 'object' && 'type' in data) {
+      observed.push(String((data as { type: unknown }).type))
+    }
+  })
+
+  notifyReaderProgressChanged()
+  observer.close()
+
+  expect(observed).toEqual(['reader-progress-changed'])
 })

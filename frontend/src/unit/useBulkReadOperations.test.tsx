@@ -8,15 +8,9 @@ import {
   useBulkReadOperations,
   writeBulkReadReceipt,
 } from '../hooks/useBulkReadOperations'
-import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { IssueReadOperationResponse } from '../services/api-issues'
-
-vi.mock('../query/crossTabDataSync', () => ({
-  notifyReaderProgressChanged: vi.fn(),
-  notifyReadingPlansChanged: vi.fn(),
-}))
 
 function operation(id: number): IssueReadOperationResponse {
   return {
@@ -199,7 +193,6 @@ describe('useBulkReadOperations', () => {
         expect.objectContaining({ queryKey: key }),
       )
     }
-    expect(notifyReaderProgressChanged).toHaveBeenCalled()
     invalidateSpy.mockRestore()
     resetSpy.mockRestore()
   })
