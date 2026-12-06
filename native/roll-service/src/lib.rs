@@ -93,7 +93,6 @@ mod session_bandwidth;
 pub mod session_details;
 pub mod session_history;
 pub mod session_list;
-pub mod stale_horizon;
 pub mod story_arc_groups;
 pub mod tags;
 pub mod taste_discoveries;
