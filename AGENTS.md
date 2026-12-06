@@ -11,6 +11,7 @@ don't read about them. Keep this to dispatch rules and judgment calls no check c
 - **Do not create GitHub issues, sub-issues, or split work into new tickets** without an explicit interactive owner instruction. Record out-of-scope discoveries in the existing issue/PR handoff. A failing `main` check is not a new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
 - Open PRs ready for review; draft only when the user asks.
+- Treat unfamiliar files or changes as potential user work; investigate before deleting or overwriting.
 
 ## Read before you start
 
@@ -22,9 +23,7 @@ don't read about them. Keep this to dispatch rules and judgment calls no check c
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
 
-Factory code, tests and skills live in Rotisserie. This repository keeps only
-`.rotisserie/config.toml`, installed workflows and `.github/` state; never add
-factory scripts here. Local sessions get them from Rotisserie's overlay.
+Factory code/tests/skills live in Rotisserie; this repo keeps only `.rotisserie/config.toml`, installed workflows, and `.github/` state. Never add factory scripts here. Local sessions get them from Rotisserie's overlay.
 
 ## Verify before push
 
@@ -62,12 +61,7 @@ implementation PR.
 
 ## API version is not implementation language
 
-`v1` / `v2` in a path is a contract version, not a runtime. Before changing an
-operation, trace its exact method and path, current ingress, generated contract,
-real callers, and SQL/transaction behavior. A Rust cutover keeps the same URL and
-wire contract. Never redirect `/api/v1/...` to `/api/v2/...` as a shortcut.
-Verify same-path behavior with focused tests and, for a deployed change, a real
-authenticated production request.
+`v1` / `v2` in a path is a contract version, not a runtime. Before changing an operation, trace its exact method/path, current ingress, generated contract, real callers, and SQL/transaction behavior. A Rust cutover keeps the same URL and wire contract. Never redirect `/api/v1/...` to `/api/v2/...` as a shortcut. Verify same-path behavior with focused tests and, for a deployed change, a real authenticated production request.
 
 ## Backend judgment rules
 
@@ -76,19 +70,15 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 
 - Handlers validate, authorize and delegate; domain modules own rules and
   transactions; SQL stays behind shared helpers in `native/roll-service/src/db.rs`.
-- Read PostgreSQL `int4` as `i32` (or `::bigint` in SQL); never `row.get::<i64>`
-  on an `int4` column.
-- Bound request-supplied counts and ranges; use checked arithmetic before
-  allocating, looping or inserting.
+- Read PostgreSQL `int4` as `i32` (or `::bigint` in SQL); never `row.get::<i64>` on an `int4` column.
+- Bound request-supplied counts and ranges; use checked arithmetic before allocating, looping, or inserting.
 - Take the per-reader queue advisory lock before thread/issue row locks.
 - No SQL in loops over rows. Prefer set-based joins/CTEs and `= ANY($1)`.
 - Ownership failures return `404`, not another account's resource existence.
 - New or changed writers need a concurrent DB test against sibling writers.
-- Durable reading history is `ReadingSession`, never `Session`; see
-  [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
+- Durable reading history is `ReadingSession`, never `Session`; see [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
-Do not require numeric per-route SQL budgets or `pg_stat_statements` proof; that
-program is canceled. Profile a demonstrated slow query and add a focused test.
+Do not require numeric per-route SQL budgets or `pg_stat_statements` proof; that program is canceled. Profile a demonstrated slow query and add a focused test.
 
 ## Frontend judgment rules
 
@@ -111,14 +101,9 @@ cd frontend && pnpm exec vitest run <file>
 cd frontend && pnpm exec playwright test <spec> --project=chromium
 ```
 
-Build the frontend before Playwright (`pnpm --dir frontend run build`). Chromium
-is the required target; Firefox/WebKit are optional diagnostics. The regression
-lane is governed by the `e2e-chromium-regression` skill and
-`docs/e2e-behavior-inventory.yaml`.
+Build frontend before Playwright. Chromium required; Firefox/WebKit optional diagnostics. Regression lane: `e2e-chromium-regression` skill and `docs/e2e-behavior-inventory.yaml`.
 
-DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at
-production or a shared database. Migrations are append-only files under
-`native/migrate/migrations/`.
+DB-backed Rust HTTP tests need `RUST_ROLL_TEST_DATABASE_URL`; never point it at production or a shared DB. Migrations are append-only under `native/migrate/migrations/`.
 
 ## Git and factory
 
