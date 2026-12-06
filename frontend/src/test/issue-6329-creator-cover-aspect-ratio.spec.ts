@@ -540,11 +540,6 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     await installFixtures(page, { partialNotes: false, brokenCover: false })
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await openCreatorPage(page)
-    await page.evaluate(() => {
-      for (const img of Array.from(document.querySelectorAll('[data-testid="creator-cover-strip-cover"] img'))) {
-        (img as HTMLElement).style.objectFit = 'fill'
-      }
-    })
     await waitForCoverSettled(page, 3)
 
     const frames = await measureStrip(page)
@@ -685,5 +680,43 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
     // The strip keeps its geometry with the placeholder present.
     await expectContainedStrip(page)
     await expectNoPageOverflow(page)
+  })
+
+  test('DIAGNOSTIC paint probe', async ({ page }) => {
+    await installFixtures(page, { partialNotes: false, brokenCover: false })
+    await page.setViewportSize(DESKTOP_VIEWPORT)
+    await openCreatorPage(page)
+    await page.evaluate(() => {
+      for (const img of Array.from(document.querySelectorAll('[data-testid="creator-cover-strip-cover"] img'))) {
+        (img as HTMLElement).style.objectFit = 'fill'
+      }
+    })
+    await waitForCoverSettled(page, 3)
+    const frames = await measureStrip(page)
+    const handles = await page.locator('[data-testid="creator-cover-strip-cover"]').elementHandles()
+    const info = await page.evaluate(() => {
+      const f = document.querySelector('[data-testid="creator-cover-strip-cover"]')
+      const img = f?.querySelector('img')
+      const box = img?.getBoundingClientRect()
+      return {
+        computed: img ? getComputedStyle(img).objectFit : 'none',
+        inline: (img as HTMLElement)?.getAttribute('style') ?? 'none',
+        imgBox: box ? `${box.width}x${box.height}` : 'none',
+      }
+    })
+    const dump = []
+    for (const [i, m] of frames.entries()) {
+      const raster = decodePng(await handles[i].screenshot({ animations: 'disabled' }))
+      const art = ARTWORK[STRIP_ISSUES[i].ratio]
+      dump.push({
+        i, frameW: m.width, frameH: m.height, art: `${art.width}x${art.height}`,
+        raster: `${raster.width}x${raster.height}`,
+        centre: pixelAt(raster, Math.round(raster.width/2), Math.round(raster.height/2)).join(','),
+        topMid: pixelAt(raster, Math.round(raster.width/2), Math.round(raster.height*0.2)).join(','),
+        leftMid: pixelAt(raster, Math.round(raster.width*0.2), Math.round(raster.height/2)).join(','),
+      })
+    }
+    console.log('INFO', JSON.stringify(info))
+    console.log('DUMP', JSON.stringify(dump))
   })
 })
