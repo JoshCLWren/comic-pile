@@ -378,9 +378,28 @@ pub async fn read(
 
     // The list reader is the actual authoritative Reading List read evaluator.
     // Never run an independent projection that can diverge from Roll/Queue.
-    let list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
+    let mut list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
         .await?
         .0;
+    // #6126: a pre-#5523 CBL adoption could commit `nodes_json` while the
+    // linked authoritative Reading List stayed empty, so the list reader
+    // returned 0 issues even though the Plan still named the adopted issues.
+    // Reconstruct the missing list entries from that retained projection once.
+    if list.entries.is_empty()
+        && repair_empty_linked_list_from_nodes(
+            &state,
+            user,
+            plan_id,
+            list_id,
+            &plan_lanes_json,
+            &plan_nodes_json,
+        )
+        .await?
+    {
+        list = reading_list::read_reading_list(State(state.clone()), user, Path(list_id))
+            .await?
+            .0;
+    }
     let path = format!("custom-cbl:{list_id}");
     let mut steps = Vec::new();
     for entry in list.entries {
