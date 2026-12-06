@@ -1,19 +1,17 @@
 import { test, expect } from './fixtures'
 import type { ReadingListPredecessorChange } from '../services/api-custom-cbl'
 import { createThread } from './helpers'
-import { seedCblSource } from './cblSourceFixture'
 import { dropSavedEntryAndConfirm, offerThreadAsPending } from './pendingOffer'
 import {
   applyReadingList,
   authHeaders,
-  catalogPage,
   createReadingList,
   createReadingPlan,
   getFirstIssueId,
   getReadingList,
   isThreadBlocked,
-  previewBody,
-  type PreviewEntry,
+  prepareCblSource,
+  previewEntry,
 } from './cblReplaceReviewSupport'
 
 /**
@@ -491,51 +489,15 @@ test.describe('CBL replacement review', () => {
     await applyReadingList(page, listId, planId)
     expect(await isThreadBlocked(page, second.id)).toBe(true)
 
-    await page.route('**/api/v2/cblSources*', (route) =>
-      route.fulfill({
-        json: catalogPage([
-          {
-            id: 9401,
-            name: 'Overlap Source',
-            source_path: `overlap-${suffix}.cbl`,
-            source_repository: 'shared/cbls',
-            declared_issue_count: 2,
-            content_hash: 'overlap-hash',
-            revision_sha: 'overlap-revision',
-          },
-        ]),
+    await prepareCblSource(page, { id: 9401, name: 'Overlap Source' }, [
+      previewEntry({ series_name: secondTitle, resolved_issue_id: secondIssueId }),
+      previewEntry({
+        cbl_position: 1,
+        cbl_entry_id: 2,
+        series_name: firstTitle,
+        resolved_issue_id: firstIssueId,
       }),
-    )
-    await page.route('**/api/v1/issue-identity/cbl/9401/adoption-preview', (route) =>
-      route.fulfill({
-        json: previewBody(9401, [
-          {
-            cbl_position: 0,
-            cbl_entry_id: 1,
-            series_name: secondTitle,
-            issue_number: '1',
-            series_group_id: `overlap-second-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: secondIssueId,
-            resolution_status: 'resolved_exact',
-          },
-          {
-            cbl_position: 1,
-            cbl_entry_id: 2,
-            series_name: firstTitle,
-            issue_number: '1',
-            series_group_id: `overlap-first-${suffix}`,
-            adoption_class: 'existing',
-            adoption_decision: 'included_existing',
-            adopted: true,
-            resolved_issue_id: firstIssueId,
-            resolution_status: 'resolved_exact',
-          },
-        ]),
-      }),
-    )
+    ])
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
