@@ -748,7 +748,6 @@ pub async fn commit_replacement(
     .await?;
     let source_ids = projection.adopted_ids.clone();
     let series_names = projection.series_names.clone();
-    // Saved entries outside the whole resolved source are the real manual extras.
     let source_set: HashSet<i32> = series_names.keys().copied().collect();
 
     let mut conn = db::checkout(&state).await?;
