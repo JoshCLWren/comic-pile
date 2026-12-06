@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T14:22:12+00:00",
+  "generated_at": "2026-12-06T14:23:46+00:00",
   "models": [
     {
       "health": {
@@ -6045,7 +6045,7 @@
   },
   "counts_generated_at": "2026-12-06T13:58:06.352803+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-06T14:22:12Z",
+    "generated_at": "2026-12-06T14:23:47Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -6077,8 +6077,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-06T14:22:12.836071+00:00",
-    "days_elapsed": 5.599,
+    "checked_at": "2026-12-06T14:23:47.133182+00:00",
+    "days_elapsed": 5.6,
     "days_in_month": 31.0,
     "days_left": 25.4,
     "in_use": true,
@@ -6096,21 +6096,21 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 76530691,
-        "organization": 76530691,
+        "database": 76567533,
+        "organization": 76567533,
         "owner_target": 50000000,
-        "projected_database": 423727705,
-        "projected_organization": 423727705,
-        "projected_share": 0.8475,
+        "projected_database": 423855986,
+        "projected_organization": 423855986,
+        "projected_share": 0.8477,
         "share_used": 0.1531
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 205403,
-        "organization": 205403,
+        "database": 205467,
+        "organization": 205467,
         "owner_target": 1000000,
-        "projected_database": 1137255,
-        "projected_organization": 1137255,
+        "projected_database": 1137407,
+        "projected_organization": 1137407,
         "projected_share": 0.1137,
         "share_used": 0.0205
       },
@@ -6140,7 +6140,7 @@
     "top_queries_error": "Turso database stats answered HTTP 404 (check FACTORY_TURSO_ORG / FACTORY_TURSO_DATABASE)"
   },
   "schema": {
-    "checked_at": "2026-12-06T14:22:15+00:00",
+    "checked_at": "2026-12-06T14:23:50+00:00",
     "code_version": 7,
     "last_upgrade": {
       "at": "2026-11-28T01:36:43+00:00",
@@ -6328,7 +6328,7 @@
     "stored_version": 7
   },
   "crashes": {
-    "generated_at": "2026-12-06T14:22:15Z",
+    "generated_at": "2026-12-06T14:23:50Z",
     "groups": [
       {
         "count": 2,
@@ -6421,7 +6421,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-06T14:21:07+00:00",
+    "generated_at": "2026-12-06T14:22:48+00:00",
     "items": [
       {
         "action": "review",
@@ -6435,48 +6435,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-06T14:22:15Z",
+    "generated_at": "2026-12-06T14:23:50Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1796564604,
-          "buckets": {
-            "reader": 12,
-            "workflow": 5
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3861,
-            "reset": 1796565910
-          },
-          "cache_hits": 0,
-          "github": 17,
-          "label": "dispatch pr:6316",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/factory-fork-execution.yml/runs",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1796564697,
           "buckets": {
@@ -6905,6 +6866,45 @@
             ]
           ],
           "writes": 22
+        },
+        {
+          "at": 1796566968,
+          "buckets": {
+            "reader": 58,
+            "workflow": 30
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4634,
+            "reset": 1796569523
+          },
+          "cache_hits": 1,
+          "github": 88,
+          "label": "dispatch roster",
+          "paginated": 22,
+          "top": [
+            [
+              "api POST graphql",
+              16
+            ],
+            [
+              "api GET repos/R/issues",
+              14
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              11
+            ],
+            [
+              "api GET repos/R/issues/N",
+              9
+            ],
+            [
+              "api GET repos/R/pulls/N",
+              8
+            ]
+          ],
+          "writes": 16
         }
       ],
       "merge": [
