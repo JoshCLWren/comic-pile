@@ -189,6 +189,16 @@ a.ambient-gallery__creator:hover {
   pointer-events: auto;
 }
 
+/* Keep the coverage caveat with the caption cluster instead of letting the
+ * absolutely positioned section place it over workflow content. */
+.ambient-gallery--background .ambient-gallery__note {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 1;
+  max-width: min(16rem, 40vw);
+}
+
 @keyframes ambient-scene-in {
   from {
     opacity: 0;
