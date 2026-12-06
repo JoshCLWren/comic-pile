@@ -1458,4 +1458,3 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
     patchIssue.mockRestore()
   }
 })
-
