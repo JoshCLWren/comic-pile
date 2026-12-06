@@ -1,38 +1,38 @@
-utc: 2026-12-06T00:13:43Z
-uptime: 634.30s load: 4.30 2.79 1.49
-processes: 203
+utc: 2026-12-06T00:14:00Z
+uptime: 651.43s load: 6.02 3.27 1.67
+processes: 200
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        3606         224          81       12578       12376
-Swap:           3071           0        3071
+Mem:           15983        3941         603          81       11863       12041
+Swap:           3071           7        3064
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   70G   75G  49% /
-/dev/root       145G   70G   75G  49% /
+/dev/root       145G   73G   72G  51% /
+/dev/root       145G   73G   72G  51% /
 --- top rss (KiB, name only)
-1587796 rustc
-1271512 rust-lld
-1213596 rust-lld
-846780 rust-lld
-319744 opencode.exe
-173880 rustc
-164620 rustc
-162644 rustc
-127328 Runner.Worker
-116200 provjobd2438441
-92976 Runner.Listener
+2290832 rustc
+1344468 rust-lld
+938524 rust-lld
+352256 rustc
+318040 opencode.exe
+163676 rustc
+160080 rustc
+116940 provjobd2438441
+101900 Runner.Worker
 89200 opencode
-82916 dockerd
-73080 cargo
-56224 php-fpm8.5
+73000 cargo
+69100 Runner.Listener
+63172 dockerd
+43016 php-fpm8.5
+41688 containerd
 --- top cpu (name only)
- 109 rust-lld
-85.4 rustc
-49.8 rust-lld
-48.5 rustc
-47.6 rust-lld
-24.2 rustc
-19.6 rustc
- 4.4 provjobd2438441
+ 100 ps
+88.5 rustc
+66.6 rustc
+56.8 rust-lld
+48.5 rust-lld
+38.0 rustc
+18.5 rustc
+ 4.5 provjobd2438441
 --- kernel oom/kill
 --- shutdown/session signals
