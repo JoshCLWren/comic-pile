@@ -3,6 +3,7 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+mod issue_label;
 mod volume_identity;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
@@ -20,11 +21,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use issue_label::{is_ambiguous_issue, is_special_issue, normalize_issue_number};
 use volume_identity::volume_identity_matches;
-
-use crate::comicvine_matching::{
-    normalize_simple_label, parse_fraction, parse_point_one,
-};
 
 type HmacSha256 = Hmac<Sha256>;
 
