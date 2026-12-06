@@ -1,4 +1,4 @@
-import { isObject, isString } from '../utils/runtimeChecks'
+import { isFunction, isObject, isString } from '../utils/runtimeChecks'
 
 /**
  * Cross-tab data-change notifications (#5686, #5862).
@@ -40,6 +40,10 @@ function isCrossTabDataChange(value: unknown): value is CrossTabDataChange {
 
 function openDataChannel(): BroadcastChannel | null {
   if (typeof BroadcastChannel === 'undefined') return null
+  // Delivery is best-effort, so an implementation without the EventTarget
+  // listener API (some test doubles, older embeddings) is treated as absent:
+  // subscribing must never crash the app shell.
+  if (!isFunction(BroadcastChannel.prototype?.addEventListener)) return null
   try {
     return new BroadcastChannel(DATA_SYNC_CHANNEL)
   } catch {
