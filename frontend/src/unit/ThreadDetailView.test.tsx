@@ -1458,3 +1458,57 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
     patchIssue.mockRestore()
   }
 })
+
+it('shows a series cover for a completed thread when no next issue exists (#6209)', async () => {
+  mockedThreadsApiGet.mockResolvedValue({
+    id: 1,
+    title: 'Supreme: The New Adventures',
+    issues_remaining: 0,
+    queue_position: 1,
+    status: 'completed',
+    total_issues: 6,
+    next_unread_issue_number: null,
+    notes: null,
+    last_rating: null,
+  } as never)
+  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
+    evaluator: 'enabled',
+    threads: {
+      1: {
+        thread_id: 1,
+        state: 'available',
+        summary: 'No unread issues remain.',
+        blockers: [],
+        next: null,
+      },
+    },
+  } as never)
+  mockedIssuesApiList.mockResolvedValue({
+    issues: [
+      { id: 43, thread_id: 1, issue_number: '43', status: 'read', read_at: '2026-01-01T00:00:00Z', created_at: 'now' },
+      { id: 48, thread_id: 1, issue_number: '48', status: 'read', read_at: '2026-01-02T00:00:00Z', created_at: 'now' },
+    ],
+    next_page_token: null,
+    total_count: 6,
+    page_size: 100,
+  })
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(async (ids) =>
+    ids.map((id) => ({
+      issue_id: id,
+      thread_id: 1,
+      thread_title: 'Supreme: The New Adventures',
+      issue_number: String(id),
+      cover_image_url: `https://cdn.example/${id}.jpg`,
+      display_title: `Supreme: The New Adventures #${id}`,
+      description: null,
+    })),
+  )
+
+  renderPage()
+
+  await waitFor(() => expect(screen.getByTestId('series-detail-hero-cover')).toBeInTheDocument())
+  expect(screen.queryByTestId('series-detail-hero-cover-placeholder')).not.toBeInTheDocument()
+  expect(screen.getByTestId('series-detail-hero-cover').tagName).toBe('IMG')
+  expect(screen.getByTestId('series-detail-hero-cover')).toHaveAttribute('src', 'https://cdn.example/43.jpg')
+  expect(fetchCards).toHaveBeenCalled()
+})
