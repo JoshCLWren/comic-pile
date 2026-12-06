@@ -494,12 +494,17 @@ describe('CustomCBLBuilder replacement flows', () => {
     await user.click(await screen.findByTestId('confirm-replace'))
     await user.click(await screen.findByRole('button', { name: 'Undo last save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
+    expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+      snapshot_id: commitResult.snapshot_id,
+      expected_updated_at: commitResult.updated_at,
+    }))
+    expect(mocks.replacementUndo).toHaveBeenCalledTimes(1)
     expect(mocks.update).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
     })
   })
-  it('restores original checkpoint targets in the Undo payload', async () => {
+  it('restores checkpoint membership from the server snapshot without a client write', async () => {
     const user = userEvent.setup()
     const checkpointList = {
       ...existingList,
@@ -535,10 +540,10 @@ describe('CustomCBLBuilder replacement flows', () => {
       issue_count: 1,
       entries: [{ ...checkpointList.entries[0], position: 0 }],
     }
-    mocks.update.mockResolvedValue(replacedList)
     mocks.get
       .mockResolvedValueOnce(checkpointList)
-      .mockResolvedValue(replacedList)
+      .mockResolvedValueOnce(replacedList)
+      .mockResolvedValue(checkpointList)
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
@@ -549,20 +554,14 @@ describe('CustomCBLBuilder replacement flows', () => {
     await user.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
     await user.click(await screen.findByTestId('confirm-replace'))
     await user.click(await screen.findByRole('button', { name: 'Undo last save' }))
-    await waitFor(() => {
-      expect(mocks.update).toHaveBeenLastCalledWith(9, expect.objectContaining({
-        expected_updated_at: '2026-09-14T03:10:00Z',
-        name: 'Starman into JSA',
-        description: 'The bridge I actually want',
-        mode: 'loose',
-        issue_ids: [26360, 30001],
-        entry_intents: {
-          26360: { gate: 'none', skipped: false },
-          30001: { gate: 'none', skipped: false },
-        },
-        checkpoint_issue_ids: [26360],
-      }))
-    })
+    await waitFor(() =>
+      expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+        snapshot_id: commitResult.snapshot_id,
+        expected_updated_at: commitResult.updated_at,
+      })),
+    )
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(await screen.findByRole('status')).toHaveTextContent('Restored the previous list membership')
   })
   it('leaves collection-excluded source rows unchecked unless they were already saved', async () => {
     const user = userEvent.setup()
@@ -695,54 +694,54 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(document.querySelector('a[download]')).not.toBeInTheDocument()
     anchorClick.mockRestore()
   })
-  it('confirms restored waits before Undo and sends only the reviewed confirmation', async () => {
-    const replaced = { ...existingList, updated_at: '2026-09-14T03:10:00Z' }
-    mocks.update.mockRejectedValueOnce(waitingConfirmationError).mockResolvedValueOnce(existingList)
+  it('restores the snapshot through the server without a client wait-confirmation write', async () => {
+    const replaced = { ...existingList, updated_at: commitResult.updated_at }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue(replaced)
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Confirm undo waiting changes' })
-    expect(dialog).toHaveTextContent('All-Star Comics #1 now waits on Starman #55.')
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm and restore' }))
     await screen.findByText(/Restored the previous list membership/)
-    expect(mocks.update).toHaveBeenLastCalledWith(9, expect.objectContaining({
-      issue_ids: [26360, 30001], confirmed_predecessor_changes: [waitingChange],
+    expect(mocks.replacementUndo).toHaveBeenCalledWith(9, expect.objectContaining({
+      snapshot_id: commitResult.snapshot_id,
+      expected_updated_at: commitResult.updated_at,
     }))
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Confirm undo waiting changes' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
   })
-  it('cancels an Undo confirmation without discarding its retryable snapshot', async () => {
-    const replaced = { ...existingList, updated_at: '2026-09-14T03:10:00Z' }
-    mocks.update.mockRejectedValueOnce(waitingConfirmationError)
+  it('clears the snapshot when the server reports no reversible replacement', async () => {
+    const replaced = { ...existingList, updated_at: commitResult.updated_at }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
+    mocks.replacementUndo.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 404, data: { detail: 'No reversible replacement snapshot for Reading List 9' } },
+    })
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue(replaced)
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
-    const undoDialog = await screen.findByRole('dialog', { name: 'Confirm undo waiting changes' })
-    fireEvent.click(within(undoDialog).getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog', { name: 'Confirm undo waiting changes' })).not.toBeInTheDocument()
-    expect(mocks.update).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'Undo last save' })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Undo is no longer available')
+    expect(mocks.update).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
+    })
   })
-  it('retains Undo after a transient write failure so the reader can retry', async () => {
-    const replaced = { ...existingList, updated_at: '2026-09-14T03:10:00Z' }
-    mocks.update.mockRejectedValueOnce(new Error('Connection lost'))
-      .mockResolvedValueOnce(existingList)
+  it('retains Undo after a transient failure and replays the same idempotency key', async () => {
+    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    mocks.replacementUndo.mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce(undoResult)
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
-    mocks.get.mockResolvedValue(replaced)
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost')
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await screen.findByText(/Restored the previous list membership/)
-    expect(mocks.update).toHaveBeenCalledTimes(2)
+    expect(mocks.replacementUndo).toHaveBeenCalledTimes(2)
+    expect(mocks.replacementUndo.mock.calls[0]?.[1]).toEqual(mocks.replacementUndo.mock.calls[1]?.[1])
+    expect(mocks.update).not.toHaveBeenCalled()
   })
   it('shows a replacement write failure and lets the reader dismiss the review', async () => {
     mocks.replacementCommit.mockRejectedValueOnce(new Error('Replacement unavailable'))
