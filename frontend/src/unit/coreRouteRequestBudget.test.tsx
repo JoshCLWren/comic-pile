@@ -155,19 +155,6 @@ function countRequests(calls: RecordedCall[], method: string, url: string): numb
   return calls.filter((call) => call.method === method && call.url === url).length
 }
 
-/** Count one `GET /v2/threads` collection read without collapsing siblings. */
-function countThreadCollectionRequests(
-  calls: RecordedCall[],
-  collection: 'completed' | 'excluded' | undefined,
-): number {
-  return calls.filter(
-    (call) =>
-      call.method === 'GET' &&
-      call.url === '/v2/threads' &&
-      call.params?.collection === collection,
-  ).length
-}
-
 const budgetNavigate = vi.fn()
 const budgetEnterRatingView = vi.fn()
 
@@ -739,7 +726,7 @@ describe('core route request budgets', () => {
 
     render(renderSharedProbe(<QueueSnoozeBudgetProbe />))
     await waitFor(() => expect(queueSnoozeHandle).not.toBeNull())
-    await waitFor(() => expect(countThreadCollectionRequests(calls, undefined)).toBe(1))
+    await waitFor(() => expect(calls.filter((call) => call.url === '/v2/threads' && call.params?.collection === undefined).length).toBe(1))
     const coldLoads = calls.length
 
     await act(async () => {
@@ -760,8 +747,8 @@ describe('core route request budgets', () => {
     expect(countRequests(calls, 'POST', '/v2/readingSessions')).toBe(0)
     expect(countRequests(calls, 'GET', '/v2/roll/bootstrap')).toBe(0)
     // One bounded queue-page refresh after the reset (cold + reconciled first page).
-    expect(countThreadCollectionRequests(calls, undefined)).toBe(2)
-    expect(countThreadCollectionRequests(calls, 'excluded')).toBe(2)
+    expect(calls.filter((call) => call.url === '/v2/threads' && call.params?.collection === undefined).length).toBe(2)
+    expect(calls.filter((call) => call.url === '/v2/threads' && call.params?.collection === 'excluded').length).toBe(2)
     // No other request classes entered the budget beyond the probed surface.
     expect(calls.length).toBeGreaterThan(coldLoads)
   })
