@@ -14,7 +14,12 @@ use std::sync::{
 use tower::ServiceExt;
 
 static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
-fn unique_suffix() -> u128 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() }
+fn unique_suffix() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+}
 const FRACTION_VOLUME: &str = "4050-6342-fraction-queue";
 const FRACTION_VOLUME_NAME: &str = "Fraction Test";
 
