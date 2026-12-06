@@ -55,6 +55,24 @@ describe('librarySearchApi (issue #5959)', () => {
       'facets',
       { q: 'Hero' },
     ])
+    expect(librarySearchKeys.facets(undefined)).toEqual([
+      'library-search',
+      'facets',
+      { q: null },
+    ])
+    expect(librarySearchKeys.list({ scope: 'library' })).toEqual([
+      'library-search',
+      'search',
+      {
+        q: null,
+        scope: 'library',
+        tag: null,
+        character: null,
+        team: null,
+        creator: null,
+        story_arc: null,
+      },
+    ])
   })
 
   it('only enables search when a visible filter is active', () => {
