@@ -13,7 +13,7 @@ import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { isTransientQueryFailure } from './outageRetryBudget'
-import { notifyReadingPlansChanged } from './crossTabDataSync'
+import { notifyReaderProgressChanged, notifyReadingPlansChanged } from './crossTabDataSync'
 
 /**
  * Centralized cache effects for all React Query mutations in ComicPile.
@@ -238,6 +238,9 @@ export async function invalidateAfterIssueEdit(
   client: QueryClient,
   threadId: number,
 ): Promise<void> {
+  // Another tab may hold the same issue on Roll, Queue, a Reading List or
+  // History; announce the committed progress before awaiting local refetches.
+  notifyReaderProgressChanged()
   await Promise.all([
     client.invalidateQueries({
       queryKey: queryKeys.thread.issuePages(threadId),
