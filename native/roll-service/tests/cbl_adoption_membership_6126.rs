@@ -167,7 +167,7 @@ async fn cbl_adoption_commit_rebuilds_reading_plan_issues_membership_6126() {
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (612610, 612602, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (612611, 612601, 'confirmed', 'test', '{}'::json, NOW(), NOW());
+        VALUES (612611, 612601, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
         "#
     ))
     .await
@@ -342,7 +342,7 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (612604, 'comicvine', 'issue', '4000-6126-3', '{{}}'::json, NOW(), NOW());
+          (612604, 'comicvine', 'issue', '4000-6126-3', '{}'::json, NOW(), NOW());
 
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
