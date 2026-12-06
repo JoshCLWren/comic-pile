@@ -34,8 +34,7 @@ test.describe('Auth Outage Recovery', () => {
    * Mock every non-auth request the authenticated shell fires on `/` and
    * `/queue`: Queue reads (active/completed/excluded), the Roll bootstrap
    * chain (CSRF setup, reading-session resolution, bootstrap, die-state,
-   * eligible ids, issue cards), prefs, reading mode, taste, identity inbox and
-   * the reading graph.
+   * eligible ids, issue cards), prefs, reading mode and the reading graph.
    *
    * Any request left unmocked reaches the real backend with the fake token,
    * answers 401, and triggers a token refresh — which both breaks the
