@@ -21,8 +21,8 @@
 //!
 //! The canonical related-thread collection read
 //! `GET /api/v2/threads/{thread_id}/connections` (#5977) lives here as well.
-//! It delegates to the retained v1 `.../connected` derivation in
-//! `thread_ordering`, so both spellings keep one owner-scoped projection.
+//! It delegates to the shared owner-scoped derivation in `thread_ordering`;
+//! the v1 `.../connected` spelling retired in #5979.
 
 #![forbid(unsafe_code)]
 
@@ -76,9 +76,9 @@ pub async fn post_thread_v2_action(
 
 /// Serve `GET /api/v2/threads/{thread_id}/connections` (#5977).
 ///
-/// Canonical AIP-122 spelling of the retained v1 `.../connected` alias. It
-/// delegates to the same owner-scoped derivation, so the response keeps the
-/// frozen relationship direction, dependency id, issue number and circularity.
+/// Canonical AIP-122 spelling of the related-thread read. It delegates to the
+/// shared owner-scoped derivation, so the response keeps the frozen
+/// relationship direction, dependency id, issue number and circularity.
 pub async fn get_thread_connections_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -269,9 +269,9 @@ mod tests {
         assert_eq!(credits["items"]["type"], "object");
     }
 
-    /// #5977: the canonical related-thread read is an AIP-122 nested
+    /// #5977/#5979: the canonical related-thread read is an AIP-122 nested
     /// collection on the Thread resource. It publishes the frozen connection
-    /// DTOs in the v2 runtime contract while the retained v1 alias stays out.
+    /// DTOs in the v2 runtime contract and the retired v1 alias stays out.
     #[test]
     fn thread_connections_is_in_runtime_contract() {
         let doc = serde_json::to_value(crate::openapi::canonical_openapi())
@@ -290,11 +290,11 @@ mod tests {
         }
         assert!(
             doc["paths"]["/api/v1/threads/{thread_id}/connected"].is_null(),
-            "the retained v1 alias must not be published in the canonical v2 contract"
+            "the retired v1 alias must not be published in the canonical v2 contract"
         );
 
-        // The same-path document keeps both spellings: the canonical v2
-        // connections operation and the retained v1 `connected` alias. No v1
+        // The same-path document publishes the canonical v2 connections
+        // operation. The v1 `connected` alias retired in #5979, and no v1
         // `connections` spelling is introduced.
         let same_path = serde_json::to_value(crate::same_path_openapi::same_path_openapi())
             .expect("same-path OpenAPI document");
@@ -312,8 +312,8 @@ mod tests {
             );
         }
         assert!(
-            paths["/api/v1/threads/{thread_id}/connected"]["get"].is_object(),
-            "the retained v1 connected alias must stay in the same-path contract"
+            !paths.contains_key("/api/v1/threads/{thread_id}/connected"),
+            "the retired v1 connected alias must not be published"
         );
         assert!(
             !paths.contains_key("/api/v1/threads/{thread_id}/connections"),

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createThreadsApi } from '../services/api-threads'
-import { createDependenciesApi } from '../services/api-dependencies'
+import { createDependenciesApi, createIssueDependenciesApi } from '../services/api-dependencies'
 import { createHttpClientStub } from './httpClientStub'
 
 describe('threadsApi.get', () => {
@@ -320,6 +320,27 @@ describe('threadsApi.reactivate', () => {
 
     expect(client.post).toHaveBeenCalledTimes(1)
     expect(client.post).toHaveBeenCalledWith('/v2/threads/3:reactivate', { issues_to_add: 2 })
+  })
+})
+
+describe('dependenciesApi canonical reads (#5979)', () => {
+  it('reads thread dependencies, issue dependencies and connections from v2 resources', async () => {
+    const client = createHttpClientStub()
+    client.get.mockResolvedValue({})
+
+    const dependencies = createDependenciesApi(client)
+    const issueDependencies = createIssueDependenciesApi(client)
+    await dependencies.listThreadDependencies(7)
+    await dependencies.getConnectedThreads(7)
+    await issueDependencies.listForThread(7)
+
+    const paths = client.get.mock.calls.map(([path]) => path)
+    expect(paths).toEqual([
+      '/v2/threads/7/dependencies',
+      '/v2/threads/7/connections',
+      '/v2/threads/7/issueDependencies',
+    ])
+    expect(paths.some((path) => path.startsWith('/v1/threads'))).toBe(false)
   })
 })
 

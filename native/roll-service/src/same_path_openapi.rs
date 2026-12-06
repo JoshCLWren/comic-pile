@@ -86,9 +86,10 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::threads::ThreadsApi::openapi())
         .merge_from(crate::cbl_catalog::CblCatalogApi::openapi())
         .merge_from(crate::issue_identity::IssueIdentityApi::openapi())
-        // The browser still calls these v1 thread dependency URLs, which now
-        // run in Rust. Publishing their contract here keeps the generated TS
-        // client types after the shadowed Python handlers retire (#5440).
+        // The remaining v1 thread-ordering compatibility reads run in Rust.
+        // Publishing their contract here keeps the generated TS client types
+        // after the shadowed Python handlers retire (#5440); #5979 retired the
+        // blocking and connected aliases once their v2 replacements landed.
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
         .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
@@ -105,16 +106,8 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
             "/api/v1/issues/{issue_id}/comicvine",
         ),
         (
-            "/api/v2/threads/{thread_id}/dependencies",
-            "/api/v1/threads/{thread_id}/dependencies",
-        ),
-        (
             "/api/v2/issues/{issue_id}/dependencies",
             "/api/v1/issues/{issue_id}/dependencies",
-        ),
-        (
-            "/api/v2/threads/{thread_id}/issueDependencies",
-            "/api/v1/threads/{thread_id}/issue-dependencies",
         ),
     ] {
         if let Some(item) = document.paths.paths.get(source).cloned() {
@@ -164,32 +157,38 @@ mod tests {
         }
     }
 
-    /// The thread dependency operations moved to native Rust but their browser
-    /// URLs stay on v1. Their response component schemas must stay in the
-    /// same-path document so retiring the Python handlers does not erase the
-    /// `components['schemas'][...]` aliases in the generated TS client (#5440).
+    /// #5979: retired thread blocking/connected/dependency v1 aliases stay out
+    /// of the same-path contract; their shared schemas survive through v2.
     #[test]
-    fn same_path_contract_documents_thread_dependency_schemas() {
+    fn same_path_contract_retires_thread_dependency_aliases() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let schemas = document["components"]["schemas"]
             .as_object()
             .expect("schemas");
-        for name in [
-            "BatchBlockingExplanationResponse",
-            "ConnectedThreadInfo",
-            "ThreadConnectedResponse",
+        assert!(
+            schemas["ConnectedThreadInfo"].is_object(),
+            "missing ConnectedThreadInfo"
+        );
+        let paths = document["paths"].as_object().expect("paths");
+        for path in [
+            "/api/v1/threads/{thread_id}:getBlockingInfo",
+            "/api/v1/threads:getBlockingInfo",
+            "/api/v1/threads/{thread_id}/connected",
+            "/api/v1/threads/{thread_id}/dependencies",
+            "/api/v1/threads/{thread_id}/issue-dependencies",
         ] {
             assert!(
-                schemas[name].is_object(),
-                "missing {name} in same-path contract schemas"
+                !paths.contains_key(path),
+                "retired v1 operation {path} must not be published"
             );
         }
-        let paths = document["paths"].as_object().expect("paths");
         for (path, method) in [
-            ("/api/v1/threads/{thread_id}:getBlockingInfo", "post"),
-            ("/api/v1/threads:getBlockingInfo", "post"),
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
-            ("/api/v1/threads/{thread_id}/connected", "get"),
+            ("/api/v2/threads/{thread_id}/eligibility", "get"),
+            ("/api/v2/threads:explainEligibility", "post"),
+            ("/api/v2/threads/{thread_id}/connections", "get"),
+            ("/api/v2/threads/{thread_id}/dependencies", "get"),
+            ("/api/v2/threads/{thread_id}/issueDependencies", "get"),
         ] {
             assert!(
                 paths[path][method]["responses"]["200"].is_object(),
