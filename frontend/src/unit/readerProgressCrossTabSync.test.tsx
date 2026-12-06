@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useReaderProgressCrossTabSync } from '../hooks/useReaderProgressCrossTabSync'
 import { notifyReaderProgressChanged } from '../query/crossTabDataSync'
 import { queryKeys } from '../query/queryKeys'
+import { hasProperty, isObject } from '../utils/runtimeChecks'
 
 /** Mirrors the browser API: one channel per tab, delivered to every other tab. */
 class FakeBroadcastChannel {
@@ -133,8 +134,8 @@ it('announces committed reader progress on the shared data channel', () => {
   const observer = new BroadcastChannel('comic-pile-data')
   observer.addEventListener('message', (event: MessageEvent<unknown>) => {
     const data = event.data
-    if (data && typeof data === 'object' && 'type' in data) {
-      observed.push(String((data as { type: unknown }).type))
+    if (isObject(data) && hasProperty(data, 'type')) {
+      observed.push(String(data.type))
     }
   })
 
