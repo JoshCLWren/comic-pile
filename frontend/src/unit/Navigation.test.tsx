@@ -10,7 +10,6 @@ import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
 import { createRouterHarness } from './routerTestHarness'
-import { identityInboxApi } from '../services/api-identity'
 
 const toast = createToastSpy()
 
@@ -44,14 +43,6 @@ vi.mock('../services/api', () => {
   }
 })
 
-vi.mock('../services/api-identity', () => ({
-  identityInboxApi: {
-    list: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 1 }),
-  },
-}))
-
-const mockIdentityInboxList = vi.mocked(identityInboxApi.list)
-
 beforeEach(() => {
   const width = 390
   Object.defineProperty(window, 'innerWidth', {
@@ -72,8 +63,6 @@ beforeEach(() => {
   mockApiPost.mockReset()
   mockSetAccessToken.mockReset()
   mockClearAccessToken.mockReset()
-  mockIdentityInboxList.mockReset()
-  mockIdentityInboxList.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 1 })
 })
 
 const renderWithAuth = (initialEntry = '/') => {
