@@ -171,7 +171,7 @@ pub struct ThreadReadingOrdersResponse {
     pub reading_orders: Vec<ReadingOrderResponse>,
 }
 
-fn validation_failed() -> ApiError {
+pub(crate) fn validation_failed() -> ApiError {
     ApiError::Unprocessable("Validation failed".into())
 }
 
@@ -180,7 +180,7 @@ fn thread_not_found(thread_id: i32) -> ApiError {
 }
 
 /// FastAPI `int` path parameters reject non-integers (and invalid UTF-8) with 422.
-fn parse_thread_id(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
+pub(crate) fn parse_thread_id(raw: Result<Path<String>, PathRejection>) -> Result<i32, ApiError> {
     let Path(raw) = raw.map_err(|_| validation_failed())?;
     parse_int_text(&raw).ok_or_else(validation_failed)
 }
@@ -197,7 +197,7 @@ pub(crate) fn parse_int_text(raw: &str) -> Option<i32> {
     trimmed.parse().ok()
 }
 
-async fn require_owned_thread<C>(
+pub(crate) async fn require_owned_thread<C>(
     client: &C,
     user: AuthenticatedUser,
     thread_id: i32,
@@ -248,7 +248,7 @@ fn describe_origin(
 }
 
 /// Live blockers from the evaluated reading graph.
-async fn blocking_details(
+pub(crate) async fn blocking_details(
     state: &AppState,
     user: AuthenticatedUser,
     thread_ids: &[i32],
@@ -365,24 +365,6 @@ async fn get_thread_blocking_info(
     Ok(Json(explanation))
 }
 
-/// Serve `GET /api/v2/threads/{thread_id}/eligibility`.
-pub async fn get_thread_eligibility_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<BlockingExplanation>, ApiError> {
-    let thread_id = parse_thread_id(thread_id)?;
-    {
-        let connection = db::checkout(&state).await?;
-        require_owned_thread(&**connection, user, thread_id).await?;
-    }
-    let mut details = blocking_details(&state, user, &[thread_id]).await?;
-    let (_, explanation) = details
-        .pop()
-        .ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
-    Ok(Json(explanation))
-}
-
 /// Coerce one JSON element the way pydantic's lax `int` does for plain values.
 pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
     match value {
@@ -406,7 +388,7 @@ pub(crate) fn coerce_json_int(value: &Value) -> Option<i64> {
 }
 
 /// Parse and validate the batch body: 1..=500 integers, de-duplicated in order.
-fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
+pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> {
     let value: Value = serde_json::from_slice(body).map_err(|_| validation_failed())?;
     let items = value
         .get("thread_ids")
@@ -457,41 +439,6 @@ pub async fn get_threads_blocking_info(
         }
     }
     let details = blocking_details(&state, user, &thread_ids).await?;
-    Ok(Json(BatchBlockingExplanationResponse {
-        threads: OrderedExplanations(details),
-    }))
-}
-
-/// Serve `POST /api/v2/threads:explainEligibility`.
-pub async fn explain_eligibility_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: axum::body::Bytes,
-) -> Result<Json<BatchBlockingExplanationResponse>, ApiError> {
-    let requested = parse_batch_thread_ids(&body)?;
-    let thread_ids: Vec<i32> = requested
-        .iter()
-        .filter_map(|id| i32::try_from(*id).ok())
-        .collect();
-    // Ownership is per-thread: keep only ids owned by this user, preserving
-    // request order. Missing/foreign ids are omitted rather than failing the
-    // whole batch.
-    let owned_ids: Vec<i32> = {
-        let connection = db::checkout(&state).await?;
-        let rows = connection
-            .query(
-                "SELECT id FROM threads WHERE id = ANY($1) AND user_id = $2",
-                &[&thread_ids, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let owned: std::collections::HashSet<i32> = rows.iter().map(|row| row.get(0)).collect();
-        thread_ids
-            .into_iter()
-            .filter(|id| owned.contains(id))
-            .collect()
-    };
-    let details = blocking_details(&state, user, &owned_ids).await?;
     Ok(Json(BatchBlockingExplanationResponse {
         threads: OrderedExplanations(details),
     }))
@@ -1081,43 +1028,6 @@ pub fn thread_reading_orders_v2_documentation() {}
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
 
-/// Documentation-only operation for the canonical v2 thread eligibility read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/eligibility",
-    tag = "dependencies",
-    operation_id = "thread_eligibility_v2",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn thread_eligibility_v2_documentation() {}
-
-/// Documentation-only operation for the canonical v2 batch eligibility explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads:explainEligibility",
-    tag = "dependencies",
-    operation_id = "threads_explain_eligibility_v2",
-    request_body = BatchBlockingExplanationRequest,
-    responses(
-        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn explain_eligibility_v2_documentation() {}
-
 /// Documentation-only operation for the single-thread blocking explanation.
 #[utoipa::path(
     post,
@@ -1240,8 +1150,6 @@ pub fn thread_reading_orders_documentation() {}
         description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
     ),
     paths(
-        thread_eligibility_v2_documentation,
-        explain_eligibility_v2_documentation,
         get_blocking_info_documentation,
         get_threads_blocking_info_documentation,
         connected_documentation,

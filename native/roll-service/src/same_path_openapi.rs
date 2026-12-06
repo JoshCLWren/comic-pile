@@ -92,6 +92,7 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
         // run in Rust. Publishing their contract here keeps the generated TS
         // client types after the shadowed Python handlers retire (#5440).
         .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
+        .merge_from(crate::thread_eligibility::ThreadEligibilityApi::openapi())
         .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
         .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi())
         .merge_from(
