@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { AmbientCoverGallery } from '../components/ambient/AmbientCoverGallery'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import type { ShowcaseResponse, ShowcaseScene } from '../services/api-creator-showcase'
+import { cast } from '../utils/cast'
 
 vi.mock('../hooks/useCreatorShowcase', () => ({
   useCreatorShowcase: vi.fn(),
@@ -40,16 +41,18 @@ function fixture(): ShowcaseResponse {
 }
 
 function setMedia(matches: Record<string, boolean> = {}) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: matches[query] ?? false,
-    media: query,
-    onchange: null,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
+  window.matchMedia = cast<typeof window.matchMedia>(
+    vi.fn().mockImplementation((query: string) => ({
+      matches: matches[query] ?? false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })),
+  )
 }
 
 function renderGallery(props: { wideOnly?: boolean; paused?: boolean } = {}) {

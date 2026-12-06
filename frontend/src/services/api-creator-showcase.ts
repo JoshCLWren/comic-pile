@@ -48,7 +48,7 @@ export function createCreatorShowcaseApi(client: HttpClient) {
       const requestConfig = signal
         ? { ...RECOVERY_CONFIG, signal }
         : { ...RECOVERY_CONFIG }
-      return client.get<ShowcaseResponse>('/v2/creator-showcase', {
+      return client.get<ShowcaseResponse>('/v2/creatorShowcase', {
         params: {},
         ...requestConfig,
       })
