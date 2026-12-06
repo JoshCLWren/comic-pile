@@ -4261,55 +4261,6 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{first}");
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
-    {
-        let conn = state.pool.get().await.unwrap();
-        let issues = conn
-            .query(
-                "SELECT id, thread_id, issue_number FROM issues ORDER BY id",
-                &[],
-            )
-            .await
-            .unwrap();
-        eprintln!(
-            "DEBUG after first issues: {:?}",
-            issues
-                .iter()
-                .map(|r| (
-                    r.get::<_, i32>(0),
-                    r.get::<_, i32>(1),
-                    r.get::<_, String>(2)
-                ))
-                .collect::<Vec<_>>()
-        );
-        let maps = conn
-            .query(
-                "SELECT issue_id, external_identity_id, status FROM issue_external_identity_mappings ORDER BY issue_id",
-                &[],
-            )
-            .await
-            .unwrap();
-        eprintln!(
-            "DEBUG after first mappings: {:?}",
-            maps.iter()
-                .map(|r| (
-                    r.get::<_, i32>(0),
-                    r.get::<_, i32>(1),
-                    r.get::<_, String>(2)
-                ))
-                .collect::<Vec<_>>()
-        );
-        let threads = conn
-            .query("SELECT id, title FROM threads ORDER BY id", &[])
-            .await
-            .unwrap();
-        eprintln!(
-            "DEBUG after first threads: {:?}",
-            threads
-                .iter()
-                .map(|r| (r.get::<_, i32>(0), r.get::<_, String>(1)))
-                .collect::<Vec<_>>()
-        );
-    }
     let (_, me) = get(&state, &token, "/api/v2/auth/me").await;
     let real_user = me["id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
@@ -4379,41 +4330,6 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
         .into_iter()
         .map(|row| (row.get(0), row.get(1)))
         .collect();
-    let maps = conn
-        .query(
-            "SELECT issue_id, external_identity_id, status FROM issue_external_identity_mappings ORDER BY issue_id",
-            &[],
-        )
-        .await
-        .unwrap();
-    eprintln!(
-        "DEBUG after second mappings: {:?}",
-        maps.iter()
-            .map(|r| (
-                r.get::<_, i32>(0),
-                r.get::<_, i32>(1),
-                r.get::<_, String>(2)
-            ))
-            .collect::<Vec<_>>()
-    );
-    let issues = conn
-        .query(
-            "SELECT id, thread_id, issue_number FROM issues ORDER BY id",
-            &[],
-        )
-        .await
-        .unwrap();
-    eprintln!(
-        "DEBUG after second issues: {:?}",
-        issues
-            .iter()
-            .map(|r| (
-                r.get::<_, i32>(0),
-                r.get::<_, i32>(1),
-                r.get::<_, String>(2)
-            ))
-            .collect::<Vec<_>>()
-    );
     assert_eq!(
         entries.len(),
         2,
