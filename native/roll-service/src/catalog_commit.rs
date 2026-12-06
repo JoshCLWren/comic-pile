@@ -1080,6 +1080,10 @@ fn is_special_issue(issue_number: &str) -> bool {
     if stripped.is_empty() {
         return true;
     }
+    // Fractions and point-ones are numeric labels, not special issues (#5434).
+    if parse_fraction(&stripped).is_some() || parse_point_one(&stripped).is_some() {
+        return false;
+    }
     if stripped.chars().all(|c| matches!(c, 'i' | 'v' | 'x')) {
         return false;
     }
