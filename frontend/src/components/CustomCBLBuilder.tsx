@@ -211,19 +211,37 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // A committed replacement's Undo token is cached for its exact list, so
-  // navigating back to that editor restores the affordance. A token for any
-  // other list (including a same-named one) is never adopted here.
+  // Fetch replacement undo availability from the server for the selected list.
+  // This replaces the cache-only approach which lost the token on reload/navigation.
+  const replacementUndoAvailabilityQuery = useQuery({
+    queryKey: selectedId
+      ? queryKeys.customCBLs.replacementUndoAvailability(selectedId)
+      : queryKeys.customCBLs.replacementUndoAvailability(0),
+    queryFn: () => {
+      if (!selectedId) throw new Error('No list selected')
+      return customCBLApi.replacementUndoAvailability(selectedId)
+    },
+    enabled: selectedId !== null,
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+  })
   useEffect(() => {
     if (selectedId === null) {
       setReplacementUndo(null)
       return
     }
-    const cached = parseReplacementUndoSnapshot(
-      queryClient.getQueryData(queryKeys.customCBLs.replacementUndo(selectedId)),
-    )
-    setReplacementUndo(cached?.listId === selectedId ? cached : null)
-  }, [queryClient, selectedId])
+    const availability = replacementUndoAvailabilityQuery.data
+    if (availability) {
+      setReplacementUndo({
+        listId: selectedId,
+        snapshotId: availability.snapshot_id,
+        expectedUpdatedAt: availability.expected_updated_at,
+        sourceLabel: availability.source_label,
+      })
+    } else {
+      setReplacementUndo(null)
+    }
+  }, [replacementUndoAvailabilityQuery.data, selectedId])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {

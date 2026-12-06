@@ -391,6 +391,8 @@ export const queryKeys = {
     replacementPreview: (listId: number, sourceId: number) => ['customCBLs', 'replacementPreview', listId, sourceId] as const,
     /** Committed replacement Undo token, keyed by the exact owned list ID. */
     replacementUndo: (listId: number) => ['customCBLs', 'replacementUndo', listId] as const,
+    /** Server-provided availability of a replacement undo for an exact owned list. */
+    replacementUndoAvailability: (listId: number) => ['customCBLs', 'replacementUndoAvailability', listId] as const,
     issueSearch: (query: string) =>
       ['customCBLs', 'issueSearch', normalizedSearch(query)] as const,
     /**
