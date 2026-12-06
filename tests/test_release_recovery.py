@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import io
 import json
-import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -19,7 +18,6 @@ from urllib.request import Request
 import pytest
 
 from scripts import release_recovery as recovery
-from scripts import release_recovery_core as recovery_core
 
 DEPLOYED_SHA = "a" * 40
 OLDER_SHA = "b" * 40
@@ -104,7 +102,7 @@ def test_github_request_failure_does_not_expose_details(
     def fail(request: Request, timeout: int) -> None:
         raise URLError("private diagnostic and credentials")
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: URLError$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
@@ -146,9 +144,7 @@ def test_github_request_resolves_default_loader_at_call_time(
         assert source == "GitHub API"
         return {"ok": True}
 
-    # The GitHub loader resolves its default from the shared core module;
-    # patch there so the real call-time resolution is exercised.
-    monkeypatch.setattr(recovery_core, "_read_json", load)
+    monkeypatch.setattr(recovery, "_read_json", load)
     assert recovery._github_request(
         "https://api.github.com/repos/owner/name/pulls/9"
     ) == {"ok": True}
@@ -164,7 +160,7 @@ def test_github_http_failure_does_not_expose_response_body(
             request.full_url, 403, "private reason", None, io.BytesIO(b"secret body")
         )
 
-    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    monkeypatch.setattr(recovery.urllib.request, "urlopen", fail)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API request failed: HTTP 403$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
@@ -177,7 +173,7 @@ def test_github_invalid_json_does_not_expose_response_body(
     def load(request: Request, timeout: int) -> io.BytesIO:
         return io.BytesIO(b"private invalid JSON")
 
-    monkeypatch.setattr(urllib.request, "urlopen", load)
+    monkeypatch.setattr(recovery.urllib.request, "urlopen", load)
     with pytest.raises(recovery.RecoveryError, match="^GitHub API returned invalid JSON$"):
         recovery._github_request("https://api.github.com/repos/owner/name/pulls/9")
 
@@ -316,7 +312,6 @@ def test_gap_source_is_visible_only_with_the_wider_bounded_lookback() -> None:
     assert gap_run["missing_sources"] == [
         {"pr_number": 5867, "merge_sha": OLDER_SHA}
     ]
-
 
 
 def test_select_sources_fails_closed_when_discovery_exceeds_page_bound() -> None:
