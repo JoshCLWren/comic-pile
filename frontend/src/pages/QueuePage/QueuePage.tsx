@@ -120,7 +120,7 @@ export default function QueuePage() {
     if (modals.editingThread) void invalidateAfterIssueEdit(queryClient, modals.editingThread.id)
   }, [modals.editingThread])
 
-  // Row rendering (blocking, crossovers, snooze state) lives in the extracted module.
+  // Row rendering (blocking, crossovers, snooze state, recovery links) lives in the extracted module.
   const { renderThreadCard, boundaryError, retryBoundaries } = useQueueThreadCards({
     actions,
     activeThreads,
