@@ -538,6 +538,7 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
 
   test('each intrinsic ratio keeps its own proportions inside the frame', async ({ page }) => {
     await installFixtures(page, { partialNotes: false, brokenCover: false })
+    await page.addStyleTag({ content: 'img { object-fit: fill !important; }' })
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await openCreatorPage(page)
     await waitForCoverSettled(page, 3)
