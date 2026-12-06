@@ -53,7 +53,8 @@ async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let key = jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes());
+    let key =
+        jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()).unwrap();
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({
