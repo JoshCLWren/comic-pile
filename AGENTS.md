@@ -80,6 +80,13 @@ wire contract. Never redirect `/api/v1/...` to `/api/v2/...` as a shortcut.
 Verify same-path behavior with focused tests and, for a deployed change, a real
 authenticated production request.
 
+## Factory policy
+
+Read [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md) and
+[docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md)
+before starting any factory work. The factory policy governs how to pick tasks,
+apply labels, and deliver PRs autonomously.
+
 ## Backend judgment rules
 
 Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
