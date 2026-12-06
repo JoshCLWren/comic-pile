@@ -45,7 +45,7 @@ const RECOVERY_CONFIG = { skipAuthRedirect: true }
 export function createCreatorShowcaseApi(client: HttpClient) {
   return {
     get: (signal?: AbortSignal) => {
-      const config: ApiRequestConfig<ShowcaseResponse> = {
+      const config: ApiRequestConfig = {
         ...RECOVERY_CONFIG,
         params: {},
       }
