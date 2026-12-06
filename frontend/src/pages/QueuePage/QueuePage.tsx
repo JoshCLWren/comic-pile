@@ -36,11 +36,10 @@ import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 
 /**
- * Queue route composition: the page wires focused feature modules (QueueControls,
- * QueueList, QueueModals, CompletedThreadsSection, ExcludedThreadsSection, and
- * the row renderer useQueueThreadCards) plus page-level navigation and error
- * boundary concerns. Discovery renders via QueueDiscoverySection; data ownership
- * stays in the page so a second cache layer is never introduced.
+ * Queue page composition: wires focused feature modules (QueueControls,
+ * QueueList, QueueModals, CompletedThreadsSection, ExcludedThreadsSection,
+ * and the row renderer useQueueThreadCards) plus page-level navigation and
+ * error boundary concerns. Discovery renders via QueueDiscoverySection.
  */
 export default function QueuePage() {
   const { showToast } = useToast()
