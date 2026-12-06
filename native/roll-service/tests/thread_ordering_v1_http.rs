@@ -496,14 +496,9 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
         {"thread_id": c, "title": "Series C", "connection_type": "blocked_by",
          "dependency_id": c_dep, "issue_number": "7", "is_circular": false}
     ]);
-    // #5977: the retained v1 alias and the canonical v2 connections read
-    // return the same owned relationship, dependency, issue and cycle fields.
-    let paths = |id: i32| {
-        [
-            format!("/api/v1/threads/{id}/connected"),
-            format!("/api/v2/threads/{id}/connections"),
-        ]
-    };
+    // #5977/#5979: the canonical v2 connections read is the only surface and
+    // returns the owned relationship, dependency, issue and cycle fields.
+    let paths = |id: i32| vec![format!("/api/v2/threads/{id}/connections")];
     for path in paths(a) {
         let (status, body) = send(&state, get(&path, &token, &csrf)).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body:?}");
@@ -1188,11 +1183,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     // read Wild Hunt node. The read prerequisite emits no blocker at all.
     let (status, king_info) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{king_thread}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{king_thread}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -1235,11 +1229,10 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
 
     let (status, dead_info) = send(
         &state,
-        post(
-            &format!("/api/v1/threads/{dead_thread}:getBlockingInfo"),
+        get(
+            &format!("/api/v2/threads/{dead_thread}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
