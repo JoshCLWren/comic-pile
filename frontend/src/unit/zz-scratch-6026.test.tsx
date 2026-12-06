@@ -55,6 +55,6 @@ describe('scratch', () => {
 
     console.log('cookie', readRollSnoozes())
     console.log('data', bootstrap.result.current.data)
-    expect(bootstrap.result.current.data).toEqual({ snoozed: [] })
+    await waitFor(() => expect(bootstrap.result.current.data).toEqual({ snoozed: [] }))
   })
 })
