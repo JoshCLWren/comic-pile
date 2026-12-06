@@ -166,10 +166,13 @@ BEGIN
             ADD CONSTRAINT global_cbl_definition_entries_definition_id_fkey
             FOREIGN KEY (definition_id) REFERENCES public.global_cbl_definitions(id) ON DELETE CASCADE;
     END IF;
+    -- A shared definition must not outlive its provenance by blocking a reader
+    -- from deleting their own thread or issue. The local issue link clears, and
+    -- the canonical comic reference survives through external_issue_identity_id.
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_cbl_definition_entries_issue_id_fkey') THEN
         ALTER TABLE ONLY public.global_cbl_definition_entries
             ADD CONSTRAINT global_cbl_definition_entries_issue_id_fkey
-            FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE RESTRICT;
+            FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'global_cbl_definition_entries_external_issue_identity_id_fkey') THEN
         ALTER TABLE ONLY public.global_cbl_definition_entries
@@ -390,7 +393,20 @@ BEGIN
             rec.definition_id,
             e."position",
             e.issue_id,
-            NULL::integer,
+            (
+                -- Reuse the existing issue -> external identity mapping so the
+                -- shared definition keeps a canonical comic reference that
+                -- survives deletion of the author's personal issue row.
+                SELECT m.external_identity_id
+                FROM public.issue_external_identity_mappings m
+                JOIN public.external_identities ei ON ei.id = m.external_identity_id
+                WHERE m.issue_id = e.issue_id
+                  AND m.status = 'confirmed'
+                  AND ei.provider = 'comicvine'
+                  AND ei.entity_type = 'issue'
+                ORDER BY m.id
+                LIMIT 1
+            ),
             e.is_checkpoint,
             e.checkpoint_target_issue_ids,
             e.gate,
