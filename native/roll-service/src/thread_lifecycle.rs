@@ -539,7 +539,6 @@ struct OwnedThread {
     title: String,
     issues_remaining: i32,
     total_issues: Option<i32>,
-    reading_progress: Option<String>,
     status: String,
     queue_position: i32,
     /// Read by the v2 patch precondition; unused by the v1 writers.
@@ -555,7 +554,7 @@ async fn find_owned(
 ) -> Result<OwnedThread, ApiError> {
     let id = i32::try_from(thread_id).map_err(|_| not_found(thread_id))?;
     let sql = format!(
-        "SELECT id, title, issues_remaining, total_issues, reading_progress,
+        "SELECT id, title, issues_remaining, total_issues,
                 status, queue_position, notes, manual_creator_credits
          FROM threads WHERE id = $1 AND user_id = $2{}",
         if for_update { " FOR UPDATE" } else { "" }
@@ -570,11 +569,10 @@ async fn find_owned(
         title: row.get(1),
         issues_remaining: row.get(2),
         total_issues: row.get(3),
-        reading_progress: row.get(4),
-        status: row.get(5),
-        queue_position: row.get(6),
-        notes: row.get(7),
-        manual_creator_credits: row.get(8),
+        status: row.get(4),
+        queue_position: row.get(5),
+        notes: row.get(6),
+        manual_creator_credits: row.get(7),
     })
 }
 
@@ -1681,266 +1679,6 @@ pub(crate) async fn reactivate_once(
 }
 
 // ---------------------------------------------------------------------------
-// POST /api/v1/threads/{thread_id}/set-pending
-// ---------------------------------------------------------------------------
-
-fn parse_set_pending(body: Option<Value>) -> Result<Option<i32>, LifecycleError> {
-    let Some(body) = body else {
-        return Ok(None);
-    };
-    if body.is_null() {
-        return Ok(None);
-    }
-    let Value::Object(map) = &body else {
-        return Err(LifecycleError::Validation {
-            errors: vec![json!({
-                "field": "body",
-                "message": "Input should be a valid dictionary or object to extract fields from",
-                "type": "model_attributes_type",
-            })],
-            body,
-        });
-    };
-    let mut check = Check::default();
-    let value = int_field(
-        &mut check,
-        &["body", "expected_issue_id"],
-        map.get("expected_issue_id"),
-        Bounds {
-            gt: Some(0),
-            ..Bounds::default()
-        },
-        true,
-        false,
-    );
-    let value = to_i32(&mut check, &["body", "expected_issue_id"], value);
-    check.finish(body.clone())?;
-    Ok(value)
-}
-
-struct SetPendingSelection {
-    thread_id: i32,
-    title: String,
-    issues_remaining: i32,
-    total_issues: Option<i32>,
-    reading_progress: Option<String>,
-    queue_position: i32,
-    issue_id: Option<i32>,
-    issue_number: Option<String>,
-}
-
-async fn validate_set_pending_selection(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    thread_id: i64,
-    expected_issue_id: Option<i32>,
-    canonical: &ValidatedReadingInputs,
-) -> Result<SetPendingSelection, LifecycleError> {
-    let thread = find_owned(tx, user_id, thread_id, true).await?;
-    if thread.status != "active" {
-        return Err(ApiError::BadRequest(format!("Thread {thread_id} is not active")).into());
-    }
-    // The evaluated graph is the sole authority. `is_blocked` and the stored
-    // queue position never grant or veto permission (#5525 A16/A17).
-    let evaluated = crate::reading_eligibility::evaluate(canonical)?;
-    let reason = canonical_block_reason(canonical, thread.id);
-    if !reason.is_empty() {
-        return Err(ApiError::BadRequest(format!(
-            "Thread {thread_id} is blocked by a dependency{reason}"
-        ))
-        .into());
-    }
-    let eligible_ids: Vec<i32> = evaluated
-        .iter()
-        .filter(|(_, state)| state.eligible)
-        .map(|(id, _)| *id)
-        .collect();
-    let position_row = tx
-        .query_opt(
-            "SELECT pos FROM (
-                 SELECT id, row_number() OVER (
-                     ORDER BY CASE WHEN id = ANY($3::int[]) THEN 0 ELSE 1 END,
-                              queue_position, id)::int AS pos
-                 FROM threads
-                 WHERE user_id = $1 AND status = 'active' AND queue_position >= 1) ranked
-             WHERE id = $2",
-            &[&user_id, &thread.id, &eligible_ids],
-        )
-        .await
-        .map_err(db::tx_error)?;
-    let queue_position: i32 = position_row.map(|row| row.get(0)).unwrap_or(0);
-    let canonical_frontier = evaluated
-        .get(&thread.id)
-        .and_then(|state| state.next_issue_id);
-
-    let mut issue_id: Option<i32> = None;
-    let mut issue_number: Option<String> = None;
-    if thread.total_issues.is_some() {
-        if let Some(next_id) = canonical_frontier {
-            if let Some(row) = tx
-                .query_opt(
-                    "SELECT id, issue_number FROM issues WHERE id = $1",
-                    &[&next_id],
-                )
-                .await
-                .map_err(db::tx_error)?
-            {
-                issue_id = Some(row.get(0));
-                issue_number = Some(row.get(1));
-            }
-        }
-    }
-    if thread.issues_remaining <= 0 {
-        return Err(
-            ApiError::BadRequest(format!("Thread {thread_id} has no issues remaining")).into(),
-        );
-    }
-    // A Reading Plan offers one exact Issue; never select its successor.
-    if expected_issue_id.is_some() && issue_id != expected_issue_id {
-        return Err(ApiError::Conflict(
-            "This issue is no longer next and available. Refresh the reading plan and try again."
-                .to_string(),
-        )
-        .into());
-    }
-    Ok(SetPendingSelection {
-        thread_id: thread.id,
-        title: thread.title.clone(),
-        issues_remaining: thread.issues_remaining,
-        total_issues: thread.total_issues,
-        reading_progress: thread.reading_progress.clone(),
-        queue_position,
-        issue_id,
-        issue_number,
-    })
-}
-
-async fn set_pending_once(
-    state: &AppState,
-    user: AuthenticatedUser,
-    thread_id: i64,
-    expected_issue_id: Option<i32>,
-    canonical: &ValidatedReadingInputs,
-) -> Result<RollResponse, LifecycleError> {
-    let user_id = user.id();
-
-    // Validate the offered selection before initializing the reading session so a
-    // rejected request (notably a stale expected_issue_id 409) does not commit a
-    // session-start undo checkpoint like Python's pre-get_or_create checks.
-    with_tx!(state, tx, db::tx_error, {
-        // Every queue writer takes the per-reader queue lock before the thread
-        // row lock. Validation also locks the row, so it must follow the same
-        // order as the commit transaction below (#5398/#5419).
-        acquire_queue_lock(&tx, user_id).await?;
-        validate_set_pending_selection(&tx, user_id, thread_id, expected_issue_id, canonical)
-            .await?;
-        Ok::<_, LifecycleError>(())
-    })?;
-
-    let active = reading_session::initialize(state, user, None, SessionPolicy::default()).await?;
-
-    with_tx!(state, tx, db::tx_error, {
-        acquire_queue_lock(&tx, user_id).await?;
-        let selection =
-            validate_set_pending_selection(&tx, user_id, thread_id, expected_issue_id, canonical)
-                .await?;
-
-        // Temporary snoozes are browser-owned; the server keeps no snooze list.
-        // The die is event-derived, the same die Roll and die-state read.
-        let die = crate::dice_state::current_die(&tx, user).await?;
-        tx.execute(
-            "INSERT INTO events (type, timestamp, user_id, session_id, selected_thread_id, die,
-                             result, selection_method, issue_id, issue_number)
-         VALUES ('roll', NOW(), $1, $2, $3, $4, 0, 'manual', $5, $6)",
-            &[
-                &user_id,
-                &active.session.id,
-                &selection.thread_id,
-                &die,
-                &selection.issue_id,
-                &selection.issue_number,
-            ],
-        )
-        .await
-        .map_err(db::tx_error)?;
-        // A manual selection retargets the pending pair: an issue pinned to a
-        // different thread is superseded, never carried over (#3225).
-        tx.execute(
-            "UPDATE sessions SET pending_thread_id = $1, pending_thread_updated_at = NOW(),
-                pending_issue_id = CASE
-                    WHEN pending_issue_id IS NULL THEN NULL
-                    WHEN EXISTS (SELECT 1 FROM issues i
-                                 WHERE i.id = sessions.pending_issue_id AND i.thread_id = $1)
-                        THEN pending_issue_id
-                    ELSE NULL END
-         WHERE id = $2 AND user_id = $3",
-            &[&selection.thread_id, &active.session.id, &user_id],
-        )
-        .await
-        .map_err(db::tx_error)?;
-        Ok(RollResponse {
-            thread_id: selection.thread_id,
-            title: selection.title,
-            issues_remaining: selection.issues_remaining,
-            queue_position: selection.queue_position,
-            die_size: die,
-            result: 0,
-            offset: 0,
-            snoozed_count: 0,
-            issue_id: selection.issue_id,
-            issue_number: selection.issue_number.clone(),
-            next_issue_id: selection.issue_id,
-            next_issue_number: selection.issue_number,
-            total_issues: selection.total_issues,
-            reading_progress: selection.reading_progress,
-            explanation: None,
-        })
-    })
-}
-
-/// `POST /api/v1/threads/{thread_id}/set-pending`
-pub async fn set_pending_thread(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(raw_id): Path<String>,
-    body: Bytes,
-) -> HandlerResult {
-    let mut check = Check::default();
-    let thread_id = path_int(&mut check, "thread_id", &raw_id);
-    let parsed = parse_body(&body)?;
-    let expected = match parse_set_pending(parsed) {
-        Ok(value) => value,
-        Err(LifecycleError::Validation { errors, body }) => {
-            let mut combined = check_errors(&check);
-            combined.extend(errors);
-            return Err(LifecycleError::Validation {
-                errors: combined,
-                body,
-            });
-        }
-        Err(other) => return Err(other),
-    };
-    check.finish(Value::Null)?;
-    // Resolve the canonical snapshot before `set_pending_once` takes a write
-    // connection: the loader owns its own pooled checkout, so nesting the two
-    // would risk a second-connection deadlock under a saturated pool.
-    let canonical = canonical_eligibility_inputs(&state, user).await?;
-    let response = set_pending_once(
-        &state,
-        user,
-        thread_id.unwrap_or_default(),
-        expected,
-        &canonical,
-    )
-    .await?;
-    Ok(json_response(StatusCode::OK, response))
-}
-
-// ---------------------------------------------------------------------------
-// PUT /api/v1/threads/{thread_id}/test-backdate
-// ---------------------------------------------------------------------------
-
-fn test_environment_enabled() -> bool {
     std::env::var_os("TEST_ENVIRONMENT").is_some_and(|value| !value.is_empty())
 }
 
