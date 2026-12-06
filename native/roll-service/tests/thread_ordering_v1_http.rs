@@ -254,11 +254,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
 
     let (status, body) = send(
         &state,
-        post(
+        get(
             &format!("/api/v2/threads/{blocked}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -280,11 +279,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
 
     let (status, body) = send(
         &state,
-        post(
+        get(
             &format!("/api/v2/threads/{free}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -302,11 +300,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     .unwrap();
     let (_, body) = send(
         &state,
-        post(
+        get(
             &format!("/api/v2/threads/{blocked}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -316,11 +313,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     for id in [999_999, foreign] {
         let (status, body) = send(
             &state,
-            post(
+            get(
                 &format!("/api/v2/threads/{id}/eligibility"),
                 &token,
                 &csrf,
-                None,
             ),
         )
         .await;
@@ -329,11 +325,10 @@ async fn blocking_info_reports_canonical_unread_blockers_with_isolation() {
     }
     let (status, _) = send(
         &state,
-        post(
+        get(
             &format!("/api/v2/threads/{blocked}/eligibility"),
             &token2,
             &csrf2,
-            None,
         ),
     )
     .await;
@@ -366,11 +361,10 @@ async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
 
     let (status, body) = send(
         &state,
-        post(
+        get(
             &format!("/api/v2/threads/{a}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
@@ -387,11 +381,10 @@ async fn blocking_info_contains_reading_cycles_and_preserves_healthy_threads() {
 
     let (status, body) = send(
         &state,
-        post(
+        get(
             &format!("/api/v2/threads/{healthy}/eligibility"),
             &token,
             &csrf,
-            None,
         ),
     )
     .await;
