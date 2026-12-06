@@ -19,6 +19,18 @@ function quote(value: string): string {
   return `'${value.replaceAll("'", "''")}'`
 }
 
+function databaseUrl(): string {
+  const url = process.env.RUST_ROLL_DATABASE_URL ?? process.env.DATABASE_URL
+  if (!url) {
+    throw new Error('RUST_ROLL_DATABASE_URL or DATABASE_URL is required to seed test data')
+  }
+  return url
+}
+
+function runSql(sql: string): void {
+  execFileSync('psql', [databaseUrl(), '-v', 'ON_ERROR_STOP=1', '-c', sql], { stdio: 'pipe' })
+}
+
 /**
  * Seed one global CBL source list so the real v2 replacement preview/commit can
  * resolve the same entries the browser test reviews.
@@ -32,10 +44,6 @@ function quote(value: string): string {
  * @param seed - Source list id/name and the entries it should contain.
  */
 export function seedCblSource(seed: CblSourceSeed): void {
-  const databaseUrl = process.env.RUST_ROLL_DATABASE_URL ?? process.env.DATABASE_URL
-  if (!databaseUrl) {
-    throw new Error('RUST_ROLL_DATABASE_URL or DATABASE_URL is required to seed CBL sources')
-  }
   const statements = seed.entries.map((entry, position) => {
     const externalId = `e2e-${seed.id}-${position}`
     return `
@@ -82,5 +90,35 @@ export function seedCblSource(seed: CblSourceSeed): void {
     DELETE FROM cbl_source_entries WHERE list_id = ${seed.id};
     ${statements}
   `
-  execFileSync('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-c', sql], { stdio: 'pipe' })
+  runSql(sql)
+}
+
+/**
+ * Save one overlap choice on a Reading List, exactly as the overlap-decisions
+ * API stores it, so replacement preservation and Undo restoration can be
+ * asserted against the same data Roll's eligibility evaluator reads.
+ *
+ * @param listId - Owned Reading List that holds the choice.
+ * @param continuingIssueId - Issue whose series continues.
+ * @param waitingIssueId - Issue whose series waits.
+ */
+export function seedOverlapDecision(
+  listId: number,
+  continuingIssueId: number,
+  waitingIssueId: number,
+): void {
+  runSql(`
+    INSERT INTO custom_cbl_overlap_decisions
+      (user_id, list_id, continuing_external_identity_id,
+       waiting_external_identity_id, created_at, updated_at)
+    SELECT l.user_id, l.id, c.external_identity_id, w.external_identity_id, NOW(), NOW()
+    FROM custom_cbl_lists l
+    JOIN issue_external_identity_mappings c
+      ON c.issue_id = ${continuingIssueId} AND c.status = 'confirmed'
+    JOIN issue_external_identity_mappings w
+      ON w.issue_id = ${waitingIssueId} AND w.status = 'confirmed'
+    WHERE l.id = ${listId}
+    ON CONFLICT (list_id, continuing_external_identity_id, waiting_external_identity_id)
+      DO NOTHING;
+  `)
 }

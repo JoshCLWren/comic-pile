@@ -128,6 +128,27 @@ export async function isThreadBlocked(page: Page, threadId: number): Promise<boo
   return payload.is_blocked
 }
 
+/** One saved overlap choice as the overlap-decisions API returns it. */
+export interface SavedOverlapDecision {
+  continuing_volume_id: string
+  waiting_volume_id: string
+}
+
+/** Read the overlap choices saved on one owned Reading List. */
+export async function getOverlapDecisions(
+  page: Page,
+  listId: number,
+): Promise<SavedOverlapDecision[]> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get(`/api/v2/reading-lists/${listId}/overlap-decisions`, {
+    headers,
+  })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only the saved overlap choices from the response
+  const body = (await response.json()) as { decisions?: SavedOverlapDecision[] }
+  return body.decisions ?? []
+}
+
 /** One reviewed replacement entry as rendered by the review panel. */
 export type PreviewEntry = {
   cbl_position: number
