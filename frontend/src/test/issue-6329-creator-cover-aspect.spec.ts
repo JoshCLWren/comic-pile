@@ -209,6 +209,18 @@ async function measureCovers(page: Page, testId: string): Promise<CoverGeometry[
       const img = frame.querySelector('img')
       const imageRect = img?.getBoundingClientRect()
       const style = img ? getComputedStyle(img) : null
+      // measureCovers only waits for frames whose artwork is a fully loaded
+      // HTMLImageElement, so the intrinsic size is available without casting.
+      const image =
+        img instanceof HTMLImageElement && imageRect
+          ? {
+              width: imageRect.width,
+              height: imageRect.height,
+              objectFit: style?.objectFit ?? '',
+              naturalWidth: img.naturalWidth,
+              naturalHeight: img.naturalHeight,
+            }
+          : null
       return {
         frame: {
           top: frameRect.top,
@@ -216,16 +228,7 @@ async function measureCovers(page: Page, testId: string): Promise<CoverGeometry[
           width: frameRect.width,
           height: frameRect.height,
         },
-        image:
-          img && imageRect
-            ? {
-                width: imageRect.width,
-                height: imageRect.height,
-                objectFit: style?.objectFit ?? '',
-                naturalWidth: (img as HTMLImageElement).naturalWidth,
-                naturalHeight: (img as HTMLImageElement).naturalHeight,
-              }
-            : null,
+        image,
       }
     })
   }, testId)
