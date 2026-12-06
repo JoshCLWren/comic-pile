@@ -23,6 +23,10 @@
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit::inline_hydration_budget,
+    comicvine_import_join::{
+        create_import_thread, ensure_issue_not_owned, join_series_thread,
+        normalize_volume_identity, owned_series_thread, resolve_order_target,
+    },
     comicvine_provider::{
         hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
         ProviderFailure,
