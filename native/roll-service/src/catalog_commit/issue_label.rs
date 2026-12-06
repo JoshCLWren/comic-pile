@@ -19,14 +19,6 @@ pub fn label_key(value: &str) -> String {
     cm_normalize_issue_label(value).canonical
 }
 
-/// Whether two labels name the same issue (exact or equivalent normalization).
-pub fn labels_match(local: &str, provider: &str) -> bool {
-    matches!(
-        compare_issue_labels(local, provider),
-        LabelMatch::Exact | LabelMatch::Equivalent
-    )
-}
-
 /// Whether a label has no canonical key and can never match.
 pub fn is_unidentifiable(value: &str) -> bool {
     label_key(value).is_empty()
