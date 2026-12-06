@@ -238,6 +238,10 @@ fn app() -> Router {
         // native_not_found is required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
+        // #5979: the batch blocking action is retired at this ingress as well
+        // as the inner router. Pin it so the still-owned thread-action
+        // dispatcher cannot revive the alias.
+        .route("/api/v1/threads:getBlockingInfo", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
         // POST /api/v1/threads/{thread_id} action dispatcher, so pin the
         // ingress to the Rust JSON 404 as well as the inner router.
