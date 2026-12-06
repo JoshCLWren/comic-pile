@@ -103,7 +103,7 @@ function pngDataUrl(color: Rgb, width: number, height: number): string {
 }
 
 /** An unreachable cover URL: the image fails and the fallback must appear. */
-const BROKEN_COVER = 'data:image/png;base64,this-is-not-a-png'
+const BROKEN_COVER = '/covers/unreachable-cover-art.png'
 
 /** Which issue card each summary slot renders, in strip order. */
 const STRIP_ISSUES: Array<{ issueId: number; title: string; number: string; ratio: Ratio }> = [
@@ -274,7 +274,7 @@ async function installFixtures(page: Page, options: FixtureOptions): Promise<voi
     route.fulfill({ json: { items: cards } }),
   )
   if (options.brokenCover) {
-    await page.route(BROKEN_COVER, (route: Route) => route.fulfill({ status: 404, body: 'gone' }))
+    await page.route(`**${BROKEN_COVER}`, (route: Route) => route.fulfill({ status: 404, body: 'gone' }))
   }
   await page.route('**/api/v2/creators/**', (route: Route) =>
     route.fulfill({ json: creatorPayload(options.partialNotes) }),
@@ -704,7 +704,7 @@ test.describe('Issue #6329: creator summary covers keep their proportions', () =
 
     const BROKEN_COVER_IMG = page.getByRole('img', { name: 'Cover for B.P.R.D. #4' })
 
-    await expect(BROKEN_COVER_IMG).toHaveAttribute('src', /^data:image\/png;base64,this-is-not-a-png$/)
+    await expect(BROKEN_COVER_IMG).toHaveAttribute('src', BROKEN_COVER)
 
     // The failed cover falls back to the named placeholder, not an empty frame.
     await expect(
