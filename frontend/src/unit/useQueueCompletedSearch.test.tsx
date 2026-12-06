@@ -2,9 +2,15 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useQueueCompletedSearch } from '../pages/QueuePage/useQueueCompletedSearch'
 
+interface MatchableMaintenance {
+  unmapped_issue_count: number
+  missing_cover_issue_count: number
+}
+
 interface MatchableThread {
   id: number
   title: string
+  maintenance?: MatchableMaintenance
 }
 
 // SAFETY: vi.hoisted fixtures run before imports; these typed literals mirror the mocked shelf hooks' thread shapes.
@@ -83,6 +89,41 @@ describe('useQueueCompletedSearch', () => {
     expect(mocks.navigate).toHaveBeenNthCalledWith(2, '/thread/7')
   })
 
+  it('surfaces completed and excluded series whose stored maintenance counts match the filter', () => {
+    mocks.completedThreads = [
+      {
+        id: 1,
+        title: 'Needs Map',
+        maintenance: { unmapped_issue_count: 2, missing_cover_issue_count: 2 },
+      },
+      {
+        id: 2,
+        title: 'No Art',
+        maintenance: { unmapped_issue_count: 0, missing_cover_issue_count: 1 },
+      },
+      {
+        id: 3,
+        title: 'Healthy',
+        maintenance: { unmapped_issue_count: 0, missing_cover_issue_count: 0 },
+      },
+    ]
+    mocks.excludedThreads = [
+      {
+        id: 4,
+        title: 'Removed Needs Map',
+        maintenance: { unmapped_issue_count: 1, missing_cover_issue_count: 1 },
+      },
+    ]
+
+    const unmapped = renderHook(() => useQueueCompletedSearch('', 'unmapped'))
+    expect(unmapped.result.current.completedMatches.map((match) => match.id)).toEqual([1])
+    expect(unmapped.result.current.excludedMatches.map((match) => match.id)).toEqual([4])
+
+    const missingCover = renderHook(() => useQueueCompletedSearch('', 'missing_cover'))
+    expect(missingCover.result.current.completedMatches.map((match) => match.id)).toEqual([1, 2])
+    expect(missingCover.result.current.excludedMatches.map((match) => match.id)).toEqual([4])
+  })
+
   it('restores every read issue across pages before invalidating the queue', async () => {
     mocks.list
       .mockResolvedValueOnce({ issues: [{ id: 11 }, { id: 12 }], next_page_token: 'page-2' })
@@ -109,6 +150,35 @@ describe('useQueueCompletedSearch', () => {
     await act(async () => { await result.current.handleRestoreCompletedSeries(42) })
 
     expect(mocks.showToast).toHaveBeenCalledWith('No read issues to restore', 'info')
+    expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
+  })
+
+  it('never treats a series without a maintenance projection as matching a filter', () => {
+    mocks.completedThreads = [{ id: 9, title: 'No Projection' }]
+    mocks.excludedThreads = [{ id: 10, title: 'Also Missing' }]
+
+    const unmapped = renderHook(() => useQueueCompletedSearch('', 'unmapped'))
+    expect(unmapped.result.current.completedMatches).toEqual([])
+    expect(unmapped.result.current.excludedMatches).toEqual([])
+
+    const missingCover = renderHook(() => useQueueCompletedSearch('', 'missing_cover'))
+    expect(missingCover.result.current.completedMatches).toEqual([])
+  })
+
+  it('reports a restore that exceeds the bounded page walk', async () => {
+    let page = 0
+    mocks.list.mockImplementation(() => {
+      page += 1
+      return Promise.resolve({ issues: [{ id: page }], next_page_token: `page-${page}` })
+    })
+    const { result } = renderHook(() => useQueueCompletedSearch('anything'))
+
+    await act(async () => { await result.current.handleRestoreCompletedSeries(42) })
+
+    expect(mocks.showToast).toHaveBeenCalledWith(
+      'Failed to restore unread: Unable to load every read issue for this series.',
+      'error',
+    )
     expect(mocks.bulkMarkUnread).not.toHaveBeenCalled()
   })
 
