@@ -15,6 +15,15 @@ import type {
   ThreadQueryParams,
 } from '../types'
 
+/** Named query contract for completed/excluded collection list bindings. */
+interface CollectionListQueryParams {
+  collection: 'completed' | 'excluded'
+  search?: string
+  sort?: ThreadQueryParams['sort']
+  page_size?: number
+  page_token?: string
+}
+
 /**
  * Build the thread service bound to an HTTP client.
  *
@@ -34,7 +43,7 @@ export function createThreadsApi(client: HttpClient) {
       return response
     },
     listCompleted: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams = { collection: 'completed' } satisfies ThreadQueryParams;
+      const queryParams: CollectionListQueryParams = { collection: 'completed' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
@@ -46,7 +55,7 @@ export function createThreadsApi(client: HttpClient) {
       return response
     },
     listExcluded: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams = { collection: 'excluded' } satisfies ThreadQueryParams;
+      const queryParams: CollectionListQueryParams = { collection: 'excluded' };
       if (search) queryParams.search = search;
       if (sort) queryParams.sort = sort;
       if (pageSize) queryParams.page_size = pageSize;
