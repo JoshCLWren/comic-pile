@@ -240,18 +240,9 @@ fn app() -> Router {
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5979: retired v1 thread dependency, issue-dependency and connected
         // reads are pinned to the same Rust JSON 404 on the Vercel ingress.
-        .route(
-            "/api/v1/threads/{thread_id}/dependencies",
-            get(native_not_found),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/issue-dependencies",
-            get(native_not_found),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/connected",
-            get(native_not_found),
-        )
+        .route("/api/v1/threads/{thread_id}/dependencies", get(native_not_found))
+        .route("/api/v1/threads/{thread_id}/issue-dependencies", get(native_not_found))
+        .route("/api/v1/threads/{thread_id}/connected", get(native_not_found))
         .route("/api/v1/threads:getBlockingInfo", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
         // POST /api/v1/threads/{thread_id} action dispatcher, so pin the

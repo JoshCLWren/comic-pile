@@ -740,16 +740,8 @@ mod tests {
             ("POST", "/api/v1/reading-order-groups/7/issue-ranges"),
             ("DELETE", "/api/v1/reading-order-groups/7/members/10"),
         ] {
-            let response = router(Arc::clone(&state))
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(uri)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
+            let request = Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+            let response = router(Arc::clone(&state)).oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {uri}");
             let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
             assert_eq!(
