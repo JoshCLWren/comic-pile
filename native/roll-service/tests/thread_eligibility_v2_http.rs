@@ -311,14 +311,19 @@ async fn v2_explain_eligibility_preserves_order_handles_ownership_and_cycles() {
     assert!(!threads.contains_key(&foreign.to_string()));
     assert!(!threads.contains_key("999999"));
     assert_eq!(threads.len(), 2, "{text}");
-    let keys: Vec<String> = threads.keys().cloned().collect();
-    assert_eq!(keys, vec![b.to_string(), a.to_string()], "{text}");
+    // `serde_json::Value` sorts object keys, so assert the serialized order on
+    // the wire instead: request order is `[b, a, b, ...]`.
+    let b_key = format!("\"{b}\":");
+    let a_key = format!("\"{a}\":");
+    let b_at = text.find(&b_key).expect("first requested thread present");
+    let a_at = text.find(&a_key).expect("second requested thread present");
+    assert!(b_at < a_at, "request order not preserved: {text}");
     assert_eq!(body["threads"][a.to_string()]["is_blocked"], true, "{text}");
     assert_eq!(
         body["threads"][a.to_string()]["blocking_reasons"],
         json!([
-            "Reading constraint cycle: waiting on Series A #1",
-            "Reading constraint cycle: waiting on Series A #2"
+            "Reading constraint cycle: waiting on Alpha #1",
+            "Reading constraint cycle: waiting on Alpha #2"
         ]),
         "{text}"
     );
