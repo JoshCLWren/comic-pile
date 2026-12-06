@@ -13,7 +13,6 @@
  * view and its coverage stay intact.
  */
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { cast } from '../utils/cast'

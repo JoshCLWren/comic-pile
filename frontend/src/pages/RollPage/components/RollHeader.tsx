@@ -2,7 +2,7 @@ import OverflowMenu from '../../../components/OverflowMenu'
 import Tooltip from '../../../components/Tooltip'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { DICE_LADDER } from '../../../components/diceLadder'
-import type { RollBootstrapResponse, RollBootstrapThread, SessionModeState } from '../../../types/rollBootstrap'
+import type { RollBootstrapThread } from '../../../types/rollBootstrap'
 import {
   ROLL_WORKSPACE_GUTTER,
   ROLL_WORKSPACE_MAX_WIDTH,
@@ -11,7 +11,6 @@ import {
 import type { DieStateResponse } from '../../../generated/nativeV2Client'
 
 interface RollHeaderProps {
-  bootstrap: RollBootstrapResponse
   currentDie: number
   dieSize: number
   snoozedThreads: RollBootstrapThread[]
@@ -53,7 +52,6 @@ interface RollHeaderProps {
  * expressed in CSS so a resize never needs a re-render to stay correct.
  */
 export function RollHeader({
-  bootstrap,
   currentDie,
   dieSize,
   snoozedThreads,
