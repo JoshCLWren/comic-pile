@@ -129,17 +129,16 @@ it('does not subscribe while disabled', async () => {
 })
 
 it('announces committed reader progress on the shared data channel', () => {
-  const observed: string[] = []
+  const observed: unknown[] = []
   const observer = new BroadcastChannel('comic-pile-data')
   observer.addEventListener('message', (event: MessageEvent<unknown>) => {
-    const data = event.data
-    if (data && typeof data === 'object' && 'type' in data) {
-      observed.push(String((data as { type: unknown }).type))
-    }
+    observed.push(event.data)
   })
 
   notifyReaderProgressChanged()
   observer.close()
 
-  expect(observed).toEqual(['reader-progress-changed'])
+  expect(observed).toEqual([
+    expect.objectContaining({ type: 'reader-progress-changed' }),
+  ])
 })
