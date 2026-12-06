@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueList } from '../pages/QueuePage/QueueList'
-import type { QueueBrowseFilter, ThreadListItem } from '../types'
+import type { ThreadListItem } from '../types'
 
 const responsive = { isMobile: false, isTablet: false, isDesktop: false }
 let wide = false
@@ -22,6 +22,8 @@ vi.mock('../pages/QueuePage/VirtualizedThreadList', () => ({
 }))
 
 function makeThread(id: number): ThreadListItem {
+  // SAFETY: the presentation states under test read only the identity fields;
+  // every other ThreadListItem field is irrelevant to these renders.
   return { id, title: `Series ${id}` } as ThreadListItem
 }
 
@@ -98,7 +100,7 @@ describe('QueueList search states', () => {
     renderList({
       isSearching: true,
       filteredThreads: [],
-      browseFilter: 'unmapped' as QueueBrowseFilter,
+      browseFilter: 'unmapped',
       onClearBrowseFilter,
       completedMatches: [{ id: 10, title: 'Done Saga', status: 'completed' }],
     })
@@ -113,7 +115,7 @@ describe('QueueList search states', () => {
     renderList({
       isSearching: true,
       filteredThreads: [],
-      browseFilter: 'missing_cover' as QueueBrowseFilter,
+      browseFilter: 'missing_cover',
       excludedMatches: [{ id: 11, title: 'Removed Saga', status: 'excluded' }],
       onOpenExcludedSeries: vi.fn(),
     })
@@ -134,7 +136,7 @@ describe('QueueList search states', () => {
     renderList({
       isSearching: true,
       filteredThreads: [],
-      browseFilter: 'missing_cover' as QueueBrowseFilter,
+      browseFilter: 'missing_cover',
     })
 
     expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
