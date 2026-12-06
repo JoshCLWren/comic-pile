@@ -429,6 +429,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
         .merge_from(crate::bug_reports_create::bug_reports_v2_openapi())
         // #5717: canonical v2 Taste Bank discovery and verdict resources.
         .merge_from(crate::taste_discoveries::v2::TasteDiscoveriesV2Api::openapi())
+        .merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi())
         .merge_from(crate::preferences::taste_signals_v2::TasteSignalsV2Api::openapi());
     // Deployed v2 contract; completed-threads v1 lives in same_path_openapi().
     openapi
