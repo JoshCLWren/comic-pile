@@ -2,6 +2,7 @@ import type {
   CBLAdoptionCommitResult,
   CBLAdoptionPreview,
 } from '../services/api-cbl-sources'
+import type { ReplacementUndoSnapshot } from '../services/api-custom-cbl'
 import { isBoolean, isNumber, isObject, isString } from './runtimeChecks'
 import type { ReadingGraphChoices } from './readingGraphOverlaps'
 import { buildCblSeriesGroups } from './cblAdoptionPlan'
@@ -145,6 +146,28 @@ export function parseCommittedOverlapDecisions(
     }
   }
   return decisions
+}
+
+/**
+ * Validate a cached replacement Undo token for one exact owned list.
+ *
+ * A malformed or cross-list value is rejected, so a different list (even one
+ * with the same display name) can never inherit another list's Undo token.
+ */
+export function parseReplacementUndoSnapshot(
+  value: unknown,
+): ReplacementUndoSnapshot | null {
+  if (!isObject(value)) return null
+  const { listId, snapshotId, expectedUpdatedAt, sourceLabel } = value
+  if (
+    !isNumber(listId) || !Number.isSafeInteger(listId) || listId <= 0
+    || !isNumber(snapshotId) || !Number.isSafeInteger(snapshotId) || snapshotId <= 0
+    || !isString(expectedUpdatedAt) || expectedUpdatedAt.length === 0
+    || !isString(sourceLabel)
+  ) {
+    return null
+  }
+  return { listId, snapshotId, expectedUpdatedAt, sourceLabel }
 }
 
 /**

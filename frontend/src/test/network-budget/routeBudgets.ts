@@ -5,9 +5,9 @@
  * `METHOD /api/path?sorted-query xCOUNT`. Rows are sorted by identity.
  *
  * These are exact counts, measured at the axios transport boundary on a cold
- * mount. They cover the shared auth bootstrap, the authenticated app shell
- * (Navigation identity-inbox badge), and each page's own reads. Night Shift
- * removed the appearance-preference read that used to run on every shell mount.
+ * mount. They cover the shared auth bootstrap and each page's own reads. Night
+ * Shift removed the appearance-preference read, and #6205 retired the
+ * authenticated shell's identity-inbox badge probe.
  */
 
 /**
@@ -29,7 +29,6 @@ export const GUEST_AUTH_PROBE = budget(
 /** App-shell reads every authenticated layout mounts. */
 export const AUTHENTICATED_SHELL = budget(
   'GET /api/v2/auth/me x1',
-  'GET /api/v2/identity-inbox?limit=1&offset=0 x1',
 )
 
 /**

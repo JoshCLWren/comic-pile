@@ -23,7 +23,6 @@ export const ROUTER_PATH = path.join('native', 'roll-service', 'src', 'lib.rs');
 /** Handler-module prefixes grouped by the API families named in #6039. */
 const FAMILY_PREFIXES = [
   ['auth', 'auth-and-credentials', 'auth-checkout'],
-  ['identity_inbox', 'auth-and-credentials', 'auth-checkout'],
   ['issue_', 'issues-and-ratings', 'transactional-mutation'],
   ['issue_handler', 'issues-and-ratings', 'transactional-mutation'],
   ['roll_', 'roll-and-reading-list-engine', 'roll-transaction'],

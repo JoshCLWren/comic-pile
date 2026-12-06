@@ -169,6 +169,19 @@
     },
     {
       "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/connections",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/connections$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5977,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/threads:checkDuplicates",
       "dest": "/api/native_api.rs",
@@ -316,6 +329,32 @@
       "status": "target",
       "owning_issue": 5709,
       "exclude_from_inventory": true
+    },
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/threads/{thread_id}/eligibility",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads/[^/]+/eligibility$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5976,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
+    },
+    {
+      "bucket": "operations",
+      "method": "POST",
+      "path": "/api/v2/threads:explainEligibility",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/threads:explainEligibility$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 5976,
+      "consumers": [
+        "frontend/src/services/api-dependencies.ts"
+      ]
     }
   ]
 }
