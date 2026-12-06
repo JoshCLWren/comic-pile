@@ -493,6 +493,12 @@ export const queryKeys = {
      */
     discoveries: () => ['creators', 'discoveries'] as const,
     /**
+     * Bounded reader-owned ambient cover scenes (#6267). Nested under the
+     * `creators` prefix so canonical credit changes invalidate it with the
+     * rest of the creator analytics family.
+     */
+    ambientShowcase: () => ['creators', 'ambient-showcase'] as const,
+    /**
      * Canonical creator metric drilldown key (issue #3176).
      * Supports different metric types with optional parameters for role, rating value, series, and pagination.
      */
