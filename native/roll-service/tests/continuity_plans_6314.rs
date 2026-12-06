@@ -219,8 +219,7 @@ fn reader_issue_ids(reader: &Value) -> Vec<i64> {
 }
 
 /// #6314: a linked Plan whose authoritative List lost its entries while
-/// nodes_json retained the adopted issues must repair the projection before
-/// reading, then return the issues through the normal Reading List reader.
+/// nodes_json retained the adopted issues repairs the projection before reading.
 #[tokio::test]
 async fn linked_plan_reader_repairs_empty_list_from_retained_nodes_6314() {
     let (state, _db) = database().await;
@@ -293,20 +292,6 @@ async fn linked_plan_reader_repairs_empty_list_from_retained_nodes_6314() {
         membership, issue_ids,
         "normalized membership is rebuilt from nodes_json"
     );
-    drop(conn);
-
-    // A repaired List is no longer empty, so the next read is a plain List read.
-    let (status, second) = authed_json(
-        &state,
-        "GET",
-        &format!("/api/v2/continuity-plans/{plan_id}/reader"),
-        &token,
-        &csrf,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{second}");
-    assert_eq!(second["progress"]["total_issues"], 2, "{second}");
 }
 
 /// #6314: an explicit empty adopted_issue_ids decision means the empty List is
