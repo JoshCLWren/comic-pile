@@ -54,27 +54,36 @@ facet_refs AS (
 // Effective tags: direct Issue/Thread assignments plus tags inherited from
 // viewer-owned plans (retained snapshot or authoritative linked list). Global
 // tags and the viewer's private tags are both visible; another reader's
-// private tag never is.
+// private tag never is. UNION ALL avoids the OR-join that defeats index usage.
 const TAG_SOURCE_CTE: &str = r#"
 tag_source AS (
   SELECT DISTINCT o.id AS issue_id, ta.tag_id
   FROM owned o
-  JOIN tag_assignments ta ON
-       (ta.target_type = 'Issue' AND ta.target_id = o.id)
-    OR (ta.target_type = 'Thread' AND ta.target_id = o.thread_id)
-    OR (ta.target_type = 'ContinuityPlan' AND ta.target_id IN (
-      SELECT cp.id FROM continuity_plans cp
-      WHERE cp.user_id = $1 AND (
-        EXISTS (SELECT 1 FROM reading_plan_issues rp
-                WHERE rp.plan_id = cp.id AND rp.issue_id = o.id)
-        OR EXISTS (
-          SELECT 1 FROM reading_plan_sources s
-          JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id
-          JOIN custom_cbl_entries e ON e.list_id = l.id AND e.issue_id = o.id
-          WHERE s.plan_id = cp.id
-        )
-      )
-    ))
+  JOIN tag_assignments ta ON ta.target_type = 'Issue' AND ta.target_id = o.id
+  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
+  UNION
+  SELECT DISTINCT o.id AS issue_id, ta.tag_id
+  FROM owned o
+  JOIN tag_assignments ta ON ta.target_type = 'Thread' AND ta.target_id = o.thread_id
+  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
+  UNION
+  SELECT DISTINCT o.id AS issue_id, ta.tag_id
+  FROM owned o
+  JOIN tag_assignments ta ON ta.target_type = 'ContinuityPlan'
+  JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = $1
+  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
+  WHERE EXISTS (
+    SELECT 1 FROM reading_plan_issues rp
+    WHERE rp.plan_id = cp.id AND rp.issue_id = o.id
+  )
+  UNION
+  SELECT DISTINCT o.id AS issue_id, ta.tag_id
+  FROM owned o
+  JOIN tag_assignments ta ON ta.target_type = 'ContinuityPlan'
+  JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = $1
+  JOIN reading_plan_sources s ON s.plan_id = cp.id
+  JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id
+  JOIN custom_cbl_entries e ON e.list_id = l.id AND e.issue_id = o.id
   JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
 ),
 "#;
@@ -163,13 +172,13 @@ page AS (
   WHERE ($2::text IS NULL
            OR o.thread_title ILIKE $2 ESCAPE '\'
            OR i.issue_number ILIKE $2 ESCAPE '\')
-    AND ($3::text <> 'queue' OR (o.thread_status = 'active' AND i.status = 'unread'
-                                AND o.queue_position >= 1))
-    AND o.id > $7::bigint
-    AND (NOT EXISTS (SELECT 1 FROM requested_facets)
-         OR EXISTS (SELECT 1 FROM facet_match fm WHERE fm.issue_id = o.id))
-    AND (NOT EXISTS (SELECT 1 FROM requested_tags)
-         OR EXISTS (SELECT 1 FROM tag_match tm WHERE tm.issue_id = o.id))
+      AND ($3::text <> 'queue' OR (o.thread_status = 'active' AND i.status = 'unread'
+                                  AND o.queue_position >= 1))
+      AND o.id > $7::bigint
+      AND (NOT EXISTS (SELECT 1 FROM requested_facets)
+           OR EXISTS (SELECT 1 FROM facet_match fm WHERE fm.issue_id = o.id))
+      AND (NOT EXISTS (SELECT 1 FROM requested_tags)
+           OR EXISTS (SELECT 1 FROM tag_match tm WHERE tm.issue_id = o.id))
   ORDER BY o.id
   LIMIT $8::bigint
 )
