@@ -109,3 +109,60 @@ export function findAuthoredOrderConflicts(
   }
   return conflicts
 }
+
+/**
+ * Choose one numbering scale for a whole series run so a correction never
+ * compares a provider number against a different scale on a sibling entry.
+ */
+function numberingScale(
+  entries: readonly AuthoredOrderEntry[],
+): (entry: AuthoredOrderEntry) => string | null {
+  if (entries.every((entry) => numericLabel(entry.provider_issue_number) !== null)) {
+    return (entry) => numericLabel(entry.provider_issue_number)
+  }
+  if (entries.every((entry) => numericLabel(entry.issue_number_alias) !== null)) {
+    return (entry) => numericLabel(entry.issue_number_alias)
+  }
+  return (entry) => numericLabel(entry.issue_number)
+}
+
+/**
+ * Compute the smallest local correction for the reported numbering conflicts.
+ *
+ * Only entries whose numbering is comparable move; non-numeric entries such as
+ * `Annual` keep their exact position. Other series never move. The returned
+ * array is a proposal for explicit review — this helper never saves, and it
+ * returns `null` when the authored order already agrees with numbering.
+ */
+export function proposeAuthoredOrderCorrection<T extends AuthoredOrderEntry>(
+  entries: readonly T[],
+): T[] | null {
+  if (findAuthoredOrderConflicts(entries).length === 0) return null
+  const indicesByThread = new Map<number, number[]>()
+  entries.forEach((entry, index) => {
+    const indices = indicesByThread.get(entry.thread_id)
+    if (indices) indices.push(index)
+    else indicesByThread.set(entry.thread_id, [index])
+  })
+  const next = [...entries]
+  let changed = false
+  for (const indices of indicesByThread.values()) {
+    if (indices.length < 2) continue
+    const scale = numberingScale(indices.map((index) => entries[index]))
+    const slots = indices.flatMap((index) => {
+      const entry = entries[index]
+      const label = scale(entry)
+      return label === null ? [] : [{ index, entry, label }]
+    })
+    if (slots.length < 2) continue
+    const sorted = [...slots].sort(
+      (left, right) => compareIssueNumbers(left.label, right.label) ?? 0,
+    )
+    sorted.forEach((item, slotIndex) => {
+      const targetIndex = slots[slotIndex].index
+      if (next[targetIndex] !== item.entry) changed = true
+      next[targetIndex] = item.entry
+    })
+  }
+  return changed ? next : null
+}
