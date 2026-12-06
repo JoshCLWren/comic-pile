@@ -201,6 +201,7 @@ describe('useBulkReadOperations', () => {
     window.localStorage.setItem(`${BULK_READ_OPERATION_KEY_PREFIX}42`, '12')
     const api = fakeApi()
     api.undoReadOperation.mockRejectedValueOnce(new Error('network'))
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
     const { result } = renderHook(() => useBulkReadOperations(api))
     await waitFor(() => expect(result.current.operations).toHaveLength(1))
 
@@ -209,6 +210,9 @@ describe('useBulkReadOperations', () => {
     expect(result.current.message).toMatch(/failed to undo/i)
     expect(window.localStorage.getItem(`${BULK_READ_OPERATION_KEY_PREFIX}42`)).toBe('12')
     expect(result.current.operations).toHaveLength(1)
+    // A failed undo committed nothing, so no cache entry is invalidated.
+    expect(invalidateSpy).not.toHaveBeenCalled()
+    invalidateSpy.mockRestore()
   })
 
   it('removes a two-part receipt whose operation id is out of range', async () => {
