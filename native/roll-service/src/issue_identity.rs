@@ -3430,6 +3430,8 @@ struct AdoptionIdentityIndex {
     confirmed_cvids_by_issue: std::collections::HashMap<i32, std::collections::HashSet<String>>,
     /// Thread id -> confirmed ComicVine series external ids (series guard).
     confirmed_series_by_thread: std::collections::HashMap<i32, std::collections::HashSet<String>>,
+    /// ComicVine series external id -> threads confirmed to that series.
+    confirmed_threads_by_series: std::collections::HashMap<String, Vec<i32>>,
 }
 
 async fn load_adoption_identity_index<E: DbExec>(
@@ -3522,6 +3524,11 @@ async fn load_adoption_identity_index<E: DbExec>(
                 .entry(row.get(0))
                 .or_default()
                 .insert(row.get(1));
+            index
+                .confirmed_threads_by_series
+                .entry(row.get(1))
+                .or_default()
+                .push(row.get(0));
         }
     }
     Ok(index)
@@ -3560,7 +3567,7 @@ fn title_number_fallback_batched(
     Option<String>,
     Option<String>,
 ) {
-    let want_series = normalize_title_number(series_name);
+    let want_series = normalize_series_title(series_name);
     let want_issue = normalize_title_number(issue_number);
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
@@ -3636,6 +3643,69 @@ fn title_number_fallback_batched(
         None,
         None,
     )
+}
+
+/// Resolve an entry through its ComicVine series identity when the exact issue
+/// identity is unknown: the reader already owns this issue number in a thread
+/// confirmed to the same volume. Title spelling (year suffix, prefix) is
+/// irrelevant here, unlike the title/number fallback.
+fn series_identity_fallback_batched(
+    comicvine_issue_id: Option<&str>,
+    series_external_id: Option<&str>,
+    issue_number: &str,
+    fallback_index: &OwnedIssueFallbackIndex,
+    identity_index: &AdoptionIdentityIndex,
+) -> Option<(
+    Option<i32>,
+    Option<i32>,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+)> {
+    let series_id = series_external_id.map(str::trim).filter(|s| !s.is_empty())?;
+    let want_issue = normalize_title_number(issue_number);
+    if want_issue.is_empty() {
+        return None;
+    }
+    let thread_ids = identity_index.confirmed_threads_by_series.get(series_id)?;
+    let want_cvid = comicvine_issue_id.map(str::trim).filter(|s| !s.is_empty());
+    let mut matches: Vec<&OwnedIssueFallbackRow> = fallback_index
+        .rows
+        .iter()
+        .filter(|row| thread_ids.contains(&row.thread_id) && row.issue_norm == want_issue)
+        // A different confirmed ComicVine issue at the same number is a
+        // variant, not this entry; leave it source-only rather than claim it.
+        .filter(|row| {
+            identity_index
+                .confirmed_cvids_by_issue
+                .get(&row.id)
+                .map(|ids| ids.is_empty() || want_cvid.is_some_and(|cvid| ids.contains(cvid)))
+                .unwrap_or(true)
+        })
+        .collect();
+    if matches.is_empty() {
+        return None;
+    }
+    if matches.len() > 1 {
+        return Some((
+            None,
+            None,
+            "ambiguous_series_identity_multiple_matches".to_string(),
+            false,
+            None,
+            None,
+        ));
+    }
+    let row = matches.remove(0);
+    Some((
+        Some(row.id),
+        Some(row.id),
+        "resolved_via_comicvine_series_identity".to_string(),
+        false,
+        row.status.clone(),
+        row.read_at.clone(),
+    ))
 }
 
 /// Pure canonical resolution against the preloaded indexes. Mirrors the old
@@ -3810,7 +3880,7 @@ async fn reconcile_entries_impl<E: DbExec>(
         }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_title_number(&series_name);
+        let want_series = normalize_series_title(&series_name);
         let want_issue = normalize_title_number(&issue_number);
         let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
             || want_issue.is_empty()
@@ -4035,7 +4105,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             status: row.get(1),
             read_at: row.get(2),
             thread_id: row.get(3),
-            series_norm: normalize_title_number(&ttitle),
+            series_norm: normalize_series_title(&ttitle),
             issue_norm: normalize_title_number(&inum),
         });
     }
