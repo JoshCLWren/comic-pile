@@ -338,27 +338,33 @@ async fn canonical_eligibility_inputs(
     option_inputs::load_option_inputs_contained(state, user).await
 }
 
-/// Default stale horizon shared by the retained v1 read and the v2
+/// Stale-horizon bounds shared by the retained v1 read and the v2
 /// `collection=stale` filtered read.
-pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
-/// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
-pub(crate) const MAX_STALE_DAYS: i64 = 3650;
+pub(crate) mod stale_horizon {
+    use super::ApiError;
 
-/// Validate and narrow a stale horizon for both stale read surfaces.
-///
-/// Bounding before the `int4` conversion keeps a hostile `days` value from
-/// wrapping into a zero or negative interval. The v1 read and the v2
-/// `collection=stale` collection must agree on this contract.
-pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
-    if !(1..=MAX_STALE_DAYS).contains(&days) {
-        return Err(ApiError::Unprocessable(format!(
-            "days must be between 1 and {MAX_STALE_DAYS}"
-        )));
+    /// Default stale horizon for both stale read surfaces.
+    pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
+    /// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
+    pub(crate) const MAX_STALE_DAYS: i64 = 3650;
+
+    /// Validate and narrow a stale horizon for both stale read surfaces.
+    ///
+    /// Bounding before the `int4` conversion keeps a hostile `days` value from
+    /// wrapping into a zero or negative interval. The v1 read and the v2
+    /// `collection=stale` collection must agree on this contract.
+    pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
+        if !(1..=MAX_STALE_DAYS).contains(&days) {
+            return Err(ApiError::Unprocessable(format!(
+                "days must be between 1 and {MAX_STALE_DAYS}"
+            )));
+        }
+        i32::try_from(days).map_err(|_| {
+            ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
+        })
     }
-    i32::try_from(days).map_err(|_| {
-        ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
-    })
 }
+pub(crate) use stale_horizon::*;
 
 /// Threads the canonical evaluator does not hold behind an authentic blocker.
 ///
