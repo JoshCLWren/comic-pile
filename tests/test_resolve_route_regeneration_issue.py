@@ -58,11 +58,30 @@ def test_open_issue_from_landing_pr_body_is_selected() -> None:
     assert resolver.resolve(REPO, gh) == 5898
 
 
+def test_existing_open_issue_from_commit_message_is_selected() -> None:
+    """An existing open issue referenced by a commit is chosen."""
+    gh = fake_gh(
+        [commit("a1", "fix(routes): refresh artifacts Refs #5967")],
+        issues={5967: {"state": "open"}},
+    )
+    assert resolver.resolve(REPO, gh) == 5967
+
+
 def test_deleted_issue_is_skipped_for_next_valid_reference() -> None:
     """A deleted issue is skipped for the next valid one."""
     # #4931 is deleted (None, as GitHub HTTP 410); the older commit names #5898.
     gh = fake_gh(
         [commit("a1", "Refs #4931"), commit("b2", "Refs #5898")],
+        issues={5898: {"state": "open"}},
+    )
+    assert resolver.resolve(REPO, gh) == 5898
+
+
+def test_missing_issue_is_skipped_for_next_valid_reference() -> None:
+    """A missing issue is skipped for the next valid one."""
+    # #77 is missing (None, as GitHub HTTP 404); the older commit names #5898.
+    gh = fake_gh(
+        [commit("a1", "Refs #77"), commit("b2", "Refs #5898")],
         issues={5898: {"state": "open"}},
     )
     assert resolver.resolve(REPO, gh) == 5898
