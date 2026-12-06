@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   exportXml: vi.fn(),
   replacementPreview: vi.fn(),
   replacementCommit: vi.fn(),
+  replacementUndo: vi.fn(),
 }))
 vi.mock('../services/api-custom-cbl', async () => {
   const actual = await vi.importActual<typeof import('../services/api-custom-cbl')>(
@@ -40,8 +42,8 @@ vi.mock('../services/api-cbl-sources', async () => {
     cblSourcesApi: cblMocks,
   }
 })
-function renderBuilder(onApplied = vi.fn()) {
-  const client = new QueryClient({
+function makeQueryClient() {
+  return new QueryClient({
     defaultOptions: {
       queries: {
         // Mirror the production client so background refetches never race the
@@ -54,11 +56,17 @@ function renderBuilder(onApplied = vi.fn()) {
       mutations: { retry: false },
     },
   })
-  render(
+}
+function renderElement(client: QueryClient, element: ReactElement) {
+  return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><CustomCBLBuilder planId={18} onApplied={onApplied} /></MemoryRouter>
+      <MemoryRouter>{element}</MemoryRouter>
     </QueryClientProvider>,
   )
+}
+function renderBuilder(onApplied = vi.fn()) {
+  const client = makeQueryClient()
+  renderElement(client, <CustomCBLBuilder planId={18} onApplied={onApplied} />)
   return { client, onApplied }
 }
 import {
@@ -69,7 +77,10 @@ import {
   waitingChange,
   waitingConfirmationError,
 } from './fixtures/customCblReplacementSources'
-async function openReplacementReview(repeatSourceEntry = false) {
+async function openReplacementReview(
+  repeatSourceEntry = false,
+  renderFn: () => unknown = renderBuilder,
+) {
   cblMocks.discover.mockResolvedValue([globalSource])
   const rows = existingList.entries.map((entry) => ({
     cbl_position: entry.position,
@@ -85,7 +96,7 @@ async function openReplacementReview(repeatSourceEntry = false) {
   }))
   if (repeatSourceEntry) rows.push({ ...rows[0]! })
   cblMocks.preview.mockResolvedValue(previewResponse(rows))
-  renderBuilder()
+  renderFn()
   fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
   fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
   await screen.findByText('Starman #55')
