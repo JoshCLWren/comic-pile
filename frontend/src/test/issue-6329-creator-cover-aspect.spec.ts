@@ -264,6 +264,23 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1)
 }
 
+/**
+ * The strip stays inside the viewport and its frames never overlap, so a
+ * stretched or wrapped layout cannot pass as "contained".
+ */
+function expectContainedStrip(covers: CoverGeometry[], viewportWidth: number): void {
+  covers.forEach((cover, index) => {
+    expect(cover.frame.left).toBeGreaterThanOrEqual(-1)
+    expect(cover.frame.left + cover.frame.width).toBeLessThanOrEqual(viewportWidth + 1)
+    if (index > 0) {
+      const previous = covers[index - 1]
+      expect(cover.frame.left).toBeGreaterThanOrEqual(
+        previous.frame.left + previous.frame.width - 0.5,
+      )
+    }
+  })
+}
+
 test.describe('Issue #6329: creator summary covers preserve artwork proportions', () => {
   test('desktop summary strip keeps 2:3 frames with mixed artwork ratios and long text', async ({
     page,
@@ -274,6 +291,7 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
     const covers = await measureCovers(page, 'creator-cover-strip-cover')
     expect(covers).toHaveLength(3)
     for (const cover of covers) expectProportionalCover(cover)
+    expectContainedStrip(covers, DESKTOP_VIEWPORT.width)
     const heights = covers.map((cover) => cover.frame.height)
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(0.5)
 
@@ -293,20 +311,20 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
 
     routes.setLongSummary(false)
     await openCreator(page, DESKTOP_VIEWPORT)
-    const shortHeights = (await measureCovers(page, 'creator-cover-strip-cover')).map(
-      (cover) => cover.frame.height,
-    )
+    const shortCovers = await measureCovers(page, 'creator-cover-strip-cover')
+    expectContainedStrip(shortCovers, DESKTOP_VIEWPORT.width)
+    const shortHeights = shortCovers.map((cover) => cover.frame.height)
 
     routes.setLongSummary(true)
     await openCreator(page, DESKTOP_VIEWPORT)
-    const longHeights = (await measureCovers(page, 'creator-cover-strip-cover')).map(
-      (cover) => cover.frame.height,
-    )
+    const longCovers = await measureCovers(page, 'creator-cover-strip-cover')
+    expectContainedStrip(longCovers, DESKTOP_VIEWPORT.width)
+    const longHeights = longCovers.map((cover) => cover.frame.height)
 
     await openCreator(page, TABLET_VIEWPORT)
-    const tabletHeights = (await measureCovers(page, 'creator-cover-strip-cover')).map(
-      (cover) => cover.frame.height,
-    )
+    const tabletCovers = await measureCovers(page, 'creator-cover-strip-cover')
+    expectContainedStrip(tabletCovers, TABLET_VIEWPORT.width)
+    const tabletHeights = tabletCovers.map((cover) => cover.frame.height)
     await expectNoHorizontalOverflow(page)
 
     for (const heights of [longHeights, tabletHeights]) {
@@ -326,11 +344,8 @@ test.describe('Issue #6329: creator summary covers preserve artwork proportions'
     const viewportWidth = await page.evaluate(() => window.innerWidth)
     const covers = await measureCovers(page, 'creator-cover-strip-cover')
     expect(covers).toHaveLength(3)
-    for (const cover of covers) {
-      expectProportionalCover(cover)
-      expect(cover.frame.left).toBeGreaterThanOrEqual(-1)
-      expect(cover.frame.left + cover.frame.width).toBeLessThanOrEqual(viewportWidth + 1)
-    }
+    for (const cover of covers) expectProportionalCover(cover)
+    expectContainedStrip(covers, viewportWidth)
     await expectNoHorizontalOverflow(page)
   })
 })
