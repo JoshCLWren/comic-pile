@@ -236,8 +236,8 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[^/]+/connected$",
       "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832,
+      "status": "retired-404-tombstone",
+      "owning_issue": 5979,
       "exclude_from_inventory": true
     },
     {
@@ -267,12 +267,9 @@
       "path": "/api/v1/threads:getBlockingInfo",
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads:getBlockingInfo$",
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts"
-      ],
       "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832,
+      "status": "retired-404-tombstone",
+      "owning_issue": 5979,
       "exclude_from_inventory": true
     },
     {
@@ -326,8 +323,8 @@
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[^/]+:getBlockingInfo$",
       "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5709,
+      "status": "retired-404-tombstone",
+      "owning_issue": 5979,
       "exclude_from_inventory": true
     },
     {
