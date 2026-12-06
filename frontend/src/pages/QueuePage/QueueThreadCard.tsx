@@ -14,7 +14,6 @@ import QueueThreadActions from './QueueThreadActions'
 import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
 import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
 import QueueNextIssueCard from './QueueNextIssueCard'
-import QueueMaintenanceIssues from './QueueMaintenanceIssues'
 import { ComicIssueCover } from '../../components/ComicIssueCard'
 
 interface QueueThreadCardProps {
@@ -160,9 +159,6 @@ export default function QueueThreadCard({
 
   const [repairOpen, setRepairOpen] = useState(false)
   const [issueCardOpen, setIssueCardOpen] = useState(false)
-  const [maintenanceOpen, setMaintenanceOpen] = useState(false)
-  const maintenance = thread.maintenance
-  const hasMaintenanceMatches = (maintenance?.affected_issue_count ?? 0) > 0
 
   const handleRepairMapped = () => {
     setRepairOpen(false)
@@ -174,7 +170,6 @@ export default function QueueThreadCard({
     <>
     <div
       data-testid="queue-thread-item"
-      data-scroll-anchor={`thread-${thread.id}`}
       className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] hover:border-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset"
       role="link"
       tabIndex={0}
@@ -299,22 +294,6 @@ export default function QueueThreadCard({
                 onMapSeries={() => setRepairOpen(true)}
               />
             )}
-            {hasMaintenanceMatches && maintenance && (
-              <button
-                type="button"
-                aria-expanded={maintenanceOpen}
-                aria-controls={`queue-maintenance-${thread.id}`}
-                onClick={() => setMaintenanceOpen((open) => !open)}
-                className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
-                data-testid="queue-maintenance-toggle"
-              >
-                {maintenanceOpen
-                  ? 'Hide matching comics'
-                  : maintenance.affected_issue_count === 1
-                    ? 'Show 1 matching comic'
-                    : `Show ${maintenance.affected_issue_count} matching comics`}
-              </button>
-            )}
             {thread.issues_remaining !== null && (
               <span className="text-sm font-medium text-[var(--theme-text-muted)]">
                 {isMigrated && !isBlocked && thread.next_unread_issue_number
@@ -415,18 +394,6 @@ export default function QueueThreadCard({
           </div>
         </div>
     </div>
-    {maintenanceOpen && maintenance && (
-      <section
-        id={`queue-maintenance-${thread.id}`}
-        aria-label={`Matching comics in ${thread.title}`}
-        className="mx-3 mb-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
-      >
-        <QueueMaintenanceIssues
-          threadTitle={thread.title}
-          maintenance={maintenance}
-        />
-      </section>
-    )}
     {issueCardOpen && (
       <section
         id={`queue-issue-actions-${thread.id}`}

@@ -198,6 +198,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     })
     const routes = [
       ['creators', '/creators'],
+      ['identity-inbox', '/identity-inbox'],
       ['support', '/glossary'],
     ] as const
     for (const viewport of [VIEWPORTS[0], VIEWPORTS[3]]) {
