@@ -748,10 +748,7 @@ function _operationOneLiner(operation) {
   const method = _string(operation.method, 'method');
   const routePath = _string(operation.path, 'path');
   const runtime = _string(operation.runtime, 'runtime');
-  // Native Rust is the default and is stated once in the block header; only
-  // annotate the exception so the generated block fits the AGENTS.md budget.
-  const suffix = runtime === 'native-rust' ? '' : ` -> ${runtime}`;
-  return `\`${method} ${routePath}${suffix}\``;
+  return `\`${method} ${routePath} -> ${runtime}\``;
 }
 
 function _groupByOwner(enriched) {
@@ -858,7 +855,7 @@ function _renderAgentsBlock(enriched, fullSummary = null) {
   lines.push(
     '- Full-surface inventory (v2, v1, unversioned, catch-all) and per-operation callers: see `docs/api/v2-route-inventory.json` `full_surface` (authoritative).',
     '',
-    'Deployed runtime by cutover owner (`METHOD path`; native Rust unless noted):',
+    'Deployed runtime by cutover owner (`METHOD path -> runtime`):',
     '',
   );
   for (const [owner, operations] of _groupByOwner(enriched)) {
