@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import Modal from '../../../components/Modal'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
+import { useIssueCards } from '../../../hooks/useIssueCards'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
 import type { ConnectedThreadInfo } from '../../../types'
 
@@ -27,6 +28,14 @@ export function ReadingRouteExplanation({
   const labelMatch = /^(?<title>.+) #(?<number>[^#]+)$/.exec(routeIssueLabel)
   const routeTitle = labelMatch?.groups?.title ?? routeIssueLabel
   const routeNumber = labelMatch?.groups?.number ?? '?'
+  // A positive integer alone is not ownership: mount the shared card only once
+  // the owner-scoped batch confirms this exact issue id (issue #5905).
+  const routeCards = useIssueCards(canonicalIssueId != null ? [canonicalIssueId] : [], {
+    enabled: isOpen && canonicalIssueId != null,
+  })
+  const routeCard = canonicalIssueId != null
+    ? routeCards.data?.find((item) => item.issue_id === canonicalIssueId) ?? null
+    : null
 
   const sortedReadingOrders = useMemo(
     () => [...readingOrders].sort((a, b) => a.name.localeCompare(b.name)),
@@ -61,10 +70,11 @@ export function ReadingRouteExplanation({
         Roll already selected this issue. The context below describes recorded reading-order and dependency relationships without running a second verification request.
       </p>
 
-      {canonicalIssueId != null && (
+      {canonicalIssueId != null && routeCard != null && (
         <div className="mt-3">
           <CompactIssueCardTrigger
             issueId={canonicalIssueId}
+            card={routeCard}
             threadTitle={routeTitle}
             issueNumber={routeNumber}
             hideTitle

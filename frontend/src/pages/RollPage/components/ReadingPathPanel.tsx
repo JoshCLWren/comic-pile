@@ -159,6 +159,7 @@ export function ReadingPathPanel({
                         card={cardsByIssue.get(step.issueId)}
                         threadTitle={cardsByIssue.get(step.issueId)!.thread_title}
                         issueNumber={cardsByIssue.get(step.issueId)!.issue_number}
+                        actionLabel="Read directly"
                       />
                     ) : (
                       <EdgeEndpoint label={step.label} threadId={step.threadId} onOpen={onOpenThread} />
@@ -287,6 +288,7 @@ function EdgeRow({
               card={cardsByIssue.get(edge.source_issue_id)}
               threadTitle={cardsByIssue.get(edge.source_issue_id)!.thread_title}
               issueNumber={cardsByIssue.get(edge.source_issue_id)!.issue_number}
+              actionLabel="Read directly"
             />
           ) : (
             <EdgeEndpoint label={edge.source_label} threadId={edge.source_thread_id} onOpen={onOpen} />
@@ -298,6 +300,7 @@ function EdgeRow({
               card={cardsByIssue.get(edge.target_issue_id)}
               threadTitle={cardsByIssue.get(edge.target_issue_id)!.thread_title}
               issueNumber={cardsByIssue.get(edge.target_issue_id)!.issue_number}
+              actionLabel="Read directly"
             />
           ) : (
             <EdgeEndpoint label={edge.target_label} threadId={edge.target_thread_id} onOpen={onOpen} />
