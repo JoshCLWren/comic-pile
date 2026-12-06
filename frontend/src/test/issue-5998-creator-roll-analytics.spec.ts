@@ -165,7 +165,7 @@ async function installRoutes(page: Page, threadTitle: string): Promise<void> {
   await page.route('**/v2/threads/*/readingOrders', (route) =>
     route.fulfill({ json: { reading_orders: [] } }),
   )
-  await page.route('**/v1/threads/*/connected', (route) =>
+  await page.route('**/v2/threads/*/connections', (route) =>
     route.fulfill({ json: { connected_threads: [] } }),
   )
   await page.route('**/v2/threads/*/reading-order-group-memberships', (route) =>
