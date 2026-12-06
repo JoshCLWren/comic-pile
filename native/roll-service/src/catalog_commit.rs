@@ -7,12 +7,12 @@ mod issue_label;
 mod volume_identity;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
-use issue_label::{label_key, is_ambiguous_issue, is_special_issue};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
+use issue_label::{is_ambiguous_issue, is_special_issue, label_key};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -1016,7 +1016,6 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
     })
 }
 
-
 fn row_precedence_key(row: &Value) -> (u8, u8, u8, String, String) {
     let status = row
         .get("current_mapping_status")
@@ -1227,10 +1226,7 @@ fn attach_verified_roster_metadata(rows: &mut [Value], roster: &[Value]) {
             .get("issue_number")
             .and_then(Value::as_str)
             .unwrap_or("");
-        by_number
-            .entry(label_key(number))
-            .or_default()
-            .push(record);
+        by_number.entry(label_key(number)).or_default().push(record);
     }
     for row in rows {
         if row.get("thread_id").and_then(Value::as_i64).is_none() {

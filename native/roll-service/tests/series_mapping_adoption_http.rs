@@ -537,7 +537,10 @@ async fn queue_bootstrap_regular_issues_plus_half_without_provider_half() {
         .find(|row| row["issue_number"] == "1/2")
         .expect("half row present");
     assert_eq!(half_row["classification"], "unresolved", "{body}");
-    assert!(!half_row["default_selected"].as_bool().unwrap_or(false), "{body}");
+    assert!(
+        !half_row["default_selected"].as_bool().unwrap_or(false),
+        "{body}"
+    );
 
     // Approve the 99 safe exact rows (all except the half row).
     let approved: Vec<String> = rows
@@ -620,8 +623,14 @@ async fn queue_bootstrap_unique_provider_half_proposes_and_commits() {
         .find(|row| row["issue_number"] == "1/2")
         .expect("half row present");
     assert_eq!(half_row["classification"], "safe_exact_match", "{body}");
-    assert!(half_row["default_selected"].as_bool().unwrap_or(false), "{body}");
-    assert!(half_row["proposed_mapping"].as_bool().unwrap_or(false), "{body}");
+    assert!(
+        half_row["default_selected"].as_bool().unwrap_or(false),
+        "{body}"
+    );
+    assert!(
+        half_row["proposed_mapping"].as_bool().unwrap_or(false),
+        "{body}"
+    );
 
     // Approve all 100 rows.
     let approved: Vec<String> = rows
@@ -687,8 +696,14 @@ async fn queue_bootstrap_two_half_candidates_stays_reviewable() {
         .iter()
         .find(|row| row["issue_number"] == "1/2")
         .expect("half row present");
-    assert_eq!(half_row["classification"], "needs_review_ambiguous", "{body}");
-    assert!(!half_row["default_selected"].as_bool().unwrap_or(false), "{body}");
+    assert_eq!(
+        half_row["classification"], "needs_review_ambiguous",
+        "{body}"
+    );
+    assert!(
+        !half_row["default_selected"].as_bool().unwrap_or(false),
+        "{body}"
+    );
 
     // Approve only the 99 safe exact rows.
     let approved: Vec<String> = rows
@@ -735,7 +750,10 @@ async fn queue_bootstrap_two_half_candidates_stays_reviewable() {
         .await
         .unwrap()
         .get(0);
-    assert!(!half_confirmed, "ambiguous half row must not be auto-confirmed");
+    assert!(
+        !half_confirmed,
+        "ambiguous half row must not be auto-confirmed"
+    );
 
     test_support::clear_test_volume_roster(FRACTION_VOLUME);
 }
