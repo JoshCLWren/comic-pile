@@ -112,7 +112,10 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         .unwrap();
     let authority_user: i32 = row.get(0);
     let authority_list: i32 = row.get(1);
-    assert_eq!(authority_user, 9101, "without user 1 present, lowest user_id wins deterministically");
+    assert_eq!(
+        authority_user, 9101,
+        "without user 1 present, lowest user_id wins deterministically"
+    );
     assert_eq!(authority_list, 9201);
 
     // No personal state on shared definition.
@@ -128,7 +131,10 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
 
     // Legacy rows intact.
     let legacy: i64 = conn
-        .query_one("SELECT count(*) FROM public.custom_cbl_lists WHERE id IN (9200,9201)", &[])
+        .query_one(
+            "SELECT count(*) FROM public.custom_cbl_lists WHERE id IN (9200,9201)",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);

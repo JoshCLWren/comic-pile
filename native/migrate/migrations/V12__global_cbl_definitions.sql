@@ -481,6 +481,8 @@ BEGIN
 
     -- Durable unresolved references: source entries that have no external issue
     -- identity and therefore cannot be canonically resolved. Kept as evidence.
+    -- Dedupe per definition+source-entry position so equivalent legacy lists do
+    -- not multiply unresolved evidence rows.
     INSERT INTO public.global_cbl_definition_unresolved_references (
         definition_id, custom_cbl_list_id, "position",
         external_issue_identity_id, external_series_identity_id,
@@ -489,7 +491,7 @@ BEGIN
     )
     SELECT
         d.id,
-        k.list_id,
+        a.authority_list_id,
         se."position",
         se.external_issue_identity_id,
         se.external_series_identity_id,
@@ -504,17 +506,17 @@ BEGIN
             'reason', 'missing_external_issue_identity'
         ),
         now()
-    FROM tmp_cbl_list_keys k
-    JOIN public.global_cbl_definitions d ON d.definition_key = k.definition_key
-    JOIN public.cbl_source_entries se ON se.list_id = k.cbl_source_list_id
-    WHERE k.cbl_source_list_id IS NOT NULL
+    FROM tmp_cbl_key_authority a
+    JOIN public.global_cbl_definitions d ON d.definition_key = a.definition_key
+    JOIN public.cbl_source_entries se ON se.list_id = a.cbl_source_list_id
+    WHERE a.cbl_source_list_id IS NOT NULL
       AND se.external_issue_identity_id IS NULL
       AND NOT EXISTS (
           SELECT 1 FROM public.global_cbl_definition_unresolved_references ur
           WHERE ur.definition_id = d.id
-            AND ur.custom_cbl_list_id = k.list_id
             AND ur."position" = se."position"
             AND ur.series_name IS NOT DISTINCT FROM se.series_name
             AND ur.issue_number IS NOT DISTINCT FROM se.issue_number
+            AND ur.external_series_identity_id IS NOT DISTINCT FROM se.external_series_identity_id
       );
 END $$;

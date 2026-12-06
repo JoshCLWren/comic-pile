@@ -1100,7 +1100,9 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
 
     // Re-run V12 backfill SQL idempotently (migration already applied; execute SQL again).
     client
-        .batch_execute(include_str!("../migrations/V12__global_cbl_definitions.sql"))
+        .batch_execute(include_str!(
+            "../migrations/V12__global_cbl_definitions.sql"
+        ))
         .await
         .unwrap();
 
@@ -1110,7 +1112,10 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .unwrap()
         .get(0);
     // source_list:500 collapses to 1, list 202 authored, list 203 authored = 3 definitions
-    assert_eq!(def_count, 3, "equivalent source-backed defs must collapse; distinct adaptations must remain separate");
+    assert_eq!(
+        def_count, 3,
+        "equivalent source-backed defs must collapse; distinct adaptations must remain separate"
+    );
 
     // User 1 is authority for source_list:500 regardless of insertion order (user2 was inserted first).
     let row = client
@@ -1140,7 +1145,10 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4)))
         .collect();
     assert_eq!(entries.len(), 2);
-    assert_eq!(entries[0], (1, 1000, false, "[]".to_string(), "none".to_string()));
+    assert_eq!(
+        entries[0],
+        (1, 1000, false, "[]".to_string(), "none".to_string())
+    );
     assert_eq!(entries[1].0, 2);
     assert_eq!(entries[1].1, 1001);
     assert!(entries[1].2);
@@ -1155,7 +1163,10 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .await
         .unwrap()
         .get(0);
-    assert!(!has_skipped, "shared definition entries must not contain personal skipped state");
+    assert!(
+        !has_skipped,
+        "shared definition entries must not contain personal skipped state"
+    );
 
     // Distinct same-name lists stay separate.
     let same_name_defs: i64 = client
@@ -1166,11 +1177,17 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(same_name_defs, 2, "distinct same-name adaptations must remain separate");
+    assert_eq!(
+        same_name_defs, 2,
+        "distinct same-name adaptations must remain separate"
+    );
 
     // Adoptions exist for every legacy list (both collapsed lists adopted).
     let adoption_count: i64 = client
-        .query_one("SELECT count(*) FROM public.global_cbl_definition_adoptions", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_adoptions",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -1185,7 +1202,10 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(collapsed_adoptions, 2, "both legacy lists remain as personal adoptions");
+    assert_eq!(
+        collapsed_adoptions, 2,
+        "both legacy lists remain as personal adoptions"
+    );
 
     // Source link preserved.
     let source_links: i64 = client
@@ -1208,7 +1228,10 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
 
     // Snapshots for every legacy list.
     let snapshots: i64 = client
-        .query_one("SELECT count(*) FROM public.global_cbl_migration_snapshots", &[])
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_migration_snapshots",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -1223,27 +1246,83 @@ async fn v12_global_cbl_backfill_is_idempotent_and_contractual() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unresolved, 1, "unresolved issue reference must keep durable evidence");
+    assert_eq!(
+        unresolved, 1,
+        "unresolved issue reference must keep durable evidence"
+    );
 
     // Legacy rows remain intact.
-    let legacy_lists: i64 = client.query_one("SELECT count(*) FROM public.custom_cbl_lists", &[]).await.unwrap().get(0);
-    let legacy_entries: i64 = client.query_one("SELECT count(*) FROM public.custom_cbl_entries", &[]).await.unwrap().get(0);
-    let legacy_links: i64 = client.query_one("SELECT count(*) FROM public.custom_cbl_source_links", &[]).await.unwrap().get(0);
+    let legacy_lists: i64 = client
+        .query_one("SELECT count(*) FROM public.custom_cbl_lists", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let legacy_entries: i64 = client
+        .query_one("SELECT count(*) FROM public.custom_cbl_entries", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let legacy_links: i64 = client
+        .query_one("SELECT count(*) FROM public.custom_cbl_source_links", &[])
+        .await
+        .unwrap()
+        .get(0);
     assert_eq!(legacy_lists, 4);
     assert_eq!(legacy_entries, 5);
     assert_eq!(legacy_links, 2);
 
     // Rerun backfill again - no duplicates.
     client
-        .batch_execute(include_str!("../migrations/V12__global_cbl_definitions.sql"))
+        .batch_execute(include_str!(
+            "../migrations/V12__global_cbl_definitions.sql"
+        ))
         .await
         .unwrap();
-    let def_count2: i64 = client.query_one("SELECT count(*) FROM public.global_cbl_definitions", &[]).await.unwrap().get(0);
-    let entry_count2: i64 = client.query_one("SELECT count(*) FROM public.global_cbl_definition_entries", &[]).await.unwrap().get(0);
-    let link_count2: i64 = client.query_one("SELECT count(*) FROM public.global_cbl_definition_source_links", &[]).await.unwrap().get(0);
-    let adoption_count2: i64 = client.query_one("SELECT count(*) FROM public.global_cbl_definition_adoptions", &[]).await.unwrap().get(0);
-    let snapshot_count2: i64 = client.query_one("SELECT count(*) FROM public.global_cbl_migration_snapshots", &[]).await.unwrap().get(0);
-    let unresolved2: i64 = client.query_one("SELECT count(*) FROM public.global_cbl_definition_unresolved_references", &[]).await.unwrap().get(0);
+    let def_count2: i64 = client
+        .query_one("SELECT count(*) FROM public.global_cbl_definitions", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let entry_count2: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_entries",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let link_count2: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_source_links",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let adoption_count2: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_adoptions",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let snapshot_count2: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_migration_snapshots",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let unresolved2: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.global_cbl_definition_unresolved_references",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
     assert_eq!(def_count2, def_count);
     assert_eq!(adoption_count2, adoption_count);
     assert_eq!(snapshot_count2, snapshots);
