@@ -531,7 +531,17 @@ async fn bound_request(
     let method = request.method().clone();
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
-    let timeout = request_timeout_for(request.uri().path(), state.request_timeout);
+    let mut timeout = request_timeout_for(request.uri().path(), state.request_timeout);
+    // Related comic discovery is materially more expensive than the ordinary
+    // intelligence read. The frontend allows 60 s (COMICVINE_RELATED_TIMEOUT_MS)
+    // so the server must too, otherwise a genuine slow query becomes a 503
+    // before the client can receive the response (#6194, #6332).
+    if request.uri().path().starts_with("/api/v2/issues/")
+        && request.uri().path().ends_with("/comicvine")
+        && request.uri().query().is_some_and(|q| q.contains("include_related=true"))
+    {
+        timeout = Duration::from_secs(60);
+    }
     // One deadline for the whole request. Database phases read it through
     // `request_deadline()` and cap their own waits to the time actually left,
     // so recovery retries cannot consume a fresh budget at every layer (#6039).
