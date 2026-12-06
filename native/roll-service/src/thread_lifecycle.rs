@@ -359,6 +359,7 @@ pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
         ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
     })
 }
+
 /// Threads the canonical evaluator does not hold behind an authentic blocker.
 ///
 /// Staleness is not an automatic offer: threads without a next unread issue are
