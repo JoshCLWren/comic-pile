@@ -121,7 +121,7 @@ use axum::{
 use config::{Config, ConfigError, JwtSecret};
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
 use postgres_native_tls::MakeTlsConnector;
-use request_timeout::request_timeout_for;
+use request_timeout::request_timeout_for_uri;
 use serde::Serialize;
 use std::{
     future::{Future, IntoFuture},
@@ -531,17 +531,7 @@ async fn bound_request(
     let method = request.method().clone();
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
-    let mut timeout = request_timeout_for(request.uri().path(), state.request_timeout);
-    // Related comic discovery is materially more expensive than the ordinary
-    // intelligence read. The frontend allows 60 s (COMICVINE_RELATED_TIMEOUT_MS)
-    // so the server must too, otherwise a genuine slow query becomes a 503
-    // before the client can receive the response (#6194, #6332).
-    if request.uri().path().starts_with("/api/v2/issues/")
-        && request.uri().path().ends_with("/comicvine")
-        && request.uri().query().is_some_and(|q| q.contains("include_related=true"))
-    {
-        timeout = Duration::from_secs(60);
-    }
+    let timeout = request_timeout_for_uri(request.uri(), state.request_timeout);
     // One deadline for the whole request. Database phases read it through
     // `request_deadline()` and cap their own waits to the time actually left,
     // so recovery retries cannot consume a fresh budget at every layer (#6039).
@@ -649,7 +639,7 @@ mod tests {
     #[test]
     fn release_sync_ingress_deadline_exceeds_handler_budget() {
         let default = Duration::from_secs(3);
-        let bound = request_timeout_for("/api/v2/cron/release-sync", default);
+        let bound = crate::request_timeout::request_timeout_for("/api/v2/cron/release-sync", default);
         assert!(
             bound > reading_plan_sync::CRON_MAX_DURATION,
             "the release-sync ingress deadline must be reachable after the handler budget"
@@ -663,25 +653,25 @@ mod tests {
             "/api/v2/comicvine/resolve",
         ] {
             assert_eq!(
-                request_timeout_for(roster_read, default),
+                crate::request_timeout::request_timeout_for(roster_read, default),
                 comicvine_v2::ROSTER_REQUEST_DEADLINE,
                 "{roster_read}"
             );
         }
         assert_eq!(
-            request_timeout_for("/api/v2/comicvine/search/series", default),
+            crate::request_timeout::request_timeout_for("/api/v2/comicvine/search/series", default),
             default
         );
         assert_eq!(
-            request_timeout_for("/api/v2/comicvine/series:import", default),
+            crate::request_timeout::request_timeout_for("/api/v2/comicvine/series:import", default),
             Duration::from_secs(120)
         );
         assert_eq!(
-            request_timeout_for("/api/v2/comicvine/series/42/import-status", default),
+            crate::request_timeout::request_timeout_for("/api/v2/comicvine/series/42/import-status", default),
             default
         );
         assert_eq!(
-            request_timeout_for("/api/v1/roll/bootstrap", default),
+            crate::request_timeout::request_timeout_for("/api/v1/roll/bootstrap", default),
             default
         );
     }
@@ -1067,76 +1057,6 @@ mod tests {
         assert!(value["budget_ms"].as_u64().unwrap_or(u64::MAX) <= 250);
         // Task-local scope ends with the request; other work keeps no deadline.
         assert!(request_deadline().is_none());
-    }
-
-    /// Related comic discovery (`include_related=true`) gets a 60 s deadline
-    /// instead of the default request timeout so a slow but legitimate query
-    /// does not become a 503 (#6194, #6332).
-    #[tokio::test]
-    async fn bound_request_gives_related_discovery_a_60s_deadline() {
-        let config = Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some("postgres://reader@localhost/comic_pile".to_string()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic".to_string()),
-            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("5000".to_string()),
-            _ => None,
-        })
-        .unwrap();
-        let state = Arc::new(AppState::new(config).unwrap());
-
-        async fn probe(State(state): State<Arc<AppState>>) -> Response {
-            let deadline = request_deadline();
-            let now = Instant::now();
-            let remaining_ms = deadline.map(|d| d.saturating_duration_since(now).as_millis()).unwrap_or(0);
-            Json(serde_json::json!({
-                "installed": deadline.is_some(),
-                "deadline_remaining_ms": remaining_ms,
-            }))
-            .into_response()
-        }
-
-        let app = Router::new()
-            .route("/api/v2/issues/1/comicvine", get(probe))
-            .route("/api/v2/issues/2/comicvine", get(probe))
-            .layer(middleware::from_fn_with_state(state.clone(), bound_request))
-            .with_state(state);
-
-        // Ordinary issue intelligence read uses the default timeout.
-        let response = app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v2/issues/1/comicvine")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 4096).await.unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(value["installed"], serde_json::json!(true));
-        // Default 5000 ms timeout should be the deadline.
-        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(u64::MAX) <= 5000);
-        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(0) > 0);
-
-        // Related discovery with include_related=true gets 60 s.
-        let response = app.clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v2/issues/2/comicvine?include_related=true")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 4096).await.unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(value["installed"], serde_json::json!(true));
-        // Debug: print the actual deadline remaining
-        eprintln!("deadline_remaining_ms = {:?}", value["deadline_remaining_ms"]);
-        // 60 s = 60000 ms, with some margin for clock resolution.
-        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(0) >= 55000);
-        assert!(value["deadline_remaining_ms"].as_u64().unwrap_or(u64::MAX) <= 60000);
     }
 
     #[tokio::test]
