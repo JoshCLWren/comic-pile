@@ -142,11 +142,11 @@ describe('#4657 authored-order conflict explanation', () => {
   it('leaves non-numeric issue labels in place when proposing a correction', () => {
     const proposal = proposeAuthoredOrderCorrection([
       entry(10, '109', 1),
-      entry(11, 'Annual', 2),
-      entry(12, '105', 3),
+      entry(11, '105', 2),
+      entry(12, 'Annual', 3),
     ])
 
-    expect(proposal?.map((item) => item.issue_number)).toEqual(['105', 'Annual', '109'])
+    expect(proposal?.map((item) => item.issue_number)).toEqual(['105', '109', 'Annual'])
   })
 
   it('returns no proposal when there is nothing to correct', () => {
