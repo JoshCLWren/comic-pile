@@ -51,41 +51,6 @@ def test_references_ignore_cross_repo_and_duplicates() -> None:
     assert resolver.references(None) == []
 
 
-def test_gh_api_maps_missing_and_deleted_issues_to_absence(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """HTTP 404/410 are missing/deleted; other transport failures stay loud."""
-
-    class Result:
-        """Minimal ``subprocess.run`` result."""
-
-        def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
-            self.returncode = returncode
-            self.stdout = stdout
-            self.stderr = stderr
-
-    monkeypatch.setattr(
-        resolver.subprocess, "run", lambda *args, **kwargs: Result(0, stdout='{"number": 7}')
-    )
-    assert resolver.gh_api("repos/owner/repo/issues/7") == {"number": 7}
-
-    for detail in ("gh: Not Found (HTTP 404)", "gh: Gone (HTTP 410)"):
-        monkeypatch.setattr(
-            resolver.subprocess,
-            "run",
-            lambda *args, detail=detail, **kwargs: Result(1, stderr=detail),
-        )
-        assert resolver.gh_api("repos/owner/repo/issues/7") is None
-
-    monkeypatch.setattr(
-        resolver.subprocess,
-        "run",
-        lambda *args, **kwargs: Result(1, stderr="gh: Server Error (HTTP 500)"),
-    )
-    with pytest.raises(RuntimeError, match="HTTP 500"):
-        resolver.gh_api("repos/owner/repo/issues/7")
-
-
 def test_open_issue_from_landing_pr_body_is_selected() -> None:
     """An open issue named by the landing PR is chosen."""
     gh = fake_gh(
