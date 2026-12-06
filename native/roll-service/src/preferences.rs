@@ -119,13 +119,13 @@ mod tests {
     use utoipa::OpenApi;
 
     #[test]
-    fn legacy_theme_key_is_ignored() {
-        let request: UserPreferencesPatchRequest =
-            serde_json::from_str(r#"{"theme":"paper-cream"}"#).expect("request deserializes");
-        assert_eq!(
-            serde_json::to_value(request).expect("serializable"),
-            serde_json::json!({})
-        );
+    fn legacy_theme_fields_are_ignored_without_restoring_a_preference() {
+        let request: UserPreferencesPatchRequest = serde_json::from_value(serde_json::json!({
+            "theme": "command-center"
+        }))
+        .expect("legacy unknown fields are ignored");
+        let serialized = serde_json::to_value(request).expect("serializable request");
+        assert_eq!(serialized, serde_json::json!({}));
     }
 
     #[test]
