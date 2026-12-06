@@ -131,6 +131,24 @@ describe('recovery cache effects (#6159)', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.activity.all })
   })
 
+  it('leaves mapping recovery prefixes invalidated so a reload refetches them', async () => {
+    const client = new QueryClient()
+    const invalidated = [
+      queryKeys.roll.bootstrap(),
+      queryKeys.activity.all,
+      queryKeys.customCBLs.readers(),
+      queryKeys.readingPlans.all,
+      queryKeys.queue.pages(),
+    ]
+    for (const queryKey of invalidated) client.setQueryData(queryKey, {})
+
+    await invalidateAfterMappingRecovery(client)
+
+    for (const queryKey of invalidated) {
+      expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true)
+    }
+  })
+
   it('leaves recovery prefixes invalidated so a retry or reload refetches once', async () => {
     const client = new QueryClient()
     const invalidated = [
