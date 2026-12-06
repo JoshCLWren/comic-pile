@@ -4,7 +4,6 @@
     "^/api/v2/dependencies(?:/.*)?$",
     "^/api/v2/continuity-plans/[^/]+/dependencies/[^/]+$",
     "^/api/v1/issues/[0-9]+/dependencies$",
-    "^/api/v1/threads/.*dependencies(?:/.*)?$",
     "^/api/v2/threads/[0-9]+/dependencies$",
     "^/api/v2/threads/[0-9]+/issueDependencies$"
   ],
@@ -136,37 +135,11 @@
     {
       "bucket": "v1_operations",
       "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/dependencies",
+      "path": "/api/v1/issues/{issue_id}/dependencies",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[0-9]+/dependencies$",
+      "src": "^/api/v1/issues/[0-9]+/dependencies$",
       "runtime": "native-rust",
       "status": "target",
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-dependency-groups.ts",
-        "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-migration.ts",
-        "frontend/src/services/api-reading-orders.ts",
-        "frontend/src/services/api-threads.ts"
-      ],
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/issue-dependencies",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[^/]+/issue\\-dependencies$",
-      "runtime": "native-rust",
-      "status": "target",
-      "consumers": [
-        "frontend/src/services/api-dependencies.ts",
-        "frontend/src/services/api-dependency-groups.ts",
-        "frontend/src/services/api-issues.ts",
-        "frontend/src/services/api-migration.ts",
-        "frontend/src/services/api-reading-orders.ts",
-        "frontend/src/services/api-threads.ts"
-      ],
       "exclude_from_inventory": true
     }
   ]

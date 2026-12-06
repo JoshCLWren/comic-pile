@@ -171,12 +171,12 @@ mod tests {
         }
     }
 
-    /// The thread dependency operations moved to native Rust but their browser
-    /// URLs stay on v1. Their response component schemas must stay in the
-    /// same-path document so retiring the Python handlers does not erase the
-    /// `components['schemas'][...]` aliases in the generated TS client (#5440).
+    /// #5979: the blocking, connected and thread-dependency v1 aliases are
+    /// retired once their canonical v2 replacements serve the same owner-scoped
+    /// behavior. Their shared schemas stay published through the v2 documents,
+    /// while the still-owned v1 dependency-order check keeps its contract.
     #[test]
-    fn same_path_contract_documents_thread_dependency_schemas() {
+    fn same_path_contract_retires_thread_dependency_aliases() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let schemas = document["components"]["schemas"]
             .as_object()
@@ -192,11 +192,25 @@ mod tests {
             );
         }
         let paths = document["paths"].as_object().expect("paths");
+        for path in [
+            "/api/v1/threads/{thread_id}:getBlockingInfo",
+            "/api/v1/threads:getBlockingInfo",
+            "/api/v1/threads/{thread_id}/connected",
+            "/api/v1/threads/{thread_id}/dependencies",
+            "/api/v1/threads/{thread_id}/issue-dependencies",
+        ] {
+            assert!(
+                !paths.contains_key(path),
+                "retired v1 operation {path} must not be published"
+            );
+        }
         for (path, method) in [
-            ("/api/v1/threads/{thread_id}:getBlockingInfo", "post"),
-            ("/api/v1/threads:getBlockingInfo", "post"),
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
-            ("/api/v1/threads/{thread_id}/connected", "get"),
+            ("/api/v2/threads/{thread_id}/eligibility", "get"),
+            ("/api/v2/threads:explainEligibility", "post"),
+            ("/api/v2/threads/{thread_id}/connections", "get"),
+            ("/api/v2/threads/{thread_id}/dependencies", "get"),
+            ("/api/v2/threads/{thread_id}/issueDependencies", "get"),
         ] {
             assert!(
                 paths[path][method]["responses"]["200"].is_object(),
