@@ -147,13 +147,6 @@ mod tests {
     use serde_json::Value;
 
     #[test]
-    fn scratch_json_object_key_order() {
-        let value: Value = serde_json::from_str("{\"10\":1,\"2\":2}").unwrap();
-        let keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys, vec!["2".to_string(), "10".to_string()]);
-    }
-
-    #[test]
     fn canonical_v2_contract_documents_eligibility_operations() {
         let document: Value = serde_json::to_value(crate::openapi::canonical_openapi())
             .expect("canonical OpenAPI document");
