@@ -95,4 +95,3 @@ describe('handleUndoRating browser snooze (#6026)', () => {
     })
   })
 })
-
