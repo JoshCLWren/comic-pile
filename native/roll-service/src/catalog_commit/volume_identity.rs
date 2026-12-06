@@ -222,7 +222,10 @@ mod tests {
             "CBL: Cosmic Odyssey (1988) (run 2)",
             "Cosmic Odyssey"
         ));
-        assert!(equivalent_title("CBL: Cosmic Odyssey (1988)", "Cosmic Odyssey"));
+        assert!(equivalent_title(
+            "CBL: Cosmic Odyssey (1988)",
+            "Cosmic Odyssey"
+        ));
         assert!(!equivalent_title("CBL: Cosmic Odyssey (1988)", "Batman"));
     }
 }
