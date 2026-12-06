@@ -4,8 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ComicIssueAvailability, ComicIssueCard, ComicIssueCover, ComicIssueIdentity, ComicIssueRatingSlider } from '../components/ComicIssueCard'
 import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
-import { queryKeys } from '../query/queryKeys'
-import { queryClient } from '../query/queryClient'
 
 
 vi.mock('../components/ComicIssueMappingAction', () => ({
