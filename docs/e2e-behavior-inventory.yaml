@@ -114,13 +114,6 @@ behaviors:
     status: covered
     specs: ["issue-4654-issue-preview-cancel-recovery.spec.ts"]
 
-  - id: THREAD-003
-    area: thread
-    behavior: "Bulk tagging clears a successful selection, keeps a failed selection available for retry, and does not resurrect a completed selection after navigation"
-    priority: P1
-    status: covered
-    specs: ["issue-3709-bulk-tag-selection.spec.ts"]
-
   # ---- Dependency behavior (P0) ----
   - id: DEP-001
     area: dep
@@ -257,14 +250,6 @@ behaviors:
     specs: ["issue-6032-unified-roll-actions.spec.ts"]
 
   - id: ROLL-012
-    area: roll
-    behavior: "The selected Roll issue shows personal creator metrics and lazily expands highest-rated other comics while creator detail and exact-issue navigation preserve the pending read"
-    priority: P1
-    status: covered
-    specs: ["issue-5998-creator-roll-analytics.spec.ts"]
-    mobile: "The same compact creator metrics and lazy examples render on phone widths without horizontal overflow."
-
-  - id: ROLL-013
     area: roll
     behavior: "Persistent reader-owned Roll tag filters show active ANY/ALL include and exclude chips, save an explicit clear, and report a filter-only empty pool truthfully without changing the die"
     priority: P1
@@ -406,4 +391,4 @@ behaviors:
     behavior: "Night Shift is the sole visual identity across surfaces with no appearance selector or stored theme effect"
     priority: P2
     status: covered
-    specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts"]
+    specs: ["night-shift-visual-identity.spec.ts"]
