@@ -18,6 +18,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+mod reading_plan_repair;
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct PlanReaderBlocker {
     pub issue_id: i32,
@@ -381,8 +383,7 @@ pub async fn read(
     // A legacy adoption can leave the linked list empty while the Plan snapshot
     // still retains its issues; the repair module reconstructs that lost state
     // before this projection and never rewrites a non-empty list (#6126).
-    let steps =
-        crate::reading_plan_repair::linked_list_steps(&state, user, plan_id, list_id).await?;
+    let steps = reading_plan_repair::linked_list_steps(&state, user, plan_id, list_id).await?;
 
     let conn = db::checkout(&state).await?;
     let follow_rows = conn
