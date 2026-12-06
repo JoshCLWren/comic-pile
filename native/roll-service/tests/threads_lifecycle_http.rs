@@ -1408,10 +1408,8 @@ async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
 // retired v1 thread reads
 // ---------------------------------------------------------------------------
 
-/// #5972: the v1 thread detail/completed/excluded/stale reads are retired.
-/// Their canonical replacements are `GET /api/v2/threads/{thread_id}` and the
-/// `GET /api/v2/threads?collection=completed|excluded|stale` collection reads.
-/// Every legacy URL must terminate at the inner router's JSON 404.
+/// #5972: the v1 thread detail/completed/excluded/stale reads are retired and
+/// every legacy URL terminates at the inner router's JSON 404.
 #[tokio::test]
 async fn retired_v1_thread_reads_return_json_404() {
     let ctx = setup("lcreadretired").await;
@@ -1427,9 +1425,8 @@ async fn retired_v1_thread_reads_return_json_404() {
         assert_eq!(response["detail"], "Not Found", "GET {path}");
     }
 
-    // The detail tombstone must answer 404 before any auth extractor: the
-    // still-owned POST /api/v1/threads/{thread_id} action dispatcher would
-    // otherwise answer 401 for an anonymous request.
+    // The detail tombstone answers 404 before auth: the still-owned POST
+    // dispatcher would otherwise answer 401 for an anonymous request.
     let anonymous = Request::builder()
         .method("GET")
         .uri(format!("/api/v1/threads/{thread}"))
@@ -1954,8 +1951,7 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     let snoozed = seed_thread(&ctx, ctx.user_id, "Snoozed", "active", 6, 2).await;
     let inactive = seed_thread(&ctx, ctx.user_id, "Done", "completed", 0, 0).await;
     let theirs = seed_thread(&ctx, other_id, "Theirs", "active", 1, 2).await;
-    // The v2 stale read projects only eligible queue candidates, so each thread
-    // that should be listed needs a real unread issue (the v1 read did not).
+    // The v2 stale read lists only eligible candidates, so seed unread issues.
     for id in [never, old, older, fresh, snoozed] {
         track(&ctx, id, &["unread"]).await;
     }
