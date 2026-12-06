@@ -174,3 +174,65 @@ it('shows a series cover for a completed thread when no next issue exists (#6209
     fetchCards.mockRestore()
   }
 })
+
+it('keeps the NO COVER placeholder when a completed series has no resolvable issue cover (#6209)', async () => {
+  // SAFETY: partial thread fixture; the view only reads these fields for this render.
+  vi.mocked(threadsApi.get).mockResolvedValue({
+    id: 1,
+    title: 'Untold Saga',
+    issues_remaining: 0,
+    queue_position: 1,
+    status: 'completed',
+    total_issues: 2,
+    next_unread_issue_number: null,
+    notes: null,
+    last_rating: null,
+  } as never)
+  // SAFETY: partial boundary batch fixture; only this thread's next/summary fields are read.
+  vi.mocked(readingBoundariesApi.batch).mockResolvedValue({
+    evaluator: 'enabled',
+    threads: {
+      1: {
+        thread_id: 1,
+        state: 'available',
+        summary: 'No unread issues remain.',
+        blockers: [],
+        next: null,
+      },
+    },
+  } as never)
+  vi.mocked(issuesApi.list).mockResolvedValue({
+    issues: [
+      { id: 61, thread_id: 1, issue_number: '61', status: 'read', read_at: '2026-01-01T00:00:00Z', created_at: 'now' },
+      { id: 62, thread_id: 1, issue_number: '62', status: 'read', read_at: '2026-01-02T00:00:00Z', created_at: 'now' },
+    ],
+    next_page_token: null,
+    total_count: 2,
+    page_size: 100,
+  })
+  const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards').mockImplementation(async (ids) =>
+    ids.map((id) => ({
+      issue_id: id,
+      thread_id: 1,
+      thread_title: 'Untold Saga',
+      issue_number: String(id),
+      status: 'read',
+      rating: null,
+      mapping_state: 'confirmed',
+      has_confirmed_identity: true,
+      cover_image_url: null,
+    })),
+  )
+
+  try {
+    renderPage()
+
+    await waitFor(() => expect(issuesApi.list).toHaveBeenCalled())
+    await waitFor(() => expect(fetchCards).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByTestId('series-detail-hero-cover-placeholder')).toBeInTheDocument())
+    expect(screen.getByText('No cover')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Untold Saga series cover' })).not.toBeInTheDocument()
+  } finally {
+    fetchCards.mockRestore()
+  }
+})
