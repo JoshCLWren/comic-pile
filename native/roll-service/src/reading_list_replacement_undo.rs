@@ -1,5 +1,4 @@
 use crate::{db, ApiError};
-use serde::{Deserialize, Serialize};
 
 /// The current reversible replacement for one Reading List.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]

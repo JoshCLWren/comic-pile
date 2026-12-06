@@ -1213,7 +1213,7 @@ pub async fn get_replacement_undo_availability(
 ) -> Result<Json<ReplacementUndoAvailability>, ApiError> {
     let conn = db::checkout(&state).await?;
     // Verify ownership and that the list exists.
-    let row = conn
+    let _row = conn
         .query_opt(
             "SELECT 1 FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
             &[&list_id, &user.id()],
