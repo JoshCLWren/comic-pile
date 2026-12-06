@@ -351,6 +351,24 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["effective_tags"][0]["scope"], "global");
 
+    // Effective tags include Thread-level assignments, not only Issue ones.
+    let thread_tag_id = tag(&conn, "Thread Classic", "private", Some(owner)).await;
+    conn.execute(
+        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+         VALUES ($1, 'Thread', $2, now())",
+        &[&thread_tag_id, &thread_id],
+    )
+    .await
+    .unwrap();
+    let (status, body) = get(
+        &state,
+        &token,
+        &format!("/api/v2/library/issueMatches?tag={thread_tag_id}&limit=100"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["items"].as_array().unwrap().len(), ids.len());
+
     // Same-kind values OR, different kinds AND; foreign rows never appear.
     let (status, body) = get(
         &state,
@@ -424,6 +442,15 @@ async fn search_preserves_cdn_urls_and_queue_scope_is_server_side() {
     let queued_issue = issue(&conn, queued, "4", "unread", 1).await;
     let parked_issue = issue(&conn, parked, "5", "unread", 1).await;
     let completed_issue = issue(&conn, completed, "6", "unread", 1).await;
+    // A reconciled duplicate is tombstoned, not deleted. It must never surface
+    // as a second library hit or a second Queue row for the same comic.
+    let merged_issue = issue(&conn, queued, "7", "unread", 2).await;
+    conn.execute(
+        "UPDATE issues SET merged_into_issue_id = $1, merged_at = now() WHERE id = $2",
+        &[&queued_issue, &merged_issue],
+    )
+    .await
+    .unwrap();
     let cdn = "https://comicvine.gamespot.com/a/uploads/original/9/9/9/42_original.png?token=x";
     let identity_id = identity(&conn, "cdn-1", metadata("41", "Hero", cdn)).await;
     mapping(&conn, queued_issue, identity_id, "confirmed").await;

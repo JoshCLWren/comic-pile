@@ -8,9 +8,12 @@
 use std::sync::LazyLock;
 
 // `$1` is the viewer id. The owner join is the only route to another reader's
-// rows, so every projection is owner-scoped by construction. `LATERAL ...
-// ORDER BY confidence ... LIMIT 1` mirrors the established comicvine_issue
-// read so a stale candidate can never contribute a facet.
+// rows, so every projection is owner-scoped by construction. Reconciled
+// duplicate issues are tombstoned with `merged_into_issue_id`; every product
+// listing suppresses those rows, so a search hit must not resurrect one as a
+// second copy of the same comic. `LATERAL ... ORDER BY confidence ... LIMIT 1`
+// mirrors the established comicvine_issue read so a stale candidate can never
+// contribute a facet.
 const OWNED_CTE: &str = r#"
 WITH owned AS (
   SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
@@ -27,6 +30,7 @@ WITH owned AS (
     ORDER BY iem.confidence DESC NULLS LAST, ei.id
     LIMIT 1
   ) m ON true
+  WHERE i.merged_into_issue_id IS NULL
 ),
 "#;
 
@@ -201,6 +205,10 @@ mod tests {
             assert!(
                 sql.contains("tg.scope = 'global' OR tg.owner_user_id = $1"),
                 "tag visibility missing"
+            );
+            assert!(
+                sql.contains("i.merged_into_issue_id IS NULL"),
+                "merged duplicates must stay suppressed"
             );
         }
         assert!(
