@@ -2850,7 +2850,7 @@ async fn do_cbl_adoption_commit(
         declared_issue_count: None,
     };
     // Reconcile against the transactional view of the source list.
-    let mut report_entries = reconcile_entries_for_adoption(&tx, user_id, &list_meta)
+    let report_entries = reconcile_entries_for_adoption(&tx, user_id, &list_meta)
         .await
         .map_err(|e| {
             if e.is_database_unavailable() {
