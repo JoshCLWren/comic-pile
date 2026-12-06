@@ -23,6 +23,7 @@ import {
 import { getApiErrorDetail } from '../utils/apiError'
 import { evaluateReadingProgress } from '../utils/readingProgress'
 import { parseRequestedIssueId } from '../utils/threadRoutes'
+import { selectHeroCoverImageUrl, selectIssueCardIds } from './thread-detail/heroCover'
 import type { ChangeEvent, FormEvent } from 'react'
 import { getManualCreatorCreditList } from '../types'
 import type { ManualCreatorCredit, Thread } from '../types'
@@ -209,9 +210,7 @@ export default function ThreadDetailView() {
   const heroFallbackIssueIds = !issuesExpanded && noNextIssue && !issuesError
     ? issues.map((issue) => issue.id)
     : []
-  const issueCardIds = nextBoundaryIssueId != null
-    ? [nextBoundaryIssueId, ...visibleCardIds]
-    : [...visibleCardIds, ...heroFallbackIssueIds]
+  const issueCardIds = selectIssueCardIds(nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds)
   const issueCardsQuery = useIssueCards(
     issueCardIds,
     // The Next issue line renders the series title from these cards, so
@@ -219,13 +218,9 @@ export default function ThreadDetailView() {
     { enabled: issueCardIds.length > 0, refetchOnWindowFocus: 'always' },
   )
   const cardsByIssue = indexIssueCards(issueCardsQuery.data)
-  const heroCoverImageUrl = nextBoundaryIssueId != null
-    ? (cardsByIssue.get(nextBoundaryIssueId)?.cover_image_url ?? null)
-    : noNextIssue
-      ? (issues
-          .map((issue) => cardsByIssue.get(issue.id)?.cover_image_url ?? null)
-          .find((url): url is string => Boolean(url)) ?? null)
-      : null
+  const heroCoverImageUrl = selectHeroCoverImageUrl(
+    nextBoundaryIssueId, heroFallbackIssueIds, cardsByIssue, noNextIssue,
+  )
 
   useEffect(() => {
     if (activeThreadIdRef.current !== threadId) {
