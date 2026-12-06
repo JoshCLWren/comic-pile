@@ -24,7 +24,7 @@
       "method": "GET",
       "path": "/api/v2/creatorShowcase",
       "dest": "/api/native_api.rs",
-      "src": "^/api/v2/creator\\-showcase$",
+      "src": "^/api/v2/creatorShowcase$",
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 6267,
