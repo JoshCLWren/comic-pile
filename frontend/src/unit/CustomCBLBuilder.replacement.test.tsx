@@ -82,6 +82,12 @@ const undoResult = {
   restored_issue_ids: [26360, 30001],
   replayed: false,
 }
+const serverReplacementUndo = {
+  snapshot_id: commitResult.snapshot_id,
+  expected_updated_at: commitResult.updated_at,
+  source_list_id: 101,
+  source_label: 'Global Starman CBL',
+}
 const staleUndoError = {
   isAxiosError: true,
   response: {
@@ -274,6 +280,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     const replacedList = {
       ...existingList,
       updated_at: '2026-09-14T03:10:00Z',
+      replacement_undo: serverReplacementUndo,
       issue_count: 3,
       entries: [
         { ...existingList.entries[0], position: 0 },
@@ -487,7 +494,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     )
     mocks.get
       .mockResolvedValueOnce(existingList)
-      .mockResolvedValueOnce({ ...existingList, updated_at: commitResult.updated_at })
+      .mockResolvedValueOnce({ ...existingList, updated_at: commitResult.updated_at, replacement_undo: serverReplacementUndo })
     mocks.replacementUndo.mockRejectedValueOnce(staleUndoError)
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -543,6 +550,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     const replacedList = {
       ...checkpointList,
       updated_at: '2026-09-14T03:10:00Z',
+      replacement_undo: serverReplacementUndo,
       issue_count: 1,
       entries: [{ ...checkpointList.entries[0], position: 0 }],
     }
@@ -701,7 +709,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     anchorClick.mockRestore()
   })
   it('restores the snapshot through the server without a client wait-confirmation write', async () => {
-    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    const replaced = { ...existingList, updated_at: commitResult.updated_at, replacement_undo: serverReplacementUndo }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     await openReplacementReview()
     fireEvent.click(screen.getByTestId('confirm-replace'))
@@ -717,7 +725,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
   })
   it('clears the snapshot when the server reports no reversible replacement', async () => {
-    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    const replaced = { ...existingList, updated_at: commitResult.updated_at, replacement_undo: serverReplacementUndo }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
     mocks.replacementUndo.mockRejectedValueOnce({
       isAxiosError: true,
@@ -734,7 +742,7 @@ describe('CustomCBLBuilder replacement flows', () => {
     })
   })
   it('retains Undo after a transient failure and replays the same idempotency key', async () => {
-    const replaced = { ...existingList, updated_at: commitResult.updated_at }
+    const replaced = { ...existingList, updated_at: commitResult.updated_at, replacement_undo: serverReplacementUndo }
     mocks.replacementUndo.mockRejectedValueOnce(new Error('Connection lost'))
       .mockResolvedValueOnce(undoResult)
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
