@@ -11,10 +11,13 @@ use std::sync::LazyLock;
 // rows, so every projection is owner-scoped by construction. The window
 // function replaces the per-issue LATERAL join with a single pass over the
 // confirmed mappings, dramatically improving performance on large libraries.
+// The issue columns the page projects live here so the page never re-joins
+// `issues`: with a tiny queue estimate the planner turns that join into a
+// nested loop over the whole library (#6331).
 const OWNED_CTE: &str = r#"
 WITH owned AS (
   SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
-         t.status AS thread_status,
+         t.status AS thread_status, i.issue_number, i.status, i.position,
          COALESCE(confirmed.metadata, '{}'::jsonb) AS metadata
   FROM issues i
   JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
@@ -54,7 +57,8 @@ facet_refs AS (
 // Effective tags: direct Issue/Thread assignments plus tags inherited from
 // viewer-owned plans (retained snapshot or authoritative linked list). Global
 // tags and the viewer's private tags are both visible; another reader's
-// private tag never is. UNION ALL avoids the OR-join that defeats index usage.
+// private tag never is. Splitting the OR-join into indexed UNION branches
+// restores index usage on `(target_type, target_id)`.
 const TAG_SOURCE_CTE: &str = r#"
 tag_source AS (
   SELECT DISTINCT o.id AS issue_id, ta.tag_id
@@ -138,7 +142,7 @@ tag_match AS (
   GROUP BY ts.issue_id
 ),
 page AS (
-  SELECT o.id, o.thread_id, o.thread_title, i.issue_number, i.status, i.position,
+  SELECT o.id, o.thread_id, o.thread_title, o.issue_number, o.status, o.position,
          COALESCE(
            o.metadata->>'image_url',
            o.metadata->>'primary_image',
@@ -168,11 +172,10 @@ page AS (
                     ORDER BY fr.kind, fr.value)
            FROM facet_refs fr WHERE fr.issue_id = o.id), '[]'::jsonb) AS facets_json
   FROM owned o
-  JOIN issues i ON i.id = o.id
   WHERE ($2::text IS NULL
            OR o.thread_title ILIKE $2 ESCAPE '\'
-           OR i.issue_number ILIKE $2 ESCAPE '\')
-      AND ($3::text <> 'queue' OR (o.thread_status = 'active' AND i.status = 'unread'
+           OR o.issue_number ILIKE $2 ESCAPE '\')
+      AND ($3::text <> 'queue' OR (o.thread_status = 'active' AND o.status = 'unread'
                                   AND o.queue_position >= 1))
       AND o.id > $7::bigint
       AND (NOT EXISTS (SELECT 1 FROM requested_facets)
@@ -214,6 +217,15 @@ mod tests {
         assert!(
             SEARCH_SQL.contains("o.id > $7::bigint"),
             "keyset predicate missing"
+        );
+        assert_eq!(
+            SEARCH_SQL.matches("issues i").count(),
+            1,
+            "the page must read issue columns from owned, not re-join issues"
+        );
+        assert!(
+            SEARCH_SQL.contains("o.issue_number ILIKE $2"),
+            "title filter must use the owned projection"
         );
         assert!(SEARCH_SQL.contains("LIMIT $8::bigint"), "unbounded page");
         assert!(
