@@ -217,13 +217,13 @@ async function measureCovers(page: Page, testId: string): Promise<CoverGeometry[
           height: frameRect.height,
         },
         image:
-          img && imageRect
+          img instanceof HTMLImageElement && imageRect
             ? {
                 width: imageRect.width,
                 height: imageRect.height,
                 objectFit: style?.objectFit ?? '',
-                naturalWidth: (img as HTMLImageElement).naturalWidth,
-                naturalHeight: (img as HTMLImageElement).naturalHeight,
+                naturalWidth: img.naturalWidth,
+                naturalHeight: img.naturalHeight,
               }
             : null,
       }
@@ -236,8 +236,10 @@ function expectProportionalCover(cover: CoverGeometry): void {
   expect(cover.frame.width).toBeGreaterThan(0)
   expect(cover.frame.height).toBeGreaterThan(0)
   expect(cover.frame.width / cover.frame.height).toBeCloseTo(2 / 3, 1)
-  expect(cover.image, 'the artwork must load inside the frame').not.toBeNull()
-  const image = cover.image!
+  if (cover.image === null) {
+    throw new Error('the artwork must load inside the frame')
+  }
+  const image = cover.image
   expect(image.objectFit).toBe('contain')
   expect(image.naturalWidth).toBeGreaterThan(0)
   expect(image.naturalHeight).toBeGreaterThan(0)
