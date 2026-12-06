@@ -1,4 +1,4 @@
-import { defaultHttpClient, type HttpClient } from './httpClient'
+import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
 
 /** One illustrated comic in an ambient creator scene (#6267). */
 export interface ShowcaseIssue {
@@ -44,12 +44,16 @@ const RECOVERY_CONFIG = { skipAuthRedirect: true }
  */
 export function createCreatorShowcaseApi(client: HttpClient) {
   return {
-    get: (signal?: AbortSignal) =>
-      client.get<ShowcaseResponse>('/v2/creator-showcase', {
-        params: {},
+    get: (signal?: AbortSignal) => {
+      const config: ApiRequestConfig<ShowcaseResponse> = {
         ...RECOVERY_CONFIG,
-        ...(signal ? { signal } : {}),
-      }),
+        params: {},
+      }
+      if (signal) {
+        config.signal = signal
+      }
+      return client.get<ShowcaseResponse>('/v2/creatorShowcase', config)
+    },
   }
 }
 
