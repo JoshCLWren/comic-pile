@@ -4,7 +4,7 @@ import { bugReportsApi } from '../services/api-bug-reports'
 import * as apiError from '../utils/apiError'
 import { useBugReport } from '../hooks/useBugReport'
 
-const createSpy = vi.spyOn(bugReportsApi, 'create').mockImplementation(() => new Promise(() => {}))
+const createSpy = vi.spyOn(bugReportsApi, 'create').mockImplementation(() => new Promise<never>(() => {}))
 vi.spyOn(apiError, 'getApiErrorDetail').mockImplementation(
   (error: unknown) => {
     // SAFETY: the caught value is the Error the api client threw
@@ -23,11 +23,10 @@ describe('useBugReport', () => {
 
     expect(result.current.isSubmitting).toBe(false)
     expect(result.current.error).toBeNull()
-    expect(result.current.issueUrl).toBeNull()
   })
 
   it('should set isSubmitting during submission', async () => {
-    createSpy.mockReturnValue(new Promise(() => {}))
+    createSpy.mockReturnValue(new Promise<never>(() => {}))
 
     const { result } = renderHook(() => useBugReport())
 
@@ -38,22 +37,26 @@ describe('useBugReport', () => {
     expect(result.current.isSubmitting).toBe(true)
   })
 
-  it('should set issueUrl on success', async () => {
-    const mockResponse = {
-      name: 'bugReports/1',
-      id: '1',
-      issue_url: 'https://github.com/test/issues/1',
-    }
-    createSpy.mockResolvedValue(mockResponse)
+  it('should return the created issue receipt on success', async () => {
+    createSpy.mockResolvedValue({
+      name: 'bugReports/6331',
+      id: '6331',
+      issue_url: 'https://github.com/test/issues/6331',
+    })
 
     const { result } = renderHook(() => useBugReport())
 
+    let receipt: Awaited<ReturnType<typeof result.current.submit>> | null = null
     await act(async () => {
-      await result.current.submit('bug', 'Test title', 'Test description', null)
+      receipt = await result.current.submit('bug', 'Test title', 'Test description', null)
     })
 
+    expect(receipt).toEqual({
+      id: '6331',
+      name: 'bugReports/6331',
+      issueUrl: 'https://github.com/test/issues/6331',
+    })
     await waitFor(() => {
-      expect(result.current.issueUrl).toBe('https://github.com/test/issues/1')
       expect(result.current.isSubmitting).toBe(false)
       expect(result.current.error).toBeNull()
     })
@@ -78,7 +81,6 @@ describe('useBugReport', () => {
     await waitFor(() => {
       expect(result.current.error).toBe('GitHub API error')
       expect(result.current.isSubmitting).toBe(false)
-      expect(result.current.issueUrl).toBeNull()
       expect(thrownError).toBe(error)
     })
   })
@@ -100,12 +102,11 @@ describe('useBugReport', () => {
   })
 
   it('should include diagnostics and report type in payload when provided', async () => {
-    const mockResponse = {
+    createSpy.mockResolvedValue({
       name: 'bugReports/1',
       id: '1',
       issue_url: 'https://github.com/test/issues/1',
-    }
-    createSpy.mockResolvedValue(mockResponse)
+    })
 
     const { result } = renderHook(() => useBugReport())
 
@@ -133,12 +134,11 @@ describe('useBugReport', () => {
   })
 
   it('should not include diagnostics key when null', async () => {
-    const mockResponse = {
+    createSpy.mockResolvedValue({
       name: 'bugReports/1',
       id: '1',
       issue_url: 'https://github.com/test/issues/1',
-    }
-    createSpy.mockResolvedValue(mockResponse)
+    })
 
     const { result } = renderHook(() => useBugReport())
 
@@ -153,31 +153,5 @@ describe('useBugReport', () => {
     })
     const callArgs = createSpy.mock.calls[0][0]
     expect(callArgs).not.toHaveProperty('diagnostics')
-  })
-
-  it('should reset error and issueUrl on reset()', async () => {
-    const error = new Error('GitHub API error')
-    createSpy.mockRejectedValue(error)
-
-    const { result } = renderHook(() => useBugReport())
-
-    await act(async () => {
-      try {
-        await result.current.submit('bug', 'Test title', 'Test description', null)
-      } catch {
-        // Expected error
-      }
-    })
-
-    await waitFor(() => {
-      expect(result.current.error).not.toBeNull()
-    })
-
-    act(() => {
-      result.current.reset()
-    })
-
-    expect(result.current.error).toBeNull()
-    expect(result.current.issueUrl).toBeNull()
   })
 })
