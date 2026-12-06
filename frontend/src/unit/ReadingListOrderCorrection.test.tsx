@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListOrderCorrection from '../components/ReadingListOrderCorrection'
 import type { CustomCBL, CustomCBLEntry } from '../services/api-custom-cbl'
@@ -115,6 +115,31 @@ function cycleError() {
   }
 }
 
+function confirmationRequiredError() {
+  return {
+    isAxiosError: true,
+    response: {
+      status: 422,
+      data: {
+        detail: {
+          code: 'reading_list_predecessor_confirmation_required',
+          message: 'Confirm the changed waits',
+          predecessor_changes: [
+            {
+              issue_id: 10,
+              issue_name: 'Synthetic Series #109',
+              before_issue_ids: [],
+              before_issue_names: [],
+              after_issue_ids: [11],
+              after_issue_names: ['Synthetic Series #105'],
+            },
+          ],
+        },
+      },
+    },
+  }
+}
+
 describe('#6157 Reading List authored-order correction', () => {
   beforeEach(() => {
     mocks.update.mockReset()
@@ -205,6 +230,46 @@ describe('#6157 Reading List authored-order correction', () => {
     expect(onCorrected).not.toHaveBeenCalled()
     expect(screen.getByText('This list places #109 before #105.')).toBeVisible()
     expect(mocks.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('reviews changed waits before saving and can cancel the confirmation', async () => {
+    const user = userEvent.setup()
+    const saved = conflictingList({
+      updated_at: '2026-12-01T00:05:00Z',
+      entries: [entry(2, 11, '105', 0), entry(1, 10, '109', 1)],
+    })
+    mocks.update
+      .mockRejectedValueOnce(confirmationRequiredError())
+      .mockRejectedValueOnce(confirmationRequiredError())
+      .mockResolvedValueOnce(saved)
+    const { onCorrected } = renderCorrection()
+
+    await user.click(screen.getByTestId('apply-reviewed-correction'))
+    await user.click(screen.getByTestId('confirm-order-correction'))
+
+    const firstDialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
+    expect(
+      within(firstDialog).getByText(
+        'Synthetic Series #109 now waits on Synthetic Series #105.',
+      ),
+    ).toBeVisible()
+    await user.click(within(firstDialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Confirm waiting changes' })).not.toBeInTheDocument(),
+    )
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(onCorrected).not.toHaveBeenCalled()
+
+    await user.click(screen.getByTestId('confirm-order-correction'))
+    const secondDialog = await screen.findByRole('dialog', { name: 'Confirm waiting changes' })
+    await user.click(within(secondDialog).getByRole('button', { name: 'Confirm and save' }))
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(3))
+    const [, confirmedPayload] = mocks.update.mock.calls[2]
+    expect(confirmedPayload.confirmed_predecessor_changes).toEqual(
+      confirmationRequiredError().response.data.detail.predecessor_changes,
+    )
+    await waitFor(() => expect(onCorrected).toHaveBeenCalledWith(saved))
   })
 
   it('keeps the authored order without writing when the reader chooses it', async () => {
