@@ -135,6 +135,7 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
     expect(screen.queryByLabelText(/Average rating/)).not.toBeInTheDocument()
     expect(screen.queryByText('★ 0')).not.toBeInTheDocument()
     expect(screen.queryByText('0★')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show other comics rated by New Creator/ })).not.toBeInTheDocument()
   })
 
   it('uses one bounded batch request for multiple stable creators, no per-creator fan-out', async () => {
@@ -198,6 +199,26 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
     await waitFor(() => expect(screen.getByLabelText(/partial coverage — lower bound/)).toBeInTheDocument())
     expect(screen.getByText('17+ rated')).toBeInTheDocument()
     expect(screen.getByLabelText(/Average rating 3\.8.*partial coverage/)).toBeInTheDocument()
+  })
+
+  it('partial read-unrated coverage is a labelled lower bound, not an exact count', async () => {
+    getIntelligence.mockResolvedValue(baseIntelligence({
+      creators: [{ creator_id: 92, name: 'Writer D', roles: ['writer'] }],
+    }))
+    getSummaries.mockResolvedValue(summariesResponse({
+      'creator:92': {
+        display_name: 'Writer D',
+        average_rating: 4.1,
+        ratings_count: 3,
+        read_unrated_count: 4,
+        upcoming_count: 0,
+      },
+    }, { read_unrated_complete: false }))
+
+    renderIdentity()
+    await waitFor(() => expect(screen.getByText('4+ read, unrated')).toBeInTheDocument())
+    expect(screen.getByLabelText('At least 4 read, unrated, partial coverage')).toBeInTheDocument()
+    expect(screen.queryByText('4 read, unrated')).not.toBeInTheDocument()
   })
 
   it('creators without stable ID render name/roles without guessed analytics lookup', async () => {
