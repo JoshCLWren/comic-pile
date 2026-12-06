@@ -213,11 +213,12 @@ export default function ThreadDetailView() {
   const visibleCardIds = issuesExpanded && !issuesError ? issues.map((issue) => issue.id) : []
   const heroFallbackIssueIds = getHeroFallbackIssueIds({ issuesExpanded, noNextIssue, issuesError, issues })
   const issueCardIds = getHeroIssueCardIds({ nextBoundaryIssueId, visibleCardIds, heroFallbackIssueIds })
+  const hasIssueCards = issueCardIds.length > 0
   const issueCardsQuery = useIssueCards(
     issueCardIds,
     // The Next issue line renders the series title from these cards, so
     // they refresh on focus like the boundary query (#5486).
-    { enabled: issueCardIds.length > 0, refetchOnWindowFocus: 'always' },
+    { enabled: hasIssueCards, refetchOnWindowFocus: 'always' },
   )
   const cardsByIssue = indexIssueCards(issueCardsQuery.data)
   const heroCoverImageUrl = getHeroCoverImageUrl({ nextBoundaryIssueId, noNextIssue, issues, cardsByIssue })
@@ -286,7 +287,7 @@ export default function ThreadDetailView() {
         void refetchBoundaries()
       }
       if (canonicalBoundaryUnavailable) void refetchLegacyBlockingInfo()
-      if (nextBoundaryIssueId != null || (issuesExpanded && !issuesError)) void refetchIssueCards()
+      if (hasIssueCards) void refetchIssueCards()
     }
     document.addEventListener('visibilitychange', onViewFocus)
     window.addEventListener('focus', onViewFocus)
@@ -297,9 +298,7 @@ export default function ThreadDetailView() {
   }, [
     threadId,
     canonicalBoundaryUnavailable,
-    nextBoundaryIssueId,
-    issuesExpanded,
-    issuesError,
+    hasIssueCards,
     refetch,
     refetchBoundaries,
     refetchLegacyBlockingInfo,
