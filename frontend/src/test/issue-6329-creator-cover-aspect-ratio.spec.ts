@@ -50,19 +50,6 @@ const EVIDENCE_DIR = join(process.cwd(), 'test-results', 'iss6329')
 const FRAME_WIDTH = 48
 const FRAME_HEIGHT = 72
 
-interface FixtureOptions {
-  partialNotes: boolean
-  brokenCover: boolean
-}
-
-async function installFixtures(page: Page, options: FixtureOptions): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('auth_token', 'qa-token')
-    // SAFETY: the API client reads this explicit test token slot on Window.
-    const tokenHost = window as Window & { __COMIC_PILE_ACCESS_TOKEN?: string }
-    tokenHost.__COMIC_PILE_ACCESS_TOKEN = 'qa-token'
-  })
-
   const cards = STRIP_ISSUES.map((issue) =>
     issueCard(issue, options.brokenCover && issue.issueId === 14 ? BROKEN_COVER : coverDataUrl(issue.ratio)),
   )

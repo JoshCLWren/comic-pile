@@ -29,10 +29,10 @@ function coverDataUrl(ratio: Ratio): string {
 export { ARTWORK, coverDataUrl }
 
 /** An unreachable cover URL: the image fails and the fallback must appear. */
-const BROKEN_COVER = '/covers/unreachable-cover-art.png'
+export const BROKEN_COVER = '/covers/unreachable-cover-art.png'
 
 /** Which issue card each summary slot renders, in strip order. */
-const STRIP_ISSUES: Array<{ issueId: number; title: string; number: string; ratio: Ratio }> = [
+export const STRIP_ISSUES: Array<{ issueId: number; title: string; number: string; ratio: Ratio }> = [
   { issueId: 11, title: 'Wolverine', number: '1', ratio: 'portrait' },
   { issueId: 14, title: 'B.P.R.D.', number: '4', ratio: 'tall' },
   { issueId: 13, title: 'Hellboy', number: '3', ratio: 'wide' },
@@ -51,7 +51,7 @@ const COVERAGE = {
 }
 
 /** Creator detail payload; `partialNotes` makes the summary column tall. */
-function creatorPayload(partialNotes: boolean) {
+export function creatorPayload(partialNotes: boolean) {
   const coverage = partialNotes
     ? {
         ...COVERAGE,
@@ -154,7 +154,7 @@ function creatorPayload(partialNotes: boolean) {
   }
 }
 
-function issueCard(
+export function issueCard(
   issue: (typeof STRIP_ISSUES)[number],
   coverUrl: string = coverDataUrl(issue.ratio),
 ) {
