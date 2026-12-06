@@ -40,7 +40,7 @@ function fixture(): ShowcaseResponse {
 }
 
 function setMedia(matches: Record<string, boolean> = {}) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+  window.matchMedia = cast<typeof window.matchMedia>(vi.fn().mockImplementation((query: string) => ({
     matches: matches[query] ?? false,
     media: query,
     onchange: null,
@@ -49,7 +49,7 @@ function setMedia(matches: Record<string, boolean> = {}) {
     addListener: () => undefined,
     removeListener: () => undefined,
     dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
+  })))
 }
 
 function renderGallery(props: { wideOnly?: boolean; paused?: boolean } = {}) {
