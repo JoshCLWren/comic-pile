@@ -80,12 +80,19 @@ export interface RecoveryJourneyResponseBody {
   readonly merged_issue_ids?: number[]
 }
 
-/** Read a JSON request body; non-JSON bodies are not fixture candidates. */
-function jsonBody(route: { request: () => { postDataJSON: () => unknown } }): RecoveryJourneyRequestBody | null {
+/** Route surface the synthetic installers read recovery request bodies from. */
+interface RecoveryJourneyRouteRequest {
+  postDataJSON: () => RecoveryJourneyRequestBody | null
+}
+
+interface RecoveryJourneyRoute {
+  request: () => RecoveryJourneyRouteRequest
+}
+
+/** Read a JSON recovery request body; non-JSON bodies are not fixture candidates. */
+function jsonBody(route: RecoveryJourneyRoute): RecoveryJourneyRequestBody | null {
   try {
-    const parsed = route.request().postDataJSON() as RecoveryJourneyRequestBody | null
-    // SAFETY: the synthetic recovery request contract keeps every field optional.
-    return parsed ?? null
+    return route.request().postDataJSON() ?? null
   } catch {
     return null
   }
