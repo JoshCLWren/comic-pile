@@ -309,7 +309,7 @@ export default function ReadingPlanDetailPage() {
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--theme-continuity-accent)]">
+          <p className="text-xs font-semibold text-[var(--theme-continuity-accent)]">
             {modeLabel}
           </p>
           <h1 id="reading-plan-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">
@@ -372,19 +372,19 @@ export default function ReadingPlanDetailPage() {
       >
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-[var(--theme-border)]">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Issues</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Issues</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{view.progress.total_issues}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Read</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Read</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-continuity-accent)]">{view.progress.read_issues}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Remaining</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Remaining</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{remaining}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Progress</dt>
+            <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">Progress</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{percent}%</dd>
           </div>
         </dl>
