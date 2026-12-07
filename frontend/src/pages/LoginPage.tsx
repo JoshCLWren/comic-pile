@@ -78,7 +78,7 @@ export default function LoginPage() {
         <>
           <p>
             New to Comic Pile?{' '}
-            <Link to="/register" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
+            <Link to="/register" className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
               Create an account
             </Link>
           </p>
@@ -88,7 +88,7 @@ export default function LoginPage() {
               href="https://github.com/JoshCLWren/comic-pile"
               target="_blank"
               rel="noreferrer"
-              className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity"
+              className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               View the source on GitHub
             </a>

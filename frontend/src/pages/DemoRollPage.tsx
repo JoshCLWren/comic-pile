@@ -45,8 +45,8 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
   if (isError || !data) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-error">
-        <div className="surface-panel max-w-md mx-auto text-center space-y-4 p-6">
-          <h1 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">
+        <div className="surface-panel mx-auto max-w-md space-y-4 rounded-2xl p-6 text-center">
+          <h1 className="text-xl font-black tracking-tight text-[var(--theme-text-primary)]">
             The sample roll didn't load
           </h1>
           <p className="text-sm text-[var(--theme-text-muted)]">
@@ -56,14 +56,14 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
             <button
               type="button"
               onClick={() => refetch()}
-              className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-[var(--theme-primary-action)] px-6 text-sm font-black text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
               data-testid="demo-retry"
             >
               Try again
             </button>
             <Link
               to="/"
-              className="h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold border border-[var(--theme-border)] text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+              className="action-quiet inline-flex h-12 items-center rounded-xl px-6 text-sm font-bold"
             >
               Back to Comic Pile
             </Link>
@@ -74,45 +74,30 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
   }
 
   return (
-    <div className="min-h-screen px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-page">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div className="min-h-screen bg-[var(--theme-bg-page)] px-4 py-12" data-testid="demo-roll-page">
+      <div className="mx-auto max-w-2xl space-y-6">
         <section
-          aria-label="Guest demo hero"
+          aria-label="Guest demo"
           className="surface-panel grid items-center gap-4 rounded-2xl p-5 md:grid-cols-[minmax(0,1fr)_auto]"
         >
           <div className="space-y-2 text-center md:text-left">
-            <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-comic-accent)]">
-              Public demo · no account needed
-            </p>
-            <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">
-              Try one seeded roll, then make the pile yours.
-            </h2>
+            <h1 className="text-xl font-black tracking-tight text-[var(--theme-text-primary)]">
+              Roll once. Then build your stack.
+            </h1>
             <p className="text-sm text-[var(--theme-text-muted)]">
-              This is a read-only look at the roll flow. No library is created and nothing is saved.
+              A read-only look at the roll flow: no account, no library, nothing saved.
             </p>
           </div>
           <CoverStackHero />
         </section>
 
-        <section
-          aria-label="Demo notice"
-          className="rounded-xl border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 px-4 py-3 text-sm text-[var(--theme-text-primary)]"
-        >
-          <p className="font-bold">Sample / Demo data — not saved to any account.</p>
-          <p className="text-[var(--theme-text-muted)]">
-            This is one deterministic seeded roll. Nothing is written to a library, queue, or reading graph.
-          </p>
-        </section>
-
-        <section aria-label="Roll result" className="surface-panel p-6 space-y-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="inline-flex items-center rounded-full bg-[var(--theme-warning)]/15 text-[var(--theme-warning)] text-xs font-black px-2.5 py-0.5 uppercase tracking-wide">
-              Demo
-            </span>
-            <h1 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">{data.title}</h1>
+        <section aria-label="Roll result" className="surface-panel space-y-5 rounded-2xl p-6">
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-[var(--theme-warning)]">Sample data — nothing is saved.</p>
+            <h2 className="text-xl font-black tracking-tight text-[var(--theme-text-primary)]">{data.title}</h2>
           </div>
 
-          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-xs text-[var(--theme-text-muted)]">Issues remaining</dt>
               <dd className="font-bold text-[var(--theme-text-primary)]">{data.issues_remaining}</dd>
@@ -128,86 +113,77 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
           </dl>
 
           <p className="text-sm text-[var(--theme-text-muted)]">{data.explanation}</p>
-        </section>
 
-        <section aria-label="Rate this sample" className="surface-panel p-6 space-y-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Rate the sample read</h2>
-            <p
-              id="demo-rating-value"
-              className="text-3xl font-black text-[var(--theme-personal-accent)]"
-              data-testid="demo-rating-value"
-            >
-              {rating.toFixed(1)}
+          <div className="space-y-4 border-t border-[var(--theme-border)] pt-5">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-base font-bold text-[var(--theme-text-primary)]">Rate the sample read</h3>
+              <p
+                id="demo-rating-value"
+                className="text-3xl font-black text-[var(--theme-personal-accent)]"
+                data-testid="demo-rating-value"
+              >
+                {rating.toFixed(1)}
+              </p>
+            </div>
+
+            <input
+              type="range"
+              name="demo-rating"
+              min={RATING_MIN}
+              max={RATING_MAX}
+              step={RATING_STEP}
+              value={rating}
+              className="rating-slider h-4 w-full"
+              // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
+              style={{ '--slider-fill': `${ratingFillPct}%` } as CSSProperties}
+              aria-label="Sample rating from 0.5 to 5.0 in steps of 0.5"
+              aria-describedby="demo-rating-effect"
+              data-testid="demo-rating-input"
+              onChange={(event) => {
+                setRating(Number(event.target.value))
+                setRated(true)
+              }}
+            />
+
+            <p id="demo-rating-effect" className="text-xs text-[var(--theme-text-muted)]">
+              {rating >= QUEUE_PROMOTION_THRESHOLD
+                ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
+                : 'In a real library this rating slides the series past the next roll and steps your die up.'}
+            </p>
+
+            <p aria-live="polite" className="text-sm text-[var(--theme-text-muted)]">
+              {rated ? (
+                <span className="font-bold text-[var(--theme-comic-accent)]" data-testid="demo-rated">
+                  {`Rated ${rating.toFixed(1)} — held in this demo session only, never saved.`}
+                </span>
+              ) : (
+                'Move the slider to see how a rating changes tomorrow’s roll.'
+              )}
             </p>
           </div>
-
-          <input
-            type="range"
-            name="demo-rating"
-            min={RATING_MIN}
-            max={RATING_MAX}
-            step={RATING_STEP}
-            value={rating}
-            className="rating-slider h-4 w-full"
-            // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
-            style={{ '--slider-fill': `${ratingFillPct}%` } as CSSProperties}
-            aria-label="Sample rating from 0.5 to 5.0 in steps of 0.5"
-            aria-describedby="demo-rating-effect"
-            data-testid="demo-rating-input"
-            onChange={(event) => {
-              setRating(Number(event.target.value))
-              setRated(true)
-            }}
-          />
-
-          <p id="demo-rating-effect" className="text-xs text-[var(--theme-text-muted)]">
-            {rating >= QUEUE_PROMOTION_THRESHOLD
-              ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
-              : 'In a real library this rating slides the series past the next roll and steps your die up.'}
-          </p>
-
-          <p aria-live="polite" className="text-sm text-[var(--theme-text-muted)]">
-            {rated ? (
-              <span className="text-[var(--theme-comic-accent)] font-bold" data-testid="demo-rated">
-                {`Rated ${rating.toFixed(1)} — held in this demo session only, never saved.`}
-              </span>
-            ) : (
-              'Move the slider to see how a rating changes tomorrow’s roll.'
-            )}
-          </p>
         </section>
 
-        <section aria-label="Continue" className="surface-panel p-6 text-center space-y-4">
-          <h2 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">
-            Keep the stack going
-          </h2>
-          <p className="text-sm text-[var(--theme-text-muted)] max-w-md mx-auto">
-            This demo roll is ephemeral — your rating isn’t saved, and no library was created. Sign up or
-            log in to build your real queue and start tracking.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/register"
-              className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-              data-testid="demo-signup-cta"
-            >
-              <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your queue
-            </Link>
-            <Link
-              to="/login"
-              className="h-12 inline-flex items-center rounded-xl px-6 text-sm font-bold border border-[var(--theme-border)] text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
-              data-testid="demo-login-cta"
-            >
-              Sign in
-            </Link>
-          </div>
-        </section>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link
+            to="/register"
+            className="inline-flex h-12 items-center gap-2 rounded-xl bg-[var(--theme-primary-action)] px-6 text-sm font-black text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
+            data-testid="demo-signup-cta"
+          >
+            <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your queue
+          </Link>
+          <Link
+            to="/login"
+            className="action-quiet inline-flex h-12 items-center rounded-xl px-6 text-sm font-bold"
+            data-testid="demo-login-cta"
+          >
+            Sign in
+          </Link>
+        </div>
 
         <div className="text-center">
           <Link
             to="/"
-            className="text-sm font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors"
+            className="text-sm font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)]"
           >
             ← Back to Comic Pile
           </Link>
