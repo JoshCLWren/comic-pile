@@ -174,8 +174,9 @@ interface FrameGeometry {
 interface StripGeometry {
   frameCount: number
   frames: FrameGeometry[]
-  strip: { left: number; right: number; width: number; height: number } | null
+  strip: { left: number; right: number; top: number; bottom: number; width: number; height: number } | null
   summaryLeft: number | null
+  summaryTop: number | null
   scrollWidth: number
   clientWidth: number
   notice: boolean
@@ -220,11 +221,14 @@ async function readStripGeometry(page: Page): Promise<StripGeometry> {
         ? {
             left: stripRect.left,
             right: stripRect.right,
+            top: stripRect.top,
+            bottom: stripRect.bottom,
             width: stripRect.width,
             height: stripRect.height,
           }
         : null,
       summaryLeft: summary ? summary.left : null,
+      summaryTop: summary ? summary.top : null,
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
       notice: document.body.textContent?.includes('Counts shown are lower bounds') ?? false,
@@ -272,11 +276,19 @@ function assertUndistortedStrip(page: Page, g: StripGeometry): void {
   )
   expect(g.strip!.right).toBeLessThanOrEqual(g.clientWidth + 1)
   expect(g.strip!.left).toBeGreaterThanOrEqual(0)
-  // The strip never overlaps the summary text column beside it.
-  if (g.summaryLeft != null) {
-    expect(g.strip!.right, 'the strip does not overlap the summary text').toBeLessThanOrEqual(
-      g.summaryLeft + 1,
-    )
+  // The strip never overlaps the summary text column beside it: side by side
+  // on the summary grid, or fully above it when the grid stacks.
+  if (g.summaryLeft != null && g.summaryTop != null) {
+    const sideBySide = Math.abs(g.summaryTop - g.strip!.top) < 4
+    if (sideBySide) {
+      expect(g.strip!.right, 'the strip does not overlap the summary text').toBeLessThanOrEqual(
+        g.summaryLeft + 1,
+      )
+    } else {
+      expect(g.strip!.bottom, 'the stacked strip does not overlap the summary text').toBeLessThanOrEqual(
+        g.summaryTop + 1,
+      )
+    }
   }
 
   // Accessible labels survive the layout fix.
