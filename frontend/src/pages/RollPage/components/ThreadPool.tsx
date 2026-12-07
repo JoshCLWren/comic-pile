@@ -243,18 +243,18 @@ export function ThreadPool({
           <div className="text-center py-6 space-y-4">
             <DiceD6Icon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">Nothing to roll yet</p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">Nothing to roll yet</p>
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
             </button>
             <div className="text-left bg-[var(--theme-bg-panel)] rounded-xl p-4 mt-4">
-              <p className="text-[10px] font-bold text-[var(--theme-text-muted)] uppercase tracking-wider mb-2">How it works:</p>
-              <ul className="text-xs text-[var(--theme-text-dim)] space-y-1">
+              <p className="text-sm font-medium text-[var(--theme-text-muted)] mb-2">How it works:</p>
+              <ul className="text-xs text-[var(--theme-text-muted)] space-y-1">
                 <li>• Add the series you&apos;re reading</li>
                 <li>• Roll the dice to pick what to read next</li>
                 <li>• Set dependencies to enforce reading order between series</li>
@@ -269,19 +269,19 @@ export function ThreadPool({
           // bootstrap reports no snoozes, so it reconciles the cookie state
           // with the server reason here.
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🔒</div>
+            <LockClosedIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 Every series is snoozed
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 Add Comics or Reset Dice when resetting would restore candidates.
               </p>
             </div>
             <div className="flex flex-col gap-2">
               <button
                 onClick={() => navigate('/queue', { state: { openCreate: true } })}
-                className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+                className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Add Comics
               </button>
@@ -293,7 +293,7 @@ export function ThreadPool({
                   }}
                   disabled={resetDicePending}
                   data-testid="reset-dice-zero-choice"
-                  className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
+                  className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
                 >
                   {resetDicePending ? 'Resetting…' : 'Reset Dice'}
                 </button>
@@ -305,7 +305,7 @@ export function ThreadPool({
               ) : null}
               <button
                 onClick={() => navigate('/queue')}
-                className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)] transition-colors"
+                className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] transition-colors"
               >
                 Go to Queue
               </button>
