@@ -130,7 +130,7 @@ describe('orphaned Reading Plan recovery', () => {
     expect(screen.getByRole('button', { name: 'Relink to QA Destructive B - Tab2' })).toBeDisabled()
   })
 
-  it('does not invent a repair for linked, ambiguous, or unavailable plans', async () => {
+  it('does not invent a repair for linked or unavailable plans and offers an explicit decision for ambiguous ones', async () => {
     previewApi.mockResolvedValueOnce({ ...preview, status: 'linked', linked_list_id: 1000109 })
     renderRecovery()
     await waitFor(() => expect(previewApi).toHaveBeenCalled())
@@ -138,10 +138,12 @@ describe('orphaned Reading Plan recovery', () => {
     expect(screen.queryByRole('heading', { name: 'Recover this Reading Plan' })).not.toBeInTheDocument()
     cleanup()
 
-    // Each render has its own query cache and never attempts a mutation.
+    // An ambiguous Plan must not silently repair: it offers the explicit source decision.
     previewApi.mockResolvedValueOnce({ ...preview, status: 'ambiguous' })
     renderRecovery()
-    expect(await screen.findByRole('alert')).toHaveTextContent('multiple authoritative sources')
+    expect(await screen.findByText(/multiple authoritative sources/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Reading List to relink')).toBeInTheDocument()
+    expect(relinkApi).not.toHaveBeenCalled()
     cleanup()
     previewApi.mockRejectedValueOnce(new Error('preview unavailable'))
     renderRecovery()
