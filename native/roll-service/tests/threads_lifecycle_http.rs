@@ -1368,6 +1368,46 @@ async fn retired_v1_lifecycle_writers_return_json_404_without_mutation() {
     assert_eq!(thread_row(&ctx, completed).await.unwrap(), completed_before);
 }
 
+/// #5972: the obsolete v1 thread detail/completed/excluded/stale reads are
+/// retired. Their canonical replacements are `GET /api/v2/threads/{thread_id}`
+/// and `GET /api/v2/threads?collection=completed|excluded|stale`.
+#[tokio::test]
+async fn retired_v1_thread_reads_return_json_404() {
+    let ctx = setup("lcretiredreads").await;
+    let thread = seed_thread(&ctx, ctx.user_id, "Retired Read", "active", 1, 1).await;
+    let paths = [
+        format!("/api/v1/threads/{thread}"),
+        "/api/v1/threads/completed/threads".to_string(),
+        "/api/v1/threads/excluded/threads".to_string(),
+        "/api/v1/threads/stale".to_string(),
+    ];
+    for path in &paths {
+        let (status, response) = call(&ctx, "GET", path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "GET {path}: {response:?}");
+        assert_eq!(response["detail"], "Not Found", "GET {path}");
+    }
+
+    // The tombstones answer before authentication: the still-owned POST action
+    // dispatcher on the detail path must not turn the retired GET into a 401.
+    for path in &paths {
+        let (status, response) = send(
+            &ctx.state,
+            Request::builder()
+                .method("GET")
+                .uri(path.as_str())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "anonymous GET {path}: {response:?}"
+        );
+        assert_eq!(response["detail"], "Not Found", "anonymous GET {path}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // stale
 // ---------------------------------------------------------------------------

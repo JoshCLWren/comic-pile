@@ -815,7 +815,7 @@ async fn thread_detail_queue_position_matches_queue_list_position() {
     for (thread_id, expected_position) in [(beta, 1i64), (gamma, 2i64), (alpha, 3i64)] {
         let (detail_status, detail_body) = send(
             &state,
-            get(&format!("/api/v1/threads/{thread_id}"), &token, &csrf),
+            get(&format!("/api/v2/threads/{thread_id}"), &token, &csrf),
         )
         .await;
         assert_eq!(
@@ -856,7 +856,7 @@ async fn thread_detail_completed_thread_keeps_stored_position() {
 
     let (status, body) = send(
         &state,
-        get(&format!("/api/v1/threads/{completed}"), &token, &csrf),
+        get(&format!("/api/v2/threads/{completed}"), &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -865,7 +865,7 @@ async fn thread_detail_completed_thread_keeps_stored_position() {
     // An active queued thread still receives its computed display position.
     let (status, body) = send(
         &state,
-        get(&format!("/api/v1/threads/{queued}"), &token, &csrf),
+        get(&format!("/api/v2/threads/{queued}"), &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -936,7 +936,7 @@ async fn thread_detail_blocked_order_matches_queue_list_() {
         (no_unread, 3, true),
     ] {
         let (status, body) =
-            send(&state, get(&format!("/api/v1/threads/{id}"), &token, &csrf)).await;
+            send(&state, get(&format!("/api/v2/threads/{id}"), &token, &csrf)).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
         assert_eq!(
             body["queue_position"].as_i64().unwrap(),
@@ -1164,7 +1164,7 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
 
     let (status, king_detail) = send(
         &state,
-        get(&format!("/api/v1/threads/{king_thread}"), &token, &csrf),
+        get(&format!("/api/v2/threads/{king_thread}"), &token, &csrf),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{king_detail:?}");
@@ -1431,7 +1431,7 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
 
     let (detail_status, detail_body) = send(
         &state,
-        get(&format!("/api/v1/threads/{pick}"), &token, &csrf),
+        get(&format!("/api/v2/threads/{pick}"), &token, &csrf),
     )
     .await;
     assert_eq!(detail_status, StatusCode::OK, "{detail_body:?}");
@@ -1519,7 +1519,7 @@ async fn bootstrap_reload_pending_offer_queue_position_matches_queue_and_detail(
 
     let (detail_status, detail_body) = send(
         &state,
-        get(&format!("/api/v1/threads/{pick}"), &token, &csrf),
+        get(&format!("/api/v2/threads/{pick}"), &token, &csrf),
     )
     .await;
     assert_eq!(detail_status, StatusCode::OK, "{detail_body:?}");

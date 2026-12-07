@@ -611,7 +611,7 @@ pub async fn get_thread_detail(
 /// off the active queue and is read as `created`, excluded rows hold no live
 /// Queue ordinal (their `queue_position` is zero), and `active_count` is the
 /// schema default of zero. Parameter validation (`search`, `sort`, `page_size`)
-/// is the caller's responsibility (`thread_lifecycle::list_excluded_threads`).
+/// is the caller's responsibility (`list_threads` with `collection=excluded`).
 pub(crate) async fn list_excluded_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
