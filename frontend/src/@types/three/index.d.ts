@@ -88,6 +88,7 @@ declare module 'three' {
   }
 
   export class Euler {
+    constructor(x?: number, y?: number, z?: number)
     x: number
     y: number
     z: number
@@ -95,6 +96,8 @@ declare module 'three' {
   }
 
   export class Quaternion {
+    setFromEuler(euler: Euler): this
+    slerp(target: Quaternion, t: number): this
     setFromUnitVectors(vFrom: Vector3, vTo: Vector3): this
   }
 
