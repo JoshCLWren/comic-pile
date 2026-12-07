@@ -155,7 +155,7 @@ export function RollRecoveryCard({
 
       {recommendations.length > 0 ? (
         <div className="mt-4 space-y-2">
-          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <p className="text-sm font-bold text-[var(--theme-text-primary)]">
             {primaryBlocker?.source_type === 'issue' || recommendations.length === 1
               ? 'Read this first'
               : 'Readable prerequisites'}
@@ -169,17 +169,17 @@ export function RollRecoveryCard({
                 <span className="min-w-0">
                   <span className="block text-sm font-black text-[var(--theme-text-primary)]">{prerequisite.label}</span>
                   {isRecommendedFirst && (
-                    <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-[var(--theme-comic-accent)]">
+                    <span className="mt-0.5 block text-xs font-bold text-[var(--theme-comic-accent)]">
                       Recommended first
                     </span>
                   )}
                 </span>
                 {readable ? (
-                  <span className="shrink-0 text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)]">
+                  <span className="shrink-0 text-xs font-semibold text-[var(--theme-comic-accent)]">
                     Read now
                   </span>
                 ) : (
-                  <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+                  <span className="shrink-0 text-xs font-bold text-[var(--theme-text-muted)]">
                     Blocked
                   </span>
                 )}
