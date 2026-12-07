@@ -10,15 +10,10 @@
 
 mod support;
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::{router, test_support, AppState};
+use comicpile_roll_service::{test_support, AppState};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use support::{commit_preview, preview_full, register_user, unique_suffix};
-use tower::ServiceExt;
 
 const FRACTION_VOLUME: &str = "4050-6342-fraction-queue";
 const FRACTION_VOLUME_NAME: &str = "Fraction Test";
