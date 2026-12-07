@@ -2316,18 +2316,39 @@ fn split_trailing_year(value: &str) -> (&str, Option<&str>) {
     (trimmed, None)
 }
 
-/// Compare normalized series titles, tolerating a volume year on only one
-/// side. Two different explicit years stay distinct so `X-Men (1991)` never
-/// matches `X-Men (2004)`.
+/// Strip a trailing issue number like "#1" or "#2" from a normalized series title.
+/// Returns the base title and Some(stripped_part) if a pattern was found.
+fn strip_trailing_issue_number(value: &str) -> (&str, Option<&str>) {
+    let trimmed = value.trim_end();
+    // Match patterns like "#1", "#2", "#10", etc. at the end of the string
+    if let Some(hash_pos) = trimmed.rfind('#') {
+        let after_hash = &trimmed[hash_pos + 1..];
+        if !after_hash.is_empty() && after_hash.chars().all(|c| c.is_ascii_digit()) && after_hash.len() <= 3 {
+            return (trimmed[..hash_pos].trim_end(), Some(after_hash));
+        }
+    }
+    (trimmed, None)
+}
+
+/// Compare normalized series titles, tolerating a volume year or issue number on
+/// only one side. Two different explicit years stay distinct so `X-Men (1991)`
+/// never matches `X-Men (2004)`. Issue numbers like `#1` may appear on only one
+/// side to handle CBL sources that incorrectly include the issue number in the
+/// series name field.
 fn series_titles_match(left: &str, right: &str) -> bool {
     if left == right {
         return true;
     }
+    // Strip year from both sides
     let (left_base, left_year) = split_trailing_year(left);
     let (right_base, right_year) = split_trailing_year(right);
-    if left_base != right_base {
+    // Strip issue number from the parts that might still have it
+    let (left_base_after_issue, left_issue) = strip_trailing_issue_number(left_base);
+    let (right_base_after_issue, right_issue) = strip_trailing_issue_number(right_base);
+    if left_base_after_issue != right_base_after_issue {
         return false;
     }
+    // If both have explicit years, they must match
     match (left_year, right_year) {
         (Some(left), Some(right)) => left == right,
         _ => true,
