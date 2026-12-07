@@ -236,56 +236,62 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
 
   // The Queue row carries the mapping-health indicator whose Map series repair
   // action is the entry point for the shared preview (#2773).
-  await page.route('**/api/v2/threads', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue()
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        threads: [
-          {
-            id: threadId,
-            title: SYNTHETIC_SERIES,
-            issues_remaining: 2,
-            queue_position: 1,
-            next_issue_id: issueId,
-            next_issue_number: '3',
-            total_issues: 2,
-            reading_progress: null,
-            tags: [],
-            is_blocked: false,
-            blocking_reasons: [],
-            comicvine_mapping: {
-              status: 'partial',
-              tracked_issue_count: 2,
-              confirmed_issue_count: 0,
-              needs_mapping_count: 2,
-              needs_review_count: 0,
-              metadata_missing_count: 0,
-            },
-          },
-        ],
-        active_count: 1,
-        filtered_count: 1,
-        next_page_token: null,
-      }),
-    })
+  const queueRow = (confirmedCount: number) => ({
+    threads: [
+      {
+        id: threadId,
+        title: SYNTHETIC_SERIES,
+        issues_remaining: 2,
+        queue_position: 1,
+        next_unread_issue_number: '3',
+        total_issues: 2,
+        created_at: '2026-01-01T00:00:00Z',
+        last_activity_at: null,
+        status: 'active',
+        tags: [],
+        is_blocked: false,
+        blocking_reasons: [],
+        comicvine_mapping: {
+          status: confirmedCount === 0 ? 'partial' : 'partial',
+          tracked_issue_count: 2,
+          confirmed_issue_count: confirmedCount,
+          needs_mapping_count: 2 - confirmedCount,
+          needs_review_count: 0,
+          metadata_missing_count: 0,
+        },
+      },
+    ],
+    active_count: 1,
+    filtered_count: 1,
+    next_page_token: null,
   })
-  await page.route(`**/api/v2/threads/${threadId}/issues`, async (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        issues: [
-          { id: issueId, thread_id: threadId, issue_number: '3', status: 'unread' },
-          { id: reviewIssueId, thread_id: threadId, issue_number: '4', status: 'unread' },
-        ],
-        total_count: 2,
-        page_size: 100,
-        next_page_token: null,
-      }),
-    }),
-  )
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (route.request().method() === 'GET' && path.endsWith('/v2/threads')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mappingCommitCount === 0 ? queueRow(0) : queueRow(1)),
+      })
+    }
+    if (route.request().method() === 'GET' && path.endsWith(`/v2/threads/${threadId}/issues`)) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          issues: [
+            { id: issueId, thread_id: threadId, issue_number: '3', status: 'unread' },
+            { id: reviewIssueId, thread_id: threadId, issue_number: '4', status: 'unread' },
+          ],
+          total_count: 2,
+          page_size: 100,
+          next_page_token: null,
+        }),
+      })
+    }
+    return route.continue()
+  })
+  let mappingCommitCount = 0
   await installRecoveryJourneyApi(page, state)
 
   await page.goto('/queue')
