@@ -52,7 +52,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
 
       <div className="grid grid-cols-2 gap-4">
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             Average rating
           </p>
           {hasRatings ? (
@@ -65,7 +65,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
         </div>
 
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             Median rating
           </p>
           {item.median_rating != null ? (
@@ -82,7 +82,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
         </div>
 
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             Rated issues
           </p>
           <MetricValueButton
@@ -98,7 +98,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
         </div>
 
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             5★ rate
           </p>
           {item.top_rating_rate != null ? (
@@ -118,14 +118,14 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
         </div>
 
         <div className="col-span-full min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             Rating distribution
           </p>
           <RatingDistributionBar distribution={item.rating_distribution} totalCount={totalRatings} />
         </div>
 
         <div className="col-span-full min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             Unread in your library
           </p>
           <MetricValueButton
@@ -152,7 +152,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
 
         {item.read_unrated_count > 0 && (
           <div className="col-span-full min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+            <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
               Read with no stored rating
             </p>
             <MetricValueButton
@@ -181,7 +181,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
 
       {item.role_stats.length > 0 && (
         <div className="mt-6">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+          <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
             Role breakdown
           </p>
           <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
@@ -196,7 +196,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
       )}
 
       <div className="mt-6">
-        <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
+        <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
           Strongest series
         </p>
         {item.strongest_series.length > 0 ? (
