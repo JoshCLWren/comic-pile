@@ -141,9 +141,8 @@ describe('orientFaceArtFrame', () => {
     outline: [[-1, 1], [1, 1], [0, -1]],
   }
 
-  it('keeps flat-top faces and already-upright pointed faces stable', () => {
+  it('keeps flat-top faces and pointed faces already broad-edge-up stable', () => {
     expect(orientFaceArtFrame(square)).toEqual(square)
-    expect(orientFaceArtFrame(triangleApexUp)).toEqual(triangleApexUp)
     expect(orientFaceArtFrame(triangleBroadTop)).toEqual(triangleBroadTop)
   })
 

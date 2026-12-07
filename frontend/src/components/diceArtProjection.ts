@@ -316,7 +316,7 @@ export function orientFaceArtFrame(frame: FaceFrame): FaceFrame {
     ...frame,
     axisU: negate(frame.axisU),
     axisV: negate(frame.axisV),
-    outline: frame.outline.map(([u, v]) => [-u, -v]),
+    outline: frame.outline.map(([u, v]) => [0 - u, 0 - v]),
   }
 }
 
