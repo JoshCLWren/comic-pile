@@ -48,7 +48,8 @@ async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let key = jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes());
+    let key =
+        jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()).unwrap();
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": username, "jti": format!("jti-{}", unique_suffix()),
@@ -267,12 +268,24 @@ async fn probe_a64_mixed_volumes_reopen_volume_a() {
         volume_fixture(volume_a, "X-Men Legacy", 2),
         vec![roster_entry(volume_a, "1", 702_001), roster_entry(volume_a, "2", 702_002)],
     );
-    // Seed already-confirmed mappings of the other two issues to other volumes.
+    // Seed already-confirmed mappings of the other issues to other volumes
+    // (the mixed-volume thread of A58-A64): the half issue to volume B and an
+    // annual to volume C.
+    let volume_b = "4050-probe-a64-b";
+    let volume_c = "4050-probe-a64-c";
     {
         let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .execute(
+                "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
+                 VALUES ($1, 'Annual 1', 4, 'unread', NOW())",
+                &[&ctx.thread_id],
+            )
+            .await
+            .unwrap();
         for (issue_id, external_id) in [
-            (ctx.issue_ids[2], format!("{volume_a}-sibling-half")),
-            (ctx.issue_ids[0], format!("{volume_a}-sibling-one-shot")),
+            (ctx.issue_ids[2], format!("{volume_b}-issue-1/2")),
+            (ctx.issue_ids[3], format!("{volume_c}-issue-annual-1")),
         ] {
             let identity_id: i32 = connection
                 .query_one(
@@ -287,11 +300,6 @@ async fn probe_a64_mixed_volumes_reopen_volume_a() {
                 .await
                 .unwrap()
                 .get(0);
-            let target_issue = if issue_id == ctx.issue_ids[2] {
-                ctx.issue_ids[2]
-            } else {
-                ctx.issue_ids[2]
-            };
             connection
                 .execute(
                     "INSERT INTO issue_external_identity_mappings
@@ -300,7 +308,7 @@ async fn probe_a64_mixed_volumes_reopen_volume_a() {
                      VALUES ($1, $2, 'confirmed', 'manual', 1.0, NOW(), NOW(), '{}'::json)
                      ON CONFLICT (issue_id, external_identity_id)
                        DO UPDATE SET status = 'confirmed'",
-                    &[&target_issue, &identity_id],
+                    &[&issue_id, &identity_id],
                 )
                 .await
                 .unwrap();
@@ -354,7 +362,7 @@ async fn probe_a64_mixed_volumes_reopen_volume_a() {
                  JOIN external_identities e ON e.id = m.external_identity_id
                  WHERE m.issue_id = $1 AND m.status = 'confirmed'
                    AND e.external_id = $2",
-                &[&ctx.issue_ids[2], &format!("{volume_a}-sibling-half")],
+                &[&ctx.issue_ids[2], &format!("{volume_b}-issue-1/2")],
             )
             .await
             .unwrap()
