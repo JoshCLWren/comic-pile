@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { test as authTest } from './fixtures'
 
-test('chain probe', async ({ page }) => {
+authTest('chain probe with real auth', async ({ authenticatedPage: page }) => {
   const marks: string[] = []
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -19,9 +19,8 @@ test('chain probe', async ({ page }) => {
     marks.push('dispatcher:' + new URL(route.request().url()).pathname)
     return route.fallback()
   })
-  await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
   await page.goto('/queue')
-  await page.waitForTimeout(2500)
+  await page.waitForTimeout(3000)
   console.log(JSON.stringify(marks))
   expect(marks.some((m) => m.startsWith('custom:'))).toBe(true)
 })
