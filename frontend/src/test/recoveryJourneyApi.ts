@@ -183,9 +183,13 @@ function recoveryResponse(
     return { status: 200, body: { groups: state.duplicateGroups } }
   }
   if (path.endsWith('/v2/issue-duplicate-reconciliation/preview') && method === 'POST') {
+    // The reader's explicit reviewed choices are what make the resolution
+    // applicable, so the reported decision set drives the apply affordance.
+    const decisions: unknown = (body as { decisions?: unknown } | null)?.decisions
+    const decided = decisions != null && Object.keys(decisions).length > 0
     return {
       status: 200,
-      body: state.duplicatePreview ?? { can_apply: false, warnings: [], actions: [] },
+      body: { ...(state.duplicatePreview ?? {}), can_apply: decided },
     }
   }
   if (path.endsWith('/v2/issue-duplicate-reconciliation/apply') && method === 'POST') {
