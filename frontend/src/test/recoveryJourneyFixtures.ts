@@ -318,7 +318,7 @@ export async function installRecoveryJourneyApi(
     })
   })
 
-  await page.route('**/api/v2/comicvine/issues/*/identity**', async (route) => {
+  await page.route('**/api/v2/comicvine/issues/*/identity', async (route) => {
     const confirmed = state.identityConfirmations > 0
     const issueId = Number(new URL(route.request().url()).pathname.split('/').slice(-2)[0])
     return route.fulfill({
@@ -431,7 +431,7 @@ export async function installRecoveryJourneyApi(
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   })
 
-  await page.route('**/api/v2/issue-read-operations/*/**', async (route) => {
+  await page.route('**/api/v2/issue-read-operations/**', async (route) => {
     const match = /\/issue-read-operations\/(\d+)(\/undo)?$/.exec(new URL(route.request().url()).pathname)
     const operationId = match ? Number(match[1]) : null
     if (match?.[2] != null && route.request().method() === 'POST') {
