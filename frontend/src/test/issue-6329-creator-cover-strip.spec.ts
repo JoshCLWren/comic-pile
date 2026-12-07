@@ -22,7 +22,7 @@
  *   filled, cropped or squeezed, with the whole image element inside the frame;
  * - the strip is neither clipped, overlapping the summary text, nor a source
  *   of horizontal overflow at the reported desktop, tablet and phone widths;
- * - a missing cover still falls back to the shared placeholder.
+ * - a cover without persisted art is omitted instead of inventing artwork.
  *
  * Artwork is deterministic local SVG data-URI fixtures, so the spec never
  * depends on the external provider being reachable, and no new image pipeline
