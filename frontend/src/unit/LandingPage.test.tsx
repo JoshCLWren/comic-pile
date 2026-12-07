@@ -17,14 +17,21 @@ describe('LandingPage product voice (issue #2928)', () => {
     localStorage.clear()
   })
 
-  it('leads with the roll/queue concept instead of a generic headline', () => {
+  it('leads with a short, verb-led headline instead of a noun-chain title', () => {
     renderLanding()
-    expect(
-      screen.getByRole('heading', {
-        level: 1,
-        name: /dice-driven reading queue/i,
-      }),
-    ).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading).toBeInTheDocument()
+    expect(heading.textContent).toMatch(/dice/i)
+    expect(heading.textContent).toMatch(/read/i)
+    const words = (heading.textContent ?? '').trim().split(/\s+/).filter(Boolean)
+    expect(words.length).toBeLessThanOrEqual(8)
+  })
+
+  it('groups the roll steps into one list instead of a bordered card per step', () => {
+    renderLanding()
+    const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
+    const steps = within(howItWorks).getByRole('list')
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(3)
   })
 
   it('explains the roll mechanic as a numbered queue-then-roll-then-rate flow', () => {

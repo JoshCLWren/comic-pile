@@ -240,9 +240,8 @@ export default function HelpPage() {
 
   return (
     <PublicPageFrame
-      eyebrow="Comic Pile · Support"
       title="Glossary"
-      description="Definitions for every reader-facing concept in ComicPile. Short explanations, mobile-friendly layout."
+      description="Definitions for every reader-facing concept in Comic Pile."
       contentClassName="max-w-4xl"
       testId="glossary-list"
     >
@@ -258,7 +257,7 @@ export default function HelpPage() {
               key={d.id}
               id={d.id}
               aria-current={highlighted ? 'location' : undefined}
-              className={`p-4 border rounded-lg bg-[var(--theme-bg-panel)] shadow-sm transition-all duration-300 motion-reduce:transition-none ${
+              className={`surface-panel p-4 transition-shadow duration-300 motion-reduce:transition-none ${
                 highlighted ? 'ring-2 ring-[var(--theme-focus-ring)] border-[var(--theme-focus-ring)]' : ''
               }`}
             >
@@ -266,7 +265,7 @@ export default function HelpPage() {
                 <span key={alias} id={alias} aria-hidden="true" className="sr-only" data-testid="glossary-anchor-alias" />
               ))}
               <div className="mb-2 flex items-start justify-between gap-2">
-                <div className="min-w-0 text-sm font-semibold uppercase tracking-widest text-[var(--theme-text-muted)]" data-testid="glossary-term">{d.term}</div>
+                <h2 className="min-w-0 text-base font-bold text-[var(--theme-text-primary)]" data-testid="glossary-term">{d.term}</h2>
                 <GlossaryPermalink
                   term={d.term}
                   permalink={permalink}

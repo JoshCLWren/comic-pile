@@ -42,7 +42,7 @@ describe('DemoRollPage', () => {
 
     expect(await screen.findByTestId('demo-roll-page')).toBeInTheDocument()
     expect(screen.getByText('Sample: The Dark Knight Returns (Demo)')).toBeInTheDocument()
-    expect(screen.getByText(/Sample \/ Demo data/)).toBeInTheDocument()
+    expect(screen.getByText(/Sample data/)).toBeInTheDocument()
     expect(api.roll).toHaveBeenCalledTimes(1)
   })
 
