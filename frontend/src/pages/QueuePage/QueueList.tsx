@@ -179,15 +179,12 @@ export function QueueList({
         className="flex flex-col items-center px-4 py-6 text-center"
         data-testid="queue-empty"
       >
-        <div className="text-4xl" aria-hidden="true">
-          🎲
-        </div>
         <div className="mt-4 space-y-1">
           <p className="text-base font-bold text-[var(--theme-text-primary)]">
             Nothing to roll yet
           </p>
           <p className="text-xs text-[var(--theme-text-dim)]">
-            Your reading queue is empty — add some comic series to get started.
+            Your reading queue is empty. Add some comic series to get started.
           </p>
         </div>
         {onAddSeries && (

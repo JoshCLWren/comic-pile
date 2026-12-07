@@ -652,7 +652,10 @@ export default function ThreadDetailView() {
                   <>
                     {circular.length > 0 && (
                       <div className="space-y-1">
-                        <h3 className="text-base font-bold text-[var(--theme-warning)]">⚠️ Circular Dependencies</h3>
+                        <h3 className="flex items-center gap-2 text-base font-bold text-[var(--theme-warning)]">
+                          <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Circular dependencies</span>
+                        </h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
                           eligibility is explained above; recorded associations alone are not
@@ -665,7 +668,7 @@ export default function ThreadDetailView() {
                             className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 hover:bg-[var(--theme-warning)]/20 transition-colors"
                             aria-label={`Open ${t.title} (circular dependency)`}
                           >
-                            <span aria-hidden="true">⚠️</span>
+                            <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-[var(--theme-warning)]" aria-hidden="true" />
                             <span className="text-sm text-[var(--theme-warning)] truncate">
                               {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                             </span>
@@ -698,7 +701,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔒</span>
+                          <LockClosedIcon className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" aria-hidden="true" />
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
@@ -715,7 +718,7 @@ export default function ThreadDetailView() {
                           className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] hover:bg-[var(--theme-bg-hover)] transition-colors"
                           aria-label={`Open ${t.title}`}
                         >
-                          <span aria-hidden="true">🔓</span>
+                          <LockOpenIcon className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" aria-hidden="true" />
                           <span className="text-sm text-[var(--theme-text-primary)] truncate">
                             {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
                           </span>
