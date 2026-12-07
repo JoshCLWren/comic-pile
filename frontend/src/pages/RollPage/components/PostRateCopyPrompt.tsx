@@ -133,8 +133,8 @@ export function PostRateCopyPrompt({
             {undoPending ? 'Undoing...' : 'Undo rating'}
           </button>
         )}
-        <p className="text-[10px] font-medium text-[var(--theme-text-dim)]">
-          Copies “{title} {issueNumber}”
+        <p className="text-[10px] font-medium text-[var(--theme-text-muted)]">
+          Copies "{title} {issueNumber}"
         </p>
         {copyStatus === 'failed' ? (
           <p className="text-[10px] font-bold text-[var(--theme-danger)]" role="status">
