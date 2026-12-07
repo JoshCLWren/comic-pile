@@ -20,6 +20,15 @@ import {
   waitForRollPageReady,
 } from './helpers'
 import { openRollCandidates } from './rollCandidates'
+import type { ReadingListReader, CustomCBL } from '../services/api-custom-cbl'
+import type { IssueCard } from '../services/issueCardsApi'
+import type { ReadingGraphResponse } from '../services/api-reading-graph'
+import type { IssueIdentityResponse } from '../services/api-comicvine'
+import type {
+  DuplicateDetectionResponse,
+  DuplicateIssueEvidence,
+  ReconcilePreviewResponse,
+} from '../types'
 
 export const RECOVERY_SERIES = 'Synthetic Recovery'
 export const RECOVERY_LIST_NAME = 'Synthetic Recovery List'
@@ -41,14 +50,14 @@ export interface RecoveryReaderFixture {
   /** Confirmed provider numbering for the two authored entries. */
   providerNumbers?: readonly [string | null, string | null]
   /** Canonical `/reading-graph` projection; defaults to a healthy graph. */
-  graph?: unknown
+  graph?: ReadingGraphResponse
 }
 
 const AUTHORED = ['1', '2'] as const
 const PROVIDER = ['109', '105'] as const
 
 /** Canonical healthy graph so the recovery card stays hidden. */
-export function healthyGraph(): unknown {
+export function healthyGraph(): ReadingGraphResponse {
   return {
     status: 'ok',
     cycles: [],
@@ -64,7 +73,7 @@ export function healthyGraph(): unknown {
 export function cycleGraph(
   issueIds: readonly [number, number],
   threadId: number,
-): unknown {
+): ReadingGraphResponse {
   return {
     status: 'cycle',
     cycles: [
@@ -111,7 +120,7 @@ export function cycleGraph(
 }
 
 /** Canonical Reading List reader projection for the synthetic list. */
-export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<string, unknown> {
+export function syntheticRecoveryReader(fx: RecoveryReaderFixture): ReadingListReader {
   return {
     list_id: fx.listId,
     name: RECOVERY_LIST_NAME,
@@ -142,7 +151,7 @@ export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<strin
 export function syntheticRecoveryCard(
   fx: RecoveryReaderFixture,
   issueId: number,
-): Record<string, unknown> {
+): IssueCard {
   const index = fx.issueIds.indexOf(issueId)
   const provider = index === 0 || index === 1
     ? (fx.providerNumbers ?? PROVIDER)[index]
@@ -165,7 +174,7 @@ export function syntheticRecoveryCard(
 }
 
 /** Committed Reading List envelope returned after a reviewed correction. */
-export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string, unknown> {
+export function syntheticRecoveryList(fx: RecoveryReaderFixture): CustomCBL {
   return {
     id: fx.listId,
     user_id: 1,
@@ -192,7 +201,7 @@ export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string,
 }
 
 /** Confirmed owned identity after an exact ComicVine match. */
-export function confirmedIdentity(issueId: number, threadId: number): Record<string, unknown> {
+export function confirmedIdentity(issueId: number, threadId: number): IssueIdentityResponse {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -214,7 +223,7 @@ export function confirmedIdentity(issueId: number, threadId: number): Record<str
 }
 
 /** Unmapped owned identity before the reader confirms an exact match. */
-export function unconfirmedIdentity(issueId: number, threadId: number): Record<string, unknown> {
+export function unconfirmedIdentity(issueId: number, threadId: number): IssueIdentityResponse {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -227,7 +236,7 @@ export function unconfirmedIdentity(issueId: number, threadId: number): Record<s
   }
 }
 
-function duplicateEvidence(issueId: number, issueNumber: string): Record<string, unknown> {
+function duplicateEvidence(issueId: number, issueNumber: string): DuplicateIssueEvidence {
   return {
     issue_id: issueId,
     thread_id: 1,
@@ -247,7 +256,7 @@ function duplicateEvidence(issueId: number, issueNumber: string): Record<string,
 }
 
 /** Duplicate detection group for one canonical/duplicate pair. */
-export function duplicateDetect(canonicalId: number, duplicateId: number): Record<string, unknown> {
+export function duplicateDetect(canonicalId: number, duplicateId: number): DuplicateDetectionResponse {
   return {
     groups: [
       {
@@ -263,7 +272,7 @@ export function duplicateDetect(canonicalId: number, duplicateId: number): Recor
 }
 
 /** Duplicate reconciliation preview the reader must approve. */
-export function duplicatePreview(canonicalId: number, duplicateId: number): Record<string, unknown> {
+export function duplicatePreview(canonicalId: number, duplicateId: number): ReconcilePreviewResponse {
   return {
     canonical_issue_id: canonicalId,
     duplicate_issue_ids: [duplicateId],
@@ -289,7 +298,7 @@ export function bulkReadOperation(
   operationId: number,
   issueId: number,
   threadId: number,
-): Record<string, unknown> {
+): IssueReadOperationResponse {
   return {
     id: operationId,
     operation_type: 'bulk_mark_read',
