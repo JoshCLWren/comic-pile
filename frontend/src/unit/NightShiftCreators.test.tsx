@@ -176,6 +176,63 @@ describe('Night Shift creator detail cover strip (#6035)', () => {
   })
 })
 
+/**
+ * Structural guard for the #6329 summary-strip layout fix.
+ *
+ * jsdom cannot resolve flex/grid cross-axis stretch or `object-fit`, so the
+ * rendered geometry (2:3 frame boxes under long summary text, contained
+ * mixed-ratio artwork) is proven in
+ * `src/test/issue-6329-creator-cover-strip.spec.ts`. This block pins the DOM
+ * contract that spec relies on: the strip starts on its cross axis and the
+ * shared cover renders contained artwork by default, so a caller cannot
+ * silently reintroduce the stretched frame.
+ */
+describe('creator summary covers keep undistorted artwork (#6329)', () => {
+  it('renders every mixed-ratio cover from the one card batch and starts the strip on its cross axis', async () => {
+    fetchCards.mockResolvedValue([
+      { ...COVERED_CARD, issue_id: 11, thread_title: 'Wolverine', issue_number: '1' },
+      { ...COVERED_CARD, issue_id: 12, thread_title: 'Hellboy', issue_number: '2' },
+      { ...COVERED_CARD, issue_id: 13, thread_title: 'B.P.R.D.', issue_number: '3' },
+    ])
+    renderDetail()
+
+    const strip = await screen.findByTestId('creator-cover-strip')
+    // One bounded batch for the visible ids, never per-cover fan-out.
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([11, 12, 13]))
+    const covers = within(strip).getAllByTestId('creator-cover-strip-cover')
+    expect(covers).toHaveLength(3)
+    expect(
+      covers.map((cover) => within(cover).getByRole('img').getAttribute('alt')),
+    ).toEqual([
+      'Cover for Wolverine #1',
+      'Cover for Hellboy #2',
+      'Cover for B.P.R.D. #3',
+    ])
+
+    // The strip starts on its cross axis, so the grid row height cannot
+    // stretch the 2:3 frames, and each frame declares its aspect ratio.
+    expect(strip).toHaveClass('items-start')
+    expect(strip).toHaveClass('self-start')
+    for (const cover of covers) {
+      expect(cover).toHaveStyle({ aspectRatio: '2 / 3' })
+      expect(cover).toHaveClass('shrink-0')
+      expect(within(cover).getByRole('img')).toHaveClass('object-contain')
+    }
+  })
+
+  it('omits a cover with no persisted art instead of inventing artwork', async () => {
+    fetchCards.mockResolvedValue([
+      { ...COVERED_CARD, issue_id: 11, thread_title: 'Wolverine', issue_number: '1' },
+      { ...COVERED_CARD, issue_id: 12, thread_title: 'Hellboy', issue_number: '2', cover_image_url: null },
+    ])
+    renderDetail()
+
+    const strip = await screen.findByTestId('creator-cover-strip')
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([11, 12, 13]))
+    expect(within(strip).getAllByTestId('creator-cover-strip-cover')).toHaveLength(1)
+  })
+})
+
 describe('Night Shift creator comparison matrix (#6035)', () => {
   it('exposes aligned, labelled personal metrics from the scoped projection', async () => {
     comparisonHook.mockReturnValue({
