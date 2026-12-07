@@ -17,14 +17,28 @@ describe('LandingPage product voice (issue #2928)', () => {
     localStorage.clear()
   })
 
-  it('leads with the roll/queue concept instead of a generic headline', () => {
+  it('leads with the dice-picks-your-next-read concept instead of a generic headline', () => {
     renderLanding()
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /dice-driven reading queue/i,
+        name: /let the dice pick your next read/i,
       }),
     ).toBeInTheDocument()
+  })
+
+  it('keeps the headline short enough to scan', () => {
+    renderLanding()
+    const heading = screen.getByRole('heading', { level: 1 })
+    const words = (heading.textContent ?? '').trim().split(/\s+/).filter(Boolean)
+    expect(words.length).toBeLessThanOrEqual(8)
+  })
+
+  it('groups the roll steps in one list rather than a card per step', () => {
+    renderLanding()
+    const howItWorks = screen.getByRole('region', { name: 'How the roll works' })
+    const steps = within(howItWorks).getByRole('list')
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(3)
   })
 
   it('explains the roll mechanic as a numbered queue-then-roll-then-rate flow', () => {
@@ -44,7 +58,7 @@ describe('LandingPage product voice (issue #2928)', () => {
 
   it('describes continuity as a pool gate rather than claiming a crossover boost', () => {
     renderLanding()
-    const differentiators = screen.getByRole('region', { name: "Why it's not just a tracker" })
+    const differentiators = screen.getByRole('region', { name: 'What changes your roll' })
     expect(differentiators).toHaveTextContent(/held out of the pool/i)
     expect(differentiators).not.toHaveTextContent(/get a boost/i)
   })
