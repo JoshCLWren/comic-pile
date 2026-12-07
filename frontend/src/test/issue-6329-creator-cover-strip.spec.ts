@@ -340,7 +340,7 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
     await installCreatorRoutes(page, { long: true })
     for (const viewport of [TABLET_VIEWPORT, PHONE_VIEWPORT]) {
       await page.setViewportSize(viewport)
-      await page.reload({ waitUntil: 'domcontentloaded' })
+      await page.goto('/creators/creator:2037', { waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('creator-cover-strip')).toBeVisible({ timeout: 20000 })
       await page.waitForFunction(() => {
         const images = Array.from(
