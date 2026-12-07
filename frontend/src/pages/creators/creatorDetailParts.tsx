@@ -97,10 +97,7 @@ export function CreatorDetailStates({
   if (!isValidKey) {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
-        <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
-          Creator
-        </p>
-        <h1 className="mt-1 text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
+        <h1 className="text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
           Creator not found
         </h1>
         <p className="mt-2 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
@@ -131,10 +128,7 @@ export function CreatorDetailStates({
     const notFound = getApiErrorStatus(error) === 404
     return (
       <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
-        <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-text-dim)' }}>
-          Creator
-        </p>
-        <h1 className="mt-1 text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
+        <h1 className="text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
           {notFound ? 'Creator not found' : 'Could not load creator'}
         </h1>
         <p className="mt-2 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
