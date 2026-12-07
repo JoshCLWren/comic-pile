@@ -334,7 +334,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
             {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Manage</p>}
             {renderDesktopItem({ path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' })}
             {renderDesktopItem(WHATS_NEW_NAV_ITEM)}
-            {renderDesktopItem({ path: '/more', label: 'More', icon: 'more', ariaLabel: 'More page' }, isMoreRoute)}
+            {renderDesktopItem({ path: '/more', label: 'More', icon: 'more', ariaLabel: 'More page' }, isDesktopMoreRoute)}
           </div>
         </div>
 

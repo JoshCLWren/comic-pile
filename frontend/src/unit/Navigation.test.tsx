@@ -313,6 +313,7 @@ test('keeps What’s New directly reachable from the desktop toolbar', async () 
   expect(whatsNewLink).toHaveAttribute('href', '/whats-new')
   expect(whatsNewLink).toHaveAttribute('aria-current', 'page')
   expect(whatsNewLink).toHaveTextContent("What's New")
+  expect(desktopNav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
 })
 
 test('More menu exposes duplicate reconciliation without an inbox badge request', async () => {
