@@ -192,7 +192,7 @@ function EventRecord({
   return (
     <article className="min-w-0 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl px-3 md:px-4 py-2.5 md:py-3">
       <div className="flex items-center gap-2 flex-wrap mb-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+        <span className="text-xs text-[var(--theme-text-muted)]">
           {formatDateTimeWithSeconds(event.timestamp)}
         </span>
         <span className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)]">
