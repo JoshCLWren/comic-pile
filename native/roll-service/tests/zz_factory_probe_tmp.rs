@@ -273,19 +273,23 @@ async fn probe_a64_mixed_volumes_reopen_volume_a() {
     // annual to volume C.
     let volume_b = "4050-probe-a64-b";
     let volume_c = "4050-probe-a64-c";
-    {
+    let annual_issue_id: i32 = {
         let connection = ctx.state.pool.get().await.unwrap();
         connection
-            .execute(
+            .query_one(
                 "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
-                 VALUES ($1, 'Annual 1', 4, 'unread', NOW())",
+                 VALUES ($1, 'Annual 1', 4, 'unread', NOW()) RETURNING id",
                 &[&ctx.thread_id],
             )
             .await
-            .unwrap();
+            .unwrap()
+            .get(0)
+    };
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
         for (issue_id, external_id) in [
             (ctx.issue_ids[2], format!("{volume_b}-issue-1/2")),
-            (ctx.issue_ids[3], format!("{volume_c}-issue-annual-1")),
+            (annual_issue_id, format!("{volume_c}-issue-annual-1")),
         ] {
             let identity_id: i32 = connection
                 .query_one(
