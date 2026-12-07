@@ -11,16 +11,16 @@
 //! against the canonical disposable PostgreSQL schema with a synthetic volume
 //! roster, and hard-fail without `RUST_ROLL_TEST_DATABASE_URL`.
 
+mod support;
+
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
+use support::{register_user, unique_suffix};
 use tower::ServiceExt;
 
 /// The reported production title: the series was created by adopting it from a
@@ -298,5 +298,3 @@ async fn assert_no_mapping_writes(ctx: &Ctx) {
         assert_eq!(count, 0, "{label} must stay empty after a preview");
     }
 }
-
-// #6342: fractional issue labels in series-mapping plans.

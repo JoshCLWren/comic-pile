@@ -39,9 +39,11 @@ pub fn is_unidentifiable(value: &str) -> bool {
 /// Preserves the commit file's existing policy exactly: empty labels and
 /// labels with no ASCII digits are special; roman-numeral-only labels are
 /// not special; word labels like `annual`/`hc` are special; labels with a
-/// non-numeric trailing decimal suffix like `1.MU` are special. Plain
-/// integers and identifiable non-integer labels (fractions, point-one,
-/// annual with a number) are handled by the shared normalizer.
+/// non-numeric trailing decimal suffix like `1.MU` are special. Point-one
+/// (`1.MU`) and annual (`Annual 1`) labels receive a canonical key from the
+/// shared normalizer but still stay `excluded_special` under the retained
+/// Python-compatible policy. Only fractions like `1/2` and `½` move from
+/// unidentifiable to a shared, matchable non-integer key.
 pub fn is_special_issue(issue_number: &str) -> bool {
     let stripped = issue_number.trim().to_lowercase();
     if stripped.is_empty() {

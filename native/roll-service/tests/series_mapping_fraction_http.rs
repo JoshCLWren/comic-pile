@@ -20,7 +20,6 @@ use std::sync::Arc;
 use support::{commit_preview, preview_full, register_user, unique_suffix};
 use tower::ServiceExt;
 
-
 const FRACTION_VOLUME: &str = "4050-6342-fraction-queue";
 const FRACTION_VOLUME_NAME: &str = "Fraction Test";
 
@@ -414,5 +413,3 @@ async fn queue_bootstrap_two_half_candidates_stays_reviewable() {
 
     test_support::clear_test_volume_roster(FRACTION_VOLUME);
 }
-
-/// Posts a Queue bootstrap preview through the mounted router, mirroring
