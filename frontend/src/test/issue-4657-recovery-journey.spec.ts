@@ -13,7 +13,13 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, expectPhoneTouchTarget, getFirstIssueId, waitForQueueReady } from './helpers'
+import {
+  authHeaders,
+  createThread,
+  expectPhoneTouchTarget,
+  getFirstIssueId,
+  waitForQueueReady,
+} from './helpers'
 import {
   activateRecoveryLinkByKeyboard,
   assertRollOffersFace,
@@ -22,6 +28,7 @@ import {
   blockedRecoveryBoundary,
   createRecoveryJourneyState,
   syntheticIssueCard,
+  SYNTHETIC_LIST_NAME,
   SYNTHETIC_SERIES,
   type RollFace,
 } from './recoveryJourneyFixtures'
