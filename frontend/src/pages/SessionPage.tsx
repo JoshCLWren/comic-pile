@@ -427,9 +427,9 @@ export default function SessionPage() {
       </div>
 
       <div className="surface-panel p-4 md:p-6 space-y-4 min-w-0">
-        <h2 className="text-lg font-black uppercase text-[var(--theme-text-primary)]">Event Timeline</h2>
+        <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">Event Timeline</h2>
         {details.events.length === 0 ? (
-          <p className="text-xs text-[var(--theme-text-dim)]">
+          <p className="text-xs text-[var(--theme-text-muted)]">
             No events to show. No reading activity was recorded for this roll.
           </p>
         ) : (

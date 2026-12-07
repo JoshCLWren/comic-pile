@@ -6,6 +6,7 @@ import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBoo
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 import { RollStage } from './RollStage'
+import { LockClosedIcon, BookOpenIcon, DiceD6Icon } from '@heroicons/react/24/outline'
 
 /** Presentation-only state for the Night Shift Roll surfaces (#5981). */
 export interface RollPresentationProps {
