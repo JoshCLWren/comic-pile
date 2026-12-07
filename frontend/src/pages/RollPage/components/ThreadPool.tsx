@@ -186,62 +186,62 @@ export function ThreadPool({
           </div>
         ) : poolStatus === 'updating' ? board : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🔒</div>
+            <LockClosedIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 Series are waiting on earlier issues
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 Your in-play series are blocked by an earlier issue. Check your queue to see what needs to be read to unlock the dice.
               </p>
             </div>
             {blockedRecovery}
             <button
               onClick={() => navigate('/queue')}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">📚</div>
+            <BookOpenIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 Every series is completed
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 You&apos;ve read every issue in your queue. Add a new series to keep rolling.
               </p>
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">📚</div>
+            <BookOpenIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
-              <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
+              <p className="text-sm font-bold text-[var(--theme-text-primary)]">
                 No series are in play
               </p>
-              <p className="text-xs text-[var(--theme-text-dim)] mt-1">
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
                 Your unread issues are not in the active queue or are excluded from the pool. Check your queue to put them back in play.
               </p>
             </div>
             <button
               onClick={() => navigate('/queue')}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🎲</div>
+            <DiceD6Icon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">Nothing to roll yet</p>
               <p className="text-xs text-[var(--theme-text-dim)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
