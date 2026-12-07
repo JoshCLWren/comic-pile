@@ -21,12 +21,11 @@ import {
   availableBoundary,
   blockedRecoveryBoundary,
   createRecoveryJourneyState,
-  installRecoveryJourneyApi,
-  installSyntheticRollPool,
   syntheticIssueCard,
   SYNTHETIC_SERIES,
   type RollFace,
 } from './recoveryJourneyFixtures'
+import { installRecoveryJourneyApi, installSyntheticRollPool } from './recoveryJourneyApi'
 
 const PHONE = { width: 390, height: 844 }
 
@@ -290,7 +289,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
         }),
       })
     }
-    return route.continue()
+    return route.fallback()
   })
   await installRecoveryJourneyApi(page, state)
 

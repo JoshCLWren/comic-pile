@@ -137,9 +137,10 @@ function recoveryResponse(
     return { status: 200, body: state.mappingPreview ?? { preview_token: null, scope: { status: 'unavailable' } } }
   }
   if (path.endsWith('/v2/series-mapping-commits') && method === 'POST') {
-    const approvedRowIds = ((body as { approved_row_ids?: unknown } | null)?.approved_row_ids ?? []).filter(
-      (id: unknown): id is string => typeof id === 'string',
-    )
+    const requestedRows: unknown = (body as { approved_row_ids?: unknown } | null)?.approved_row_ids ?? []
+    const approvedRowIds = Array.isArray(requestedRows)
+      ? requestedRows.filter((id: unknown): id is string => typeof id === 'string')
+      : []
     state.seriesMappingCommits.push({ approvedRowIds })
     return {
       status: 200,
