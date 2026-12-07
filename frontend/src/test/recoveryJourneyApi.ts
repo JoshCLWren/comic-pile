@@ -48,6 +48,13 @@ function recoveryResponse(
       body: { items: requestedIds(body).map((issueId) => state.cards[issueId]).filter(Boolean) },
     }
   }
+  // The Queue resolves crossover memberships for its rows in one bounded batch.
+  // A synthetic thread is not owned by the reader, so the real endpoint answers
+  // 404 and the shared browser-health fixture would fail the journey on that
+  // expected outcome; the synthetic batch reports no groups instead.
+  if (path.endsWith('/v2/reading-order-groups:resolveMemberships') && method === 'POST') {
+    return { status: 200, body: {} }
+  }
   if (path.endsWith('/v2/reading-graph') && method === 'GET') {
     return { status: 200, body: state.graph }
   }

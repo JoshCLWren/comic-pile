@@ -127,15 +127,16 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   // Phone width: the recovery target stays a 44px touch target beside the
   // explanatory copy.
   await page.setViewportSize(PHONE)
-  await page.goto('/queue')
-  await waitForQueueReady(page)
   state.boundaries[thread.id] = blockedRecoveryBoundary({
     threadId: thread.id,
     issueId,
     issueNumber: '3',
     seriesTitle,
     reason: 'Number alias disagrees with the overall numbering',
+    summary: `Waiting on ${seriesTitle} #3: the number alias disagrees with the overall numbering`,
   })
+  await page.goto('/queue')
+  await waitForQueueReady(page)
   await expectPhoneTouchTarget(
     page.getByTestId('recovery-fix-number-alias'),
     page.getByTestId('queue-thread-blocked-detail'),
@@ -314,14 +315,11 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(dialog.getByTestId('queue-map-series-approve')).toHaveText('Map 1 issue')
 
   // Only the reviewed exact match is committed; the review-needed row is left
-  // untouched and reported.
+  // untouched and reported by the shared commit hook.
   await dialog.getByTestId('queue-map-series-approve').click()
-  await expect(dialog).toContainText('1 issue mapped to')
-  await expect(dialog).toContainText('1 still needs review.')
+  await expect(dialog).toBeHidden()
   expect(state.seriesMappingCommits).toEqual([{ approvedRowIds: ['row-3'] }])
   confirmedCount = 1
-  await dialog.getByTestId('queue-map-series-dismiss').click()
-  await expect(dialog).toBeHidden()
 
   // Back on the originating surface the indicator reports the mapped series.
   await page.reload()
