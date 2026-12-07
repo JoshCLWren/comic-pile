@@ -486,7 +486,7 @@ export function QueueModals({
                   <div className="space-y-1" data-testid="issue-parse-warnings">
                     {issueParseWarnings.map((warning, idx) => (
                       <p key={idx} className="text-xs text-[var(--theme-warning)] flex items-start gap-1">
-                        <span aria-hidden="true">⚠</span>
+                        <span aria-hidden="true" className="font-bold">!</span>
                         {warning}
                       </p>
                     ))}
@@ -717,7 +717,11 @@ export function QueueModals({
                   onClick={() => onOpenMigrationDialog(editingThread)}
                   className="edit-modal__migration-button w-full py-3 px-4 bg-[var(--theme-comic-accent)]/10 border border-[var(--theme-comic-accent)]/30 rounded-xl text-left text-xs font-black text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/20 transition-all flex items-center gap-3"
                 >
-                  <span className="text-lg">📊</span>
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--theme-comic-accent)]/30 text-[var(--theme-comic-accent)]" aria-hidden="true">
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M7 12h10M10 17h4" />
+                    </svg>
+                  </span>
                   <div className="flex-1">
                     <div className="font-bold">Migrate to Issue Tracking</div>
                     <div className="font-normal text-[var(--theme-text-muted)] mt-0.5">
