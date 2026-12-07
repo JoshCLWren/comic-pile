@@ -42,6 +42,25 @@ async fn punctuation_variant_title_previews_commits_and_keeps_thread_title() {
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
 
+    // The committed provider ids and covers are readable through the live card
+    // contract even though the reader's title punctuation differs.
+    let (status, cards_body) = cards(&ctx, ctx.issue_ids.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{cards_body}");
+    for (index, &issue_id) in ctx.issue_ids.iter().enumerate() {
+        let number = index + 1;
+        let item = card_item(&cards_body, issue_id);
+        assert_eq!(
+            item["comicvine_issue_id"],
+            json!(format!("{volume}-issue-{number}")),
+            "{item}"
+        );
+        assert_eq!(
+            item["cover_image_url"],
+            json!(format!("https://comicvine.example/{volume}/{number}.jpg")),
+            "{item}"
+        );
+    }
+
     let connection = ctx.state.pool.get().await.unwrap();
     let title: String = connection
         .query_one("SELECT title FROM threads WHERE id = $1", &[&ctx.thread_id])
