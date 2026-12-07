@@ -158,6 +158,8 @@ async function openCreatorPage(page: Page): Promise<void> {
 interface FrameGeometry {
   width: number
   height: number
+  contentWidth: number
+  contentHeight: number
   ratio: number
   objectFit: string
   naturalWidth: number
@@ -198,6 +200,8 @@ async function readStripGeometry(page: Page): Promise<StripGeometry> {
       return {
         width: rect.width,
         height: rect.height,
+        contentWidth: frame.clientWidth,
+        contentHeight: frame.clientHeight,
         ratio: rect.width / rect.height,
         objectFit: img ? window.getComputedStyle(img).objectFit : '',
         naturalWidth,
@@ -248,10 +252,10 @@ function assertUndistortedStrip(page: Page, g: StripGeometry): void {
     // The artwork is proportionally contained: measured from the rendered
     // document, so a return to the browser's default fill cannot pass.
     expect(frame.objectFit, `frame ${index} artwork must be contained`).toBe('contain')
-    // The image element fills the frame and stays inside it, so contain can
-    // neither crop nor squeeze the artwork.
-    expect(frame.imageWidth).toBeCloseTo(frame.width, 0)
-    expect(frame.imageHeight).toBeCloseTo(frame.height, 0)
+    // The image element fills the frame's content box and stays inside the
+    // frame, so contain can neither crop nor squeeze the artwork.
+    expect(frame.imageWidth).toBeCloseTo(frame.contentWidth, 0)
+    expect(frame.imageHeight).toBeCloseTo(frame.contentHeight, 0)
     expect(frame.imageLeft).toBeGreaterThanOrEqual(g.strip!.left - 1)
     expect(frame.imageRight).toBeLessThanOrEqual(g.strip!.right + 1)
   }
@@ -352,7 +356,7 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
     }
   })
 
-  test('a missing cover keeps the shared placeholder beside real art', async ({
+  test('a missing cover is omitted instead of inventing art beside real covers', async ({
     authenticatedPage: page,
   }) => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
@@ -364,17 +368,23 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
     )
     await page.goto('/creators/creator:2037', { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('creator-cover-strip')).toBeVisible({ timeout: 20000 })
+    await page.waitForFunction(() => {
+      const images = Array.from(
+        document.querySelectorAll<HTMLImageElement>('[data-testid="creator-cover-strip-cover"] img'),
+      )
+      return images.length === 2 && images.every((img) => img.complete && img.naturalWidth > 0)
+    })
 
-    await expect(page.getByTestId('creator-cover-strip-placeholder')).toHaveCount(1)
-    await expect(
-      page.getByLabel('No cover for B.P.R.D. #3'),
-    ).toBeVisible()
-    // The real covers still render at 2:3 with contained artwork.
+    // The missing-cover fallback never fabricates art or a broken frame: only
+    // the two real covers render, at their intended geometry.
     const g = await readStripGeometry(page)
-    expect(g.frameCount).toBe(3)
+    expect(g.frameCount).toBe(2)
+    expect(g.coverNames).toEqual(['Cover for Wolverine #1', 'Cover for Hellboy #2'])
     expect(g.frames[0].ratio).toBeCloseTo(2 / 3, 2)
     expect(g.frames[1].ratio).toBeCloseTo(2 / 3, 2)
     expect(g.frames[0].objectFit).toBe('contain')
     expect(g.frames[1].objectFit).toBe('contain')
+    expect(g.scrollWidth).toBeLessThanOrEqual(g.clientWidth + 1)
   })
+})
 })
