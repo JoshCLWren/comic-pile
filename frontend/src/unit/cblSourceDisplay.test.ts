@@ -6,6 +6,7 @@ import {
   displayCblSourceTitle,
   displayReadingListName,
   isFilesystemSourceLocation,
+  stripIssueNumberSuffix,
 } from '../utils/cblSourceDisplay'
 
 describe('cblSourceDisplay', () => {
@@ -102,6 +103,50 @@ describe('cblSourceDisplay', () => {
     expect(displayCblSourcePath('/tmp/lists')).toBeNull()
     expect(displayCblSourcePath('/mnt/bigdata/CBL-ReadingLists/')).toBeNull()
     expect(displayCblSourcePath('/tmp/lists/.cbl')).toBeNull()
+  })
+})
+
+
+describe('stripIssueNumberSuffix', () => {
+  it('strips "#1" suffix from series name', () => {
+    expect(stripIssueNumberSuffix('Astonishing X-Men #1', '1')).toBe('Astonishing X-Men')
+    expect(stripIssueNumberSuffix('X-Men #1', '1')).toBe('X-Men')
+  })
+
+  it('handles whitespace around the # prefix', () => {
+    expect(stripIssueNumberSuffix('Astonishing X-Men#1', '1')).toBe('Astonishing X-Men')
+    expect(stripIssueNumberSuffix('Astonishing X-Men # 1', '1')).toBe('Astonishing X-Men')
+  })
+
+  it('handles case-insensitive matching', () => {
+    expect(stripIssueNumberSuffix('Astonishing X-Men #1', '1')).toBe('Astonishing X-Men')
+  })
+
+  it('returns original name when no match', () => {
+    expect(stripIssueNumberSuffix('Astonishing X-Men', '1')).toBe('Astonishing X-Men')
+    expect(stripIssueNumberSuffix('X-Men', '1')).toBe('X-Men')
+    expect(stripIssueNumberSuffix('Astonishing X-Men #2', '1')).toBe('Astonishing X-Men #2')
+  })
+
+  it('returns original name when issue number is empty', () => {
+    expect(stripIssueNumberSuffix('Astonishing X-Men #1', '')).toBe('Astonishing X-Men #1')
+  })
+
+  it('handles multi-digit issue numbers', () => {
+    expect(stripIssueNumberSuffix('Avengers #123', '123')).toBe('Avengers')
+    expect(stripIssueNumberSuffix('Avengers #123', '124')).toBe('Avengers #123')
+    expect(stripIssueNumberSuffix('Avengers Annual #1', '1')).toBe('Avengers Annual')
+  })
+
+  it('trims whitespace from input', () => {
+    expect(stripIssueNumberSuffix('  Astonishing X-Men #1  ', '1')).toBe('Astonishing X-Men')
+    expect(stripIssueNumberSuffix('Astonishing X-Men #1', '  1  ')).toBe('Astonishing X-Men')
+  })
+
+  it('preserves series names that legitimately contain the issue number as text', () => {
+    // If the series name is just the issue number, don't strip
+    // (this is an edge case, handled by checking for content before the match)
+    expect(stripIssueNumberSuffix('#1', '1')).toBe('#1')
   })
 })
 
