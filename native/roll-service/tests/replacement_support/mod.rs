@@ -3,8 +3,10 @@
 //!
 //! Each test module mounts the real axum router against a disposable PostgreSQL
 //! database loaded from the canonical migrations and registers one fresh user.
-//! The fixture intentionally owns no assertions: callers compose their own
-//! request sequences with [`post`] and [`get`].
+//! The calling test file supplies the database URL, so the file that owns the
+//! assertions is also the file that declares the disposable-database
+//! requirement. The fixture intentionally owns no assertions: callers compose
+//! their own request sequences with [`post`] and [`get`].
 
 use axum::{
     body::{to_bytes, Body},
@@ -38,8 +40,7 @@ pub struct Fixture {
     pub _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-pub async fn setup() -> Fixture {
-    let url = test_support::database_url().await;
+pub async fn fixture(url: String) -> Fixture {
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),

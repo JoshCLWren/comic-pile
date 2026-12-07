@@ -10,7 +10,13 @@ mod replacement_support;
 use replacement_support::*;
 
 use axum::http::StatusCode;
+use comicpile_roll_service::test_support;
 use serde_json::json;
+
+/// The shared fixture seeds the canonical disposable schema for this module.
+async fn setup() -> Fixture {
+    fixture(test_support::database_url().await).await
+}
 
 #[tokio::test]
 async fn availability_reports_only_the_owned_lists_current_snapshot() {

@@ -11,7 +11,13 @@ mod replacement_support;
 use replacement_support::*;
 
 use axum::http::StatusCode;
+use comicpile_roll_service::test_support;
 use serde_json::{json, Value};
+
+/// The shared fixture seeds the canonical disposable schema for this module.
+async fn setup() -> Fixture {
+    fixture(test_support::database_url().await).await
+}
 
 fn preview_body() -> Value {
     json!({
