@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #5434 partial-mapping HTTP regression: an unmatched fractional issue
-//! never blocks its siblings; approved ids and covers read back through
-//! the card contract; missing artwork never rolls back an identity.
-//! Requires `RUST_ROLL_TEST_DATABASE_URL`.
+//! #5434 normative partial-mapping HTTP regression: a 99-issue thread plus
+//! an unmatched #1/2 commits all 99 regular siblings, and their exact provider
+//! ids and covers read back through the live card contract while the fraction
+//! stays actionable. Requires `RUST_ROLL_TEST_DATABASE_URL`.
 
 use axum::{
     body::{to_bytes, Body},
