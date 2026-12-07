@@ -160,10 +160,7 @@ function recoveryResponse(
     return { status: 200, body: state.mappingPreview ?? { preview_token: null, scope: { status: 'unavailable' } } }
   }
   if (path.endsWith('/v2/series-mapping-commits') && method === 'POST') {
-    const requestedRows: unknown = (body as { approved_row_ids?: unknown } | null)?.approved_row_ids ?? []
-    const approvedRowIds = Array.isArray(requestedRows)
-      ? requestedRows.filter((id: unknown): id is string => typeof id === 'string')
-      : []
+    const approvedRowIds = body?.approved_row_ids ?? []
     state.seriesMappingCommits.push({ approvedRowIds })
     return {
       status: 200,
@@ -188,8 +185,7 @@ function recoveryResponse(
   if (path.endsWith('/v2/issue-duplicate-reconciliation/preview') && method === 'POST') {
     // The reader's explicit reviewed choices are what make the resolution
     // applicable, so the reported decision set drives the apply affordance.
-    const decisions: unknown = (body as { decisions?: unknown } | null)?.decisions
-    const decided = decisions != null && Object.keys(decisions).length > 0
+    const decided = Object.keys(body?.decisions ?? {}).length > 0
     return {
       status: 200,
       body: { ...(state.duplicatePreview ?? {}), can_apply: decided },
@@ -233,7 +229,7 @@ function rollPoolResponse(
   faces: readonly RollFace[],
   path: string,
   method: string,
-  body: unknown,
+  body: RecoveryRequestBody | null,
 ): { status: number; body: unknown } | null {
   if (path.endsWith('/v2/roll/die-state') && method === 'GET') {
     return {
