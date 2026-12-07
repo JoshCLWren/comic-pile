@@ -301,8 +301,11 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
     data: {
       name: listName,
       description: 'Synthetic #6160 fixture',
-      mode: 'strict',
+      mode: 'loose',
       // Authored order places the higher number first, which is the conflict.
+      // A loose list keeps that authored order without storing an ordering
+      // constraint, so the disagreement with publication numbering stays
+      // reviewable instead of being refused as a stored cycle.
       issue_ids: [later.id, earlier.id],
       entry_intents: {
         [later.id]: { gate: 'none', skipped: false },
