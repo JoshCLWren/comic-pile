@@ -146,7 +146,7 @@ export default function CreatorDetailPage() {
              row is sized by the text column, and a stretched flex row would
              override the frames' 2:3 aspect ratio and squeeze the artwork
              (#6329). */
-          <div className="flex gap-2" data-testid="creator-cover-strip" aria-label="Comics by this creator">
+          <div className="flex items-start gap-2 self-start" data-testid="creator-cover-strip" aria-label="Comics by this creator">
             {covers.map((cover) => (
               <ComicIssueCover
                 key={cover.issueId}
