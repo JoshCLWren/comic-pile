@@ -81,6 +81,84 @@ export interface RecoveryBoundary {
   blockers: RecoveryBoundaryBlocker[]
 }
 
+/** One synthetic issue-card projection built from a safe input. */
+export function syntheticIssueCard(input: {
+  issueId: number
+  threadId: number
+  threadTitle?: string
+  issueNumber: string
+  status?: 'read' | 'unread'
+  mappingState?: string
+  hasConfirmedIdentity?: boolean
+  issueNumberAlias?: string | null
+  providerIssueNumber?: string | null
+}): RecoveryIssueCard {
+  return {
+    issue_id: input.issueId,
+    thread_id: input.threadId,
+    thread_title: input.threadTitle ?? SYNTHETIC_SERIES,
+    issue_number: input.issueNumber,
+    status: input.status ?? 'unread',
+    rating: null,
+    mapping_state: input.mappingState ?? 'unmapped',
+    has_confirmed_identity: input.hasConfirmedIdentity ?? false,
+    issue_number_alias: input.issueNumberAlias ?? null,
+    provider_issue_number: input.providerIssueNumber ?? null,
+    comicvine_issue_id: null,
+    cover_image_url: null,
+  }
+}
+
+/** One blocked canonical boundary naming the issue a recovery link targets. */
+export function blockedRecoveryBoundary(input: {
+  threadId: number
+  issueId: number
+  issueNumber: string
+  seriesTitle?: string
+  reason: string
+  summary?: string
+  listId?: number | null
+}): RecoveryBoundary {
+  const seriesTitle = input.seriesTitle ?? SYNTHETIC_SERIES
+  const issue: RecoveryBoundaryIssue = {
+    issue_id: input.issueId,
+    issue_number: input.issueNumber,
+    label: `${seriesTitle} #${input.issueNumber}`,
+    reading_lists: input.listId
+      ? [{ list_id: input.listId, mode: 'strict', name: SYNTHETIC_LIST_NAME }]
+      : [],
+    thread_id: input.threadId,
+    thread_title: seriesTitle,
+    volume_label: null,
+  }
+  return {
+    thread_id: input.threadId,
+    state: 'blocked',
+    summary: input.summary ?? `Waiting on ${seriesTitle} #${input.issueNumber}`,
+    next: { issue, editor: null },
+    blockers: [
+      {
+        kind: 'identity',
+        origin: 'reading_list',
+        reason: input.reason,
+        waiting_on: [issue],
+        editor: null,
+      },
+    ],
+  }
+}
+
+/** The available projection a row returns to once its recovery action commits. */
+export function availableBoundary(threadId: number): RecoveryBoundary {
+  return {
+    thread_id: threadId,
+    state: 'available',
+    summary: 'Available now',
+    next: null,
+    blockers: [],
+  }
+}
+
 /** One ordering edge participating in a stored reading-order cycle. */
 export interface RecoveryGraphCycleEdge {
   kind: string
@@ -216,6 +294,29 @@ export interface RecoveryMappingPreview {
   expires_at: number | null
 }
 
+/** One reviewed recovery decision a resolution apply may consume. */
+export interface RecoveryJourneyDecision {
+  kind: string
+  description: string
+  safe: boolean
+  requires_decision: boolean
+  decision_key: string | null
+}
+
+/** Reviewed recovery decisions keyed by decision key. */
+export interface RecoveryJourneyDecisions {
+  readonly [decisionKey: string]: RecoveryJourneyDecision
+}
+
+/** Synthetic recovery request body parsed at the route boundary. */
+export interface RecoveryJourneyRequestBody {
+  readonly confirm?: boolean
+  readonly approved_row_ids?: readonly string[]
+  readonly decisions?: RecoveryJourneyDecisions
+  readonly issue_ids?: readonly number[]
+  readonly thread_ids?: readonly number[]
+}
+
 /** One read-history fact inside a duplicate group. */
 export interface RecoveryDuplicateEvidence {
   issue_id: number
@@ -293,29 +394,6 @@ export interface RecoverySeriesMappingCommitResponse {
   }
 }
 
-/** One reviewed recovery decision a resolution apply may consume. */
-export interface RecoveryJourneyDecision {
-  kind: string
-  description: string
-  safe: boolean
-  requires_decision: boolean
-  decision_key: string | null
-}
-
-/** Reviewed recovery decisions keyed by decision key. */
-export interface RecoveryJourneyDecisions {
-  readonly [decisionKey: string]: RecoveryJourneyDecision
-}
-
-/** Synthetic recovery request body parsed at the route boundary. */
-export interface RecoveryJourneyRequestBody {
-  readonly confirm?: boolean
-  readonly approved_row_ids?: readonly string[]
-  readonly decisions?: RecoveryJourneyDecisions
-  readonly issue_ids?: readonly number[]
-  readonly thread_ids?: readonly number[]
-}
-
 /** Shared mutable fixture state for one recovery journey. */
 export interface RecoveryJourneyState {
   /** Canonical boundary projections keyed by thread id. */
@@ -381,12 +459,12 @@ export function createRecoveryJourneyState(): RecoveryJourneyState {
   }
 }
 
-/** A safe request body carries only integer issue ids to be filtered downstream. */
+/** A safe recovery request body carries only integer ids to be filtered downstream. */
 export function requestedIds(body: RecoveryJourneyRequestBody): number[] {
   return (body.issue_ids ?? []).filter((id) => Number.isInteger(id))
 }
 
-/** A safe request body carries only integer thread ids to be filtered downstream. */
+/** A safe recovery request body carries only integer thread ids to be filtered downstream. */
 export function requestedThreadIds(body: RecoveryJourneyRequestBody): number[] {
   return (body.thread_ids ?? []).filter((id) => Number.isInteger(id))
 }
@@ -474,36 +552,5 @@ export function syntheticReadingListReader(listId: number, name: string): Readin
         explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
       },
     ],
-  }
-}
-
-export async function syntheticIssueCard(input: Parameters<typeof syntheticIssueCardImpl>[0]): Promise<RecoveryIssueCard> {
-  return syntheticIssueCardImpl(input)
-}
-
-function syntheticIssueCardImpl(input: {
-  issueId: number
-  threadId: number
-  threadTitle?: string
-  issueNumber: string
-  status?: 'read' | 'unread'
-  mappingState?: string
-  hasConfirmedIdentity?: boolean
-  issueNumberAlias?: string | null
-  providerIssueNumber?: string | null
-}): RecoveryIssueCard {
-  return {
-    issue_id: input.issueId,
-    thread_id: input.threadId,
-    thread_title: input.threadTitle ?? SYNTHETIC_SERIES,
-    issue_number: input.issueNumber,
-    status: input.status ?? 'unread',
-    rating: null,
-    mapping_state: input.mappingState ?? 'unmapped',
-    has_confirmed_identity: input.hasConfirmedIdentity ?? false,
-    issue_number_alias: input.issueNumberAlias ?? null,
-    provider_issue_number: input.providerIssueNumber ?? null,
-    comicvine_issue_id: null,
-    cover_image_url: null,
   }
 }
