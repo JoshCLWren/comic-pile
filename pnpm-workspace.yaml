@@ -1,5 +1,2 @@
 packages:
-  - frontend
-
-ignoredBuiltDependencies:
-  - esbuild
+  - 'frontend'
