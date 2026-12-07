@@ -156,10 +156,10 @@ const PLAN_READER = GET('/api/v2/continuity-plans/7/reader')
 const PLAN_DETAIL = GET('/api/v2/continuity-plans/7')
 const PLAN_TAGS = GET('/api/v2/tags/effective/plans/7')
 const TAGS_CATALOG = GET('/api/v2/tags')
+const CUSTOM_LIST_SEVEN_UNDO_AVAILABILITY = GET('/api/v2/reading-lists/7/replacements:undo/availability')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
-const CUSTOM_LIST_SEVEN_UNDO_AVAILABILITY = GET('/api/v2/reading-lists/7/replacements:undo/availability')
 
 beforeEach(() => {
   requests.length = 0
