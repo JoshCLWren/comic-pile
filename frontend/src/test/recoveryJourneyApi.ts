@@ -25,7 +25,7 @@ import {
 
 /** Route surface the synthetic installers read recovery request bodies from. */
 interface RecoveryJourneyRouteRequest {
-  postDataJSON: () => unknown
+  postDataJSON: () => RecoveryJourneyRequestBody | null
 }
 
 interface RecoveryJourneyRoute {
@@ -35,7 +35,7 @@ interface RecoveryJourneyRoute {
 /** Read a JSON recovery request body; non-JSON bodies are not fixture candidates. */
 function jsonBody(route: RecoveryJourneyRoute): RecoveryJourneyRequestBody | null {
   try {
-    const parsed = route.request().postDataJSON() as RecoveryJourneyRequestBody | null
+    const parsed = route.request().postDataJSON()
     // SAFETY: the synthetic recovery request contract keeps every field optional.
     return parsed ?? null
   } catch {

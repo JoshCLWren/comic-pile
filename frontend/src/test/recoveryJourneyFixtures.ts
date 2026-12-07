@@ -273,13 +273,13 @@ export function createRecoveryJourneyState(): RecoveryJourneyState {
 }
 
 /** A safe recovery request body carries only integer ids to be filtered downstream. */
-export function requestedIds(body: RecoveryJourneyRequestBody): number[] {
-  return (body.issue_ids ?? []).filter((id) => Number.isInteger(id))
+export function requestedIds(body: RecoveryJourneyRequestBody | null): number[] {
+  return (body?.issue_ids ?? []).filter((id) => Number.isInteger(id))
 }
 
 /** A safe recovery request body carries only integer thread ids to be filtered downstream. */
-export function requestedThreadIds(body: RecoveryJourneyRequestBody): number[] {
-  return (body.thread_ids ?? []).filter((id) => Number.isInteger(id))
+export function requestedThreadIds(body: RecoveryJourneyRequestBody | null): number[] {
+  return (body?.thread_ids ?? []).filter((id) => Number.isInteger(id))
 }
 
 /** The healthy graph a committed repair settles into. */
