@@ -326,17 +326,17 @@ export default function SessionPage() {
           ]}
         />
         <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">Session Details</h1>
-        <p className="text-[10px] font-bold text-[var(--theme-text-dim)] uppercase tracking-widest">Session #{details.session_id}</p>
+        <p className="text-xs text-[var(--theme-text-muted)]">Session #{details.session_id}</p>
       </header>
 
       <div className="surface-panel p-4 md:p-6 space-y-4 md:space-y-6">
         <div className="grid gap-3 md:gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Started</p>
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Started</p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">{formatDateTime(details.started_at)}</p>
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">
               {details.ended_at ? 'Ended' : 'Status'}
             </p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">
@@ -348,16 +348,16 @@ export default function SessionPage() {
             </p>
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Start Die</p>
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Start Die</p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">d{details.start_die}</p>
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Current Die</p>
+            <p className="text-sm font-medium text-[var(--theme-text-muted)]">Current Die</p>
             <p className="text-sm font-black text-[var(--theme-text-primary)]">d{details.current_die}</p>
           </div>
         </div>
         <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Ladder Path</p>
+          <p className="text-sm font-medium text-[var(--theme-text-muted)]">Ladder Path</p>
           <p className="text-sm font-bold text-[var(--theme-text-primary)]">{formatLadderPath(details.ladder_path)}</p>
         </div>
         {isEmptySession && (
