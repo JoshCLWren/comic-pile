@@ -113,10 +113,23 @@ function recoveryResponse(
   }
   if (identityMatch?.[2] != null && method === 'POST') {
     state.identityConfirmations += 1
+    // A committed confirmation also updates the batched card projection, the
+    // same way the real recovery invalidation refreshes every surface.
+    const confirmedIssueId = Number(identityMatch[1])
+    const confirmedCard = state.cards[confirmedIssueId]
+    if (confirmedCard) {
+      state.cards[confirmedIssueId] = {
+        ...confirmedCard,
+        mapping_state: 'confirmed',
+        has_confirmed_identity: true,
+        comicvine_issue_id: '88001',
+        provider_issue_number: String(confirmedCard.issue_number),
+      }
+    }
     return {
       status: 200,
       body: {
-        issue_id: Number(identityMatch[1]),
+        issue_id: confirmedIssueId,
         thread_id: 0,
         thread_title: SYNTHETIC_SERIES,
         has_confirmed_identity: true,

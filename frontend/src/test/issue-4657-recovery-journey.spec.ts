@@ -111,11 +111,6 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   // The recovery action settles: the row is available again and the authored
   // series order is untouched.
   state.boundaries[thread.id] = availableBoundary(thread.id)
-  state.cards[issueId] = {
-    ...state.cards[issueId],
-    mapping_state: 'confirmed',
-    has_confirmed_identity: true,
-  }
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
