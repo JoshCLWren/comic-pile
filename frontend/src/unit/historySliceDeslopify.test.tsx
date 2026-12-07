@@ -119,13 +119,15 @@ describe('history timeline keeps typography roles for non-status text (#6371)', 
     expect(sessionLink.className).toMatch(/text-xs font-medium/)
     expect(sessionLink.className).not.toMatch(EYEBROW_DECORATION)
 
-    const seriesLink = screen.getByRole('link', { name: 'Open series' })
-    expect(seriesLink.className).toMatch(/text-xs font-medium/)
-    expect(seriesLink.className).not.toMatch(EYEBROW_DECORATION)
+    for (const seriesLink of screen.getAllByRole('link', { name: 'Open series' })) {
+      expect(seriesLink.className).toMatch(/text-xs font-medium/)
+      expect(seriesLink.className).not.toMatch(EYEBROW_DECORATION)
+    }
 
-    const restore = screen.getByRole('button', { name: 'Restore unread' })
-    expect(restore.className).toMatch(/rounded-md text-sm font-medium/)
-    expect(restore.className).not.toMatch(EYEBROW_DECORATION)
+    for (const restore of screen.getAllByRole('button', { name: 'Restore unread' })) {
+      expect(restore.className).toMatch(/rounded-md px-2 py-1 text-sm font-medium/)
+      expect(restore.className).not.toMatch(EYEBROW_DECORATION)
+    }
   })
 
   it('keeps the personal rating as a compact status chip with a plain value', () => {
