@@ -13,6 +13,9 @@ function repairSummary(state: BulkCoverRepairProgress): string {
 
 function progressText(state: BulkCoverRepairProgress): string {
   if (state.status === 'running') {
+    if (state.pass === 0) {
+      return 'Reading the missing-cover Queue…'
+    }
     if (state.waitingForSeconds != null) {
       return `Waiting ${state.waitingForSeconds}s for ComicVine. ${repairSummary(state)}.`
     }

@@ -274,4 +274,18 @@ describe('runBulkCoverRepair', () => {
     expect(final.message).toMatch(/could not read/i)
     expect(refreshIssue).not.toHaveBeenCalled()
   })
+
+  it('completes immediately when no confirmed issue is missing a cover', async () => {
+    const refreshIssue = vi.fn()
+    const fetchPass = vi.fn().mockResolvedValue([
+      issue(1, { has_confirmed_identity: false }),
+      issue(2, { cover_image_url: 'https://comicvine.example/2.jpg' }),
+    ])
+
+    const final = await run({ fetchPass, refreshIssue })
+
+    expect(final.status).toBe('complete')
+    expect(final.message).toMatch(/No confirmed comics were missing a cover/)
+    expect(refreshIssue).not.toHaveBeenCalled()
+  })
 })

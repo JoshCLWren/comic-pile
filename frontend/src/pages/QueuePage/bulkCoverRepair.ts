@@ -130,6 +130,9 @@ function abortableSleep(milliseconds: number, signal: AbortSignal): Promise<void
 }
 
 function completionMessage(repaired: number, withoutCover: number, failed: number): string {
+  if (repaired === 0 && withoutCover === 0 && failed === 0) {
+    return 'No confirmed comics were missing a cover.'
+  }
   const parts: string[] = [
     repaired > 0
       ? `Repaired ${repaired} cover${repaired === 1 ? '' : 's'}.`
