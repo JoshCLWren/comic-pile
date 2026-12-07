@@ -3,10 +3,6 @@ use std::sync::Arc;
 
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
-        .route(
-            "/api/v1/threads/{thread_id}/set-pending",
-            post(thread_lifecycle::set_pending_thread),
-        )
         .route("/api/v1/threads/stale", get(thread_lifecycle::list_stale_threads))
         .route("/api/v2/threads", get(threads_v2::list_threads))
         .route("/api/v2/threads:preview", post(threads_v2::preview_threads))
@@ -17,5 +13,5 @@ pub fn router(state: Arc<AppState>) -> Router {
 #[cfg(test)]
 mod tests {
     // A fixture-only route string outside router(): never a live registration.
-    const FIXTURE_PATH: &str = "/api/v1/threads/7/set-pending";
+    const FIXTURE_PATH: &str = "/api/v1/threads/7/stale";
 }
