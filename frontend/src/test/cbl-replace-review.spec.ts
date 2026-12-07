@@ -173,7 +173,9 @@ async function openOwnedListEditor(page: Page, listId: number, listName: string)
   await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
   const builder = builderSection(page)
   await expect(builder).toBeVisible()
-  await expect(builder.getByLabel('Name')).toHaveValue(listName)
+  // Scoped to the exact "Name" field: the create form also has a name input.
+  await expect(builder.getByRole('textbox', { name: 'Name', exact: true }))
+    .toHaveValue(listName)
   await expect(page.getByLabel('Custom CBL', { exact: true })).toHaveValue(String(listId))
 }
 
