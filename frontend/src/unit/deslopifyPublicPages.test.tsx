@@ -80,4 +80,13 @@ describe('deslopified auth, landing and static surfaces (#6367)', () => {
       expect(source, `${file} contains an emoji icon`).not.toMatch(EMOJI_PATTERN)
     }
   })
+
+  it('only keeps the sanctioned landing brand tagline as an eyebrow', () => {
+    for (const file of SLICE_FILES) {
+      const source = readFileSync(file, 'utf8')
+      const eyebrows = source.match(/\beyebrow=/g) ?? []
+      const expected = file.endsWith('LandingPage.tsx') ? 1 : 0
+      expect(eyebrows.length, `${file} eyebrow prop count`).toBe(expected)
+    }
+  })
 })
