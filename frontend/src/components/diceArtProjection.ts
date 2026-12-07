@@ -48,6 +48,7 @@ export interface ProjectedFace {
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s]
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -56,6 +57,7 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[0] * b[1] - a[1] * b[0],
 ]
 const length = (a: Vec3): number => Math.hypot(a[0], a[1], a[2])
+const negate = (a: Vec3): Vec3 => [0 - a[0], 0 - a[1], 0 - a[2]]
 
 function unit(a: Vec3): Vec3 | null {
   const len = length(a)
