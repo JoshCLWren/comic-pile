@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import type { QueueBrowseFilter } from '../../types'
 import type { QueueSortBy } from './useQueueFilters'
+import { QueueCoverRepair } from './QueueCoverRepairPanel'
 
 const SEARCH_DEBOUNCE_MS = 400
 
@@ -243,6 +244,7 @@ function QueueControlsInner({
           {resultCountText}
         </p>
       </div>
+      <QueueCoverRepair browseFilter={browseFilter} />
       <span className="sr-only" data-testid="queue-active-count">{activeCount}</span>
     </header>
   )
