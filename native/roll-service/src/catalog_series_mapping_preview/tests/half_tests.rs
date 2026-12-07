@@ -202,7 +202,8 @@ async fn queue_bootstrap_half_preview_reports_99_safe_plus_unselected_half() {
 
     let committed = commit_half_preview(state.clone(), &response, "queue-half-preview-99").await;
     assert_eq!(committed.confirmed_issue_ids.len(), 99);
-    assert!(committed.needs_review_issue_ids.is_empty());
+    // The unselected 1/2 row stays individually actionable for review.
+    assert_eq!(committed.needs_review_issue_ids, vec![5611100]);
 
     let connection = state.pool.get().await.expect("connection");
     let confirmed: i64 = connection
