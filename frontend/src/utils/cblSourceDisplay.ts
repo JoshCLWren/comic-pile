@@ -226,10 +226,9 @@ export function stripIssueNumberSuffix(
 
   if (match) {
     const before = trimmedName.slice(0, match.index).trimEnd()
-    // Only strip if there's content before the issue number
-    if (before.length > 0) {
-      return before
-    }
+    // Only strip if there's content before the issue number, otherwise return as-is
+    // This handles edge cases like "#1" which might be a literal series name
+    return before.length > 0 ? before : trimmedName
   }
 
   // Also try matching the issue number without the # prefix
