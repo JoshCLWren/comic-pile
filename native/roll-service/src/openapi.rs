@@ -401,7 +401,7 @@ impl utoipa::Modify for NativeSecurityAddon {
 /// per-domain documents contribute their paths, component schemas and security
 /// scheme. Merge order is deterministic and the surfaces are disjoint.
 pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
-    let mut openapi = NativeSurfaceApi::openapi()
+    NativeSurfaceApi::openapi()
         .merge_from(crate::cbl_sources_v2::openapi::CblSourcesApi::openapi())
         .merge_from(crate::queue::QueueApi::openapi())
         .merge_from(crate::queue_exclusions::QueueExclusionsApi::openapi())

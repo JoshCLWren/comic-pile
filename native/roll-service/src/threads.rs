@@ -1287,7 +1287,6 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         list_threads_documentation,
         create_thread_v2_documentation,
         get_thread_detail_v2_documentation,
-        list_completed_threads_documentation,
         crate::thread_lifecycle::patch_thread_documentation,
         crate::thread_lifecycle::delete_thread_v2_documentation
     ),
@@ -1564,21 +1563,6 @@ mod tests {
         );
         assert!(document["components"]["schemas"]["ThreadCreateRequest"].is_object());
         assert!(document["components"]["schemas"]["ThreadResponse"].is_object());
-    }
-
-    #[test]
-    fn threads_openapi_documents_the_completed_collection_read() {
-        use utoipa::OpenApi;
-        let document = serde_json::to_value(ThreadsApi::openapi()).expect("threads OpenAPI");
-        let operation = &document["paths"]["/api/v1/threads/completed/threads"]["get"];
-        assert_eq!(
-            operation["operationId"],
-            "list_completed_threads_documentation"
-        );
-        assert_eq!(
-            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ThreadListResponse"
-        );
     }
 
     #[test]
