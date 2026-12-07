@@ -744,6 +744,12 @@ mod tests {
             ("GET", "/api/v1/threads/21/issue-dependencies"),
             ("POST", "/api/v1/threads:getBlockingInfo"),
             ("GET", "/api/v1/threads/21/connected"),
+            // #5972: obsolete v1 thread reads retired; the canonical reads are
+            // the v2 Thread resource and the v2 list collection filters.
+            ("GET", "/api/v1/threads/21"),
+            ("GET", "/api/v1/threads/completed/threads"),
+            ("GET", "/api/v1/threads/excluded/threads"),
+            ("GET", "/api/v1/threads/stale"),
             ("GET", "/api/v1/metrics"),
             // #6284: the dead Roll taste surface is retired. Its read, dismiss
             // and verdict aliases (v1 and v2) must terminate at the Rust JSON

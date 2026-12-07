@@ -411,8 +411,8 @@ pub async fn list_threads(
             .await
         }
         "stale" => {
-            // Shared with the retained v1 stale read so both surfaces bound
-            // the horizon before narrowing it to the `int4` bind parameter.
+            // Bound the horizon before narrowing it to the `int4` bind
+            // parameter.
             let days = crate::thread_lifecycle::validate_stale_days(
                 query
                     .days
@@ -602,82 +602,6 @@ pub async fn get_thread_detail(
             .as_deref()
             .and_then(|s| serde_json::from_str::<Value>(s).ok())
             .unwrap_or_else(|| Value::Array(Vec::new())),
-    }))
-}
-
-/// Read one page of the authenticated reader's completed threads.
-pub async fn list_completed_threads(
-    State(state): State<Arc<AppState>>,
-    claims: VerifiedAccessClaims,
-    Query(query): Query<ThreadListQuery>,
-) -> Result<Json<ThreadListResponse>, ApiError> {
-    let requested_sort = query.sort.as_deref().unwrap_or("created");
-    if !matches!(requested_sort, "position" | "title" | "created") {
-        return Err(bad_request("sort must be one of: position, title, created"));
-    }
-    let sort = if requested_sort == "position" {
-        "created"
-    } else {
-        requested_sort
-    };
-    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
-        return Err(unprocessable("page_size must be between 1 and 200"));
-    }
-    let raw_search = query.search.as_deref();
-    if raw_search.is_some_and(str::is_empty) {
-        return Err(unprocessable("search must be at least 1 character"));
-    }
-    let search = normalize_search(raw_search);
-    let cursor = query
-        .page_token
-        .as_deref()
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
-        .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
-        &state,
-        &claims,
-        None,
-        None,
-        &search,
-        sort,
-        page_size,
-        cursor.as_ref(),
-        "completed",
-        QueueBrowseFilter::All,
-    )
-    .await?;
-    validate_auth(&claims, &auth)?;
-    let mut rows = rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            encode_cursor(&QueueCursor {
-                sort: sort.to_string(),
-                search,
-                browse: QueueBrowseFilter::All,
-                values: vec![
-                    last.created_at
-                        .strip_suffix('Z')
-                        .map(|value| format!("{value}+00:00"))
-                        .unwrap_or_else(|| last.created_at.clone()),
-                    last.id.to_string(),
-                ],
-            })
-        })
-    } else {
-        None
-    };
-    let threads = rows
-        .into_iter()
-        .map(|row| row.into_item(None, None))
-        .collect::<Result<Vec<_>, ApiError>>()?;
-    Ok(Json(ThreadListResponse {
-        threads,
-        next_page_token,
-        active_count: 0,
-        filtered_count: None,
     }))
 }
 
@@ -1451,10 +1375,6 @@ pub(crate) fn list_threads_documentation() {}
 #[allow(dead_code)]
 pub(crate) fn create_thread_v2_documentation() {}
 
-#[utoipa::path(get, path = "/api/v1/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
-#[allow(dead_code)]
-pub(crate) fn get_thread_detail_documentation() {}
-
 #[utoipa::path(get, path = "/api/v2/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
 pub(crate) fn get_thread_detail_v2_documentation() {}
@@ -1462,27 +1382,6 @@ pub(crate) fn get_thread_detail_v2_documentation() {}
 #[utoipa::path(get, path = "/api/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
 #[allow(dead_code)]
 pub(crate) fn get_bare_thread_detail_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/completed/threads",
-    tag = "threads",
-    params(
-        ("search" = Option<String>, Query, description = "Case-insensitive title search"),
-        ("sort" = Option<String>, Query, description = "position, title, or created"),
-        ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Owner-scoped completed threads page", body = ThreadListResponse),
-        (status = 400, description = "Invalid sort or page token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub(crate) fn list_completed_threads_documentation() {}
 
 #[cfg(test)]
 mod tests {
