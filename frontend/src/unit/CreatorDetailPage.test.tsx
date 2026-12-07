@@ -171,6 +171,23 @@ describe('CreatorDetailPage', () => {
     )
   })
 
+  it('keeps the personal-average label as ordinary stat text rather than an eyebrow (#6370)', () => {
+    renderAt('creator:7')
+
+    const label = screen.getByText('Your average')
+    expect(label.className).not.toMatch(/uppercase|tracking-|text-\[10px\]/)
+    // The label still describes the real rating readout.
+    expect(screen.getByLabelText('Average rating 4.5 out of 5 from 2 ratings')).toBeInTheDocument()
+  })
+
+  it('leads error states with the heading alone, without a decorative section label (#6370)', () => {
+    mockedHook.mockReturnValue(baseState({ isError: true, error: new Error('down'), summary: null, coverage: null }))
+    renderAt('creator:7')
+
+    const heading = screen.getByRole('heading', { name: 'Could not load creator' })
+    expect(heading.parentElement?.firstElementChild).toBe(heading)
+  })
+
   it('shows a neutral state instead of 0 stars for unrated creators', () => {
     mockedHook.mockReturnValue(
       baseState({

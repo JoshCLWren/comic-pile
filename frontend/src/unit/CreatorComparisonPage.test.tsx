@@ -218,6 +218,42 @@ describe('CreatorComparisonPage', () => {
     expect(vaughanBars).toContainEqual(expect.objectContaining({ ariaLabel: '4★: 1 rating, 25.0%' }))
   })
 
+  it('renders in-card metric labels as ordinary stat text and keeps the real status badge (#6370)', () => {
+    mockedHook.mockReturnValue(
+      baseHook({
+        data: makeResponse({
+          comparisons: {
+            'creator:7': makeItem({ canonical_creator_key: 'creator:7', display_name: 'First Creator' }),
+            'creator:12': makeItem({
+              canonical_creator_key: 'creator:12',
+              display_name: 'Second Creator',
+              insufficient_data: true,
+            }),
+          },
+        }),
+      }),
+    )
+
+    renderAt('creator:7,creator:12')
+
+    for (const label of [
+      'Average rating',
+      'Median rating',
+      'Rated issues',
+      '5★ rate',
+      'Rating distribution',
+      'Unread in your library',
+      'Role breakdown',
+      'Strongest series',
+    ]) {
+      for (const element of screen.getAllByText(label)) {
+        expect(element.className).not.toMatch(/uppercase|tracking-|text-\[10px\]/)
+      }
+    }
+    // A real data-confidence state still gets a compact status badge.
+    expect(screen.getByText('Small sample').className).toMatch(/rounded-full/)
+  })
+
   it('marks thin samples and partial metadata explicitly instead of implying totals', () => {
     mockedHook.mockReturnValue(
       baseHook({
