@@ -201,7 +201,10 @@ async function readStripGeometry(page: Page): Promise<StripGeometry> {
       return {
         width: rect.width,
         height: rect.height,
+        // SAFETY: the node is a rendered div (the cover frame), so clientWidth
+        // reads its content box without the measured border.
         contentWidth: (frame as HTMLElement).clientWidth,
+        // SAFETY: same rendered-element guarantee as clientWidth above.
         contentHeight: (frame as HTMLElement).clientHeight,
         ratio: rect.width / rect.height,
         objectFit: img ? window.getComputedStyle(img).objectFit : '',
