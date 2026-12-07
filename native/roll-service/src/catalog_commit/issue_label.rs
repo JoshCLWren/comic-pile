@@ -8,7 +8,7 @@
 //! identities. An empty key means the label is genuinely unidentifiable and
 //! never matches.
 
-use crate::comicvine_matching::{compare_issue_labels, normalize_issue_label, LabelMatch};
+use crate::comicvine_matching::normalize_issue_label;
 
 /// Canonical key for an issue label. Equal keys name the same identity; an
 /// empty key means the label is genuinely unidentifiable and never matches.
@@ -72,12 +72,15 @@ pub(crate) fn is_ambiguous_issue(issue_number: &str) -> bool {
 
 /// Compare two issue labels for equality or equivalence, reusing the matching
 /// module's comparison so the plan and the commit row resolver agree.
-pub(crate) use crate::comicvine_matching::compare_issue_labels;
-pub(crate) use crate::comicvine_matching::LabelMatch;
+#[allow(unused_imports)]
+use crate::comicvine_matching::compare_issue_labels;
+#[allow(unused_imports)]
+use crate::comicvine_matching::LabelMatch;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::comicvine_matching::{compare_issue_labels, LabelMatch};
 
     #[test]
     fn fraction_equals_half_unicode_and_distinct_identities() {
