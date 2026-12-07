@@ -7,7 +7,6 @@ import CreatorComparisonPage from '../pages/CreatorComparisonPage'
 import { useCreatorsList } from '../hooks/useCreatorsList'
 import { useCreatorDetail } from '../hooks/useCreatorDetail'
 import { useCreatorComparison } from '../hooks/useCreatorComparison'
-import { useDebounce } from '../hooks/useDebounce'
 
 vi.mock('../hooks/useCreatorsList', () => ({ useCreatorsList: vi.fn() }))
 vi.mock('../hooks/useCreatorDetail', () => ({ useCreatorDetail: vi.fn() }))
@@ -163,7 +162,7 @@ describe('creator views keep the eyebrow motif for real status/category labels (
       isError: false,
       error: null,
     })
-    renderAt('/creators/compare?keys=creator%3A7,creator%3A12', <CreatorComparisonPage />)
+    renderAt('/creators/compare?keys=creator%3A7,creator%3A12', '/creators/compare', <CreatorComparisonPage />)
 
     for (const label of [
       'Average rating',
