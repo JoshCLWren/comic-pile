@@ -161,7 +161,7 @@ export function ThreadPool({
           onClick={onShuffle}
           disabled={shuffleIsPending || displayPool.length < 2}
           aria-describedby="shuffle-queue-description"
-          className="action-quiet min-h-11 rounded-xl px-3 text-[10px] font-black uppercase tracking-widest"
+          className="action-quiet min-h-11 rounded-xl px-3 text-sm font-semibold"
         >
           Shuffle queue
         </button>
