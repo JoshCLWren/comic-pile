@@ -55,6 +55,7 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
   await expect(aliasLink).toHaveAttribute('href', exactHref)
   await banner.getByTestId('recovery-map-exact-issue').focus();
     await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(exactHref);
 
   await aliasLink.focus()
@@ -335,7 +336,9 @@ test('#4657 journey: a reading-order cycle is previewed before it is committed',
   }
   const calls: boolean[] = []
   await page.route('**/api/v2/reading-graph/repairs', (route) => {
-    const confirm = (route.request().postDataJSON() as { confirm?: boolean } // SAFETY: The route is mocked to only return 'confirm' in this test context).confirm === true
+    const confirm = (route.request().postDataJSON() // SAFETY: Mocked route only includes 'confirm' property
+// SAFETY: Mocked route only includes 'confirm' property
+as { confirm?: boolean } // SAFETY: The route is mocked to only return 'confirm' in this test context).confirm === true
     calls.push(confirm)
     return route.fulfill({
       json: {
@@ -390,7 +393,8 @@ test('#4657 journey: an authored-order conflict is resolved only by a reviewed c
   let cycleArmed = true
   await page.route(`**/api/v2/reading-lists/${fx.listId}`, (route) => {
     if (route.request().method() !== 'PUT') return route.continue()
-    writes.push(route.request().postDataJSON() as { issue_ids?: number[] })
+    writes.push(route.request().postDataJSON() // SAFETY: Mocked route only includes 'issue_ids' property
+as { issue_ids?: number[] })
     if (cycleArmed) {
       return route.fulfill({
         status: 422,

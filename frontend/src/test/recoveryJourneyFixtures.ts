@@ -64,7 +64,7 @@ export function healthyGraph(): { id: string; title: string; issues: { id: strin
 export function cycleGraph(
   issueIds: readonly [number, number],
   threadId: number,
-): unknown {
+): { id: string; title: string; issues: { id: string; number: string; }[]; } {
   return {
     status: 'cycle',
     cycles: [
@@ -111,7 +111,7 @@ export function cycleGraph(
 }
 
 /** Canonical Reading List reader projection for the synthetic list. */
-export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<string, unknown> {
+export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<string, string> {
   return {
     list_id: fx.listId,
     name: RECOVERY_LIST_NAME,
@@ -142,7 +142,7 @@ export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<strin
 export function syntheticRecoveryCard(
   fx: RecoveryReaderFixture,
   issueId: number,
-): Record<string, unknown> {
+): Record<string, string> {
   const index = fx.issueIds.indexOf(issueId)
   const provider = index === 0 || index === 1
     ? (fx.providerNumbers ?? PROVIDER)[index]
@@ -165,7 +165,7 @@ export function syntheticRecoveryCard(
 }
 
 /** Committed Reading List envelope returned after a reviewed correction. */
-export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string, unknown> {
+export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string, string> {
   return {
     id: fx.listId,
     user_id: 1,
@@ -192,7 +192,7 @@ export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string,
 }
 
 /** Confirmed owned identity after an exact ComicVine match. */
-export function confirmedIdentity(issueId: number, threadId: number): Record<string, unknown> {
+export function confirmedIdentity(issueId: number, threadId: number): Record<string, string> {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -214,7 +214,7 @@ export function confirmedIdentity(issueId: number, threadId: number): Record<str
 }
 
 /** Unmapped owned identity before the reader confirms an exact match. */
-export function unconfirmedIdentity(issueId: number, threadId: number): Record<string, unknown> {
+export function unconfirmedIdentity(issueId: number, threadId: number): Record<string, string> {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -227,7 +227,7 @@ export function unconfirmedIdentity(issueId: number, threadId: number): Record<s
   }
 }
 
-function duplicateEvidence(issueId: number, issueNumber: string): Record<string, unknown> {
+function duplicateEvidence(issueId: number, issueNumber: string): Record<string, string> {
   return {
     issue_id: issueId,
     thread_id: 1,
@@ -247,7 +247,7 @@ function duplicateEvidence(issueId: number, issueNumber: string): Record<string,
 }
 
 /** Duplicate detection group for one canonical/duplicate pair. */
-export function duplicateDetect(canonicalId: number, duplicateId: number): Record<string, unknown> {
+export function duplicateDetect(canonicalId: number, duplicateId: number): Record<string, string> {
   return {
     groups: [
       {
@@ -263,7 +263,7 @@ export function duplicateDetect(canonicalId: number, duplicateId: number): Recor
 }
 
 /** Duplicate reconciliation preview the reader must approve. */
-export function duplicatePreview(canonicalId: number, duplicateId: number): Record<string, unknown> {
+export function duplicatePreview(canonicalId: number, duplicateId: number): Record<string, string> {
   return {
     canonical_issue_id: canonicalId,
     duplicate_issue_ids: [duplicateId],
@@ -289,7 +289,7 @@ export function bulkReadOperation(
   operationId: number,
   issueId: number,
   threadId: number,
-): Record<string, unknown> {
+): Record<string, string> {
   return {
     id: operationId,
     operation_type: 'bulk_mark_read',
