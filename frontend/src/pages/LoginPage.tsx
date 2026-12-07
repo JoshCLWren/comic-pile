@@ -143,7 +143,7 @@ export default function LoginPage() {
         <p className="text-center">
           <Link
             to="/forgot-password"
-            className="text-sm text-[var(--theme-primary-action)] hover:opacity-80 font-medium transition-opacity"
+            className="rounded text-sm font-medium text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             Forgot password?
           </Link>
