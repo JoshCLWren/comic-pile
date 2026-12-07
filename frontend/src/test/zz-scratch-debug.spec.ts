@@ -63,5 +63,9 @@ test('commit probe', async ({ authenticatedPage: page }) => {
   await page.waitForTimeout(4000)
   console.log('SEEN ' + JSON.stringify(seen))
   console.log('STATE ' + JSON.stringify(state.seriesMappingCommits))
-  console.log('TEXT ' + (await dialog.textContent())?.slice(0, 300))
+  const dialogs = await page.getByTestId('queue-map-series-dialog').count()
+  const rows = await page.getByTestId('queue-thread-item').count()
+  console.log('DIALOGS ' + dialogs + ' ROWS ' + rows)
+  const text = dialogs > 0 ? await page.getByTestId('queue-map-series-dialog').textContent() : 'gone'
+  console.log('TEXT ' + (text ?? '').slice(0, 400))
 })
