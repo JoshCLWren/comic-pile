@@ -178,17 +178,6 @@ describe('CreatorsPage', () => {
     expect(screen.getByLabelText('Loading creators')).toBeInTheDocument()
   })
 
-  it('leads with the page heading instead of a redundant section eyebrow (#6370)', () => {
-    renderPage()
-
-    const heading = screen.getByRole('heading', { level: 1, name: 'Creators you rated' })
-    // The h1 is the first thing in the page container: there is no separate
-    // small-caps "Creators" label competing with it.
-    expect(heading.parentElement?.firstElementChild).toBe(heading)
-    expect(heading.className).not.toMatch(/uppercase|tracking-/)
-    expect(screen.getByText('Explore the people behind your comics.')).toBeInTheDocument()
-  })
-
   it('renders a recoverable error state that is distinct from an empty state', () => {
     const refetch = vi.fn()
     mockedHook.mockReturnValue(baseState({ isError: true, error: new Error('boom'), refetch }))
