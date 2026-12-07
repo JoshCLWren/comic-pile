@@ -247,17 +247,17 @@ export function CblSourceDetailPanel({
               data-testid={`cbl-source-entry-${entry.position}`}
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="w-8 shrink-0 text-right font-mono text-[var(--theme-text-dim)]">
+              <span className="w-8 shrink-0 text-right text-xs text-[var(--theme-text-dim)]">
                 {entry.position}
               </span>
               <span className="font-semibold text-[var(--theme-text-primary)]">
                 {entry.series_name} #{entry.issue_number}
               </span>
-              <span className="font-mono text-[var(--theme-text-dim)]">
+              <span className="text-xs text-[var(--theme-text-dim)]">
                 {entry.comicvine_issue_id}
               </span>
               {entry.comicvine_volume_id && (
-                <span className="font-mono text-[var(--theme-text-dim)]">
+                <span className="text-xs text-[var(--theme-text-dim)]">
                   vol {entry.comicvine_volume_id}
                 </span>
               )}
