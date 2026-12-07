@@ -154,19 +154,19 @@ export default function CrossoverDetailPage() {
       <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 py-3 sm:px-6 sm:py-4">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-[var(--theme-border)]">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Members</dt>
+            <dt className="text-xs text-[var(--theme-text-dim)]">Members</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{members.length}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Issues Tracked</dt>
+            <dt className="text-xs text-[var(--theme-text-dim)]">Issues Tracked</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">{totalCount}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Read</dt>
+            <dt className="text-xs text-[var(--theme-text-dim)]">Read</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-continuity-accent)]">{readCount}</dd>
           </div>
           <div className="sm:pl-6">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-muted)]">Progress</dt>
+            <dt className="text-xs text-[var(--theme-text-dim)]">Progress</dt>
             <dd className="mt-1 text-2xl font-bold text-[var(--theme-text-primary)]">
               {totalCount > 0 ? Math.round((readCount / totalCount) * 100) : 0}%
             </dd>

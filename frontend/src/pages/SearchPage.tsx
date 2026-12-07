@@ -14,7 +14,7 @@ const RESULT_LIMIT = 12
 function SectionHeader({ id, title, count }: { id: string; title: string; count?: number }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
-      <h2 id={id} className="text-sm font-bold uppercase tracking-widest text-[var(--theme-text-muted)]">{title}</h2>
+      <h2 id={id} className="text-sm font-bold text-[var(--theme-text-primary)]">{title}</h2>
       {count !== undefined ? (
         <span className="text-xs text-[var(--theme-text-dim)]">{count} result{count === 1 ? '' : 's'}</span>
       ) : null}
@@ -102,8 +102,8 @@ export default function SearchPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--theme-text-dim)]">Explore</p>
-        <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">Search</h1>
+        <p className="text-sm font-semibold text-[var(--theme-text-dim)]">Explore</p>
+        <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Search</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Find owned comics and series, Reading Lists, and creators.
         </p>

@@ -81,7 +81,7 @@ export default function HistoryPage() {
   const pageHeader = (
     <header className="flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
-        <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">History</h1>
+        <h1 className="text-2xl md:text-4xl font-bold text-[var(--theme-text-primary)]">History</h1>
         <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
         <Link
           to="/reader-stats"
@@ -221,7 +221,7 @@ export default function HistoryPage() {
           data-testid="bulk-read-operations"
           aria-label="Reviewable bulk reads"
         >
-          <h2 className="text-sm font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+          <h2 className="text-sm font-bold text-[var(--theme-text-primary)]">
             Reviewable bulk reads
           </h2>
           <ul className="divide-y divide-[var(--theme-border)]">
@@ -233,7 +233,7 @@ export default function HistoryPage() {
                 </span>
                 <button
                   type="button"
-                  className="min-h-8 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-primary)] underline disabled:opacity-50"
+                  className="min-h-8 rounded-md px-2 py-1 text-sm font-medium text-[var(--theme-text-primary)] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                   onClick={() => void undoBulkRead(threadId, operation.id)}
                 >
                   Undo

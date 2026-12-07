@@ -176,7 +176,7 @@ export default function ReaderStatsPage() {
     <div className="space-y-6 md:space-y-8 pb-20">
       <header className="flex flex-wrap items-end justify-between gap-3 px-2">
         <div>
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow uppercase leading-none">
+          <h1 className="text-2xl md:text-4xl font-bold text-[var(--theme-text-primary)]">
             Reading Stats
           </h1>
           <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">
