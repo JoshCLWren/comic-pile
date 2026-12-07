@@ -285,6 +285,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   })
   const headers = await authHeaders(page)
   const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
+  // SAFETY: the thread issues endpoint returns a validated issues array envelope; only its rows are read here.
   const issues = (await issuesResponse.json()).issues as Array<{ id: number; issue_number: string }>
   const later = issues.find((issue) => issue.issue_number === '109')
   const earlier = issues.find((issue) => issue.issue_number === '105')

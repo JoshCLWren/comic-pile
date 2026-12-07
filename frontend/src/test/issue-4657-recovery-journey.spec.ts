@@ -2,7 +2,7 @@
  * Issue #6160: the synthetic-fixture Playwright journey for the remaining
  * issue #4657 recovery flows.
  *
- * Six recovery journeys drive the real router and the real navigation on
+ * Three recovery journeys drive the real router and the real navigation on
  * synthetic fixtures only: no real title, issue id or account identifier
  * appears anywhere in this spec. Each journey starts on the surface where the
  * problem shows up, follows the named recovery control, acts on the shared
