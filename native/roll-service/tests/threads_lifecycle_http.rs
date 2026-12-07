@@ -1429,6 +1429,11 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     let prerequisite = seed_thread(&ctx, ctx.user_id, "Prerequisite", "active", 7, 0).await;
     let prerequisite_issues = track(&ctx, prerequisite, &["unread"]).await;
     let blocked_issues = track(&ctx, blocked, &["unread"]).await;
+    // The v2 stale collection uses the canonical Option E candidate
+    // projection, so a series needs a real unread issue row to be eligible.
+    for id in [never, old, older, snoozed, fresh] {
+        track(&ctx, id, &["unread"]).await;
+    }
     let pool = ctx.state.pool.get().await.unwrap();
     pool.execute(
         "UPDATE threads SET last_activity_at = NOW() WHERE id = $1",
