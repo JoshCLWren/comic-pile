@@ -35,11 +35,11 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
       >
         <h4
           id="series-panel-heading"
-          className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]"
+          className="text-sm font-bold text-[var(--theme-text-primary)]"
         >
           Series history
         </h4>
-        <p className="text-[11px] text-[var(--theme-text-dim)] italic">
+        <p className="text-[11px] text-[var(--theme-text-muted)]">
           Canonical series history unavailable
         </p>
       </section>
@@ -55,7 +55,7 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
     >
       <h4
         id="series-panel-heading"
-        className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]"
+        className="text-sm font-bold text-[var(--theme-text-primary)]"
       >
         {series.series_name ? `${series.series_name} history` : 'Series history'}
       </h4>
