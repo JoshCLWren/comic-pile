@@ -173,7 +173,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                           <p className="truncate font-bold text-[var(--theme-text-primary)]">
                             {node.label}
                           </p>
-                          <p className="text-xs uppercase tracking-wider text-[var(--theme-text-dim)]">
+                          <p className="text-xs text-[var(--theme-text-dim)]">
                             {node.node_type}
                           </p>
                           {(node.is_checkpoint ||
@@ -196,7 +196,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
                               className="mt-2 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
                               data-testid={`convergence-editor-${node.id}`}
                             >
-                              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
+                              <p className="mb-2 text-xs font-semibold text-[var(--theme-text-muted)]">
                                 Wait for these steps before reading:
                               </p>
                               <div className="grid gap-1">
