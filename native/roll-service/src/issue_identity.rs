@@ -2323,7 +2323,10 @@ fn strip_trailing_issue_number(value: &str) -> (&str, Option<&str>) {
     // Match patterns like "#1", "#2", "#10", etc. at the end of the string
     if let Some(hash_pos) = trimmed.rfind('#') {
         let after_hash = &trimmed[hash_pos + 1..];
-        if !after_hash.is_empty() && after_hash.chars().all(|c| c.is_ascii_digit()) && after_hash.len() <= 3 {
+        if !after_hash.is_empty()
+            && after_hash.chars().all(|c| c.is_ascii_digit())
+            && after_hash.len() <= 3
+        {
             return (trimmed[..hash_pos].trim_end(), Some(after_hash));
         }
     }
