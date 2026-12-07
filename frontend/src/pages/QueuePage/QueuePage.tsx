@@ -17,6 +17,7 @@ import type { ThreadListItem, ThreadCreatePayload, ThreadPatchPayload } from '..
 import CompletedThreadsSection from './CompletedThreadsSection'
 import ExcludedThreadsSection from './ExcludedThreadsSection'
 import { QueueControls } from './QueueControls'
+import QueueBulkCoverRepair from './QueueBulkCoverRepair'
 import { QueueList } from './QueueList'
 import { QueueBoundaryNotice } from './QueueBoundaryNotice'
 import { ReadingGraphProblemCard } from '../../components/ReadingGraphProblemCard'
@@ -185,6 +186,7 @@ export default function QueuePage() {
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
         />
+        {browseFilter === 'missing_cover' && <QueueBulkCoverRepair />}
         <LibrarySearchPanel initialScope="queue" />
         <QueueBulkReadOperations />
         {mobileAddEnabled && (
