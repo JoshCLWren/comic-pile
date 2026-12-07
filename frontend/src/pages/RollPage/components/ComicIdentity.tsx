@@ -556,7 +556,7 @@ export function ComicIdentity({ issueId, coverUrl }: ComicIdentityProps) {
         {storyArcs.length > 0 && (
           <details ref={storyArcsDetailsRef} className="group space-y-3">
             <summary className="flex items-center gap-2 cursor-pointer list-none focus:ring-2 focus:ring-[var(--theme-focus-ring)] rounded-lg p-2 hover:bg-[var(--theme-bg-hover)] transition-colors">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]">
+              <span className="text-sm font-semibold text-[var(--theme-text-muted)]">
                 Story arcs ({storyArcs.length})
               </span>
             </summary>

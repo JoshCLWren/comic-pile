@@ -20,7 +20,7 @@ export function CrossoverAnalytics({ crossovers }: CrossoverAnalyticsProps) {
     >
       <h4
         id="crossover-analytics-heading"
-        className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]"
+        className="text-sm font-bold text-[var(--theme-text-primary)]"
       >
         Crossovers
       </h4>
