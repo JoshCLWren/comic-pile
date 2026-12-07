@@ -378,4 +378,94 @@ mod tests {
             "foreign attempt must leave provenance intact"
         );
     }
+
+    /// An ambiguous Plan (two authoritative sources) resolves through an
+    /// explicit owner-approved relink that supersedes the prior authority instead
+    /// of refusing the decision (#6394).
+    #[tokio::test]
+    async fn relink_supersedes_ambiguous_authority_on_owner_decision() {
+        let Some(state) = crate::test_support::test_state(2).await else {
+            return;
+        };
+        let _db_guard = crate::test_support::reset_for_test(&state).await;
+        let conn = state
+            .pool
+            .get()
+            .await
+            .expect("disposable Postgres connection");
+        conn.batch_execute(
+            "INSERT INTO users (id, username)
+             VALUES (1,'plan-recovery-owner'),(2,'plan-recovery-other');
+             INSERT INTO continuity_plans
+               (id,user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at)
+             VALUES (101,1,'Ambiguous Plan B','strict_sequential',
+                     '[]'::json,'[]'::json,NOW(),NOW());
+             INSERT INTO custom_cbl_lists
+               (id,user_id,name,mode,created_at,updated_at)
+             VALUES (1000081,1,'Prior authoritative Reading List','strict',NOW(),NOW()),
+                    (1000180,1,'Adopted Reading List','strict',NOW(),NOW());
+             INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at)
+             VALUES (101,'custom-cbl:1000081',1000081,NOW()),(101,'custom-cbl:1000180',1000180,NOW());",
+        )
+        .await
+        .expect("canonical ambiguous Plan and list fixtures");
+        let plan_updated_at: String = conn
+            .query_one(
+                "SELECT updated_at::text FROM continuity_plans WHERE id=101",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let chosen_list_updated_at: String = conn
+            .query_one(
+                "SELECT updated_at::text FROM custom_cbl_lists WHERE id=1000180",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let request = || PlanRelinkRequest {
+            list_id: 1000180,
+            expected_plan_updated_at: plan_updated_at.clone(),
+            expected_list_updated_at: chosen_list_updated_at.clone(),
+            confirm: true,
+        };
+        let (first, second) = (
+            relink(
+                State(state.clone()),
+                AuthenticatedUser::for_test(1),
+                Path(101),
+                Json(request()),
+            )
+            .await
+            .expect("owned first relink")
+            .0,
+            relink(
+                State(state.clone()),
+                AuthenticatedUser::for_test(1),
+                Path(101),
+                Json(request()),
+            )
+            .await
+            .expect("idempotent relink replay")
+            .0,
+        );
+        assert_eq!(first.status, "relinked");
+        assert_eq!(second.status, "already_linked");
+        assert_eq!(first.list_id, 1000180);
+        assert_eq!(second.list_id, 1000180);
+        let count: i64 = conn
+            .query_one(
+                "SELECT count(*) FROM reading_plan_sources WHERE plan_id=101 AND custom_cbl_list_id=1000180",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            count, 1,
+            "owner-approved relink must supersede the prior authoritative source exactly once"
+        );
+    }
 }
