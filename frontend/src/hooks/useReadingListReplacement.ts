@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { ReplaceEntry, ReplacementConfirmIntent } from '../components/cblReplaceReviewModel'
 import { queryKeys } from '../query/queryKeys'
@@ -5,6 +6,7 @@ import {
   customCBLApi,
   type CustomCBL,
   type ReplacementPreviewResult,
+  type ReplacementUndoAvailability,
   type ReplacementUndoSnapshot,
 } from '../services/api-custom-cbl'
 import { buildReplacementCommitPayload } from '../utils/readingListReplacementCommit'

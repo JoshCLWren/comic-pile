@@ -2,7 +2,8 @@ import { ReadingListReader } from './ReadingListReader'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL, setReplacementUndoSnapshot, setReplacementUndoAvailability, invalidateReplacementUndoAvailability } from '../query/cacheEffects'
+import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
+import { setReplacementUndoSnapshot, setReplacementUndoAvailability, invalidateReplacementUndoAvailability } from '../query/replacementUndoEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { queryKeys } from '../query/queryKeys'
@@ -24,7 +25,7 @@ import { ComicIssueCover } from './ComicIssueCard'
 import ReadingListSeriesSkipControls from './ReadingListSeriesSkipControls'
 import { buildReplacementModel } from '../utils/readingListReplacementModel'
 import { describeReplacementError } from '../utils/readingListReplacementCommit'
-import { useReplacementCommit, useReplacementPreview } from '../hooks/useReadingListReplacement'
+import { useReplacementCommit, useReplacementPreview, useReplacementUndoAvailability } from '../hooks/useReadingListReplacement'
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../utils/readingListAuthoring'
@@ -212,37 +213,12 @@ export default function CustomCBLBuilder({
   }, [detailQuery.data, selectedId])
   // The server snapshot, not the in-memory query cache, owns replacement Undo:
   // it survives navigation and a full page reload (#6333).
-  const replacementUndoAvailabilityQuery = useQuery<ReplacementUndoAvailability | null>({
-    queryKey: selectedId !== null
-      ? queryKeys.customCBLs.replacementUndoAvailability(selectedId)
-      : queryKeys.customCBLs.replacementUndoAvailability(0),
-    queryFn: () => {
-      if (selectedId === null) throw new Error('Choose a Reading List first.')
-      return customCBLApi.replacementUndoAvailability(selectedId)
-    },
-    enabled: selectedId !== null,
-    staleTime: 30_000,
-    gcTime: 5 * 60_000,
-  })
+  const replacementUndoAvailability = useReplacementUndoAvailability(selectedId)
   // A local save, delete or Undo supersedes the snapshot the server reported;
   // clearing the cached availability keeps a later navigation truthful.
   useEffect(() => {
-    if (selectedId === null) {
-      setReplacementUndo(null)
-      return
-    }
-    const availability = replacementUndoAvailabilityQuery.data
-    if (availability) {
-      setReplacementUndo({
-        listId: selectedId,
-        snapshotId: availability.snapshot_id,
-        expectedUpdatedAt: availability.expected_updated_at,
-        sourceLabel: availability.source_label,
-      })
-    } else {
-      setReplacementUndo(null)
-    }
-  }, [replacementUndoAvailabilityQuery.data, selectedId])
+    setReplacementUndo(replacementUndoAvailability)
+  }, [replacementUndoAvailability])
   const createMutation = useMutation({
     mutationFn: () => customCBLApi.create({ name: newName.trim(), issue_ids: [] }),
     onSuccess: async (created) => {
