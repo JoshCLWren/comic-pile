@@ -4,6 +4,7 @@ import { useThreadBlockingInfo } from '../hooks/useDependencies'
 import { useReadingBoundaries } from '../hooks/useReadingBoundaries'
 import { ReadingBoundaryExplanation } from '../components/ReadingBoundaryExplanation'
 import { BoundaryRecoveryLinks } from '../components/RecoveryActionLinks'
+import { ExclamationTriangleIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -515,8 +516,8 @@ export default function ThreadDetailView() {
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
         <header className="px-2">
-          <h1 className="text-2xl md:text-4xl font-black tracking-tighter text-glow mb-1 uppercase">
-            Thread Details
+          <h1 className="text-2xl md:text-4xl font-black tracking-tighter mb-1 text-[var(--theme-text-primary)]">
+            Thread details
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-dim)]">
             View thread information
