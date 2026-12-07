@@ -291,16 +291,6 @@ export interface RecoveryMappingPreview {
   expires_at: number | null
 }
 
-/** One duplicate-group detection outcome and its reviewed-choice affordances. */
-export interface RecoveryDuplicateGroup {
-  group_key: string
-  confidence: string
-  reason: string
-  evidence: RecoveryDuplicateEvidence[]
-  suggested_canonical_issue_id: number
-  suggested_duplicate_issue_ids: number[]
-}
-
 /** One read-history fact inside a duplicate group. */
 export interface RecoveryDuplicateEvidence {
   issue_id: number
@@ -366,6 +356,20 @@ export interface RecoverySeriesMappingCommitResponse {
     status: string
     evidence_source: string
   }
+}
+
+/** Reviewed recovery decisions keyed by decision key. */
+export interface RecoveryJourneyDecisions {
+  readonly [decisionKey: string]: RecoveryDuplicateAction
+}
+
+/** Synthetic recovery request body parsed at the route boundary. */
+export interface RecoveryJourneyRequestBody {
+  readonly confirm?: boolean
+  readonly approved_row_ids?: readonly string[]
+  readonly decisions?: RecoveryJourneyDecisions
+  readonly issue_ids?: readonly number[]
+  readonly thread_ids?: readonly number[]
 }
 
 /** Shared mutable fixture state for one recovery journey. */
@@ -473,4 +477,58 @@ export async function activateRecoveryLinkByKeyboard(page: Page, testId: string,
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(testId)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(expectedUrl)
+}
+
+/** Reading-list reader payload whose authored order disagrees with numbering. */
+export function syntheticReadingListReader(listId: number, name: string): ReadingListReader {
+  return {
+    list_id: listId,
+    name,
+    mode: 'strict',
+    entries: [
+      {
+        id: 1,
+        position: 1,
+        issue_id: 9001,
+        thread_id: 4101,
+        series_name: SYNTHETIC_SERIES,
+        issue_number: '109',
+        status: 'unread',
+        gate: 'none',
+        skipped: false,
+        is_checkpoint: false,
+        availability: 'blocked',
+        checkpoint_target_issue_ids: [],
+        explanation: {
+          is_blocked: true,
+          blocking_reasons: ['Strict order in Synthetic Recovery List: waiting on Synthetic Series #105'],
+          blocking_dependencies: [
+            {
+              issue_id: 9003,
+              thread_id: 4102,
+              thread_title: 'Synthetic Prerequisite',
+              issue_number: '105',
+              label: 'Reader prerequisite: waiting on Synthetic Prerequisite #105',
+              list_id: null,
+            },
+          ],
+        },
+      },
+      {
+        id: 2,
+        position: 2,
+        issue_id: 9002,
+        thread_id: 4101,
+        series_name: SYNTHETIC_SERIES,
+        issue_number: '105',
+        status: 'unread',
+        gate: 'none',
+        skipped: false,
+        is_checkpoint: false,
+        availability: 'blocked',
+        checkpoint_target_issue_ids: [],
+        explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
+      },
+    ],
+  }
 }
