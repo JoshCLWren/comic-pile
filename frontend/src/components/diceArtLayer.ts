@@ -2,14 +2,7 @@ import type * as THREE from 'three'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
-import {
-  buildFaceFrames,
-  multiplyMatrices,
-  projectFace,
-  quadToMatrix3d,
-  type FaceFrame,
-  type FrameProjection,
-} from './diceArtProjection'
+import { buildFaceFrames, getFaceArtCrop, multiplyMatrices, planeMatrix, projectFace, type FaceFrame, type FrameProjection } from './diceArtProjection'
 
 /** Edge of the unprojected image box in CSS px; matrix3d scales it to the face. */
 const BOX_SIZE = 128
@@ -55,6 +48,7 @@ export class DiceArtLayer {
   private winnerOnly = false
   private winningFace = 1
   private hidden = false
+  private lastBoxKey: string | null = null
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div')

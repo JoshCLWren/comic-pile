@@ -287,3 +287,105 @@ export function quadToMatrix3d(corners: [Vec2, Vec2, Vec2, Vec2], size: number):
     h[2], h[5], 0, 1,
   ].map(num).join(',')})`
 }
+
+/** A source-cover crop window in source-UV coordinates (v grows upward). */
+export interface FaceArtCrop {
+  /** Source-rect left edge, in source UV units. */
+  u: number
+  /** Source-rect bottom edge, in source UV units. */
+  v: number
+  /** Source-rect width, in source UV units. */
+  width: number
+  /** Source-rect height, in source UV units. */
+  height: number
+}
+
+/**
+ * Orient a face frame's art basis so a broad flat top edge of the upright face
+ * is the top (e.g. triangular d4 faces land apex-down after their atlas UV
+ * turn, leaving the broad edge at -v). Both axes negate together to preserve
+ * handedness, so the crop and the settle pose stay in one stable face-local
+ * frame instead of rotating per frame.
+ */
+export function orientFaceArtFrame(frame: FaceFrame): FaceFrame {
+  const top = frame.outline.reduce((max, point) => Math.max(max, point[1]), -Infinity)
+  const topEdgeCount = frame.outline.reduce((count, point) => count + (point[1] === top ? 1 : 0), 0)
+  if (topEdgeCount > 1) return frame
+  if (top <= 0) return frame
+  return {
+    ...frame,
+    axisU: negate(frame.axisU),
+    axisV: negate(frame.axisV),
+    outline: frame.outline.map(([u, v]) => [-u, -v]),
+  }
+}
+
+/**
+ * Source-cover crop for one face: top-aligned to the face's broad top edge,
+ * preserving the source aspect ratio (no stretching) and prioritizing the
+ * upper quarter of the source (masthead/title) while still showing the rest of
+ * the artwork that fits.
+ */
+export function getFaceArtCrop(frame: FaceFrame, sourceWidth: number, sourceHeight: number): FaceArtCrop {
+  const oriented = orientFaceArtFrame(frame)
+  const top = oriented.outline.reduce((max, point) => Math.max(max, point[1]), -Infinity)
+  const bottom = oriented.outline.reduce((min, point) => Math.min(min, point[1]), Infinity)
+  const extent = Math.max(top - bottom, 0)
+  const sourceAspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 1
+  const windowHeight = sourceHeight * Math.min(1, extent / 2)
+  const width = Math.min(sourceWidth, Math.max(windowHeight * sourceAspect, windowHeight * sourceAspect))
+  const height = Math.min(sourceHeight, windowHeight)
+  const u = sourceWidth - width > 1e-9 ? (sourceWidth - width) / 2 : 0
+  const v = sourceHeight - height
+  return { u, v, width, height }
+}
+
+function clipHomogeneous(clipMatrix: ArrayLike<number>, point: Vec3): Vec3 {
+  const out: Vec3 = [
+    clipMatrix[0] * point[0] + clipMatrix[4] * point[1] + clipMatrix[8] * point[2] + clipMatrix[12],
+    clipMatrix[1] * point[0] + clipMatrix[5] * point[1] + clipMatrix[9] * point[2] + clipMatrix[13],
+    clipMatrix[2] * point[0] + clipMatrix[6] * point[1] + clipMatrix[10] * point[2] + clipMatrix[14],
+    clipMatrix[3] * point[0] + clipMatrix[7] * point[1] + clipMatrix[11] * point[2] + clipMatrix[15],
+  ]
+  return out
+}
+
+/**
+ * Direct plane projection (#6046 owner investigation): compute
+ * `clipMatrix = projection * modelView` once per frame and derive the CSS
+ * `matrix3d` columns from the face's local plane origin and its two fixed basis
+ * vectors. This is the mathematically equivalent, cheaper replacement for the
+ * per-face 8-variable homography solve and reproduces perspective foreshortening
+ * (including intermediate poses) exactly.
+ */
+export function planeMatrix(
+  clipMatrix: ArrayLike<number>,
+  frame: FaceFrame,
+  boxWidth: number,
+  boxHeight: number,
+): string | null {
+  const { center, axisU, axisV, radius } = frame
+  if (!(boxWidth > 0) || !(boxHeight > 0) || !(radius > 0)) return null
+  const a = scale(axisU, (2 * radius) / boxWidth)
+  const b = scale(axisV, (2 * radius) / boxHeight)
+  const origin: Vec3 = [
+    center[0] - axisU[0] * radius - axisV[0] * radius,
+    center[1] - axisU[1] * radius - axisV[1] * radius,
+    center[2] - axisU[2] * radius - axisV[2] * radius,
+  ]
+  const aClip = clipHomogeneous(clipMatrix, a)
+  const bClip = clipHomogeneous(clipMatrix, b)
+  const originClip = clipHomogeneous(clipMatrix, origin)
+  const m: number[][] = [
+    [aClip[0], bClip[0], originClip[0], 0],
+    [aClip[1], bClip[1], originClip[1], 0],
+    [aClip[2], bClip[2], originClip[2], 0],
+    [aClip[3], bClip[3], originClip[3], 1],
+  ]
+  const flat: number[] = []
+  for (let col = 0; col < 4; col += 1) {
+    for (let row = 0; row < 4; row += 1) flat.push(m[row][col])
+  }
+  const num = (n: number) => String(Number(n.toPrecision(9)))
+  return `matrix3d(${flat.map(num).join(',')})`
+}
