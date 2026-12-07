@@ -83,6 +83,15 @@ const undoResult = {
   restored_issue_ids: [26360, 30001],
   replayed: false,
 }
+// Stands in for the row a committed replacement leaves in the server snapshot
+// table. It outlives the browser's TanStack cache, so reload coverage reads it
+// back instead of relying on an in-memory token.
+let serverReplacementUndo: {
+  snapshot_id: number
+  expected_updated_at: string
+  source_list_id: number
+  source_label: string
+} | null = null
 const staleUndoError = {
   isAxiosError: true,
   response: {
@@ -126,23 +135,26 @@ describe('CustomCBLBuilder replacement flows', () => {
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
   beforeEach(() => {
     vi.resetAllMocks()
+    serverReplacementUndo = null
     fetchCards.mockResolvedValue([])
     mocks.replacementPreview.mockResolvedValue(serverReplacementPreview)
-    mocks.replacementCommit.mockResolvedValue(commitResult)
-    mocks.replacementUndo.mockResolvedValue(undoResult)
-    mocks.replacementUndoAvailability.mockImplementation((listId: number) => {
-      if (listId === 9) {
-        return Promise.resolve({
-          snapshot_id: commitResult.snapshot_id,
-          expected_updated_at: commitResult.updated_at,
-          source_list_id: 1,
-          source_label: 'Test CBL',
-        })
+    mocks.replacementCommit.mockImplementation(async () => {
+      serverReplacementUndo = {
+        snapshot_id: commitResult.snapshot_id,
+        expected_updated_at: commitResult.updated_at,
+        source_list_id: 1,
+        source_label: 'Test CBL',
       }
-      // Return a 404-like error for other lists
-      const error = new Error('Not Found') as Error & { response?: { status: number } }
-      error.response = { status: 404 }
-      return Promise.reject(error)
+      return commitResult
+    })
+    mocks.replacementUndo.mockImplementation(async () => {
+      serverReplacementUndo = null
+      return undoResult
+    })
+    mocks.replacementUndoAvailability.mockImplementation((listId: number) => {
+      if (listId === 9 && serverReplacementUndo) return Promise.resolve(serverReplacementUndo)
+      // No reversible snapshot is a 404, not an empty success body.
+      return Promise.reject(Object.assign(new Error('Not Found'), { response: { status: 404 } }))
     })
     mocks.list.mockResolvedValue([
       {
@@ -824,19 +836,19 @@ describe('CustomCBLBuilder replacement flows', () => {
       },
     }))
   })
-  it('navigates to the exact list and keeps its Undo token across a remount', async () => {
-    const client = makeQueryClient()
+  it('restores Undo from the server snapshot after a page reload', async () => {
     const onListSelected = vi.fn()
     const replaced = { ...existingList, updated_at: commitResult.updated_at }
     mocks.get.mockResolvedValueOnce(existingList).mockResolvedValue(replaced)
-    const first = renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
+    const first = renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection onListSelected={onListSelected} />)
     await openReplacementReview(false, () => {}, true)
     fireEvent.click(screen.getByTestId('confirm-replace'))
     await screen.findByText(/Replaced this Reading List/)
     expect(onListSelected).toHaveBeenCalledWith(9)
-    // A fresh editor instance for the same ID stands in for the route remount.
     first.unmount()
-    renderElement(client, <CustomCBLBuilder initialListId={9} lockListSelection />)
+    // A reload starts with an empty Query cache; only the server snapshot can
+    // restore the affordance (#6333).
+    renderElement(makeQueryClient(), <CustomCBLBuilder initialListId={9} lockListSelection />)
     expect(await screen.findByRole('button', { name: 'Undo last save' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
     await waitFor(() =>

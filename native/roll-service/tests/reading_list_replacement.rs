@@ -24,6 +24,8 @@ static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const SOURCE_LIST_ID: i32 = 4026100;
 const TARGET_LIST_ID: i32 = 4026200;
 const OTHER_LIST_ID: i32 = 4026201;
+const OTHER_USER_ID: i32 = 4026990;
+const OTHER_USER_LIST_ID: i32 = 4026210;
 const ISSUE_A: i32 = 4026301;
 const ISSUE_B: i32 = 4026302;
 const ISSUE_MANUAL: i32 = 4026303;
@@ -147,6 +149,13 @@ async fn setup() -> Fixture {
         VALUES
           ({TARGET_LIST_ID}, {user_id}, 'Alpha Flight', 'target', 'loose', NOW(), NOW(), NOW()),
           ({OTHER_LIST_ID}, {user_id}, 'Alpha Flight', 'other', 'loose', NOW(), NOW(), NOW());
+        INSERT INTO users (id, username, created_at)
+        VALUES ({OTHER_USER_ID}, 'replacement-other-{suffix}', NOW());
+        INSERT INTO custom_cbl_lists
+          (id, user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
+        VALUES
+          ({OTHER_USER_LIST_ID}, {OTHER_USER_ID}, 'Alpha Flight', 'foreign', 'loose',
+           NOW(), NOW(), NOW());
         INSERT INTO custom_cbl_entries
           (id, list_id, issue_id, position, created_at, is_checkpoint,
            checkpoint_target_issue_ids, gate, skipped)
@@ -195,6 +204,20 @@ async fn post(fixture: &Fixture, uri: &str, body: Value) -> (StatusCode, Value) 
             .header(header::COOKIE, format!("csrf_token={}", fixture.csrf))
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await
+}
+
+async fn get(fixture: &Fixture, uri: &str) -> (StatusCode, Value) {
+    send(
+        &fixture.state,
+        Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", fixture.token))
+            .header(header::COOKIE, format!("csrf_token={}", fixture.csrf))
+            .body(Body::empty())
             .unwrap(),
     )
     .await
