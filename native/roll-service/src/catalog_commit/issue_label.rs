@@ -70,13 +70,6 @@ pub(crate) fn is_ambiguous_issue(issue_number: &str) -> bool {
     normalize_issue_number(issue_number).is_empty()
 }
 
-/// Compare two issue labels for equality or equivalence, reusing the matching
-/// module's comparison so the plan and the commit row resolver agree.
-#[allow(unused_imports)]
-use crate::comicvine_matching::compare_issue_labels;
-#[allow(unused_imports)]
-use crate::comicvine_matching::LabelMatch;
-
 #[cfg(test)]
 mod tests {
     use super::*;
