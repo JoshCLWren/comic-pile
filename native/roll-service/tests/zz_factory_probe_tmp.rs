@@ -258,6 +258,112 @@ async fn probe_a44_unapproved_row_added_before_commit() {
     test_support::clear_test_volume_roster(volume);
 }
 
+/// A63/A64: the one-shot #1 confirmed to another volume must not become an
+/// error row, and the regular #1 must stay committable.
+#[tokio::test]
+async fn probe_a63_duplicate_number_one_across_volumes() {
+    let ctx = setup("probe-a63", "X-Men — Legacy", &["1", "2", "1/2", "Annual 1"]).await;
+    let volume_a = "4050-probe-a63-a";
+    test_support::install_test_volume_roster(
+        volume_a,
+        volume_fixture(volume_a, "X-Men Legacy", 2),
+        vec![roster_entry(volume_a, "1", 703_001), roster_entry(volume_a, "2", 703_002)],
+    );
+    let volume_d = "4050-probe-a63-d";
+    let one_shot_id: i32 = {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .query_one(
+                "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
+                 VALUES ($1, '1', 5, 'unread', NOW()) RETURNING id",
+                &[&ctx.thread_id],
+            )
+            .await
+            .unwrap()
+            .get(0)
+    };
+    {
+        let connection = ctx.state.pool.get().await.unwrap();
+        let identity_id: i32 = connection
+            .query_one(
+                "INSERT INTO external_identities (provider, entity_type, external_id,
+                                                  metadata_json, created_at, updated_at)
+                 VALUES ('comicvine', 'issue', $1, '{}'::jsonb, NOW(), NOW())
+                 ON CONFLICT (provider, entity_type, external_id) DO UPDATE SET updated_at = NOW()
+                 RETURNING id",
+                &[&format!("{volume_d}-issue-1")],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        connection
+            .execute(
+                "INSERT INTO issue_external_identity_mappings
+                 (issue_id, external_identity_id, status, evidence_source, confidence,
+                  created_at, updated_at, evidence_json)
+                 VALUES ($1, $2, 'confirmed', 'manual', 1.0, NOW(), NOW(), '{}'::json)
+                 ON CONFLICT (issue_id, external_identity_id) DO UPDATE SET status = 'confirmed'",
+                &[&one_shot_id, &identity_id],
+            )
+            .await
+            .unwrap();
+    }
+    let (status, body) = post_json(
+        &ctx.state,
+        &ctx.token,
+        &ctx.csrf,
+        PREVIEW_URI,
+        json!({"origin_issue_id": ctx.issue_ids[0], "provider": "comicvine",
+               "provider_series_external_id": volume_a, "scope_mode": "queue_thread_bootstrap"}),
+    )
+    .await;
+    println!(
+        "A63 preview status={} scope={:?} counts={:?}",
+        status, body["scope"]["status"], body["counts"]
+    );
+    for row in body["rows"].as_array().unwrap_or(&Vec::new()) {
+        println!(
+            "A63 row issue={:?} number={:?} classification={:?} selected={:?} external={:?}",
+            row["issue_id"], row["issue_number"], row["classification"], row["default_selected"],
+            row["external_id"]
+        );
+    }
+    if let Some(token) = body["preview_token"].as_str() {
+        let approved = selected_rows(&body);
+        println!("A63 approved_count={} approved={approved:?}", approved.len());
+        if !approved.is_empty() {
+            let (cstatus, committed) = post_json(
+                &ctx.state,
+                &ctx.token,
+                &ctx.csrf,
+                COMMIT_URI,
+                json!({"preview_token": token, "idempotency_key": "probe-a63",
+                       "approved_row_ids": approved}),
+            )
+            .await;
+            println!(
+                "A63 commit_status={cstatus} confirmed={:?} needs_review={:?}",
+                committed["confirmed_issue_ids"], committed["needs_review_issue_ids"]
+            );
+        }
+    }
+    let preserved: i64 = {
+        let connection = ctx.state.pool.get().await.unwrap();
+        connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings m
+                 JOIN external_identities e ON e.id = m.external_identity_id
+                 WHERE m.issue_id = $1 AND m.status = 'confirmed' AND e.external_id = $2",
+                &[&one_shot_id, &format!("{volume_d}-issue-1")],
+            )
+            .await
+            .unwrap()
+            .get(0)
+    };
+    println!("A63 one-shot #1 mapping preserved={preserved}");
+    test_support::clear_test_volume_roster(volume_a);
+}
+
 /// A64/A62: reopen volume A after half/one-shot issues were mapped to B and D.
 #[tokio::test]
 async fn probe_a64_mixed_volumes_reopen_volume_a() {
