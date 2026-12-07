@@ -370,8 +370,8 @@ function matrixTo3dString(matrix: number[]): string {
 /**
  * Direct plane projection (#6046 owner investigation): compute
  * `clipMatrix = projection * modelView` once per frame and derive the CSS
- * `matrix3d` from the face's local plane origin and its two fixed basis vectors
- * translated/scaled by the requested source crop. This is the mathematically
+ * `matrix3d` from the face's local plane origin and its two fixed basis vectors,
+ * composed with the requested source-cover crop. This is the mathematically
  * equivalent, cheaper replacement for the per-face 8-variable homography solve
  * and reproduces perspective foreshortening (including intermediate poses) exactly.
  */
@@ -381,15 +381,15 @@ export function planeMatrix(
   boxWidth: number,
   boxHeight: number,
   crop: FaceArtCrop = { u: 0, v: 0, width: boxWidth, height: boxHeight },
+  sourceWidth = boxWidth,
+  sourceHeight = boxHeight,
 ): string | null {
   const { center, axisU, axisV, radius } = frame
-  if (!(boxWidth > 0) || !(boxHeight > 0) || !(radius > 0)) return null
-  const u = Math.min(Math.max(crop.u, 0), Math.max(0, boxWidth - crop.width))
-  const v = Math.min(Math.max(crop.v, 0), Math.max(0, boxHeight - crop.height))
-  const width = Math.min(Math.max(crop.width, 0), boxWidth)
-  const height = Math.min(Math.max(crop.height, 0), boxHeight)
-  // Source fractions s = eSx / width (left -> right) and t = eSy / height (top -> bottom)
-  // map onto the plane as center + axisU * (2r) * (2s - 1) + axisV * (2r) * (1 - 2t).
+  if (!(boxWidth > 0) || !(boxHeight > 0) || !(radius > 0) || !(sourceWidth > 0) || !(sourceHeight > 0)) return null
+  const width = Math.min(Math.max(crop.width, 0), sourceWidth)
+  const height = Math.min(Math.max(crop.height, 0), sourceHeight)
+  const u = Math.min(Math.max(crop.u, 0), Math.max(0, sourceWidth - width))
+  const v = Math.min(Math.max(crop.v, 0), Math.max(0, sourceHeight - height))
   const tMat: number[] = new Array<number>(16).fill(0)
   tMat[0] = 1
   tMat[5] = 1
@@ -406,6 +406,25 @@ export function planeMatrix(
   sMat[5] = -axisV[1] * 4 * radius
   sMat[9] = -axisV[2] * 4 * radius
   sMat[15] = 1
-  const m = matMul(matMul(clipMatrix, tMat), sMat)
+  const sourceToPlane = matMul(matMul(clipMatrix, tMat), sMat)
+  // Element box fraction eSx = x / boxWidth (left -> right), eSy = y / boxHeight (top -> bottom).
+  const tMatSrc: number[] = new Array<number>(16).fill(0)
+  const sMatSrc: number[] = new Array<number>(16).fill(0)
+  tMatSrc[0] = 1
+  tMatSrc[5] = 1
+  tMatSrc[10] = 1
+  tMatSrc[15] = 1
+  tMatSrc[12] = u / sourceWidth
+  tMatSrc[13] = sourceHeight - v - height
+  tMatSrc[14] = sourceHeight - v - height
+  sMatSrc[0] = width / (sourceWidth * boxWidth)
+  sMatSrc[4] = width / (sourceWidth * boxWidth)
+  sMatSrc[8] = width / (sourceWidth * boxWidth)
+  sMatSrc[1] = height / (sourceHeight * boxHeight)
+  sMatSrc[5] = height / (sourceHeight * boxHeight)
+  sMatSrc[9] = height / (sourceHeight * boxHeight)
+  sMatSrc[15] = 1
+  const elementToSource = matMul(tMatSrc, sMatSrc)
+  const m = matMul(sourceToPlane, elementToSource)
   return matrixTo3dString(m)
 }

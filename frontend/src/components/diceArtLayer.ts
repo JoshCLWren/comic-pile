@@ -176,7 +176,7 @@ export class DiceArtLayer {
       const shown = !this.winnerOnly || (!this.hidden && face.frame.face === this.winningFace)
       const projected = shown ? projectFace(face.frame, view) : null
       const matrix = projected && projected.facing > MIN_FACING
-        ? planeMatrix(clipMatrix, face.frame, BOX_SIZE, BOX_SIZE, face.crop)
+        ? planeMatrix(clipMatrix, face.frame, BOX_SIZE, BOX_SIZE, face.crop, face.image.naturalWidth, face.image.naturalHeight)
         : null
       const style = face.image.style
       if (!projected || !matrix) {
