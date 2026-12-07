@@ -371,7 +371,10 @@ fn series_reference(
             let (source_name, source_year) = source_names
                 .get(volume)
                 .map_or(("", None), |(name, year)| (name.as_str(), *year));
-            let series_name = [source_name, thread_name, volume]
+            // Prefer thread_name (owned thread title) over source_name (CBL source series_name).
+            // CBL sources may incorrectly include the issue number in the series name field,
+            // so use the thread's title which is canonical.
+            let series_name = [thread_name, source_name, volume]
                 .into_iter()
                 .find(|name| !name.is_empty())
                 .unwrap_or_default();
