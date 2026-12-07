@@ -240,7 +240,6 @@ export function requestedThreadIds(body: unknown): number[] {
   return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : []
 }
 
-/**
 /** Open the real Roll page and prove the expected face is in the live pool. */
 export async function assertRollOffersFace(page: Page, seriesTitle: string): Promise<void> {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -271,3 +270,4 @@ export async function activateRecoveryLinkByKeyboard(page: Page, testId: string,
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(testId)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(expectedUrl)
+}
