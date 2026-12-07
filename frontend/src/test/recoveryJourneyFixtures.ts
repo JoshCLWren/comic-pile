@@ -48,7 +48,7 @@ const AUTHORED = ['1', '2'] as const
 const PROVIDER = ['109', '105'] as const
 
 /** Canonical healthy graph so the recovery card stays hidden. */
-export function healthyGraph(): { id: string; title: string; issues: { id: string; number: string; }[]; } {
+export function healthyGraph(): unknown {
   return {
     status: 'ok',
     cycles: [],
@@ -64,7 +64,7 @@ export function healthyGraph(): { id: string; title: string; issues: { id: strin
 export function cycleGraph(
   issueIds: readonly [number, number],
   threadId: number,
-): { id: string; title: string; issues: { id: string; number: string; }[]; } {
+): unknown {
   return {
     status: 'cycle',
     cycles: [
@@ -111,7 +111,7 @@ export function cycleGraph(
 }
 
 /** Canonical Reading List reader projection for the synthetic list. */
-export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<string, string> {
+export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<string, unknown> {
   return {
     list_id: fx.listId,
     name: RECOVERY_LIST_NAME,
@@ -142,7 +142,7 @@ export function syntheticRecoveryReader(fx: RecoveryReaderFixture): Record<strin
 export function syntheticRecoveryCard(
   fx: RecoveryReaderFixture,
   issueId: number,
-): Record<string, string> {
+): Record<string, unknown> {
   const index = fx.issueIds.indexOf(issueId)
   const provider = index === 0 || index === 1
     ? (fx.providerNumbers ?? PROVIDER)[index]
@@ -165,7 +165,7 @@ export function syntheticRecoveryCard(
 }
 
 /** Committed Reading List envelope returned after a reviewed correction. */
-export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string, string> {
+export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string, unknown> {
   return {
     id: fx.listId,
     user_id: 1,
@@ -192,7 +192,7 @@ export function syntheticRecoveryList(fx: RecoveryReaderFixture): Record<string,
 }
 
 /** Confirmed owned identity after an exact ComicVine match. */
-export function confirmedIdentity(issueId: number, threadId: number): Record<string, string> {
+export function confirmedIdentity(issueId: number, threadId: number): Record<string, unknown> {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -214,7 +214,7 @@ export function confirmedIdentity(issueId: number, threadId: number): Record<str
 }
 
 /** Unmapped owned identity before the reader confirms an exact match. */
-export function unconfirmedIdentity(issueId: number, threadId: number): Record<string, string> {
+export function unconfirmedIdentity(issueId: number, threadId: number): Record<string, unknown> {
   return {
     issue_id: issueId,
     thread_id: threadId,
@@ -227,7 +227,7 @@ export function unconfirmedIdentity(issueId: number, threadId: number): Record<s
   }
 }
 
-function duplicateEvidence(issueId: number, issueNumber: string): Record<string, string> {
+function duplicateEvidence(issueId: number, issueNumber: string): Record<string, unknown> {
   return {
     issue_id: issueId,
     thread_id: 1,
@@ -247,7 +247,7 @@ function duplicateEvidence(issueId: number, issueNumber: string): Record<string,
 }
 
 /** Duplicate detection group for one canonical/duplicate pair. */
-export function duplicateDetect(canonicalId: number, duplicateId: number): Record<string, string> {
+export function duplicateDetect(canonicalId: number, duplicateId: number): Record<string, unknown> {
   return {
     groups: [
       {
@@ -263,7 +263,7 @@ export function duplicateDetect(canonicalId: number, duplicateId: number): Recor
 }
 
 /** Duplicate reconciliation preview the reader must approve. */
-export function duplicatePreview(canonicalId: number, duplicateId: number): Record<string, string> {
+export function duplicatePreview(canonicalId: number, duplicateId: number): Record<string, unknown> {
   return {
     canonical_issue_id: canonicalId,
     duplicate_issue_ids: [duplicateId],
@@ -289,7 +289,7 @@ export function bulkReadOperation(
   operationId: number,
   issueId: number,
   threadId: number,
-): Record<string, string> {
+): Record<string, unknown> {
   return {
     id: operationId,
     operation_type: 'bulk_mark_read',
@@ -332,8 +332,7 @@ export async function installRecoveryReaderRoutes(
 /** Open the synthetic reader and wait for the first actionable blocker. */
 export async function openRecoveryReader(page: Page, fx: RecoveryReaderFixture): Promise<void> {
   await installRecoveryReaderRoutes(page, fx)
-  // The assertion proves UI determinism; server state may change post-commit
-await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('reading-list-first-actionable')).toBeVisible()
 }
 
@@ -400,8 +399,7 @@ export async function expectAuthoredOrderUnchanged(
   page: Page,
   fx: RecoveryReaderFixture,
 ): Promise<void> {
-  // The assertion proves UI determinism; server state may change post-commit
-await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`/reading-lists/${fx.listId}?view=reader`, { waitUntil: 'domcontentloaded' })
   const rows = page.getByTestId('reading-list-reader-entry')
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText(`${RECOVERY_SERIES} #${AUTHORED[0]}`)
