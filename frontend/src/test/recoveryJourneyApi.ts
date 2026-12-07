@@ -295,6 +295,9 @@ export async function installRecoveryJourneyApi(
   page: Page,
   state: RecoveryJourneyState,
 ): Promise<void> {
+  // Terminal handler first so the dispatcher below stays first in the chain:
+  // anything no fixture owns still reaches the real authenticated backend.
+  await page.route('**/api/**', (route) => route.continue())
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const method = route.request().method()
@@ -307,8 +310,6 @@ export async function installRecoveryJourneyApi(
       body: JSON.stringify(response.body),
     })
   })
-  // Terminal handler: anything no fixture owns still reaches the real backend.
-  await page.route('**/api/**', (route) => route.continue())
 }
 
 /**
