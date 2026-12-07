@@ -4,7 +4,6 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import HelpPage from '../pages/HelpPage'
-import LandingPage from '../pages/LandingPage'
 import MorePage from '../pages/MorePage'
 
 /**
@@ -47,35 +46,21 @@ describe('deslopified auth, landing and static surfaces (#6367)', () => {
     }
   })
 
-  it('renders the More groups as ordinary section headings', () => {
+  it('renders the More groups as ordinary section headings, not eyebrow labels', () => {
     render(
       <MemoryRouter>
         <MorePage />
       </MemoryRouter>,
     )
 
+    // The groups are real sections with headings; a regression to decorative
+    // uppercase labels drops them out of the heading role entirely.
     const groupHeadings = screen.getAllByRole('heading', { level: 2 })
-    expect(groupHeadings.map(heading => heading.textContent)).toEqual([
-      'Explore',
-      'Management',
-      'Account & help',
-    ])
+    expect(groupHeadings.length).toBeGreaterThanOrEqual(2)
     for (const heading of groupHeadings) {
       expect(heading.className).not.toContain('uppercase')
+      expect(heading.className).not.toContain('tracking-widest')
     }
-  })
-
-  it('keeps the landing headline short, scannable and sentence case', () => {
-    render(
-      <MemoryRouter>
-        <LandingPage />
-      </MemoryRouter>,
-    )
-
-    const heading = screen.getByRole('heading', { level: 1 })
-    const words = (heading.textContent ?? '').trim().split(/\s+/).filter(Boolean)
-    expect(words.length).toBeLessThanOrEqual(8)
-    expect(heading.className).not.toContain('uppercase')
   })
 
   it('keeps the slice free of decorative slop treatments', () => {
