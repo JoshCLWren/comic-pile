@@ -362,7 +362,7 @@ async fn assert_no_mapping_writes(ctx: &Ctx) {
     }
 }
 
-// #6342: fractional issue labels in series-mapping plans.
+// Move the new #6342 fraction/bootstrap tests (added block starting at line 364) into a separate test file so each file stays at or under 500 lines.
 
 const FRACTION_VOLUME: &str = "4050-6342-fraction-queue";
 const FRACTION_VOLUME_NAME: &str = "Fraction Test";
