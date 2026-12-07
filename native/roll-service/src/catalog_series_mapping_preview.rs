@@ -10,6 +10,9 @@
 //! intelligible with the retained commit handler and carries the idempotency
 //! evidence without writing any state itself.
 
+mod pydantic_coerce;
+
+use pydantic_coerce::{pydantic_bool, pydantic_int, pydantic_str};
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit, db,
@@ -231,44 +234,6 @@ fn count(plan: &Value, key: &str) -> i64 {
         .and_then(|counts| counts.get(key))
         .and_then(Value::as_i64)
         .unwrap_or_default()
-}
-
-/// Reproduce Pydantic's `str | None = None` coercion: null/missing stays null,
-/// strings pass through, and scalars are stringified.
-fn pydantic_str(value: Option<&Value>) -> Option<String> {
-    match value {
-        None | Some(Value::Null) => None,
-        Some(Value::String(text)) => Some(text.clone()),
-        Some(Value::Bool(flag)) => Some(flag.to_string()),
-        Some(Value::Number(number)) => Some(number.to_string()),
-        Some(_) => None,
-    }
-}
-
-/// Reproduce Pydantic's `int | None = None` coercion, notably accepting numeric
-/// strings such as ComicVine's `"1980"` and `"700"`.
-fn pydantic_int(value: Option<&Value>) -> Option<i32> {
-    let raw = match value {
-        None | Some(Value::Null) => return None,
-        Some(Value::String(text)) => text.trim().parse::<i64>().ok()?,
-        Some(Value::Number(number)) => number.as_i64().or_else(|| {
-            number.as_f64().and_then(|value| {
-                if value.is_finite() && value >= f64::from(i32::MIN) && value <= f64::from(i32::MAX)
-                {
-                    Some(value as i64)
-                } else {
-                    None
-                }
-            })
-        })?,
-        Some(Value::Bool(flag)) => i64::from(*flag),
-        Some(_) => return None,
-    };
-    i32::try_from(raw).ok()
-}
-
-fn pydantic_bool(value: Option<&Value>) -> bool {
-    value.and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// Convert one internal plan row into the Python response model's shape,
