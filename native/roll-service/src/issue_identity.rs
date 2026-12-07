@@ -2351,8 +2351,8 @@ fn series_titles_match(left: &str, right: &str) -> bool {
     if left == right {
         return true;
     }
-    let (left_base, left_year) = split_trailing_year(left);
-    let (right_base, right_year) = split_trailing_year(right);
+    let (_left_base, left_year) = split_trailing_year(left);
+    let (_right_base, right_year) = split_trailing_year(right);
     // Strip issue number from the parts that might still have it
     let left_normalized = normalize_series_title_for_comparison(left);
     let right_normalized = normalize_series_title_for_comparison(right);
