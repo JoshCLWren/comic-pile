@@ -432,11 +432,7 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
         roster.push(roster_entry(volume, &i.to_string(), 700_000 + i, true));
     }
 
-    test_support::install_test_volume_roster(
-        volume,
-        volume_fixture(volume, "X-Men", 99),
-        roster,
-    );
+    test_support::install_test_volume_roster(volume, volume_fixture(volume, "X-Men", 99), roster);
 
     let (status, body) = preview(&ctx, volume).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -460,9 +456,13 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
     let approved = default_selected_row_ids(&body);
     assert_eq!(approved.len(), 99, "{body}");
-    assert_eq!(body["scope"]["status"], "available", "scope must be available for commit");
+    assert_eq!(
+        body["scope"]["status"], "available",
+        "scope must be available for commit"
+    );
 
-    let (status, committed) = commit(&ctx, &preview_token, "a26-a27-normative", approved.clone()).await;
+    let (status, committed) =
+        commit(&ctx, &preview_token, "a26-a27-normative", approved.clone()).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
 
     // 99 persisted mappings.
