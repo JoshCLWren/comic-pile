@@ -1983,6 +1983,10 @@ async fn persist_commit_series_mapping_handler(
 }
 
 #[cfg(test)]
+#[path = "catalog_commit_half_tests.rs"]
+mod half_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2047,8 +2051,6 @@ mod tests {
         assert_eq!(derive_scope_key(&rows, 12).as_deref(), Some("exact:12:2"));
     }
 
-    #[path = "catalog_commit_half_tests.rs"]
-    mod half_tests;
 
     #[tokio::test]
     async fn persist_commit_writes_identity_mappings_and_receipt() {

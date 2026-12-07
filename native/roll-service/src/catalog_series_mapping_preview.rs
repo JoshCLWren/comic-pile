@@ -423,6 +423,10 @@ pub async fn preview_series_mappings_v2(
 pub fn preview_series_mappings_v2_documentation() {}
 
 #[cfg(test)]
+#[path = "catalog_series_mapping_preview_half_tests.rs"]
+mod half_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -893,8 +897,6 @@ mod tests {
         assert!(calls[1].path.starts_with("/api/issues/?"));
     }
 
-    #[path = "catalog_series_mapping_preview_half_tests.rs"]
-    mod half_tests;
 
     // -----------------------------------------------------------------------
     // #5716: canonical v2 AIP-136 preview acceptance contract.
