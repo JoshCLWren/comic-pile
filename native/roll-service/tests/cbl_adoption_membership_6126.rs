@@ -396,10 +396,35 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
         plan_issues.iter().map(|(_, id, _)| *id).collect();
     assert!(
         plan_issue_ids.contains(&612621),
-        "original issue must remain in membership"
+        "original issue must remain in membership: {plan_issue_ids:?}"
     );
-    assert!(
-        plan_issue_ids.contains(&plan_issues[1].1),
-        "new adopted issue must be in membership"
+
+    // Membership must exactly match the merged nodes_json issue refs, so the
+    // newly adopted issue is present and no stale row survives.
+    let nodes_text: String = conn
+        .query_one(
+            "SELECT nodes_json::text FROM continuity_plans WHERE id = $1",
+            &[&612620],
+        )
+        .await
+        .expect("plan row")
+        .get(0);
+    let nodes: Value = serde_json::from_str(&nodes_text).expect("valid nodes_json");
+    let node_issue_ids: std::collections::HashSet<i32> = nodes
+        .as_array()
+        .expect("nodes array")
+        .iter()
+        .filter(|node| node["node_type"] == "issue")
+        .filter_map(|node| node["ref_id"].as_i64())
+        .map(|id| id as i32)
+        .collect();
+    assert_eq!(
+        plan_issue_ids, node_issue_ids,
+        "membership must match nodes_json issue refs: membership={plan_issue_ids:?} nodes={node_issue_ids:?}"
+    );
+    assert_ne!(
+        plan_issue_ids,
+        std::collections::HashSet::from([612621]),
+        "newly adopted issue must be added to membership"
     );
 }

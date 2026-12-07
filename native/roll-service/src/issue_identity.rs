@@ -3053,18 +3053,6 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    // Rebuild normalized reading_plan_issues membership from the updated
-    // nodes_json so the plan has consistent nodes/list/membership state.
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
-        .await
-        .map_err(|e| {
-            if e.is_database_unavailable() {
-                CommitErr::Db(e)
-            } else {
-                CommitErr::Unexpected(format!("rebuild plan issues: {e}"))
-            }
-        })?;
-
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor the legacy continuity Plan decides which list is
@@ -3283,6 +3271,20 @@ async fn do_cbl_adoption_commit(
             }
         })?;
     }
+
+    // #6315: rebuild normalized reading_plan_issues membership from the
+    // finalized nodes_json after list entries and source links are written.
+    // Staying in this transaction keeps nodes_json, custom_cbl_entries and
+    // reading_plan_issues atomic; the rebuild is idempotent.
+    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
+        .await
+        .map_err(|e| {
+            if e.is_database_unavailable() {
+                CommitErr::Db(e)
+            } else {
+                CommitErr::Unexpected(format!("rebuild plan issues: {e}"))
+            }
+        })?;
 
     // Persist the committed source identity, checkbox decisions and approved
     // overlap decisions in the same transaction as the list entries. This is
