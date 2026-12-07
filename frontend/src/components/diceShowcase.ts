@@ -64,10 +64,6 @@ export function getShowcaseFrame(
   // Shortest-path quaternion interpolation keeps the presented pose continuous
   // across dwell/transition and cycle boundaries; endpoints stay exact so the
   // d2 binary flip and every solid's settled face are preserved.
-  if (t === 0 || t === 1 || sides === 2) {
-    return { face: progress < 0.5 ? face : next, rotation: t === 0 ? from : t === 1 ? to :
-      { x: from.x + (to.x - from.x) * t, y: 0, z: 0 } }
-  }
   const fromQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(from.x, from.y, from.z))
   const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.x, to.y, to.z))
   const slerpQuaternion = fromQuaternion.slerp(toQuaternion, t)
