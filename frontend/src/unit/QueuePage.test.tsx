@@ -1290,6 +1290,7 @@ describe('Roll nudge after first thread creation', () => {
 describe('Bulk cover repair entry point', () => {
   it('offers the bulk action only while the missing-cover filter is active', async () => {
     const user = userEvent.setup()
+    sessionStorage.clear()
     render(
       <BrowserRouter>
         <ToastProvider>
