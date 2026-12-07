@@ -519,7 +519,7 @@ export default function RollPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <div className="text-center space-y-4">
-          <div className="text-4xl">⚠️</div>
+          <ExclamationTriangleIcon className="mx-auto h-12 w-12 text-[var(--theme-warning)]" aria-hidden="true" />
           <h2 className="text-xl font-black text-[var(--theme-text-primary)] uppercase tracking-wider">Session Error</h2>
           <p className="text-sm text-[var(--theme-text-muted)]">{errorDetail}</p>
           {status === 401 ? (
