@@ -3053,18 +3053,6 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
-    // Rebuild normalized reading_plan_issues membership from the updated
-    // nodes_json so the plan has consistent nodes/list/membership state.
-    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
-        .await
-        .map_err(|e| {
-            if e.is_database_unavailable() {
-                CommitErr::Db(e)
-            } else {
-                CommitErr::Unexpected(format!("rebuild plan issues: {e}"))
-            }
-        })?;
-
     // #4022: the canonical Reading List is keyed by reader + stable source
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor the legacy continuity Plan decides which list is
@@ -3332,6 +3320,21 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
         }
     })?;
+
+    // Rebuild normalized reading_plan_issues membership from the updated
+    // nodes_json after the list entry reconciliation/linking above. This runs
+    // in the same transaction as the nodes_json update and list entry writes,
+    // so a failed commit cannot persist nodes/entries without matching
+    // membership. Rebuilding from nodes_json makes the operation idempotent.
+    reading_plan_sync::rebuild_plan_issues_from_nodes_json(&tx, plan_id)
+        .await
+        .map_err(|e| {
+            if e.is_database_unavailable() {
+                CommitErr::Db(e)
+            } else {
+                CommitErr::Unexpected(format!("rebuild plan issues: {e}"))
+            }
+        })?;
 
     let prow = tx.run_query_one("SELECT id,user_id,name,ordering_mode,lanes_json::text,nodes_json::text,created_at::text,updated_at::text FROM continuity_plans WHERE id=$1", &[&plan_id]).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("reload plan: {e}")) })?;
     let status = if requested_target_plan_id.is_some() {
