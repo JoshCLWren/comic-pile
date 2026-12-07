@@ -191,7 +191,7 @@ export function ReadingContextPillar({
             Roll Result
           </div>
           <div
-            className="mt-1 font-mono font-bold text-[var(--theme-comic-accent)]"
+            className="mt-1 font-bold text-[var(--theme-comic-accent)]"
             style={readingContextType('statValue')}
           >
             {(rolledResult !== null && currentDie !== null) ? `Rolled ${rolledResult} on d${currentDie}` : '—'}
@@ -207,7 +207,7 @@ export function ReadingContextPillar({
           </div>
           <ReadingOrderGroups
             threadId={activeRatingThread?.id}
-            className="mt-1 font-mono font-bold text-[var(--theme-comic-accent)]"
+            className="mt-1 font-bold text-[var(--theme-comic-accent)]"
           />
         </div>
       </section>
@@ -254,7 +254,7 @@ export function ReadingContextPillar({
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                         <span
-                          className="min-w-0 break-words font-mono text-[var(--theme-text-primary)]"
+                          className="min-w-0 break-words text-sm font-bold text-[var(--theme-text-primary)]"
                           style={readingContextType('primaryValue')}
                         >
                           {issue.issue_number}
