@@ -142,11 +142,11 @@ export function ThreadPool({
       {!isRatingView && <div className="flex items-center gap-2 shrink-0 mb-4">
         <div className="w-2 h-2 rounded-full bg-[var(--theme-comic-accent)]"></div>
         <div className="flex-1">
-          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
+          <p className="text-sm font-semibold text-[var(--theme-text-primary)]">
             {poolStatus === 'unavailable' ? 'Pool not current' : `${displayPool.length} in play`}
           </p>
           {poolStatus === 'ready' && dieSize && displayPool.length > 0 && displayPool.length < dieSize && (
-            <details className="mt-1 text-[10px] text-[var(--theme-text-dim)]" data-smaller-than-die>
+            <details className="mt-1 text-xs text-[var(--theme-text-muted)]" data-smaller-than-die>
               <summary className="cursor-pointer">
                 {displayPool.length} of {dieSize} faces in play
               </summary>

@@ -368,7 +368,7 @@ export default function SessionPage() {
         <div className="grid gap-3 md:gap-4 md:grid-cols-3">
           {Object.entries(details.narrative_summary || {}).map(([key, values]) => (
             <div key={key} className="space-y-2 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{narrativeSectionLabel(key)}</p>
+              <p className="text-sm font-bold text-[var(--theme-text-muted)]">{narrativeSectionLabel(key)}</p>
               {values && values.length > 0 ? (
                 <ul className="space-y-1 text-xs text-[var(--theme-text-primary)]">
                   {values.map((value) => (
