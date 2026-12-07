@@ -987,7 +987,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <span className="text-xs font-bold text-[var(--theme-text-primary)]">
                   #{issue.issue_number}
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[10px] text-[var(--theme-text-muted)]">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--theme-text-muted)]">
                   <span
                     className={`inline-flex h-4 w-4 items-center justify-center rounded-full border text-[9px] font-bold leading-none ${
                       issue.status === 'read'
