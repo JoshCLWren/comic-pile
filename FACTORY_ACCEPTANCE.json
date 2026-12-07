@@ -1,74 +1,476 @@
 {
   "issue": 5434,
-  "head": "5f47697da124a7241e94ff93d97889b7c9c25f5d",
+  "head": "2dda79334a290111422af000d721d58596417eb5",
   "issue_digest": "77a0bfd84514b99c630d6b1680f3b67a3c6ea72f3f2639fcd571bcf669c29b1d",
   "items": [
-    {"id": "A1", "status": "pass", "file": "", "evidence": "Context: Part of #5430 (V2)", "test": ""},
-    {"id": "A2", "status": "pass", "file": "", "evidence": "Context: Problem statement", "test": ""},
-    {"id": "A3", "status": "pass", "file": "", "evidence": "Context: Candidates found by title only", "test": ""},
-    {"id": "A4", "status": "pass", "file": "", "evidence": "Context: Issue labels must match exactly", "test": ""},
-    {"id": "A5", "status": "pass", "file": "", "evidence": "Context: Title is all or nothing", "test": ""},
-    {"id": "A6", "status": "pass", "file": "", "evidence": "Context: Live and Rust paths carry same assumptions", "test": ""},
-    {"id": "A7", "status": "pass", "file": "", "evidence": "Context: Proposed behavior - find candidates more ways", "test": ""},
-    {"id": "A8", "status": "remaining", "file": "", "evidence": "Candidate discovery via sibling issues not implemented in this PR", "test": ""},
-    {"id": "A9", "status": "remaining", "file": "", "evidence": "Publisher plus start year candidate discovery not implemented", "test": ""},
-    {"id": "A10", "status": "remaining", "file": "", "evidence": "Known aliases/alternate names candidate discovery not implemented", "test": ""},
-    {"id": "A11", "status": "remaining", "file": "", "evidence": "CBL source volume IDs candidate discovery not implemented", "test": ""},
-    {"id": "A12", "status": "remaining", "file": "", "evidence": "Pasted ComicVine URL candidate discovery not implemented", "test": ""},
-    {"id": "A13", "status": "remaining", "file": "", "evidence": "Fuzzy token similarity title scoring not implemented", "test": ""},
-    {"id": "A14", "status": "pass", "file": "native/roll-service/src/catalog_commit/issue_labels.rs", "evidence": "Fraction (1/2, ½) and point-one (1.MU) normalization implemented; is_special_issue excludes fractions/point-ones", "test": "catalog_commit::issue_labels::tests::fraction_labels_normalize_distinctly_from_integers, variant_labels_never_collapse_to_the_base_integer"},
-    {"id": "A15", "status": "pass", "file": "native/roll-service/src/catalog_commit.rs", "evidence": "Partial commit flow allows approving safe_exact_match rows while leaving unresolved rows actionable", "test": "series_mapping_unmatched_fraction_http::normative_ninety_nine_plus_half_commits_all_regular_issues, unmatched_fraction_commits_siblings_and_reads_back_on_cards"},
-    {"id": "A16", "status": "remaining", "file": "", "evidence": "Identity Inbox non-match explanations not implemented in this PR", "test": ""},
-    {"id": "A17", "status": "pass", "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs", "evidence": "Ambiguous fraction candidates (two provider issues for same fraction) stay unapproved and block nothing", "test": "series_mapping_partial_identity_http::duplicate_fraction_candidates_stay_unapproved_and_block_nothing"},
-    {"id": "A18", "status": "pass", "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs", "evidence": "Punctuation variant (em dash vs colon) and fraction fixtures produce expected partial matches", "test": "punctuation_variant_title_previews_commits_and_keeps_thread_title, unique_fraction_commits_exact_provider_identity_and_cover, reverse_fraction_notation_maps_to_its_unique_provider_issue"},
-    {"id": "A19", "status": "pass", "file": "", "evidence": "Informational", "test": ""},
-    {"id": "A20", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Normative 99+half test exercises X-Men-style fractional partial-mapping flow", "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"},
-    {"id": "A21", "status": "pass", "file": "", "evidence": "Product rule context - architecture supports conservative inference", "test": ""},
-    {"id": "A22", "status": "pass", "file": "", "evidence": "Production evidence context", "test": ""},
-    {"id": "A23", "status": "pass", "file": "", "evidence": "Production source analysis context", "test": ""},
-    {"id": "A24", "status": "pass", "file": "", "evidence": "Required executable regression assertions context", "test": ""},
-    {"id": "A25", "status": "pass", "file": "", "evidence": "Section header: Partial commit with unmatched fractional issue", "test": ""},
-    {"id": "A26", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Fixture: X-Men thread with regular issues #1-99 and #1/2 against 99-entry roster", "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"},
-    {"id": "A27", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Asserts safe_exact_match==99, unresolved==1 (half issue), scope.status==available (can_commit)", "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"},
-    {"id": "A28", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Approves 99 safe rows, commits HTTP 200, 99 confirmed mappings with covers persisted", "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"},
-    {"id": "A29", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Verifies exact external_id and cover_image_url for each of 99 approved issues via card contract", "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"},
-    {"id": "A30", "status": "remaining", "file": "", "evidence": "Queue missing-covers filter reload not tested (requires frontend/browser test)", "test": ""},
-    {"id": "A31", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Replay with identical idempotency key returns same receipt, no duplicate mappings or receipts", "test": "normative_ninety_nine_plus_half_commits_all_regular_issues, repeating_partial_commits_never_erase_earlier_success"},
-    {"id": "A32", "status": "pass", "file": "", "evidence": "Section header: Fractional and special issue identifiers", "test": ""},
-    {"id": "A33", "status": "pass", "file": "native/roll-service/src/catalog_commit/issue_labels.rs", "evidence": "normalize(1/2)==normalize(½), normalize(1/2)!=normalize(1), normalize(1/2)!=normalize(2), nonempty", "test": "catalog_commit::issue_labels::tests::fraction_labels_normalize_distinctly_from_integers"},
-    {"id": "A34", "status": "pass", "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs", "evidence": "Local #1/2 maps to unique provider #½ with exact provider ID and cover; reverse notation (#½ to #1/2) also works", "test": "unique_fraction_commits_exact_provider_identity_and_cover, reverse_fraction_notation_maps_to_its_unique_provider_issue"},
-    {"id": "A35", "status": "pass", "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs", "evidence": "Two fraction candidates (1/2 and ½) stay ambiguous/unapproved; regular siblings remain selectable and committable", "test": "duplicate_fraction_candidates_stay_unapproved_and_block_nothing"},
-    {"id": "A36", "status": "pass", "file": "native/roll-service/src/catalog_commit/issue_labels.rs", "evidence": "Variant labels (#1, #1.MU, #½) normalize distinctly; fractions/point-ones not special/ambiguous; annuals are special", "test": "catalog_commit::issue_labels::tests::variant_labels_never_collapse_to_the_base_integer"},
-    {"id": "A37", "status": "pass", "file": "", "evidence": "Section header: Title punctuation and explicit volume selection", "test": ""},
-    {"id": "A38", "status": "pass", "file": "native/roll-service/src/catalog_commit/volume_identity.rs", "evidence": "equivalent_title tolerates em dash/colon, en dash, spaced hyphen, case, repeated whitespace; rejects distinct runs", "test": "catalog_commit::volume_identity::tests::equivalent_title_tolerates_punctuation_and_whitespace, equivalent_title_does_not_conflate_distinct_runs"},
-    {"id": "A39", "status": "pass", "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs", "evidence": "Local 'X-Men — Legacy' vs provider 'X-Men: Legacy': preview available, commit 200, correct IDs/covers, thread title unchanged", "test": "punctuation_variant_title_previews_commits_and_keeps_thread_title"},
-    {"id": "A40", "status": "pass", "file": "native/roll-service/src/catalog_commit/volume_identity.rs", "evidence": "equivalent_title('CBL: Cosmic Odyssey (1988) (run 2)', 'Cosmic Odyssey') == true (helper tested)", "test": "catalog_commit::volume_identity::tests::equivalent_title_handles_adoption_decorations"},
-    {"id": "A41", "status": "remaining", "file": "", "evidence": "Explicit selection for different local alias not fully tested via preview/commit route", "test": ""},
-    {"id": "A42", "status": "remaining", "file": "", "evidence": "Cross-volume merge prevention with two X-Men volumes not tested", "test": ""},
-    {"id": "A43", "status": "pass", "file": "", "evidence": "Section header: Approved-row validation and concurrent changes", "test": ""},
-    {"id": "A44", "status": "remaining", "file": "", "evidence": "Concurrent change to unapproved row during partial commit not explicitly tested", "test": ""},
-    {"id": "A45", "status": "pass", "file": "native/roll-service/tests/issue_identity.rs", "evidence": "Existing test series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes covers stale/conflicting row rejection", "test": "series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes"},
-    {"id": "A46", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Repeating partial commits preserves earlier confirmed mappings; no duplicate mappings", "test": "repeating_partial_commits_never_erase_earlier_success"},
-    {"id": "A47", "status": "pass", "file": "native/roll-service/tests/issue_identity.rs", "evidence": "Existing test series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes covers foreign/forged IDs and tampered tokens", "test": "series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes"},
-    {"id": "A48", "status": "pass", "file": "", "evidence": "Section header: Cover-only and Queue behavior", "test": ""},
-    {"id": "A49", "status": "remaining", "file": "", "evidence": "Cover refresh/retry path for confirmed mapping not tested in this PR", "test": ""},
-    {"id": "A50", "status": "pass", "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs", "evidence": "Mixed covers (some with, some without): all valid mappings committed, available covers saved, missing artwork doesn't rollback identities", "test": "unmatched_fraction_commits_siblings_and_reads_back_on_cards, normative_ninety_nine_plus_half_commits_all_regular_issues"},
-    {"id": "A51", "status": "remaining", "file": "", "evidence": "Frontend Queue integration/browser test not in this PR", "test": ""},
-    {"id": "A52", "status": "pass", "file": "", "evidence": "Section header: Diagnostics", "test": ""},
-    {"id": "A53", "status": "remaining", "file": "", "evidence": "Structured logging with actionable reason codes not verified in this PR", "test": ""},
-    {"id": "A54", "status": "pass", "file": "", "evidence": "Owner clarification: ComicPile thread ≠ ComicVine volume (binding context)", "test": ""},
-    {"id": "A55", "status": "pass", "file": "", "evidence": "Architecture supports thread as reader-defined grouping across multiple provider volumes", "test": ""},
-    {"id": "A56", "status": "pass", "file": "", "evidence": "Cross-volume protection clarified: prevents incorrect assignment, not legitimate mixed-volume membership", "test": ""},
-    {"id": "A57", "status": "pass", "file": "", "evidence": "Section header: Additional executable assertions", "test": ""},
-    {"id": "A58", "status": "remaining", "file": "", "evidence": "Full mixed-volume synthetic thread (5 issues, 4 volumes) not tested as integrated scenario", "test": ""},
-    {"id": "A59", "status": "remaining", "file": "", "evidence": "Mixed-volume partial approval of regular issues against volume A not tested as integrated scenario", "test": ""},
-    {"id": "A60", "status": "remaining", "file": "", "evidence": "Sequential exact-issue mapping of half/annual/one-shot to different volumes not tested", "test": ""},
-    {"id": "A61", "status": "remaining", "file": "", "evidence": "Full coexistence verification (5 IDs, covers, volumes, thread invariants) not tested", "test": ""},
-    {"id": "A62", "status": "remaining", "file": "", "evidence": "Queue missing_cover_count=0 after all covers, Queue/Roll/thread reload verification not tested", "test": ""},
-    {"id": "A63", "status": "remaining", "file": "", "evidence": "Duplicate provider issue #1 across volumes with distinct local identities not tested", "test": ""},
-    {"id": "A64", "status": "remaining", "file": "", "evidence": "Reopen mapping dialog after mixed-volume mapping not tested", "test": ""},
-    {"id": "A65", "status": "pass", "file": "", "evidence": "Architecture: provider lookup failure doesn't invalidate local thread/reading order", "test": ""},
-    {"id": "A66", "status": "remaining", "file": "", "evidence": "Mixed-volume acceptance not fully verified with browser behavior and persisted provenance", "test": ""},
-    {"id": "A67", "status": "remaining", "file": "", "evidence": "Completion gate: production-safe acceptance verification not yet performed", "test": ""}
+    {
+      "id": "A1",
+      "status": "pass",
+      "file": "",
+      "evidence": "Issue metadata: Part of #5430 (V2); this PR is an explicit Part of #5434 slice and does not claim closure.",
+      "test": ""
+    },
+    {
+      "id": "A2",
+      "status": "pass",
+      "file": "",
+      "evidence": "Problem statement retained as context; this PR addresses the title/label dependence slice.",
+      "test": ""
+    },
+    {
+      "id": "A3",
+      "status": "pass",
+      "file": "",
+      "evidence": "Historical provenance describing main@f759d2a Python candidate discovery; not an implementation target.",
+      "test": ""
+    },
+    {
+      "id": "A4",
+      "status": "pass",
+      "file": "",
+      "evidence": "Historical provenance describing main@f759d2a Python exact-label scoring; not an implementation target.",
+      "test": ""
+    },
+    {
+      "id": "A5",
+      "status": "pass",
+      "file": "",
+      "evidence": "Historical provenance describing main@f759d2a all-or-nothing title bonus; not an implementation target.",
+      "test": ""
+    },
+    {
+      "id": "A6",
+      "status": "pass",
+      "file": "",
+      "evidence": "Historical provenance noting the live/Rust paths carried the same assumptions; the live Rust path is the target here.",
+      "test": ""
+    },
+    {
+      "id": "A7",
+      "status": "pass",
+      "file": "",
+      "evidence": "Proposed-behavior heading; no standalone deliverable.",
+      "test": ""
+    },
+    {
+      "id": "A8",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Candidate discovery from already-confirmed sibling issues is not implemented in this PR; declared remaining for #6348.",
+      "test": ""
+    },
+    {
+      "id": "A9",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Publisher plus start-year candidate discovery is not implemented in this PR (#6348).",
+      "test": ""
+    },
+    {
+      "id": "A10",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Known-alias/alternate-name candidate discovery is not implemented in this PR (#6348).",
+      "test": ""
+    },
+    {
+      "id": "A11",
+      "status": "remaining",
+      "file": "",
+      "evidence": "CBL source-volume-id candidate discovery is not implemented in this PR (#6348).",
+      "test": ""
+    },
+    {
+      "id": "A12",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Pasted ComicVine volume/issue URL discovery is not implemented in this PR (#6348).",
+      "test": ""
+    },
+    {
+      "id": "A13",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Fuzzy token-similarity title scoring with an explainable evidence list is not implemented in this PR (#6348).",
+      "test": ""
+    },
+    {
+      "id": "A14",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Fractions (1/2, \u00bd) and point-ones (1.MU) are normalized and mapped (issue_labels.rs), but flexible annual/special label mapping coordinated with #4652 is still outstanding.",
+      "test": ""
+    },
+    {
+      "id": "A15",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "The Queue bootstrap plan approves safe_exact_match rows while an unmatched fraction stays individually actionable, instead of failing the whole series.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues; unmatched_fraction_commits_siblings_and_reads_back_on_cards"
+    },
+    {
+      "id": "A16",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Identity Inbox non-match explanations and next-step affordances are not implemented in this PR.",
+      "test": ""
+    },
+    {
+      "id": "A17",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs",
+      "evidence": "Two provider candidates for the same fraction are neither silently selected nor auto-confirmed; regular siblings still commit.",
+      "test": "duplicate_fraction_candidates_stay_unapproved_and_block_nothing"
+    },
+    {
+      "id": "A18",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Mismatched-name and variant-label synthetic fixtures pass, but the mixed-volume series fixture is not delivered in this PR (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A19",
+      "status": "pass",
+      "file": "",
+      "evidence": "Generated-by line; informational only.",
+      "test": ""
+    },
+    {
+      "id": "A20",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "The owner's X-Men-style production recurrence is reproduced through the real preview/commit HTTP path at normative 99-regular-plus-#1/2 cardinality.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"
+    },
+    {
+      "id": "A21",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Partial success is durable and explicit decisions are authoritative: 99 approved rows persist while the unmatched half issue is separately actionable and replayed safely.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues; repeating_partial_commits_never_erase_earlier_success"
+    },
+    {
+      "id": "A22",
+      "status": "pass",
+      "file": "",
+      "evidence": "Production log evidence retained as context; the exact historical 409 cause is not re-proven here.",
+      "test": ""
+    },
+    {
+      "id": "A23",
+      "status": "pass",
+      "file": "",
+      "evidence": "Current-source analysis retained as context; this PR changes volume identity equivalence and label normalization, while approved-row revalidation remains #6343.",
+      "test": ""
+    },
+    {
+      "id": "A24",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Normative assertions are implemented as real mounted-router HTTP tests against disposable PostgreSQL with the provider fake, not mocks or source-text checks.",
+      "test": "cargo test -p comicpile-roll-service --test series_mapping_unmatched_fraction_http --test series_mapping_partial_identity_http (3 + 4 passed)"
+    },
+    {
+      "id": "A25",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for the primary partial-commit regression.",
+      "test": ""
+    },
+    {
+      "id": "A26",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Fixture seeds X-Men #1-#99 plus #1/2 against a 99-entry roster with unique provider ids/covers and no half issue.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"
+    },
+    {
+      "id": "A27",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Asserts counts.safe_exact_match == 99, unmatched_owned_row_ids == [half_issue_id], scope.status == available, and the half row is unresolved/not proposed/not selected.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"
+    },
+    {
+      "id": "A28",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Approves exactly the 99 safe rows; commit returns HTTP 200, 99 confirmed ids, 99 persisted confirmed mappings, and zero confirmed mappings for the half issue.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"
+    },
+    {
+      "id": "A29",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Every one of the 99 approved issues is checked for its exact external id and cover through /api/v2/issues/cards; the selected series identity row is asserted; half stays unmapped; order/read status unchanged and zero reading/rating events created.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues"
+    },
+    {
+      "id": "A30",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Queue missing-covers reload, dialog counts and scroll/anchor behavior require the frontend/browser acceptance and are not in this PR (#6346).",
+      "test": ""
+    },
+    {
+      "id": "A31",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Replaying the identical idempotency key and payload returns the same receipt with no duplicate receipt or mapping writes.",
+      "test": "normative_ninety_nine_plus_half_commits_all_regular_issues; repeating_partial_commits_never_erase_earlier_success"
+    },
+    {
+      "id": "A32",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for fractional and special issue identifiers.",
+      "test": ""
+    },
+    {
+      "id": "A33",
+      "status": "pass",
+      "file": "native/roll-service/src/catalog_commit/issue_labels.rs",
+      "evidence": "normalize('1/2') == normalize('\u00bd'), differs from '1' and '2', and is nonempty.",
+      "test": "catalog_commit::issue_labels::tests::fraction_labels_normalize_distinctly_from_integers"
+    },
+    {
+      "id": "A34",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs",
+      "evidence": "Local #1/2 maps to unique provider #\u00bd (and reverse notation to #1/2) with HTTP 200, persisted exact provider id and persisted cover metadata.",
+      "test": "unique_fraction_commits_exact_provider_identity_and_cover; reverse_fraction_notation_maps_to_its_unique_provider_issue"
+    },
+    {
+      "id": "A35",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs",
+      "evidence": "Two candidates for the fraction (1/2 and \u00bd) remain ambiguous/unselected; both regular siblings commit with HTTP 200.",
+      "test": "duplicate_fraction_candidates_stay_unapproved_and_block_nothing"
+    },
+    {
+      "id": "A36",
+      "status": "remaining",
+      "file": "native/roll-service/src/catalog_commit/issue_labels.rs",
+      "evidence": "Unit coverage proves #1, #1.MU, Annual #1 and #\u00bd normalize without collapsing to #1, but there is no mixed-variant HTTP fixture and annual mapping remains excluded_special pending #4652.",
+      "test": ""
+    },
+    {
+      "id": "A37",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for title punctuation and explicit volume selection.",
+      "test": ""
+    },
+    {
+      "id": "A38",
+      "status": "pass",
+      "file": "native/roll-service/src/catalog_commit/volume_identity.rs",
+      "evidence": "equivalent_title tolerates em dash/colon, en dash, spaced hyphen, case and repeated whitespace while rejecting distinct runs and conflicting years.",
+      "test": "catalog_commit::volume_identity::tests::equivalent_title_tolerates_punctuation_and_whitespace; equivalent_title_does_not_conflate_distinct_runs"
+    },
+    {
+      "id": "A39",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_partial_identity_http.rs",
+      "evidence": "Thread 'X-Men \u2014 Legacy' vs provider 'X-Men: Legacy': preview available, commit 200, exact provider ids and covers read back on cards, series identity saved, original thread title unchanged.",
+      "test": "punctuation_variant_title_previews_commits_and_keeps_thread_title"
+    },
+    {
+      "id": "A40",
+      "status": "pass",
+      "file": "native/roll-service/src/catalog_commit/volume_identity.rs",
+      "evidence": "Helper equality is unit-tested for 'CBL: Cosmic Odyssey (1988) (run 2)' and the existing mounted-router adoption preview tests cover both the adoption title and the run-2 title.",
+      "test": "equivalent_title_handles_adoption_decorations; series_mapping_adoption_http::repeated_adoption_title_maps_to_its_real_comicvine_volume"
+    },
+    {
+      "id": "A41",
+      "status": "remaining",
+      "file": "",
+      "evidence": "A deliberately different local alias cannot yet be committed through explicit selection; the title gate still refuses it in this PR.",
+      "test": ""
+    },
+    {
+      "id": "A42",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Two same-numbered X-Men volumes with no automatic cross-volume merge are not tested or fully delivered in this PR.",
+      "test": ""
+    },
+    {
+      "id": "A43",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for approved-row validation and concurrent changes.",
+      "test": ""
+    },
+    {
+      "id": "A44",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Changing an unrelated/unapproved row after preview still invalidates the whole digest; partial-row survival is #6343, not delivered here.",
+      "test": ""
+    },
+    {
+      "id": "A45",
+      "status": "remaining",
+      "file": "",
+      "evidence": "A stale selected row currently rejects the whole commit (existing test asserts preview_stale 409 with zero writes) rather than preserving other valid approved rows with row-level reasons; #6343.",
+      "test": ""
+    },
+    {
+      "id": "A46",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "A second partial commit adds the remaining row without erasing or duplicating the first already-confirmed mapping.",
+      "test": "repeating_partial_commits_never_erase_earlier_success"
+    },
+    {
+      "id": "A47",
+      "status": "pass",
+      "file": "native/roll-service/tests/issue_identity.rs",
+      "evidence": "Existing DB-backed route test rejects unsafe excluded rows, roster-only ids, tampered tokens and cross-owner commits without writes; idempotency is also covered.",
+      "test": "series_mapping_v2_commit_rejects_unsafe_stale_and_foreign_requests_without_writes"
+    },
+    {
+      "id": "A48",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for cover-only and Queue behavior.",
+      "test": ""
+    },
+    {
+      "id": "A49",
+      "status": "remaining",
+      "file": "",
+      "evidence": "The exact-issue cover refresh/retry path for an already-confirmed mapping is not exercised in this PR (#6346).",
+      "test": ""
+    },
+    {
+      "id": "A50",
+      "status": "pass",
+      "file": "native/roll-service/tests/series_mapping_unmatched_fraction_http.rs",
+      "evidence": "Mixed cover availability: both valid mappings commit, the available cover is saved, the missing cover is reported as null, and identities are not rolled back; covers come from verified roster metadata with no per-issue provider fanout.",
+      "test": "unmatched_fraction_commits_siblings_and_reads_back_on_cards"
+    },
+    {
+      "id": "A51",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Frontend Queue/browser acceptance (filter, dialog, cache invalidation, reload, scroll anchor) is not in this PR (#6346).",
+      "test": ""
+    },
+    {
+      "id": "A52",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for diagnostics.",
+      "test": ""
+    },
+    {
+      "id": "A53",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Structured conflict logging with reason codes/correlation and UI saved-vs-unchanged-vs-conflict counts are not implemented/verified in this PR.",
+      "test": ""
+    },
+    {
+      "id": "A54",
+      "status": "pass",
+      "file": "",
+      "evidence": "Owner clarification retained as binding context: a ComicPile thread is not a ComicVine volume.",
+      "test": ""
+    },
+    {
+      "id": "A55",
+      "status": "pass",
+      "file": "",
+      "evidence": "Thread-as-reader-defined-grouping is the documented model this PR preserves; it does not add volume-derived thread boundaries.",
+      "test": ""
+    },
+    {
+      "id": "A56",
+      "status": "pass",
+      "file": "",
+      "evidence": "Cross-volume protection is scoped to incorrect same-issue assignment, not legitimate mixed-volume membership; same-issue replacement safeguards are untouched.",
+      "test": ""
+    },
+    {
+      "id": "A57",
+      "status": "pass",
+      "file": "",
+      "evidence": "Section heading for the additional mixed-volume executable assertions.",
+      "test": ""
+    },
+    {
+      "id": "A58",
+      "status": "remaining",
+      "file": "",
+      "evidence": "The five-issue mixed-volume synthetic thread (volumes A-D) is not built in this PR (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A59",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Mixed-volume partial approval of regular issues against volume A is not covered in this PR (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A60",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Sequentially mapping the half/annual/one-shot to separate volumes with a later partial series mapping is not covered (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A61",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Coexistence of five exact ids/covers/volumes with thread-order/title/read-state/queue invariants is not verified (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A62",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Derived multi-volume provenance and missing_cover_count == 0 across Queue/Roll/thread reload is not verified (#6345/#6346).",
+      "test": ""
+    },
+    {
+      "id": "A63",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Duplicate provider issue #1 across volumes with distinct local identities is not covered (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A64",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Reopening the mapping dialog after mixed-volume mappings and proving no overwrite/reassignment is not covered (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A65",
+      "status": "pass",
+      "file": "",
+      "evidence": "Provider lookup failure handling is untouched by this PR; local thread/order are never reorganized by provider metadata.",
+      "test": ""
+    },
+    {
+      "id": "A66",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Mixed-volume acceptance with persisted issue-level provenance and browser behavior is not delivered (#6345).",
+      "test": ""
+    },
+    {
+      "id": "A67",
+      "status": "remaining",
+      "file": "",
+      "evidence": "Completion gate remains open: no merge/deploy/authenticated production-safe acceptance with persisted covers and Queue state has occurred; #5434 stays open.",
+      "test": ""
+    }
   ]
 }
