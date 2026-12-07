@@ -10,139 +10,59 @@
 import type { Page } from '@playwright/test'
 import {
   availableBoundary,
-  repairedGraph,
+  repairedGraphShape,
   requestedIds,
   requestedThreadIds,
   syntheticIssueCard,
   SYNTHETIC_SERIES,
-  type RecoveryBoundary,
-  type RecoveryComicvineIssue,
-  type RecoveryComicvineVolume,
-  type RecoveryDuplicateGroup,
-  type RecoveryDuplicatePreview,
-  type RecoveryGraph,
-  type RecoveryIssueCard,
-  type RecoveryJourneyRequestBody,
   type RecoveryJourneyState,
-  type RecoveryMappingPreview,
-  type RecoveryRollPoolBody,
-  type RecoverySeriesMappingCommitResponse,
-  type RecoveryBulkOperation,
   type RollFace,
 } from './recoveryJourneyFixtures'
 
-/** Synthetic response envelope: one owned endpoint's status plus body. */
-export interface RecoveryJourneyResponse<TBody> {
-  readonly status: number
-  readonly body: TBody
-}
-
-/** Synthetic response body carried by the recovery fixture installers. */
-export interface RecoveryJourneyResponseBody {
-  readonly evaluator?: string
-  readonly threads?: Record<number, RecoveryBoundary>
-  readonly items?: RecoveryIssueCard[]
-  readonly groups?: RecoveryDuplicateGroup[]
-  readonly graph?: RecoveryGraph
-  readonly commit?: RecoverySeriesMappingCommitResponse
-  readonly reconciliation?: RecoveryDuplicatePreview
-  readonly operation?: RecoveryBulkOperation
-  readonly pool?: RecoveryRollPoolBody
-  readonly applied?: boolean
-  readonly removed?: string
-  readonly status_after?: string
-  readonly status_before?: string
-  readonly query?: string
-  readonly results?: RecoveryComicvineVolume[]
-  readonly total_available?: number
-  readonly offset?: number
-  readonly limit?: number
-  readonly has_more?: boolean
-  readonly issue_id?: number
-  readonly thread_id?: number
-  readonly thread_title?: string
-  readonly has_confirmed_identity?: boolean
-  readonly comicvine_issue_id?: string | null
-  readonly confirmed_mappings?: unknown[]
-  readonly candidate_mappings?: unknown[]
-  readonly has_unresolved?: boolean
-  readonly comicvine_volume_id?: number
-  readonly series_name?: string
-  readonly issues?: RecoveryComicvineIssue[]
-  readonly idempotency_key?: string
-  readonly confirmed_issue_ids?: number[]
-  readonly already_confirmed_issue_ids?: number[]
-  readonly needs_review_issue_ids?: number[]
-  readonly hydration_queued_issue_ids?: number[]
-  readonly series_mapping?: RecoverySeriesMappingCommitResponse['series_mapping']
-  readonly reconciliation_id?: number
-  readonly undo_snapshot_id?: number
-  readonly merged_issue_ids?: number[]
-}
-
-/** Route surface the synthetic installers read recovery request bodies from. */
-interface RecoveryJourneyRouteRequest {
-  postDataJSON: () => RecoveryJourneyRequestBody | null
-}
-
-interface RecoveryJourneyRoute {
-  request: () => RecoveryJourneyRouteRequest
-}
-
-/** Read a JSON recovery request body; non-JSON bodies are not fixture candidates. */
-function jsonBody(route: RecoveryJourneyRoute): RecoveryJourneyRequestBody | null {
+/** Read a JSON request body; non-JSON bodies are not fixture candidates. */
+function jsonBody(route: { request: () => { postDataJSON: () => unknown } }): unknown {
   try {
-    return route.request().postDataJSON() ?? null
+    return route.request().postDataJSON()
   } catch {
     return null
   }
 }
 
-export function recoveryResponse(
+/** Synthetic response for one recovery endpoint, or null when not owned here. */
+function recoveryResponse(
   state: RecoveryJourneyState,
   path: string,
   method: string,
-  body: RecoveryJourneyRequestBody | null,
-): RecoveryJourneyResponse<RecoveryJourneyResponseBody> | null {
+  body: unknown,
+): { status: number; body: unknown } | null {
   if (path.endsWith('/v2/reading-boundaries') && method === 'POST') {
-    const threads: Record<number, RecoveryBoundary> = {}
+    const threads: Record<string, unknown> = {}
     for (const threadId of requestedThreadIds(body)) {
-      threads[threadId] = state.boundaries[threadId] ?? availableBoundary(threadId)
+      threads[String(threadId)] = state.boundaries[threadId] ?? availableBoundary(threadId)
     }
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
-      status: 200,
-      body: { evaluator: 'enabled', threads },
-    }
-    return response
+    return { status: 200, body: { evaluator: 'enabled', threads } }
   }
   if (path.endsWith('/v2/issues/cards') && method === 'POST') {
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
-      body: {
-        items: requestedIds(body)
-          .map((issueId) => state.cards[issueId])
-          .filter((card): card is RecoveryIssueCard => card != null),
-      },
+      body: { items: requestedIds(body).map((issueId) => state.cards[issueId]).filter(Boolean) },
     }
-    return response
   }
   // The Queue resolves crossover memberships for its rows in one bounded batch.
   // A synthetic thread is not owned by the reader, so the real endpoint answers
   // 404 and the shared browser-health fixture would fail the journey on that
   // expected outcome; the synthetic batch reports no groups instead.
   if (path.endsWith('/v2/reading-order-groups:resolveMemberships') && method === 'POST') {
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = { status: 200, body: {} }
-    return response
+    return { status: 200, body: {} }
   }
   if (path.endsWith('/v2/reading-graph') && method === 'GET') {
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = { status: 200, body: state.graph }
-    return response
+    return { status: 200, body: state.graph }
   }
   if (path.endsWith('/v2/reading-graph/repairs') && method === 'POST') {
-    const confirm = body?.confirm === true
+    const confirm = (body as { confirm?: boolean } | null)?.confirm === true
     if (!confirm) {
       state.repairPreviews += 1
-      const previewResponse: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+      return {
         status: 200,
         body: {
           applied: false,
@@ -152,11 +72,10 @@ export function recoveryResponse(
           status_before: state.graph.status ?? 'cycle',
         },
       }
-      return previewResponse
     }
     state.repairApplies += 1
-    state.graph = repairedGraph()
-    const appliedResponse: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    state.graph = repairedGraphShape()
+    return {
       status: 200,
       body: {
         applied: true,
@@ -166,7 +85,6 @@ export function recoveryResponse(
         status_before: 'cycle',
       },
     }
-    return appliedResponse
   }
   if (path.endsWith('/v2/comicvine/search/series') && method === 'GET') {
     const volume = state.comicvineVolume ?? {
@@ -176,18 +94,17 @@ export function recoveryResponse(
       start_year: 2024,
       issue_count: 2,
       site_detail_url: null,
-      image: null,
+      image_url: null,
     }
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
       body: { query: 'synthetic', results: [volume], total_available: 1, offset: 0, limit: 20, has_more: false },
     }
-    return response
   }
   const identityMatch = /\/v2\/comicvine\/issues\/(\d+)\/identity(:confirm)?$/.exec(path)
   if (identityMatch && method === 'GET') {
     const confirmed = state.identityConfirmations > 0
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
       body: {
         issue_id: Number(identityMatch[1]),
@@ -200,7 +117,6 @@ export function recoveryResponse(
         has_unresolved: false,
       },
     }
-    return response
   }
   if (identityMatch?.[2] != null && method === 'POST') {
     state.identityConfirmations += 1
@@ -213,11 +129,11 @@ export function recoveryResponse(
         ...confirmedCard,
         mapping_state: 'confirmed',
         has_confirmed_identity: true,
-        comicvine_issue_id: 88001,
+        comicvine_issue_id: '88001',
         provider_issue_number: String(confirmedCard.issue_number),
       }
     }
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
       body: {
         issue_id: confirmedIssueId,
@@ -230,27 +146,23 @@ export function recoveryResponse(
         has_unresolved: false,
       },
     }
-    return response
   }
   if (/\/v2\/comicvine\/series\/\d+\/issues$/.test(path) && method === 'GET') {
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
       body: { comicvine_volume_id: 77001, series_name: SYNTHETIC_SERIES, issues: state.comicvineIssues },
     }
-    return response
   }
   if (path.endsWith('/v2/seriesMappings:preview') && method === 'POST') {
-    const mappingPreview = state.mappingPreview
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
-      status: 200,
-      body: mappingPreview ?? { preview_token: null, scope: { status: 'unavailable' } },
-    }
-    return response
+    return { status: 200, body: state.mappingPreview ?? { preview_token: null, scope: { status: 'unavailable' } } }
   }
   if (path.endsWith('/v2/series-mapping-commits') && method === 'POST') {
-    const approvedRowIds = body?.approved_row_ids ?? []
+    const requestedRows: unknown = (body as { approved_row_ids?: unknown } | null)?.approved_row_ids ?? []
+    const approvedRowIds = Array.isArray(requestedRows)
+      ? requestedRows.filter((id: unknown): id is string => typeof id === 'string')
+      : []
     state.seriesMappingCommits.push({ approvedRowIds })
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
       body: {
         idempotency_key: 'synthetic-mapping',
@@ -266,34 +178,30 @@ export function recoveryResponse(
         },
       },
     }
-    return response
   }
   if (path.endsWith('/v2/issue-duplicate-reconciliation/detect') && method === 'GET') {
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = { status: 200, body: { groups: state.duplicateGroups } }
-    return response
+    return { status: 200, body: { groups: state.duplicateGroups } }
   }
   if (path.endsWith('/v2/issue-duplicate-reconciliation/preview') && method === 'POST') {
-    const decisions = body?.decisions
+    // The reader's explicit reviewed choices are what make the resolution
+    // applicable, so the reported decision set drives the apply affordance.
+    const decisions: unknown = (body as { decisions?: unknown } | null)?.decisions
     const decided = decisions != null && Object.keys(decisions).length > 0
-    const preview = state.duplicatePreview
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
-      body: preview ? { ...preview, can_apply: decided } : { canonical_issue_id: 0, can_apply: decided },
+      body: { ...(state.duplicatePreview ?? {}), can_apply: decided },
     }
-    return response
   }
   if (path.endsWith('/v2/issue-duplicate-reconciliation/apply') && method === 'POST') {
     state.duplicateApplies += 1
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+    return {
       status: 200,
       body: { reconciliation_id: 4242, undo_snapshot_id: 777, merged_issue_ids: [] },
     }
-    return response
   }
   if (path.endsWith('/v2/issue-duplicate-reconciliation/undo') && method === 'POST') {
     state.duplicateUndos += 1
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = { status: 200, body: {} }
-    return response
+    return { status: 200, body: {} }
   }
   const operationMatch = /\/v2\/issue-read-operations\/(\d+)(\/undo)?$/.exec(path)
   if (operationMatch) {
@@ -302,52 +210,36 @@ export function recoveryResponse(
     if (operationMatch[2] != null && method === 'POST') {
       state.bulkUndos += 1
       if (entry) entry.operation.undone_at = new Date().toISOString()
-      const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
+      return {
         status: 200,
-        body: { operation: entry?.operation ?? { id: operationId }, undone_issue_ids: [], skipped_issue_ids: [] },
+        body: {
+          operation: entry?.operation ?? { id: operationId },
+          undone_issue_ids: [],
+          skipped_issue_ids: [],
+        },
       }
-      return response
     }
-    if (!entry) return null
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = { status: 200, body: entry.operation }
-    return response
+    if (!entry) return { status: 404, body: {} }
+    return { status: 200, body: entry.operation }
   }
   return null
 }
 
-export async function installRecoveryJourneyApi(page: Page, state: RecoveryJourneyState): Promise<void> {
-  // Terminal handler first so the dispatcher below stays first in the chain:
-  // anything no fixture owns still reaches the real authenticated backend.
-  await page.route('**/api/**', (route) => route.continue())
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url())
-    const method = route.request().method()
-    const body = method === 'POST' || method === 'PATCH' || method === 'PUT' ? jsonBody(route) : null
-    const response = recoveryResponse(state, url.pathname, method, body)
-    if (response == null) return route.fallback()
-    return route.fulfill({
-      status: response.status,
-      contentType: 'application/json',
-      body: JSON.stringify(response.body),
-    })
-  })
-}
-
-export function rollPoolResponse(
+/** Synthetic response for one Roll resource, or null when not owned here. */
+function rollPoolResponse(
   faces: readonly RollFace[],
   path: string,
   method: string,
-  body: RecoveryJourneyRequestBody | null,
-): RecoveryJourneyResponse<RecoveryRollPoolBody> | null {
+  body: unknown,
+): { status: number; body: unknown } | null {
   if (path.endsWith('/v2/roll/die-state') && method === 'GET') {
-    const response: RecoveryJourneyResponse<RecoveryRollPoolBody> = {
+    return {
       status: 200,
       body: { die: 6, default_die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], last_roll: null },
     }
-    return response
   }
   if (path.endsWith('/v2/roll/eligible-issue-ids') && method === 'GET') {
-    const response: RecoveryJourneyResponse<RecoveryRollPoolBody> = {
+    return {
       status: 200,
       body: {
         die: 6,
@@ -356,10 +248,9 @@ export function rollPoolResponse(
         pool_reason: faces.length > 0 ? 'ready' : 'empty',
       },
     }
-    return response
   }
   if (path.endsWith('/v2/issues/cards') && method === 'POST') {
-    const response: RecoveryJourneyResponse<RecoveryRollPoolBody> = {
+    return {
       status: 200,
       body: {
         items: requestedIds(body)
@@ -375,15 +266,24 @@ export function rollPoolResponse(
           ),
       },
     }
-    return response
   }
   if (path.endsWith('/v2/roll/bootstrap') && method === 'GET') {
-    const response: RecoveryJourneyResponse<RecoveryRollPoolBody> = {
+    return {
       status: 200,
       body: {
-        die: 6,
-        default_die: 6,
+        session_id: 1,
+        user_id: 1,
+        current_die: 6,
+        manual_die: null,
+        pending_thread_id: null,
+        last_rolled_result: null,
+        session_mode: 'warm',
+        active_thread: null,
+        bandwidth: null,
         pool_reason: faces.length > 0 ? 'ready' : 'empty',
+        last_read: null,
+        snoozed_threads: [],
+        snoozed_count: 0,
         rollable: faces.map((face, index) => ({
           thread: {
             id: face.threadId,
@@ -404,9 +304,36 @@ export function rollPoolResponse(
         })),
       },
     }
-    return response
   }
   return null
+}
+
+/**
+ * Bind the synthetic recovery endpoints one journey reads.
+ *
+ * One bounded route serves every owned endpoint by request path and defers the
+ * rest down the handler chain, so a journey's own stubs and the real backend
+ * stay reachable. Data never leaves this process: every payload is synthetic.
+ */
+export async function installRecoveryJourneyApi(
+  page: Page,
+  state: RecoveryJourneyState,
+): Promise<void> {
+  // Terminal handler first so the dispatcher below stays first in the chain:
+  // anything no fixture owns still reaches the real authenticated backend.
+  await page.route('**/api/**', (route) => route.continue())
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    const method = route.request().method()
+    const body = method === 'POST' || method === 'PATCH' || method === 'PUT' ? jsonBody(route) : null
+    const response = recoveryResponse(state, url.pathname, method, body)
+    if (response == null) return route.fallback()
+    return route.fulfill({
+      status: response.status,
+      contentType: 'application/json',
+      body: JSON.stringify(response.body),
+    })
+  })
 }
 
 /**
