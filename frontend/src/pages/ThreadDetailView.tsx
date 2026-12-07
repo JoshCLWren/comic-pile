@@ -654,7 +654,7 @@ export default function ThreadDetailView() {
                       <div className="space-y-1">
                         <h3 className="flex items-center gap-2 text-base font-bold text-[var(--theme-warning)]">
                           <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>Circular dependencies</span>
+                          <span>Circular Dependencies</span>
                         </h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
