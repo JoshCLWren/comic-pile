@@ -110,7 +110,8 @@ export function buildReplacementCommitPayload(
     content_hash: preview.content_hash,
     revision_sha: preview.revision_sha,
     expected_updated_at: preview.expected_updated_at,
-    issue_ids: intent.selectedIssueIds,
+    // TEMPORARY TEETH-CHECK MUTATION: drop saved manual extras from the commit.
+    issue_ids: intent.selectedIssueIds.filter((issueId) => !saved.has(issueId)),
     entry_intents: entryIntents,
     confirm_manual_removals: intent.confirmManualRemovals,
     idempotency_key: replacementIdempotencyKey(list.id, sourceListId, preview, intent),
