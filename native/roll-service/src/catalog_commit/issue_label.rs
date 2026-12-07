@@ -107,11 +107,23 @@ mod tests {
         assert_eq!(normalize_issue_number("1.MU"), "1.MU");
         assert_eq!(normalize_issue_number("Annual 1"), "annual 1");
         assert_ne!(normalize_issue_number("1"), normalize_issue_number("1.MU"));
-        assert_ne!(normalize_issue_number("1"), normalize_issue_number("Annual 1"));
+        assert_ne!(
+            normalize_issue_number("1"),
+            normalize_issue_number("Annual 1")
+        );
         assert_ne!(normalize_issue_number("1"), normalize_issue_number("1/2"));
-        assert_ne!(normalize_issue_number("1.MU"), normalize_issue_number("Annual 1"));
-        assert_ne!(normalize_issue_number("1.MU"), normalize_issue_number("1/2"));
-        assert_ne!(normalize_issue_number("Annual 1"), normalize_issue_number("1/2"));
+        assert_ne!(
+            normalize_issue_number("1.MU"),
+            normalize_issue_number("Annual 1")
+        );
+        assert_ne!(
+            normalize_issue_number("1.MU"),
+            normalize_issue_number("1/2")
+        );
+        assert_ne!(
+            normalize_issue_number("Annual 1"),
+            normalize_issue_number("1/2")
+        );
         // Genuinely unidentifiable labels produce an empty key that never matches.
         assert!(normalize_issue_number("").is_empty());
         assert!(is_ambiguous_issue(""));

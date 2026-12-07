@@ -1051,7 +1051,9 @@ mod tests {
         fake.clear();
     }
 
-    async fn load_half_mapping_preview(state: Arc<AppState>) -> Result<Json<SeriesMappingPreviewResponse>, PreviewError> {
+    async fn load_half_mapping_preview(
+        state: Arc<AppState>,
+    ) -> Result<Json<SeriesMappingPreviewResponse>, PreviewError> {
         preview_series_mapping_handler(
             State(state),
             crate::auth::AuthenticatedUser::for_test(9002),
@@ -1077,7 +1079,11 @@ mod tests {
             State(state),
             crate::auth::AuthenticatedUser::for_test(9002),
             axum::Json(catalog_commit::CommitRequest {
-                preview_token: preview.preview_token.as_ref().expect("available preview token").clone(),
+                preview_token: preview
+                    .preview_token
+                    .as_ref()
+                    .expect("available preview token")
+                    .clone(),
                 idempotency_key: idempotency_key.to_string(),
                 approved_row_ids: approved,
             }),
@@ -1118,7 +1124,8 @@ mod tests {
         assert!(!half.default_selected);
         assert!(!half.proposed_mapping);
 
-        let committed = commit_half_preview(state.clone(), &response, "queue-half-preview-99").await;
+        let committed =
+            commit_half_preview(state.clone(), &response, "queue-half-preview-99").await;
         assert_eq!(committed.confirmed_issue_ids.len(), 99);
         assert!(committed.needs_review_issue_ids.is_empty());
 
@@ -1184,7 +1191,8 @@ mod tests {
         assert_eq!(half.classification, "safe_exact_match");
         assert!(half.default_selected);
 
-        let committed = commit_half_preview(state.clone(), &response, "queue-half-preview-unique").await;
+        let committed =
+            commit_half_preview(state.clone(), &response, "queue-half-preview-unique").await;
         assert_eq!(committed.confirmed_issue_ids.len(), 100);
     }
 
@@ -1219,7 +1227,8 @@ mod tests {
         assert!(!half.default_selected);
 
         // Regular rows remain committable while the ambiguous half row is not approved.
-        let committed = commit_half_preview(state.clone(), &response, "queue-half-preview-ambiguous").await;
+        let committed =
+            commit_half_preview(state.clone(), &response, "queue-half-preview-ambiguous").await;
         assert_eq!(committed.confirmed_issue_ids.len(), 99);
     }
 

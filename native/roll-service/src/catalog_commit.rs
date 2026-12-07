@@ -7,12 +7,12 @@ mod issue_label;
 mod volume_identity;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
-use issue_label::{is_ambiguous_issue, is_special_issue, normalize_issue_number};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
 };
 use hmac::{digest::KeyInit, Hmac, Mac};
+use issue_label::{is_ambiguous_issue, is_special_issue, normalize_issue_number};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -2130,14 +2130,15 @@ mod tests {
 
         assert_eq!(counts["safe_exact_match"], 99);
         assert_eq!(
-            plan.iter().filter(|r| r["classification"] == "safe_exact_match").count(),
-            99
-        );
-        assert!(
             plan.iter()
                 .filter(|r| r["classification"] == "safe_exact_match")
-                .all(|r| r["default_selected"] == true)
+                .count(),
+            99
         );
+        assert!(plan
+            .iter()
+            .filter(|r| r["classification"] == "safe_exact_match")
+            .all(|r| r["default_selected"] == true));
         let half = plan
             .iter()
             .find(|r| r["issue_number"] == "1/2")
@@ -2192,14 +2193,15 @@ mod tests {
         assert_eq!(half["default_selected"], false);
         // Regular rows are untouched and committable.
         assert_eq!(
-            plan.iter().filter(|r| r["classification"] == "safe_exact_match").count(),
-            99
-        );
-        assert!(
             plan.iter()
                 .filter(|r| r["classification"] == "safe_exact_match")
-                .all(|r| r["default_selected"] == true)
+                .count(),
+            99
         );
+        assert!(plan
+            .iter()
+            .filter(|r| r["classification"] == "safe_exact_match")
+            .all(|r| r["default_selected"] == true));
     }
 
     #[tokio::test]
