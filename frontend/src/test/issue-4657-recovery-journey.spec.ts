@@ -46,6 +46,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
     issueNumber: '3',
     seriesTitle,
     reason: 'Number alias disagrees with the overall numbering',
+    summary: `Waiting on ${seriesTitle} #3: the number alias disagrees with the overall numbering`,
   })
   state.cards[issueId] = syntheticIssueCard({
     issueId,
@@ -72,7 +73,9 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await page.goto('/queue')
   await waitForQueueReady(page)
   const blockedRow = page.getByTestId('queue-thread-blocked-detail')
-  await expect(blockedRow).toContainText('Number alias disagrees with the overall numbering')
+  await expect(blockedRow).toContainText(
+    'the number alias disagrees with the overall numbering',
+  )
   const fixAlias = blockedRow.getByTestId('recovery-fix-number-alias')
   await expect(fixAlias).toHaveAttribute(
     'href',
