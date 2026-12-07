@@ -1144,7 +1144,8 @@ mod tests {
         let committed =
             commit_half_preview(state.clone(), &response, "queue-half-preview-99").await;
         assert_eq!(committed.confirmed_issue_ids.len(), 99);
-        assert!(committed.needs_review_issue_ids.is_empty());
+        // The unselected half row must not be confirmed alongside the regular rows.
+        assert!(!committed.confirmed_issue_ids.contains(&5611100));
 
         let connection = state.pool.get().await.expect("connection");
         let confirmed: i64 = connection
