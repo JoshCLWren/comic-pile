@@ -215,8 +215,8 @@ export default function QueueThreadCard({
           <span
             className={
               isBlocked
-                ? 'rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-semibold text-[var(--theme-continuity-accent)]'
-                : 'rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-semibold text-[var(--theme-text-muted)]'
+                ? 'rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]'
+                : 'rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-muted)]'
             }
           >
             {isBlocked ? 'Blocked' : (thread.queue_position ?? index + 1) === 1 ? 'Next' : 'Queued'}

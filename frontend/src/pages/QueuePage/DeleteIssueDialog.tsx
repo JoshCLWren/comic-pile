@@ -58,7 +58,7 @@ export default function DeleteIssueDialog({
               data-testid="confirm-delete-issue"
               className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-sm font-semibold text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors"
             >
-              {deferred ? 'Remove from series' : 'Delete issue'}
+              {deferred ? 'Remove from series' : 'Delete Issue'}
             </button>
           </div>
         </div>
