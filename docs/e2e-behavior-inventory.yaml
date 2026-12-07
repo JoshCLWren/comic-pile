@@ -343,6 +343,7 @@ behaviors:
       - "issue-2030-creator-detail.spec.ts"
       - "issue-2774-creators-browse.spec.ts"
       - "issue-3091-creator-comparison.spec.ts"
+      - "issue-6329-creator-cover-strip.spec.ts"
 
   - id: CREATOR-002
     area: feature
