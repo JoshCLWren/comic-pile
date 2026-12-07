@@ -8,8 +8,8 @@
  * problem shows up, follows the named recovery control, acts on the shared
  * recovery surface it deep-links to, and proves the reader lands back on the
  * originating surface with correct Roll eligibility and unchanged authored
- * order. Keyboard-only operation and the 390px phone width are asserted for
- * every recovery target.
+ * order where the journey authors one. Keyboard-only operation and the 390px
+ * phone width are asserted for every recovery target.
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
@@ -83,10 +83,11 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   )
   await expect(blockedRow.getByTestId('recovery-map-exact-issue')).toBeVisible()
 
-  // Keyboard alone reaches the recovery link and lands on the exact issue.
+  // Dedicated keyboard-only pass: the sibling exact-issue control answers to
+  // focus + Enter and arrives on the exact issue before the alias editor runs.
   await activateRecoveryLinkByKeyboard(
     page,
-    'recovery-fix-number-alias',
+    'recovery-map-exact-issue',
     new RegExp(`/thread/${thread.id}\\?issue=${issueId}#issue-${issueId}$`),
   )
   const issueRow = page.locator(`#issue-${issueId}`)

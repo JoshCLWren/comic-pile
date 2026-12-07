@@ -8,8 +8,8 @@
  * problem shows up, follows the named recovery control, acts on the shared
  * recovery surface it deep-links to, and proves the reader lands back on the
  * originating surface with correct Roll eligibility and unchanged authored
- * order. Keyboard-only operation and the 390px phone width are asserted for
- * every recovery target.
+ * order where the journey authors one. Keyboard-only operation and the 390px
+ * phone width are asserted for every recovery target.
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
