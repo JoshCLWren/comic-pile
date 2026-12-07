@@ -330,6 +330,7 @@ test('#4657 journey: a reading-order cycle is previewed before it is committed',
   }
   const calls: boolean[] = []
   await page.route('**/api/v2/reading-graph/repairs', (route) => {
+    // SAFETY: this test owns the repair request and reads only the confirm flag.
     const confirm = (route.request().postDataJSON() as { confirm?: boolean }).confirm === true
     calls.push(confirm)
     return route.fulfill({
@@ -385,6 +386,7 @@ test('#4657 journey: an authored-order conflict is resolved only by a reviewed c
   let cycleArmed = true
   await page.route(`**/api/v2/reading-lists/${fx.listId}`, (route) => {
     if (route.request().method() !== 'PUT') return route.continue()
+    // SAFETY: this test owns the save payload and reads only the authored issue order.
     writes.push(route.request().postDataJSON() as { issue_ids?: number[] })
     if (cycleArmed) {
       return route.fulfill({
