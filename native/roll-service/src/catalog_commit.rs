@@ -3,9 +3,11 @@
 //! Preview token verification and plan/state-digest revalidation must remain
 //! compatible with the Python preview implementation until #4842 migrates preview.
 
+mod issue_label;
 mod volume_identity;
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use issue_label::{is_ambiguous_issue, is_special_issue, normalize_issue_number};
 use axum::{
     extract::{Json as AxumJson, State},
     Json,
@@ -1015,70 +1017,9 @@ fn series_info_from_meta(external_id: &str, meta: &Value, external_url: Option<&
 }
 
 // Mirror Python catalog.py's stable preview classification and dedupe rules.
-fn normalize_issue_number(value: &str) -> String {
-    let stripped = value.trim().strip_suffix('.').unwrap_or(value.trim());
-    if !stripped.is_empty() && stripped.bytes().all(|b| b.is_ascii_digit()) {
-        return stripped.to_string();
-    }
-    let groups: Vec<&str> = stripped.split(',').collect();
-    if groups.len() > 1
-        && (1..=3).contains(&groups[0].len())
-        && groups[0].bytes().all(|b| b.is_ascii_digit())
-        && groups[1..]
-            .iter()
-            .all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return groups.join("");
-    }
-    String::new()
-}
-
-fn is_special_issue(issue_number: &str) -> bool {
-    let stripped = issue_number.trim().to_lowercase();
-    if stripped.is_empty() {
-        return true;
-    }
-    if stripped.chars().all(|c| matches!(c, 'i' | 'v' | 'x')) {
-        return false;
-    }
-    let words = [
-        "annual",
-        "special",
-        "hc",
-        "tpb",
-        "gn",
-        "omnibus",
-        "deluxe",
-        "absolute",
-        "hardcover",
-        "trade paperback",
-        "graphic novel",
-    ];
-    let tokens: Vec<&str> = stripped
-        .split(|c: char| !c.is_alphabetic())
-        .filter(|x| !x.is_empty())
-        .collect();
-    if words.iter().any(|w| {
-        if w.contains(' ') {
-            stripped.contains(w)
-        } else {
-            tokens.contains(w)
-        }
-    }) {
-        return true;
-    }
-    if !stripped.bytes().any(|c| c.is_ascii_digit()) {
-        return true;
-    }
-    // Python treats a nonnumeric trailing decimal suffix as special.
-    stripped
-        .rsplit_once('.')
-        .is_some_and(|(_, tail)| !tail.is_empty() && !tail.bytes().any(|c| c.is_ascii_digit()))
-}
-
-fn is_ambiguous_issue(issue_number: &str) -> bool {
-    normalize_issue_number(issue_number).is_empty()
-}
+// Label normalization (normalize_issue_number, is_special_issue,
+// is_ambiguous_issue) now lives in catalog_commit::issue_label and is shared
+// with the matching module so `1/2` pairs with `½`.
 
 fn row_precedence_key(row: &Value) -> (u8, u8, u8, String, String) {
     let status = row
