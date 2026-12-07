@@ -373,6 +373,13 @@ behaviors:
     status: covered
     specs: ["cbl-add-update-owned-list.spec.ts"]
 
+  - id: LIST-003
+    area: order
+    behavior: "Transactional CBL replacement commits only the targeted owned Reading List through the real v2 preview/commit/undo endpoints, keeps saved manual extras unless explicitly dropped, rejects stale list/source versions and duplicate submits, and restores list-only membership on Undo without touching read history, ratings, or saved overlap choices"
+    priority: P1
+    status: covered
+    specs: ["cbl-replace-review.spec.ts"]
+
   # ---- Secondary features (P2) ----
   - id: CONT-001
     area: feature
