@@ -198,8 +198,13 @@ describe('creator summary covers keep undistorted artwork (#6329)', () => {
     return {
       ...detailState(),
       summary: {
-        ...detailState().summary,
+        canonical_creator_key: 'creator:7',
+        display_name: 'Test Creator',
+        normalized_roles: ['writer'],
+        average_rating: 4.8,
         ratings_count: 3,
+        read_unrated_count: 0,
+        upcoming_count: 0,
       },
       ratedIssues: issues.map((issue) => ({
         issue_id: issue.issue_id,
