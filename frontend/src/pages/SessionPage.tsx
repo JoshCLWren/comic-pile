@@ -385,15 +385,15 @@ export default function SessionPage() {
 
       <div className="surface-panel p-4 md:p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-black uppercase text-[var(--theme-text-primary)]">Snapshots</h2>
+          <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">Snapshots</h2>
         </div>
-        <p className="text-xs text-[var(--theme-text-dim)]">
+        <p className="text-xs text-[var(--theme-text-muted)]">
           <span className="font-bold text-[var(--theme-text-primary)]">Undo Latest</span> reverses only the newest
           change, and it stays on the newest snapshot until it has been used once. Your reading
           history stays intact.
         </p>
         {snapshots.length === 0 ? (
-          <p className="text-xs text-[var(--theme-text-dim)]">No snapshots available.</p>
+          <p className="text-xs text-[var(--theme-text-muted)]">No snapshots available.</p>
         ) : (
           <div className="space-y-3">
             {snapshots.map((snapshot, index) => {
@@ -403,19 +403,19 @@ export default function SessionPage() {
                 <div key={snapshot.id} className="flex items-center justify-between gap-2 md:gap-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl px-3 md:px-4 py-2.5 md:py-3">
                   <div className="min-w-0">
                     <p className="break-words text-xs md:text-sm font-bold text-[var(--theme-text-primary)]">{snapshot.description || 'Snapshot'}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">{formatDateTime(snapshot.created_at)}</p>
+                    <p className="text-xs text-[var(--theme-text-muted)]">{formatDateTime(snapshot.created_at)}</p>
                   </div>
                   {canUndo ? (
                     <button
                       type="button"
                       onClick={() => handleUndoLatest(snapshot.id)}
                       disabled={undoMutation.isPending}
-                      className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-60 shrink-0"
+                      className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-60 shrink-0"
                     >
                       Undo Latest
                     </button>
                   ) : (
-                    <span className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-muted)] shrink-0">
+                    <span className="text-xs text-[var(--theme-text-muted)] shrink-0">
                       History
                     </span>
                   )}
