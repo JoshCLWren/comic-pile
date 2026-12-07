@@ -1,10 +1,16 @@
 import type { DiceFaceArt } from './diceTypes'
 import type { NumberNormals } from './diceComicAtlas'
 import type { FaceRotation } from './diceProjection'
+import * as THREE from 'three'
 import { getSettledFaceRotation } from './diceMotion'
 
-export const SHOWCASE_DWELL_MS = 950
-export const SHOWCASE_TRANSITION_MS = 850
+/**
+ * Brisk idle showcase budget (#6046 owner regression): a readable hold of
+ * 300–500 ms followed by a 350–500 ms fluid transition, retuned from the
+ * reported sluggish 950 ms hold / 850 ms transition stop-and-start slideshow.
+ */
+export const SHOWCASE_DWELL_MS = 400
+export const SHOWCASE_TRANSITION_MS = 400
 const STEP = SHOWCASE_DWELL_MS + SHOWCASE_TRANSITION_MS
 
 /** Visit every occupied physical face exactly once; never alter the roll pool. */
@@ -58,12 +64,19 @@ export function getShowcaseFrame(
   const to = getSettledFaceRotation(next, sides, normals)
   const progress = Math.max(0, Math.min(1, (time % STEP - SHOWCASE_DWELL_MS) / SHOWCASE_TRANSITION_MS))
   const t = progress * progress * (3 - 2 * progress)
+  // Shortest-path quaternion interpolation keeps the presented pose continuous
+  // across dwell/transition and cycle boundaries; endpoints stay exact so the
+  // d2 binary flip and every solid's settled face are preserved.
+  const fromQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(from.x, from.y, from.z))
+  const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.x, to.y, to.z))
+  const slerpQuaternion = new THREE.Quaternion().slerp(fromQuaternion, toQuaternion, t)
+  const settledRotation = new THREE.Euler().setFromQuaternion(slerpQuaternion)
   return {
     face: progress < 0.5 ? face : next,
     rotation: {
-      x: angleBetween(from.x, to.x, t),
-      y: angleBetween(from.y, to.y, t),
-      z: angleBetween(from.z, to.z, t),
+      x: settledRotation.x,
+      y: settledRotation.y,
+      z: settledRotation.z,
     },
   }
 }
