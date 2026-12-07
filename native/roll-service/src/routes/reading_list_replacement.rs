@@ -25,7 +25,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/reading-lists/{list_id}/replacements:undo/availability",
-            get(reading_list_replacement::get_replacement_undo_availability),
+            get(reading_list_replacement_undo::get_replacement_undo_availability),
         )
 }
 
