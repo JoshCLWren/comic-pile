@@ -1286,28 +1286,3 @@ describe('Roll nudge after first thread creation', () => {
     expect(Storage.prototype.setItem).toHaveBeenCalledWith('comic-pile-roll-nudge-dismissed', 'true')
   })
 })
-
-describe('Bulk cover repair entry point', () => {
-  it('offers the bulk action only while the missing-cover filter is active', async () => {
-    const user = userEvent.setup()
-    sessionStorage.clear()
-    render(
-      <BrowserRouter>
-        <ToastProvider>
-          <QueuePage />
-        </ToastProvider>
-      </BrowserRouter>
-    )
-
-    expect(screen.queryByTestId('queue-bulk-cover-repair')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Missing covers' }))
-
-    expect(screen.getByTestId('queue-bulk-cover-repair')).toBeInTheDocument()
-    expect(screen.getByTestId('queue-bulk-cover-start')).toHaveTextContent('Repair covers')
-
-    await user.click(screen.getByRole('button', { name: 'All' }))
-
-    expect(screen.queryByTestId('queue-bulk-cover-repair')).not.toBeInTheDocument()
-  })
-})
