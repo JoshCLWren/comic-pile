@@ -466,10 +466,7 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     assert_eq!(status, StatusCode::OK, "{committed}");
 
     // 99 persisted mappings.
-    let mut expected = Vec::new();
-    for i in 0..99 {
-        expected.push(ctx.issue_ids[i]);
-    }
+    let mut expected: Vec<i32> = ctx.issue_ids.iter().take(99).copied().collect();
     expected.sort_unstable();
     assert_eq!(confirmed_ids(&committed), expected, "{committed}");
 
@@ -488,8 +485,8 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     // All 99 approved issues have exact external IDs and covers read back.
     let (status, cards_body) = cards(&ctx, ctx.issue_ids[0..99].to_vec()).await;
     assert_eq!(status, StatusCode::OK, "{cards_body}");
-    for i in 0..99 {
-        let item = card_item(&cards_body, ctx.issue_ids[i]);
+    for (i, &issue_id) in ctx.issue_ids.iter().take(99).enumerate() {
+        let item = card_item(&cards_body, issue_id);
         assert_eq!(
             item["comicvine_issue_id"],
             json!(format!("{volume}-issue-{}", i + 1)),
