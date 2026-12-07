@@ -200,8 +200,8 @@ async function readStripGeometry(page: Page): Promise<StripGeometry> {
       return {
         width: rect.width,
         height: rect.height,
-        contentWidth: frame.clientWidth,
-        contentHeight: frame.clientHeight,
+        contentWidth: (frame as HTMLElement).clientWidth,
+        contentHeight: (frame as HTMLElement).clientHeight,
         ratio: rect.width / rect.height,
         objectFit: img ? window.getComputedStyle(img).objectFit : '',
         naturalWidth,
@@ -386,5 +386,4 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
     expect(g.frames[1].objectFit).toBe('contain')
     expect(g.scrollWidth).toBeLessThanOrEqual(g.clientWidth + 1)
   })
-})
 })
