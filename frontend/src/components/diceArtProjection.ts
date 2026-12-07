@@ -330,13 +330,16 @@ export function getFaceArtCrop(frame: FaceFrame, sourceWidth: number, sourceHeig
   const oriented = orientFaceArtFrame(frame)
   const top = oriented.outline.reduce((max, point) => Math.max(max, point[1]), -Infinity)
   const bottom = oriented.outline.reduce((min, point) => Math.min(min, point[1]), Infinity)
-  const extent = Math.max(top - bottom, 0)
+  // Inset bounds of the actual polygon decide how much of the source this face can show.
+  const inset = Math.min(1, Math.max(0, (top - bottom) / 2))
   const sourceAspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 1
-  const windowHeight = sourceHeight * Math.min(1, extent / 2)
-  const width = Math.min(sourceWidth, Math.max(windowHeight * sourceAspect, windowHeight * sourceAspect))
+  const windowHeight = sourceHeight * inset
+  const width = Math.min(sourceWidth, windowHeight * sourceAspect)
   const height = Math.min(sourceHeight, windowHeight)
+  // Top-aligned to the broad top edge, so the upper source quarter (title) leads.
+  const topFraction = (1 + top) / 2
+  const v = sourceHeight * (topFraction - inset)
   const u = sourceWidth - width > 1e-9 ? (sourceWidth - width) / 2 : 0
-  const v = sourceHeight - height
   return { u, v, width, height }
 }
 
