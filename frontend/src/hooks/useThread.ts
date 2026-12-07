@@ -35,7 +35,9 @@ export function useThread(id?: number | null) {
 export function useStaleThreads(days?: number) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: queryKeys.thread.summaries(),
-    queryFn: () => threadsApi.listStale(days),
+    // #5972: the v1 stale read is retired; the v2 list collection returns the
+    // same bounded stale page and the hook keeps its Thread[] consumer shape.
+    queryFn: async () => (await threadsApi.listStale(days)).threads,
     // Note: if 'days' needs to be part of the key, update queryKeys.thread.summaries
   });
 

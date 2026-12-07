@@ -144,7 +144,12 @@ export function createThreadsApi(client: HttpClient) {
         `/v2/threads/${data.thread_id}:reactivate`,
         { issues_to_add: data.issues_to_add },
       ),
-    listStale: (days = 30) => client.get<Thread[]>('/v1/threads/stale', { params: { days } }),
+    listStale: async (days = 30): Promise<ThreadListResponse> => {
+      const response = await client.get<ThreadListResponse>('/v2/threads', {
+        params: { collection: 'stale', days },
+      })
+      return response
+    },
     setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
       setThreadCurrentIssue(client, id, issueNumber),
     /**

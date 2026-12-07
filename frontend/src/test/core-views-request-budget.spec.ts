@@ -104,7 +104,7 @@ test.describe('Issue #4501: core-view request budgets', () => {
     const searchCalls = recorder.calls.filter(
       (call) =>
         call.method === 'GET' &&
-        call.path === '/api/v1/threads/' &&
+        call.path === '/api/v2/threads' &&
         new URLSearchParams(call.search).has('search'),
     )
     expect(searchCalls.map((call) => new URLSearchParams(call.search).get('search'))).toEqual([

@@ -89,14 +89,17 @@ describe('threadsApi queue-exclusion and retained reads', () => {
     expect(client.post).toHaveBeenCalledWith('/v2/queue-exclusion-groups/9/restore')
   })
 
-  it('reads the retained v1 stale list with the day horizon', async () => {
+  it('reads stale threads via the v2 collection filter (#5972)', async () => {
     const client = createHttpClientStub()
-    client.get.mockResolvedValueOnce([])
+    client.get.mockResolvedValueOnce({ threads: [], next_page_token: null, active_count: 0 })
 
     const api = createThreadsApi(client)
-    await api.listStale(45)
+    const result = await api.listStale(45)
 
-    expect(client.get).toHaveBeenCalledWith('/v1/threads/stale', { params: { days: 45 } })
+    expect(client.get).toHaveBeenCalledWith('/v2/threads', {
+      params: { collection: 'stale', days: 45 },
+    })
+    expect(result).toEqual({ threads: [], next_page_token: null, active_count: 0 })
   })
 
   it('reports only active ids when the exclusion status omits the excluded key', async () => {
