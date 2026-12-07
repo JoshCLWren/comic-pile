@@ -5,7 +5,7 @@ import { comicVineApi } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
 import { getApiErrorDetail, getApiErrorDetailValue } from '../utils/apiError'
-import { isObject, isString } from '../utils/runtimeChecks'
+import { isString } from '../utils/runtimeChecks'
 
 interface AddToComicPileDialogProps {
   isOpen: boolean
@@ -46,7 +46,7 @@ function describeAddFailure(
   issueNumber: string | null,
 ): string {
   const detail = getApiErrorDetailValue(error)
-  if (isObject(detail)) {
+  if (detail !== null && !isString(detail)) {
     const code = detail.code
     if (code === 'duplicate_physical_issue') {
       const label = [
@@ -60,8 +60,8 @@ function describeAddFailure(
         : 'This issue is already in your library.'
     }
     if (code === 'issue_number_conflict') {
-      const title = isString(detail.thread_title) ? detail.thread_title : seriesName
-      const number = isString(detail.issue_number) ? detail.issue_number : issueNumber
+      const title = detail.threadTitle ?? seriesName
+      const number = detail.issueNumber ?? issueNumber
       if (title && number) {
         return `"${title}" already contains issue #${number}. Open that series to review it instead of adding a duplicate.`
       }

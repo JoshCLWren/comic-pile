@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { isNonNullObject, isObject, hasProperty, isString } from './runtimeChecks'
+import { isNonNullObject, isNumber, isObject, hasProperty, isString } from './runtimeChecks'
 
 export type ApiErrorPayload = { detail?: unknown }
 export type ApiLikeError = { response?: { status?: number; data?: ApiErrorPayload } }
@@ -52,17 +52,56 @@ function readableDetail(value: unknown, depth = 0): string | null {
   return null
 }
 
+/** Structured conflict fields an import flow renders as plain language. */
+export interface ApiErrorConflictDetail {
+  code: string
+  message: string | null
+  threadTitle: string | null
+  issueNumber: string | null
+  existingIssueId: number | null
+}
+
+/** Parsed server detail: plain text, structured conflict fields, or absent. */
+export type ApiErrorDetailValue = string | ApiErrorConflictDetail | null
+
+function optionalString(source: object, key: string): string | null {
+  if (!hasProperty(source, key)) return null
+  const value: unknown = source[key]
+  return isString(value) ? value : null
+}
+
+function optionalNumber(source: object, key: string): number | null {
+  if (!hasProperty(source, key)) return null
+  const value: unknown = source[key]
+  return isNumber(value) ? value : null
+}
+
+/** Parse a raw `detail` payload into the named conflict contract. */
+function parseApiErrorDetail(value: unknown): ApiErrorDetailValue {
+  if (isString(value)) return value
+  if (!isNonNullObject(value)) return null
+  const code = optionalString(value, 'code')
+  if (code === null) return null
+  return {
+    code,
+    message: optionalString(value, 'message'),
+    threadTitle: optionalString(value, 'thread_title'),
+    issueNumber: optionalString(value, 'issue_number'),
+    existingIssueId: optionalNumber(value, 'existing_issue_id'),
+  }
+}
+
 /**
- * Raw `detail` value of an API error, for callers that need structured fields
- * (a conflict code, the existing row) instead of one rendered sentence.
+ * Parsed `detail` value of an API error, for callers that need structured
+ * fields (a conflict code, the existing row) instead of one rendered sentence.
  */
-export function getApiErrorDetailValue(error: unknown): unknown {
+export function getApiErrorDetailValue(error: unknown): ApiErrorDetailValue {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
-    return error.response?.data?.detail
+    return parseApiErrorDetail(error.response?.data?.detail)
   }
   if (isNonNullObject(error) && hasProperty(error, 'response')) {
     // SAFETY: isNonNullObject and hasProperty(response) above guarantee the optional response read is safe.
-    return (error as ApiLikeError).response?.data?.detail
+    return parseApiErrorDetail((error as ApiLikeError).response?.data?.detail)
   }
   return null
 }

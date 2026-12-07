@@ -227,14 +227,57 @@ describe('getApiErrorDetail structured detail fallbacks (#5951)', () => {
 })
 
 describe('getApiErrorDetailValue', () => {
-  it('returns the raw structured detail for Axios errors', () => {
-    const detail = { code: 'duplicate_physical_issue', existing_issue_id: 99 }
+  it('parses structured conflict fields from Axios error details', () => {
     const error = {
       isAxiosError: true,
-      response: { status: 409, data: { detail } },
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'duplicate_physical_issue',
+            message: 'ComicVine issue 7001 already exists',
+            existing_issue_id: 99,
+          },
+        },
+      },
       message: 'Request failed with status code 409',
     }
-    expect(getApiErrorDetailValue(error)).toEqual(detail)
+    expect(getApiErrorDetailValue(error)).toEqual({
+      code: 'duplicate_physical_issue',
+      message: 'ComicVine issue 7001 already exists',
+      threadTitle: null,
+      issueNumber: null,
+      existingIssueId: 99,
+    })
+  })
+
+  it('parses the series conflict fields an import dialog explains', () => {
+    const error = {
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: 'issue_number_conflict',
+            thread_title: 'X-Men / Dr. Doom (1998)',
+            issue_number: '1',
+            existing_issue_id: 42,
+          },
+        },
+      },
+    }
+    expect(getApiErrorDetailValue(error)).toEqual({
+      code: 'issue_number_conflict',
+      message: null,
+      threadTitle: 'X-Men / Dr. Doom (1998)',
+      issueNumber: '1',
+      existingIssueId: 42,
+    })
+  })
+
+  it('returns null for structured details without a string code', () => {
+    expect(
+      getApiErrorDetailValue({ response: { data: { detail: { message: 'no code' } } } }),
+    ).toBe(null)
   })
 
   it('returns the raw detail from a plain response object', () => {
