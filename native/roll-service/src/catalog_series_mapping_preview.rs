@@ -460,7 +460,6 @@ pub fn preview_series_mappings_v2_documentation() {}
 #[cfg(test)]
 mod tests {
     use super::*;
-
     mod half_tests;
 
     fn valid_request() -> SeriesMappingPreviewRequest {
