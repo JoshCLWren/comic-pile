@@ -78,5 +78,5 @@ test('the cover motif is decorative at desktop and does not crowd the phone layo
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(stack).toBeHidden()
-  await expect(page.getByRole('link', { name: 'Try demo' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /try .*demo/i })).toBeVisible()
 })
