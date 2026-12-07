@@ -67,6 +67,14 @@ const WHATS_NEW_NAV_ITEM: NavItem = {
   ariaLabel: "What's new page",
 }
 
+const DESKTOP_DIRECT_PATHS = new Set([
+  ...READING_NAV_ITEMS.map((item) => item.path),
+  ...EXPLORE_NAV_ITEMS.map((item) => item.path),
+  '/settings',
+  WHATS_NEW_NAV_ITEM.path,
+  '/more',
+])
+
 function NavIcon({ name }: { name: NavIconName }) {
   const icons: Record<NavIconName, React.ReactNode> = {
     roll: (
@@ -210,6 +218,8 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
 
   const morePaths = new Set(moreGroups.flatMap((g) => g.items.map((i) => i.path)).concat(['/more']))
   const isMoreRoute = location.pathname === '/more' || [...morePaths].some((p) => isActive(p))
+  const isDesktopMoreRoute = location.pathname === '/more'
+    || [...morePaths].some((p) => !DESKTOP_DIRECT_PATHS.has(p) && isActive(p))
 
   useEffect(() => { setIsMoreOpen(false) }, [location.pathname])
 
