@@ -188,11 +188,43 @@ describe('Night Shift creator detail cover strip (#6035)', () => {
  * silently reintroduce the stretched frame.
  */
 describe('creator summary covers keep undistorted artwork (#6329)', () => {
+  /** Three rated issues, so the strip renders the reported three-cover layout. */
+  function threeIssueDetail(): CreatorDetailState {
+    const issues = [
+      { issue_id: 11, thread_title: 'Wolverine', issue_number: '1' },
+      { issue_id: 12, thread_title: 'Hellboy', issue_number: '2' },
+      { issue_id: 13, thread_title: 'B.P.R.D.', issue_number: '3' },
+    ]
+    return {
+      ...detailState(),
+      summary: {
+        ...detailState().summary,
+        ratings_count: 3,
+      },
+      ratedIssues: issues.map((issue) => ({
+        issue_id: issue.issue_id,
+        issue_number: issue.issue_number,
+        thread_id: issue.issue_id,
+        thread_title: issue.thread_title,
+        status: 'read' as const,
+        roles: ['writer'],
+        effective_rating: 4.8,
+        rating_timestamp: '2026-01-02T00:00:00Z',
+        sort_key: String(issue.issue_id),
+      })),
+    }
+  }
+
+  function coveredCard(issue: { issue_id: number; thread_title: string; issue_number: string }, coverImageUrl = COVERED_CARD.cover_image_url): IssueCard {
+    return { ...COVERED_CARD, ...issue, cover_image_url: coverImageUrl }
+  }
+
   it('renders every mixed-ratio cover from the one card batch and starts the strip on its cross axis', async () => {
+    detailHook.mockReturnValue(threeIssueDetail())
     fetchCards.mockResolvedValue([
-      { ...COVERED_CARD, issue_id: 11, thread_title: 'Wolverine', issue_number: '1' },
-      { ...COVERED_CARD, issue_id: 12, thread_title: 'Hellboy', issue_number: '2' },
-      { ...COVERED_CARD, issue_id: 13, thread_title: 'B.P.R.D.', issue_number: '3' },
+      coveredCard({ issue_id: 11, thread_title: 'Wolverine', issue_number: '1' }),
+      coveredCard({ issue_id: 12, thread_title: 'Hellboy', issue_number: '2' }),
+      coveredCard({ issue_id: 13, thread_title: 'B.P.R.D.', issue_number: '3' }),
     ])
     renderDetail()
 
@@ -221,9 +253,10 @@ describe('creator summary covers keep undistorted artwork (#6329)', () => {
   })
 
   it('omits a cover with no persisted art instead of inventing artwork', async () => {
+    detailHook.mockReturnValue(threeIssueDetail())
     fetchCards.mockResolvedValue([
-      { ...COVERED_CARD, issue_id: 11, thread_title: 'Wolverine', issue_number: '1' },
-      { ...COVERED_CARD, issue_id: 12, thread_title: 'Hellboy', issue_number: '2', cover_image_url: null },
+      coveredCard({ issue_id: 11, thread_title: 'Wolverine', issue_number: '1' }),
+      coveredCard({ issue_id: 12, thread_title: 'Hellboy', issue_number: '2' }, null),
     ])
     renderDetail()
 
