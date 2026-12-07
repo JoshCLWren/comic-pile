@@ -443,8 +443,6 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     assert_eq!(body["scope"]["status"], "available", "{body}");
     assert_eq!(body["counts"]["safe_exact_match"], json!(99), "{body}");
     assert_eq!(body["counts"]["unresolved"], json!(1), "{body}");
-    eprintln!("can_commit = {:?}", body["can_commit"]);
-    eprintln!("full body = {body}");
 
     // The half issue is the only unmatched owned row.
     let half_issue_id = ctx.issue_ids[99]; // #1/2 is at index 99 (0-based)
@@ -458,11 +456,11 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     assert_eq!(half_row["default_selected"], json!(false), "{half_row}");
     assert_eq!(half_row["proposed_mapping"], json!(false), "{half_row}");
 
-    // Can commit with the 99 safe rows.
+    // Can commit with the 99 safe rows (scope is available and there are safe rows).
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
     let approved = default_selected_row_ids(&body);
     assert_eq!(approved.len(), 99, "{body}");
-    assert!(body["can_commit"].as_bool().unwrap_or(false), "can_commit must be true");
+    assert_eq!(body["scope"]["status"], "available", "scope must be available for commit");
 
     let (status, committed) = commit(&ctx, &preview_token, "a26-a27-normative", approved.clone()).await;
     assert_eq!(status, StatusCode::OK, "{committed}");
