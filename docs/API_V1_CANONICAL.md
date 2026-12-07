@@ -21,14 +21,13 @@ operation is served by the native Rust ingress `api/native_api.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
-There are 11 retained `/api/v1` operations, all served by native Rust, in three
+There are 9 retained `/api/v1` operations, all served by native Rust, in two
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
 |-------|------------------------|--------------------|
 | Stateless previews | 2 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`, `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`) | stateless v2 preview operations (#5715, #5716) |
 | Reading-order groups | 7 (`GET/POST /api/v1/reading-order-groups/`, `GET/PATCH/DELETE /api/v1/reading-order-groups/{group_id}`, `GET /api/v1/reading-order-groups/{group_id}/detail`, `PUT /api/v1/reading-order-groups/{group_id}/order`) | `/api/v2/readingOrderGroups…` and memberships/ranges (#5710 retired collection CRUD, #5711 retains order) |
-| Threads | 2 (`GET /api/v1/threads/excluded/threads`, `GET /api/v1/threads/stale`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5705, #5706) plus the v2 queue-exclusion and reactivate resources |
 
 The v1 Thread exclude, restore and reactivate writers were retired by #5934
 after their frontend callers moved to `POST /api/v2/queue-exclusions`,
@@ -47,6 +46,14 @@ by #5979 after callers moved to the canonical v2 resources (#5976–#5978):
 `POST /api/v1/threads:getBlockingInfo` and
 `GET /api/v1/threads/{thread_id}/connected`. The thread action dispatcher stays
 mounted only for the #5707 migrate/current-issue actions.
+
+The v1 Thread detail, completed, excluded and stale reads were retired by #5972
+after the canonical v2 reads landed (#5970, #5971):
+`GET /api/v1/threads/{thread_id}`, `GET /api/v1/threads/completed/threads`,
+`GET /api/v1/threads/excluded/threads` and `GET /api/v1/threads/stale`. The
+detail URL is retained only as an explicit 404 tombstone in the Rust router and
+ingress because it overlaps the still-owned `POST /api/v1/threads/{thread_id}`
+action dispatcher.
 
 `docs/api/v2-route-inventory.json` is authoritative for the exact
 `METHOD path` list and its caller lists; it is regenerated after merge from

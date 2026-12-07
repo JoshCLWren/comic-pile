@@ -252,7 +252,7 @@ async fn bulk_exclude_and_restore_manage_grouped_queue_membership() {
         &ctx.state,
         authed(
             "GET",
-            "/api/v1/threads/excluded/threads",
+            "/api/v2/threads?collection=excluded",
             &ctx.token,
             &ctx.csrf,
             None,
@@ -322,7 +322,7 @@ async fn bulk_exclude_and_restore_manage_grouped_queue_membership() {
         &ctx.state,
         authed(
             "GET",
-            "/api/v1/threads/excluded/threads",
+            "/api/v2/threads?collection=excluded",
             &ctx.token,
             &ctx.csrf,
             None,
@@ -588,7 +588,7 @@ async fn concurrent_group_restore_and_bulk_exclude_do_not_cross_groups() {
         &ctx.state,
         authed(
             "GET",
-            "/api/v1/threads/excluded/threads",
+            "/api/v2/threads?collection=excluded",
             &ctx.token,
             &ctx.csrf,
             None,
@@ -711,7 +711,7 @@ async fn concurrent_bulk_restore_and_single_restore_serialize_consistently() {
         &ctx.state,
         authed(
             "GET",
-            "/api/v1/threads/excluded/threads",
+            "/api/v2/threads?collection=excluded",
             &ctx.token,
             &ctx.csrf,
             None,

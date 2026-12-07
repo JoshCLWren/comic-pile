@@ -67,7 +67,7 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
 | Queue | `GET /api/v2/threads` (active queue by default; `collection=completed|excluded|stale` filtered reads; `order_by` aliases `sort`; stale uses `days` horizon + stable keyset cursor and canonical eligibility projection); `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
-| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; retained excluded-list and stale lifecycle reads remain under `/api/v1/threads...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
+| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; completed/excluded/stale reads are served by `GET /api/v2/threads?collection=...`; retained v1 Thread operations are the `set-pending` write and the #5707 action dispatcher; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `GET /api/v2/roll/bootstrap`; `POST /api/v2/roll/offer`, `override`, `dice-command`, `reset`, `unsnooze`, `dismiss-pending`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
@@ -102,8 +102,10 @@ narrowed to the `int4` SQL bind.
 threads through the authoritative queue-exclusion resource semantics and
 includes bulk exclusion provenance (`queue_exclusion_group`) when present.
 
-The retained v1 Thread operations are only the excluded-list read and the stale
-read.
+The v1 Thread detail, completed, excluded and stale reads are retired (#5972)
+and return the native JSON 404. The retained v1 Thread surface is the
+`POST /api/v1/threads/{thread_id}/set-pending` write plus the #5707
+migrate/current-issue action dispatcher.
 
 An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704.
 
@@ -112,6 +114,10 @@ An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704
 - `POST /api/v1/threads/{thread_id}/exclude`, `/restore` and
   `POST /api/v1/threads/reactivate` are retired (#5934); the v2 queue-exclusion
   and thread reactivate resources above are the only writers.
+- `GET /api/v1/threads/{thread_id}`, `GET /api/v1/threads/completed/threads`,
+  `GET /api/v1/threads/excluded/threads` and `GET /api/v1/threads/stale` are
+  retired (#5972); use `GET /api/v2/threads/{thread_id}` and
+  `GET /api/v2/threads?collection=completed|excluded|stale`.
 - `POST /api/v1/roll/` and `POST /api/roll/` are retired. Roll mutations use the
   v2 resources above.
 - `POST /api/v1/rate/` and `POST /api/rate/` are retired. Direct issue read/rate

@@ -788,6 +788,11 @@ mod tests {
                 "POST",
                 "/api/v1/continuity-plans/7/reading-orders/project-preview",
             ),
+            // #5972: retired v1 thread read surface (detail/completed/excluded/stale).
+            ("GET", "/api/v1/threads/21"),
+            ("GET", "/api/v1/threads/completed/threads"),
+            ("GET", "/api/v1/threads/excluded/threads"),
+            ("GET", "/api/v1/threads/stale"),
         ];
         for (method, uri) in retired {
             let response = router(Arc::clone(&state))

@@ -234,8 +234,8 @@ fn app() -> Router {
         )
         .route("/api/v2/demo-roll", get(native_demo))
         // #5958: retired method pins matching the inner router. They overlap
-        // the still-owned GET /api/v1/threads/{thread_id} alias, so an explicit
-        // native_not_found is required for a 404 rather than a 405.
+        // the still-owned v1 thread paths, so an explicit native_not_found is
+        // required for a 404 rather than a 405.
         .route("/api/v1/threads/check-duplicates", post(native_not_found))
         .route("/api/v1/threads/groups:batch", post(native_not_found))
         // #5934: the retired reactivate writer overlaps the still-owned
@@ -243,7 +243,10 @@ fn app() -> Router {
         // ingress to the Rust JSON 404 as well as the inner router.
         .route("/api/v1/threads/reactivate", post(native_not_found))
         .route("/api/v1/threads/{thread_id}", put(native_not_found))
-        .route("/api/v1/threads/{thread_id}", delete(native_not_found));
+        .route("/api/v1/threads/{thread_id}", delete(native_not_found))
+        // #5972: the v1 thread detail read is retired but the POST action
+        // dispatcher still owns this path; pin GET to the JSON 404.
+        .route("/api/v1/threads/{thread_id}", get(native_not_found));
     comicpile_roll_service::routes::ingress_all(router, native_dispatch)
         .fallback(native_not_found)
         .layer(axum::middleware::from_fn(
@@ -741,6 +744,12 @@ mod tests {
             ("GET", "/api/v1/threads/21/issue-dependencies"),
             ("POST", "/api/v1/threads:getBlockingInfo"),
             ("GET", "/api/v1/threads/21/connected"),
+            // #5972: obsolete v1 thread reads retired; the canonical reads are
+            // the v2 Thread resource and the v2 list collection filters.
+            ("GET", "/api/v1/threads/21"),
+            ("GET", "/api/v1/threads/completed/threads"),
+            ("GET", "/api/v1/threads/excluded/threads"),
+            ("GET", "/api/v1/threads/stale"),
             ("GET", "/api/v1/metrics"),
             // #6284: the dead Roll taste surface is retired. Its read, dismiss
             // and verdict aliases (v1 and v2) must terminate at the Rust JSON

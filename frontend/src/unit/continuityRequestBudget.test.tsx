@@ -97,7 +97,7 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (/^\/api\/v1\/continuity-plans\/\d+$/.test(path)) {
     return planDetail(Number(path.split('/')[4]))
   }
-  if (path === '/api/v2/threads' || path === '/api/v1/threads/') {
+  if (path === '/api/v2/threads') {
     return { threads: [], next_page_token: null, total: 0 }
   }
   if (path === '/api/v2/readingOrderGroups') return []
@@ -159,7 +159,6 @@ const TAGS_CATALOG = GET('/api/v2/tags')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_READER = GET('/api/v2/reading-lists/7/reader')
-const EXCLUDED_THREADS = GET('/api/v1/threads/excluded/threads', { page_size: 50, sort: 'created' })
 
 beforeEach(() => {
   requests.length = 0

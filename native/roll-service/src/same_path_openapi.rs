@@ -32,7 +32,6 @@ use utoipa::OpenApi;
     crate::session_details::get_session_details_documentation,
     crate::undo_snapshots::list_undo_snapshots_documentation,
     crate::undo_apply::undo_to_snapshot_documentation,
-    crate::threads::get_thread_detail_documentation,
     crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
