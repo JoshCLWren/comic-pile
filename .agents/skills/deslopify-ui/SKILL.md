@@ -45,7 +45,7 @@ Go through the 21 patterns again on the result. Check body text contrast against
 
 ### 5. Report
 
-Write `out/deslopify-ui/report.md`:
+Write `out/deslopify-ui/report.md`: <!-- docs-path-check: ignore -->
 
 - The patterns found, each with where it was and what changed (or why it stayed)
 - The files changed
