@@ -6,7 +6,7 @@ import type { RollBootstrapThread, RollPoolReason } from '../../../types/rollBoo
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
 import { RollStage } from './RollStage'
-import { LockClosedIcon, BookOpenIcon, DiceD6Icon } from '@heroicons/react/24/outline'
+import { LockClosedIcon, BookOpenIcon, CubeIcon } from '@heroicons/react/24/outline'
 
 /** Presentation-only state for the Night Shift Roll surfaces (#5981). */
 export interface RollPresentationProps {
@@ -241,7 +241,7 @@ export function ThreadPool({
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">
-            <DiceD6Icon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
+            <CubeIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">Nothing to roll yet</p>
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
