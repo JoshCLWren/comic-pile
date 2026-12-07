@@ -286,7 +286,7 @@ export default function DependencyFlowchart({
 
   if (adjustedNodes.length === 0) {
     return (
-      <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-semibold uppercase tracking-wide" data-testid="flowchart-empty">
+      <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-medium" data-testid="flowchart-empty">
         No dependency relationships to visualize
       </div>
     )
@@ -316,7 +316,7 @@ export default function DependencyFlowchart({
       
       {isLargeGraph && (
         <div className="p-4 border border-[color-mix(in_srgb,var(--theme-warning)_30%,transparent)] rounded-lg bg-[color-mix(in_srgb,var(--theme-warning)_8%,transparent)] text-center" data-testid="flowchart-warning">
-          <h3 className="m-0 mb-2 text-[var(--theme-warning)] text-sm font-extrabold uppercase tracking-wide">⚠️ Large Dependency Graph</h3>
+          <h3 className="m-0 mb-2 text-[var(--theme-warning)] text-sm font-bold">Large dependency graph</h3>
           <p className="m-0 text-[var(--theme-text-muted)] text-xs">
             This view has {threads.length} related threads. Showing {PAGE_SIZE} threads per page for performance.
           </p>
@@ -435,15 +435,11 @@ export default function DependencyFlowchart({
                 </text>
 
                 {node.isBlocked && !node.isIssueNode && (
-                  <text
-                    x={nodeW - 8}
-                    y={16}
-                    textAnchor="end"
-                    fontSize="14px"
-                    pointerEvents="none"
-                  >
-                    🔒
-                  </text>
+                  <g transform={`translate(${nodeW - 22}, 4)`} pointerEvents="none" aria-label="Blocked">
+                    <title>Blocked</title>
+                    <rect x="5" y="7" width="10" height="8" rx="2" fill="none" stroke="var(--theme-warning)" strokeWidth="1.5" />
+                    <path d="M7.5 7V5.5a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="var(--theme-warning)" strokeWidth="1.5" strokeLinecap="round" />
+                  </g>
                 )}
               </g>
             )

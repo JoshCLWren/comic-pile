@@ -123,8 +123,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
       </p>
       <p className="mt-1 text-[11px] uppercase tracking-widest text-[var(--theme-text-dim)]">{statusMeta.description}</p>
       {gate.isCurrent && (
-        <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-black uppercase tracking-widest text-[var(--theme-continuity-accent)]">
-          <span aria-hidden="true">📍</span>
+        <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
           Current position
         </div>
       )}

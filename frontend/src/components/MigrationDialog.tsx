@@ -47,7 +47,7 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
       return 'One issue away from completion!'
     }
     if (lastRead === total && total > 0) {
-      return '🎉 Completing the series! This series will be marked as completed.'
+      return 'Completing the series! This series will be marked as completed.'
     }
     return null
   }
@@ -60,15 +60,15 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
     }
 
     if (lastRead === 0) {
-      return `All ${total} issues will be marked as unread. 📌 Next time you'll start with #1`
+      return `All ${total} issues will be marked as unread. Next time you'll start with #1.`
     }
 
     if (lastRead >= total) {
-      return `All ${total} issues will be marked as read. 🎉 Series will be completed!`
+      return `All ${total} issues will be marked as read. Series will be completed!`
     }
 
     const unreadCount = total - lastRead
-    return `We'll mark #1-#${lastRead} as read (✅) and track #${lastRead + 1}-#${total} as unread (${unreadCount} issues). 📌 Next time you'll read #${lastRead + 1}`
+    return `We'll mark #1-#${lastRead} as read and track #${lastRead + 1}-#${total} as unread (${unreadCount} issues). Next time you'll read #${lastRead + 1}.`
   }
 
   const previewText = getPreviewText()
