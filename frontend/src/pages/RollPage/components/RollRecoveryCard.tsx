@@ -104,7 +104,7 @@ export function RollRecoveryCard({
 
       {chains.length > 0 && (
         <details className="mt-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/20 px-3 py-2">
-          <summary className="cursor-pointer text-xs font-black uppercase tracking-widest text-[var(--theme-text-primary)]">
+          <summary className="cursor-pointer text-sm font-semibold text-[var(--theme-text-primary)]">
             Why is this blocked? ({chains.length} {chains.length === 1 ? 'path' : 'paths'})
           </summary>
           <div className="mt-3 space-y-3">

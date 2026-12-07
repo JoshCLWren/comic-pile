@@ -225,7 +225,7 @@ export function RollModals({
             Choose a series to read directly. This does not replace a pending Roll offer.
           </p>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <label className="text-sm font-medium text-[var(--theme-text-muted)]">
               Series
             </label>
             <ManualPickerSearch

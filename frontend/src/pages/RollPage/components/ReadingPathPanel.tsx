@@ -169,7 +169,7 @@ export function ReadingPathPanel({
                   {step.explanations.map((copy) => (
                     <div
                       key={copy}
-                      className="break-words pl-6 italic text-[var(--theme-text-muted)]"
+                      className="break-words pl-6 text-[var(--theme-text-muted)]"
                       style={readingContextType('bodyCopy')}
                     >
                       {copy}
