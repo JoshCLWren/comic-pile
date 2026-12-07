@@ -218,7 +218,7 @@ export default function PositionSlider({
                       ? 'text-[var(--theme-comic-accent)] font-bold'
                       : thread
                         ? 'text-[var(--theme-text-primary)]'
-                        : 'text-[var(--theme-text-dim)] italic'
+                        : 'text-[var(--theme-text-dim)]'
                   }`}
                 >
                   {thread ? thread.title : `Position ${position}`}

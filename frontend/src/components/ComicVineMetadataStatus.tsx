@@ -24,7 +24,7 @@ export default function ComicVineMetadataStatus({ state }: ComicVineMetadataStat
     || state.presentation === 'invalid_response'
   const messageClass = isFailure
     ? 'text-[11px] text-[var(--theme-error)]'
-    : 'text-[11px] text-[var(--theme-text-muted)] italic'
+    : 'text-[11px] text-[var(--theme-text-muted)]'
 
   return (
     <div
