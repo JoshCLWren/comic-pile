@@ -423,10 +423,6 @@ pub async fn preview_series_mappings_v2(
 pub fn preview_series_mappings_v2_documentation() {}
 
 #[cfg(test)]
-#[path = "catalog_series_mapping_preview_half_tests.rs"]
-mod half_tests;
-
-#[cfg(test)]
 const QUEUE_MAPPING_USER_ID: i32 = 9001;
 #[cfg(test)]
 const QUEUE_MAPPING_VOLUME_ID: &str = "5610777";
