@@ -2336,6 +2336,53 @@ async fn me_id(state: &Arc<AppState>, token: &str) -> i32 {
     me["id"].as_i64().unwrap() as i32
 }
 
+/// Two series ("Alpha" volume 4050-1000 with a stored start year, "Beta" volume
+/// 4050-2000), each with one owned unread issue confirmed against the Comic Vine
+/// issue identities that the CBL list 40 names. List order is Beta #1 then
+/// Alpha #1, so strict order makes Alpha wait for Beta: one genuine overlap.
+/// Ids: threads 940/941, issues 9401 (Alpha #1) / 9411 (Beta #1).
+async fn seed_overlap_scenario(state: &Arc<AppState>, user_id: i32) {
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (40, '{MIRROR_REPOSITORY}-ov', 'rev-40', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES (40, 40, 'DC/Overlap/Overlap.cbl', 'Overlap Event', 3, 'h-ov', 'rev-40', TRUE, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (40, 'comicvine', 'issue', '4000-beta1', '{{}}'::json, NOW(), NOW()),
+          (41, 'comicvine', 'issue', '4000-alpha1', '{{}}'::json, NOW(), NOW()),
+          (42, 'comicvine', 'series', '4050-1000', '{{"start_year": 1999}}'::json, NOW(), NOW()),
+          (43, 'comicvine', 'series', '4050-2000', '{{}}'::json, NOW(), NOW()),
+          (44, 'comicvine', 'issue', '4000-ghost', '{{}}'::json, NOW(), NOW());
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        VALUES
+          (40, 40, 1, 'Beta', '1', 2001, 2001, 40, 43, NOW()),
+          (41, 40, 2, 'Alpha', '1', NULL, 1999, 41, 42, NOW()),
+          (42, 40, 3, 'Ghost', '1', 2010, 2010, 44, NULL, NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress, created_at)
+        VALUES
+          (940, {user_id}, 'Alpha', 1, 90, 'active', 1, 'in_progress', NOW()),
+          (941, {user_id}, 'Beta', 1, 91, 'active', 1, 'in_progress', NOW());
+        INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+        VALUES (9401, 940, '1', 1, 'unread', NOW()), (9411, 941, '1', 1, 'unread', NOW());
+        INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (940, 42, 'confirmed', 'test', NOW(), NOW()), (941, 43, 'confirmed', 'test', NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+        VALUES (9401, 41, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
+               (9411, 40, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        "#
+    ))
+    .await
+    .unwrap();
+}
+
 async fn raw_request(
     state: &Arc<AppState>,
     method: &str,
