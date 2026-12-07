@@ -461,7 +461,6 @@ pub fn preview_series_mappings_v2_documentation() {}
 mod tests {
     use super::*;
     mod half_tests;
-
     fn valid_request() -> SeriesMappingPreviewRequest {
         SeriesMappingPreviewRequest {
             origin_issue_id: 42,
