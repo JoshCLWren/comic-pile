@@ -10,10 +10,24 @@
  * its recovery action commits, and assert the surfaces agree afterwards.
  */
 import { expect, type Page } from '@playwright/test'
-import type { ReadingListReader } from '../services/api-custom-cbl'
+import type {
+  BoundaryIssue,
+  ReadingBoundaryExplanation,
+} from '../services/api-reading-boundaries'
+import type { ReadingGraphResponse } from '../services/api-reading-graph'
+import type { IssueCard } from '../services/issueCardsApi'
+import type { SeriesMappingPreviewResponse } from '../services/api-series-mapping'
+import type {
+  ComicVineIssueCandidate,
+  ComicVineSeriesResult,
+} from '../services/api-comicvine'
+import type { PersistedBulkReadOperation } from '../hooks/useBulkReadOperations'
+import type {
+  DuplicateCandidateGroup,
+  ReconcilePreviewResponse,
+} from '../types'
 
 export const SYNTHETIC_SERIES = 'Synthetic Series'
-export const SYNTHETIC_SIBLING = 'Synthetic Companion'
 export const SYNTHETIC_LIST_NAME = 'Synthetic Recovery List'
 
 /** One eligible Roll face the pool can map to a die result. */
@@ -22,6 +36,15 @@ export interface RollFace {
   threadTitle: string
   issueId: number
   issueNumber: string
+}
+
+/** The bounded JSON request body fields the synthetic recovery routes read. */
+export interface RecoveryRequestBody {
+  issue_ids?: number[]
+  thread_ids?: number[]
+  approved_row_ids?: string[]
+  decisions?: Record<string, string>
+  confirm?: boolean
 }
 
 /** One synthetic issue-card projection served by the batched cards read. */
@@ -35,7 +58,7 @@ export function syntheticIssueCard(input: {
   hasConfirmedIdentity?: boolean
   issueNumberAlias?: string | null
   providerIssueNumber?: string | null
-}): Record<string, unknown> {
+}): IssueCard {
   return {
     issue_id: input.issueId,
     thread_id: input.threadId,
@@ -61,9 +84,9 @@ export function blockedRecoveryBoundary(input: {
   reason: string
   summary?: string
   listId?: number | null
-}): Record<string, unknown> {
+}): ReadingBoundaryExplanation {
   const seriesTitle = input.seriesTitle ?? SYNTHETIC_SERIES
-  const issue = {
+  const issue: BoundaryIssue = {
     issue_id: input.issueId,
     issue_number: input.issueNumber,
     label: `${seriesTitle} #${input.issueNumber}`,
@@ -81,7 +104,7 @@ export function blockedRecoveryBoundary(input: {
     next: { issue, editor: null },
     blockers: [
       {
-        kind: 'identity',
+        kind: 'prerequisite',
         origin: 'reading_list',
         reason: input.reason,
         waiting_on: [issue],
@@ -92,7 +115,7 @@ export function blockedRecoveryBoundary(input: {
 }
 
 /** The available projection a row returns to once its recovery action commits. */
-export function availableBoundary(threadId: number): Record<string, unknown> {
+export function availableBoundary(threadId: number): ReadingBoundaryExplanation {
   return {
     thread_id: threadId,
     state: 'available',
@@ -102,83 +125,26 @@ export function availableBoundary(threadId: number): Record<string, unknown> {
   }
 }
 
-/** Reading List reader payload whose authored order disagrees with numbering. */
-export function syntheticReadingListReader(
-  listId: number,
-  name: string,
-): ReadingListReader {
-  return {
-    list_id: listId,
-    name,
-    mode: 'strict',
-    entries: [
-      {
-        id: 1,
-        position: 1,
-        issue_id: 9001,
-        thread_id: 4101,
-        series_name: SYNTHETIC_SERIES,
-        issue_number: '109',
-        status: 'unread',
-        gate: 'none',
-        skipped: false,
-        is_checkpoint: false,
-        availability: 'blocked',
-        checkpoint_target_issue_ids: [],
-        explanation: {
-          is_blocked: true,
-          blocking_reasons: ['Strict order in Synthetic Recovery List: waiting on Synthetic Series #105'],
-          blocking_dependencies: [
-            {
-              issue_id: 9003,
-              thread_id: 4102,
-              thread_title: 'Synthetic Prerequisite',
-              issue_number: '105',
-              label: 'Reader prerequisite: waiting on Synthetic Prerequisite #105',
-              list_id: null,
-            },
-          ],
-        },
-      },
-      {
-        id: 2,
-        position: 2,
-        issue_id: 9002,
-        thread_id: 4101,
-        series_name: SYNTHETIC_SERIES,
-        issue_number: '105',
-        status: 'unread',
-        gate: 'none',
-        skipped: false,
-        is_checkpoint: false,
-        availability: 'blocked',
-        checkpoint_target_issue_ids: [],
-        explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
-      },
-    ],
-  }
-}
-
 /** Shared mutable fixture state for one recovery journey. */
 export interface RecoveryJourneyState {
   /** Canonical boundary projections keyed by thread id. */
-  boundaries: Record<number, Record<string, unknown>>
+  boundaries: Record<number, ReadingBoundaryExplanation>
   /** Issue-card projections keyed by issue id. */
-  cards: Record<number, Record<string, unknown>>
+  cards: Record<number, IssueCard>
   /** Reading-graph status response. */
-  graph: Record<string, unknown>
+  graph: ReadingGraphResponse
   /** ComicVine volume offered by the search stub. */
-  comicvineVolume: Record<string, unknown> | null
+  comicvineVolume: ComicVineSeriesResult | null
   /** ComicVine issue candidates offered for the selected volume. */
-  comicvineIssues: Record<string, unknown>[]
+  comicvineIssues: ComicVineIssueCandidate[]
   /** Series-mapping preview response for the Queue Map series dialog. */
-  mappingPreview: Record<string, unknown> | null
+  mappingPreview: SeriesMappingPreviewResponse | null
   /** Detected duplicate groups. */
-  duplicateGroups: Record<string, unknown>[]
+  duplicateGroups: DuplicateCandidateGroup[]
   /** Duplicate reconciliation preview response. */
-  duplicatePreview: Record<string, unknown> | null
+  duplicatePreview: ReconcilePreviewResponse | null
   /** Persisted bulk read operations discoverable from History. */
-  bulkOperations: Array<{ threadId: number; operation: Record<string, unknown> }>
+  bulkOperations: PersistedBulkReadOperation[]
   identityConfirmations: number
   seriesMappingCommits: Array<{ approvedRowIds: string[] }>
   duplicateApplies: number
@@ -192,15 +158,7 @@ export function createRecoveryJourneyState(): RecoveryJourneyState {
   return {
     boundaries: {},
     cards: {},
-    graph: {
-      status: 'ok',
-      cycles: [],
-      cyclic_issue_ids: [],
-      repairs: [],
-      affected_lists: [],
-      affected_threads: [],
-      unresolved_reference_count: 0,
-    },
+    graph: repairedGraph(),
     comicvineVolume: null,
     comicvineIssues: [],
     mappingPreview: null,
@@ -218,7 +176,7 @@ export function createRecoveryJourneyState(): RecoveryJourneyState {
 }
 
 /** A healthy graph response a repair leaves behind. */
-export function repairedGraphShape(): Record<string, unknown> {
+export function repairedGraph(): ReadingGraphResponse {
   return {
     status: 'ok',
     cycles: [],
@@ -230,14 +188,12 @@ export function repairedGraphShape(): Record<string, unknown> {
   }
 }
 
-export function requestedIds(body: unknown): number[] {
-  const ids = (body as { issue_ids?: unknown }).issue_ids
-  return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : []
+export function requestedIds(body: RecoveryRequestBody | null): number[] {
+  return body?.issue_ids ?? []
 }
 
-export function requestedThreadIds(body: unknown): number[] {
-  const ids = (body as { thread_ids?: unknown }).thread_ids
-  return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : []
+export function requestedThreadIds(body: RecoveryRequestBody | null): number[] {
+  return body?.thread_ids ?? []
 }
 
 /** Open the real Roll page and prove the expected face is in the live pool. */

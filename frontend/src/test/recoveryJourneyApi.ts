@@ -7,24 +7,27 @@
  * and the real authenticated backend stay reachable. Every payload is
  * synthetic — no real title, issue id or account identifier exists here.
  */
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
+import type { ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
 import {
   availableBoundary,
-  repairedGraphShape,
+  repairedGraph,
   requestedIds,
   requestedThreadIds,
   syntheticIssueCard,
   SYNTHETIC_SERIES,
   type RecoveryJourneyState,
+  type RecoveryRequestBody,
   type RollFace,
 } from './recoveryJourneyFixtures'
 
-/** Read a JSON request body; non-JSON bodies are not fixture candidates. */
-function jsonBody(route: { request: () => { postDataJSON: () => unknown } }): unknown {
+/** Read a JSON request body; a request with no body is treated as empty. */
+function jsonBody(route: Route): RecoveryRequestBody {
   try {
-    return route.request().postDataJSON()
+    // SAFETY: the reader's own client always posts a JSON object body to the recovery routes.
+    return (route.request().postDataJSON() as RecoveryRequestBody | null) ?? {}
   } catch {
-    return null
+    return {}
   }
 }
 
@@ -33,10 +36,10 @@ function recoveryResponse(
   state: RecoveryJourneyState,
   path: string,
   method: string,
-  body: unknown,
+  body: RecoveryRequestBody | null,
 ): { status: number; body: unknown } | null {
   if (path.endsWith('/v2/reading-boundaries') && method === 'POST') {
-    const threads: Record<string, unknown> = {}
+    const threads: Record<string, ReadingBoundaryExplanation> = {}
     for (const threadId of requestedThreadIds(body)) {
       threads[String(threadId)] = state.boundaries[threadId] ?? availableBoundary(threadId)
     }
@@ -59,7 +62,7 @@ function recoveryResponse(
     return { status: 200, body: state.graph }
   }
   if (path.endsWith('/v2/reading-graph/repairs') && method === 'POST') {
-    const confirm = (body as { confirm?: boolean } | null)?.confirm === true
+    const confirm = body?.confirm === true
     if (!confirm) {
       state.repairPreviews += 1
       return {
@@ -74,7 +77,7 @@ function recoveryResponse(
       }
     }
     state.repairApplies += 1
-    state.graph = repairedGraphShape()
+    state.graph = repairedGraph()
     return {
       status: 200,
       body: {
