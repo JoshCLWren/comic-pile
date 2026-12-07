@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { BookOpenIcon, CubeIcon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { useNavigate } from 'react-router-dom'
 import { scrollToTopSemantic } from '../../../scroll/scrollCoordinator'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
@@ -185,7 +186,7 @@ export function ThreadPool({
           </div>
         ) : poolStatus === 'updating' ? board : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🔒</div>
+            <LockClosedIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 Series are waiting on earlier issues
@@ -204,7 +205,7 @@ export function ThreadPool({
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">📚</div>
+            <BookOpenIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 Every series is completed
@@ -222,7 +223,7 @@ export function ThreadPool({
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">📚</div>
+            <BookOpenIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 No series are in play
@@ -240,7 +241,7 @@ export function ThreadPool({
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🎲</div>
+            <CubeIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">Nothing to roll yet</p>
               <p className="text-xs text-[var(--theme-text-dim)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
@@ -268,7 +269,7 @@ export function ThreadPool({
           // bootstrap reports no snoozes, so it reconciles the cookie state
           // with the server reason here.
           <div className="text-center py-6 space-y-4">
-            <div className="text-4xl">🔒</div>
+            <LockClosedIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm text-[var(--theme-text-primary)] font-bold uppercase tracking-widest">
                 Every series is snoozed

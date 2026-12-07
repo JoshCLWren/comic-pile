@@ -1,4 +1,5 @@
 import { EligibilityExplanation } from '../../components/EligibilityExplanation'
+import { LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
 import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
 import type { RecoveryLink } from '../../utils/recoveryActions'
@@ -249,7 +250,7 @@ export default function QueueThreadCard({
             </button>
             {isBlocked && (
               <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
-                <span className="text-[var(--theme-continuity-accent)] text-sm" aria-label="Blocked series">🔒</span>
+                <LockClosedIcon className="h-4 w-4 text-[var(--theme-continuity-accent)]" role="img" aria-label="Blocked series" />
               </Tooltip>
             )}
           </div>

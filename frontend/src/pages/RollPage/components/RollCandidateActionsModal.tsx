@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+
 import Modal from '../../../components/Modal'
 import { ComicIssueReadingCard } from '../../../components/ComicIssueReadingCard'
 import {
@@ -184,7 +185,6 @@ export function RollCandidateActionsModal({
             Series actions
           </h3>
           <button type="button" onClick={() => onAction('set-current-issue')} className={secondaryClass}>
-            <span aria-hidden="true">🎯</span>
             <span>Set Current Issue</span>
           </button>
           <button type="button" onClick={() => onAction('move-front')} className={secondaryClass}>
