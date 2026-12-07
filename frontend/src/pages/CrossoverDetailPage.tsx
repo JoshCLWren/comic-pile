@@ -231,7 +231,7 @@ export default function CrossoverDetailPage() {
                     : 'bg-[var(--theme-continuity-accent)]/10 border border-[var(--theme-continuity-accent)]/30'
                   )}
                 >
-                  <span className="w-8 shrink-0 text-center text-sm font-mono font-bold text-[var(--theme-text-muted)]">
+                  <span className="w-8 shrink-0 text-center text-sm font-bold text-[var(--theme-text-muted)]">
                     {position}.
                   </span>
                   <div className="flex-1 min-w-0">
@@ -294,7 +294,7 @@ export default function CrossoverDetailPage() {
               <Link
                 key={plan.id}
                 to={`/continuity-plans/${plan.id}`}
-                className="rounded-lg bg-[var(--theme-continuity-accent)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)]"
+                className="action-quiet rounded-lg px-4 py-2 text-sm font-medium"
               >
                 Reading Plan: {plan.name}
               </Link>
@@ -302,7 +302,7 @@ export default function CrossoverDetailPage() {
             {sortedMembers.length > 0 && sortedMembers[0].thread && (
               <Link
                 to={`/thread/${sortedMembers[0].thread.id}`}
-                className="rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-bold text-[var(--theme-primary-action-text)]"
+                className="action-quiet rounded-lg px-4 py-2 text-sm font-medium"
               >
                 View First Series
               </Link>

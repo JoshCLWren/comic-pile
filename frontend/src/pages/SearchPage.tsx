@@ -102,7 +102,6 @@ export default function SearchPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <p className="text-sm font-semibold text-[var(--theme-text-dim)]">Explore</p>
         <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Search</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Find owned comics and series, Reading Lists, and creators.
