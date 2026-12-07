@@ -99,7 +99,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   const card = page.getByTestId('comic-issue-card')
   await expect(card.getByTestId('comic-issue-alias-number')).toHaveText('(108)')
   await card.getByTestId('comic-mapping-map').click()
-  const searchDialog = page.getByRole('dialog', { name: /Search ComicVine/ })
+  const searchDialog = page.getByRole('dialog', { name: /Find ComicVine Match/ })
   await expect(searchDialog.getByRole('button', { name: new RegExp(SYNTHETIC_SERIES) })).toBeVisible()
   await searchDialog.getByRole('button', { name: new RegExp(SYNTHETIC_SERIES) }).click()
   await expect(searchDialog.getByTestId('rematch-issue-context')).toContainText('#3 (108)')
