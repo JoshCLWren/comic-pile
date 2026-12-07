@@ -153,6 +153,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   const threadId = 9001
   const issueId = 9101
   const reviewIssueId = 9102
+  let confirmedCount = 0
   state.boundaries[threadId] = availableBoundary(threadId)
   state.comicvineIssues = [
     {
@@ -236,7 +237,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
 
   // The Queue row carries the mapping-health indicator whose Map series repair
   // action is the entry point for the shared preview (#2773).
-  const queueRow = (confirmedCount: number) => ({
+  const queueRow = () => ({
     threads: [
       {
         id: threadId,
@@ -252,7 +253,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
         is_blocked: false,
         blocking_reasons: [],
         comicvine_mapping: {
-          status: confirmedCount === 0 ? 'partial' : 'partial',
+          status: 'partial',
           tracked_issue_count: 2,
           confirmed_issue_count: confirmedCount,
           needs_mapping_count: 2 - confirmedCount,
@@ -271,7 +272,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(mappingCommitCount === 0 ? queueRow(0) : queueRow(1)),
+        body: JSON.stringify(queueRow()),
       })
     }
     if (route.request().method() === 'GET' && path.endsWith(`/v2/threads/${threadId}/issues`)) {
@@ -291,14 +292,15 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
     }
     return route.continue()
   })
-  let mappingCommitCount = 0
   await installRecoveryJourneyApi(page, state)
 
   await page.goto('/queue')
   await waitForQueueReady(page)
   const indicator = page.getByTestId('queue-mapping-health-indicator')
   await expect(indicator).toContainText('0 of 2 mapped')
-  await indicator.getByTestId('queue-map-series-btn').focus()
+  const mapSeries = indicator.getByTestId('queue-map-series-btn')
+  await expect(mapSeries).toHaveText('Map series')
+  await mapSeries.focus()
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
     'queue-map-series-btn',
   )
@@ -317,65 +319,32 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(rows.filter({ hasText: '#4' })).toHaveAttribute('data-classification', 'needs_review_ambiguous')
   await expect(dialog.getByTestId('queue-map-series-approve')).toHaveText('Map 1 issue')
 
-  // Only the reviewed exact match is committed.
+  // Only the reviewed exact match is committed; the review-needed row is left
+  // untouched and reported.
   await dialog.getByTestId('queue-map-series-approve').click()
   await expect(dialog).toContainText('1 issue mapped to')
+  await expect(dialog).toContainText('1 still needs review.')
   expect(state.seriesMappingCommits).toEqual([{ approvedRowIds: ['row-3'] }])
+  confirmedCount = 1
   await dialog.getByTestId('queue-map-series-dismiss').click()
   await expect(dialog).toBeHidden()
 
   // Back on the originating surface the indicator reports the mapped series.
-  await page.route('**/api/v2/threads', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue()
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        threads: [
-          {
-            id: threadId,
-            title: SYNTHETIC_SERIES,
-            issues_remaining: 2,
-            queue_position: 1,
-            next_issue_id: issueId,
-            next_issue_number: '3',
-            total_issues: 2,
-            reading_progress: null,
-            tags: [],
-            is_blocked: false,
-            blocking_reasons: [],
-            comicvine_mapping: {
-              status: 'partial',
-              tracked_issue_count: 2,
-              confirmed_issue_count: 1,
-              needs_mapping_count: 1,
-              needs_review_count: 0,
-              metadata_missing_count: 0,
-            },
-          },
-        ],
-        active_count: 1,
-        filtered_count: 1,
-        next_page_token: null,
-      }),
-    })
-  })
   await page.reload()
+  await waitForQueueReady(page)
   await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 mapped')
 
-  // Roll eligibility reflects the committed mapping.
+  // Roll eligibility reflects the committed mapping, and the unmapped sibling
+  // series is not silently eligible.
   await installSyntheticRollPool(page, [
     { threadId, threadTitle: SYNTHETIC_SERIES, issueId, issueNumber: '3' },
   ])
   await assertRollOffersFace(page, SYNTHETIC_SERIES)
   await assertRollOmitsFace(page, 'Synthetic Unmapped Series')
 
-  // Phone width keeps the recovery target and the preview copy reachable.
+  // Phone width keeps the recovery target and the explanatory copy reachable.
   await page.setViewportSize(PHONE)
   await page.goto('/queue')
   await waitForQueueReady(page)
-  await expectPhoneTouchTarget(
-    page.getByTestId('queue-mapping-health-indicator').getByTestId('queue-map-series-btn'),
-    page.getByTestId('queue-mapping-health-indicator'),
-  )
+  await expectPhoneTouchTarget(mapSeries, indicator)
 })
