@@ -343,7 +343,6 @@ behaviors:
       - "issue-2030-creator-detail.spec.ts"
       - "issue-2774-creators-browse.spec.ts"
       - "issue-3091-creator-comparison.spec.ts"
-      - "issue-6329-creator-cover-strip.spec.ts"
 
   - id: CREATOR-002
     area: feature
@@ -354,7 +353,7 @@ behaviors:
 
   - id: RMODE-001
     area: feature
-    behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
+    behavior: "Reading-mode switching, quiz flow, and bootstrap restore behave per contract"
     priority: P1
     status: covered
     specs: ["reading-mode-acceptance.spec.ts", "reading-mode-quiz.spec.ts"]
@@ -401,3 +400,46 @@ behaviors:
     priority: P2
     status: covered
     specs: ["night-shift-visual-identity.spec.ts", "night-shift-quiet-chrome.spec.ts", "night-shift-quiet-shared-primitives.spec.ts"]
+
+  # ---- Recovery flows (P1) ----
+  - id: RECOVERY-001
+    area: queue
+    behavior: "Queue numbering-alias conflict deep-links to the exact-issue recovery surface, confirms the suggested provider identity, and settles the row without changing authored order"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-002
+    area: queue
+    behavior: "Safe sibling series mapping preview commits only reviewed exact matches and leaves review-needed rows untouched"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-003
+    area: thread
+    behavior: "Duplicate group resolution applies only the reviewed decision and returns the settled row to the originating Queue surface"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey.spec.ts"]
+
+  - id: RECOVERY-004
+    area: regression
+    behavior: "Accidental bulk read completion is reopened from History by an explicit undo and Roll eligibility is restored without changing authored order"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey-remaining.spec.ts"]
+
+  - id: RECOVERY-005
+    area: roll
+    behavior: "Stored ordering cycle is caught before commit and repaired only on explicit confirmation, restoring Roll eligibility"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey-remaining.spec.ts"]
+
+  - id: RECOVERY-006
+    area: order
+    behavior: "Authored-order numbering conflict is explained and resolved only by a reviewed correction while reader-authored order stays authoritative"
+    priority: P1
+    status: covered
+    specs: ["issue-4657-recovery-journey-remaining.spec.ts"]
