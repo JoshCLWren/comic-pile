@@ -1485,7 +1485,10 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
          legacy session snooze list carries no authority (#6029)"
     );
     assert_eq!(stale[0]["queue_position"], 1);
-    assert!(stale[1]["last_activity_at"].as_str().unwrap().ends_with('Z'));
+    assert!(stale[1]["last_activity_at"]
+        .as_str()
+        .unwrap()
+        .ends_with('Z'));
 
     let (_, wider) = call(
         &ctx,
@@ -1502,7 +1505,13 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
 async fn stale_rejects_invalid_parameters() {
     let ctx = setup("lcstalebad").await;
     // A non-numeric `days` is rejected by query deserialization.
-    let (status, _) = call(&ctx, "GET", "/api/v2/threads?collection=stale&days=abc", None).await;
+    let (status, _) = call(
+        &ctx,
+        "GET",
+        "/api/v2/threads?collection=stale&days=abc",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     for query in ["page_size=0", "page_size=201"] {
         let (status, body) = call(
