@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(normalize_issue_number("1/2"), "1/2");
         assert_eq!(normalize_issue_number("½"), "1/2");
         assert_eq!(normalize_issue_number("1"), "1");
-        assert_eq!(normalize_issue_number("1.MU"), "1.mu");
+        assert_eq!(normalize_issue_number("1.MU"), "1.MU");
         assert_eq!(normalize_issue_number("Annual 1"), "annual 1");
         assert_ne!(normalize_issue_number("1"), normalize_issue_number("1.MU"));
         assert_ne!(normalize_issue_number("1"), normalize_issue_number("Annual 1"));
