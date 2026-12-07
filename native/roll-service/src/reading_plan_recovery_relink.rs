@@ -1,11 +1,11 @@
 //! Owner-approved relink for Reading Plans whose source set is ambiguous.
 
+use crate::reading_plan_recovery::{PlanRelinkRequest, PlanRelinkResult, QUEUE_LOCK_NAMESPACE};
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
     extract::{Path, State},
     Json,
 };
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
+pub(crate) const QUEUE_LOCK_NAMESPACE: i32 = 699001;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq, Eq)]
 pub struct RecoveryStep {
