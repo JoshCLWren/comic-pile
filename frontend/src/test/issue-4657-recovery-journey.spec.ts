@@ -119,7 +119,7 @@ test('#4657 an arc-local number is corrected to overall numbering with an alias 
   await page.goto('/queue')
   await waitForQueueReady(page)
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
-  await page.goto(`/thread/${thread.id}`)
+  await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   await expect(page.locator(`#issue-${issueId}`)).toContainText('#3')
 
   // Roll eligibility agrees with the originating surface.
@@ -265,6 +265,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
     filtered_count: 1,
     next_page_token: null,
   })
+  await installRecoveryJourneyApi(page, state)
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (route.request().method() === 'GET' && path.endsWith('/v2/threads')) {
@@ -291,7 +292,6 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
     }
     return route.fallback()
   })
-  await installRecoveryJourneyApi(page, state)
 
   await page.goto('/queue')
   await waitForQueueReady(page)
