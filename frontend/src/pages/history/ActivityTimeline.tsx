@@ -234,7 +234,7 @@ export default function ActivityTimeline({
                         </Link>
                         <button
                           type="button"
-                          className="min-h-8 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-text-primary)] underline disabled:opacity-50"
+                          className="min-h-8 rounded-md px-2 py-1 text-sm font-medium text-[var(--theme-text-primary)] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                           disabled={restoringThreadId === item.thread_id}
                           onClick={() => onRestoreUnread(item.thread_id!)}
                         >
