@@ -161,12 +161,12 @@ export default function QueueMaintenanceIssues({
                   <p className="text-xs font-bold text-[var(--theme-text-primary)]">
                     #{issue.issue_number}
                     {issue.status === 'read' && (
-                      <span className="ml-2 text-[10px] font-semibold text-[var(--theme-text-dim)]">
+                      <span className="ml-2 text-xs font-semibold text-[var(--theme-text-dim)]">
                         Read
                       </span>
                     )}
                   </p>
-                  <p className="text-[10px] text-[var(--theme-text-dim)]">
+                  <p className="text-xs text-[var(--theme-text-dim)]">
                     {issue.has_confirmed_identity
                       ? 'Mapped, but no usable cover is stored'
                       : 'Not mapped to ComicVine yet'}
@@ -211,7 +211,7 @@ export default function QueueMaintenanceIssues({
         })}
       </ul>
       {maintenance.affected_issue_limit_reached && (
-        <p className="text-[10px] text-[var(--theme-text-dim)]" data-testid="queue-maintenance-limit">
+        <p className="text-xs text-[var(--theme-text-dim)]" data-testid="queue-maintenance-limit">
           Showing the first {maintenance.affected_issues.length} matching issues for{' '}
           {threadTitle}. Open the series to continue.
         </p>

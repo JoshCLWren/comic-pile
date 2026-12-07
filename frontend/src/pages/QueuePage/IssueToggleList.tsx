@@ -1113,7 +1113,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   <Tooltip content={tooltipContent}>
                     <button
                       type="button"
-                      className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-[10px] opacity-70 hover:opacity-100 cursor-help"
+                      className="dependency-indicator min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] px-1 text-xs opacity-70 hover:opacity-100 cursor-help"
                       onClick={(e) => {
                         e.stopPropagation()
                         setSelectedDepsIssue(issue)
@@ -1168,7 +1168,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                  }}
                  disabled={deleting.has(issue.id)}
                  className={[
-                   'min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] flex items-center justify-center pr-2 text-[10px] font-black text-[var(--theme-text-dim)] transition-colors',
+                   'min-h-[36px] md:min-h-[44px] min-w-[28px] md:min-w-[44px] flex items-center justify-center pr-2 text-xs font-black text-[var(--theme-text-dim)] transition-colors',
                    'hover:text-[var(--theme-error)] disabled:opacity-50',
                  ].join(' ')}
                  aria-label={`Delete issue #${issue.issue_number}`}
