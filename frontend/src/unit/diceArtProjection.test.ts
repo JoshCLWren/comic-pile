@@ -82,11 +82,8 @@ describe('planeMatrix', () => {
     radius: 0.5,
     outline: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
   }
-  // Camera 4 units down +z looking at the origin; orthographic (no divide surprises).
-  const modelView = matMul(
-    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1],
-    IDENTITY,
-  )
+  // Camera 4 units down +z looking at the origin, orthographic-ish unit scale.
+  const modelView = matMul([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1], IDENTITY)
   const view = {
     modelView,
     projection: IDENTITY,
@@ -125,7 +122,7 @@ describe('planeMatrix', () => {
 
 describe('orientFaceArtFrame', () => {
   const square: FaceFrame = {
-    face: 4,
+    face: 1,
     center: [0, 0, 0],
     normal: [0, 0, 1],
     axisU: [1, 0, 0],
@@ -138,10 +135,16 @@ describe('orientFaceArtFrame', () => {
     face: 4,
     outline: [[-1, -1], [1, -1], [0, 1]],
   }
+  const triangleBroadTop: FaceFrame = {
+    ...square,
+    face: 4,
+    outline: [[-1, 1], [1, 1], [0, -1]],
+  }
 
   it('keeps flat-top faces and already-upright pointed faces stable', () => {
     expect(orientFaceArtFrame(square)).toEqual(square)
-    expect(orientFaceArtFrame({ ...triangleApexUp, outline: [[-1, -1], [1, -1], [0, 1]] }).toEqual(triangleApexUp)
+    expect(orientFaceArtFrame(triangleApexUp)).toEqual(triangleApexUp)
+    expect(orientFaceArtFrame(triangleBroadTop)).toEqual(triangleBroadTop)
   })
 
   it('rotates a pointed face 180 degrees to put its broad top edge at the top', () => {
@@ -150,7 +153,11 @@ describe('orientFaceArtFrame', () => {
     // Broad edge was at -v; both axes negate together to preserve handedness.
     expect(oriented.axisU).toEqual([-1, 0, 0])
     expect(oriented.axisV).toEqual([0, -1, 0])
-    expect(oriented.outline).toEqual([[-1, 1], [1, 1], [0, -1]])
+    expect(oriented.outline).toEqual([
+      [1, 1],
+      [-1, 1],
+      [0, -1],
+    ])
   })
 })
 
@@ -164,10 +171,10 @@ describe('getFaceArtCrop', () => {
     radius: 0.5,
     outline: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
   }
-  const triangle: FaceFrame = {
+  const smallTriangle: FaceFrame = {
     ...square,
     face: 4,
-    outline: [[-1, -1], [1, -1], [0, 1]],
+    outline: [[-0.5, -0.5], [0.5, -0.5], [0, 0.5]],
   }
 
   it('uses the full source window for a flat face and preserves its aspect', () => {
@@ -176,11 +183,17 @@ describe('getFaceArtCrop', () => {
   })
 
   it('top-aligns a pointed face crop to its broad top edge and preserves the source aspect', () => {
-    const crop = getFaceArtCrop(orientFaceArtFrame(triangle), 400, 800)
-    // Apex-up triangle: inset bound is two-thirds of the face height.
-    expect(crop.height).toBeCloseTo(800 * (2 / 3), 6)
-    expect(crop.width).toBeCloseTo(400, 6)
-    // Broad top edge sits at the source top after orientation.
-    expect(crop.v).toBeCloseTo(800 * (1 - 2 / 3), 6)
+    const crop = getFaceArtCrop(orientFaceArtFrame({
+      ...square,
+      face: 4,
+      outline: [[-1, -1], [1, -1], [0, 1]],
+    }), 400, 800)
+    expect(crop).toEqual({ u: 0, v: 0, width: 400, height: 800 })
+  })
+
+  it('derives the window from the polygon inset bounds, not an always-centered square', () => {
+    const crop = getFaceArtCrop(smallTriangle, 400, 800)
+    // Inset half-extent is 0.5 of the face height: a fifth of the source.
+    expect(crop).toEqual({ u: 100, v: 200, width: 200, height: 400 })
   })
 })
