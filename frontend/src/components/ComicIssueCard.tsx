@@ -93,7 +93,7 @@ export function ComicIssueCover({
   frameStyle,
   /** The frame keeps its geometry; the artwork is proportionally contained in
    *  it, so surrounding layout can never squeeze or stretch a cover (#6329). */
-  imageClassName = 'h-full w-full object-contain',
+  imageClassName = 'h-full w-full',
   altText,
   testId = 'comic-issue-cover',
   placeholderTestId = 'comic-issue-cover-placeholder',
