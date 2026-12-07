@@ -108,7 +108,7 @@ export function QueueList({
           <button
             type="button"
             onClick={onClearBrowseFilter}
-            className="action-quiet min-h-11 rounded-lg px-4 text-xs font-black uppercase tracking-widest"
+            className="action-quiet min-h-11 rounded-lg px-4 text-xs font-semibold"
           >
             Show all comics
           </button>

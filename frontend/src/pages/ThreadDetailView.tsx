@@ -653,8 +653,7 @@ export default function ThreadDetailView() {
                     {circular.length > 0 && (
                       <div className="space-y-1">
                         <h3 className="flex items-center gap-2 text-base font-bold text-[var(--theme-warning)]">
-                          <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>Circular Dependencies</span>
+                          <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> Circular Dependencies
                         </h3>
                         <p className="text-xs text-[var(--theme-text-muted)]">
                           These recorded prerequisite relationships form a cycle. Current reading
@@ -669,9 +668,7 @@ export default function ThreadDetailView() {
                             aria-label={`Open ${t.title} (circular dependency)`}
                           >
                             <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-[var(--theme-warning)]" aria-hidden="true" />
-                            <span className="text-sm text-[var(--theme-warning)] truncate">
-                              {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
-                            </span>
+                            <span className="text-sm text-[var(--theme-warning)] truncate">{t.title}{t.issue_number ? `: #${t.issue_number}` : ''}</span>
                           </Link>
                         ))}
                       </div>
@@ -702,9 +699,7 @@ export default function ThreadDetailView() {
                           aria-label={`Open ${t.title}`}
                         >
                           <LockClosedIcon className="h-4 w-4 shrink-0 text-[var(--theme-text-muted)]" aria-hidden="true" />
-                          <span className="text-sm text-[var(--theme-text-primary)] truncate">
-                            {t.title}{t.issue_number ? `: #${t.issue_number}` : ''}
-                          </span>
+                          <span className="text-sm text-[var(--theme-text-primary)] truncate">{t.title}{t.issue_number ? `: #${t.issue_number}` : ''}</span>
                         </Link>
                       ))}
                     </div>
@@ -893,11 +888,11 @@ export default function ThreadDetailView() {
                                 }
                                 aria-label={`Edit tags for issue #${issue.issue_number}`}
                                 title={`Edit tags for issue #${issue.issue_number}`}
-                                className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
+                                className="text-xs font-semibold text-[var(--theme-text-dim)] hover:text-[var(--theme-comic-accent)]"
                               >
                                 Tags
                               </button>
-                              <span className="text-xs font-black uppercase tracking-widest">
+                              <span className="text-xs font-semibold">
                                 {issue.status === 'read' ? (
                                   <span className="text-[var(--theme-success)]">Read</span>
                                 ) : (

@@ -1,12 +1,12 @@
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { ChartBarIcon } from '@heroicons/react/24/outline'
 import Modal from '../../components/Modal'
 import PositionSlider from '../../components/PositionSlider'
 import DependencyBuilder from '../../components/DependencyBuilder'
 import MigrationDialog from '../../components/MigrationDialog'
 import AddSeriesFromComicVineDialog from '../../components/AddSeriesFromComicVineDialog'
 import { IssueToggleList, type IssueToggleListHandle } from './IssueToggleList'
-
 import { PotentialDuplicateAdvisory } from './PotentialDuplicateAdvisory'
 import { usePotentialDuplicates } from '../../hooks/usePotentialDuplicates'
 import { getManualCreatorCreditList } from '../../types'
@@ -717,11 +717,7 @@ export function QueueModals({
                   onClick={() => onOpenMigrationDialog(editingThread)}
                   className="edit-modal__migration-button w-full py-3 px-4 bg-[var(--theme-comic-accent)]/10 border border-[var(--theme-comic-accent)]/30 rounded-xl text-left text-xs font-black text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/20 transition-all flex items-center gap-3"
                 >
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--theme-comic-accent)]/30 text-[var(--theme-comic-accent)]" aria-hidden="true">
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M7 12h10M10 17h4" />
-                    </svg>
-                  </span>
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--theme-comic-accent)]/30 text-[var(--theme-comic-accent)]" aria-hidden="true"><ChartBarIcon className="h-4 w-4" /></span>
                   <div className="flex-1">
                     <div className="font-bold">Migrate to Issue Tracking</div>
                     <div className="font-normal text-[var(--theme-text-muted)] mt-0.5">
