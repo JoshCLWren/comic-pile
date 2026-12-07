@@ -189,3 +189,64 @@ export function displayReadingListName(
   }
   return displayCblSourceTitle(null, sourcePath ?? supplied ?? '')
 }
+
+/**
+ * Strip an issue number suffix from a CBL source entry's series name.
+ *
+ * Some CBL sources include the issue number in the series_name field
+ * (e.g., "Astonishing X-Men #1" instead of just "Astonishing X-Men").
+ * When importing, the series name should be just the series title without
+ * the issue number to avoid creating threads like "Astonishing X-Men #1 #1".
+ *
+ * @param seriesName - The series name from the CBL entry.
+ * @param issueNumber - The issue number from the CBL entry.
+ * @returns The series name with any matching issue number suffix removed.
+ *
+ * @example
+ * stripIssueNumberSuffix('Astonishing X-Men #1', '1')
+ * // returns 'Astonishing X-Men'
+ * stripIssueNumberSuffix('X-Men', '1')
+ * // returns 'X-Men'
+ * stripIssueNumberSuffix('X-Men #1', '1')
+ * // returns 'X-Men'
+ */
+export function stripIssueNumberSuffix(
+  seriesName: string,
+  issueNumber: string,
+): string {
+  const trimmedName = seriesName.trim()
+  const trimmedIssue = issueNumber.trim()
+
+  // If the issue number is empty or doesn't match a suffix, return the name as-is
+  if (!trimmedIssue) return trimmedName
+
+  // Try to match "#<issue_number>" at the end of the series name
+  const suffixPattern = new RegExp(`\\s*#\\s*${escapeRegex(trimmedIssue)}\\s*$`, 'i')
+  const match = trimmedName.match(suffixPattern)
+
+  if (match) {
+    return trimmedName.slice(0, match.index).trimEnd()
+  }
+
+  // Also try matching the issue number without the # prefix
+  const altSuffixPattern = new RegExp(`\\s*${escapeRegex(trimmedIssue)}\\s*$`, 'i')
+  const altMatch = trimmedName.match(altSuffixPattern)
+
+  if (altMatch && altMatch.index > 0) {
+    // Only strip if there's content before the issue number
+    const before = trimmedName.slice(0, altMatch.index).trimEnd()
+    // Make sure we're not just getting the issue number alone
+    if (before.length > 0) {
+      return before
+    }
+  }
+
+  return trimmedName
+}
+
+/**
+ * Escape special regex characters in a string.
+ */
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}

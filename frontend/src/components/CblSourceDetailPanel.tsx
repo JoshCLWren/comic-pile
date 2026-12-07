@@ -12,7 +12,12 @@ import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
-import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
+import {
+  displayCblRepository,
+  displayCblSourcePath,
+  displayCblSourceTitle,
+  stripIssueNumberSuffix,
+} from '../utils/cblSourceDisplay'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
 
 /** One bounded page of source occurrences. */
