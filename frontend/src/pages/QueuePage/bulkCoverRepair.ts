@@ -75,7 +75,7 @@ export function actionableMissingCoverIssues(
   const actionable: ThreadMaintenanceIssue[] = []
   for (const issue of issues) {
     if (!issue.has_confirmed_identity) continue
-    if (issue.cover_image_url != null) continue
+    if (issue.cover_image_url) continue
     if (seen.has(issue.issue_id)) continue
     seen.add(issue.issue_id)
     actionable.push(issue)

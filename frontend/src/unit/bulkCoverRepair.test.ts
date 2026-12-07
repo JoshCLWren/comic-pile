@@ -75,9 +75,10 @@ describe('actionableMissingCoverIssues', () => {
       issue(2, { has_confirmed_identity: false }),
       issue(3, { cover_image_url: 'https://comicvine.example/3.jpg' }),
       issue(4),
+      issue(5, { cover_image_url: '' }),
     ])
 
-    expect(actionable.map((row) => row.issue_id)).toEqual([1, 4])
+    expect(actionable.map((row) => row.issue_id)).toEqual([1, 4, 5])
   })
 })
 
