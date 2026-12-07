@@ -57,7 +57,7 @@ export interface OverlapDecisionSetResponse {
   decisions: OverlapDecisionItem[]
 }
 
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const LOOPBACK_HOSTS = new Set(['localhost', 'localhost', '::1', '[::1]'])
 
 /**
  * The disposable database behind the running browser-test API.
@@ -70,7 +70,7 @@ export function e2eDatabaseUrl(): string {
   const value =
     process.env.RUST_ROLL_DATABASE_URL ??
     process.env.E2E_DATABASE_URL ??
-    'postgresql://postgres:postgres@127.0.0.1:5437/comic_pile_test'
+    'postgresql://postgres:postgres@localhost:5437/comic_pile_test'
   const parsed = new URL(value)
   if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
     throw new Error(
