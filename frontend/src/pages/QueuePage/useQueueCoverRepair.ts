@@ -17,7 +17,7 @@ import {
 const SCAN_PAGE_SIZE = 200
 
 /** Confirmed-but-coverless rows from one page of the `missing_cover` projection. */
-export function coverRepairCandidates(threads: ThreadListItem[]): CoverRepairScan {
+export function coverRepairCandidates(threads: ThreadListItem[], complete = true): CoverRepairScan {
   const candidates: CoverRepairCandidate[] = []
   let mappedMissingTotal = 0
   for (const thread of threads) {
@@ -29,7 +29,7 @@ export function coverRepairCandidates(threads: ThreadListItem[]): CoverRepairSca
       candidates.push({ issueId: issue.issue_id, label: `${thread.title} #${issue.issue_number}` })
     }
   }
-  return { candidates, mappedMissingTotal }
+  return { candidates, mappedMissingTotal, complete }
 }
 
 /** Reads every active series in the server's `missing_cover` filter. */
@@ -42,7 +42,7 @@ export async function scanMissingCovers(
     selectItems: (page) => page.threads,
     selectNextToken: (page) => page.next_page_token || null,
   })
-  return coverRepairCandidates(collected.items)
+  return coverRepairCandidates(collected.items, collected.stopReason === 'exhausted')
 }
 
 export interface QueueCoverRepair {
@@ -57,11 +57,13 @@ export interface QueueCoverRepair {
 export interface QueueCoverRepairOptions {
   /** Override the pacing between refreshes (tests); defaults to the runner's budget. */
   gapMs?: number
+  /** Override attempts per issue for retryable failures (tests). */
+  maxAttempts?: number
 }
 
 /** Owns one browser-driven bulk cover repair run for the Queue (#6381). */
 export function useQueueCoverRepair(options: QueueCoverRepairOptions = {}): QueueCoverRepair {
-  const { gapMs } = options
+  const { gapMs, maxAttempts } = options
   const [isRunning, setIsRunning] = useState(false)
   const [progress, setProgress] = useState<CoverRepairProgress | null>(null)
   const [summary, setSummary] = useState<CoverRepairSummary | null>(null)
@@ -87,17 +89,18 @@ export function useQueueCoverRepair(options: QueueCoverRepairOptions = {}): Queu
       onPassComplete: () => invalidateAfterCoverRefresh(queryClient),
       signal: run.signal,
       gapMs,
+      maxAttempts,
     })
       .then(setSummary)
       .catch(() => {
-        setError('Could not load the series missing covers. Covers refreshed so far are saved; press Repair again to continue.')
+        setError('Cover repair stopped unexpectedly. Any covers already refreshed are saved; press Repair again to continue.')
       })
       .finally(() => {
         controller.current = null
         setIsRunning(false)
         setProgress(null)
       })
-  }, [gapMs])
+  }, [gapMs, maxAttempts])
 
   const cancel = useCallback(() => controller.current?.abort(), [])
 

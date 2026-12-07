@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event'
 import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import QueueCoverRepairPanel from '../pages/QueuePage/QueueCoverRepairPanel'
+import QueueCoverRepairPanel, { QueueCoverRepair } from '../pages/QueuePage/QueueCoverRepairPanel'
 import { scanMissingCovers, useQueueCoverRepair } from '../pages/QueuePage/useQueueCoverRepair'
 import { comicVineApi } from '../services/api-comicvine'
 import { threadsApi } from '../services/api-threads'
@@ -45,7 +45,7 @@ function page(threads: ThreadListItem[], next: string | null = null): ThreadList
 }
 
 function Harness() {
-  return <QueueCoverRepairPanel repair={useQueueCoverRepair({ gapMs: 0 })} />
+  return <QueueCoverRepairPanel repair={useQueueCoverRepair({ gapMs: 0, maxAttempts: 1 })} />
 }
 
 describe('scanMissingCovers', () => {
@@ -98,7 +98,87 @@ describe('QueueCoverRepairPanel', () => {
     render(<Harness />)
     await userEvent.click(screen.getByTestId('queue-cover-repair-start'))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('press Repair again to continue')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was changed')
     expect(comicVineApi.refreshMetadata).not.toHaveBeenCalled()
+  })
+
+  it('reports comics past the per-series cap as not reached', async () => {
+    const capped = thread(1, 'Stormwatch', [[10, true, null]])
+    if (capped.maintenance) capped.maintenance.mapped_missing_cover_count = 4
+    vi.mocked(threadsApi.list).mockResolvedValue(page([capped]))
+    vi.mocked(comicVineApi.refreshMetadata).mockResolvedValue({
+      issue_id: 10, refreshed: true, comicvine_issue_id: '1', outcome: 'complete', retry_after_seconds: null,
+    })
+
+    render(<Harness />)
+    await userEvent.click(screen.getByTestId('queue-cover-repair-start'))
+
+    const summary = await screen.findByTestId('queue-cover-repair-summary')
+    expect(summary).toHaveTextContent('1 mapped comic still has no cover on ComicVine.')
+    expect(summary).toHaveTextContent('3 more mapped comics in very long series were not reached')
+  })
+
+  it('shows the lost-connection stop as an alert with the refreshed count', async () => {
+    vi.mocked(threadsApi.list).mockResolvedValue(
+      page([thread(1, 'Stormwatch', [[10, true, null], [11, true, null], [12, true, null], [13, true, null]])]),
+    )
+    vi.mocked(comicVineApi.refreshMetadata).mockImplementation((issueId) =>
+      issueId === 10
+        ? Promise.resolve({
+            issue_id: 10, refreshed: true, comicvine_issue_id: '1', outcome: 'complete', retry_after_seconds: null,
+          })
+        : Promise.reject(new Error('offline')),
+    )
+
+    render(<Harness />)
+    await userEvent.click(screen.getByTestId('queue-cover-repair-start'))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Lost contact with the server')
+    expect(alert).toHaveTextContent('Refreshed 1 comic.')
+  })
+
+  it('ignores a second start while a run is in progress', async () => {
+    let release: () => void = () => {}
+    vi.mocked(threadsApi.list).mockImplementation(
+      () => new Promise((resolve) => { release = () => resolve(page([])) }),
+    )
+
+    render(<Harness />)
+    const start = screen.getByTestId('queue-cover-repair-start')
+    await userEvent.click(start)
+    expect(screen.getByTestId('queue-cover-repair-cancel')).toBeInTheDocument()
+    expect(threadsApi.list).toHaveBeenCalledTimes(1)
+    release()
+    await screen.findByTestId('queue-cover-repair-summary')
+  })
+
+  it('aborts the run when the Queue unmounts', async () => {
+    vi.mocked(threadsApi.list).mockResolvedValue(page([thread(1, 'Stormwatch', [[10, true, null], [11, true, null]])]))
+    let resolveFirst: () => void = () => {}
+    vi.mocked(comicVineApi.refreshMetadata).mockImplementation(
+      (issueId) =>
+        new Promise((resolve) => {
+          resolveFirst = () => resolve({
+            issue_id: issueId, refreshed: true, comicvine_issue_id: '1', outcome: 'complete', retry_after_seconds: null,
+          })
+        }),
+    )
+
+    const { unmount } = render(<Harness />)
+    await userEvent.click(screen.getByTestId('queue-cover-repair-start'))
+    await waitFor(() => expect(comicVineApi.refreshMetadata).toHaveBeenCalledTimes(1))
+    unmount()
+    resolveFirst()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(comicVineApi.refreshMetadata).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the panel only in the missing-cover filter', () => {
+    const { rerender } = render(<QueueCoverRepair browseFilter="all" />)
+    expect(screen.queryByTestId('queue-cover-repair')).not.toBeInTheDocument()
+    rerender(<QueueCoverRepair browseFilter="missing_cover" />)
+    expect(screen.getByTestId('queue-cover-repair')).toBeInTheDocument()
   })
 })

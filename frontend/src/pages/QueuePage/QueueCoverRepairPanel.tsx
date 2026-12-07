@@ -16,8 +16,10 @@ function describeProgress(progress: CoverRepairProgress | null): string {
 }
 
 function describeSummary(summary: CoverRepairSummary): string {
-  if (summary.message) return summary.message
   const parts = [`Refreshed ${plural(summary.refreshed, 'comic')}.`]
+  if (summary.message) {
+    return summary.refreshed > 0 ? `${summary.message} ${parts[0]}` : summary.message
+  }
   if (summary.failed > 0) parts.push(`${summary.failed} failed; run it again later to retry them.`)
   if (summary.skipped > 0) parts.push(`${summary.skipped} lost their ComicVine match and need mapping again.`)
   if (summary.stillMissing != null && summary.stillMissing > 0) {
@@ -25,6 +27,9 @@ function describeSummary(summary: CoverRepairSummary): string {
   }
   if (summary.unreached != null && summary.unreached > 0) {
     parts.push(`${plural(summary.unreached, 'more mapped comic')} in very long series ${summary.unreached === 1 ? 'was' : 'were'} not reached; open those series to refresh them.`)
+  }
+  if (summary.scanIncomplete) {
+    parts.push('The series list was too long to read in full, so some comics may not have been checked; run it again afterwards.')
   }
   if (summary.status === 'cancelled') parts.unshift('Stopped.')
   return parts.join(' ')
@@ -72,7 +77,11 @@ export default function QueueCoverRepairPanel({ repair }: { repair: QueueCoverRe
         </p>
       )}
       {!isRunning && summary && (
-        <p className="text-xs text-[var(--theme-text-primary)]" role="status" data-testid="queue-cover-repair-summary">
+        <p
+          className={`text-xs ${summary.status === 'stopped' ? 'text-[var(--theme-error)]' : 'text-[var(--theme-text-primary)]'}`}
+          role={summary.status === 'stopped' ? 'alert' : 'status'}
+          data-testid="queue-cover-repair-summary"
+        >
           {describeSummary(summary)}
         </p>
       )}

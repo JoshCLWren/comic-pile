@@ -11,6 +11,8 @@ export interface CoverRepairScan {
   candidates: CoverRepairCandidate[]
   /** Server total of confirmed issues still without a cover (not capped per series). */
   mappedMissingTotal: number
+  /** False when the series walk stopped early (page cap or repeated cursor). */
+  complete: boolean
 }
 
 export type CoverRepairPhase = 'scanning' | 'refreshing' | 'waiting'
@@ -35,13 +37,15 @@ export interface CoverRepairSummary {
   refreshed: number
   failed: number
   skipped: number
-  /** Tried issues the last scan still lists without a cover (ComicVine has no art). */
+  /** Refreshed issues the last scan still lists without a cover (ComicVine has no art). */
   stillMissing: number | null
   /**
    * Confirmed issues without a cover the scan never listed: the server returns at
    * most 50 rows per series, so these sit past that cap and were not tried.
    */
   unreached: number | null
+  /** True when a scan could not walk every series page, so counts may be low. */
+  scanIncomplete: boolean
   message: string | null
 }
 
@@ -103,6 +107,9 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
   const gapMs = deps.gapMs ?? 20_000
   const maxConsecutiveThrownIssues = deps.maxConsecutiveThrownIssues ?? 3
   const tried = new Set<number>()
+  // Issues whose refresh succeeded: only these can honestly be called "no art".
+  const refreshedIds = new Set<number>()
+  let scanIncomplete = false
   const totals = { refreshed: 0, failed: 0, skipped: 0 }
   let stillMissing: number | null = null
   let unreached: number | null = null
@@ -113,6 +120,7 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
     ...totals,
     stillMissing,
     unreached,
+    scanIncomplete,
     message,
   })
 
@@ -138,7 +146,8 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
       let result: MetadataRefreshResponse | null = null
       try {
         result = await deps.refresh(candidate.issueId)
-      } catch {
+      } catch (error) {
+        console.warn('cover repair: refresh request failed', candidate.issueId, error)
         result = null
       }
       const outcome = result?.outcome ?? null
@@ -165,8 +174,20 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
   for (let pass = 1; pass <= maxPasses; pass += 1) {
     if (deps.signal.aborted) return summary('cancelled')
     emit(pass, 'scanning', 0)
-    const scan = await deps.scan()
-    stillMissing = scan.candidates.filter((candidate) => tried.has(candidate.issueId)).length
+    let scan: CoverRepairScan
+    try {
+      scan = await deps.scan()
+    } catch (error) {
+      console.warn('cover repair: missing-cover scan failed', error)
+      return summary(
+        'stopped',
+        totals.refreshed > 0
+          ? 'Could not load the series missing covers. Covers refreshed so far are saved; press Repair again to continue.'
+          : 'Could not load the series missing covers. Nothing was changed; try again.',
+      )
+    }
+    if (!scan.complete) scanIncomplete = true
+    stillMissing = scan.candidates.filter((candidate) => refreshedIds.has(candidate.issueId)).length
     unreached = Math.max(0, scan.mappedMissingTotal - scan.candidates.length)
     const fresh = scan.candidates.filter((candidate) => !tried.has(candidate.issueId))
     if (fresh.length === 0) return summary('done')
@@ -192,6 +213,7 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
       } else {
         consecutiveThrownIssues = 0
         totals[outcome] += 1
+        if (outcome === 'refreshed') refreshedIds.add(candidate.issueId)
       }
       if (gapMs > 0 && index < fresh.length - 1) await deps.sleep(gapMs, deps.signal)
     }

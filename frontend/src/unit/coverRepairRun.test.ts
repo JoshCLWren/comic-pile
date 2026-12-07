@@ -23,6 +23,7 @@ function scanOf(ids: number[], mappedMissingTotal = ids.length): CoverRepairScan
   return {
     candidates: ids.map((issueId) => ({ issueId, label: `Series #${issueId}` })),
     mappedMissingTotal,
+    complete: true,
   }
 }
 
@@ -72,7 +73,7 @@ describe('runCoverRepair', () => {
     expect(h.refresh.mock.calls.map(([id]) => id)).toEqual([1, 2, 3])
     expect(maxInFlight).toBe(1)
     expect(summary).toEqual({
-      status: 'done', refreshed: 3, failed: 0, skipped: 0, stillMissing: 0, unreached: 0, message: null,
+      status: 'done', refreshed: 3, failed: 0, skipped: 0, stillMissing: 0, unreached: 0, scanIncomplete: false, message: null,
     })
     expect(h.passes).toHaveBeenCalledTimes(1)
   })
@@ -123,6 +124,49 @@ describe('runCoverRepair', () => {
     const summary = await runCoverRepair({ ...h.deps, maxAttempts: 1, maxConsecutiveThrownIssues: 2 })
 
     expect(summary).toMatchObject({ status: 'done', refreshed: 2, failed: 2 })
+  })
+
+  it('never reports an issue that failed to refresh as having no ComicVine art', async () => {
+    const h = harness([scanOf([1, 2]), scanOf([1, 2])], async (id) =>
+      response(id, id === 1 ? 'complete' : 'persist_failed'),
+    )
+
+    const summary = await runCoverRepair({ ...h.deps, maxAttempts: 1 })
+
+    expect(summary).toMatchObject({ refreshed: 1, failed: 1, stillMissing: 1 })
+  })
+
+  it('returns accumulated counts when a later scan fails', async () => {
+    const scans = [scanOf([1, 2])]
+    const h = harness(scans, async (id) => response(id, 'complete'))
+    let calls = 0
+    const scan = () => {
+      calls += 1
+      return calls === 1 ? Promise.resolve(scanOf([1, 2])) : Promise.reject(new Error('offline'))
+    }
+
+    const summary = await runCoverRepair({ ...h.deps, scan })
+
+    expect(summary).toMatchObject({ status: 'stopped', refreshed: 2 })
+    expect(summary.message).toMatch(/refreshed so far are saved/)
+  })
+
+  it('says nothing changed when the first scan fails', async () => {
+    const h = harness([], async (id) => response(id, 'complete'))
+
+    const summary = await runCoverRepair({ ...h.deps, scan: () => Promise.reject(new Error('offline')) })
+
+    expect(summary).toMatchObject({ status: 'stopped', refreshed: 0 })
+    expect(summary.message).toMatch(/Nothing was changed/)
+    expect(h.refresh).not.toHaveBeenCalled()
+  })
+
+  it('flags a scan that could not read every series page', async () => {
+    const h = harness([{ ...scanOf([]), complete: false }], async (id) => response(id, 'complete'))
+
+    const summary = await runCoverRepair(h.deps)
+
+    expect(summary).toMatchObject({ status: 'done', scanIncomplete: true })
   })
 
   it('paces at the 180-per-hour budget by default', async () => {
