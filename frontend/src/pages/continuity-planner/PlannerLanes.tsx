@@ -39,7 +39,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
         <div>
           <h2
             id="lanes-heading"
-            className="text-sm font-black uppercase tracking-widest text-[var(--theme-text-primary)]"
+            className="text-sm font-bold text-[var(--theme-text-primary)]"
           >
             Reading lanes
           </h2>
@@ -69,7 +69,7 @@ export default function PlannerLanes({ editor, planId, threads }: PlannerLanesPr
       </div>
 
       {orderedLanes.length > 1 && (
-        <label className="mt-3 block text-xs font-bold uppercase tracking-widest text-[var(--theme-text-muted)] md:hidden">
+        <label className="mt-3 block text-sm font-semibold text-[var(--theme-text-muted)] md:hidden">
           Viewing lane
           <select
             value={editor.targetLaneId}
