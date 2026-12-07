@@ -33,16 +33,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // `POST /api/v2/queue-exclusions/restore` and
         // `POST /api/v2/threads/{thread_id}:reactivate`; the v1 paths now fall
         // through to the native JSON 404.
-        .route(
-            "/api/v1/threads/excluded/threads",
-            get(thread_lifecycle::list_excluded_threads),
-        )
-        .route(
-            "/api/v1/threads/stale",
-            get(thread_lifecycle::list_stale_threads),
-        )
-        // #5958: the v1 group-order writer is retired; v2 membership/range
-        // resources are the only live group-authority surface.
+        // #5972: the v1 excluded/stale thread read collections are retired; the
+        // canonical reads are GET /api/v2/threads?collection=excluded|stale.
         .route(
             "/api/v2/reading-order-groups:resolveMemberships",
             post(thread_lifecycle::resolve_memberships),
@@ -80,11 +72,8 @@ where
                 .delete(native_dispatch.clone())
                 .post(native_dispatch.clone()),
         )
-        .route(
-            "/api/v1/threads/excluded/threads",
-            get(native_dispatch.clone()),
-        )
-        .route("/api/v1/threads/stale", get(native_dispatch.clone()))
+        // #5972: retired v1 excluded/stale read collections return the
+        // standard router 404 (no mount).
         // #5958: the v1 group-order writer is retired; v2 membership/range
         // resources are the only live group-authority surface.
         // #5711: the v2 crossover-membership surface is the single authority.
