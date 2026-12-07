@@ -119,10 +119,10 @@ describe('startBootstrapShellLifecycle', () => {
         <p data-bootstrap-status data-state="loading">Opening your reading desk and checking your session…</p>
       </main>
       <nav class="bootstrap-shell__nav" aria-label="ComicPile navigation loading">
-        <span aria-hidden="true">🎲</span>
-        <span aria-hidden="true">📚</span>
-        <span aria-hidden="true">📜</span>
-        <span aria-hidden="true">🔀</span>
+        <span aria-hidden="true"><svg viewBox="0 0 24 24"></svg></span>
+        <span aria-hidden="true"><svg viewBox="0 0 24 24"></svg></span>
+        <span aria-hidden="true"><svg viewBox="0 0 24 24"></svg></span>
+        <span aria-hidden="true"><svg viewBox="0 0 24 24"></svg></span>
       </nav>
     `
 
