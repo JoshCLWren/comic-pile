@@ -14,7 +14,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
         .route(
             "/api/v2/continuity-plans/{plan_id}/recovery",
-            post(reading_plan_recovery::relink),
+            post(reading_plan_recovery_relink::relink),
         )
 }
 
