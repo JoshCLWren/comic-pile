@@ -41,7 +41,7 @@
 //!   per-instance memory and are not ported.
 #![forbid(unsafe_code)]
 use crate::{
-    auth::{AuthenticatedUser, VerifiedAccessClaims},
+    auth::AuthenticatedUser,
     continuity_plans::ContinuityPlanNode,
     db,
     dice_api::Pending,
@@ -51,7 +51,7 @@ use crate::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
     },
-    threads, ApiError, AppState,
+    ApiError, AppState,
 };
 use axum::{
     body::Bytes,
