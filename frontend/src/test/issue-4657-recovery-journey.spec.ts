@@ -59,7 +59,10 @@ test('#4657 journey: an arc-local number is corrected with an alias and an exact
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/thread/${thread.id}\\?issue=${fx.issueIds[0]}`))
 
-  const trigger = page.getByTestId(`issue-card-trigger-${fx.issueIds[0]}`)
+  // Scope to the specific issue row in the expanded list to avoid the
+  // canonical-reading-boundary duplicate.
+  const issueRow = page.getByRole('group', { name: new RegExp(`Issue #1 in ${RECOVERY_SERIES}`) })
+  const trigger = issueRow.getByTestId(`issue-card-trigger-${fx.issueIds[0]}`)
   await expect(trigger).toBeVisible()
   await trigger.locator('button').first().click()
   const card = trigger.getByTestId('comic-issue-card')
