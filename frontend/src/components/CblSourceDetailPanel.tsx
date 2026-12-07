@@ -246,6 +246,8 @@ export function CblSourceDetailPanel({
             : null
           const providerOnlyId = entry.comicvine_issue_id?.trim() || null
           const isSourceOnly = ownedIssueId == null && providerOnlyId != null
+          // Strip issue number from series name to avoid "Series #1 #1" display
+          const displayName = stripIssueNumberSuffix(entry.series_name, entry.issue_number)
           return (
             <li
               key={`${entry.position}-${entry.comicvine_issue_id}`}
@@ -256,7 +258,7 @@ export function CblSourceDetailPanel({
                 {entry.position}
               </span>
               <span className="font-semibold text-[var(--theme-text-primary)]">
-                {entry.series_name} #{entry.issue_number}
+                {displayName} #{entry.issue_number}
               </span>
               <span className="font-mono text-[var(--theme-text-dim)]">
                 {entry.comicvine_issue_id}
@@ -307,7 +309,7 @@ export function CblSourceDetailPanel({
       {addTarget != null && (
         <AddToComicPileDialog
           isOpen
-          seriesName={addTarget.series_name}
+          seriesName={stripIssueNumberSuffix(addTarget.series_name, addTarget.issue_number)}
           issueNumber={addTarget.issue_number}
           comicvineIssueId={addTarget.comicvine_issue_id ?? ''}
           comicvineVolumeId={addTarget.comicvine_volume_id}
