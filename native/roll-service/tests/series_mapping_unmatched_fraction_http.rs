@@ -4,284 +4,12 @@
 //! the card contract; missing artwork never rolls back an identity.
 //! Requires `RUST_ROLL_TEST_DATABASE_URL`.
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::{router, test_support, AppState};
-use serde_json::{json, Value};
-use std::sync::Arc;
-use tower::ServiceExt;
+mod support;
 
-const PREVIEW_URI: &str = "/api/v2/seriesMappings:preview";
-const COMMIT_URI: &str = "/api/v2/series-mapping-commits";
-const CARDS_URI: &str = "/api/v2/issues/cards";
-
-struct Ctx {
-    state: Arc<AppState>,
-    token: String,
-    csrf: String,
-    thread_id: i32,
-    issue_ids: Vec<i32>,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
-}
-
-fn unique_suffix() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-}
-
-/// Create an authenticated test reader directly with a minted access token.
-async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, String, i32) {
-    let username = format!("{label}-{}-{}", std::process::id(), unique_suffix());
-    let connection = state.pool.get().await.unwrap();
-    connection
-        .execute(
-            "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
-            &[&username],
-        )
-        .await
-        .unwrap();
-    let user_id: i32 = connection
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-    let key =
-        jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes()).unwrap();
-    let token = jsonwebtoken::encode(
-        &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
-        &json!({
-            "sub": username,
-            "jti": format!("jti-{}", unique_suffix()),
-            "type": "access",
-            "exp": now + 3600
-        }),
-        &key,
-    )
-    .unwrap();
-    (token, format!("csrf-{}", unique_suffix()), user_id)
-}
-
-/// Seed a thread whose issues carry reader-chosen labels (#5434 fixtures).
-async fn seed_thread(
-    state: &Arc<AppState>,
-    user_id: i32,
-    title: &str,
-    numbers: &[&str],
-) -> (i32, Vec<i32>) {
-    let connection = state.pool.get().await.unwrap();
-    let thread_id: i32 = connection
-        .query_one(
-            "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
-                                  status, manual_creator_credits, is_test, is_blocked,
-                                  queue_position_is_manual, created_at)
-             VALUES ($1, $2, 0, 1, 'active', '[]'::json, false, false, false, NOW())
-             RETURNING id",
-            &[&user_id, &title],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let mut issue_ids = Vec::with_capacity(numbers.len());
-    for (index, number) in numbers.iter().enumerate() {
-        let label = (*number).to_string();
-        let position = index as i32 + 1;
-        let issue_id: i32 = connection
-            .query_one(
-                "INSERT INTO issues (thread_id, issue_number, position, status, created_at)
-                 VALUES ($1, $2, $3, 'unread', NOW()) RETURNING id",
-                &[&thread_id, &label, &position],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        issue_ids.push(issue_id);
-    }
-    (thread_id, issue_ids)
-}
-
-async fn setup(label: &str, thread_title: &str, numbers: &[&str]) -> Ctx {
-    let state = test_support::test_state(1)
-        .await
-        .expect("disposable PostgreSQL required");
-    let guard = test_support::reset_for_test(&state).await;
-    let (token, csrf, user_id) = create_reader(&state, label).await;
-    let (thread_id, issue_ids) = seed_thread(&state, user_id, thread_title, numbers).await;
-    Ctx {
-        state,
-        token,
-        csrf,
-        thread_id,
-        issue_ids,
-        _guard: guard,
-    }
-}
-
-fn volume_fixture(external_id: &str, name: &str, issue_count: i32) -> Value {
-    json!({
-        "id": external_id,
-        "name": name,
-        "publisher": {"name": "DC Comics"},
-        "start_year": 1980,
-        "count_of_issues": issue_count,
-        "site_detail_url": format!("https://comicvine.gamespot.com/volume/{external_id}/"),
-        "image": null,
-    })
-}
-
-/// Roster entry; only `with_cover` entries carry artwork (#5434 A50).
-fn roster_entry(external_id: &str, number: &str, provider_id: i64, with_cover: bool) -> Value {
-    let mut metadata = json!({
-        "name": format!("Issue {number}"),
-        "issue_number": number,
-    });
-    if with_cover {
-        metadata["image"] = json!({
-            "medium_url": format!("https://comicvine.example/{external_id}/{number}.jpg")
-        });
-    }
-    json!({
-        "issue_id": provider_id,
-        "issue_number": number,
-        "title": format!("Issue {number}"),
-        "thread_id": null,
-        "thread_title": null,
-        "current_mapping_status": "unresolved",
-        "provider": "comicvine",
-        "external_id": format!("{external_id}-issue-{number}"),
-        "classification": "unresolved",
-        "_roster_only": true,
-        "_provider_metadata": metadata,
-    })
-}
-
-async fn post_json(
-    state: &Arc<AppState>,
-    token: &str,
-    csrf: &str,
-    uri: &str,
-    body: Value,
-) -> (StatusCode, Value) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(uri)
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-csrf-token", csrf)
-                .header(header::COOKIE, format!("csrf_token={csrf}"))
-                .body(Body::from(body.to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
-        .await
-        .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
-}
-
-async fn preview(ctx: &Ctx, external_id: &str) -> (StatusCode, Value) {
-    post_json(
-        &ctx.state,
-        &ctx.token,
-        &ctx.csrf,
-        PREVIEW_URI,
-        json!({
-            "origin_issue_id": ctx.issue_ids[0],
-            "provider": "comicvine",
-            "provider_series_external_id": external_id,
-            "scope_mode": "queue_thread_bootstrap",
-        }),
-    )
-    .await
-}
-
-async fn commit(
-    ctx: &Ctx,
-    preview_token: &str,
-    key: &str,
-    approved: Vec<String>,
-) -> (StatusCode, Value) {
-    post_json(
-        &ctx.state,
-        &ctx.token,
-        &ctx.csrf,
-        COMMIT_URI,
-        json!({
-            "preview_token": preview_token,
-            "idempotency_key": key,
-            "approved_row_ids": approved,
-        }),
-    )
-    .await
-}
-
-async fn cards(ctx: &Ctx, issue_ids: Vec<i32>) -> (StatusCode, Value) {
-    post_json(
-        &ctx.state,
-        &ctx.token,
-        &ctx.csrf,
-        CARDS_URI,
-        json!({ "issue_ids": issue_ids }),
-    )
-    .await
-}
-
-fn default_selected_row_ids(body: &Value) -> Vec<String> {
-    body["rows"]
-        .as_array()
-        .expect("preview rows")
-        .iter()
-        .filter(|row| row["default_selected"] == json!(true))
-        .map(|row| row["row_id"].as_str().expect("row id").to_owned())
-        .collect()
-}
-
-fn confirmed_ids(body: &Value) -> Vec<i32> {
-    let mut ids: Vec<i32> = body["confirmed_issue_ids"]
-        .as_array()
-        .expect("confirmed ids")
-        .iter()
-        .map(|value| value.as_i64().expect("issue id") as i32)
-        .collect();
-    ids.sort_unstable();
-    ids
-}
-
-fn safe_row_for(body: &Value, issue_id: i32) -> String {
-    body["rows"]
-        .as_array()
-        .expect("preview rows")
-        .iter()
-        .find(|row| row["issue_id"] == json!(issue_id) && row["default_selected"] == json!(true))
-        .unwrap_or_else(|| panic!("safe row for issue {issue_id}: {body}"))
-        .get("row_id")
-        .and_then(Value::as_str)
-        .expect("row id")
-        .to_owned()
-}
-
-fn card_item(body: &Value, issue_id: i32) -> &Value {
-    body["items"]
-        .as_array()
-        .expect("card items")
-        .iter()
-        .find(|item| item["issue_id"] == json!(issue_id))
-        .unwrap_or_else(|| panic!("card for issue {issue_id}: {body}"))
-}
+use axum::http::StatusCode;
+use comicpile_roll_service::test_support;
+use serde_json::json;
+use support::*;
 
 /// #5434 A25-A31/A29/A50: the roster has no #1/2; siblings commit while
 /// the fraction stays unmapped; ids and covers read back through the live
@@ -304,15 +32,15 @@ async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
     assert_eq!(body["scope"]["status"], "available", "{body}");
     assert_eq!(body["counts"]["safe_exact_match"], json!(2), "{body}");
     assert_eq!(body["counts"]["unresolved"], json!(1), "{body}");
-    let half_row = body["rows"]
-        .as_array()
-        .expect("preview rows")
-        .iter()
-        .find(|row| row["issue_id"] == json!(ctx.issue_ids[1]))
-        .expect("fractional row");
+    let half_row = owned_row(&body, ctx.issue_ids[1]);
     assert_eq!(half_row["classification"], "unresolved", "{half_row}");
     assert_eq!(half_row["default_selected"], json!(false), "{half_row}");
     assert_eq!(half_row["proposed_mapping"], json!(false), "{half_row}");
+    assert_eq!(
+        unmatched_owned_row_ids(&body),
+        vec![ctx.issue_ids[1]],
+        "the unmatched fraction is the only owned row left out: {body}"
+    );
 
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
     let approved = default_selected_row_ids(&body);
@@ -410,11 +138,11 @@ async fn unmatched_fraction_commits_siblings_and_reads_back_on_cards() {
     test_support::clear_test_volume_roster(volume);
 }
 
-/// #5434 A26-A27: normative 99-regular-issue-plus-#1/2 cardinality.
-/// Seed a thread with regular issues #1-#99 plus #1/2 against a roster with
-/// 99 unique matching provider ids and no half issue, then assert
-/// safe_exact_match == 99, unmatched_owned_rows == [half_issue_id], can_commit,
-/// and 99 persisted mappings with covers.
+/// #5434 A26-A29: normative 99-regular-issue-plus-#1/2 cardinality.
+/// A thread with #1-#99 plus #1/2 against a roster with 99 unique matching
+/// provider ids and no half issue previews 99 safe rows, leaves only the
+/// half issue unmatched, commits every safe row, and persists 99 identities
+/// with covers while the half issue claims none.
 #[tokio::test]
 async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     // Build issue numbers: #1 through #99, plus #1/2 at position 100.
@@ -442,12 +170,12 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
 
     // The half issue is the only unmatched owned row.
     let half_issue_id = ctx.issue_ids[99]; // #1/2 is at index 99 (0-based)
-    let half_row = body["rows"]
-        .as_array()
-        .expect("preview rows")
-        .iter()
-        .find(|row| row["issue_id"] == json!(half_issue_id))
-        .expect("fractional row");
+    assert_eq!(
+        unmatched_owned_row_ids(&body),
+        vec![half_issue_id],
+        "only the fraction is left out of a 99-issue identity: {body}"
+    );
+    let half_row = owned_row(&body, half_issue_id);
     assert_eq!(half_row["classification"], "unresolved", "{half_row}");
     assert_eq!(half_row["default_selected"], json!(false), "{half_row}");
     assert_eq!(half_row["proposed_mapping"], json!(false), "{half_row}");
@@ -456,10 +184,6 @@ async fn normative_ninety_nine_plus_half_commits_all_regular_issues() {
     let preview_token = body["preview_token"].as_str().expect("token").to_string();
     let approved = default_selected_row_ids(&body);
     assert_eq!(approved.len(), 99, "{body}");
-    assert_eq!(
-        body["scope"]["status"], "available",
-        "scope must be available for commit"
-    );
 
     let (status, committed) =
         commit(&ctx, &preview_token, "a26-a27-normative", approved.clone()).await;
