@@ -78,7 +78,7 @@ function OptionalCardShell({
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--theme-text-dim)]">
+          <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
             {label}
           </h3>
           <p className="mt-0.5 min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
@@ -213,7 +213,7 @@ function ReadingContextContent({
 
   if (!readerContext) {
     return (
-      <p className="min-w-0 break-words text-[11px] italic leading-relaxed text-[var(--theme-text-muted)]">
+      <p className="min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         No additional reading context is recorded for this issue.
       </p>
     )
@@ -221,7 +221,7 @@ function ReadingContextContent({
 
   if (!hasSeriesContent && !hasLocalIssues && readingOrders.length === 0 && !hasCrossovers) {
     return (
-      <p className="min-w-0 break-words text-[11px] italic leading-relaxed text-[var(--theme-text-muted)]">
+      <p className="min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
         No additional reading context is recorded for this issue.
       </p>
     )
