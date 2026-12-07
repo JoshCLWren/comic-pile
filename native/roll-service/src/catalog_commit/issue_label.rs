@@ -41,7 +41,7 @@ pub fn is_unidentifiable(value: &str) -> bool {
 /// not special; word labels like `annual`/`hc` are special; labels with a
 /// non-numeric trailing decimal suffix like `1.MU` are special. Plain
 /// integers and identifiable non-integer labels (fractions, point-one,
-/// annual with a number) receive canonical keys but stay `excluded_special` under the retained Python-compatible policy.
+/// annual with a number) receive canonical keys but must still be treated as `excluded_special` per legacy policy.
 pub fn is_special_issue(issue_number: &str) -> bool {
     let stripped = issue_number.trim().to_lowercase();
     if stripped.is_empty() {
