@@ -205,34 +205,6 @@
     {
       "bucket": "v1_operations",
       "method": "GET",
-      "path": "/api/v1/threads/excluded/threads",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/excluded/threads$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/threads/stale",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/stale$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 4832
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/threads/[0-9]+$",
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
       "path": "/api/v1/threads/{thread_id}/dependency-order-check",
       "dest": "/api/native_api.rs",
       "src": "^/api/v1/threads/[^/]+/dependency\\-order\\-check$",

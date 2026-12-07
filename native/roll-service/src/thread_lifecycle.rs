@@ -340,17 +340,15 @@ async fn canonical_eligibility_inputs(
     option_inputs::load_option_inputs_contained(state, user).await
 }
 
-/// Default stale horizon shared by the retained v1 read and the v2
-/// `collection=stale` filtered read.
+/// Default stale horizon for the v2 `collection=stale` filtered read.
 pub(crate) const DEFAULT_STALE_DAYS: i64 = 30;
 /// Upper bound for a stale horizon before it narrows to the `int4` SQL bind.
 pub(crate) const MAX_STALE_DAYS: i64 = 3650;
 
-/// Validate and narrow a stale horizon for both stale read surfaces.
+/// Validate and narrow a stale horizon for the v2 stale collection.
 ///
 /// Bounding before the `int4` conversion keeps a hostile `days` value from
-/// wrapping into a zero or negative interval. The v1 read and the v2
-/// `collection=stale` collection must agree on this contract.
+/// wrapping into a zero or negative interval.
 pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
     if !(1..=MAX_STALE_DAYS).contains(&days) {
         return Err(ApiError::Unprocessable(format!(
@@ -360,20 +358,6 @@ pub(crate) fn validate_stale_days(days: i64) -> Result<i32, ApiError> {
     i32::try_from(days).map_err(|_| {
         ApiError::Unprocessable(format!("days must be between 1 and {MAX_STALE_DAYS}"))
     })
-}
-
-/// Threads the canonical evaluator does not hold behind an authentic blocker.
-///
-/// Staleness is not an automatic offer: threads without a next unread issue are
-/// still stale candidates. Only the graph's real blockers (prerequisites,
-/// holds, strict order, exclusions, cycles) remove them, replacing the stored
-/// `is_blocked` flag.
-fn canonical_available_ids(validated: &ValidatedReadingInputs) -> Result<HashSet<i32>, ApiError> {
-    Ok(crate::reading_eligibility::evaluate(validated)?
-        .into_iter()
-        .filter(|(_, state)| state.blockers.is_empty())
-        .map(|(id, _)| id)
-        .collect())
 }
 
 /// Load `ThreadResponse` projections for owned threads, in `ids` order.
@@ -2338,47 +2322,6 @@ pub fn patch_thread_documentation() {}
 )]
 #[allow(dead_code)]
 pub fn delete_thread_v2_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/stale",
-    tag = "threads",
-    description = "List active threads not read in `days` days.",
-    params(
-        ("days" = Option<i32>, Query, description = "Staleness threshold in days (default 30)"),
-        ("page_size" = Option<i32>, Query, description = "Maximum results (1-200, default 200)")
-    ),
-    responses(
-        (status = 200, description = "Stale threads, oldest activity first", body = [ThreadResponse]),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_stale_threads_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/excluded/threads",
-    tag = "threads",
-    description = "List the reader's excluded threads with cursor pagination.",
-    params(
-        ("search" = Option<String>, Query, description = "Case-insensitive title filter"),
-        ("sort" = Option<String>, Query, description = "position, title or created (default created)"),
-        ("page_size" = Option<i32>, Query, description = "Page size (1-200, default 50)"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "Excluded thread page", body = threads::ThreadListResponse),
-        (status = 400, description = "Unsupported sort or stale page token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_excluded_threads_documentation() {}
 
 #[utoipa::path(
     post,
