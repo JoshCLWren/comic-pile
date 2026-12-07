@@ -2,6 +2,7 @@ import type { FormEvent } from 'react'
 import axios from 'axios'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { CheckCircleIcon } from '@heroicons/react/24/outline'
 import { authApi } from '../services/api-auth'
 import { isNonEmptyString } from '../utils/runtimeChecks'
 import PublicAuthShell, { PublicFormError, PublicPrimaryButton } from '../components/public/PublicAuthShell'
@@ -72,7 +73,7 @@ export default function ForgotPasswordPage() {
       footer={
         <p>
           Back to{' '}
-          <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
+          <Link to="/login" className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
             Sign In
           </Link>
         </p>
@@ -108,9 +109,7 @@ export default function ForgotPasswordPage() {
         <div className="space-y-5 text-center">
           <div className="space-y-3">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--theme-success)]/15">
-              <svg className="h-7 w-7 text-[var(--theme-success)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+              <CheckCircleIcon className="h-7 w-7 text-[var(--theme-success)]" aria-hidden="true" />
             </div>
             <h2 className="text-xl font-bold text-[var(--theme-text-primary)]">Check your email</h2>
             <p className="text-sm text-[var(--theme-text-muted)]">
@@ -130,7 +129,7 @@ export default function ForgotPasswordPage() {
             </Link>
             <p className="text-xs text-[var(--theme-text-muted)]">
               Remember your password?{' '}
-              <Link to="/login" className="text-[var(--theme-primary-action)] hover:opacity-80 font-bold transition-opacity">
+              <Link to="/login" className="rounded font-bold text-[var(--theme-primary-action)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]">
                 Sign in
               </Link>
             </p>
