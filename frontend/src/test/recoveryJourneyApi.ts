@@ -133,31 +133,7 @@ export function recoveryResponse(
   }
   if (path.endsWith('/v2/reading-graph/repairs') && method === 'POST') {
     const confirm = body?.confirm === true
-    const response: RecoveryJourneyResponse<RecoveryJourneyResponseBody> =
-      confirm == null || confirm === false
-        ? {
-            status: 200,
-            body: {
-              applied: false,
-              graph: state.graph,
-              removed: 'Preview: the stored ordering rule would be removed. Nothing is saved yet.',
-              status_after: 'ok',
-              status_before: state.graph.status ?? 'cycle',
-            },
-          }
-        : (() => {
-            state.repairApplies += 1
-            state.graph = repairedGraph()
-            const applied = {
-              applied: true,
-              graph: state.graph,
-              removed: 'Removed the stored ordering rule that formed the cycle.',
-              status_after: 'ok',
-              status_before: 'cycle',
-            }
-            return { status: 200, body: applied }
-          })()
-    if (confirm !== true) {
+    if (!confirm) {
       state.repairPreviews += 1
       const previewResponse: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
         status: 200,
@@ -171,6 +147,8 @@ export function recoveryResponse(
       }
       return previewResponse
     }
+    state.repairApplies += 1
+    state.graph = repairedGraph()
     const appliedResponse: RecoveryJourneyResponse<RecoveryJourneyResponseBody> = {
       status: 200,
       body: {
