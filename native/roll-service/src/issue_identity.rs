@@ -2343,8 +2343,8 @@ fn series_titles_match(left: &str, right: &str) -> bool {
     let (left_base, left_year) = split_trailing_year(left);
     let (right_base, right_year) = split_trailing_year(right);
     // Strip issue number from the parts that might still have it
-    let (left_base_after_issue, left_issue) = strip_trailing_issue_number(left_base);
-    let (right_base_after_issue, right_issue) = strip_trailing_issue_number(right_base);
+    let (left_base_after_issue, _left_issue) = strip_trailing_issue_number(left_base);
+    let (right_base_after_issue, _right_issue) = strip_trailing_issue_number(right_base);
     if left_base_after_issue != right_base_after_issue {
         return false;
     }
