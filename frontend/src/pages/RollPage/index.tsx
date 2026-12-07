@@ -549,7 +549,6 @@ export default function RollPage() {
     <div className="flex min-h-0 flex-1 flex-col md:h-[calc(100dvh-3rem)] md:overflow-y-auto">
       <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
       <RollHeader
-        bootstrap={bootstrap}
         currentDie={selectedDie}
         dieSize={dieSize}
         snoozedThreads={snoozedThreads}

@@ -354,7 +354,7 @@ behaviors:
 
   - id: RMODE-001
     area: feature
-    behavior: "Reading-mode switching, quiz flow, and bootstrap restore behave per contract"
+    behavior: "Reading-mode quiz gating and Rust v2 persistence behave per contract; the retired Roll header mode chip stays absent"
     priority: P1
     status: covered
     specs: ["reading-mode-acceptance.spec.ts", "reading-mode-quiz.spec.ts"]
