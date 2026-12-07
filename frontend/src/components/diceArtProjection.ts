@@ -388,27 +388,24 @@ export function planeMatrix(
   const v = Math.min(Math.max(crop.v, 0), Math.max(0, boxHeight - crop.height))
   const width = Math.min(Math.max(crop.width, 0), boxWidth)
   const height = Math.min(Math.max(crop.height, 0), boxHeight)
-  // Source box [u, u+width] x [v, v+height] maps onto the plane:
-  // plane = center + axisU * (2r) * (2*sx/boxWidth - 1) + axisV * (2r) * (2*sy/boxHeight - 1)
-  // with sx = u + width * s and sy = v + height * t for source fractions s, t.
-  const t: number[] = new Array<number>(16).fill(0)
-  t[0] = 1
-  t[5] = 1
-  t[10] = 1
-  t[15] = 1
-  t[12] = center[0] + axisU[0] * (2 * radius) * (2 * u / boxWidth - 1) + axisV[0] * (2 * radius) * (2 * v / boxHeight - 1)
-  t[13] = center[1] + axisU[1] * (2 * radius) * (2 * u / boxWidth - 1) + axisV[1] * (2 * radius) * (2 * v / boxHeight - 1)
-  t[14] = center[2] + axisU[2] * (2 * radius) * (2 * u / boxWidth - 1) + axisV[2] * (2 * radius) * (2 * v / boxHeight - 1)
-  const s: number[] = new Array<number>(16).fill(0)
-  const sU = 2 * radius * (2 * width / boxWidth)
-  const sV = 2 * radius * (2 * height / boxHeight)
-  s[0] = axisU[0] * sU
-  s[4] = axisU[1] * sU
-  s[8] = axisU[2] * sU
-  s[1] = axisV[0] * sV
-  s[5] = axisV[1] * sV
-  s[9] = axisV[2] * sV
-  s[15] = 1
-  const m = matMul(matMul(clipMatrix, t), s)
+  // Source fractions s = eSx / width (left -> right) and t = eSy / height (top -> bottom)
+  // map onto the plane as center + axisU * (2r) * (2s - 1) + axisV * (2r) * (1 - 2t).
+  const tMat: number[] = new Array<number>(16).fill(0)
+  tMat[0] = 1
+  tMat[5] = 1
+  tMat[10] = 1
+  tMat[15] = 1
+  tMat[12] = center[0] - 2 * radius * axisU[0] + 2 * radius * axisV[0]
+  tMat[13] = center[1] - 2 * radius * axisU[1] + 2 * radius * axisV[1]
+  tMat[14] = center[2] - 2 * radius * axisU[2] + 2 * radius * axisV[2]
+  const sMat: number[] = new Array<number>(16).fill(0)
+  sMat[0] = axisU[0] * 4 * radius
+  sMat[4] = axisU[1] * 4 * radius
+  sMat[8] = axisU[2] * 4 * radius
+  sMat[1] = -axisV[0] * 4 * radius
+  sMat[5] = -axisV[1] * 4 * radius
+  sMat[9] = -axisV[2] * 4 * radius
+  sMat[15] = 1
+  const m = matMul(matMul(clipMatrix, tMat), sMat)
   return matrixTo3dString(m)
 }
