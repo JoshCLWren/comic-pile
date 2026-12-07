@@ -279,7 +279,7 @@ pub async fn relink(
         // authoritative sources instead of refusing to resolve an ambiguous
         // Plan. The chosen Reading List was already ownership-checked and locked
         // above, and the confirmation guard ran before any write.
-        tx.run_execute(
+        tx.execute(
             "DELETE FROM reading_plan_sources
               WHERE plan_id=$1 AND custom_cbl_list_id IS NOT NULL AND custom_cbl_list_id <> $2",
             &[&plan_id, &request.list_id],
@@ -303,7 +303,7 @@ pub async fn relink(
     };
     if !chosen_recorded {
         if existing.is_some() {
-            tx.run_execute(
+            tx.execute(
                 "UPDATE reading_plan_sources SET custom_cbl_list_id=$1
              WHERE plan_id=$2 AND raw_source_path=$3",
                 &[&request.list_id, &plan_id, &source_path],
