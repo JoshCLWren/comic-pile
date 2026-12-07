@@ -42,7 +42,7 @@ describe('PostRateCopyPrompt', () => {
     expect(screen.getByTestId('post-rate-copy-prompt')).toHaveTextContent(
       'You just rated B.P.R.D.: War on Frogs 4 a 4/5.',
     )
-    expect(screen.getByText('Copies “B.P.R.D.: War on Frogs 4”')).toBeInTheDocument()
+    expect(screen.getByText('Copies "B.P.R.D.: War on Frogs 4"')).toBeInTheDocument()
   })
 
   it('shows the retained card cover at compact size without changing its URL', () => {
