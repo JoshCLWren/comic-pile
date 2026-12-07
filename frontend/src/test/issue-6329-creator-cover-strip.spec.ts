@@ -302,7 +302,7 @@ function assertUndistortedStrip(page: Page, g: StripGeometry): void {
 test.describe('Issue #6329: creator summary covers keep their artwork proportions', () => {
   test('the reported desktop viewport renders the three summary covers undistorted', async ({
     authenticatedPage: page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await installCreatorRoutes(page, { long: true })
     await openCreatorPage(page)
@@ -314,6 +314,13 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
     const g = await readStripGeometry(page)
     expect(g.notice, 'partial-metadata notices render beside the strip').toBe(true)
     assertUndistortedStrip(page, g)
+    // Rendered evidence for the reported desktop width: three undistorted
+    // 2:3 frames beside the summary text, with mixed-ratio art contained.
+    await page.screenshot({ path: testInfo.outputPath('iss6329-desktop-1760x816.png') })
+    await testInfo.attach('iss6329-desktop-1760x816.png', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
   })
 
   test('long summary text and metadata notices never change cover geometry', async ({
@@ -348,7 +355,7 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
 
   test('tablet and narrow phone widths keep the strip contained', async ({
     authenticatedPage: page,
-  }) => {
+  }, testInfo) => {
     await installCreatorRoutes(page, { long: true })
     for (const viewport of [TABLET_VIEWPORT, PHONE_VIEWPORT]) {
       await page.setViewportSize(viewport)
@@ -365,6 +372,11 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
       const g = await readStripGeometry(page)
       expect(g.clientWidth, 'the viewport actually applied').toBe(viewport.width)
       assertUndistortedStrip(page, g)
+      await page.screenshot({ path: testInfo.outputPath(`iss6329-${viewport.width}.png`) })
+      await testInfo.attach(`iss6329-${viewport.width}.png`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      })
     }
   })
 
