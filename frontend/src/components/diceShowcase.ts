@@ -6,7 +6,7 @@ import { getSettledFaceRotation } from './diceMotion'
 
 /**
  * Brisk idle showcase budget (#6046 owner regression): a readable hold of
- * 300–500 ms followed by a 350–500 ms fluid transition, retuned from the
+ * ~300–500 ms followed by a ~350–500 ms fluid transition, retuned from the
  * reported sluggish 950 ms hold / 850 ms transition stop-and-start slideshow.
  */
 export const SHOWCASE_DWELL_MS = 400
@@ -43,11 +43,6 @@ export function getShowcaseOrder(
   return order
 }
 
-function angleBetween(a: number, b: number, t: number): number {
-  const delta = Math.atan2(Math.sin(b - a), Math.cos(b - a))
-  return a + delta * t
-}
-
 /** Smoothly visit upright face targets, including both ends of the d2. */
 export function getShowcaseFrame(
   elapsed: number,
@@ -69,7 +64,7 @@ export function getShowcaseFrame(
   // d2 binary flip and every solid's settled face are preserved.
   const fromQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(from.x, from.y, from.z))
   const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.x, to.y, to.z))
-  const slerpQuaternion = new THREE.Quaternion().slerp(fromQuaternion, toQuaternion, t)
+  const slerpQuaternion = fromQuaternion.slerp(toQuaternion, t)
   const settledRotation = new THREE.Euler().setFromQuaternion(slerpQuaternion)
   return {
     face: progress < 0.5 ? face : next,
