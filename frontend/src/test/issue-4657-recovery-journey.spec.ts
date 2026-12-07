@@ -560,3 +560,274 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
     page.getByTestId('bulk-read-operations'),
   )
 })
+
+test('#4657 an ordering cycle is caught before commit and repaired only on explicit confirmation', async ({ authenticatedPage: page }) => {
+  const suffix = `${Date.now()}`
+  const seriesTitle = `${SYNTHETIC_SERIES} ${suffix}`
+  const companionTitle = `Synthetic Companion ${suffix}`
+  const thread = await createThread(page, {
+    title: seriesTitle,
+    issues_remaining: 1,
+    issue_range: '3',
+  })
+  const issueId = await getFirstIssueId(page, thread.id)
+  const state = createRecoveryJourneyState()
+  state.boundaries[thread.id] = blockedRecoveryBoundary({
+    threadId: thread.id,
+    issueId,
+    issueNumber: '3',
+    seriesTitle,
+    reason: 'Dependency cycle detected in the stored ordering rules',
+    summary: `Waiting on ${seriesTitle} #3: a stored ordering rule forms a cycle`,
+  })
+  state.cards[issueId] = syntheticIssueCard({
+    issueId,
+    threadId: thread.id,
+    threadTitle: seriesTitle,
+    issueNumber: '3',
+  })
+  state.graph = {
+    status: 'cycle',
+    cycles: [
+      {
+        message: `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+        edges: [
+          {
+            kind: 'strict_order',
+            origin: 'reading_list',
+            list_id: 5151,
+            list_name: SYNTHETIC_LIST_NAME,
+            prerequisite_id: null,
+            source: {
+              issue_id: issueId,
+              issue_number: '3',
+              series_title: seriesTitle,
+              thread_id: thread.id,
+            },
+            target: {
+              issue_id: 9201,
+              issue_number: '1',
+              series_title: companionTitle,
+              thread_id: 9200,
+            },
+          },
+        ],
+      },
+    ],
+    cyclic_issue_ids: [issueId, 9201],
+    repairs: [
+      {
+        action: 'remove_list_constraint',
+        label: `Remove the ${SYNTHETIC_LIST_NAME} order rule`,
+        detail: 'Only the stored ordering rule is removed; reads, ratings and history stay.',
+        list_id: 5151,
+        issue_id: null,
+        prerequisite_id: null,
+      },
+    ],
+    affected_lists: [],
+    affected_threads: [],
+    unresolved_reference_count: 0,
+  }
+  await installRecoveryJourneyApi(page, state)
+
+  // Originating surface: the Queue names the cycle and offers the in-app repair.
+  await page.goto('/queue')
+  await waitForQueueReady(page)
+  const problem = page.getByTestId('reading-graph-problem')
+  await expect(problem).toBeVisible()
+  await expect(problem).toContainText('Reading order needs repair')
+  await expect(problem).toContainText('Ordering cycle')
+  await expect(problem).toContainText(
+    `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+  )
+  const repair = problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) })
+  await expect(repair).toBeVisible()
+
+  // The cycle is caught before commit: cancelling the preview writes nothing.
+  await repair.focus()
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
+    'reading-graph-problem',
+  )
+  await page.keyboard.press('Enter')
+  await expect(problem).toContainText('Nothing is saved yet.')
+  await expect(problem).toContainText('This will restore eligibility for the affected series.')
+  await problem.getByRole('button', { name: 'Cancel' }).click()
+  expect(state.repairApplies).toBe(0)
+  expect(state.repairPreviews).toBe(1)
+  await expect(problem).toContainText('Reading order needs repair')
+
+  // Only the explicit confirmation applies the repair and restores eligibility.
+  await problem.getByRole('button', { name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`) }).click()
+  await problem.getByRole('button', { name: 'Apply repair' }).click()
+  expect(state.repairApplies).toBe(1)
+  state.boundaries[thread.id] = availableBoundary(thread.id)
+  await expect(problem).toBeHidden()
+
+  // Back on the originating surface: no blocked row, and Roll agrees.
+  await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
+  await installSyntheticRollPool(page, [
+    { threadId: thread.id, threadTitle: seriesTitle, issueId, issueNumber: '3' },
+  ])
+  await assertRollOffersFace(page, seriesTitle)
+
+  // Phone width keeps the repair target and its explanatory copy reachable.
+  await page.setViewportSize(PHONE)
+  state.graph = {
+    status: 'cycle',
+    cycles: [
+      {
+        message: `${seriesTitle} #3 waits for ${companionTitle} #1, which waits back.`,
+        edges: [
+          {
+            kind: 'strict_order',
+            origin: 'reading_list',
+            list_id: 5151,
+            list_name: SYNTHETIC_LIST_NAME,
+            prerequisite_id: null,
+            source: {
+              issue_id: issueId,
+              issue_number: '3',
+              series_title: seriesTitle,
+              thread_id: thread.id,
+            },
+            target: {
+              issue_id: 9201,
+              issue_number: '1',
+              series_title: companionTitle,
+              thread_id: 9200,
+            },
+          },
+        ],
+      },
+    ],
+    cyclic_issue_ids: [issueId, 9201],
+    repairs: [
+      {
+        action: 'remove_list_constraint',
+        label: `Remove the ${SYNTHETIC_LIST_NAME} order rule`,
+        detail: 'Only the stored ordering rule is removed; reads, ratings and history stay.',
+        list_id: 5151,
+        issue_id: null,
+        prerequisite_id: null,
+      },
+    ],
+    affected_lists: [],
+    affected_threads: [],
+    unresolved_reference_count: 0,
+  }
+  await page.goto('/queue')
+  await waitForQueueReady(page)
+  await expectPhoneTouchTarget(
+    page.getByTestId('reading-graph-problem').getByRole('button', {
+      name: new RegExp(`Remove the ${SYNTHETIC_LIST_NAME} order rule`),
+    }),
+    page.getByTestId('reading-graph-problem'),
+  )
+})
+
+test('#4657 an authored-order numbering conflict is resolved only by a reviewed choice', async ({ authenticatedPage: page }) => {
+  const suffix = `${Date.now()}`
+  const listName = `${SYNTHETIC_LIST_NAME} ${suffix}`
+  const thread = await createThread(page, {
+    title: `${SYNTHETIC_SERIES} ${suffix}`,
+    issues_remaining: 3,
+    issue_range: '105-109',
+  })
+  const headers = await authHeaders(page)
+  const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
+  const issues = (await issuesResponse.json()).issues as Array<{ id: number; issue_number: string }>
+  const later = issues.find((issue) => issue.issue_number === '109')
+  const earlier = issues.find((issue) => issue.issue_number === '105')
+  if (!later || !earlier) throw new Error('Synthetic 105-109 fixture issues were not created')
+  const created = await page.request.post('/api/v2/reading-lists', {
+    headers,
+    data: {
+      name: listName,
+      description: 'Synthetic #6160 fixture',
+      mode: 'strict',
+      // Authored order places the higher number first, which is the conflict.
+      issue_ids: [later.id, earlier.id],
+      entry_intents: {
+        [later.id]: { gate: 'none', skipped: false },
+        [earlier.id]: { gate: 'none', skipped: false },
+      },
+      checkpoint_issue_ids: [],
+    },
+  })
+  expect(created.ok(), await created.text()).toBeTruthy()
+  // SAFETY: the create endpoint just returned 200 with the canonical reading-list envelope; only its validated id is read here.
+  const list = (await created.json()) as { id: number }
+  const readList = async () => {
+    const response = await page.request.get(`/api/v2/reading-lists/${list.id}`, { headers })
+    expect(response.ok()).toBeTruthy()
+    // SAFETY: only the entries' authored positions are read from the saved list.
+    return (await response.json()).entries as Array<{ issue_id: number; position: number }>
+  }
+  const authoredOrder = async () => (await readList()).map((entry) => entry.issue_id)
+  expect(await authoredOrder()).toEqual([later.id, earlier.id])
+
+  // Originating surface: the reader explains the conflict and keeps the
+  // authored order authoritative.
+  await page.goto(`/reading-lists/${list.id}`)
+  await page.getByRole('button', { name: 'Read this list' }).click()
+  const conflict = page.getByTestId('authored-order-conflict')
+  await expect(conflict).toBeVisible()
+  await expect(conflict).toContainText('This list places #109 before #105.')
+  await expect(conflict).toContainText(/authored order stays authoritative/i)
+  const rows = page.getByTestId('reading-list-reader-entry')
+  await expect(rows.nth(0)).toContainText('#109')
+  await expect(rows.nth(1)).toContainText('#105')
+
+  // Keyboard-only navigation into the editor the explanation points at.
+  await activateRecoveryLinkByKeyboard(
+    page,
+    'recovery-review-reading-order',
+    new RegExp(`/reading-lists/${list.id}$`),
+  )
+  const correction = page.getByTestId('reading-list-order-correction')
+  await expect(correction).toBeVisible()
+  await expect(correction).toContainText('Nothing changes until you review and confirm a correction.')
+
+  // Keeping the authored order changes nothing at all.
+  await correction.getByTestId('keep-authored-order').click()
+  await expect(correction).toContainText('Keeping the authored order. Nothing was changed.')
+  expect(await authoredOrder()).toEqual([later.id, earlier.id])
+
+  // The reviewed correction is previewed before it is saved.
+  await correction.getByTestId('apply-reviewed-correction').click()
+  await expect(correction.getByTestId('custom-cbl-change-preview')).toBeVisible()
+  await correction.getByTestId('confirm-order-correction').click()
+  await expect(page.getByText('Reading order corrected and saved.')).toBeVisible()
+  expect(await authoredOrder()).toEqual([earlier.id, later.id])
+
+  // Back on the originating surface the reader sees the corrected order, and
+  // Roll eligibility follows the corrected first unread issue.
+  await page.goto(`/reading-lists/${list.id}`)
+  await page.getByRole('button', { name: 'Read this list' }).click()
+  await expect(page.getByTestId('authored-order-conflict')).toBeHidden()
+  const settledRows = page.getByTestId('reading-list-reader-entry')
+  await expect(settledRows.nth(0)).toContainText('#105')
+  await expect(settledRows.nth(1)).toContainText('#109')
+  await installSyntheticRollPool(page, [
+    {
+      threadId: thread.id,
+      threadTitle: `${SYNTHETIC_SERIES} ${suffix}`,
+      issueId: earlier.id,
+      issueNumber: '105',
+    },
+  ])
+  await assertRollOffersFace(page, `${SYNTHETIC_SERIES} ${suffix}`)
+
+  // Phone width keeps both reviewed choices 44px targets beside the conflict copy.
+  await page.setViewportSize(PHONE)
+  await page.goto(`/reading-lists/${list.id}`)
+  await expectPhoneTouchTarget(
+    page.getByTestId('apply-reviewed-correction'),
+    page.getByTestId('reading-list-order-correction'),
+  )
+  await expectPhoneTouchTarget(
+    page.getByTestId('keep-authored-order'),
+    page.getByTestId('reading-list-order-correction'),
+  )
+})
