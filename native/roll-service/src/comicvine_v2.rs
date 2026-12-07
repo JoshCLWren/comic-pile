@@ -49,6 +49,8 @@ use std::{
 };
 use tokio_postgres::Transaction;
 
+mod issue_import;
+
 /// Server deadline for the roster-backed reads (series issues and volume
 /// resolve). A roster costs one first page plus `ceil((pages - 1) / 4)` waves
 /// of concurrent pages, each bounded by the 5 s provider timeout, so the
@@ -1765,7 +1767,7 @@ pub async fn import_issue(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let volume_identity = volume_raw.and_then(normalize_volume_identity);
+    let volume_identity = volume_raw.and_then(issue_import::normalize_volume_identity);
     if volume_raw.is_some() && volume_identity.is_none() {
         return Err(unprocessable("Invalid comicvine_volume_id"));
     }
@@ -1871,7 +1873,7 @@ pub async fn import_issue(
         &state,
         user.id(),
         issue_id,
-        Some(&expected),
+        Some(&imported.expected),
         started,
         false,
     )
