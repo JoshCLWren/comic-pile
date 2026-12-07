@@ -994,7 +994,7 @@ mod tests {
     }
 
     fn half_provider_payloads_with_two_halves() -> (Value, Value) {
-        let (volume, mut issues) = half_provider_payloads();
+        let (volume, issues) = half_provider_payloads();
         let issues = issues
             .get("results")
             .and_then(Value::as_array)
@@ -1077,7 +1077,7 @@ mod tests {
             State(state),
             crate::auth::AuthenticatedUser::for_test(9002),
             axum::Json(catalog_commit::CommitRequest {
-                preview_token: preview.preview_token.expect("available preview token"),
+                preview_token: preview.preview_token.as_ref().expect("available preview token").clone(),
                 idempotency_key: idempotency_key.to_string(),
                 approved_row_ids: approved,
             }),
@@ -1150,7 +1150,7 @@ mod tests {
         }
         let _env = ComicVineKeyEnv::install();
         // Roster includes a unique half issue (issue_number "1/2").
-        let mut payloads = half_provider_payloads();
+        let payloads = half_provider_payloads();
         let roster = payloads
             .1
             .get("results")
