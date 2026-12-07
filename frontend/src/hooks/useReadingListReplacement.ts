@@ -44,6 +44,42 @@ export function useReplacementPreview(listId: number | null, sourceListId: numbe
   })
 }
 
+/**
+ * Server-owned availability of one exact list's replacement Undo.
+ *
+ * The committed snapshot lives in the server snapshot table, so reading it back
+ * is what keeps Undo available after a navigation or a full page reload (#6333).
+ *
+ * @param listId - Exact owned Reading List ID, or null before one is selected.
+ * @returns The mapped Undo snapshot, or null when the server offers none.
+ */
+export function useReplacementUndoAvailability(
+  listId: number | null,
+): ReplacementUndoSnapshot | null {
+  const query = useQuery<ReplacementUndoAvailability | null>({
+    queryKey:
+      listId !== null
+        ? queryKeys.customCBLs.replacementUndoAvailability(listId)
+        : queryKeys.customCBLs.replacementUndoAvailability(0),
+    queryFn: () => {
+      if (listId === null) throw new Error('Choose a Reading List first.')
+      return customCBLApi.replacementUndoAvailability(listId)
+    },
+    enabled: listId !== null,
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+  })
+  return useMemo(() => {
+    if (listId === null || !query.data) return null
+    return {
+      listId,
+      snapshotId: query.data.snapshot_id,
+      expectedUpdatedAt: query.data.expected_updated_at,
+      sourceLabel: query.data.source_label,
+    }
+  }, [listId, query.data])
+}
+
 /** One reviewed replacement ready to commit. */
 export interface ReplacementCommitRequest {
   list: CustomCBL

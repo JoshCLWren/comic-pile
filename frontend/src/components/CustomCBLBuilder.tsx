@@ -3,7 +3,7 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useM
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { applyCommittedReadingPlan, applyCreatedCustomCBL, applyUpdatedCustomCBL, applyDeletedCustomCBL } from '../query/cacheEffects'
-import { setReplacementUndoSnapshot, setReplacementUndoAvailability, invalidateReplacementUndoAvailability } from '../query/replacementUndoEffects'
+import { clearReplacementUndo, invalidateReplacementUndoAvailability, setReplacementUndoSnapshot } from '../query/replacementUndoEffects'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
 import { useReadingListsCrossTabSync } from '../hooks/useReadingListsCrossTabSync'
 import { queryKeys } from '../query/queryKeys'
@@ -249,8 +249,7 @@ export default function CustomCBLBuilder({
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
       // A newer save supersedes a committed replacement snapshot for this list.
-      setReplacementUndoSnapshot(queryClient, saved.id, null)
-      setReplacementUndoAvailability(queryClient, saved.id, null)
+      clearReplacementUndo(queryClient, saved.id)
       setReplacementUndo(null)
       if (variables.undo) {
         setUndoPayload(variables.undo)
@@ -270,8 +269,7 @@ export default function CustomCBLBuilder({
       deleteReturnFocusRef.current = customCBLHeadingRef.current
       if (selectedId) {
         await applyDeletedCustomCBL(queryClient, selectedId)
-        setReplacementUndoSnapshot(queryClient, selectedId, null)
-        setReplacementUndoAvailability(queryClient, selectedId, null)
+        clearReplacementUndo(queryClient, selectedId)
       }
       setReplacementUndo(null)
       saveMutation.reset()
@@ -371,8 +369,7 @@ export default function CustomCBLBuilder({
       setEntries(normalizePositions(saved.entries))
       setMode(saved.mode ?? DEFAULT_MODE)
       const listId = selectedId ?? saved.id
-      setReplacementUndoSnapshot(queryClient, listId, null)
-      setReplacementUndoAvailability(queryClient, listId, null)
+      clearReplacementUndo(queryClient, listId)
       setReplacementUndo(null)
       setUndoPayload(null)
       setUndoBaseline(null)
@@ -397,8 +394,7 @@ export default function CustomCBLBuilder({
         || (detail.message?.includes('No reversible replacement snapshot') ?? false)
       if (staleUndo) {
         if (selectedId !== null) {
-          setReplacementUndoSnapshot(queryClient, selectedId, null)
-          setReplacementUndoAvailability(queryClient, selectedId, null)
+          clearReplacementUndo(queryClient, selectedId)
         }
         setReplacementUndo(null)
         setUndoPayload(null)

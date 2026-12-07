@@ -45,3 +45,9 @@ export async function invalidateReplacementUndoAvailability(
     queryKey: queryKeys.customCBLs.replacementUndoAvailability(listId),
   })
 }
+
+/** Clear both the local token and the server availability for one list. */
+export function clearReplacementUndo(client: QueryClient, listId: number): void {
+  setReplacementUndoSnapshot(client, listId, null)
+  setReplacementUndoAvailability(client, listId, null)
+}
