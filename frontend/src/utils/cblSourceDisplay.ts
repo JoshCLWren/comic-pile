@@ -225,7 +225,11 @@ export function stripIssueNumberSuffix(
   const match = trimmedName.match(suffixPattern)
 
   if (match) {
-    return trimmedName.slice(0, match.index).trimEnd()
+    const before = trimmedName.slice(0, match.index).trimEnd()
+    // Only strip if there's content before the issue number
+    if (before.length > 0) {
+      return before
+    }
   }
 
   // Also try matching the issue number without the # prefix
@@ -235,7 +239,6 @@ export function stripIssueNumberSuffix(
   if (altMatch && altMatch.index > 0) {
     // Only strip if there's content before the issue number
     const before = trimmedName.slice(0, altMatch.index).trimEnd()
-    // Make sure we're not just getting the issue number alone
     if (before.length > 0) {
       return before
     }
