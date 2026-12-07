@@ -199,6 +199,8 @@ describe('CrossoverDetailPage', () => {
     expect(within(rows[1]).getByText('Unread')).toBeInTheDocument()
     expect(within(rows[1]).getByText(/Issue 4/)).toBeInTheDocument()
     expect(screen.getByText((_, element) => element?.textContent === '50%')).toBeInTheDocument()
+    // The position marker stays in the application typeface, not a local mono dialect.
+    expect(within(rows[0]).getByText('1.').className).not.toMatch(/font-mono/)
   })
 
   it('keeps linked Reading Plans available', async () => {
