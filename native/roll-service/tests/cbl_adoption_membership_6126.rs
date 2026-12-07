@@ -394,12 +394,28 @@ async fn targeted_cbl_adoption_commit_rebuilds_reading_plan_issues_membership_61
     );
     let plan_issue_ids: std::collections::HashSet<i32> =
         plan_issues.iter().map(|(_, id, _)| *id).collect();
-    assert!(
-        plan_issue_ids.contains(&612621),
-        "original issue must remain in membership"
+    let adopted_issue_ids: Vec<i32> = conn
+        .query(
+            "SELECT e.issue_id FROM custom_cbl_entries e
+             JOIN custom_cbl_lists l ON l.id = e.list_id
+             JOIN reading_plan_sources s ON s.custom_cbl_list_id = l.id
+             WHERE s.plan_id = $1 ORDER BY e.position, e.id",
+            &[&612620],
+        )
+        .await
+        .expect("canonical list entries query")
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(
+        adopted_issue_ids.len(),
+        1,
+        "targeted adoption must link one canonical list entry: {adopted_issue_ids:?}"
     );
-    assert!(
-        plan_issue_ids.contains(&plan_issues[1].1),
-        "new adopted issue must be in membership"
+    let expected_membership: std::collections::HashSet<i32> =
+        [612621, adopted_issue_ids[0]].into_iter().collect();
+    assert_eq!(
+        plan_issue_ids, expected_membership,
+        "membership must contain the original and the newly adopted issue"
     );
 }
