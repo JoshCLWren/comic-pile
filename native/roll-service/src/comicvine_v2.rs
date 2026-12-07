@@ -1872,7 +1872,7 @@ pub async fn import_issue(
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
         &state,
         user.id(),
-        issue_id,
+        imported.issue_id,
         Some(&imported.expected),
         started,
         false,
