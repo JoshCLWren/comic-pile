@@ -8,6 +8,7 @@ import { readingContextType } from '../readingContextTypography'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import type { IssueCard } from '../../../services/issueCardsApi'
+import { MapPinIcon } from '@heroicons/react/24/outline'
 
 interface ReadingPathPanelProps {
   context: ReaderContextResponse
@@ -28,7 +29,7 @@ function EdgeEndpoint({
   const endpointStyle = readingContextType('primaryValue')
   if (threadId === null) {
     return (
-      <span className="min-w-0 break-words font-mono text-[var(--theme-text-primary)]" style={endpointStyle}>
+      <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]" style={endpointStyle}>
         {label ?? 'a missing issue'}
       </span>
     )
@@ -36,7 +37,7 @@ function EdgeEndpoint({
   return (
     <button
       type="button"
-      className="inline-flex min-h-6 items-center break-words text-left font-mono underline decoration-dotted underline-offset-2 text-[var(--theme-text-primary)]"
+      className="inline-flex min-h-6 items-center break-words text-left text-sm font-semibold underline decoration-dotted underline-offset-2 text-[var(--theme-text-primary)]"
       style={endpointStyle}
       onClick={() => onOpen(threadId)}
       aria-label={`Open series for ${label ?? 'a missing issue'}`}
@@ -195,9 +196,9 @@ export function ReadingPathPanel({
         data-testid="reading-path-anchor"
         aria-label={`Current issue: ${anchorLabel}`}
       >
-        <span aria-hidden="true">📍</span>
+        <MapPinIcon className="h-4 w-4 shrink-0 text-[var(--theme-continuity-accent)]" aria-hidden="true" />
         <span
-          className="font-mono font-bold text-[var(--theme-text-primary)]"
+          className="text-sm font-bold text-[var(--theme-text-primary)]"
           style={readingContextType('primaryValue')}
         >
           {anchorLabel}
