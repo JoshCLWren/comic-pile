@@ -343,52 +343,72 @@ export function getFaceArtCrop(frame: FaceFrame, sourceWidth: number, sourceHeig
   return { u, v, width, height }
 }
 
-function clipHomogeneous(clipMatrix: ArrayLike<number>, point: Vec3): Vec3 {
-  const out: Vec3 = [
-    clipMatrix[0] * point[0] + clipMatrix[4] * point[1] + clipMatrix[8] * point[2] + clipMatrix[12],
-    clipMatrix[1] * point[0] + clipMatrix[5] * point[1] + clipMatrix[9] * point[2] + clipMatrix[13],
-    clipMatrix[2] * point[0] + clipMatrix[6] * point[1] + clipMatrix[10] * point[2] + clipMatrix[14],
-    clipMatrix[3] * point[0] + clipMatrix[7] * point[1] + clipMatrix[11] * point[2] + clipMatrix[15],
-  ]
+/**
+ * Column-major 4x4 product `a * b` (element (row, col) lives at flat[row + 4 * col]).
+ */
+export function matMul(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
+  const out = new Array<number>(16).fill(0)
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      let sum = 0
+      for (let k = 0; k < 4; k += 1) sum += a[row + 4 * k] * b[k + 4 * col]
+      out[row + 4 * col] = sum
+    }
+  }
   return out
+}
+
+function matrixTo3dString(matrix: number[]): string {
+  const num = (n: number) => String(Number(n.toPrecision(9)))
+  const flat: number[] = []
+  for (let col = 0; col < 4; col += 1) {
+    for (let row = 0; row < 4; row += 1) flat.push(matrix[row + 4 * col])
+  }
+  return `matrix3d(${flat.map(num).join(',')})`
 }
 
 /**
  * Direct plane projection (#6046 owner investigation): compute
  * `clipMatrix = projection * modelView` once per frame and derive the CSS
- * `matrix3d` columns from the face's local plane origin and its two fixed basis
- * vectors. This is the mathematically equivalent, cheaper replacement for the
- * per-face 8-variable homography solve and reproduces perspective foreshortening
- * (including intermediate poses) exactly.
+ * `matrix3d` from the face's local plane origin and its two fixed basis vectors
+ * translated/scaled by the requested source crop. This is the mathematically
+ * equivalent, cheaper replacement for the per-face 8-variable homography solve
+ * and reproduces perspective foreshortening (including intermediate poses) exactly.
  */
 export function planeMatrix(
   clipMatrix: ArrayLike<number>,
   frame: FaceFrame,
   boxWidth: number,
   boxHeight: number,
+  crop: FaceArtCrop = { u: 0, v: 0, width: boxWidth, height: boxHeight },
 ): string | null {
   const { center, axisU, axisV, radius } = frame
   if (!(boxWidth > 0) || !(boxHeight > 0) || !(radius > 0)) return null
-  const a = scale(axisU, (2 * radius) / boxWidth)
-  const b = scale(axisV, (2 * radius) / boxHeight)
-  const origin: Vec3 = [
-    center[0] - axisU[0] * radius - axisV[0] * radius,
-    center[1] - axisU[1] * radius - axisV[1] * radius,
-    center[2] - axisU[2] * radius - axisV[2] * radius,
-  ]
-  const aClip = clipHomogeneous(clipMatrix, a)
-  const bClip = clipHomogeneous(clipMatrix, b)
-  const originClip = clipHomogeneous(clipMatrix, origin)
-  const m: number[][] = [
-    [aClip[0], bClip[0], originClip[0], 0],
-    [aClip[1], bClip[1], originClip[1], 0],
-    [aClip[2], bClip[2], originClip[2], 0],
-    [aClip[3], bClip[3], originClip[3], 1],
-  ]
-  const flat: number[] = []
-  for (let col = 0; col < 4; col += 1) {
-    for (let row = 0; row < 4; row += 1) flat.push(m[row][col])
-  }
-  const num = (n: number) => String(Number(n.toPrecision(9)))
-  return `matrix3d(${flat.map(num).join(',')})`
+  const u = Math.min(Math.max(crop.u, 0), Math.max(0, boxWidth - crop.width))
+  const v = Math.min(Math.max(crop.v, 0), Math.max(0, boxHeight - crop.height))
+  const width = Math.min(Math.max(crop.width, 0), boxWidth)
+  const height = Math.min(Math.max(crop.height, 0), boxHeight)
+  // Source box [u, u+width] x [v, v+height] maps onto the plane:
+  // plane = center + axisU * (2r) * (2*sx/boxWidth - 1) + axisV * (2r) * (2*sy/boxHeight - 1)
+  // with sx = u + width * s and sy = v + height * t for source fractions s, t.
+  const t: number[] = new Array<number>(16).fill(0)
+  t[0] = 1
+  t[5] = 1
+  t[10] = 1
+  t[15] = 1
+  t[12] = center[0] + axisU[0] * (2 * radius) * (2 * u / boxWidth - 1) + axisV[0] * (2 * radius) * (2 * v / boxHeight - 1)
+  t[13] = center[1] + axisU[1] * (2 * radius) * (2 * u / boxWidth - 1) + axisV[1] * (2 * radius) * (2 * v / boxHeight - 1)
+  t[14] = center[2] + axisU[2] * (2 * radius) * (2 * u / boxWidth - 1) + axisV[2] * (2 * radius) * (2 * v / boxHeight - 1)
+  const s: number[] = new Array<number>(16).fill(0)
+  const sU = 2 * radius * (2 * width / boxWidth)
+  const sV = 2 * radius * (2 * height / boxHeight)
+  s[0] = axisU[0] * sU
+  s[4] = axisU[1] * sU
+  s[8] = axisU[2] * sU
+  s[1] = axisV[0] * sV
+  s[5] = axisV[1] * sV
+  s[9] = axisV[2] * sV
+  s[15] = 1
+  const m = matMul(matMul(clipMatrix, t), s)
+  return matrixTo3dString(m)
 }

@@ -2,7 +2,7 @@ import type * as THREE from 'three'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
-import { buildFaceFrames, getFaceArtCrop, multiplyMatrices, planeMatrix, projectFace, type FaceFrame, type FrameProjection } from './diceArtProjection'
+import { buildFaceFrames, getFaceArtCrop, matMul, orientFaceArtFrame, planeMatrix, projectFace, type FaceFrame, type FaceArtCrop, type FrameProjection } from './diceArtProjection'
 
 /** Edge of the unprojected image box in CSS px; matrix3d scales it to the face. */
 const BOX_SIZE = 128
@@ -31,9 +31,15 @@ interface ArtFace {
   frame: FaceFrame
   image: HTMLImageElement
   seam: HTMLDivElement
+  crop: FaceArtCrop
   lastTransform: string
   lastBrightness: string
   visible: boolean
+}
+
+/** Source-cover crop for a face whose artwork has not reported source size yet. */
+function fullBoxCrop(boxWidth: number, boxHeight: number): FaceArtCrop {
+  return { u: 0, v: 0, width: boxWidth, height: boxHeight }
 }
 
 /**
@@ -48,7 +54,6 @@ export class DiceArtLayer {
   private winnerOnly = false
   private winningFace = 1
   private hidden = false
-  private lastBoxKey: string | null = null
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div')
@@ -124,7 +129,18 @@ export class DiceArtLayer {
       }))
       image.src = coverUrlForDisplay(entry.coverUrl, 'compact') ?? entry.coverUrl
       this.root.append(seam, image)
-      this.faces.push({ frame, image, seam, lastTransform: '', lastBrightness: '', visible: false })
+      const oriented = frame ? orientFaceArtFrame(frame) : null
+      this.faces.push({
+        frame: oriented ?? frame,
+        image,
+        seam,
+        crop: oriented && image.naturalWidth > 0 && image.naturalHeight > 0
+          ? getFaceArtCrop(oriented, image.naturalWidth, image.naturalHeight)
+          : fullBoxCrop(BOX_SIZE, BOX_SIZE),
+        lastTransform: '',
+        lastBrightness: '',
+        visible: false,
+      })
     }
     return Promise.all(settled).then(() => undefined)
   }
@@ -155,11 +171,12 @@ export class DiceArtLayer {
       width,
       height,
     }
+    const clipMatrix = matMul(camera.projectionMatrix.elements, view.modelView)
     for (const face of this.faces) {
       const shown = !this.winnerOnly || (!this.hidden && face.frame.face === this.winningFace)
       const projected = shown ? projectFace(face.frame, view) : null
       const matrix = projected && projected.facing > MIN_FACING
-        ? quadToMatrix3d(projected.corners, BOX_SIZE)
+        ? planeMatrix(clipMatrix, face.frame, BOX_SIZE, BOX_SIZE, face.crop)
         : null
       const style = face.image.style
       if (!projected || !matrix) {
