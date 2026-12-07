@@ -122,11 +122,10 @@ export function groupActivityByDate(items: readonly ActivityItem[]): ActivityDat
 function PersonalRating({ rating }: { rating: number }) {
   return (
     <span
-      className="rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-xs font-bold"
-      style={{ color: 'var(--theme-personal-accent)' }}
+      className="rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-xs font-bold text-[var(--theme-personal-accent)]"
       aria-label={`Your rating ${rating.toFixed(1)} out of 5`}
     >
-      {rating.toFixed(1)}★
+      {rating.toFixed(1)}/5
     </span>
   )
 }
@@ -167,7 +166,7 @@ export default function ActivityTimeline({
           className="surface-panel rounded-xl border border-[var(--theme-border)]"
           aria-label={`Activity on ${group.label}`}
         >
-          <h2 className="border-b border-[var(--theme-border)] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[var(--theme-text-dim)] md:px-4">
+          <h2 className="border-b border-[var(--theme-border)] px-3 py-2 text-sm font-bold text-[var(--theme-text-primary)] md:px-4">
             {group.label}
           </h2>
           <div className="divide-y divide-[var(--theme-border)]">
