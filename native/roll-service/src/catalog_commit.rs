@@ -2051,7 +2051,6 @@ mod tests {
         assert_eq!(derive_scope_key(&rows, 12).as_deref(), Some("exact:12:2"));
     }
 
-
     #[tokio::test]
     async fn persist_commit_writes_identity_mappings_and_receipt() {
         let state = crate::test_support::test_state(1)

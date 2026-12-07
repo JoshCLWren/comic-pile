@@ -12,7 +12,6 @@
 
 mod pydantic_coerce;
 
-use pydantic_coerce::{pydantic_bool, pydantic_int, pydantic_str};
 use crate::{
     auth::AuthenticatedUser,
     catalog_commit, db,
@@ -26,6 +25,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use pydantic_coerce::{pydantic_bool, pydantic_int, pydantic_str};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -902,7 +902,6 @@ mod tests {
         );
         assert!(calls[1].path.starts_with("/api/issues/?"));
     }
-
 
     // -----------------------------------------------------------------------
     // #5716: canonical v2 AIP-136 preview acceptance contract.
