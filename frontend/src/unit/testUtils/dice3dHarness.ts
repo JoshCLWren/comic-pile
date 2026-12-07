@@ -213,10 +213,17 @@ export function createThreeMock() {
   }
 
   class Quaternion {
-    x = 0
-    y = 0
-    z = 0
-    w = 1
+    x: number
+    y: number
+    z: number
+    w: number
+
+    constructor(x = 0, y = 0, z = 0, w = 1) {
+      this.x = x
+      this.y = y
+      this.z = z
+      this.w = w
+    }
 
     setFromUnitVectors() {
       return this
@@ -235,12 +242,12 @@ export function createThreeMock() {
       const sinTheta = Math.sqrt(Math.max(0, 1 - cosTheta * cosTheta))
       if (sinTheta < 1e-12) return this
       const theta = Math.atan2(sinTheta, cosTheta)
-      const s1 = Math.sin((1 - t) * theta) / sinTheta
-      const s2 = Math.sin(t * theta) / sinTheta
-      this.x = s1 * this.x + s2 * target2.x
-      this.y = s1 * this.y + s2 * target2.y
-      this.z = s1 * this.z + s2 * target2.z
-      this.w = s1 * this.w + s2 * target2.w
+      const s = Math.sin((1 - t) * theta) / sinTheta
+      const other = Math.sin(t * theta) / sinTheta
+      this.x = this.x * s + target2.x * other
+      this.y = this.y * s + target2.y * other
+      this.z = this.z * s + target2.z * other
+      this.w = this.w * s + target2.w * other
       return this
     }
   }
