@@ -140,6 +140,8 @@ describe('CustomCBLBuilder replacement flows', () => {
         })
       }
       // Return a 404-like error for other lists
+      // SAFETY: The runtime error type carries an optional HTTP response status
+      // that the plain Error type cannot express; the test asserts on that shape.
       const error = new Error('Not Found') as Error & { response?: { status: number } }
       error.response = { status: 404 }
       return Promise.reject(error)
