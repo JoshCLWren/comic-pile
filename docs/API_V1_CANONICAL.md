@@ -21,14 +21,14 @@ operation is served by the native Rust ingress `api/native_api.rs`
 (`vercel.json` routes `/api(?:/.*)?` to it). There is no Python-runtime
 exception, parity oracle, or "Python stays mounted" hold on this surface.
 
-There are 12 retained `/api/v1` operations, all served by native Rust, in three
+There are 11 retained `/api/v1` operations, all served by native Rust, in three
 groups:
 
 | Group | Retained v1 operations | Target v2 resource |
 |-------|------------------------|--------------------|
 | Stateless previews | 2 (`POST /api/v1/continuity-plans/{plan_id}/reading-orders/project-preview`, `POST /api/v1/issue-identity/cbl/{list_id}/reading-graph-preview`) | stateless v2 preview operations (#5715, #5716) |
 | Reading-order groups | 7 (`GET/POST /api/v1/reading-order-groups/`, `GET/PATCH/DELETE /api/v1/reading-order-groups/{group_id}`, `GET /api/v1/reading-order-groups/{group_id}/detail`, `PUT /api/v1/reading-order-groups/{group_id}/order`) | `/api/v2/readingOrderGroups…` and memberships/ranges (#5710 retired collection CRUD, #5711 retains order) |
-| Threads | 3 (`GET /api/v1/threads/excluded/threads`, `GET /api/v1/threads/stale`, `POST /api/v1/threads/{thread_id}/set-pending`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5705, #5706) plus the v2 queue-exclusion and reactivate resources |
+| Threads | 2 (`GET /api/v1/threads/excluded/threads`, `GET /api/v1/threads/stale`) | `GET/POST/PATCH/DELETE /api/v2/threads…` (#5701, #5703, #5705, #5706) plus the v2 queue-exclusion and reactivate resources |
 
 The v1 Thread exclude, restore and reactivate writers were retired by #5934
 after their frontend callers moved to `POST /api/v2/queue-exclusions`,
