@@ -159,11 +159,91 @@ export function ReadingPlanRecovery({
   }
   const preview = recovery.data
   if (preview.status === 'linked') return null
-  if (preview.status === 'ambiguous') {
-    return <p role="alert">This plan has multiple authoritative sources. It needs an explicit source decision; nothing was changed.</p>
+  const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId)
+  const isAmbiguous = preview.status === 'ambiguous'
+
+  if (isAmbiguous) {
+    // An ambiguous Plan (multiple authoritative sources) gets the same explicit
+    // source decision as an orphaned Plan: choose a candidate, review the
+    // surviving references, and confirm. Nothing changes before confirmation.
+    return (
+      <section
+        className="mt-4 space-y-4 rounded-xl border border-[var(--theme-warning)] p-4 text-[var(--theme-text-primary)]"
+        aria-label="Resolve Reading Plan source"
+        data-testid="ambiguous-plan-source-decision"
+      >
+        <h2 className="text-lg font-bold">Resolve this Reading Plan source</h2>
+        <p className="text-sm">
+          This plan has multiple authoritative sources. Choose the Reading List that should become the reading-order source; nothing was changed until you confirm.
+        </p>
+        <label className="block space-y-2">
+          <span className="font-semibold">Reading List to relink</span>
+          <select
+            className="w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
+            value={selectedId ?? ''}
+            onChange={(event) => {
+              setSelectedId(event.target.value ? Number(event.target.value) : null)
+              setAcknowledged(false)
+              apply.reset()
+            }}
+          >
+            <option value="">Choose a Reading List</option>
+            {preview.candidates.map((candidate) => (
+              <option key={candidate.list_id} value={candidate.list_id}>
+                {candidate.name} ({candidate.steps.length} entries)
+              </option>
+            ))}
+          </select>
+        </label>
+        {selected && (
+          <>
+            <CandidateChanges
+              candidate={selected}
+              cardsByIssue={cardsByIssue}
+              showFullOrder={showFullOrder}
+              onToggleFullOrder={setShowFullOrder}
+            />
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={acknowledged}
+                onChange={(event) => setAcknowledged(event.target.checked)}
+              />
+              <span>
+                I reviewed the differences and authorize this list as the reading-order source.
+                Existing Plan snapshots, reads, ratings, and events must remain untouched.
+              </span>
+            </label>
+            <button
+              type="button"
+              disabled={!acknowledged || apply.isPending}
+              className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 font-bold text-[var(--theme-primary-action-text)] disabled:opacity-50"
+              onClick={() => void apply.mutate({
+                list_id: selected.list_id,
+                expected_plan_updated_at: preview.plan_updated_at,
+                expected_list_updated_at: selected.list_updated_at,
+                confirm: true,
+              })}
+            >
+              {apply.isPending ? 'Relinking…' : `Relink to ${selected.name}`}
+            </button>
+            {apply.isError && (
+              <p role="alert" className="text-[var(--theme-error)]">
+                {apply.error.message}. Refresh the preview before retrying.
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => void recovery.refetch()}
+                >Refresh preview</button>
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    )
   }
 
-  const selected = preview.candidates.find((candidate) => candidate.list_id === selectedId)
   return (
     <section
       className="mt-4 space-y-4 rounded-xl border border-[var(--theme-warning)] p-4 text-[var(--theme-text-primary)]"
