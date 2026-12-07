@@ -103,7 +103,10 @@ export function availableBoundary(threadId: number): Record<string, unknown> {
 }
 
 /** Reading List reader payload whose authored order disagrees with numbering. */
-export function syntheticReadingListReader(listId: number, name: string): ReadingListReader {
+export function syntheticReadingListReader(
+  listId: number,
+  name: string,
+): ReadingListReader {
   return {
     list_id: listId,
     name,
@@ -153,7 +156,7 @@ export function syntheticReadingListReader(listId: number, name: string): Readin
         explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
       },
     ],
-  } as ReadingListReader
+  }
 }
 
 /** Shared mutable fixture state for one recovery journey. */
@@ -312,6 +315,25 @@ export async function installRecoveryJourneyApi(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ query: 'synthetic', results: [volume], total_available: 1, offset: 0, limit: 20, has_more: false }),
+    })
+  })
+
+  await page.route('**/api/v2/comicvine/issues/*/identity', async (route) => {
+    const confirmed = state.identityConfirmations > 0
+    const issueId = Number(new URL(route.request().url()).pathname.split('/').slice(-2)[0])
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        issue_id: issueId,
+        thread_id: 0,
+        thread_title: SYNTHETIC_SERIES,
+        has_confirmed_identity: confirmed,
+        comicvine_issue_id: confirmed ? '88001' : null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      }),
     })
   })
 
