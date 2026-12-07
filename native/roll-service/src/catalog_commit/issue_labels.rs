@@ -7,7 +7,11 @@
 use crate::comicvine_matching::{normalize_simple_label, parse_fraction, parse_point_one};
 
 pub(super) fn normalize_issue_number(value: &str) -> String {
-    let stripped = normalize_simple_label(value);
+    // Prior implementation stripped a single trailing period ("1." → "1");
+    // keep that behavior so trailing-period labels still match provider "1".
+    let trimmed = value.trim();
+    let without_trailing_dot = trimmed.strip_suffix('.').unwrap_or(trimmed);
+    let stripped = normalize_simple_label(without_trailing_dot);
 
     // Fractions: ½ → 1/2, ¼ → 1/4, ¾ → 3/4, or "1/2" → "1/2". Never collapsed
     // to an integer: #1/2 stays distinct from #1 and #2 (#5434).
@@ -149,6 +153,12 @@ mod tests {
         assert_eq!(normalize_issue_number("007"), "7");
         assert_eq!(normalize_issue_number("1.0"), "1");
         assert_eq!(normalize_issue_number("1.5"), "1.5");
+        // Trailing period is a punctuation artifact, not a decimal separator:
+        // "1." must still match provider "1" (regression guard for F1).
+        assert_eq!(normalize_issue_number("1."), "1");
+        assert_eq!(normalize_issue_number("#1."), "1");
+        assert_eq!(normalize_issue_number("\u{00BD}."), "1/2");
+        assert_eq!(normalize_issue_number("1.MU."), "1.MU");
         assert!(is_special_issue("Annual 1"));
         assert!(!is_special_issue("1/2"));
         assert!(!is_special_issue("\u{00BD}"));
