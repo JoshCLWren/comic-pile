@@ -126,7 +126,7 @@ function PersonalRating({ rating }: { rating: number }) {
       style={{ color: 'var(--theme-personal-accent)' }}
       aria-label={`Your rating ${rating.toFixed(1)} out of 5`}
     >
-      {rating.toFixed(1)}★
+      {rating.toFixed(1)} / 5
     </span>
   )
 }
