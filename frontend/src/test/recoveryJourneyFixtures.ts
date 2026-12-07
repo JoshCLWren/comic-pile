@@ -29,6 +29,7 @@ import type {
   DuplicateIssueEvidence,
   ReconcilePreviewResponse,
 } from '../types'
+import type { IssueReadOperationResponse } from '../services/api-issues'
 
 export const RECOVERY_SERIES = 'Synthetic Recovery'
 export const RECOVERY_LIST_NAME = 'Synthetic Recovery List'
