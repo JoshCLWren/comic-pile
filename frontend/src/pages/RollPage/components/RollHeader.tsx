@@ -85,7 +85,7 @@ export function RollHeader({
       {isRatingView ? (
         <span
           data-testid="roll-header-subtitle"
-          className="block text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]"
+          className="block text-xs text-[var(--theme-text-muted)]"
         >
           {manualRead ? 'A comic you chose from your library' : 'A random comic from your library'}
         </span>
@@ -93,7 +93,7 @@ export function RollHeader({
         <>
           {snoozedThreads.length > 0 && effectiveDie >= maxLadderDie && (
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-[9px] uppercase tracking-wider text-[var(--theme-text-dim)]">
+              <span className="text-xs text-[var(--theme-text-muted)]">
                 pool at max size (d{dieSize}) - snoozing won&apos;t increase it further
               </span>
             </div>
@@ -106,7 +106,7 @@ export function RollHeader({
                 </span>
               </Tooltip>
               <Tooltip content="Snoozed offset active">
-                <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[9px] uppercase tracking-wider text-[var(--theme-text-dim)]">
+                <span className="cursor-help border-b border-dashed border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)]">
                   offset active
                 </span>
               </Tooltip>

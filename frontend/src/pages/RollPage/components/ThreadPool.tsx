@@ -178,7 +178,7 @@ export function ThreadPool({
               <button
                 type="button"
                 onClick={onRetryPool}
-                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] transition-colors"
+                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Retry refresh
               </button>
