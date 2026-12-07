@@ -106,9 +106,11 @@ export default function ReadingListEntryCard({
                           title="Crossover checkpoint metadata. It records where a crossover resumes and does not by itself make later entries wait."
                           aria-label={entry.is_checkpoint ? `Remove crossover checkpoint from ${label}` : `Mark ${label} as crossover checkpoint`}
                           disabled={disabled}
-                          className={`min-h-11 min-w-11 rounded-lg border px-2 text-base ${entry.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'} disabled:opacity-50`}
+                          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-2 ${entry.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'} disabled:opacity-50`}
                         >
-                          {entry.is_checkpoint ? '⚑' : '⚐'}
+                          <svg aria-hidden="true" viewBox="0 0 20 20" fill={entry.is_checkpoint ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 3.5v13M4 4.5h8.5l-1 3 3 1-1 3H4" />
+                          </svg>
                         </button>
                         <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-lg text-[var(--theme-text-muted)] disabled:opacity-30">↑</button>
                         <button type="button" aria-label={`Move ${label} later`} onClick={() => onMoveLater()} disabled={index === entryCount - 1 || disabled} className="min-h-11 min-w-11 rounded-lg border border-[var(--theme-border)] text-lg text-[var(--theme-text-muted)] disabled:opacity-30">↓</button>

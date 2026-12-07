@@ -238,7 +238,7 @@ export default function Modal({
           {/* Desktop keeps symmetric vertical padding so the close control never sits
               flush against the dialog's top edge (issue #3922). */}
           <div className="flex items-start justify-between gap-2 md:gap-4 px-4 md:px-6 pt-2 pb-3 md:py-4 shrink-0">
-            <h2 id={titleId} className="min-w-0 flex-1 text-base md:text-xl font-black tracking-tight text-[var(--theme-text-primary)] uppercase">{title}</h2>
+            <h2 id={titleId} className="min-w-0 flex-1 text-base font-bold tracking-tight text-[var(--theme-text-primary)] md:text-xl">{title}</h2>
             <button
               ref={closeButtonRef}
               type="button"
