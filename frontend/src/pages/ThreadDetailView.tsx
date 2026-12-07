@@ -517,7 +517,7 @@ export default function ThreadDetailView() {
       <div className="space-y-6 md:space-y-8 pb-20">
         <header className="px-2">
           <h1 className="text-2xl md:text-4xl font-black tracking-tighter mb-1 text-[var(--theme-text-primary)]">
-            Thread details
+            Thread Details
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-dim)]">
             View thread information
@@ -599,7 +599,7 @@ export default function ThreadDetailView() {
         {showLegacyProgressPanel && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
                 Reading Progress
               </span>
               <span className="text-sm font-black text-[var(--theme-warning)]">
@@ -614,7 +614,7 @@ export default function ThreadDetailView() {
 
         {thread.notes && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
               Notes
             </span>
             <p className="text-sm text-[var(--theme-text-primary)] whitespace-pre-wrap">{thread.notes}</p>
@@ -622,7 +622,7 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
             Dependencies
           </span>
           {connectedError && (
@@ -733,7 +733,7 @@ export default function ThreadDetailView() {
         </div>
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
             Crossovers
           </span>
           {crossoversPending && <p className="text-xs text-[var(--theme-text-dim)]">Loading crossovers...</p>}
@@ -767,7 +767,7 @@ export default function ThreadDetailView() {
         {isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-3">
             <div className="flex justify-between items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
                 Issues ({issuesTotal > 0 ? issuesTotal : (thread.total_issues ?? issues.length)})
               </span>
               <div className="flex items-center gap-3">
@@ -775,14 +775,14 @@ export default function ThreadDetailView() {
                   type="button"
                   onClick={handleToggleBulkSelect}
                   aria-pressed={bulkSelectMode}
-                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                  className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {bulkSelectMode ? 'Done' : 'Select'}
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleIssues}
-                  className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                  className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                 >
                   {issuesExpanded ? 'Collapse' : 'Expand'}
                 </button>
@@ -823,7 +823,7 @@ export default function ThreadDetailView() {
                       onClick={() => {
                         void issuesQuery.refetch()
                       }}
-                      className="text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
+                      className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)]"
                     >
                       Retry
                     </button>
@@ -931,7 +931,7 @@ export default function ThreadDetailView() {
                   <button
                     type="button"
                     onClick={handleLoadMore}
-                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
+                    className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] hover:border-[var(--theme-border)]"
                   >
                     Load more
                   </button>
@@ -947,7 +947,7 @@ export default function ThreadDetailView() {
 
         {!isMigrated && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
               Issues Remaining
             </span>
             <p className="text-sm text-[var(--theme-text-primary)]">{thread.issues_remaining} issues</p>
@@ -956,7 +956,7 @@ export default function ThreadDetailView() {
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+            <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
               Queue Position
             </span>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
@@ -964,10 +964,10 @@ export default function ThreadDetailView() {
         )}
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+          <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
             Status
           </span>
-          <p className="text-sm font-black uppercase">{thread.status}</p>
+          <p className="text-sm font-semibold">{thread.status}</p>
         </div>
       </div>
 

@@ -51,7 +51,7 @@ export default function SeriesDetailHero({
           placeholderTestId="series-detail-hero-cover-placeholder"
         />
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-black uppercase tracking-[1.6px] text-[var(--theme-comic-accent)]">
+          <p className="text-xs font-semibold text-[var(--theme-comic-accent)]">
             Series
           </p>
           <h1 className="mt-1 break-words text-2xl font-black tracking-tighter text-[var(--theme-text-primary)] md:text-4xl">
@@ -68,7 +68,7 @@ export default function SeriesDetailHero({
 
           <div className="mt-4 max-w-md">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-black uppercase tracking-widest text-[var(--theme-text-dim)]">
+              <span className="text-xs font-semibold text-[var(--theme-text-dim)]">
                 Reading progress
               </span>
               {percentage != null ? (
