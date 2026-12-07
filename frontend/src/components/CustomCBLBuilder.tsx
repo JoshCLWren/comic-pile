@@ -210,20 +210,29 @@ export default function CustomCBLBuilder({
     if (!list || list.id !== selectedId) return
     setEntries((current) => reconcileEntryTitles(current, list.entries))
   }, [detailQuery.data, selectedId])
-  // Fetch replacement undo availability from the server for the selected list.
-  // This replaces the cache-only approach which lost the token on reload/navigation.
-  const replacementUndoAvailabilityQuery = useQuery({
-    queryKey: selectedId
+  // The server snapshot, not the in-memory query cache, owns replacement Undo:
+  // it survives navigation and a full page reload (#6333).
+  const replacementUndoAvailabilityQuery = useQuery<ReplacementUndoAvailability | null>({
+    queryKey: selectedId !== null
       ? queryKeys.customCBLs.replacementUndoAvailability(selectedId)
       : queryKeys.customCBLs.replacementUndoAvailability(0),
     queryFn: () => {
-      if (!selectedId) throw new Error('No list selected')
+      if (selectedId === null) throw new Error('Choose a Reading List first.')
       return customCBLApi.replacementUndoAvailability(selectedId)
     },
     enabled: selectedId !== null,
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   })
+  // A local save, delete or Undo supersedes the snapshot the server reported.
+  // Clearing the cached availability keeps a navigation from re-offering an
+  // Undo the server has already invalidated.
+  const clearReplacementUndoAvailability = (listId: number) => {
+    queryClient.setQueryData<ReplacementUndoAvailability | null>(
+      queryKeys.customCBLs.replacementUndoAvailability(listId),
+      null,
+    )
+  }
   useEffect(() => {
     if (selectedId === null) {
       setReplacementUndo(null)
@@ -272,6 +281,7 @@ export default function CustomCBLBuilder({
       setMode(saved.mode ?? DEFAULT_MODE)
       // A newer save supersedes a committed replacement snapshot for this list.
       setReplacementUndoSnapshot(queryClient, saved.id, null)
+      clearReplacementUndoAvailability(saved.id)
       setReplacementUndo(null)
       if (variables.undo) {
         setUndoPayload(variables.undo)
@@ -292,6 +302,7 @@ export default function CustomCBLBuilder({
       if (selectedId) {
         await applyDeletedCustomCBL(queryClient, selectedId)
         setReplacementUndoSnapshot(queryClient, selectedId, null)
+        clearReplacementUndoAvailability(selectedId)
       }
       setReplacementUndo(null)
       saveMutation.reset()
@@ -333,6 +344,11 @@ export default function CustomCBLBuilder({
       // client-side save snapshot from an earlier edit must not be reused.
       setReplacementUndoSnapshot(queryClient, undo.listId, undo)
       setReplacementUndo(undo)
+      // Replace any availability cached before this commit with the server's
+      // view of the snapshot that now exists.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.customCBLs.replacementUndoAvailability(undo.listId),
+      })
       setUndoPayload(null)
       setUndoBaseline(null)
       setUndoConfirmation(null)
@@ -389,6 +405,7 @@ export default function CustomCBLBuilder({
       setMode(saved.mode ?? DEFAULT_MODE)
       const listId = selectedId ?? saved.id
       setReplacementUndoSnapshot(queryClient, listId, null)
+      clearReplacementUndoAvailability(listId)
       setReplacementUndo(null)
       setUndoPayload(null)
       setUndoBaseline(null)
@@ -412,7 +429,10 @@ export default function CustomCBLBuilder({
         || detail.code === 'replacement_undo_stale'
         || (detail.message?.includes('No reversible replacement snapshot') ?? false)
       if (staleUndo) {
-        if (selectedId !== null) setReplacementUndoSnapshot(queryClient, selectedId, null)
+        if (selectedId !== null) {
+          setReplacementUndoSnapshot(queryClient, selectedId, null)
+          clearReplacementUndoAvailability(selectedId)
+        }
         setReplacementUndo(null)
         setUndoPayload(null)
         setUndoBaseline(null)
