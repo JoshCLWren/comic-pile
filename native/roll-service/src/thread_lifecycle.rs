@@ -7,7 +7,6 @@
 //! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
 //!   resource methods; the v1 pair remains mounted until live callers are
 //!   migrated and authenticated production proof exists)
-//! * `POST /api/v1/threads/{thread_id}/set-pending`
 //! * `GET /api/v1/threads/stale`
 //!
 //! The v1 exclude, restore and reactivate writers are retired (#5934). Their
@@ -29,11 +28,11 @@
 //! queue advisory lock and ownership scoping mirror them.
 //!
 //! Scope notes:
-//! * `stale` and `set-pending` resolve their candidate pool through the same
-//!   canonical Reading List evaluator as automatic Roll, unconditionally: no
-//!   mode switch, approval gate or stored `is_blocked`
-//!   fallback (issue #5525 A7/A16/A17). The dense Queue ordinal in lifecycle
-//!   responses keeps the preview's presentation contract for wire parity.
+//! * `stale` resolves its candidate pool through the same canonical Reading
+//!   List evaluator as automatic Roll, unconditionally: no mode switch,
+//!   approval gate or stored `is_blocked` fallback (issue #5525 A7/A16/A17).
+//!   The dense Queue ordinal in lifecycle responses keeps the preview's
+//!   presentation contract for wire parity.
 //! * `test-backdate` is only available when `TEST_ENVIRONMENT` is set, matching
 //!   the Python test helper's guard.
 //! * Python's in-process `slowapi` limits (30-120 requests per minute) are
@@ -46,7 +45,6 @@ use crate::{
     dice_api::Pending,
     option_inputs, queue,
     reading_constraints::ValidatedReadingInputs,
-    reading_session::{self, SessionPolicy},
     thread_validation::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
@@ -112,26 +110,6 @@ pub struct ThreadResponse {
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
     pub manual_creator_credits: Value,
-}
-
-/// Response body: the Python `RollResponse` projection for a manual pick.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct RollResponse {
-    pub thread_id: i32,
-    pub title: String,
-    pub issues_remaining: i32,
-    pub queue_position: i32,
-    pub die_size: i32,
-    pub result: i32,
-    pub offset: i32,
-    pub snoozed_count: i32,
-    pub issue_id: Option<i32>,
-    pub issue_number: Option<String>,
-    pub next_issue_id: Option<i32>,
-    pub next_issue_number: Option<String>,
-    pub total_issues: Option<i32>,
-    pub reading_progress: Option<String>,
-    pub explanation: Option<String>,
 }
 
 /// Body of `POST /api/v1/threads/`.
@@ -201,12 +179,6 @@ pub struct ThreadPatchPrecondition {
     pub notes: Option<Option<String>>,
     /// Manual creator credits observed by the client.
     pub manual_creator_credits: Option<Vec<Value>>,
-}
-
-/// Optional body of `POST /api/v1/threads/{thread_id}/set-pending`.
-#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
-pub struct SetPendingRequest {
-    pub expected_issue_id: Option<i32>,
 }
 
 /// Body of `POST /api/v1/threads/check-duplicates`.
