@@ -73,7 +73,7 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
           </span>
         </div>
       ) : (
-        <p className="text-[11px] text-[var(--theme-text-dim)]">No ratings yet</p>
+        <p className="text-[11px] text-[var(--theme-text-muted)]">No ratings yet</p>
       )}
 
       {series.previous_issue ? (
@@ -101,7 +101,7 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
 
       {series.recent_ratings.length > 0 ? (
         <div className="space-y-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--theme-text-dim)]">
+          <p className="text-sm font-bold text-[var(--theme-text-primary)]">
             Recent ratings
           </p>
           <div className="flex flex-wrap gap-x-3 gap-y-2">
