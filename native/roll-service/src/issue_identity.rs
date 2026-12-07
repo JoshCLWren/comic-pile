@@ -2333,6 +2333,15 @@ fn strip_trailing_issue_number(value: &str) -> (&str, Option<&str>) {
     (trimmed, None)
 }
 
+/// Normalize a series title for comparison by stripping trailing year parentheses
+/// and trailing issue numbers like "#1". This handles CBL sources that incorrectly
+/// include the issue number in the series name field.
+fn normalize_series_title_for_comparison(value: &str) -> &str {
+    let (base, _) = split_trailing_year(value);
+    let (stripped, _) = strip_trailing_issue_number(base);
+    stripped
+}
+
 /// Compare normalized series titles, tolerating a volume year or issue number on
 /// only one side. Two different explicit years stay distinct so `X-Men (1991)`
 /// never matches `X-Men (2004)`. Issue numbers like `#1` may appear on only one
@@ -2342,13 +2351,12 @@ fn series_titles_match(left: &str, right: &str) -> bool {
     if left == right {
         return true;
     }
-    // Strip year from both sides
     let (left_base, left_year) = split_trailing_year(left);
     let (right_base, right_year) = split_trailing_year(right);
     // Strip issue number from the parts that might still have it
-    let (left_base_after_issue, _left_issue) = strip_trailing_issue_number(left_base);
-    let (right_base_after_issue, _right_issue) = strip_trailing_issue_number(right_base);
-    if left_base_after_issue != right_base_after_issue {
+    let left_normalized = normalize_series_title_for_comparison(left);
+    let right_normalized = normalize_series_title_for_comparison(right);
+    if left_normalized != right_normalized {
         return false;
     }
     // If both have explicit years, they must match
