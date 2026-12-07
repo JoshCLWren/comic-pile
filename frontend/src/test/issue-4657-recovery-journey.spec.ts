@@ -13,7 +13,7 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { createThread, expectPhoneTouchTarget, getFirstIssueId, waitForQueueReady } from './helpers'
+import { authHeaders, createThread, expectPhoneTouchTarget, getFirstIssueId, waitForQueueReady } from './helpers'
 import {
   activateRecoveryLinkByKeyboard,
   assertRollOffersFace,
@@ -22,6 +22,7 @@ import {
   blockedRecoveryBoundary,
   createRecoveryJourneyState,
   syntheticIssueCard,
+  SYNTHETIC_LIST_NAME,
   SYNTHETIC_SERIES,
   type RollFace,
 } from './recoveryJourneyFixtures'
@@ -350,6 +351,7 @@ test('#4657 a duplicate group is resolved by reviewed choice and the row returns
   })
   const headers = await authHeaders(page)
   const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
+  // SAFETY: the thread issues endpoint returns a validated issues array envelope; only its rows are read here.
   const issues = (await issuesResponse.json()).issues as Array<{ id: number }>
   const [canonical, duplicate] = issues
   const evidence = (issue: { id: number }, issueNumber: string) => ({
@@ -736,6 +738,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
   })
   const headers = await authHeaders(page)
   const issuesResponse = await page.request.get(`/api/v2/threads/${thread.id}/issues`, { headers })
+  // SAFETY: the thread issues endpoint returns a validated issues array envelope; only its rows are read here.
   const issues = (await issuesResponse.json()).issues as Array<{ id: number; issue_number: string }>
   const later = issues.find((issue) => issue.issue_number === '109')
   const earlier = issues.find((issue) => issue.issue_number === '105')
