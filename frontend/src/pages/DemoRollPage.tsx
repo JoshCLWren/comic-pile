@@ -85,7 +85,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
               Roll once. Then build your stack.
             </h1>
             <p className="text-sm text-[var(--theme-text-muted)]">
-              A read-only look at the roll flow: no account, no library, nothing saved.
+              A read-only look at the roll flow — no account needed.
             </p>
           </div>
           <CoverStackHero />
