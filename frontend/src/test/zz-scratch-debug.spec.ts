@@ -1,22 +1,21 @@
-import { expect, test } from '@playwright/test'
-import { test as authTest } from './fixtures'
+import { expect, test } from './fixtures'
 
-authTest('chain probe with real auth', async ({ authenticatedPage: page }) => {
+test('chain probe with real auth', async ({ authenticatedPage: page }) => {
   const marks: string[] = []
-  await page.route('**/api/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
-    if (route.request().method() === 'GET' && path.endsWith('/v2/threads')) {
-      marks.push('custom:' + path)
-      return route.fulfill({ json: { threads: [{ id: 9001 }], active_count: 1, next_page_token: null } })
-    }
-    return route.fallback()
-  })
   await page.route('**/api/**', (route) => {
     marks.push('terminal:' + new URL(route.request().url()).pathname)
     return route.continue()
   })
   await page.route('**/api/**', async (route) => {
     marks.push('dispatcher:' + new URL(route.request().url()).pathname)
+    return route.fallback()
+  })
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (route.request().method() === 'GET' && path.endsWith('/v2/threads')) {
+      marks.push('custom:' + path)
+      return route.fulfill({ json: { threads: [{ id: 9001 }], active_count: 1, next_page_token: null } })
+    }
     return route.fallback()
   })
   await page.goto('/queue')
