@@ -182,7 +182,7 @@ export function ComicIssueIdentity({
   const titleClass = variant === 'featured' ? 'text-xl' : 'text-sm'
   const Title = heading ? 'h2' : 'p'
   const alias = issueNumberAlias?.trim()
-  const showAlias = alias && alias.toLowerCase() !== issueNumber.trim().toLowerCase() && alias !== ''
+  const showAlias = alias && alias.toLowerCase() !== issueNumber.trim().toLowerCase()
   return (
     <div className="min-w-0">
       <Title data-testid={headingTestId} className={`break-words ${heading ? 'font-black' : 'font-bold'} leading-snug text-[var(--theme-text-primary)] ${titleClass}`}>
