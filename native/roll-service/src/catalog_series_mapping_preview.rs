@@ -427,6 +427,41 @@ pub fn preview_series_mappings_v2_documentation() {}
 mod half_tests;
 
 #[cfg(test)]
+const QUEUE_MAPPING_USER_ID: i32 = 9001;
+#[cfg(test)]
+const QUEUE_MAPPING_VOLUME_ID: &str = "5610777";
+#[cfg(test)]
+const QUEUE_MAPPING_API_KEY: &str = "TESTKEY123";
+
+#[cfg(test)]
+struct ComicVineKeyEnv {
+    previous: Option<String>,
+}
+
+#[cfg(test)]
+impl ComicVineKeyEnv {
+    fn install() -> Self {
+        let previous = std::env::var("COMICVINE_API_KEY").ok();
+        std::env::set_var("COMICVINE_API_KEY", QUEUE_MAPPING_API_KEY);
+        Self { previous }
+    }
+}
+
+#[cfg(test)]
+impl Drop for ComicVineKeyEnv {
+    fn drop(&mut self) {
+        match &self.previous {
+            Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
+            None => std::env::remove_var("COMICVINE_API_KEY"),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "catalog_series_mapping_preview_half_tests.rs"]
+mod half_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -578,31 +613,6 @@ mod tests {
             payload.get("classification_digest").and_then(Value::as_str),
             Some("digest")
         );
-    }
-
-    const QUEUE_MAPPING_USER_ID: i32 = 9001;
-    const QUEUE_MAPPING_VOLUME_ID: &str = "5610777";
-    const QUEUE_MAPPING_API_KEY: &str = "TESTKEY123";
-
-    struct ComicVineKeyEnv {
-        previous: Option<String>,
-    }
-
-    impl ComicVineKeyEnv {
-        fn install() -> Self {
-            let previous = std::env::var("COMICVINE_API_KEY").ok();
-            std::env::set_var("COMICVINE_API_KEY", QUEUE_MAPPING_API_KEY);
-            Self { previous }
-        }
-    }
-
-    impl Drop for ComicVineKeyEnv {
-        fn drop(&mut self) {
-            match &self.previous {
-                Some(value) => std::env::set_var("COMICVINE_API_KEY", value),
-                None => std::env::remove_var("COMICVINE_API_KEY"),
-            }
-        }
     }
 
     async fn seed_queue_mapping_thread(connection: &tokio_postgres::Client, confirm_first: bool) {
