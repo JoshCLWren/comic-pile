@@ -161,7 +161,7 @@ export default function QueueMaintenanceIssues({
                   <p className="text-xs font-bold text-[var(--theme-text-primary)]">
                     #{issue.issue_number}
                     {issue.status === 'read' && (
-                      <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--theme-text-dim)]">
+                      <span className="ml-2 text-[10px] font-semibold text-[var(--theme-text-dim)]">
                         Read
                       </span>
                     )}

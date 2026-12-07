@@ -906,7 +906,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   if (loadError) {
     return (
       <div className="space-y-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-xs font-semibold text-[var(--theme-text-muted)]">Issues</p>
         <p className="text-xs text-[var(--theme-error)]">Could not load issues: {loadError}</p>
         {actionError && (
           <p
@@ -936,13 +936,13 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Issues</p>
+        <p className="text-xs font-semibold text-[var(--theme-text-muted)]">Issues</p>
         <div className="flex items-center gap-2">
           {displayIssues.length > 5 && (
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
+              className="text-xs font-semibold text-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] transition-colors"
             >
               {isExpanded ? 'Show fewer' : `Show all ${displayIssues.length}`}
             </button>
@@ -1327,7 +1327,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
+              <p className="text-xs font-semibold text-[var(--theme-text-muted)] mb-2">Manage dependencies</p>
               {onOpenDependencies ? (
                 <button
                   type="button"

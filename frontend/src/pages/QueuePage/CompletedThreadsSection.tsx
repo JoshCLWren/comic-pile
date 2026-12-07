@@ -40,7 +40,7 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
         <section className="space-y-4" aria-labelledby="finished-series-heading">
           <h2
             id="finished-series-heading"
-            className="text-lg md:text-xl font-black uppercase text-[var(--theme-text-primary)]"
+            className="text-lg md:text-xl font-bold text-[var(--theme-text-primary)]"
           >
             Finished Series
           </h2>
@@ -69,11 +69,11 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
         <div className="min-w-0">
           <h2
             id="finished-series-heading"
-            className="text-lg md:text-xl font-black uppercase text-[var(--theme-text-primary)]"
+            className="text-lg md:text-xl font-bold text-[var(--theme-text-primary)]"
           >
             Finished Series
           </h2>
-          <p className="text-[10px] font-bold text-[var(--theme-text-dim)] uppercase tracking-widest">
+          <p className="text-xs text-[var(--theme-text-dim)]">
             {threads.length} finished series loaded{hasNextPage ? ', more available' : ''}
           </p>
         </div>
@@ -83,7 +83,7 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
               <button
                 type="button"
                 onClick={() => handleReactivate(null)}
-                className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+                className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
               >
                 Add back to queue
               </button>
@@ -92,7 +92,7 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
                 onClick={() => setIsExpanded((expanded) => !expanded)}
                 aria-expanded={isExpanded}
                 aria-controls="completed-thread-list"
-                className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+                className="h-8 md:h-10 px-3 md:px-4 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
               >
                 {isExpanded ? 'Hide Finished' : `Show Finished (${loadedCount})`}
               </button>
@@ -128,7 +128,7 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
                   type="button"
                   onClick={() => handleReactivate(thread)}
                   aria-label={`Add ${thread.title} back to queue`}
-                  className="px-3 py-1 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-[9px] font-black uppercase tracking-widest text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+                  className="px-3 py-1 bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-lg text-xs font-semibold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
                 >
                   Add back to queue
                 </button>
