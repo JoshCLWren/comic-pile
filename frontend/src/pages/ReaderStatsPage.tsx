@@ -25,12 +25,27 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div>
-      <dt className="text-xs font-semibold text-[var(--theme-text-muted)]">{label}</dt>
-      <dd className="mt-1 text-2xl font-black tracking-tight text-[var(--theme-text-primary)]">{value}</dd>
-      {note ? <dd className="mt-1 text-xs text-[var(--theme-text-dim)]">{note}</dd> : null}
+    <div className="surface-panel rounded-xl border border-[var(--theme-border)] p-4">
+      <p className="text-xs font-semibold text-[var(--theme-text-muted)]">{label}</p>
+      <p className="mt-1 text-2xl font-black tracking-tight text-[var(--theme-text-primary)]">{value}</p>
+      {note ? <p className="mt-1 text-xs text-[var(--theme-text-dim)]">{note}</p> : null}
     </div>
   )
+}
+
+/** Seven-day blocks from the already-bounded calendar, never a new request. */
+function weeklyTrend(stats: ReaderStats): { from: string; reads: number }[] {
+  const blocks: { from: string; reads: number }[] = []
+  for (let index = 0; index < stats.calendar.length; index += 7) {
+    const chunk = stats.calendar.slice(index, index + 7)
+    const first = chunk[0]
+    if (!first) continue
+    blocks.push({
+      from: first.date,
+      reads: chunk.reduce((sum, day) => sum + day.reads, 0),
+    })
+  }
+  return blocks
 }
 
 function Calendar({ stats }: { stats: ReaderStats }) {
@@ -86,6 +101,14 @@ function Calendar({ stats }: { stats: ReaderStats }) {
           </table>
         </div>
       </details>
+      <div>
+        <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Recent rhythm</h3>
+        <ul className="mt-1 text-xs text-[var(--theme-text-muted)]">
+          {weeklyTrend(stats).map((block) => (
+            <li key={block.from}>7 days from {block.from}: {block.reads} reads</li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }
@@ -227,28 +250,22 @@ export default function ReaderStatsPage() {
               zero-value dashboard instead of rendering a wall of empty cards. */}
           {data.total_reads > 0 ? (
             <>
-              <section
-                className="surface-panel rounded-xl border border-[var(--theme-border)] p-4 md:p-6"
-                aria-busy={isFetching}
-                aria-label="Reading totals"
-              >
-                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <Stat
-                    label="Current streak"
-                    value={`${data.current_streak} ${data.current_streak === 1 ? 'day' : 'days'}`}
-                    note={
-                      data.today_read
-                        ? 'Read today'
-                        : data.current_streak > 0
-                          ? 'No read today yet — yesterday still counts'
-                          : 'No read today yet'
-                    }
-                  />
-                  <Stat label="Longest streak" value={`${data.longest_streak} days`} note={`In the last ${days} days`} />
-                  <Stat label="Completed reads" value={`${data.total_reads}`} note="Reading actions, re-reads included" />
-                  <Stat label="Distinct issues" value={`${data.distinct_issues}`} note="Unique owned issues read" />
-                </dl>
-              </section>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-busy={isFetching}>
+                <Stat
+                  label="Current streak"
+                  value={`${data.current_streak} ${data.current_streak === 1 ? 'day' : 'days'}`}
+                  note={
+                    data.today_read
+                      ? 'Read today'
+                      : data.current_streak > 0
+                        ? 'No read today yet — yesterday still counts'
+                        : 'No read today yet'
+                  }
+                />
+                <Stat label="Longest streak" value={`${data.longest_streak} days`} note={`In the last ${days} days`} />
+                <Stat label="Completed reads" value={`${data.total_reads}`} note="Reading actions, re-reads included" />
+                <Stat label="Distinct issues" value={`${data.distinct_issues}`} note="Unique owned issues read" />
+              </div>
               <Calendar stats={data} />
               <StatBreakdowns stats={data} />
             </>
