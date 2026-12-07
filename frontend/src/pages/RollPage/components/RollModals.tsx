@@ -46,7 +46,7 @@ function SetCurrentIssueModal({ onSubmit, onClose }: SetCurrentIssueModalProps) 
         Enter the issue number to set as the current/next issue. All earlier issues will be marked read.
       </p>
       <div className="space-y-2">
-        <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">
+        <label className="text-sm font-medium text-[var(--theme-text-muted)]">
           Issue Number
         </label>
         <input
