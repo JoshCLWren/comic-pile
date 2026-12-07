@@ -1,5 +1,7 @@
 # Issue #6369 evidence — Queue and thread detail deslopify
 
+<!-- docs-path-check: historical -->
+
 Before/after captures for the two views changed by this slice, attached to the
 PR as required by the issue method. No source outside the slice was modified;
 this directory only carries the screenshots.
