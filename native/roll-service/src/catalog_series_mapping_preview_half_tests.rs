@@ -44,7 +44,7 @@ use super::*;
                 "image": null,
             },
         });
-        let mut issues: Vec<Value> = (1..=99_i32)
+        let issues: Vec<Value> = (1..=99_i32)
             .map(|n| {
                 serde_json::json!({
                     "id": 5611500 + n,
