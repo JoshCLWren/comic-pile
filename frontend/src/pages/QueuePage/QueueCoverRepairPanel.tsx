@@ -23,13 +23,16 @@ function describeSummary(summary: CoverRepairSummary): string {
   if (summary.stillMissing != null && summary.stillMissing > 0) {
     parts.push(`${plural(summary.stillMissing, 'mapped comic')} still ha${summary.stillMissing === 1 ? 's' : 've'} no cover on ComicVine.`)
   }
+  if (summary.unreached != null && summary.unreached > 0) {
+    parts.push(`${plural(summary.unreached, 'more mapped comic')} in very long series ${summary.unreached === 1 ? 'was' : 'were'} not reached; open those series to refresh them.`)
+  }
   if (summary.status === 'cancelled') parts.unshift('Stopped.')
   return parts.join(' ')
 }
 
 /**
  * Bulk "Repair all missing covers" for the Queue missing-cover filter (#6381).
- * Keep the tab open while it runs; closing it is safe and a rerun resumes.
+ * Stay on the Queue page while it runs; leaving is safe and a rerun resumes.
  */
 export default function QueueCoverRepairPanel({ repair }: { repair: QueueCoverRepairState }) {
   const { isRunning, progress, summary, error, start, cancel } = repair
@@ -41,7 +44,7 @@ export default function QueueCoverRepairPanel({ repair }: { repair: QueueCoverRe
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-[var(--theme-text-muted)]">
-          Refresh ComicVine details for every mapped comic below that has no cover. Keep this tab open while it runs.
+          Refresh ComicVine details for every mapped comic below that has no cover. Stay on the Queue page while it runs; about three comics a minute.
         </p>
         {isRunning ? (
           <button

@@ -45,7 +45,7 @@ function page(threads: ThreadListItem[], next: string | null = null): ThreadList
 }
 
 function Harness() {
-  return <QueueCoverRepairPanel repair={useQueueCoverRepair()} />
+  return <QueueCoverRepairPanel repair={useQueueCoverRepair({ gapMs: 0 })} />
 }
 
 describe('scanMissingCovers', () => {

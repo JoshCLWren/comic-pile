@@ -35,8 +35,13 @@ export interface CoverRepairSummary {
   refreshed: number
   failed: number
   skipped: number
-  /** Confirmed issues still without a cover after the last scan; null if never rescanned. */
+  /** Tried issues the last scan still lists without a cover (ComicVine has no art). */
   stillMissing: number | null
+  /**
+   * Confirmed issues without a cover the scan never listed: the server returns at
+   * most 50 rows per series, so these sit past that cap and were not tried.
+   */
+  unreached: number | null
   message: string | null
 }
 
@@ -55,8 +60,14 @@ export interface CoverRepairDeps {
   maxRateLimitWaits?: number
   /** Upper bound on rescans; each pass only handles issues not tried before. */
   maxPasses?: number
-  /** Pause between refreshes so one run never bursts the provider. */
+  /**
+   * Pause between refreshes. `metadata:refresh` calls ComicVine directly and the
+   * server's limiter is per instance, so the client paces itself to the same
+   * 180 requests per hour budget.
+   */
   gapMs?: number
+  /** Consecutive issues failing only on thrown requests before the run stops. */
+  maxConsecutiveThrownIssues?: number
 }
 
 const DEFAULT_RATE_LIMIT_WAIT_SECONDS = 60
@@ -69,7 +80,10 @@ const RETRYABLE: ReadonlySet<MetadataRefreshResponse['outcome']> = new Set([
   'persist_failed',
 ])
 
-type IssueResult = 'refreshed' | 'skipped' | 'failed' | 'stop' | 'cancelled'
+type IssueResult = 'refreshed' | 'skipped' | 'failed' | 'failed_thrown' | 'stop' | 'cancelled'
+
+const DISCONNECTED_MESSAGE =
+  'Lost contact with the server after several failures in a row. Covers refreshed so far are saved; press Repair again to continue.'
 
 /**
  * Browser-driven bulk cover repair (#6381).
@@ -86,15 +100,19 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
   const maxAttempts = deps.maxAttempts ?? 3
   const maxRateLimitWaits = deps.maxRateLimitWaits ?? 10
   const maxPasses = deps.maxPasses ?? 50
-  const gapMs = deps.gapMs ?? 1000
+  const gapMs = deps.gapMs ?? 20_000
+  const maxConsecutiveThrownIssues = deps.maxConsecutiveThrownIssues ?? 3
   const tried = new Set<number>()
   const totals = { refreshed: 0, failed: 0, skipped: 0 }
   let stillMissing: number | null = null
+  let unreached: number | null = null
+  let consecutiveThrownIssues = 0
 
   const summary = (status: CoverRepairStatus, message: string | null = null): CoverRepairSummary => ({
     status,
     ...totals,
     stillMissing,
+    unreached,
     message,
   })
 
@@ -113,6 +131,7 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
   ): Promise<IssueResult> => {
     let attempts = 0
     let rateLimitWaits = 0
+    let onlyThrown = true
     for (;;) {
       if (deps.signal.aborted) return 'cancelled'
       emit(pass, 'refreshing', remaining, candidate.label)
@@ -123,6 +142,7 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
         result = null
       }
       const outcome = result?.outcome ?? null
+      if (outcome !== null) onlyThrown = false
       if (outcome === 'complete' || outcome === 'no_credits') return 'refreshed'
       if (outcome === 'not_confirmed') return 'skipped'
       if (outcome === 'provider_not_configured') return 'stop'
@@ -137,7 +157,7 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
       // A thrown request, a retryable provider outcome, or an unknown one.
       if (outcome !== null && !RETRYABLE.has(outcome)) return 'failed'
       attempts += 1
-      if (attempts >= maxAttempts) return 'failed'
+      if (attempts >= maxAttempts) return onlyThrown ? 'failed_thrown' : 'failed'
       await deps.sleep(RETRY_BACKOFF_MS * attempts, deps.signal)
     }
   }
@@ -146,7 +166,8 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
     if (deps.signal.aborted) return summary('cancelled')
     emit(pass, 'scanning', 0)
     const scan = await deps.scan()
-    stillMissing = scan.mappedMissingTotal
+    stillMissing = scan.candidates.filter((candidate) => tried.has(candidate.issueId)).length
+    unreached = Math.max(0, scan.mappedMissingTotal - scan.candidates.length)
     const fresh = scan.candidates.filter((candidate) => !tried.has(candidate.issueId))
     if (fresh.length === 0) return summary('done')
 
@@ -161,7 +182,17 @@ export async function runCoverRepair(deps: CoverRepairDeps): Promise<CoverRepair
         await deps.onPassComplete?.()
         return summary('stopped', 'ComicVine is not configured on this server, so covers cannot be refreshed.')
       }
-      totals[outcome] += 1
+      if (outcome === 'failed_thrown') {
+        totals.failed += 1
+        consecutiveThrownIssues += 1
+        if (consecutiveThrownIssues >= maxConsecutiveThrownIssues) {
+          await deps.onPassComplete?.()
+          return summary('stopped', DISCONNECTED_MESSAGE)
+        }
+      } else {
+        consecutiveThrownIssues = 0
+        totals[outcome] += 1
+      }
       if (gapMs > 0 && index < fresh.length - 1) await deps.sleep(gapMs, deps.signal)
     }
     await deps.onPassComplete?.()

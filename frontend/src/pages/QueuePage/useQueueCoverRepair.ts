@@ -54,8 +54,14 @@ export interface QueueCoverRepair {
   cancel: () => void
 }
 
+export interface QueueCoverRepairOptions {
+  /** Override the pacing between refreshes (tests); defaults to the runner's budget. */
+  gapMs?: number
+}
+
 /** Owns one browser-driven bulk cover repair run for the Queue (#6381). */
-export function useQueueCoverRepair(): QueueCoverRepair {
+export function useQueueCoverRepair(options: QueueCoverRepairOptions = {}): QueueCoverRepair {
+  const { gapMs } = options
   const [isRunning, setIsRunning] = useState(false)
   const [progress, setProgress] = useState<CoverRepairProgress | null>(null)
   const [summary, setSummary] = useState<CoverRepairSummary | null>(null)
@@ -80,6 +86,7 @@ export function useQueueCoverRepair(): QueueCoverRepair {
       onProgress: setProgress,
       onPassComplete: () => invalidateAfterCoverRefresh(queryClient),
       signal: run.signal,
+      gapMs,
     })
       .then(setSummary)
       .catch(() => {
@@ -90,7 +97,7 @@ export function useQueueCoverRepair(): QueueCoverRepair {
         setIsRunning(false)
         setProgress(null)
       })
-  }, [])
+  }, [gapMs])
 
   const cancel = useCallback(() => controller.current?.abort(), [])
 

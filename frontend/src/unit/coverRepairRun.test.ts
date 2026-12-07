@@ -72,7 +72,7 @@ describe('runCoverRepair', () => {
     expect(h.refresh.mock.calls.map(([id]) => id)).toEqual([1, 2, 3])
     expect(maxInFlight).toBe(1)
     expect(summary).toEqual({
-      status: 'done', refreshed: 3, failed: 0, skipped: 0, stillMissing: 0, message: null,
+      status: 'done', refreshed: 3, failed: 0, skipped: 0, stillMissing: 0, unreached: 0, message: null,
     })
     expect(h.passes).toHaveBeenCalledTimes(1)
   })
@@ -89,6 +89,49 @@ describe('runCoverRepair', () => {
     expect(summary.status).toBe('done')
     expect(summary.refreshed).toBe(3)
     expect(summary.stillMissing).toBe(1)
+    expect(summary.unreached).toBe(0)
+  })
+
+  it('reports confirmed issues past the per-series cap as unreached instead of no-art', async () => {
+    // The server counts 5 mapped issues without art but lists only issue 1 (cap reached).
+    const h = harness([scanOf([1], 5), scanOf([1], 5)], async (id) => response(id, 'complete'))
+
+    const summary = await runCoverRepair(h.deps)
+
+    expect(summary).toMatchObject({ status: 'done', refreshed: 1, stillMissing: 1, unreached: 4 })
+  })
+
+  it('stops after consecutive issues fail only on thrown requests (lost connection)', async () => {
+    const h = harness([scanOf([1, 2, 3, 4, 5])], async () => {
+      throw new Error('offline')
+    })
+
+    const summary = await runCoverRepair({ ...h.deps, maxAttempts: 2, maxConsecutiveThrownIssues: 3 })
+
+    expect(h.refresh.mock.calls.map(([id]) => id)).toEqual([1, 1, 2, 2, 3, 3])
+    expect(summary.status).toBe('stopped')
+    expect(summary.failed).toBe(3)
+    expect(summary.message).toMatch(/press Repair again/)
+  })
+
+  it('keeps going when a single issue keeps erroring but the next one answers', async () => {
+    const h = harness([scanOf([1, 2, 3, 4])], async (id) => {
+      if (id === 1 || id === 3) throw new Error('500 for this issue')
+      return response(id, 'complete')
+    })
+
+    const summary = await runCoverRepair({ ...h.deps, maxAttempts: 1, maxConsecutiveThrownIssues: 2 })
+
+    expect(summary).toMatchObject({ status: 'done', refreshed: 2, failed: 2 })
+  })
+
+  it('paces at the 180-per-hour budget by default', async () => {
+    const h = harness([scanOf([1, 2])], async (id) => response(id, 'complete'))
+    const { gapMs: _ignored, ...defaults } = h.deps
+
+    await runCoverRepair(defaults)
+
+    expect(h.sleep.mock.calls.map(([ms]) => ms)).toEqual([20_000])
   })
 
   it('waits the provider retry-after on a rate limit and retries the same issue', async () => {
